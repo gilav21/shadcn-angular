@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import postcss, { type AtRule, type Root } from 'postcss';
+import postcss, { type Root } from 'postcss';
 import { REPO_ROOT } from './repo-fixtures';
 import { getStylesTemplate } from '../src/templates/styles.js';
 import { readRootVar, setRootVar } from '../src/utils/styles-vars.js';
@@ -43,6 +43,7 @@ const LIBRARY_DIRS = ['packages/components/ui', 'packages/components/lib'];
  */
 const ESSENTIAL_MOTION: Readonly<Record<string, string>> = {
     'packages/components/ui/spinner/spinner.component.ts': 'the spinner is a loading indicator',
+    'packages/components/ui/rich-text-editor/addons/images/rich-text-images.directive.ts': 'the upload shimmer says an image is still uploading',
 };
 
 function libraryFiles(...extensions: string[]): string[] {
@@ -101,8 +102,9 @@ function unscaledWebAnimations(relPath: string): string[] {
  */
 const MOTION_THEME: Readonly<Record<string, string>> = {
     '--default-transition-duration': 'calc(150ms * var(--motion, 1))',
-    ...Object.fromEntries([75, 100, 150, 200, 300, 500, 700, 1000].map((ms) => [
-        `--transition-duration-${ms}`, `calc(${ms}ms * var(--motion, 1))`,
+    ...Object.fromEntries([75, 100, 150, 200, 300, 500, 700, 1000].flatMap((ms) => [
+        [`--transition-duration-${ms}`, `calc(${ms}ms * var(--motion, 1))`],
+        [`--transition-delay-${ms}`, `calc(${ms}ms * var(--motion, 1))`],
     ])),
     '--animate-spin': 'spin 1s linear infinite',
     '--animate-ping': 'ping calc(1s * var(--motion, 1)) cubic-bezier(0, 0, 0.2, 1) infinite',
@@ -113,7 +115,7 @@ const MOTION_THEME: Readonly<Record<string, string>> = {
 function themeMotionVars(root: Root): Record<string, string> {
     const vars: Record<string, string> = {};
     root.walkAtRules('theme', (theme) => {
-        theme.walkDecls(/^--(default-transition-duration|transition-duration-|animate-)/, (decl) => {
+        theme.walkDecls(/^--(default-transition-duration|transition-(duration|delay)-|animate-)/, (decl) => {
             vars[decl.prop] = decl.value;
         });
     });
@@ -123,8 +125,8 @@ function themeMotionVars(root: Root): Record<string, string> {
 /** The top-level `@media (prefers-reduced-motion: reduce)` rules, as `selector { decls }`. */
 function reducedMotionRules(root: Root): { index: number; text: string }[] {
     return root.nodes.flatMap((node, index) => {
-        if (node.type !== 'atrule' || !(node as AtRule).params.includes('prefers-reduced-motion: reduce')) return [];
-        const text = (node as AtRule).nodes?.map((child) => child.toString().replaceAll(/\s+/g, ' ')).join(' ') ?? '';
+        if (node.type !== 'atrule' || !node.params.includes('prefers-reduced-motion: reduce')) return [];
+        const text = node.nodes?.map((child) => child.toString().replaceAll(/\s+/g, ' ')).join(' ') ?? '';
         return [{ index, text }];
     });
 }

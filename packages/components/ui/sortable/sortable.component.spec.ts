@@ -513,7 +513,11 @@ describe('SortableComponent', () => {
         expect(reorderedItems[2].className).toContain('pos-last');
     });
 
-    it('adds the landEffect class to the landed item for the --motion-scaled window after a keyboard reorder', () => {
+    // Scaled by --motion, except at 0, where the class still needs its whole window to be seen.
+    it.each([
+        { motion: '1.5', stillOnAt: 800, goneAt: 1100 },
+        { motion: '0', stillOnAt: 650, goneAt: 750 },
+    ])('at --motion $motion the landEffect class stays on the landed item until $goneAt ms after a keyboard reorder', ({ motion, stillOnAt, goneAt }) => {
         vi.useFakeTimers();
         @Component({
             selector: 'app-land-host',
@@ -544,7 +548,7 @@ describe('SortableComponent', () => {
 
         const sortable = f.debugElement.query(el => el.componentInstance instanceof SortableComponent).componentInstance as SortableComponent<TestRow>;
         const landed = (): HTMLElement | null => f.nativeElement.querySelectorAll('[data-slot="sortable-item"]')[1];
-        document.documentElement.style.setProperty('--motion', '1.5');
+        document.documentElement.style.setProperty('--motion', motion);
         try {
             sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
             sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
@@ -553,11 +557,10 @@ describe('SortableComponent', () => {
             f.detectChanges();
             expect(landed()?.className).toContain('land-test-class');
 
-            // 700 ms at --motion 1 would already be over.
-            vi.advanceTimersByTime(800);
+            vi.advanceTimersByTime(stillOnAt);
             expect(landed()?.className).toContain('land-test-class');
 
-            vi.advanceTimersByTime(300);
+            vi.advanceTimersByTime(goneAt - stillOnAt);
             expect(landed()?.className).not.toContain('land-test-class');
         } finally {
             document.documentElement.style.removeProperty('--motion');

@@ -138,6 +138,14 @@
     --transition-duration-500: calc(500ms * var(--motion, 1));
     --transition-duration-700: calc(700ms * var(--motion, 1));
     --transition-duration-1000: calc(1000ms * var(--motion, 1));
+    --transition-delay-75: calc(75ms * var(--motion, 1));
+    --transition-delay-100: calc(100ms * var(--motion, 1));
+    --transition-delay-150: calc(150ms * var(--motion, 1));
+    --transition-delay-200: calc(200ms * var(--motion, 1));
+    --transition-delay-300: calc(300ms * var(--motion, 1));
+    --transition-delay-500: calc(500ms * var(--motion, 1));
+    --transition-delay-700: calc(700ms * var(--motion, 1));
+    --transition-delay-1000: calc(1000ms * var(--motion, 1));
     /* Not spin: it is the loading indicator, and a spinner that stops no longer
        says work is pending (WCAG 2.3.3 treats progress indicators as essential). */
     --animate-spin: spin 1s linear infinite;

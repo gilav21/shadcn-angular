@@ -371,7 +371,7 @@ export class SortableComponent<T> {
      * Chooses a one-shot "landed" animation per successful reorder. Return a
      * key of {@link SORTABLE_LAND_EFFECTS} to play a built-in Web Animations
      * effect, any other class name to have that class added and removed ~700ms
-     * later, or `null` (the default) for no effect. Built-ins are skipped
+     * later (scaled by `--motion`, but the full 700ms at `0`), or `null` (the default) for no effect. Built-ins are skipped
      * under `prefers-reduced-motion`. Not fired for a keyboard Escape revert.
      */
     readonly landEffect = input<SortableLandEffectFn<T>>(() => null);
@@ -768,7 +768,11 @@ export class SortableComponent<T> {
             if (builtIn === undefined) {
                 el.classList.add(cls);
                 // Scaled like the class's own animation, so --motion 1.5 does not cut it short.
-                setTimeout(() => el.classList.remove(cls), SortableComponent.LAND_EFFECT_MS * motionScale());
+                // At 0 a class whose reduced-motion fallback is a static highlight still
+                // needs its whole window to be seen; removing it at once would hide it.
+                const scale = motionScale();
+                const removeAfterMs = SortableComponent.LAND_EFFECT_MS * (scale === 0 ? 1 : scale);
+                setTimeout(() => el.classList.remove(cls), removeAfterMs);
             } else {
                 playBuiltInLandEffect(el, builtIn);
             }

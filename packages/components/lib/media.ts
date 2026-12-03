@@ -12,7 +12,8 @@
  *
  * Returns `0` whenever the OS asks for reduced motion
  * (`prefers-reduced-motion: reduce`); otherwise the computed `--motion` on the
- * root element, or `1` when the token is unset. The OS setting wins over a set
+ * root element, or `1` when the token is unset. Only the root's value is read: a
+ * `--motion` set on a subtree scales that subtree's CSS but not its scripts. The OS setting wins over a set
  * token because a stylesheet written by an older `init` sets `--motion` but
  * lacks the rule that maps the OS setting onto it, and `init` never rewrites
  * that stylesheet — trusting the token would silently drop reduced motion.
