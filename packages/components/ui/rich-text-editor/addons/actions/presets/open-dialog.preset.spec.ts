@@ -45,6 +45,8 @@ describe('open-dialog preset', () => {
         handlers['preset.open-dialog']({ ...clickEvent({ title: 'T', body: 'B' }), locale: 'he' });
         const backdrop = document.querySelector('[data-slot="preset-dialog"] button[aria-label]') as HTMLElement;
         expect(backdrop.getAttribute('aria-label')).toBe(COMMON_LOCALES['he'].close);
+        const confirmBtn = document.querySelector('[data-testid="preset-dialog-confirm"]') as HTMLElement;
+        expect(confirmBtn.textContent?.trim()).toBe(COMMON_LOCALES['he'].confirm);
     });
 
     it('renders a custom component with params via the ACTION_PARAMS token', () => {

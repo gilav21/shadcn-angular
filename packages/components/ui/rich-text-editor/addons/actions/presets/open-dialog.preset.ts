@@ -73,7 +73,7 @@ export function openDialogAction(o: OpenDialogPresetOptions = {}): RichTextActio
                 <div class="mt-4 flex flex-wrap justify-end gap-2">
                     <ui-button variant="ghost" (click)="dismiss.emit()">{{ t().close }}</ui-button>
                     <ui-button data-testid="preset-dialog-confirm" (click)="confirm.emit()">
-                        {{ confirmLabel() || 'OK' }}
+                        {{ confirmLabel() || t().confirm }}
                     </ui-button>
                 </div>
             </div>
@@ -90,7 +90,7 @@ export class PresetDialogComponent {
     readonly title = input('');
     /** Body text, rendered only when {@link contentComponent} is null. Fed from the action's `body` param. */
     readonly body = input('');
-    /** Label of the confirm button; falls back to `'OK'` when empty. The Close button's label comes from {@link locale}. */
+    /** Label of the confirm button; falls back to the locale's `confirm` when empty. The Close button's label comes from {@link locale} too. */
     readonly confirmLabel = input('');
     /**
      * Custom component rendered in the dialog body instead of {@link body}.
@@ -104,7 +104,7 @@ export class PresetDialogComponent {
     readonly contentInjector = input<Injector | undefined>(undefined);
     /** Text direction, so RTL content aligns correctly in the detached top layer. */
     readonly dir = input<'ltr' | 'rtl'>('ltr');
-    /** Locale dictionary or registry key for the Close button and backdrop labels. {@link openDialogHandlers} sets it from the action event's `locale`; unset falls back to the root `UI_LOCALE_ID`. */
+    /** Locale dictionary or registry key for the Close and default confirm buttons and the backdrop label. {@link openDialogHandlers} sets it from the action event's `locale`; unset falls back to the root `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<CommonLocale>>();
     protected readonly t = createLocaleSelector(this.locale, COMMON_LOCALES);
     /** Confirm button pressed. {@link openDialogHandlers} calls `onConfirm` with the params, then dismisses. */
