@@ -90,17 +90,24 @@ const isSection = (value: unknown): value is Record<string, unknown> =>
  */
 function withFallback<T extends LocaleMeta>(dictionary: T, base: T | undefined): T {
     if (base === undefined || dictionary === base) return dictionary;
-    const fallback = new Map<string, unknown>(Object.entries(base));
-    const own = definedEntries(dictionary);
-    const merged: Record<string, unknown> = Object.fromEntries([...fallback, ...own]);
-    for (const [key, value] of own) {
-        const inherited = fallback.get(key);
-        if (isSection(value) && isSection(inherited)) {
-            merged[key] = { ...inherited, ...Object.fromEntries(definedEntries(value)) };
-        }
+    // Each key is read through the object, not taken from its own entries: a
+    // locale written as a class keeps its getters and methods on the prototype.
+    const read = dictionary as unknown as Record<string, unknown>;
+    const merged: Record<string, unknown> = Object.fromEntries(definedEntries(dictionary));
+    for (const [key, inherited] of Object.entries(base)) {
+        merged[key] = mergeKey(read[key], inherited, dictionary);
     }
     if (dictionary.rtl === undefined) delete merged['rtl'];
     return merged as T;
+}
+
+/** One key of {@link withFallback}: `own` if set, filled from `inherited` key by key for a section. */
+function mergeKey(own: unknown, inherited: unknown, owner: object): unknown {
+    if (own === undefined) return inherited;
+    // A method read off its object would lose `this`.
+    if (typeof own === 'function') return own.bind(owner);
+    if (isSection(own) && isSection(inherited)) return { ...inherited, ...Object.fromEntries(definedEntries(own)) };
+    return own;
 }
 
 /**

@@ -117,6 +117,32 @@ describe('resolveLocale (pure)', () => {
         expect(resolveLocale(untyped, TEST_LOCALES, 'he').greeting).toBe('Hello');
     });
 
+    it('reads a locale written as a class through its getters and methods', () => {
+        interface CountingLocale extends LocaleMeta {
+            greeting: string;
+            items: (count: number) => string;
+        }
+        const registry: Record<string, CountingLocale> = {
+            en: { code: 'en', greeting: 'Hello', items: (count) => `${count} items` },
+        };
+        class GermanLocale implements CountingLocale {
+            readonly code = 'de';
+            get greeting(): string {
+                return 'Hallo';
+            }
+            items(count: number): string {
+                return `${count} ${this.noun(count)}`;
+            }
+            /** Not a key of the dictionary: only reachable through `this`. */
+            noun(count: number): string {
+                return count === 1 ? 'Eintrag' : 'Einträge';
+            }
+        }
+        const resolved = resolveLocale<CountingLocale>(new GermanLocale(), registry, 'en');
+        expect(resolved.greeting).toBe('Hallo');
+        expect(resolved.items(3)).toBe('3 Einträge');
+    });
+
     it('fills a partial section of a custom locale key by key, but takes an array whole', () => {
         interface SectionedLocale extends LocaleMeta {
             toolbar: { bold: string; italic: string };

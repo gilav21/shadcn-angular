@@ -9,6 +9,7 @@
               [fallbackTarget]="fallbackTarget()"
               (colorPick)="onEyedropperPick($event)"
               [uiTooltip]="t().pickColorFromScreen"
+              [locale]="t().code"
             />
           }
           @if (enableImagePick()) {
