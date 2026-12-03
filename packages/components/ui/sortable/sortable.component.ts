@@ -17,7 +17,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale, prefersReducedMotion } from '../../lib/media';
 import { onPointerDrag } from '../../lib/touch';
 import { createFlip, type FlipHandle } from '../../lib/flip';
 import { startAutoScroll, type AutoScrollController } from '../../lib/auto-scroll';
@@ -244,9 +244,10 @@ const BUILT_IN_LAND_EFFECTS: Record<string, BuiltInLandEffect> = {
 };
 
 function playBuiltInLandEffect(el: HTMLElement, effect: BuiltInLandEffect): void {
-    if (prefersReducedMotion()) return;
+    const scale = motionScale();
+    if (scale === 0) return;
     el.animate(effect.keyframes, {
-        duration: effect.duration,
+        duration: effect.duration * scale,
         easing: effect.easing,
         composite: 'add',
         fill: 'none',
@@ -469,6 +470,7 @@ export class SortableComponent<T> {
     private readonly _hoverPeer = signal<SortableRegistryEntry | null>(null);
     private readonly _hoverPeerTarget = signal<number | null>(null);
     private readonly _rejectReason = signal<string | null>(null);
+    private readonly _dragReducedMotion = signal(false);
     private readonly _foreignHover = signal<{ readonly item: T; readonly fromListId: string } | null>(null);
 
     readonly dragSource = this._dragSource.asReadonly();
@@ -480,6 +482,12 @@ export class SortableComponent<T> {
     readonly hoverPeerTarget = this._hoverPeerTarget.asReadonly();
     readonly rejectReason = this._rejectReason.asReadonly();
     readonly foreignHover = this._foreignHover.asReadonly();
+    /**
+     * Whether motion is suppressed for the current drag. Read once in
+     * {@link startDrag}: the dragged row restyles on every pointer move, and
+     * the reduced-motion read is a computed-style lookup.
+     */
+    readonly dragReducedMotion = this._dragReducedMotion.asReadonly();
 
     private dragCleanup: (() => void) | null = null;
     private draggedEl: HTMLElement | null = null;
@@ -807,6 +815,7 @@ export class SortableComponent<T> {
         this.dragCleanup?.();
         this.captureRects();
         this.draggedEl = this.collectItemElements()[fromIndex] ?? null;
+        this._dragReducedMotion.set(prefersReducedMotion());
         this._dragSource.set(fromIndex);
         this._dragTarget.set(fromIndex);
         this._dragDelta.set({ x: 0, y: 0 });

@@ -26,8 +26,6 @@ class TestHostComponent {
     cls = signal('');
 }
 
-type MatchMediaFn = (query: string) => MediaQueryList;
-
 interface PrivateShineBorder {
     animationFrameId: number | null;
 }
@@ -36,15 +34,6 @@ describe('ShineBorderComponent', () => {
     let fixture: ComponentFixture<TestHostComponent>;
     let host: TestHostComponent;
     let rafSpy: ReturnType<typeof vi.spyOn>;
-    let originalMatchMedia: MatchMediaFn | undefined;
-    let reducedMotion: boolean;
-
-    const win = globalThis.window as unknown as { matchMedia?: MatchMediaFn };
-
-    function stubMatchMedia(): void {
-        win.matchMedia = (() =>
-            ({ matches: reducedMotion } as unknown as MediaQueryList)) as MatchMediaFn;
-    }
 
     async function createFixture(): Promise<void> {
         await TestBed.configureTestingModule({
@@ -67,14 +56,11 @@ describe('ShineBorderComponent', () => {
     }
 
     beforeEach(() => {
-        reducedMotion = false;
-        originalMatchMedia = win.matchMedia;
-        stubMatchMedia();
         rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
     });
 
     afterEach(() => {
-        win.matchMedia = originalMatchMedia;
+        document.documentElement.style.removeProperty('--motion');
         vi.restoreAllMocks();
     });
 
@@ -142,7 +128,7 @@ describe('ShineBorderComponent', () => {
     });
 
     it('should render a static gradient and skip RAF when reduced motion is preferred', async () => {
-        reducedMotion = true;
+        document.documentElement.style.setProperty('--motion', '0');
         await createFixture();
         // Static gradient sits at the base 0deg angle. A real browser's CSSOM
         // elides the default `from 0deg` and rewrites hex colors to rgb(); jsdom
@@ -153,7 +139,7 @@ describe('ShineBorderComponent', () => {
     });
 
     it('should not call cancelAnimationFrame on destroy when no frame is scheduled', async () => {
-        reducedMotion = true;
+        document.documentElement.style.setProperty('--motion', '0');
         await createFixture();
         const cancelSpy = vi.spyOn(globalThis, 'cancelAnimationFrame');
         fixture.destroy();

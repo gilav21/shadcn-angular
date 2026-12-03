@@ -17,24 +17,71 @@ import { REPO_ROOT } from './repo-fixtures';
 import { getStylesTemplate } from '../src/templates/styles.js';
 import { readRootVar, setRootVar } from '../src/utils/styles-vars.js';
 
-const TIME_RE = /(?<![\w.-])(\d+(?:\.\d+)?|\.\d+)(ms|s)\b/g;
+/**
+ * A CSS time literal, negative ones included (a negative `animation-delay`
+ * offsets the phase and must scale with the duration it offsets). The bounds
+ * are letters and digits, not `\b`: in a Tailwind arbitrary value `_` stands
+ * for a space (`animate-[flash_0.5s_ease-out]`).
+ */
+const TIME_RE = /(?<![a-z\d.])(-?(?:\d+(?:\.\d+)?|\.\d+))(ms|s)(?![a-z\d])/gi;
 
-function cssFilesUnder(relDir: string): string[] {
-    const abs = path.join(REPO_ROOT, relDir);
-    return readdirSync(abs, { recursive: true, encoding: 'utf8' })
-        .filter((file) => file.endsWith('.css'))
-        .map((file) => path.join(relDir, file).replaceAll('\\', '/'));
+/**
+ * What must follow a time for it to count as scaled: the time itself
+ * multiplied by the token — `calc(150ms * var(--motion, 1))`, or
+ * `calc(-0.3s_*_var(--motion,1))` in a Tailwind arbitrary value — so one
+ * scaled time cannot vouch for another in the same value.
+ */
+const SCALED_BY_MOTION = /^\s*(\*|_\*_)\s*var\(--motion/;
+
+const LIBRARY_DIRS = ['packages/components/ui', 'packages/components/lib'];
+
+function libraryFiles(...extensions: string[]): string[] {
+    return LIBRARY_DIRS.flatMap((relDir) =>
+        readdirSync(path.join(REPO_ROOT, relDir), { recursive: true, encoding: 'utf8' })
+            .filter((file) => extensions.some((ext) => file.endsWith(ext)))
+            .filter((file) => !/\.(spec|stories)\.ts$/.test(file))
+            .map((file) => path.join(relDir, file).replaceAll('\\', '/')));
 }
 
-/** `file: prop: value` for every animation/transition declaration with a fixed, non-zero time. */
-function unscaledDurations(relPath: string): string[] {
+/** The non-zero time literals in `text` that are not multiplied by `--motion`. */
+function unscaledTimes(text: string): string[] {
+    return [...text.matchAll(TIME_RE)]
+        .filter((match) => Number.parseFloat(match[1]) !== 0)
+        .filter((match) => !SCALED_BY_MOTION.test(text.slice(match.index + match[0].length)))
+        .map((match) => match[0]);
+}
+
+/** `file: prop: value` for every animation/transition declaration with a time that ignores --motion. */
+function unscaledCssDurations(relPath: string): string[] {
     const root = postcss.parse(readFileSync(path.join(REPO_ROOT, relPath), 'utf8'));
     const found: string[] = [];
     root.walkDecls(/^(animation|transition)/, (decl) => {
-        const hasTime = [...decl.value.matchAll(TIME_RE)].some((match) => Number.parseFloat(match[1]) > 0);
-        if (hasTime && !decl.value.includes('var(--motion')) found.push(`${relPath}: ${decl.prop}: ${decl.value}`);
+        if (unscaledTimes(decl.value).length > 0) found.push(`${relPath}: ${decl.prop}: ${decl.value}`);
     });
     return found;
+}
+
+/**
+ * `file:line: text` for every time literal written inline in TS or a template
+ * — a style string, a `[style.x]` binding, a Tailwind arbitrary value — that
+ * ignores --motion. A time literal in these files is a style time: every other
+ * duration the code chooses is a plain number. Comments and SVG path data
+ * (`d="M12 21s-7-6…"`, where `21s` is coordinates) are not styles.
+ */
+function unscaledInlineTimes(relPath: string): string[] {
+    const lines = readFileSync(path.join(REPO_ROOT, relPath), 'utf8').split('\n');
+    return lines.flatMap((line, index) => {
+        if (/^\s*(\*|\/\/|\/\*|<!--)/.test(line)) return [];
+        const code = line.replaceAll(/\bd="[^"]*"/g, '');
+        return unscaledTimes(code).length > 0 ? [`${relPath}:${index + 1}: ${line.trim()}`] : [];
+    });
+}
+
+/** Library files that start a Web Animation (`el.animate(…)`) without reading the motion scale. */
+function unscaledWebAnimations(relPath: string): string[] {
+    const source = readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
+    const startsWebAnimation = /\b(?!this\b)\w+\.animate\(/.test(source);
+    return startsWebAnimation && !source.includes('motionScale(') ? [relPath] : [];
 }
 
 /** What each `@theme` key must hold: Tailwind's default, multiplied by `--motion`. */
@@ -76,9 +123,21 @@ const SOURCES: ReadonlyArray<readonly [string, () => string]> = [
 
 describe('--motion scales every duration the library declares', () => {
     it('component CSS writes no animation or transition time that ignores --motion', () => {
-        const files = [...cssFilesUnder('packages/components/ui'), ...cssFilesUnder('packages/components/lib')];
+        const files = libraryFiles('.css');
         expect(files).toContain('packages/components/ui/skeleton/skeleton.component.css');
-        expect(files.flatMap(unscaledDurations)).toEqual([]);
+        expect(files.flatMap(unscaledCssDurations)).toEqual([]);
+    });
+
+    it('TS and templates write no inline style time that ignores --motion', () => {
+        const files = libraryFiles('.ts', '.html');
+        expect(files).toContain('packages/components/ui/spinner/spinner.component.html');
+        expect(files.flatMap(unscaledInlineTimes)).toEqual([]);
+    });
+
+    it('every Web Animation the library starts reads the --motion scale', () => {
+        const files = libraryFiles('.ts');
+        expect(files).toContain('packages/components/ui/ripple.directive.ts');
+        expect(files.flatMap(unscaledWebAnimations)).toEqual([]);
     });
 
     it.each(SOURCES)('%s maps Tailwind durations to --motion and zeroes it under reduced motion', (...[, load]) => {

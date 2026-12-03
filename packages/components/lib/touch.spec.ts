@@ -10,7 +10,8 @@ import {
     pointOf,
     type ContextGesture,
 } from './touch';
-import { prefersReducedMotion } from './media';
+import { motionScale, prefersReducedMotion } from './media';
+import { prefersReducedMotion as utilsPrefersReducedMotion } from './utils';
 
 type TouchCallback = (event: TouchEvent) => void;
 type MoveCallback = (clientX: number, clientY: number, event: MouseEvent | TouchEvent) => void;
@@ -85,7 +86,7 @@ describe('isTouchDevice / hasHover', () => {
     });
 });
 
-describe('prefersReducedMotion', () => {
+describe('motionScale / prefersReducedMotion', () => {
     let own: PropertyDescriptor | undefined;
     beforeEach(() => {
         own = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
@@ -96,20 +97,26 @@ describe('prefersReducedMotion', () => {
         document.documentElement.style.removeProperty('--motion');
     });
 
-    it('answers the OS preference, or a --motion token of 0 on the root element', () => {
+    it('scale by a set --motion token, which beats the OS preference; an unset token defers to the OS', () => {
         const root = document.documentElement.style;
-        const cases: Array<[os: boolean, motion: string | null, expected: boolean]> = [
-            [false, null, false],
-            [false, '1', false],
-            [false, '1.5', false],
-            [false, '0', true],
-            [true, '1.5', true],
+        // The suite's stylesheet sets --motion: 1; `initial` unsets it, as a stylesheet without the token would.
+        const cases: Array<[os: boolean, motion: string | null, scale: number]> = [
+            [false, null, 1],
+            [false, '1.5', 1.5],
+            [false, '0', 0],
+            [true, '1', 1],
+            [false, 'initial', 1],
+            [true, 'initial', 0],
         ];
-        for (const [os, motion, expected] of cases) {
+        for (const [os, motion, scale] of cases) {
             stubMatchMedia(q => os && q.includes('prefers-reduced-motion: reduce'));
             if (motion === null) root.removeProperty('--motion');
             else root.setProperty('--motion', motion);
-            expect(prefersReducedMotion(), JSON.stringify({ os, motion })).toBe(expected);
+            const label = JSON.stringify({ os, motion });
+            expect(motionScale(), label).toBe(scale);
+            expect(prefersReducedMotion(), label).toBe(scale === 0);
+            // The copy in lib/utils.ts (what `init` writes for every consumer) must answer the same.
+            expect(utilsPrefersReducedMotion(), label).toBe(scale === 0);
         }
     });
 });

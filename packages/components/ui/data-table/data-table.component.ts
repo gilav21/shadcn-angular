@@ -1813,10 +1813,10 @@ export class DataTableComponent<T>
     const flash = this.flashingCells().get(`${rowId}:${columnKey}`);
     if (!flash) return "";
     if (flash === "up")
-      return "animate-[flash-up_0.5s_ease-out] bg-green-500/20";
+      return "animate-[flash-up_calc(0.5s_*_var(--motion,1))_ease-out] bg-green-500/20";
     if (flash === "down")
-      return "animate-[flash-down_0.5s_ease-out] bg-red-500/20";
-    return "animate-[flash-changed_0.5s_ease-out] bg-yellow-500/20";
+      return "animate-[flash-down_calc(0.5s_*_var(--motion,1))_ease-out] bg-red-500/20";
+    return "animate-[flash-changed_calc(0.5s_*_var(--motion,1))_ease-out] bg-yellow-500/20";
   }
 
   private diffCellValues(

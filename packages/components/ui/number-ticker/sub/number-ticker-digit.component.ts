@@ -10,6 +10,7 @@ import {
     signal,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { motionScale } from '../../../lib/media';
 
 const DIGIT = /^\d$/;
 
@@ -89,7 +90,7 @@ export class NumberTickerDigitComponent {
                 { transform: 'translateY(-50%)' }
             ],
             {
-                duration: 300,
+                duration: 300 * motionScale(),
                 easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
                 fill: 'forwards'
             }

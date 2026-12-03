@@ -81,33 +81,17 @@ function seedRandom(values: number[]): void {
 }
 
 type CanvasProto = { getContext: (id: string) => unknown };
-type MatchMediaWindow = { matchMedia?: (q: string) => MediaQueryList };
 
 // Module-scoped stub state, reset in every beforeEach.
-let reduceMotion = false;
 let stubWidth = 200;
 let stubHeight = 200;
 let latestResizeCallback: ResizeObserverCallback | null = null;
-let savedMatchMedia: PropertyDescriptor | undefined;
 
 let savedGetContext: CanvasProto['getContext'];
 let savedResizeObserver: typeof globalThis.ResizeObserver | undefined;
 let savedWidthDesc: PropertyDescriptor | undefined;
 let savedHeightDesc: PropertyDescriptor | undefined;
 let savedGetBoundingClientRect: typeof Element.prototype.getBoundingClientRect;
-
-function makeMediaQueryList(query: string): MediaQueryList {
-    return {
-        matches: reduceMotion,
-        media: query,
-        onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        dispatchEvent: () => false,
-    } as MediaQueryList;
-}
 
 function installDom(): void {
     const canvasProto = HTMLCanvasElement.prototype as unknown as CanvasProto;
@@ -124,9 +108,6 @@ function installDom(): void {
         unobserve(): void {}
         disconnect(): void {}
     } as unknown as typeof globalThis.ResizeObserver;
-
-    savedMatchMedia = Object.getOwnPropertyDescriptor(globalThis.window, 'matchMedia');
-    (globalThis.window as unknown as MatchMediaWindow).matchMedia = makeMediaQueryList;
 
     savedWidthDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth');
     savedHeightDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
@@ -149,11 +130,7 @@ function restoreDom(): void {
     } else {
         delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
     }
-    if (savedMatchMedia) {
-        Object.defineProperty(globalThis.window, 'matchMedia', savedMatchMedia);
-    } else {
-        delete (globalThis.window as unknown as MatchMediaWindow).matchMedia;
-    }
+    document.documentElement.style.removeProperty('--motion');
     restoreDescriptor('clientWidth', savedWidthDesc);
     restoreDescriptor('clientHeight', savedHeightDesc);
     Element.prototype.getBoundingClientRect = savedGetBoundingClientRect;
@@ -203,7 +180,6 @@ describe('ParticlesComponent', () => {
     let rafCallbacks: FrameRequestCallback[];
 
     beforeEach(async () => {
-        reduceMotion = false;
         stubWidth = 200;
         stubHeight = 200;
         rafCallbacks = [];
@@ -391,7 +367,6 @@ describe('ParticlesComponent without mouse interaction or connections', () => {
     let fixture: ComponentFixture<HostComponent>;
 
     beforeEach(async () => {
-        reduceMotion = false;
         stubWidth = 200;
         stubHeight = 200;
         vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1 as unknown as number);
@@ -429,7 +404,7 @@ describe('ParticlesComponent reduced motion behavior', () => {
     let fixture: ComponentFixture<HostComponent>;
 
     beforeEach(async () => {
-        reduceMotion = true;
+        document.documentElement.style.setProperty('--motion', '0');
         stubWidth = 200;
         stubHeight = 200;
         vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1 as unknown as number);

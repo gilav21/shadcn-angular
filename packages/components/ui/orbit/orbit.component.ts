@@ -10,7 +10,7 @@ import {
     NgZone,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale } from '../../lib/media';
 
 @Component({
     selector: 'ui-orbit',
@@ -53,7 +53,8 @@ export class OrbitComponent implements AfterViewInit, OnDestroy {
     }));
 
     ngAfterViewInit(): void {
-        if (prefersReducedMotion()) return;
+        const scale = motionScale();
+        if (scale === 0) return;
 
         const host = this.el.nativeElement as HTMLElement;
 
@@ -64,11 +65,11 @@ export class OrbitComponent implements AfterViewInit, OnDestroy {
                     { transform: 'rotate(360deg)' },
                 ],
                 {
-                    duration: this.duration() * 1000,
+                    duration: this.duration() * 1000 * scale,
                     iterations: Infinity,
                     easing: 'linear',
                     direction: this.reverse() ? 'reverse' : 'normal',
-                    delay: this.delay() * 1000,
+                    delay: this.delay() * 1000 * scale,
                 }
             );
         });

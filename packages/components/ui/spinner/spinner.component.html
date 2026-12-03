@@ -21,8 +21,8 @@
     </output>
   } @else if (variant() === 'dots') {
     <output class="flex items-center gap-1" [attr.aria-label]="label()" [attr.data-slot]="'spinner'">
-      <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce [animation-delay:-0.3s]')"></div>
-      <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce [animation-delay:-0.15s]')"></div>
+      <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce [animation-delay:calc(-0.3s_*_var(--motion,1))]')"></div>
+      <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce [animation-delay:calc(-0.15s_*_var(--motion,1))]')"></div>
       <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce')"></div>
     </output>
   } @else if (variant() === 'bars') {

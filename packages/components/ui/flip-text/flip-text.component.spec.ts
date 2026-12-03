@@ -132,10 +132,11 @@ describe('FlipTextComponent playAnimation', () => {
         } else {
             delete proto.animate;
         }
+        document.documentElement.style.removeProperty('--motion');
         vi.restoreAllMocks();
     });
 
-    it('cancels existing animations, resets opacity and animates each character', () => {
+    it('cancels existing animations, resets opacity and animates each character at the --motion speed', () => {
         host.text.set('Hi');
         host.delay.set(60);
         host.duration.set(400);
@@ -144,6 +145,7 @@ describe('FlipTextComponent playAnimation', () => {
         const comp = fixture.debugElement.query(By.directive(FlipTextComponent))
             .componentInstance as FlipTextComponent;
 
+        document.documentElement.style.setProperty('--motion', '1.5');
         comp.playAnimation();
 
         const charSpans = fixture.debugElement.queryAll(By.css('[data-slot="flip-text"] span'));
@@ -154,32 +156,25 @@ describe('FlipTextComponent playAnimation', () => {
 
         const firstOptions = animateSpy.mock.calls[0][1] as KeyframeAnimationOptions;
         const secondOptions = animateSpy.mock.calls[1][1] as KeyframeAnimationOptions;
-        expect(firstOptions.duration).toBe(400);
+        expect(firstOptions.duration).toBe(600);
         expect(firstOptions.delay).toBe(0);
-        expect(secondOptions.delay).toBe(60);
+        expect(secondOptions.delay).toBe(90);
         expect(firstOptions.fill).toBe('forwards');
     });
 
-    it('leaves the characters visible without animating under reduced motion', () => {
-        const win = globalThis.window as unknown as { matchMedia: unknown };
-        const originalMatchMedia = win.matchMedia;
-        win.matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduce') }));
+    it('leaves the characters visible without animating at --motion 0', () => {
+        host.text.set('Hi');
+        fixture.detectChanges();
 
-        try {
-            host.text.set('Hi');
-            fixture.detectChanges();
+        const comp = fixture.debugElement.query(By.directive(FlipTextComponent))
+            .componentInstance as FlipTextComponent;
 
-            const comp = fixture.debugElement.query(By.directive(FlipTextComponent))
-                .componentInstance as FlipTextComponent;
+        document.documentElement.style.setProperty('--motion', '0');
+        comp.playAnimation();
 
-            comp.playAnimation();
-
-            const charSpans = fixture.debugElement.queryAll(By.css('[data-slot="flip-text"] span'));
-            expect(animateSpy).not.toHaveBeenCalled();
-            expect(charSpans[0].nativeElement.style.opacity).toBe('1');
-            expect(charSpans[1].nativeElement.style.opacity).toBe('1');
-        } finally {
-            win.matchMedia = originalMatchMedia;
-        }
+        const charSpans = fixture.debugElement.queryAll(By.css('[data-slot="flip-text"] span'));
+        expect(animateSpy).not.toHaveBeenCalled();
+        expect(charSpans[0].nativeElement.style.opacity).toBe('1');
+        expect(charSpans[1].nativeElement.style.opacity).toBe('1');
     });
 });

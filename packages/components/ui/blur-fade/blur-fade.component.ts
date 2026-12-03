@@ -12,7 +12,7 @@ import {
     output,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale, prefersReducedMotion } from '../../lib/media';
 import { createIntersectionObserver } from '../../lib/observers';
 
 @Component({
@@ -96,14 +96,15 @@ export class BlurFadeComponent implements AfterViewInit, OnDestroy {
      * Runs the reveal from the start, cancelling any in-flight animation. This
      * is the only way to replay it, since the automatic in-view trigger
      * disconnects its observer after the first run. Emits {@link replay} when it
-     * restarts an already-revealed element. Unlike that automatic path it does
-     * not check the reduced-motion preference, so gate the call yourself if that
-     * matters.
+     * restarts an already-revealed element. Its duration and delay scale with
+     * `--motion`, so at `0` (which reduced motion sets) the reveal completes at
+     * once.
      */
     playAnimation(): void {
         const isReplay = this.isVisible();
         const host = this.el.nativeElement as HTMLElement;
         const translate = this.getTranslateFrom();
+        const scale = motionScale();
 
         this.currentAnimation?.cancel();
         host.style.opacity = '0';
@@ -114,8 +115,8 @@ export class BlurFadeComponent implements AfterViewInit, OnDestroy {
                 { opacity: 1, filter: 'blur(0)', transform: 'translate(0, 0)' },
             ],
             {
-                duration: this.duration(),
-                delay: this.delay(),
+                duration: this.duration() * scale,
+                delay: this.delay() * scale,
                 easing: 'cubic-bezier(0.2, 0.6, 0.35, 1)',
                 fill: 'forwards',
             }

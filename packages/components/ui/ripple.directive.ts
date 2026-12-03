@@ -6,7 +6,7 @@ import {
     input,
     Renderer2,
 } from '@angular/core';
-import { prefersReducedMotion } from '../lib/media';
+import { motionScale } from '../lib/media';
 
 @Directive({
     selector: '[uiRipple]',
@@ -30,7 +30,9 @@ export class UiRippleDirective implements OnDestroy {
     private activeRipples: HTMLSpanElement[] = [];
 
     onRipple(event: MouseEvent): void {
-        if (this.uiRippleDisabled() || prefersReducedMotion()) return;
+        if (this.uiRippleDisabled()) return;
+        const scale = motionScale();
+        if (scale === 0) return;
 
         const host = this.el.nativeElement as HTMLElement;
         const rect = host.getBoundingClientRect();
@@ -58,7 +60,7 @@ export class UiRippleDirective implements OnDestroy {
                 { transform: 'scale(1)', opacity: '0' },
             ],
             {
-                duration: this.uiRippleDuration(),
+                duration: this.uiRippleDuration() * scale,
                 easing: 'cubic-bezier(0.2, 0.6, 0.35, 1)',
                 fill: 'forwards',
             }

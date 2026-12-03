@@ -401,7 +401,7 @@ export const registry = defineRegistry({
     tags: ['mapping', 'link', 'schema', 'columns', 'import', 'match'],
     files: ['field-mapper/field-mapper.component.css', 'field-mapper/field-mapper.component.html', 'field-mapper/field-mapper.component.ts', 'field-mapper/field-mapper.locales.ts', 'field-mapper/field-mapper.types.ts', 'field-mapper/field-mapper.utils.ts', 'field-mapper/index.ts', 'field-mapper/sub/field-mapper-item.directive.ts', 'field-mapper/sub/field-mapper-link-label.directive.ts'],
     obsoleteFiles: ['field-mapper/field-mapper-locales.ts'],
-    libFiles: ['auto-scroll.ts', 'flip.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
+    libFiles: ['auto-scroll.ts', 'flip.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'media.ts', 'observers.ts'],
     dependencies: ['button', 'icon', 'input', 'native-select'],
     testFiles: ['field-mapper/field-mapper.component.spec.ts', 'field-mapper/field-mapper.utils.spec.ts'],
   },

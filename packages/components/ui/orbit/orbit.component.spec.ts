@@ -33,33 +33,15 @@ class TestHostComponent {
 class ReverseHostComponent {}
 
 type AnimateProp = { animate?: unknown };
-type MatchMediaHost = { matchMedia?: unknown };
-
-/** Build a MediaQueryList-like stub whose `.matches` returns the given value. */
-function buildMediaQueryList(matches: boolean, query: string): MediaQueryList {
-    return {
-        matches,
-        media: query,
-        onchange: null,
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        dispatchEvent: vi.fn(() => false),
-    } as unknown as MediaQueryList;
-}
 
 describe('OrbitComponent', () => {
     let animateMock: ReturnType<typeof vi.fn>;
     let cancelMock: ReturnType<typeof vi.fn>;
     let originalAnimate: PropertyDescriptor | undefined;
-    let originalMatchMedia: unknown;
 
-    /** Point `window.matchMedia` at a stub reporting the given `matches` value. */
-    function setReducedMotion(matches: boolean): void {
-        (globalThis.window as unknown as MatchMediaHost).matchMedia = vi.fn(
-            (query: string) => buildMediaQueryList(matches, query)
-        );
+    /** Set the root `--motion` token, as the stylesheet does (OS `reduce` sets it to 0). */
+    function setMotion(value: string): void {
+        document.documentElement.style.setProperty('--motion', value);
     }
 
     beforeEach(() => {
@@ -73,9 +55,6 @@ describe('OrbitComponent', () => {
             configurable: true,
             writable: true,
         });
-
-        originalMatchMedia = (globalThis.window as unknown as MatchMediaHost).matchMedia;
-        setReducedMotion(false);
     });
 
     afterEach(() => {
@@ -85,11 +64,7 @@ describe('OrbitComponent', () => {
             delete (HTMLElement.prototype as unknown as AnimateProp).animate;
         }
 
-        if (originalMatchMedia === undefined) {
-            delete (globalThis.window as unknown as MatchMediaHost).matchMedia;
-        } else {
-            (globalThis.window as unknown as MatchMediaHost).matchMedia = originalMatchMedia;
-        }
+        document.documentElement.style.removeProperty('--motion');
     });
 
     describe('default configuration', () => {
@@ -163,6 +138,7 @@ describe('OrbitComponent', () => {
         let fixture: ComponentFixture<ReverseHostComponent>;
 
         beforeEach(async () => {
+            setMotion('1.5');
             await TestBed.configureTestingModule({
                 imports: [ReverseHostComponent],
             }).compileComponents();
@@ -175,24 +151,24 @@ describe('OrbitComponent', () => {
             fixture.destroy();
         });
 
-        it('should use reverse direction and custom duration/delay', () => {
+        it('should use reverse direction and custom duration/delay, scaled by --motion', () => {
             expect(animateMock).toHaveBeenCalledWith(
                 [
                     { transform: 'rotate(0deg)' },
                     { transform: 'rotate(360deg)' },
                 ],
                 expect.objectContaining({
-                    duration: 20000,
+                    duration: 30000,
                     direction: 'reverse',
-                    delay: 2000,
+                    delay: 3000,
                 })
             );
         });
     });
 
     describe('reduced motion', () => {
-        it('should not start the rotation animation when reduced motion is preferred', async () => {
-            setReducedMotion(true);
+        it('should not start the rotation animation at --motion 0 (which reduced motion sets)', async () => {
+            setMotion('0');
 
             await TestBed.configureTestingModule({
                 imports: [TestHostComponent],

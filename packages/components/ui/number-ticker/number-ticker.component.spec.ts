@@ -16,12 +16,16 @@ let rafQueue: RafCb[] = [];
 let rafById = new Map<number, RafCb>();
 let rafIdSeq = 0;
 let cancelledIds: number[] = [];
-let reducedMotion = false;
 let animations: FakeAnimation[] = [];
 let originalAnimate: unknown;
 
+/** Reduced motion as the stylesheet expresses it: OS `reduce` sets `--motion: 0` on the root. */
+function setReducedMotion(): void {
+    document.documentElement.style.setProperty('--motion', '0');
+}
+
 /**
- * matchMedia plus a recording `Element.prototype.animate`, and deliberately
+ * A recording `Element.prototype.animate`, and deliberately
  * NOT the frame globals.
  *
  * A suite that only needs to observe the animations a component creates should
@@ -33,19 +37,7 @@ let originalAnimate: unknown;
  * gives up, and the suite reports zero animations.
  */
 function installAnimateStubs(): void {
-    reducedMotion = false;
     animations = [];
-
-    vi.stubGlobal('matchMedia', (query: string) => ({
-        matches: reducedMotion,
-        media: query,
-        onchange: null,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        dispatchEvent: () => false,
-    }));
 
     const proto = Element.prototype as unknown as { animate?: unknown };
     originalAnimate = proto.animate;
@@ -115,6 +107,7 @@ function installStubs(): void {
 
 function restoreStubs(): void {
     vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty('--motion');
     const proto = Element.prototype as unknown as { animate?: unknown };
     if (originalAnimate === undefined) {
         delete proto.animate;
@@ -258,8 +251,8 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         expect(cmp.displayValue()).toBe('20');
     });
 
-    it('jumps straight to the target when reduced motion is preferred', async () => {
-        reducedMotion = true;
+    it('jumps straight to the target at --motion 0 (which reduced motion sets)', async () => {
+        setReducedMotion();
         const fixture = await makeTicker({ value: 1234, duration: 1 });
         const cmp = fixture.componentInstance;
 
@@ -448,7 +441,7 @@ describe('NumberTickerComponent — i18n integration', () => {
     });
 
     async function setup(opts: { locale?: string; providerLocale?: string } = {}): Promise<ComponentFixture<NumberTickerComponent>> {
-        reducedMotion = true;
+        setReducedMotion();
         const { provideUiLocale } = await import('../../lib/i18n');
         await TestBed.configureTestingModule({
             imports: [NumberTickerComponent],

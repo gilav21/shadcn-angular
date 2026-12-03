@@ -72,13 +72,23 @@ describe('SpinnerComponent', () => {
             expect(bars).toHaveLength(5);
         });
 
-        it('should apply staggered animation delays to bars', () => {
+    });
+
+    it('staggers the dots and the bars by animation delays scaled by --motion', () => {
+        const delays = (variant: string): string[] => {
+            fixture.componentRef.setInput('variant', variant);
+            fixture.detectChanges();
             const container = fixture.debugElement.query(By.css('[data-slot="spinner"]'));
-            const bars = container.queryAll(By.css('div'));
-            expect(bars[0].nativeElement.style.animationDelay).toBe('0s');
-            expect(bars[1].nativeElement.style.animationDelay).toBe('0.1s');
-            expect(bars[4].nativeElement.style.animationDelay).toBe('0.4s');
-        });
+            return container.queryAll(By.css('div')).map(el => getComputedStyle(el.nativeElement).animationDelay);
+        };
+        const root = document.documentElement.style;
+        root.setProperty('--motion', '1.5');
+        try {
+            expect(delays('dots')).toEqual(['-0.45s', '-0.225s', '0s']);
+            expect(delays('bars')).toEqual(['0s', '0.15s', '0.3s', '0.45s', '0.6s']);
+        } finally {
+            root.removeProperty('--motion');
+        }
     });
 
     describe('pulse variant', () => {

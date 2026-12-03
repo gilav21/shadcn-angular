@@ -62,8 +62,20 @@ export function getClippingRect(element: HTMLElement): DOMRect {
 }
 
 /**
- * Check if the user prefers reduced motion via the OS-level accessibility setting.
+ * Check whether motion should be suppressed: the computed `--motion` design
+ * token on the root element is `0` (`npx shadcn-angular set-motion 0`, or the
+ * stylesheet's own `prefers-reduced-motion` rule). Where the stylesheet does
+ * not set `--motion`, the OS-level accessibility setting answers instead.
+ * `lib/media.ts` holds the same rule beside `motionScale()`.
  */
 export function prefersReducedMotion(): boolean {
-    return globalThis.window?.matchMedia('(prefers-reduced-motion: reduce)').matches ?? false;
+    const win = globalThis.window;
+    if (!win) return false;
+    const root = win.document?.documentElement;
+    if (root && typeof win.getComputedStyle === 'function') {
+        // An unset token reads as '' and parses to NaN: defer to the OS setting.
+        const token = Number.parseFloat(win.getComputedStyle(root).getPropertyValue('--motion'));
+        if (Number.isFinite(token)) return token <= 0;
+    }
+    return win.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }

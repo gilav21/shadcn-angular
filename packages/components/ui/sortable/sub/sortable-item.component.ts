@@ -6,7 +6,6 @@ import {
     inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { prefersReducedMotion } from '../../../lib/media';
 import { SortableComponent } from '../sortable.component';
 
 /** Wraps one rendered row inside ui-sortable. */
@@ -63,7 +62,7 @@ export class SortableItemComponent {
         const idx = this.index();
         if (this.parent?.dragSource() !== idx) return {};
         const delta = this.parent?.effectiveDragDelta() ?? { x: 0, y: 0 };
-        const lift = prefersReducedMotion() ? '' : ' scale(1.02) rotate(1.5deg)';
+        const lift = this.parent?.dragReducedMotion() ? '' : ' scale(1.02) rotate(1.5deg)';
         return {
             transform: `translate(${delta.x}px, ${delta.y}px)${lift}`,
             position: 'relative',

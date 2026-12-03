@@ -11,7 +11,7 @@ import {
     NgZone,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale } from '../../lib/media';
 
 @Component({
     selector: 'ui-marquee',
@@ -58,12 +58,13 @@ export class MarqueeComponent implements AfterViewInit, OnDestroy {
     private frameId: number | null = null;
 
     ngAfterViewInit(): void {
-        if (prefersReducedMotion()) return;
+        const scale = motionScale();
+        if (scale === 0) return;
 
         this.ngZone.runOutsideAngular(() => {
             this.frameId = requestAnimationFrame(() => {
                 this.frameId = null;
-                this.setupAnimation();
+                this.setupAnimation(scale);
             });
         });
     }
@@ -88,7 +89,7 @@ export class MarqueeComponent implements AfterViewInit, OnDestroy {
         }
     }
 
-    private setupAnimation(): void {
+    private setupAnimation(scale: number): void {
         const track = this.trackRef?.nativeElement;
         const segment = this.segmentRef?.nativeElement;
         if (!track || !segment) return;
@@ -116,7 +117,7 @@ export class MarqueeComponent implements AfterViewInit, OnDestroy {
                     { transform: `translateY(-${segmentHeight}px)` },
                 ],
                 {
-                    duration: this.speed() * 1000,
+                    duration: this.speed() * 1000 * scale,
                     iterations: Infinity,
                     easing: 'linear',
                     direction: isReverse ? 'reverse' : 'normal',
@@ -130,7 +131,7 @@ export class MarqueeComponent implements AfterViewInit, OnDestroy {
                     { transform: `translateX(-${segmentWidth}px)` },
                 ],
                 {
-                    duration: this.speed() * 1000,
+                    duration: this.speed() * 1000 * scale,
                     iterations: Infinity,
                     easing: 'linear',
                     direction: isReverse ? 'reverse' : 'normal',

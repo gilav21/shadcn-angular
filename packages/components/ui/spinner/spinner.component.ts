@@ -101,7 +101,7 @@ export class SpinnerComponent implements AfterViewInit {
   private readonly _hasCustomContent = signal(false);
   readonly hasCustomContent = this._hasCustomContent.asReadonly();
 
-  readonly barDelays = ['0s', '0.1s', '0.2s', '0.3s', '0.4s'];
+  readonly barDelays = [0, 0.1, 0.2, 0.3, 0.4].map(s => `calc(${s}s * var(--motion, 1))`);
 
   protected readonly cn = cn;
 

@@ -369,8 +369,12 @@ describe('SortableComponent', () => {
         const items: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('[data-slot="sortable-item"]');
 
         items[2].dispatchEvent(new MouseEvent('mousedown', { clientX: 5, clientY: 95, bubbles: true }));
+        // The lift's reduced-motion answer is read once per drag, not per move (a computed-style
+        // lookup on every pointer move): a token change mid-drag waits for the next drag.
+        document.documentElement.style.setProperty('--motion', '0');
         globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 5, clientY: 10 }));
         fixture.detectChanges();
+        document.documentElement.style.removeProperty('--motion');
 
         const ghost: HTMLElement | null = fixture.nativeElement.querySelector('[data-slot="sortable-ghost"]');
         expect(ghost).not.toBeNull();
@@ -1222,7 +1226,7 @@ describe('SortableComponent — coverage completion', () => {
         expect(sortable.dragSource()).toBeNull();
     });
 
-    it('built-in land effect is skipped when prefers-reduced-motion is set', () => {
+    it('built-in land effect is skipped at --motion 0 (which reduced motion sets)', () => {
         vi.useFakeTimers();
         @Component({
             selector: 'app-reduced-host',
@@ -1240,14 +1244,7 @@ describe('SortableComponent — coverage completion', () => {
             readonly rows = signal<TestRow[]>([{ id: 1, name: 'A' }, { id: 2, name: 'B' }]);
             readonly pulseFn = (): string => SORTABLE_LAND_EFFECTS.pulse;
         }
-        const win = globalThis.window as unknown as { matchMedia: (q: string) => unknown };
-        const stubbed = win.matchMedia;
-        win.matchMedia = (query: string) => ({
-            matches: true, media: query, onchange: null,
-            addEventListener(): void {}, removeEventListener(): void {},
-            addListener(): void {}, removeListener(): void {},
-            dispatchEvent(): boolean { return false; },
-        });
+        document.documentElement.style.setProperty('--motion', '0');
         const f = TestBed.createComponent(ReducedHost);
         document.body.appendChild(f.nativeElement);
         f.detectChanges();
@@ -1265,7 +1262,7 @@ describe('SortableComponent — coverage completion', () => {
         });
         expect(additive).toBe(false);
         animateSpy.mockRestore();
-        win.matchMedia = stubbed;
+        document.documentElement.style.removeProperty('--motion');
         document.body.removeChild(f.nativeElement);
     });
 

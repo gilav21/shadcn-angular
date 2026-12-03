@@ -19,30 +19,15 @@ class TestHostComponent {
     cls = signal('');
 }
 
-type MatchMediaFn = (query: string) => MediaQueryList;
-
-function stubMatchMedia(reduced: boolean): void {
-    const impl = ((query: string) =>
-        ({
-            matches: reduced,
-            media: query,
-            onchange: null,
-            addListener: () => undefined,
-            removeListener: () => undefined,
-            addEventListener: () => undefined,
-            removeEventListener: () => undefined,
-            dispatchEvent: () => false,
-        }) as unknown as MediaQueryList) as MatchMediaFn;
-    (globalThis as unknown as { matchMedia: MatchMediaFn }).matchMedia = impl;
-    (globalThis as unknown as { window: { matchMedia: MatchMediaFn } }).window.matchMedia = impl;
+/** Reduced motion as the stylesheet expresses it: OS `reduce` sets `--motion: 0` on the root. */
+function setReducedMotion(): void {
+    document.documentElement.style.setProperty('--motion', '0');
 }
 
 describe('GradientTextComponent', () => {
     let fixture: ComponentFixture<TestHostComponent>;
     let host: TestHostComponent;
     let rafSpy: ReturnType<typeof vi.spyOn>;
-    let originalMatchMedia: MatchMediaFn | undefined;
-    let originalWindowMatchMedia: MatchMediaFn | undefined;
 
     async function createFixture(): Promise<void> {
         await TestBed.configureTestingModule({
@@ -55,25 +40,12 @@ describe('GradientTextComponent', () => {
     }
 
     beforeEach(() => {
-        const g = globalThis as unknown as {
-            matchMedia?: MatchMediaFn;
-            window: { matchMedia?: MatchMediaFn };
-        };
-        originalMatchMedia = g.matchMedia;
-        originalWindowMatchMedia = g.window?.matchMedia;
-
         rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
-        stubMatchMedia(false);
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
-        const g = globalThis as unknown as {
-            matchMedia?: MatchMediaFn;
-            window: { matchMedia?: MatchMediaFn };
-        };
-        g.matchMedia = originalMatchMedia;
-        if (g.window) g.window.matchMedia = originalWindowMatchMedia;
+        document.documentElement.style.removeProperty('--motion');
     });
 
     it('should render projected content', async () => {
@@ -131,8 +103,8 @@ describe('GradientTextComponent', () => {
         expect(hostEl().style.backgroundPosition).toBe('50% 50%');
     });
 
-    it('should NOT start the animation loop when reduced motion is preferred', async () => {
-        stubMatchMedia(true);
+    it('should NOT start the animation loop at --motion 0 (which reduced motion sets)', async () => {
+        setReducedMotion();
         await createFixture();
         // The animation writes 'X% 50%'; the background shorthand alone leaves its own default.
         expect(hostEl().style.backgroundPosition).not.toMatch(/% 50%$/);

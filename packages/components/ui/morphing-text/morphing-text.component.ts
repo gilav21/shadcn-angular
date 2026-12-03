@@ -40,7 +40,7 @@ export class MorphingTextComponent implements OnInit, OnDestroy {
     private intervalId: ReturnType<typeof setInterval> | null = null;
 
     classes = computed(() => cn('relative inline-block', this.class()));
-    transitionDuration = computed(() => `${Math.min(this.interval() / 3, 500)}ms`);
+    transitionDuration = computed(() => `calc(${Math.min(this.interval() / 3, 500)}ms * var(--motion, 1))`);
 
     currentText = computed(() => {
         const t = this.texts();

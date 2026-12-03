@@ -14,15 +14,9 @@ class TestHostComponent {
     cls = signal('');
 }
 
-interface WindowLike {
-    matchMedia?: (q: string) => { matches: boolean };
-}
-
 describe('MorphingTextComponent', () => {
     let fixture: ComponentFixture<TestHostComponent>;
     let host: TestHostComponent;
-    let originalMatchMedia: WindowLike['matchMedia'];
-    let reducedMotion = false;
 
     const getComp = (): MorphingTextComponent =>
         fixture.debugElement.query(By.directive(MorphingTextComponent))
@@ -30,11 +24,6 @@ describe('MorphingTextComponent', () => {
 
     beforeEach(async () => {
         vi.useFakeTimers();
-
-        const win = globalThis.window as unknown as WindowLike;
-        originalMatchMedia = win.matchMedia;
-        reducedMotion = false;
-        win.matchMedia = (): { matches: boolean } => ({ matches: reducedMotion });
 
         await TestBed.configureTestingModule({
             imports: [TestHostComponent],
@@ -46,12 +35,7 @@ describe('MorphingTextComponent', () => {
 
     afterEach(() => {
         fixture.destroy();
-        const win = globalThis.window as unknown as WindowLike;
-        if (originalMatchMedia) {
-            win.matchMedia = originalMatchMedia;
-        } else {
-            delete win.matchMedia;
-        }
+        document.documentElement.style.removeProperty('--motion');
         vi.useRealTimers();
     });
 
@@ -122,8 +106,8 @@ describe('MorphingTextComponent', () => {
         expect(comp.currentText()).toBe('Solo');
     });
 
-    it('should not start the loop when reduced motion is preferred', () => {
-        reducedMotion = true;
+    it('should not start the loop at --motion 0 (which reduced motion sets)', () => {
+        document.documentElement.style.setProperty('--motion', '0');
         fixture.detectChanges();
         const comp = getComp();
 
@@ -155,12 +139,12 @@ describe('MorphingTextComponent', () => {
     it('should cap transition duration at 500ms for long intervals', () => {
         host.interval.set(6000);
         fixture.detectChanges();
-        expect(getComp().transitionDuration()).toBe('500ms');
+        expect(getComp().transitionDuration()).toBe('calc(500ms * var(--motion, 1))');
     });
 
     it('should use a third of the interval as transition duration for short intervals', () => {
         host.interval.set(900);
         fixture.detectChanges();
-        expect(getComp().transitionDuration()).toBe('300ms');
+        expect(getComp().transitionDuration()).toBe('calc(300ms * var(--motion, 1))');
     });
 });

@@ -5,7 +5,6 @@ import {
     describe,
     it,
     expect,
-    vi,
     beforeEach,
     afterEach,
 } from 'vitest';
@@ -47,12 +46,9 @@ class TestHostComponent {
 
 /** Browser APIs jsdom lacks; saved here and restored in afterEach. */
 const savedRaf = globalThis.requestAnimationFrame;
-const savedMatchMedia = globalThis.window?.matchMedia;
 const savedAnimate = (HTMLElement.prototype as unknown as { animate?: unknown })
     .animate;
 
-/** Toggled per-test to exercise the reduced-motion early return. */
-let reducedMotion = false;
 /** Every FakeAnimation produced by the stubbed HTMLElement.animate. */
 let animations: FakeAnimation[] = [];
 /** rAF callbacks queued by the component, flushed via flushRaf(). */
@@ -68,7 +64,6 @@ function flushRaf(): void {
 }
 
 function installStubs(): void {
-    reducedMotion = false;
     animations = [];
     rafQueue = [];
 
@@ -79,18 +74,6 @@ function installStubs(): void {
         rafQueue.push(cb);
         return rafQueue.length;
     }) as typeof globalThis.requestAnimationFrame;
-
-    globalThis.window.matchMedia = ((query: string) =>
-        ({
-            matches: reducedMotion,
-            media: query,
-            onchange: null,
-            addListener: vi.fn(),
-            removeListener: vi.fn(),
-            addEventListener: vi.fn(),
-            removeEventListener: vi.fn(),
-            dispatchEvent: vi.fn(),
-        }) as unknown as MediaQueryList) as typeof globalThis.window.matchMedia;
 
     (HTMLElement.prototype as unknown as { animate: unknown }).animate =
         function (
@@ -119,12 +102,7 @@ function installStubs(): void {
 
 function restoreStubs(): void {
     globalThis.requestAnimationFrame = savedRaf;
-    if (savedMatchMedia) {
-        globalThis.window.matchMedia = savedMatchMedia;
-    } else {
-        delete (globalThis.window as unknown as { matchMedia?: unknown })
-            .matchMedia;
-    }
+    document.documentElement.style.removeProperty('--motion');
     if (savedAnimate) {
         (HTMLElement.prototype as unknown as { animate: unknown }).animate =
             savedAnimate;
@@ -188,8 +166,8 @@ describe('MarqueeComponent', () => {
         ).toContain('my-marquee');
     });
 
-    it('should not set up an animation when reduced motion is preferred', () => {
-        reducedMotion = true;
+    it('should not set up an animation at --motion 0 (which reduced motion sets)', () => {
+        document.documentElement.style.setProperty('--motion', '0');
         fixture.detectChanges();
         flushRaf();
 
@@ -243,13 +221,14 @@ describe('MarqueeComponent', () => {
         expect(anim!.options.direction).toBe('reverse');
     });
 
-    it('should honor the speed input as animation duration', () => {
+    it('should honor the speed input as animation duration, scaled by --motion', () => {
         host.speed.set(40);
+        document.documentElement.style.setProperty('--motion', '1.5');
         fixture.detectChanges();
         flushRaf();
 
         const anim = getAnimation(getComponent(fixture));
-        expect(anim!.options.duration).toBe(40000);
+        expect(anim!.options.duration).toBe(60000);
     });
 
     it('should not pause the animation on hover when pauseOnHover is false', () => {

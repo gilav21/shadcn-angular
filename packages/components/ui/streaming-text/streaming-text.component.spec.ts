@@ -3,32 +3,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { StreamingTextComponent } from './streaming-text.component';
 
-interface MatchMediaResult {
-    matches: boolean;
-    media: string;
-    addEventListener: () => void;
-    removeEventListener: () => void;
-    addListener: () => void;
-    removeListener: () => void;
-    dispatchEvent: () => boolean;
-    onchange: null;
-}
-
-function stubMatchMedia(reduced: boolean): void {
-    const impl = (query: string): MatchMediaResult => ({
-        matches: reduced,
-        media: query,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        dispatchEvent: () => false,
-        onchange: null,
-    });
-    vi.stubGlobal('matchMedia', impl);
-    (globalThis.window as unknown as { matchMedia: typeof impl }).matchMedia = impl;
-}
-
 describe('StreamingTextComponent', () => {
     let component: StreamingTextComponent;
     let fixture: ComponentFixture<StreamingTextComponent>;
@@ -49,7 +23,6 @@ describe('StreamingTextComponent', () => {
     beforeEach(() => {
         destroyed = false;
         vi.useFakeTimers();
-        stubMatchMedia(false);
     });
 
     afterEach(() => {
@@ -57,6 +30,7 @@ describe('StreamingTextComponent', () => {
         vi.clearAllTimers();
         vi.useRealTimers();
         vi.unstubAllGlobals();
+        document.documentElement.style.removeProperty('--motion');
     });
 
     it('reveals text char-by-char and marks typing while active', () => {
@@ -115,8 +89,8 @@ describe('StreamingTextComponent', () => {
         expect(cursor).toBeNull();
     });
 
-    it('reveals full text instantly and emits complete when reduced motion is preferred', () => {
-        stubMatchMedia(true);
+    it('reveals full text instantly and emits complete at --motion 0 (which reduced motion sets)', () => {
+        document.documentElement.style.setProperty('--motion', '0');
         const done = vi.fn();
         create();
         component.complete.subscribe(() => done());

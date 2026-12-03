@@ -75,8 +75,11 @@ will fail in your project.
 
 `--motion` multiplies every animation and transition duration the
 components declare: Tailwind's `transition*` / `duration-*` /
-`animate-{spin,ping,pulse,bounce}` utilities, the components' own CSS, and
-the JS-driven animations (a `--motion` of `0` stops those too). Set it with
+`animate-{spin,ping,pulse,bounce}` utilities, the components' own CSS and
+inline styles, and the durations and delays of the Web Animations the
+components start in script. Animations driven frame by frame or by timers
+(typing, counting, rotating words, canvas effects) stop at a `--motion` of
+`0` but keep their own speed at other levels. Set it with
 `init --motion <0|1|2>` or `set-motion <0|1|2>` (`0` none, `1` default,
 `2` expressive = 1.5x). When the operating system asks for reduced motion,
 `--motion` drops to `0` regardless of the level you set; to override that,

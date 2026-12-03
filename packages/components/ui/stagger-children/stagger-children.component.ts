@@ -10,7 +10,7 @@ import {
     NgZone,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale, prefersReducedMotion } from '../../lib/media';
 import { createIntersectionObserver } from '../../lib/observers';
 
 @Component({
@@ -128,10 +128,11 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
     private animateChildren(): void {
         const children = (this.el.nativeElement as HTMLElement).children;
         const translate = this.getTranslate();
+        const scale = motionScale();
 
         for (let i = 0; i < children.length; i++) {
             const child = children[i] as HTMLElement;
-            const totalDelay = this.delay() + i * this.staggerDelay();
+            const totalDelay = (this.delay() + i * this.staggerDelay()) * scale;
 
             const anim = child.animate(
                 [
@@ -147,7 +148,7 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
                     },
                 ],
                 {
-                    duration: this.duration(),
+                    duration: this.duration() * scale,
                     delay: totalDelay,
                     easing: 'cubic-bezier(0.2, 0.6, 0.35, 1)',
                     fill: 'forwards',

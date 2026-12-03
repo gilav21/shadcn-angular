@@ -83,14 +83,11 @@ type AnimatableProto = { animate?: (...args: unknown[]) => Animation };
 describe('StaggerChildrenComponent', () => {
     let fixture: ComponentFixture<TestHostComponent>;
     let host: TestHostComponent;
-    let reducedMotion: boolean;
     let hadAnimate: boolean;
-    let originalMatchMedia: unknown;
 
     beforeEach(async () => {
         observers.length = 0;
         rafCallbacks.length = 0;
-        reducedMotion = false;
 
         const proto = HTMLElement.prototype as unknown as AnimatableProto;
         hadAnimate = 'animate' in proto;
@@ -98,9 +95,6 @@ describe('StaggerChildrenComponent', () => {
             proto.animate = () => makeAnimation();
         }
 
-        const win = globalThis.window as unknown as { matchMedia: unknown };
-        originalMatchMedia = win.matchMedia;
-        win.matchMedia = vi.fn(() => ({ matches: reducedMotion }));
         vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
             rafCallbacks.push(cb);
             return rafCallbacks.length;
@@ -119,7 +113,7 @@ describe('StaggerChildrenComponent', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
-        (globalThis.window as unknown as { matchMedia: unknown }).matchMedia = originalMatchMedia;
+        document.documentElement.style.removeProperty('--motion');
         if (!hadAnimate) {
             delete (HTMLElement.prototype as unknown as AnimatableProto).animate;
         }
@@ -184,10 +178,10 @@ describe('StaggerChildrenComponent', () => {
         expect(observers[0].disconnect).not.toHaveBeenCalled();
     });
 
-    it('should skip all animation setup when reduced motion is preferred', async () => {
+    it('should skip all animation setup at --motion 0 (which reduced motion sets)', async () => {
         fixture.destroy();
         TestBed.resetTestingModule();
-        reducedMotion = true;
+        document.documentElement.style.setProperty('--motion', '0');
         observers.length = 0;
         rafCallbacks.length = 0;
 
@@ -229,7 +223,7 @@ describe('StaggerChildrenComponent', () => {
         expect(children.map((child) => child.style.opacity)).toEqual(children.map(() => ''));
     });
 
-    it('should not animate from playAnimation when reduced motion is preferred', () => {
+    it('should not animate from playAnimation at --motion 0 (which reduced motion sets)', () => {
         const animateSpy = vi
             .spyOn(HTMLElement.prototype, 'animate')
             .mockReturnValue(makeAnimation());
@@ -239,7 +233,7 @@ describe('StaggerChildrenComponent', () => {
         expect(animateSpy).toHaveBeenCalledTimes(3);
 
         animateSpy.mockClear();
-        reducedMotion = true;
+        document.documentElement.style.setProperty('--motion', '0');
         comp.playAnimation();
 
         const hostEl = fixture.debugElement.query(By.directive(StaggerChildrenComponent));
@@ -280,8 +274,9 @@ describe('StaggerChildrenComponent', () => {
         );
     });
 
-    it('should pass duration and fill forwards to animation options', () => {
+    it('should pass duration, scaled by --motion, and fill forwards to animation options', () => {
         host.duration.set(250);
+        document.documentElement.style.setProperty('--motion', '1.5');
         fixture.detectChanges();
         const animateSpy = vi
             .spyOn(HTMLElement.prototype, 'animate')
@@ -292,7 +287,7 @@ describe('StaggerChildrenComponent', () => {
         expect(animateSpy).toHaveBeenCalledWith(
             expect.any(Array),
             expect.objectContaining({
-                duration: 250,
+                duration: 375,
                 fill: 'forwards',
                 easing: 'cubic-bezier(0.2, 0.6, 0.35, 1)',
             }),
@@ -404,9 +399,10 @@ describe('StaggerChildrenComponent', () => {
         );
     });
 
-    it('should include base delay in staggered delays when base delay is set', () => {
+    it('should include base delay in staggered delays when base delay is set, scaled by --motion', () => {
         host.delay.set(100);
         host.staggerDelay.set(50);
+        document.documentElement.style.setProperty('--motion', '1.5');
         fixture.detectChanges();
 
         const animateSpy = vi
@@ -418,17 +414,17 @@ describe('StaggerChildrenComponent', () => {
         expect(animateSpy).toHaveBeenNthCalledWith(
             1,
             expect.any(Array),
-            expect.objectContaining({ delay: 100 }),
+            expect.objectContaining({ delay: 150 }),
         );
         expect(animateSpy).toHaveBeenNthCalledWith(
             2,
             expect.any(Array),
-            expect.objectContaining({ delay: 150 }),
+            expect.objectContaining({ delay: 225 }),
         );
         expect(animateSpy).toHaveBeenNthCalledWith(
             3,
             expect.any(Array),
-            expect.objectContaining({ delay: 200 }),
+            expect.objectContaining({ delay: 300 }),
         );
     });
 });

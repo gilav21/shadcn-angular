@@ -14,15 +14,6 @@ class TestHostComponent {
     cls = signal('');
 }
 
-type MediaQueryLike = { matches: boolean; media: string };
-
-let reducedMotion = false;
-const originalMatchMedia = globalThis.window.matchMedia;
-
-function fakeMatchMedia(query: string): MediaQueryLike {
-    return { matches: reducedMotion, media: query };
-}
-
 function comp(fixture: ComponentFixture<TestHostComponent>): WordRotateComponent {
     return fixture.debugElement.query(By.directive(WordRotateComponent))
         .componentInstance as WordRotateComponent;
@@ -37,9 +28,6 @@ describe('WordRotateComponent', () => {
     let host: TestHostComponent;
 
     beforeEach(async () => {
-        reducedMotion = false;
-        (globalThis.window as unknown as { matchMedia: typeof fakeMatchMedia }).matchMedia =
-            fakeMatchMedia;
         vi.useFakeTimers();
 
         await TestBed.configureTestingModule({
@@ -53,8 +41,7 @@ describe('WordRotateComponent', () => {
 
     afterEach(() => {
         vi.useRealTimers();
-        (globalThis.window as unknown as { matchMedia: typeof originalMatchMedia }).matchMedia =
-            originalMatchMedia;
+        document.documentElement.style.removeProperty('--motion');
     });
 
     it('should contain the text of each word in separate spans', () => {
@@ -110,8 +97,8 @@ describe('WordRotateComponent', () => {
         expect(texts).toEqual(['Foo', 'Bar']);
     });
 
-    it('should not schedule rotation when reduced motion is preferred', () => {
-        reducedMotion = true;
+    it('should not schedule rotation at --motion 0 (which reduced motion sets)', () => {
+        document.documentElement.style.setProperty('--motion', '0');
 
         const staticFixture = TestBed.createComponent(TestHostComponent);
         staticFixture.detectChanges();
