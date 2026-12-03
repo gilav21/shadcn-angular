@@ -138,7 +138,7 @@ export class CodeBlockComponent {
 
     /** `aria-label` for the copy button — flips to the "copied" message for a moment after a click. */
     readonly copyAriaLabel = computed(() =>
-        this.copied() ? (this.t().copied ?? 'Copied') : (this.t().copy ?? 'Copy'),
+        this.copied() ? this.t().copied : this.t().copy,
     );
 
     readonly lineNumberWidth = computed(() => {

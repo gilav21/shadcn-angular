@@ -7,8 +7,7 @@ import type { LocaleInput, LocaleMeta } from './i18n.types';
  * to a concrete dictionary.
  *
  * Resolution order:
- * 1. `input` is a non-null object → use it as-is (consumer-supplied custom
- *    locale).
+ * 1. `input` is a non-null object → the consumer-supplied custom locale.
  * 2. `input` is a non-empty string → look up `registry[input]`.
  * 3. If step 2 missed (or `input` was `undefined`/`''`) → look up
  *    `registry[globalKey]`.
@@ -16,6 +15,12 @@ import type { LocaleInput, LocaleMeta } from './i18n.types';
  * 5. If even the fallback is absent the registry is malformed; throw a
  *    descriptive error so the failure mode is loud, not a silent
  *    `undefined` reaching a template.
+ *
+ * Whatever was chosen is laid over `registry[fallback]`, so a key that a
+ * partial dictionary omits (a hand-written custom locale, or one written
+ * before the key existed) reads the English entry. This is the library's one
+ * fallback path: every key a component reads falls back, not only the ones a
+ * component remembered to guard with `??`.
  *
  * Treating `''` the same as `undefined` means components binding `locale`
  * to a form control / query param that hasn't been set yet still inherit
@@ -27,17 +32,31 @@ export function resolveLocale<T extends LocaleMeta>(
     globalKey: string,
     fallback = 'en',
 ): T {
-    if (input && typeof input === 'object') return input;
+    const base = registry[fallback];
+    if (input && typeof input === 'object') return withFallback(input, base);
     const explicit =
         typeof input === 'string' && input.length > 0 ? registry[input] : undefined;
-    const resolved = explicit ?? registry[globalKey] ?? registry[fallback];
+    const resolved = explicit ?? registry[globalKey] ?? base;
     if (!resolved) {
         throw new Error(
             `[shadcn-angular i18n] Locale registry is missing the "${fallback}" fallback entry. ` +
                 `Every registry must define at least the fallback locale.`,
         );
     }
-    return resolved;
+    return withFallback(resolved, base);
+}
+
+/**
+ * `dictionary` with every key it omits read from `base` (shallow), except
+ * `rtl`: that describes the locale rather than translating anything, and an
+ * omitted `rtl` means "unknown" (a component may keep the consumer's own
+ * direction then), not "the fallback's direction".
+ */
+function withFallback<T extends LocaleMeta>(dictionary: T, base: T | undefined): T {
+    if (base === undefined || dictionary === base) return dictionary;
+    const merged = { ...base, ...dictionary };
+    if (dictionary.rtl === undefined) delete merged.rtl;
+    return merged;
 }
 
 /**
@@ -68,6 +87,37 @@ export function createLocaleSelector<T extends LocaleMeta>(
     }
     const globalLocale = inject(UI_LOCALE_ID);
     return computed(() => resolveLocale(localeInput(), registry, globalLocale(), fallback));
+}
+
+/**
+ * A sub-component's effective `locale` input: its own when set, otherwise the
+ * parent compound component's.
+ *
+ * `provideComponentLocale` re-broadcasts only the parent's locale *code*
+ * through `UI_LOCALE_ID`, so a custom dictionary object on the parent would
+ * reach a sub-component as a code it cannot look up, and the sub-component
+ * would fall back to the app locale. A sub-component that reads the **same
+ * dictionary type** as its parent passes the parent's input through this
+ * instead. Only for the same dictionary type — a parent's object is
+ * meaningless to a sub-component with a different dictionary.
+ *
+ * ```ts
+ * private readonly carousel = inject(CAROUSEL);
+ * readonly locale = input<LocaleInput<CarouselLocale>>();
+ * protected readonly t = createLocaleSelector(
+ *     inheritLocale(this.locale, () => this.carousel.locale()),
+ *     CAROUSEL_LOCALES,
+ * );
+ * ```
+ */
+export function inheritLocale<T extends LocaleMeta>(
+    own: Signal<LocaleInput<T> | undefined>,
+    parent: () => LocaleInput<T> | undefined,
+): Signal<LocaleInput<T> | undefined> {
+    return computed(() => {
+        const value = own();
+        return value === undefined || value === '' ? parent() : value;
+    });
 }
 
 /**

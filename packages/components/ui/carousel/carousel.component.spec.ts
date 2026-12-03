@@ -519,30 +519,29 @@ describe('Carousel — i18n integration', () => {
         expect(next.nativeElement.querySelector('.sr-only').textContent.trim()).toBe('השקופית הבאה');
     });
 
-    it('accepts a fully custom CarouselLocale object on each button', async () => {
+    it('names the slides and the buttons from a custom CarouselLocale object set on the carousel', async () => {
         @Component({
             standalone: true,
             imports: [CarouselComponent, CarouselContentComponent, CarouselItemComponent, CarouselPreviousComponent, CarouselNextComponent],
             template: `
-                <ui-carousel>
+                <ui-carousel [locale]="custom">
                     <ui-carousel-content><ui-carousel-item>Slide 1</ui-carousel-item></ui-carousel-content>
-                    <ui-carousel-previous [locale]="prevLocale" />
-                    <ui-carousel-next [locale]="nextLocale" />
+                    <ui-carousel-previous />
+                    <ui-carousel-next />
                 </ui-carousel>
             `,
         })
         class CustomLocaleHost {
-            prevLocale = { code: 'xx', previousSlide: 'CUSTOM_PREV', nextSlide: 'CUSTOM_NEXT', carousel: 'CUSTOM_CAROUSEL', slide: 'CUSTOM_SLIDE' };
-            nextLocale = { code: 'xx', previousSlide: 'CUSTOM_PREV', nextSlide: 'CUSTOM_NEXT', carousel: 'CUSTOM_CAROUSEL', slide: 'CUSTOM_SLIDE' };
+            custom = { code: 'xx', previousSlide: 'Zurück', nextSlide: 'Weiter', carousel: 'Bildlauf', slide: 'Bild' };
         }
 
         await TestBed.configureTestingModule({ imports: [CustomLocaleHost] }).compileComponents();
         const fixture = TestBed.createComponent(CustomLocaleHost);
         fixture.detectChanges();
-        const prev = fixture.debugElement.query(By.css('[data-slot="carousel-previous"]'));
-        const next = fixture.debugElement.query(By.css('[data-slot="carousel-next"]'));
-        expect(prev.nativeElement.getAttribute('aria-label')).toBe('CUSTOM_PREV');
-        expect(next.nativeElement.getAttribute('aria-label')).toBe('CUSTOM_NEXT');
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.querySelector('[data-slot="carousel-item"]')?.getAttribute('aria-roledescription')).toBe('Bild');
+        expect(root.querySelector('[data-slot="carousel-previous"]')?.getAttribute('aria-label')).toBe('Zurück');
+        expect(root.querySelector('[data-slot="carousel-next"] .sr-only')?.textContent?.trim()).toBe('Weiter');
     });
 
     it('per-instance locale input on a button overrides the global', async () => {

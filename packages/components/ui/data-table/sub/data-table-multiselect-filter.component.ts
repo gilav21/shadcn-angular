@@ -75,10 +75,10 @@ export class DataTableMultiselectFilterComponent<T = unknown> {
   protected readonly t = this.i18n.t;
   protected readonly dir = this.i18n.dir;
 
-  readonly resolvedPlaceholder = computed(() => this.placeholder() ?? this.t().searchPlaceholder ?? DATA_TABLE_LOCALES['en'].searchPlaceholder);
-  readonly selectAllLabel = computed(() => this.t().selectAllRows ?? DATA_TABLE_LOCALES['en'].selectAllRows);
-  readonly clearAllLabel = computed(() => this.t().clearAll ?? DATA_TABLE_LOCALES['en'].clearAll);
-  readonly noResultsLabel = computed(() => this.t().noResultsLabel ?? DATA_TABLE_LOCALES['en'].noResultsLabel);
+  readonly resolvedPlaceholder = computed(() => this.placeholder() ?? this.t().searchPlaceholder);
+  readonly selectAllLabel = computed(() => this.t().selectAllRows);
+  readonly clearAllLabel = computed(() => this.t().clearAll);
+  readonly noResultsLabel = computed(() => this.t().noResultsLabel);
 
   /**
    * The selected {@link valueWith} values after each toggle, or `null` when the

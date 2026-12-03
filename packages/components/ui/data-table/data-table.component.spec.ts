@@ -3927,29 +3927,41 @@ describe('DataTableComponent — i18n integration', () => {
 
     it('renders English fallbacks when a custom DataTableLocale partial omits keys (no "undefined" strings reach the DOM)', async () => {
         // Consumers escape strict typing via `as DataTableLocale` casts or
-        // dynamic translation sources. Per-field `??` fallbacks keep the
-        // chrome usable even with a partial dictionary.
-        const partial = { code: 'xx' } as unknown as DataTableLocale;
+        // dynamic translation sources. Every key the dictionary omits reads
+        // the English entry: the template's raw reads and the pagination
+        // child included, not only the label computeds.
+        const partial = { code: 'xx', pageLabel: 'Seite' } as unknown as DataTableLocale;
         const fixture = await setup(partial);
         fixture.componentRef.setInput('enableColumnResize', true);
+        fixture.componentRef.setInput('enableRowSelection', true);
         fixture.detectChanges();
         const cmp = fixture.componentInstance;
+        const root = fixture.nativeElement as HTMLElement;
         const resizeNames = Array.from(
-            (fixture.nativeElement as HTMLElement).querySelectorAll('[role="separator"]'),
+            root.querySelectorAll('[role="separator"]'),
             (el) => el.getAttribute('aria-label'),
         );
         expect(resizeNames).toEqual([
             'Resize ID column (double-click or double-tap to auto-fit)',
             'Resize Name column (double-click or double-tap to auto-fit)',
         ]);
+        const checkboxNames = Array.from(
+            root.querySelectorAll('input[type="checkbox"]'),
+            (el) => el.getAttribute('aria-label'),
+        );
+        expect(checkboxNames).toEqual(['Select all', 'Select row', 'Select row']);
+        const pagerNames = Array.from(
+            root.querySelectorAll('ui-data-table-pagination .sr-only'),
+            (el) => el.textContent?.trim(),
+        );
+        expect(pagerNames).toEqual(['Go to first page', 'Go to previous page', 'Go to next page', 'Go to last page']);
+        expect(cmp.pageLabel()).toBe('Seite');
         expect(cmp.filterPlaceholder()).toBe('Filter...');
         expect(cmp.columnsLabel()).toBe('Columns');
         expect(cmp.noResultsLabel()).toBe('No results found.');
         expect(cmp.rowsPerPageLabel()).toBe('Rows per page');
-        expect(cmp.pageLabel()).toBe('Page');
         expect(cmp.ofLabel()).toBe('of');
         expect(cmp.toggleColumnsLabel()).toBe('Toggle columns');
-        // toggleColumnAriaLabel must not throw on a missing template.
         expect(cmp.toggleColumnAriaLabel('Name')).toBe('Toggle Name column');
     });
 });

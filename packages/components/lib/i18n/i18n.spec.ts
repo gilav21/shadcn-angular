@@ -103,9 +103,15 @@ describe('resolveLocale (pure)', () => {
         expect(resolveLocale('he', TEST_LOCALES, 'en').greeting).toBe('שלום');
     });
 
-    it('returns the passed-in object when given a custom locale', () => {
+    it('reads a custom locale, and the fallback entry for every key it omits', () => {
         const custom: TestLocale = { code: 'xx', greeting: 'Xy' };
-        expect(resolveLocale(custom, TEST_LOCALES, 'en')).toBe(custom);
+        expect(resolveLocale(custom, TEST_LOCALES, 'he')).toEqual({ code: 'xx', greeting: 'Xy' });
+        const partial = { code: 'xx' } as TestLocale;
+        expect(resolveLocale(partial, TEST_LOCALES, 'he')).toEqual({ code: 'xx', greeting: 'Hello' });
+        // `rtl` is not translated: an omitted one stays unknown, whatever the fallback's direction.
+        expect(resolveLocale(partial, TEST_LOCALES, 'fr', 'he')).toStrictEqual({ code: 'xx', greeting: 'שלום' });
+        const builtInPartial = { ...TEST_LOCALES, fr: { code: 'fr' } as TestLocale };
+        expect(resolveLocale('fr', builtInPartial, 'he').greeting).toBe('Hello');
     });
 
     it('falls back to the global key when input is undefined', () => {

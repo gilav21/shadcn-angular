@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { CAROUSEL } from '../carousel.component';
-import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { createLocaleSelector, inheritLocale, type LocaleInput } from '../../../lib/i18n';
 import { CAROUSEL_LOCALES, type CarouselLocale } from '../carousel.locales';
 
 @Component({
@@ -34,9 +34,12 @@ export class CarouselItemComponent {
      */
     class = input('');
     readonly carousel = inject(CAROUSEL);
-    /** Locale dictionary or registry key for the slide's role description. Falls back to the carousel's `locale`, then `UI_LOCALE_ID`. */
+    /** Locale dictionary or registry key for the slide's role description. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<CarouselLocale>>();
-    protected readonly t = createLocaleSelector(this.locale, CAROUSEL_LOCALES);
+    protected readonly t = createLocaleSelector(
+        inheritLocale(this.locale, () => this.carousel.locale()),
+        CAROUSEL_LOCALES,
+    );
 
     classes = computed(() => {
         const isHorizontal = this.carousel.orientation() === 'horizontal';

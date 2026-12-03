@@ -6,7 +6,7 @@ import {
     inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { createLocaleSelector, inheritLocale, type LocaleInput } from '../../../lib/i18n';
 import { CAROUSEL_LOCALES, type CarouselLocale } from '../carousel.locales';
 import { CAROUSEL } from '../carousel.component';
 
@@ -35,9 +35,12 @@ export class CarouselNextComponent {
     readonly class = input('');
     readonly carousel = inject(CAROUSEL);
 
-    /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<CarouselLocale>>();
-    protected readonly t = createLocaleSelector(this.locale, CAROUSEL_LOCALES);
+    protected readonly t = createLocaleSelector(
+        inheritLocale(this.locale, () => this.carousel.locale()),
+        CAROUSEL_LOCALES,
+    );
 
     isRtl = computed(() => this.carousel.rtl() && this.carousel.orientation() === 'horizontal');
 

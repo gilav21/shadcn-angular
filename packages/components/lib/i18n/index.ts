@@ -4,6 +4,7 @@ export {
     resolveLocale,
     createLocaleSelector,
     createLocaleBindings,
+    inheritLocale,
     interpolate,
     formatDate,
     formatNumber,

@@ -31,7 +31,7 @@ import {
     ContextMenuSubContentComponent,
 } from '../context-menu';
 import { ShortcutBindingService, ShortcutComponentHandle } from '../../lib/shortcut-binding.service';
-import { type KanbanLocale, KANBAN_LOCALES } from './kanban.locales';
+import { type KanbanLocale, KANBAN_LOCALE_EN, KANBAN_LOCALES } from './kanban.locales';
 import { onContextGesture, type ContextGesture } from '../../lib/touch';
 import { createLocaleBindings, provideComponentLocale, type LocaleInput } from '../../lib/i18n';
 import { KanbanColumnComponent } from './sub/kanban-column.component';
@@ -573,7 +573,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     private swimlaneLabelFor(id: string): string {
         const custom = this.swimlaneLabel();
         if (custom !== null) return custom(id);
-        return id === '' ? this.resolvedLocale().unassigned ?? 'Unassigned' : id;
+        return id === '' ? this.resolvedLocale().unassigned ?? KANBAN_LOCALE_EN.unassigned : id;
     }
 
     private readonly _collapsedSwimlanes = signal<ReadonlySet<string>>(new Set());

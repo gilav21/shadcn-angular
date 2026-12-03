@@ -77,6 +77,11 @@ export function provideUiLocale(locale: Signal<string> | string): Provider {
  *
  * Falls through to the upstream `UI_LOCALE_ID` (skipSelf) when the parent's
  * `locale` input is unset / empty.
+ *
+ * Only the locale *code* travels through the token, so a custom dictionary
+ * object on the parent reaches a child as a code it cannot look up. A child
+ * that reads the same dictionary type as its parent therefore also passes the
+ * parent's input through `inheritLocale`, which carries the object itself.
  */
 export function provideComponentLocale<T extends { locale: Signal<unknown> }>(
     forwardCmp: () => Type<T>,

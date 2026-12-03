@@ -16,6 +16,7 @@ import {
     KanbanCardAddEvent,
     KanbanColumnDeleteEvent,
     KanbanHistoryState,
+    type KanbanLocale,
 } from '../kanban';
 import { ContextMenuComponent } from '../context-menu';
 
@@ -102,6 +103,20 @@ class KanbanSimpleTestHostComponent {
     ],
 })
 class KanbanCustomTestHostComponent {}
+
+// A hand-placed column under a board given a partial custom dictionary: what
+// the dictionary names comes from it, everything else from English.
+@Component({
+    template: `
+        <ui-kanban [locale]="locale">
+            <ui-kanban-column columnId="todo" title="To do" />
+        </ui-kanban>
+    `,
+    imports: [KanbanComponent, KanbanColumnComponent],
+})
+class KanbanCustomLocaleHostComponent {
+    readonly locale = { code: 'xx', addCard: 'Karte hinzufügen' } as KanbanLocale;
+}
 
 // Column rendered WITHOUT a parent ui-kanban — exercises the optional-injection
 // fallback where the KANBAN token is null.
@@ -899,6 +914,16 @@ describe('KanbanComponent', () => {
             expect(fixture.nativeElement.querySelector('.custom-header').textContent).toContain('Custom Header');
             expect(fixture.nativeElement.querySelector('.custom-content').textContent).toContain('Custom Card');
             expect(fixture.debugElement.query(By.css('[data-slot="kanban"]'))).toBeTruthy();
+        });
+
+        it('names a hand-placed column from the board\'s custom locale object, English for the keys it omits', async () => {
+            TestBed.resetTestingModule();
+            await TestBed.configureTestingModule({ imports: [KanbanCustomLocaleHostComponent] }).compileComponents();
+            const localized = TestBed.createComponent(KanbanCustomLocaleHostComponent);
+            localized.detectChanges();
+            const add = localized.nativeElement.querySelector('[data-slot="kanban-add-card-button"]') as HTMLElement;
+            expect(add.getAttribute('aria-label')).toBe('Karte hinzufügen');
+            expect(add.nextElementSibling?.getAttribute('aria-label')).toBe('Collapse column');
         });
 
         it('keeps the browser menu off a card that has no card data, and opens no menu for it', () => {

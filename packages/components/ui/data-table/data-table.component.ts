@@ -25,7 +25,7 @@ import { cn, isRtl, stringifyValue } from "../../lib/utils";
 import { onPointerDrag, onLongPress, onDoubleTap } from "../../lib/touch";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
-import { DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
+import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import {
   DataTableAddonHost,
@@ -1115,36 +1115,32 @@ export class DataTableComponent<T>
   /** `'rtl'` when the active locale is RTL, otherwise `null` — bind to `[attr.dir]`. */
   readonly dir = this.i18n.dir;
 
-  // Chrome label computeds — each carries an English fallback so a consumer
-  // who passes a partial custom DataTableLocale (via an `as` cast or
-  // dynamic translation source) sees the prior baseline rather than the
-  // literal string "undefined" reaching the template or pagination child.
-  readonly filterPlaceholder = computed(() => this.t().filterPlaceholder ?? DATA_TABLE_LOCALES['en'].filterPlaceholder);
-  readonly columnsLabel = computed(() => this.t().columnsLabel ?? DATA_TABLE_LOCALES['en'].columnsLabel);
-  readonly noResultsLabel = computed(() => this.t().noResultsLabel ?? DATA_TABLE_LOCALES['en'].noResultsLabel);
-  readonly rowsPerPageLabel = computed(() => this.t().rowsPerPageLabel ?? DATA_TABLE_LOCALES['en'].rowsPerPageLabel);
-  readonly pageLabel = computed(() => this.t().pageLabel ?? DATA_TABLE_LOCALES['en'].pageLabel);
-  readonly ofLabel = computed(() => this.t().ofLabel ?? DATA_TABLE_LOCALES['en'].ofLabel);
-  readonly toggleColumnsLabel = computed(() => this.t().toggleColumns ?? DATA_TABLE_LOCALES['en'].toggleColumns);
+  // A partial custom DataTableLocale needs no guard here: `t()` is already laid
+  // over the English dictionary by `resolveLocale`, so every key read anywhere
+  // in this component (and the pagination child it is passed to) falls back.
+  readonly filterPlaceholder = computed(() => this.t().filterPlaceholder);
+  readonly columnsLabel = computed(() => this.t().columnsLabel);
+  readonly noResultsLabel = computed(() => this.t().noResultsLabel);
+  readonly rowsPerPageLabel = computed(() => this.t().rowsPerPageLabel);
+  readonly pageLabel = computed(() => this.t().pageLabel);
+  readonly ofLabel = computed(() => this.t().ofLabel);
+  readonly toggleColumnsLabel = computed(() => this.t().toggleColumns);
 
   /**
    * Build the localised `Toggle X column` aria-label for the
-   * column-visibility checkbox. Guards against a missing dictionary key
-   * (which would otherwise crash `interpolate(undefined, …)`).
+   * column-visibility checkbox.
    */
   toggleColumnAriaLabel(columnHeader: string): string {
-    const template = this.t().toggleColumnAriaLabel ?? DATA_TABLE_LOCALES['en'].toggleColumnAriaLabel;
+    const template = this.t().toggleColumnAriaLabel;
     return interpolate(template, { column: columnHeader });
   }
 
   /**
    * Fills a per-column label template from the active locale with the
-   * column's header text. A partial dictionary cast to `DataTableLocale`
-   * falls back to the English template, like the other chrome labels, so the
-   * control never renders with an empty accessible name.
+   * column's header text.
    */
   protected columnAriaLabel(key: ColumnLabelKey, columnHeader: string): string {
-    return interpolate(this.t()[key] ?? DATA_TABLE_LOCALES['en'][key], { column: columnHeader });
+    return interpolate(this.t()[key], { column: columnHeader });
   }
 
 
@@ -1188,7 +1184,7 @@ export class DataTableComponent<T>
   readonly aiFilterQuery = signal("");
   readonly aiFilterRunning = signal(false);
   readonly nlFilterPlaceholder = computed(
-    () => this.t().nlFilterPlaceholder ?? "Ask in plain English…",
+    () => this.t().nlFilterPlaceholder ?? DATA_TABLE_LOCALE_EN.nlFilterPlaceholder,
   );
 
   /** Run the toolbar's natural-language filter query through the provider. */
