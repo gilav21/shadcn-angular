@@ -24,6 +24,8 @@ import {
 } from '../context-menu';
 import { UiComponentOutletDirective } from '../component-outlet.directive';
 import { onLongPress, onPointerDrag } from '../../lib/touch';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { BENTO_GRID_LOCALES, type BentoGridLocale } from './bento-grid.locales';
 
 
 
@@ -134,6 +136,10 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
 
     /** Accessible name of the touch drag grip each editable widget shows. */
     readonly dragHandleLabel = input<string>('Drag to reorder');
+
+    /** Locale dictionary or registry key for the item-options button's label. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<BentoGridLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, BENTO_GRID_LOCALES);
 
     // Outputs
     /**

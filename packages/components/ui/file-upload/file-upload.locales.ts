@@ -20,18 +20,20 @@ export interface FileUploadLocale extends LocaleMeta {
      * it still type-checks — the component falls back to English.
      */
     tooManyFiles?: string;
-    /**
-     * Copy for the inline crop step. All optional, so a hand-written dictionary
-     * predating cropping still type-checks — the component falls back to
-     * English for any key a locale omits.
-     */
-    cropTitle?: string;
-    cropApply?: string;
-    cropSkip?: string;
-    cropCancel?: string;
-    cropRegion?: string;
-    cropResizeHandle?: string;
-    cropFailed?: string;
+    /** Heading of the inline crop step, and the crop dialog's `aria-label`. */
+    cropTitle: string;
+    /** Crop step's apply button. */
+    cropApply: string;
+    /** Crop step's skip button. */
+    cropSkip: string;
+    /** Crop step's cancel button. */
+    cropCancel: string;
+    /** `aria-label` of the draggable crop region. */
+    cropRegion: string;
+    /** `aria-label` of the crop region's resize handle. */
+    cropResizeHandle: string;
+    /** `fileError` message emitted when cropping fails. */
+    cropFailed: string;
 }
 
 export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {

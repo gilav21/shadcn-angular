@@ -4,10 +4,10 @@
     type="button"
     [attr.data-slot]="'chart-brush-reset'"
     class="absolute right-1 top-1 z-10 rounded border bg-background/90 px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
-    aria-label="Reset zoom"
+    [attr.aria-label]="t().resetZoom"
     (click)="reset()"
   >
-    Reset
+    {{ t().reset }}
   </button>
 }
 <svg
@@ -18,7 +18,7 @@
   [attr.data-slot]="'chart-brush'"
   preserveAspectRatio="none"
   role="group"
-  aria-label="Zoom brush"
+  [attr.aria-label]="t().zoomBrush"
 >
   <rect
     [attr.x]="0"

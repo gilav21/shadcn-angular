@@ -11,6 +11,8 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import { focusFirstTabbable, trapTabKey } from '../../../lib/a11y';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { DRAWER, drawerVariants } from '../drawer.component';
 import { DrawerHeaderComponent } from './drawer-header.component';
 import { DrawerTitleComponent } from './drawer-title.component';
@@ -46,6 +48,10 @@ export class DrawerContentComponent implements AfterViewInit {
     title = input<string>();
     /** Simple-mode sub-heading. Only rendered when {@link title} is also set. */
     description = input<string>();
+
+    /** Locale dictionary or registry key for the backdrop's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<CommonLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, COMMON_LOCALES);
 
     private contentEl?: HTMLElement;
     private previousActiveElement?: Element | null;

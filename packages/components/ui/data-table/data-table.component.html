@@ -110,7 +110,7 @@
             treeRow ? isSubRowSelectionIndeterminate(row) : false
           "
           (checkedChange)="treeRow ? toggleRowWithCascade(row) : toggleRow(row)"
-          ariaLabel="Select row"
+          [ariaLabel]="t().selectRowAriaLabel"
         />
       } @else if (col._isTreeExpanderHost && treeRow) {
         <div
@@ -122,7 +122,7 @@
               type="button"
               class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
               [attr.aria-label]="
-                treeRow.isExpanded ? 'Collapse sub-rows' : 'Expand sub-rows'
+                treeRow.isExpanded ? t().collapseSubRows : t().expandSubRows
               "
               (click)="toggleSubRowExpanded(treeRow.row, $event)"
             >
@@ -155,7 +155,7 @@
         <button
           type="button"
           class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
-          [attr.aria-label]="isRowExpanded(row) ? 'Collapse row' : 'Expand row'"
+          [attr.aria-label]="isRowExpanded(row) ? t().collapseRow : t().expandRow"
           [attr.aria-expanded]="isRowExpanded(row)"
           (click)="toggleRowExpanded(row, $event)"
         >
@@ -172,7 +172,7 @@
               variant="ghost"
               size="icon"
               class="h-8 w-8 pointer-coarse:size-11"
-              [ariaLabel]="slot.ariaLabel ?? 'Row actions'"
+              [ariaLabel]="slot.ariaLabel ?? t().rowActions"
               (click)="slot.onClick($event, getRowContext(row, rowIndex))"
             >
               <ui-icon [name]="slot.icon ?? 'more-vertical'" size="sm" />
@@ -548,7 +548,7 @@
                           [checked]="isAllSelected()"
                           [indeterminate]="isIndeterminate()"
                           (checkedChange)="toggleAll()"
-                          ariaLabel="Select all"
+                          [ariaLabel]="t().selectAllAriaLabel"
                         />
                       } @else if (col._isTreeExpanderHost) {
                         <!-- gap-2 offsets the sort button's -ms-2, which would otherwise pull it over the expand-all button -->
@@ -558,8 +558,8 @@
                             class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
                             [attr.aria-label]="
                               isAllSubRowsExpanded()
-                                ? 'Collapse all sub-rows'
-                                : 'Expand all sub-rows'
+                                ? t().collapseAllSubRows
+                                : t().expandAllSubRows
                             "
                             (click)="
                               isAllSubRowsExpanded()
@@ -597,8 +597,8 @@
                           class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
                           [attr.aria-label]="
                             isAllExpanded()
-                              ? 'Collapse all rows'
-                              : 'Expand all rows'
+                              ? t().collapseAllRows
+                              : t().expandAllRows
                           "
                           (click)="toggleAllExpanded()"
                         >
@@ -609,7 +609,7 @@
                           }
                         </button>
                       } @else if (col.accessorKey === "_actions") {
-                        <span class="sr-only">Actions</span>
+                        <span class="sr-only">{{ t().actionsColumn }}</span>
                       } @else if (col.headerTemplate) {
                         <ng-container
                           *ngTemplateOutlet="
@@ -642,7 +642,7 @@
                                   [class.text-primary]="
                                     isColumnFilterActive(col)
                                   "
-                                  [attr.aria-label]="'Filter ' + col.header"
+                                  [attr.aria-label]="columnAriaLabel(t().filterColumnAriaLabel, col.header)"
                                 >
                                   @if (isColumnFilterActive(col)) {
                                     <ui-icon
@@ -680,7 +680,7 @@
                                   [class.text-primary]="
                                     isColumnFilterActive(col)
                                   "
-                                  [attr.aria-label]="'Filter ' + col.header"
+                                  [attr.aria-label]="columnAriaLabel(t().filterColumnAriaLabel, col.header)"
                                 >
                                   @if (isColumnFilterActive(col)) {
                                     <ui-icon
@@ -718,7 +718,7 @@
                         <button
                           type="button"
                           class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-0 group-hover/head:opacity-100 touch-visible pointer-coarse:size-11 hover:bg-accent hover:text-accent-foreground transition-opacity"
-                          [attr.aria-label]="'Column menu for ' + col.header"
+                          [attr.aria-label]="columnAriaLabel(t().columnMenuAriaLabel, col.header)"
                           (click)="slot.onClick($event, col)"
                         >
                           <ui-icon [name]="slot.icon ?? 'more-vertical'" size="xs" />
@@ -741,7 +741,7 @@
                       (touchstart)="onResizeTouchStart($event, col)"
                       (dblclick)="onResizeDoubleClick($event, col)"
                       role="separator"
-                      [attr.aria-label]="'Resize ' + col.header + ' column (double-click or double-tap to auto-fit)'"
+                      [attr.aria-label]="columnAriaLabel(t().resizeColumnAriaLabel, col.header)"
                     >
                       <div
                         [class]="resizeLineClass(col)"
@@ -1272,7 +1272,7 @@
                             type="button"
                             class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground pointer-coarse:size-11"
                             [attr.aria-label]="
-                              displayRow.collapsed ? 'Expand group' : 'Collapse group'
+                              displayRow.collapsed ? t().expandGroup : t().collapseGroup
                             "
                             (click)="
                               $event.stopPropagation();
@@ -1526,6 +1526,7 @@
           [rowsPerPageLabel]="rowsPerPageLabel()"
           [pageLabel]="pageLabel()"
           [ofLabel]="ofLabel()"
+          [locale]="t()"
           (paginationChange)="onPaginationChange($event)"
         />
       }

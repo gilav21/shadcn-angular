@@ -24,6 +24,14 @@ export interface ColorPickerLocale extends LocaleMeta {
     blue: string;
     saturation: string;
     lightness: string;
+    /** `aria-label` of a recent-colors swatch. Interpolates `{color}`. */
+    applyRecentColor: string;
+    /** `aria-label` of an extracted-palette swatch. Interpolates `{color}`. */
+    applyExtractedColor: string;
+    /** `aria-label` of a preset swatch. Interpolates `{color}`. */
+    selectColor: string;
+    /** `aria-label` of a colour-harmony swatch, which copies the colour. Interpolates `{color}`. */
+    copyColor: string;
 }
 
 export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
@@ -37,6 +45,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'Copy hex', copyRgb: 'Copy rgb', copyHsl: 'Copy hsl', copyOklch: 'Copy oklch',
         red: 'Red', green: 'Green', blue: 'Blue',
         saturation: 'Saturation', lightness: 'Lightness',
+        applyRecentColor: 'Apply recent {color}',
+        applyExtractedColor: 'Apply extracted {color}',
+        selectColor: 'Select {color}',
+        copyColor: 'Copy {color}',
     },
     he: {
         code: 'he', rtl: true,
@@ -48,6 +60,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'העתק hex', copyRgb: 'העתק rgb', copyHsl: 'העתק hsl', copyOklch: 'העתק oklch',
         red: 'אדום', green: 'ירוק', blue: 'כחול',
         saturation: 'רוויה', lightness: 'בהירות',
+        applyRecentColor: 'החל צבע אחרון {color}',
+        applyExtractedColor: 'החל צבע שחולץ {color}',
+        selectColor: 'בחר {color}',
+        copyColor: 'העתק {color}',
     },
     ar: {
         code: 'ar', rtl: true,
@@ -59,6 +75,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'نسخ hex', copyRgb: 'نسخ rgb', copyHsl: 'نسخ hsl', copyOklch: 'نسخ oklch',
         red: 'أحمر', green: 'أخضر', blue: 'أزرق',
         saturation: 'التشبع', lightness: 'السطوع',
+        applyRecentColor: 'تطبيق اللون الأخير {color}',
+        applyExtractedColor: 'تطبيق اللون المستخرج {color}',
+        selectColor: 'اختيار {color}',
+        copyColor: 'نسخ {color}',
     },
     de: {
         code: 'de',
@@ -70,6 +90,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'Hex kopieren', copyRgb: 'RGB kopieren', copyHsl: 'HSL kopieren', copyOklch: 'Oklch kopieren',
         red: 'Rot', green: 'Grün', blue: 'Blau',
         saturation: 'Sättigung', lightness: 'Helligkeit',
+        applyRecentColor: 'Letzte Farbe {color} anwenden',
+        applyExtractedColor: 'Extrahierte Farbe {color} anwenden',
+        selectColor: '{color} auswählen',
+        copyColor: '{color} kopieren',
     },
     fr: {
         code: 'fr',
@@ -81,6 +105,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'Copier hex', copyRgb: 'Copier rgb', copyHsl: 'Copier hsl', copyOklch: 'Copier oklch',
         red: 'Rouge', green: 'Vert', blue: 'Bleu',
         saturation: 'Saturation', lightness: 'Luminosité',
+        applyRecentColor: 'Appliquer la couleur récente {color}',
+        applyExtractedColor: 'Appliquer la couleur extraite {color}',
+        selectColor: 'Sélectionner {color}',
+        copyColor: 'Copier {color}',
     },
     es: {
         code: 'es',
@@ -92,6 +120,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'Copiar hex', copyRgb: 'Copiar rgb', copyHsl: 'Copiar hsl', copyOklch: 'Copiar oklch',
         red: 'Rojo', green: 'Verde', blue: 'Azul',
         saturation: 'Saturación', lightness: 'Luminosidad',
+        applyRecentColor: 'Aplicar color reciente {color}',
+        applyExtractedColor: 'Aplicar color extraído {color}',
+        selectColor: 'Seleccionar {color}',
+        copyColor: 'Copiar {color}',
     },
     ja: {
         code: 'ja',
@@ -103,6 +135,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'HEX をコピー', copyRgb: 'RGB をコピー', copyHsl: 'HSL をコピー', copyOklch: 'OKLCH をコピー',
         red: '赤', green: '緑', blue: '青',
         saturation: '彩度', lightness: '明度',
+        applyRecentColor: '最近の色 {color} を適用',
+        applyExtractedColor: '抽出した色 {color} を適用',
+        selectColor: '{color} を選択',
+        copyColor: '{color} をコピー',
     },
     zh: {
         code: 'zh',
@@ -114,6 +150,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: '复制 hex', copyRgb: '复制 rgb', copyHsl: '复制 hsl', copyOklch: '复制 oklch',
         red: '红', green: '绿', blue: '蓝',
         saturation: '饱和度', lightness: '亮度',
+        applyRecentColor: '应用最近使用的颜色 {color}',
+        applyExtractedColor: '应用提取的颜色 {color}',
+        selectColor: '选择 {color}',
+        copyColor: '复制 {color}',
     },
     ru: {
         code: 'ru',
@@ -125,6 +165,10 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'Копировать hex', copyRgb: 'Копировать rgb', copyHsl: 'Копировать hsl', copyOklch: 'Копировать oklch',
         red: 'Красный', green: 'Зелёный', blue: 'Синий',
         saturation: 'Насыщенность', lightness: 'Светлота',
+        applyRecentColor: 'Применить недавний цвет {color}',
+        applyExtractedColor: 'Применить извлечённый цвет {color}',
+        selectColor: 'Выбрать {color}',
+        copyColor: 'Копировать {color}',
     },
     pt: {
         code: 'pt',
@@ -136,5 +180,9 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         copyHex: 'Copiar hex', copyRgb: 'Copiar rgb', copyHsl: 'Copiar hsl', copyOklch: 'Copiar oklch',
         red: 'Vermelho', green: 'Verde', blue: 'Azul',
         saturation: 'Saturação', lightness: 'Luminosidade',
+        applyRecentColor: 'Aplicar cor recente {color}',
+        applyExtractedColor: 'Aplicar cor extraída {color}',
+        selectColor: 'Selecionar {color}',
+        copyColor: 'Copiar {color}',
     },
 };

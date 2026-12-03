@@ -1,4 +1,5 @@
 export * from './sidebar.component';
+export * from './sidebar.locales';
 export * from './sidebar.service';
 export * from './sub/sidebar-provider.component';
 export * from './sub/sidebar-header.component';

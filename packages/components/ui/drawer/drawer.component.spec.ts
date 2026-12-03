@@ -3,6 +3,7 @@ import { DrawerComponent, DrawerTriggerComponent, DrawerContentComponent, Drawer
 import { Component } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach } from 'vitest';
+import { provideUiLocale } from '../../lib/i18n';
 
 // Test host for integration
 @Component({
@@ -162,6 +163,20 @@ describe('Drawer Integration', () => {
         await fixture.whenStable();
 
         expect(document.body.style.overflow).toBe('');
+    });
+});
+
+describe('Drawer locale', () => {
+    it('names the backdrop in the app-wide locale', async () => {
+        TestBed.configureTestingModule({ imports: [TestHostComponent], providers: [provideUiLocale('he')] });
+        const fixture = TestBed.createComponent(TestHostComponent);
+        fixture.detectChanges();
+        fixture.debugElement.query(By.directive(DrawerComponent)).componentInstance.show();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const overlay = fixture.nativeElement.querySelector('[data-slot="drawer-overlay"]') as HTMLButtonElement;
+        expect(overlay.getAttribute('aria-label')).toBe('סגור');
     });
 });
 

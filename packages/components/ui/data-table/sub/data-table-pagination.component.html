@@ -31,7 +31,7 @@
               [disabled]="!canPrevious()"
               (click)="onFirstPage()"
             >
-              <span class="sr-only">Go to first page</span>
+              <span class="sr-only">{{ t().goToFirstPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevrons-right' : 'chevrons-left'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>
@@ -42,7 +42,7 @@
               [disabled]="!canPrevious()"
               (click)="onPreviousPage()"
             >
-              <span class="sr-only">Go to previous page</span>
+              <span class="sr-only">{{ t().goToPreviousPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevron-right' : 'chevron-left'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>
@@ -58,7 +58,7 @@
               [disabled]="!canNext()"
               (click)="onNextPage()"
             >
-              <span class="sr-only">Go to next page</span>
+              <span class="sr-only">{{ t().goToNextPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevron-left' : 'chevron-right'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>
@@ -69,7 +69,7 @@
               [disabled]="!canNext()"
               (click)="onLastPage()"
             >
-              <span class="sr-only">Go to last page</span>
+              <span class="sr-only">{{ t().goToLastPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevrons-left' : 'chevrons-right'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>

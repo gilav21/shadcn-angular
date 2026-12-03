@@ -7,6 +7,8 @@ import {
   signal,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { CHAT_LOCALES, type ChatLocale } from '../chat.locales';
 import { ButtonComponent } from '../../button';
 import { TextareaComponent } from '../../textarea';
 import { FormsModule } from '@angular/forms';
@@ -27,7 +29,7 @@ import { FormsModule } from '@angular/forms';
       />
       <ui-button
         size="icon"
-        aria-label="Send message"
+        [ariaLabel]="t().sendMessage"
         [disabled]="!inputValue() || disabled()"
         (click)="onSubmit()"
         class="absolute end-2 bottom-2 h-8 w-8"
@@ -47,6 +49,9 @@ export class ChatInputComponent {
   placeholder = input('Type a message...');
   /** Blocks sending: the button is disabled and both Enter and {@link onSubmit} become no-ops. The textarea itself stays editable, so a half-typed message survives. */
   disabled = input(false);
+  /** Locale dictionary or registry key for the send button's label. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<ChatLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, CHAT_LOCALES);
 
   /** Emitted with the message text when the user sends. The textarea is cleared immediately, optimistically — nothing waits for the consumer, so failed sends must be restored by the consumer. */
   send = output<string>();

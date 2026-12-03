@@ -26,6 +26,8 @@ import {
 import { IconComponent } from '../../icon';
 import { PaginationState } from '../data-table.types';
 import { cn, isRtl } from '../../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { DATA_TABLE_LOCALES, type DataTableLocale } from '../data-table.locales';
 
 @Component({
   selector: 'ui-data-table-pagination',
@@ -85,6 +87,13 @@ export class DataTablePaginationComponent {
   pageLabel = input('Page');
   /** The word between current page and total pages in "Page X of Y". */
   ofLabel = input('of');
+  /**
+   * Locale dictionary or registry key for the page buttons' `sr-only` names.
+   * `<ui-data-table>` passes its own resolved locale; falls back to
+   * `UI_LOCALE_ID` when not set.
+   */
+  readonly locale = input<LocaleInput<DataTableLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, DATA_TABLE_LOCALES);
 
   /**
    * The requested next state, already clamped to `[0, totalPages - 1]`. Changing

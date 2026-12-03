@@ -65,7 +65,7 @@ export const KANBAN_COLUMN = new InjectionToken<KanbanColumnComponent>('KANBAN_C
                             type="button"
                             class="h-6 w-6 pointer-coarse:size-11 flex items-center justify-center rounded hover:bg-accent"
                             (click)="onAddCard()"
-                            aria-label="Add card"
+                            [attr.aria-label]="locale().addCard"
                             data-slot="kanban-add-card-button"
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
@@ -79,7 +79,7 @@ export const KANBAN_COLUMN = new InjectionToken<KanbanColumnComponent>('KANBAN_C
                                 type="button"
                                 class="h-6 w-6 pointer-coarse:size-11 flex items-center justify-center rounded hover:bg-accent"
                                 (click)="toggleCollapse()"
-                                [attr.aria-label]="collapsed() ? 'Expand column' : 'Collapse column'"
+                                [attr.aria-label]="collapsed() ? locale().expandColumn : locale().collapseColumn"
                                 [attr.aria-expanded]="!collapsed()"
                             >
                                 <svg

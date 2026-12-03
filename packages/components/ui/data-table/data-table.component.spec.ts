@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { DataTableComponent } from './data-table.component';
 import { ColumnDef, PaginationState, FlattenedTreeRow, RowActionContext } from './data-table.types';
 import { buildTreeFromFlat, computeAggregateValue, parseClipboardGrid } from './data-table.utils';
-import type { DataTableLocale } from './data-table.locales';
+import { DATA_TABLE_LOCALES, type DataTableLocale } from './data-table.locales';
 import { dateFilterFn } from './sub/data-table-date-filter.component';
 import { dateRangeFilterFn } from './sub/data-table-date-range-filter.component';
 import { DateRange } from '../calendar';
@@ -3869,11 +3869,14 @@ describe('DataTableComponent — i18n integration', () => {
         expect(cmp.toggleColumnAriaLabel('שם')).toBe('החלף תצוגה של עמודת שם');
         expect(cmp.rangeLabels().count).toBe('כמות');
         const host = fixture.nativeElement as HTMLElement;
+        const srOnly = Array.from(host.querySelectorAll('.sr-only'), (el) => el.textContent?.trim());
+        expect(srOnly).toContain('עבור לעמוד הבא');
         expect(host.getAttribute('dir')).toBe('rtl');
     });
 
     it('accepts a fully custom DataTableLocale object as input', async () => {
         const custom: DataTableLocale = {
+            ...DATA_TABLE_LOCALES['en'],
             code: 'xx', rtl: true,
             filterPlaceholder: 'XX_FILTER',
             columnsLabel: 'XX_COLUMNS',

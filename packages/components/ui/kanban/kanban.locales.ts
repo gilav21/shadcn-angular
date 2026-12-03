@@ -59,6 +59,12 @@ export interface KanbanLocale extends LocaleMeta {
      * board falls back to 'Unassigned' when it is absent.
      */
     unassigned?: string;
+    /** `aria-label` of the close button on the card-deleted undo toast. */
+    close: string;
+    /** `aria-label` of a collapsed column's expand button. */
+    expandColumn: string;
+    /** `aria-label` of an expanded column's collapse button. */
+    collapseColumn: string;
 }
 
 export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
@@ -118,6 +124,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'Are you sure you want to delete this empty column?',
         unassigned: 'Unassigned',
         rtl: false,
+        close: 'Close',
+        expandColumn: 'Expand column',
+        collapseColumn: 'Collapse column',
     },
     he: {
         code: 'he',
@@ -175,6 +184,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'האם אתה בטוח שברצונך למחוק עמודה ריקה זו?',
         unassigned: 'לא משויך',
         rtl: true,
+        close: 'סגור',
+        expandColumn: 'הרחב עמודה',
+        collapseColumn: 'כווץ עמודה',
     },
     ar: {
         code: 'ar',
@@ -232,6 +244,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'هل أنت متأكد أنك تريد حذف هذا العمود الفارغ؟',
         unassigned: 'غير معيّن',
         rtl: true,
+        close: 'إغلاق',
+        expandColumn: 'توسيع العمود',
+        collapseColumn: 'طي العمود',
     },
     de: {
         code: 'de',
@@ -289,6 +304,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'Sind Sie sicher, dass Sie diese leere Spalte löschen möchten?',
         unassigned: 'Nicht zugewiesen',
         rtl: false,
+        close: 'Schließen',
+        expandColumn: 'Spalte aufklappen',
+        collapseColumn: 'Spalte zuklappen',
     },
     fr: {
         code: 'fr',
@@ -346,6 +364,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'Êtes-vous sûr de vouloir supprimer cette colonne vide ?',
         unassigned: 'Non assigné',
         rtl: false,
+        close: 'Fermer',
+        expandColumn: 'Développer la colonne',
+        collapseColumn: 'Réduire la colonne',
     },
     es: {
         code: 'es',
@@ -403,6 +424,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: '¿Estás seguro de que quieres eliminar esta columna vacía?',
         unassigned: 'Sin asignar',
         rtl: false,
+        close: 'Cerrar',
+        expandColumn: 'Expandir columna',
+        collapseColumn: 'Contraer columna',
     },
     ja: {
         code: 'ja',
@@ -460,6 +484,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'この空の列を削除しますか？',
         unassigned: '未割り当て',
         rtl: false,
+        close: '閉じる',
+        expandColumn: '列を展開',
+        collapseColumn: '列を折りたたむ',
     },
     zh: {
         code: 'zh',
@@ -517,6 +544,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: '确定要删除这个空列吗？',
         unassigned: '未分配',
         rtl: false,
+        close: '关闭',
+        expandColumn: '展开列',
+        collapseColumn: '折叠列',
     },
     ru: {
         code: 'ru',
@@ -574,6 +604,9 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'Вы уверены, что хотите удалить эту пустую колонку?',
         unassigned: 'Не назначено',
         rtl: false,
+        close: 'Закрыть',
+        expandColumn: 'Развернуть колонку',
+        collapseColumn: 'Свернуть колонку',
     },
     pt: {
         code: 'pt',
@@ -631,5 +664,8 @@ export const KANBAN_LOCALES: Record<string, KanbanLocale> = {
         deleteEmptyColumn: 'Tem certeza de que deseja excluir esta coluna vazia?',
         unassigned: 'Não atribuído',
         rtl: false,
+        close: 'Fechar',
+        expandColumn: 'Expandir coluna',
+        collapseColumn: 'Recolher coluna',
     },
 };

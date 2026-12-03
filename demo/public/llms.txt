@@ -715,7 +715,7 @@ Zoom, pan, and brush selection overlay for dense cartesian charts.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `height: number = 40`, `selection: BrushSelection | null = null`, `width: number = 400`
+- Inputs: `class: string = ''`, `height: number = 40`, `locale: LocaleInput<ChartBrushLocale>`, `selection: BrushSelection | null = null`, `width: number = 400`
 - Outputs: `selectionChange: BrushSelection | null`
 
 ```html
@@ -1018,7 +1018,7 @@ Waterfall chart of running totals with floating bars, connectors, and total colu
 - Category: charts
 - Depends on: `chart-tooltip`
 - npm dependencies: none
-- Inputs: `barRadius: number = 2`, `class: string = ''`, `data: WaterfallBar[]` (required), `dir: ChartDirection = 'auto'`, `height: number = 320`, `negativeColor: string = 'hsl(0, 84%, 60%)'`, `positiveColor: string = 'hsl(142, 71%, 45%)'`, `showConnectors: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = false`, `title: string | undefined`, `totalColor: string = 'hsl(221, 83%, 53%)'`, `width: number = 520`
+- Inputs: `barRadius: number = 2`, `class: string = ''`, `data: WaterfallBar[]` (required), `dir: ChartDirection = 'auto'`, `height: number = 320`, `locale: LocaleInput<WaterfallChartLocale>`, `negativeColor: string = 'hsl(0, 84%, 60%)'`, `positiveColor: string = 'hsl(142, 71%, 45%)'`, `showConnectors: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = false`, `title: string | undefined`, `totalColor: string = 'hsl(221, 83%, 53%)'`, `width: number = 520`
 - Outputs: `barClick: ChartClickEvent`
 
 ```html
@@ -1805,7 +1805,7 @@ Input that collects multiple values as removable chips or tags.
 - Category: form
 - Depends on: `badge`, `input`
 - npm dependencies: none
-- Inputs: `allowDuplicates: boolean = false`, `badgeVariant: BadgeVariant = 'default'`, `chipColors: Record<string, string> = {}`, `class: string = ''`, `disabled: boolean = false`, `maxRows: number = 0`, `placeholder: string = 'Add item...'`, `separatorKeys: string[] = []`, `size: ChipListSize = 'md'`, `variant: ChipListVariant = 'outline'`
+- Inputs: `allowDuplicates: boolean = false`, `badgeVariant: BadgeVariant = 'default'`, `chipColors: Record<string, string> = {}`, `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<ChipListLocale>`, `maxRows: number = 0`, `placeholder: string = 'Add item...'`, `separatorKeys: string[] = []`, `size: ChipListSize = 'md'`, `variant: ChipListVariant = 'outline'`
 - Outputs: `chipAdded: string`, `chipRemoved: string`
 
 ```html
@@ -1957,7 +1957,7 @@ Single-line text input with variants and add-on support for forms.
 - Category: form
 - Depends on: `icon`, `skeleton`, `spinner`
 - npm dependencies: none
-- Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `autofocus: boolean = false`, `class: string = ''`, `clearable: boolean = false`, `disabled: boolean = false`, `elementId: string | undefined`, `floating: boolean = false`, `inputMode: string | undefined`, `label: string`, `labelClass: string = ''`, `lang: string | undefined`, `loading: boolean = false`, `name: string | undefined`, `placeholder: string = ''`, `prefix: string`, `skeleton: boolean = false`, `suffix: string`, `type: string = 'text'`, `value: string = ''`, `variant: InputVariant = 'outline'`
+- Inputs: `ariaDescribedby: string | undefined`, `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `autofocus: boolean = false`, `class: string = ''`, `clearable: boolean = false`, `disabled: boolean = false`, `elementId: string | undefined`, `floating: boolean = false`, `inputMode: string | undefined`, `label: string`, `labelClass: string = ''`, `lang: string | undefined`, `loading: boolean = false`, `locale: LocaleInput<InputLocale>`, `name: string | undefined`, `placeholder: string = ''`, `prefix: string`, `skeleton: boolean = false`, `suffix: string`, `type: string = 'text'`, `value: string = ''`, `variant: InputVariant = 'outline'`
 - Outputs: `value: string`
 
 ```html
@@ -2278,7 +2278,7 @@ Responsive bento-style grid of variable-size cells for feature showcases.
 - Category: layout
 - Depends on: `component-outlet`, `context-menu`
 - npm dependencies: none
-- Inputs: `borderRadius: string, string | number = '0.75rem'`, `class: string = ''`, `cols: number = 12`, `columnWidth: string, string | number = '1fr'`, `dragHandleLabel: string = 'Drag to reorder'`, `editable: boolean = true`, `gap: string, string | number = '1.5rem'`, `itemPadding: string, string | number = '1rem'`, `items: DashboardItem[] = []`, `resizeHandleType: "corners" | "edges" | "both" = 'both'`, `rowHeight: string, string | number = '120px'`, `showBorders: boolean = true`
+- Inputs: `borderRadius: string, string | number = '0.75rem'`, `class: string = ''`, `cols: number = 12`, `columnWidth: string, string | number = '1fr'`, `dragHandleLabel: string = 'Drag to reorder'`, `editable: boolean = true`, `gap: string, string | number = '1.5rem'`, `itemPadding: string, string | number = '1rem'`, `items: DashboardItem[] = []`, `locale: LocaleInput<BentoGridLocale>`, `resizeHandleType: "corners" | "edges" | "both" = 'both'`, `rowHeight: string, string | number = '120px'`, `showBorders: boolean = true`
 - Outputs: `componentInit: { id: string, ref: ComponentRef<unknown> }`, `externalDrop: { widgetId: string, targetId: string | null, x?: number, y?: number }`, `itemsChange: DashboardItem[]`, `selectionChange: string[]`
 
 ```html
@@ -2815,7 +2815,7 @@ Collapsible app sidebar with grouped menu items, header, and footer.
 - Category: navigation
 - Depends on: `scroll-area`, `skeleton`, `tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `collapseMode: "icon" | "hidden" = 'icon'`, `collapsible: boolean = true`, `side: "left" | "right" = 'left'`, `variant: SidebarVariant = 'sidebar'`
+- Inputs: `class: string = ''`, `collapseMode: "icon" | "hidden" = 'icon'`, `collapsible: boolean = true`, `locale: LocaleInput<SidebarLocale>`, `side: "left" | "right" = 'left'`, `variant: SidebarVariant = 'sidebar'`
 
 ```html
 <ui-sidebar />

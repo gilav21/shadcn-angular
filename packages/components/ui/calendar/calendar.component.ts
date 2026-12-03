@@ -145,6 +145,8 @@ export class CalendarComponent {
   readonly endTimeLabel = computed(() => this.activeLocale().endTimeLabel ?? 'End time');
   readonly prevMonthLabel = computed(() => this.activeLocale().prevMonthLabel ?? 'Previous month');
   readonly nextMonthLabel = computed(() => this.activeLocale().nextMonthLabel ?? 'Next month');
+  readonly monthSelectLabel = computed(() => this.activeLocale().monthLabel ?? 'Month');
+  readonly yearSelectLabel = computed(() => this.activeLocale().yearLabel ?? 'Year');
 
   orderedDayNames = computed(() => {
     const start = this.weekStartsOn();

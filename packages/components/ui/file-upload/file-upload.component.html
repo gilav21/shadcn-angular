@@ -136,10 +136,10 @@
     <section
       class="mt-3 rounded-lg border bg-background p-3 sm:p-4"
       data-slot="file-upload-crop"
-      [attr.aria-label]="t().cropTitle ?? 'Crop image'"
+      [attr.aria-label]="t().cropTitle"
     >
       <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p class="text-sm font-medium truncate max-w-[180px] sm:max-w-[320px]">{{ t().cropTitle ?? 'Crop image' }}</p>
+        <p class="text-sm font-medium truncate max-w-[180px] sm:max-w-[320px]">{{ t().cropTitle }}</p>
         @if (cropRemaining() > 0) {
           <span class="text-xs text-muted-foreground" data-slot="file-upload-crop-remaining">+{{ cropRemaining() }}</span>
         }
@@ -181,7 +181,7 @@
               type="button"
               class="absolute ltr:left-0 rtl:right-0 top-0 h-11 w-11 cursor-move rounded-none bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               data-slot="file-upload-crop-move"
-              [attr.aria-label]="t().cropRegion ?? 'Crop region'"
+              [attr.aria-label]="t().cropRegion"
               (mousedown)="startCropMove($event, cropFrame)"
               (touchstart)="startCropMove($event, cropFrame)"
               (keydown)="onCropKeydown($event)"
@@ -190,7 +190,7 @@
               type="button"
               class="absolute -bottom-2 ltr:-right-2 rtl:-left-2 block h-5 w-5 cursor-nwse-resize rounded-full border-2 border-background bg-primary touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               data-slot="file-upload-crop-handle"
-              [attr.aria-label]="t().cropResizeHandle ?? 'Resize crop'"
+              [attr.aria-label]="t().cropResizeHandle"
               (mousedown)="startCropResize($event, cropFrame)"
               (touchstart)="startCropResize($event, cropFrame)"
               (keydown)="onCropKeydown($event)"
@@ -201,13 +201,13 @@
 
       <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
         <ui-button type="button" variant="ghost" (clicked)="cancelCrop()">
-          {{ t().cropCancel ?? 'Cancel' }}
+          {{ t().cropCancel }}
         </ui-button>
         <ui-button type="button" variant="outline" (clicked)="skipCrop()">
-          {{ t().cropSkip ?? 'Skip' }}
+          {{ t().cropSkip }}
         </ui-button>
         <ui-button type="button" [disabled]="isCropping()" (clicked)="applyCrop()">
-          {{ t().cropApply ?? 'Apply' }}
+          {{ t().cropApply }}
         </ui-button>
       </div>
     </section>

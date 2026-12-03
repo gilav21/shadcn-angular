@@ -1134,6 +1134,16 @@ export class DataTableComponent<T>
     return interpolate(template, { column: columnHeader });
   }
 
+  /**
+   * Fills a per-column label template from the active locale with the
+   * column's header text. Tolerates a missing template, like
+   * {@link toggleColumnAriaLabel}, so a partial dictionary cast to
+   * `DataTableLocale` cannot crash the header row.
+   */
+  protected columnAriaLabel(template: string | undefined, columnHeader: string): string {
+    return interpolate(template ?? '', { column: columnHeader });
+  }
+
 
   readonly columnPinOverrides = signal<
     Record<string, "left" | "right" | undefined>

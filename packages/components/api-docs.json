@@ -1181,6 +1181,11 @@
           "default": "[]"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<BentoGridLocale>",
+          "description": "Locale dictionary or registry key for the item-options button's label. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "resizeHandleType",
           "type": "\"corners\" | \"edges\" | \"both\"",
           "description": "Which resize grips a selected widget shows: the four corners, the four edges, or (default) both. Only affects the handles rendered — {@link onResizeStart} still supports all eight directions.",
@@ -2680,6 +2685,11 @@
           "default": "40"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<ChartBrushLocale>",
+          "description": "Locale dictionary or registry key for the brush and reset-button labels. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "selection",
           "type": "BrushSelection | null",
           "description": "Initial/controlled selection in the same pixel space as {@link width}; `null` means nothing brushed. It seeds {@link current} only until the first interaction — once the user drags, the component's internal state takes over and later changes to this input no longer move the brush. Call {@link reset} to hand control back.",
@@ -2869,6 +2879,11 @@
           "default": "false"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<ChatLocale>",
+          "description": "Locale dictionary or registry key for the send button's label. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "placeholder",
           "type": "string",
           "description": "Placeholder text in the textarea. Not localized by the component — pass a translated string.",
@@ -3024,6 +3039,11 @@
           "type": "boolean",
           "description": "Disables the whole control: the field is inert, the per-chip remove buttons are removed from the DOM entirely (not just hidden), and {@link focusInput} becomes a no-op. A reactive `control.disable()` disables the control too — both sources are OR-ed together by {@link isDisabled}.",
           "default": "false"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ChipListLocale>",
+          "description": "Locale dictionary or registry key for the chips' remove-button labels. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "maxRows",
@@ -5809,6 +5829,11 @@
           "default": "''"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<DataTableLocale>",
+          "description": "Locale dictionary or registry key for the page buttons' `sr-only` names. `<ui-data-table>` passes its own resolved locale; falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "ofLabel",
           "type": "string",
           "description": "The word between current page and total pages in \"Page X of Y\".",
@@ -6284,6 +6309,11 @@
           "name": "description",
           "type": "string",
           "description": "Simple-mode sub-heading. Only rendered when {@link title} is also set."
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<CommonLocale>",
+          "description": "Locale dictionary or registry key for the backdrop's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "title",
@@ -9381,6 +9411,11 @@
           "default": "false"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<InputLocale>",
+          "description": "Locale dictionary or registry key for the clear button's label. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "name",
           "type": "string | undefined",
           "description": "Forwarded to the inner <input>'s name (for form submission)."
@@ -12156,7 +12191,7 @@
         {
           "name": "confirmLabel",
           "type": "string",
-          "description": "Label of the confirm button; falls back to `'OK'` when empty. The Close button's label is fixed.",
+          "description": "Label of the confirm button; falls back to `'OK'` when empty. The Close button's label comes from {@link locale}.",
           "default": "''"
         },
         {
@@ -12175,6 +12210,11 @@
           "type": "\"ltr\" | \"rtl\"",
           "description": "Text direction, so RTL content aligns correctly in the detached top layer.",
           "default": "'ltr'"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<CommonLocale>",
+          "description": "Locale dictionary or registry key for the Close button and backdrop labels. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "title",
@@ -14902,6 +14942,11 @@
           "default": "true"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<SidebarLocale>",
+          "description": "Locale dictionary or registry key for the mobile backdrop's label. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "side",
           "type": "\"left\" | \"right\"",
           "description": "Which edge the sidebar sits on. Also decides which way it slides off-screen on mobile. Note the border is always drawn with the logical `border-e`, so in RTL a `side=\"right\"` sidebar draws its border on the outer edge.",
@@ -15542,6 +15587,11 @@
           "type": "string",
           "description": "Extra classes merged onto the toggle button. The button drives {@link SidebarService.toggle}, so it collapses the rail on desktop and opens/closes the drawer on mobile — place it in your page header, outside `ui-sidebar`, or it becomes unreachable once the sidebar is hidden.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<SidebarLocale>",
+          "description": "Locale dictionary or registry key for the button's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         }
       ],
       "outputs": [],
@@ -16151,6 +16201,11 @@
           "type": "string",
           "description": "Extra classes for the backdrop, merged after the defaults (`fixed inset-0 z-40 bg-background/80 backdrop-blur-sm` plus a fade-in) — use it to change the scrim colour/blur or drop it to a lower `z-` layer. The element only exists while the parent speed dial is open.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<CommonLocale>",
+          "description": "Locale dictionary or registry key for the backdrop's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         }
       ],
       "outputs": [],
@@ -18713,6 +18768,11 @@
           "type": "number",
           "description": "Rendered height in px — unlike {@link width} this is set on the SVG directly and never measured, so the chart gets shorter only if you change it. 12px is reserved at the top and 28px at the bottom for the category labels, leaving the rest for the value scale.",
           "default": "320"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<WaterfallChartLocale>",
+          "description": "Locale dictionary or registry key for each bar's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "negativeColor",

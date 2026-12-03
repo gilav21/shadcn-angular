@@ -32,6 +32,48 @@ export interface DataTableLocale extends LocaleMeta {
     selectAllRows: string;
     /** Multiselect-filter "Clear" button label (clears the multiselect selection — distinct from `clearSort`). */
     clearAll: string;
+    /** `aria-label` of a row's selection checkbox. */
+    selectRowAriaLabel: string;
+    /** `aria-label` of the header's select-all checkbox. */
+    selectAllAriaLabel: string;
+    /** `aria-label` of a collapsed row's detail toggle. */
+    expandRow: string;
+    /** `aria-label` of an expanded row's detail toggle. */
+    collapseRow: string;
+    /** `aria-label` of a row action button whose slot sets no `ariaLabel`. */
+    rowActions: string;
+    /** `sr-only` header text of the row-actions column. */
+    actionsColumn: string;
+    /** `aria-label` of a column's filter button. Interpolates `{column}`. */
+    filterColumnAriaLabel: string;
+    /** `aria-label` of a column header's action-slot button. Interpolates `{column}`. */
+    columnMenuAriaLabel: string;
+    /** `aria-label` of a column's resize handle. Interpolates `{column}`. */
+    resizeColumnAriaLabel: string;
+    /** `sr-only` text of the pagination's first-page button. */
+    goToFirstPage: string;
+    /** `sr-only` text of the pagination's previous-page button. */
+    goToPreviousPage: string;
+    /** `sr-only` text of the pagination's next-page button. */
+    goToNextPage: string;
+    /** `sr-only` text of the pagination's last-page button. */
+    goToLastPage: string;
+    /** `aria-label` of a tree row's toggle while its sub-rows are hidden. */
+    expandSubRows: string;
+    /** `aria-label` of a tree row's toggle while its sub-rows are shown. */
+    collapseSubRows: string;
+    /** `aria-label` of the tree header's toggle while some sub-rows are hidden. */
+    expandAllSubRows: string;
+    /** `aria-label` of the tree header's toggle while every sub-row is shown. */
+    collapseAllSubRows: string;
+    /** `aria-label` of the detail-row header toggle while some row details are hidden. */
+    expandAllRows: string;
+    /** `aria-label` of the detail-row header toggle while every row detail is shown. */
+    collapseAllRows: string;
+    /** `aria-label` of a collapsed group header's toggle. */
+    expandGroup: string;
+    /** `aria-label` of an expanded group header's toggle. */
+    collapseGroup: string;
     /** Range-selection readout labels. Optional — fall back to English when a locale omits them. */
     rangeCount?: string;
     rangeSum?: string;
@@ -102,6 +144,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
                 isNotEmpty: 'is not empty',
             },
         },
+        selectRowAriaLabel: 'Select row',
+        selectAllAriaLabel: 'Select all',
+        expandRow: 'Expand row',
+        collapseRow: 'Collapse row',
+        rowActions: 'Row actions',
+        actionsColumn: 'Actions',
+        filterColumnAriaLabel: 'Filter {column}',
+        columnMenuAriaLabel: 'Column menu for {column}',
+        resizeColumnAriaLabel: 'Resize {column} column (double-click or double-tap to auto-fit)',
+        goToFirstPage: 'Go to first page',
+        goToPreviousPage: 'Go to previous page',
+        goToNextPage: 'Go to next page',
+        goToLastPage: 'Go to last page',
+        expandSubRows: 'Expand sub-rows',
+        collapseSubRows: 'Collapse sub-rows',
+        expandAllSubRows: 'Expand all sub-rows',
+        collapseAllSubRows: 'Collapse all sub-rows',
+        expandAllRows: 'Expand all rows',
+        collapseAllRows: 'Collapse all rows',
+        expandGroup: 'Expand group',
+        collapseGroup: 'Collapse group',
     },
     he: {
         code: 'he',
@@ -159,6 +222,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
                 isNotEmpty: 'לא ריק',
             },
         },
+        selectRowAriaLabel: 'בחר שורה',
+        selectAllAriaLabel: 'בחר הכל',
+        expandRow: 'הרחב שורה',
+        collapseRow: 'כווץ שורה',
+        rowActions: 'פעולות שורה',
+        actionsColumn: 'פעולות',
+        filterColumnAriaLabel: 'סנן את {column}',
+        columnMenuAriaLabel: 'תפריט עמודה עבור {column}',
+        resizeColumnAriaLabel: 'שנה את רוחב העמודה {column} (לחיצה כפולה או הקשה כפולה להתאמה אוטומטית)',
+        goToFirstPage: 'עבור לעמוד הראשון',
+        goToPreviousPage: 'עבור לעמוד הקודם',
+        goToNextPage: 'עבור לעמוד הבא',
+        goToLastPage: 'עבור לעמוד האחרון',
+        expandSubRows: 'הרחב שורות משנה',
+        collapseSubRows: 'כווץ שורות משנה',
+        expandAllSubRows: 'הרחב את כל שורות המשנה',
+        collapseAllSubRows: 'כווץ את כל שורות המשנה',
+        expandAllRows: 'הרחב את כל השורות',
+        collapseAllRows: 'כווץ את כל השורות',
+        expandGroup: 'הרחב קבוצה',
+        collapseGroup: 'כווץ קבוצה',
     },
     ar: {
         code: 'ar',
@@ -182,6 +266,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: '...بحث',
         selectAllRows: 'تحديد الكل',
         clearAll: 'مسح',
+        selectRowAriaLabel: 'تحديد الصف',
+        selectAllAriaLabel: 'تحديد الكل',
+        expandRow: 'توسيع الصف',
+        collapseRow: 'طي الصف',
+        rowActions: 'إجراءات الصف',
+        actionsColumn: 'الإجراءات',
+        filterColumnAriaLabel: 'تصفية {column}',
+        columnMenuAriaLabel: 'قائمة العمود {column}',
+        resizeColumnAriaLabel: 'تغيير حجم العمود {column} (انقر نقرًا مزدوجًا أو اضغط مرتين للملاءمة التلقائية)',
+        goToFirstPage: 'الانتقال إلى الصفحة الأولى',
+        goToPreviousPage: 'الانتقال إلى الصفحة السابقة',
+        goToNextPage: 'الانتقال إلى الصفحة التالية',
+        goToLastPage: 'الانتقال إلى الصفحة الأخيرة',
+        expandSubRows: 'توسيع الصفوف الفرعية',
+        collapseSubRows: 'طي الصفوف الفرعية',
+        expandAllSubRows: 'توسيع كل الصفوف الفرعية',
+        collapseAllSubRows: 'طي كل الصفوف الفرعية',
+        expandAllRows: 'توسيع كل الصفوف',
+        collapseAllRows: 'طي كل الصفوف',
+        expandGroup: 'توسيع المجموعة',
+        collapseGroup: 'طي المجموعة',
     },
     de: {
         code: 'de',
@@ -204,6 +309,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: 'Suchen...',
         selectAllRows: 'Alle auswählen',
         clearAll: 'Löschen',
+        selectRowAriaLabel: 'Zeile auswählen',
+        selectAllAriaLabel: 'Alle auswählen',
+        expandRow: 'Zeile aufklappen',
+        collapseRow: 'Zeile zuklappen',
+        rowActions: 'Zeilenaktionen',
+        actionsColumn: 'Aktionen',
+        filterColumnAriaLabel: '{column} filtern',
+        columnMenuAriaLabel: 'Spaltenmenü für {column}',
+        resizeColumnAriaLabel: 'Breite der Spalte {column} ändern (Doppelklick oder doppeltes Tippen passt sie automatisch an)',
+        goToFirstPage: 'Zur ersten Seite',
+        goToPreviousPage: 'Zur vorherigen Seite',
+        goToNextPage: 'Zur nächsten Seite',
+        goToLastPage: 'Zur letzten Seite',
+        expandSubRows: 'Unterzeilen aufklappen',
+        collapseSubRows: 'Unterzeilen zuklappen',
+        expandAllSubRows: 'Alle Unterzeilen aufklappen',
+        collapseAllSubRows: 'Alle Unterzeilen zuklappen',
+        expandAllRows: 'Alle Zeilen aufklappen',
+        collapseAllRows: 'Alle Zeilen zuklappen',
+        expandGroup: 'Gruppe aufklappen',
+        collapseGroup: 'Gruppe zuklappen',
     },
     fr: {
         code: 'fr',
@@ -226,6 +352,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: 'Rechercher...',
         selectAllRows: 'Tout sélectionner',
         clearAll: 'Effacer',
+        selectRowAriaLabel: 'Sélectionner la ligne',
+        selectAllAriaLabel: 'Tout sélectionner',
+        expandRow: 'Développer la ligne',
+        collapseRow: 'Réduire la ligne',
+        rowActions: 'Actions de la ligne',
+        actionsColumn: 'Actions',
+        filterColumnAriaLabel: 'Filtrer {column}',
+        columnMenuAriaLabel: 'Menu de la colonne {column}',
+        resizeColumnAriaLabel: 'Redimensionner la colonne {column} (double-clic ou double appui pour l’ajustement automatique)',
+        goToFirstPage: 'Aller à la première page',
+        goToPreviousPage: 'Aller à la page précédente',
+        goToNextPage: 'Aller à la page suivante',
+        goToLastPage: 'Aller à la dernière page',
+        expandSubRows: 'Développer les sous-lignes',
+        collapseSubRows: 'Réduire les sous-lignes',
+        expandAllSubRows: 'Développer toutes les sous-lignes',
+        collapseAllSubRows: 'Réduire toutes les sous-lignes',
+        expandAllRows: 'Développer toutes les lignes',
+        collapseAllRows: 'Réduire toutes les lignes',
+        expandGroup: 'Développer le groupe',
+        collapseGroup: 'Réduire le groupe',
     },
     es: {
         code: 'es',
@@ -248,6 +395,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: 'Buscar...',
         selectAllRows: 'Seleccionar todo',
         clearAll: 'Borrar',
+        selectRowAriaLabel: 'Seleccionar fila',
+        selectAllAriaLabel: 'Seleccionar todo',
+        expandRow: 'Expandir fila',
+        collapseRow: 'Contraer fila',
+        rowActions: 'Acciones de la fila',
+        actionsColumn: 'Acciones',
+        filterColumnAriaLabel: 'Filtrar {column}',
+        columnMenuAriaLabel: 'Menú de la columna {column}',
+        resizeColumnAriaLabel: 'Cambiar el ancho de la columna {column} (doble clic o doble toque para ajustarlo automáticamente)',
+        goToFirstPage: 'Ir a la primera página',
+        goToPreviousPage: 'Ir a la página anterior',
+        goToNextPage: 'Ir a la página siguiente',
+        goToLastPage: 'Ir a la última página',
+        expandSubRows: 'Expandir subfilas',
+        collapseSubRows: 'Contraer subfilas',
+        expandAllSubRows: 'Expandir todas las subfilas',
+        collapseAllSubRows: 'Contraer todas las subfilas',
+        expandAllRows: 'Expandir todas las filas',
+        collapseAllRows: 'Contraer todas las filas',
+        expandGroup: 'Expandir grupo',
+        collapseGroup: 'Contraer grupo',
     },
     ja: {
         code: 'ja',
@@ -270,6 +438,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: '検索...',
         selectAllRows: 'すべて選択',
         clearAll: 'クリア',
+        selectRowAriaLabel: '行を選択',
+        selectAllAriaLabel: 'すべて選択',
+        expandRow: '行を展開',
+        collapseRow: '行を折りたたむ',
+        rowActions: '行の操作',
+        actionsColumn: '操作',
+        filterColumnAriaLabel: '{column} で絞り込む',
+        columnMenuAriaLabel: '{column} の列メニュー',
+        resizeColumnAriaLabel: '{column} 列の幅を変更（ダブルクリックまたはダブルタップで自動調整）',
+        goToFirstPage: '最初のページへ',
+        goToPreviousPage: '前のページへ',
+        goToNextPage: '次のページへ',
+        goToLastPage: '最後のページへ',
+        expandSubRows: '子行を展開',
+        collapseSubRows: '子行を折りたたむ',
+        expandAllSubRows: 'すべての子行を展開',
+        collapseAllSubRows: 'すべての子行を折りたたむ',
+        expandAllRows: 'すべての行を展開',
+        collapseAllRows: 'すべての行を折りたたむ',
+        expandGroup: 'グループを展開',
+        collapseGroup: 'グループを折りたたむ',
     },
     zh: {
         code: 'zh',
@@ -292,6 +481,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: '搜索...',
         selectAllRows: '全选',
         clearAll: '清除',
+        selectRowAriaLabel: '选择行',
+        selectAllAriaLabel: '全选',
+        expandRow: '展开行',
+        collapseRow: '折叠行',
+        rowActions: '行操作',
+        actionsColumn: '操作',
+        filterColumnAriaLabel: '筛选 {column}',
+        columnMenuAriaLabel: '{column} 的列菜单',
+        resizeColumnAriaLabel: '调整 {column} 列宽（双击或双指轻点可自动适应）',
+        goToFirstPage: '转到第一页',
+        goToPreviousPage: '转到上一页',
+        goToNextPage: '转到下一页',
+        goToLastPage: '转到最后一页',
+        expandSubRows: '展开子行',
+        collapseSubRows: '折叠子行',
+        expandAllSubRows: '展开所有子行',
+        collapseAllSubRows: '折叠所有子行',
+        expandAllRows: '展开所有行',
+        collapseAllRows: '折叠所有行',
+        expandGroup: '展开分组',
+        collapseGroup: '折叠分组',
     },
     ru: {
         code: 'ru',
@@ -314,6 +524,27 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: 'Поиск...',
         selectAllRows: 'Выбрать все',
         clearAll: 'Очистить',
+        selectRowAriaLabel: 'Выбрать строку',
+        selectAllAriaLabel: 'Выбрать все',
+        expandRow: 'Развернуть строку',
+        collapseRow: 'Свернуть строку',
+        rowActions: 'Действия со строкой',
+        actionsColumn: 'Действия',
+        filterColumnAriaLabel: 'Фильтр по столбцу {column}',
+        columnMenuAriaLabel: 'Меню столбца {column}',
+        resizeColumnAriaLabel: 'Изменить ширину столбца {column} (двойной щелчок или двойное касание — автоподбор)',
+        goToFirstPage: 'Перейти на первую страницу',
+        goToPreviousPage: 'Перейти на предыдущую страницу',
+        goToNextPage: 'Перейти на следующую страницу',
+        goToLastPage: 'Перейти на последнюю страницу',
+        expandSubRows: 'Развернуть вложенные строки',
+        collapseSubRows: 'Свернуть вложенные строки',
+        expandAllSubRows: 'Развернуть все вложенные строки',
+        collapseAllSubRows: 'Свернуть все вложенные строки',
+        expandAllRows: 'Развернуть все строки',
+        collapseAllRows: 'Свернуть все строки',
+        expandGroup: 'Развернуть группу',
+        collapseGroup: 'Свернуть группу',
     },
     pt: {
         code: 'pt',
@@ -336,5 +567,26 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         searchPlaceholder: 'Pesquisar...',
         selectAllRows: 'Selecionar tudo',
         clearAll: 'Limpar',
+        selectRowAriaLabel: 'Selecionar linha',
+        selectAllAriaLabel: 'Selecionar tudo',
+        expandRow: 'Expandir linha',
+        collapseRow: 'Recolher linha',
+        rowActions: 'Ações da linha',
+        actionsColumn: 'Ações',
+        filterColumnAriaLabel: 'Filtrar {column}',
+        columnMenuAriaLabel: 'Menu da coluna {column}',
+        resizeColumnAriaLabel: 'Redimensionar a coluna {column} (clique duplo ou toque duplo para ajuste automático)',
+        goToFirstPage: 'Ir para a primeira página',
+        goToPreviousPage: 'Ir para a página anterior',
+        goToNextPage: 'Ir para a próxima página',
+        goToLastPage: 'Ir para a última página',
+        expandSubRows: 'Expandir sublinhas',
+        collapseSubRows: 'Recolher sublinhas',
+        expandAllSubRows: 'Expandir todas as sublinhas',
+        collapseAllSubRows: 'Recolher todas as sublinhas',
+        expandAllRows: 'Expandir todas as linhas',
+        collapseAllRows: 'Recolher todas as linhas',
+        expandGroup: 'Expandir grupo',
+        collapseGroup: 'Recolher grupo',
     },
 };

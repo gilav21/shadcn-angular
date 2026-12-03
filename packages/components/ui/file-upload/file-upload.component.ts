@@ -399,7 +399,7 @@ export class FileUploadComponent {
     } catch {
       this.closeCropPanel();
       this.enqueue(original);
-      this.fileError.emit({ file: original, error: this.t().cropFailed ?? 'Could not crop this image' });
+      this.fileError.emit({ file: original, error: this.t().cropFailed });
     } finally {
       this._isCropping.set(false);
       this.filesChange.emit(this.files());
