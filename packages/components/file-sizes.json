@@ -1146,12 +1146,12 @@
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 18251,
-      "lines": 436
+      "bytes": 18285,
+      "lines": 437
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 44449,
-      "lines": 994
+      "bytes": 44817,
+      "lines": 1000
     },
     "color-picker/color-picker.component.ts": {
       "bytes": 31838,
@@ -6988,8 +6988,8 @@
       "lines": 236
     },
     "i18n/i18n.spec.ts": {
-      "bytes": 15678,
-      "lines": 366
+      "bytes": 16755,
+      "lines": 392
     },
     "i18n/i18n.token.ts": {
       "bytes": 4950,
@@ -7000,8 +7000,8 @@
       "lines": 24
     },
     "i18n/i18n.utils.ts": {
-      "bytes": 12031,
-      "lines": 294
+      "bytes": 12512,
+      "lines": 301
     },
     "i18n/index.ts": {
       "bytes": 709,
