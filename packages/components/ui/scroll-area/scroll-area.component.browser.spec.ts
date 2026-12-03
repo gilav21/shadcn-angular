@@ -123,4 +123,34 @@ describe('ScrollAreaComponent horizontal thumb (browser)', () => {
       expect(vertical).toBeNull();
     }
   });
+
+  it('a vertical drag that starts as grown content turns the horizontal bar on keeps the thumb under the pointer', async () => {
+    await TestBed.configureTestingModule({ imports: [OverflowingBothWaysHostComponent] }).compileComponents();
+    const fixture = TestBed.createComponent(OverflowingBothWaysHostComponent);
+    fixture.componentRef.setInput('contentWidth', 150);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    // Widened without a scroll or resize of the viewport: only the grab notices,
+    // and the horizontal bar it turns on shortens the vertical track by the corner.
+    fixture.componentRef.setInput('contentWidth', 1000);
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const viewport = host.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+    const thumb = host.querySelector<HTMLElement>('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]')!;
+    expect(host.querySelector('[data-orientation="horizontal"]')).toBeNull();
+
+    const grab = thumb.getBoundingClientRect();
+    const grabX = grab.left + grab.width / 2;
+    const grabY = grab.top + 3;
+    document.elementFromPoint(grabX, grabY)!
+      .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: grabX, clientY: grabY }));
+    globalThis.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: grabX, clientY: grabY + 40 }));
+    globalThis.dispatchEvent(new MouseEvent('mouseup', {}));
+    viewport.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-orientation="horizontal"]')).not.toBeNull();
+    expectNear(thumb.getBoundingClientRect().top - grab.top, 40);
+  });
 });

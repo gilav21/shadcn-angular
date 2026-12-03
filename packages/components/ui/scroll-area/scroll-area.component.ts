@@ -8,6 +8,8 @@ import {
   OnDestroy,
   ViewChild,
   signal,
+  inject,
+  ChangeDetectorRef,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { onPointerDrag } from '../../lib/touch';
@@ -45,8 +47,11 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
   private readonly clientHeight = signal(0);
   private readonly clientWidth = signal(0);
 
+  private readonly cdr = inject(ChangeDetectorRef);
   private resizeObserver?: ResizeObserver;
   private dragCleanup?: () => void;
+  /** True while the registered drag was started by a finger. */
+  private touchDragActive = false;
 
   rootClasses = computed(() => cn('relative overflow-hidden', this.class()));
 
@@ -144,9 +149,10 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Viewport `scroll` handler — re-reads the scroll/client metrics that position
-   * and size the custom thumbs. Since the metrics are only sampled here and on
-   * resize, content that changes height without a resize needs an external
-   * nudge (e.g. {@link scrollToBottom}) to refresh them.
+   * and size the custom thumbs. Since the metrics are only sampled here, on
+   * resize and when a thumb drag starts, content that changes height without a
+   * resize needs an external nudge (e.g. {@link scrollToBottom}) to refresh
+   * them.
    */
   onScroll(): void {
     this.updateScrollMetrics();
@@ -170,14 +176,16 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
    * covers mouse and touch. Movement is scaled so the thumb stays under the
    * pointer, and the default action is always prevented to stop text
    * selection, page panning or pinch-zoom mid-drag. Only the primary mouse
-   * button and a single finger start a drag; a new grab replaces any drag
-   * still registered.
+   * button starts a mouse drag, and a finger landing while another finger is
+   * already dragging a thumb is ignored; any other grab replaces a drag still
+   * registered. The track may be scaled (`transform: scale()`) but not rotated.
    */
   onThumbDragStart(event: MouseEvent | TouchEvent, orientation: ScrollAxis): void {
     event.preventDefault();
-    // A second finger re-fires touchstart listing both touches; it must not
-    // end the first finger's drag or start one driven by the wrong finger.
-    if ('touches' in event && event.touches.length > 1) return;
+    const fromTouch = 'touches' in event;
+    // A second finger must not end the first finger's drag; a finger resting
+    // elsewhere on the screen with no drag running must not block a grab.
+    if (fromTouch && this.touchDragActive) return;
     if (event instanceof MouseEvent && event.button !== 0) return;
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;
@@ -187,17 +195,20 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     const startScrollLeft = viewport.scrollLeft;
     // The thumb percentages come from metrics sampled on scroll and resize; content
     // that grew since then would pair a stale thumb size with the live scroll range.
+    // Rendering before measuring applies a corner inset the new metrics turn on.
     this.updateScrollMetrics();
+    this.cdr.detectChanges();
     const scrollPerPixel = this.scrollPerThumbPixel(viewport, event.currentTarget, orientation);
 
     // A drag whose mouseup never reached window (released over an iframe, or
     // swallowed by a context menu) is still registered: drop it, never the grab.
     this.dragCleanup?.();
+    this.touchDragActive = fromTouch;
     this.dragCleanup = onPointerDrag(
       (clientX, clientY, moveEvent) => {
-        // No button held means the mouseup was lost (released outside the
-        // window); following the hover would keep scrolling after the user let go.
-        if (moveEvent instanceof MouseEvent && moveEvent.buttons === 0) {
+        // No button held during a mouse drag means the mouseup was lost (released
+        // outside the window). A touch drag ignores mouse moves (a brushed touchpad).
+        if (!fromTouch && moveEvent instanceof MouseEvent && moveEvent.buttons === 0) {
           this.dragCleanup?.();
           this.dragCleanup = undefined;
           return;
@@ -210,6 +221,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
       },
       () => {
         this.dragCleanup = undefined;
+        this.touchDragActive = false;
       },
     );
   }

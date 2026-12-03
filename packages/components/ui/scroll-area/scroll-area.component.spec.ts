@@ -320,6 +320,30 @@ describe('ScrollAreaComponent', () => {
     }
   });
 
+  it('a finger resting elsewhere does not block a grab, and a buttonless mouse move does not end a touch drag', () => {
+    applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
+    const viewport = getViewport();
+    // A thumb resting on the screen edge is the first touch; the grab is the second.
+    const grab = {
+      preventDefault: () => {
+        /* no-op */
+      },
+      touches: [{ clientX: 300, clientY: 300 }, { clientX: 5, clientY: 5 }],
+    } as unknown as TouchEvent;
+
+    try {
+      getScrollArea().onThumbDragStart(grab, 'vertical');
+      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 0, clientX: 40, clientY: 40 }));
+      const move = new Event('touchmove');
+      Object.defineProperty(move, 'touches', { value: [{ clientX: 300, clientY: 325 }] });
+      globalThis.window.dispatchEvent(move);
+
+      expect(viewport.scrollTop).toBe(250);
+    } finally {
+      globalThis.window.dispatchEvent(new Event('touchend'));
+    }
+  });
+
   it('ignores thumb drag and scroll when the viewport is unavailable', () => {
     const scrollArea = getScrollArea();
     scrollArea.viewportRef = undefined;
