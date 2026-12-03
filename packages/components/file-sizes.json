@@ -394,16 +394,16 @@
       "lines": 106
     },
     "bar-race-chart/bar-race-chart.component.spec.ts": {
-      "bytes": 23400,
-      "lines": 613
+      "bytes": 23525,
+      "lines": 614
     },
     "bar-race-chart/bar-race-chart.component.ts": {
-      "bytes": 15454,
+      "bytes": 15457,
       "lines": 423
     },
     "bar-race-chart/bar-race-chart.locales.ts": {
-      "bytes": 1604,
-      "lines": 22
+      "bytes": 3421,
+      "lines": 70
     },
     "bar-race-chart/bar-race-chart.stories.ts": {
       "bytes": 6694,
@@ -422,20 +422,20 @@
       "lines": 26
     },
     "bento-grid/bento-grid.component.html": {
-      "bytes": 12677,
+      "bytes": 12709,
       "lines": 191
     },
     "bento-grid/bento-grid.component.spec.ts": {
-      "bytes": 61575,
-      "lines": 1379
+      "bytes": 63434,
+      "lines": 1411
     },
     "bento-grid/bento-grid.component.ts": {
-      "bytes": 48067,
-      "lines": 1202
+      "bytes": 48386,
+      "lines": 1208
     },
     "bento-grid/bento-grid.locales.ts": {
-      "bytes": 1690,
-      "lines": 25
+      "bytes": 4479,
+      "lines": 75
     },
     "bento-grid/bento-grid.stories.ts": {
       "bytes": 8522,
@@ -882,12 +882,12 @@
       "lines": 115
     },
     "carousel/carousel.component.spec.ts": {
-      "bytes": 25489,
-      "lines": 573
+      "bytes": 26995,
+      "lines": 606
     },
     "carousel/carousel.component.ts": {
-      "bytes": 9469,
-      "lines": 232
+      "bytes": 9663,
+      "lines": 233
     },
     "carousel/carousel.locales.ts": {
       "bytes": 2114,
@@ -1210,12 +1210,12 @@
       "lines": 580
     },
     "combo-chart/combo-chart.component.ts": {
-      "bytes": 17213,
+      "bytes": 17214,
       "lines": 407
     },
     "combo-chart/combo-chart.locales.ts": {
-      "bytes": 1003,
-      "lines": 23
+      "bytes": 2335,
+      "lines": 71
     },
     "combo-chart/combo-chart.stories.ts": {
       "bytes": 4155,
@@ -2702,7 +2702,7 @@
       "lines": 393
     },
     "infinite-canvas/addons/node-editor-groups/node-editor-groups.component.ts": {
-      "bytes": 12741,
+      "bytes": 12746,
       "lines": 361
     },
     "infinite-canvas/addons/node-editor-groups/node-editor-groups.locales.ts": {
@@ -2734,7 +2734,7 @@
       "lines": 320
     },
     "infinite-canvas/addons/node-editor-history/node-editor-history.component.ts": {
-      "bytes": 6126,
+      "bytes": 6130,
       "lines": 181
     },
     "infinite-canvas/addons/node-editor-history/node-editor-history.locales.ts": {
@@ -2786,12 +2786,12 @@
       "lines": 348
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.component.ts": {
-      "bytes": 12043,
+      "bytes": 12039,
       "lines": 331
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.locales.ts": {
-      "bytes": 1741,
-      "lines": 23
+      "bytes": 2782,
+      "lines": 58
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.utils.spec.ts": {
       "bytes": 5949,
@@ -2814,7 +2814,7 @@
       "lines": 200
     },
     "infinite-canvas/addons/node-editor-palette/node-editor-palette.component.ts": {
-      "bytes": 4812,
+      "bytes": 4816,
       "lines": 146
     },
     "infinite-canvas/addons/node-editor-palette/node-editor-palette.locales.ts": {
@@ -2842,7 +2842,7 @@
       "lines": 163
     },
     "infinite-canvas/addons/node-editor-problems/node-editor-problems.component.ts": {
-      "bytes": 3549,
+      "bytes": 3552,
       "lines": 91
     },
     "infinite-canvas/addons/node-editor-problems/node-editor-problems.locales.ts": {
@@ -2898,7 +2898,7 @@
       "lines": 116
     },
     "infinite-canvas/addons/node-editor-subgraph/node-editor-subgraph-breadcrumb.component.ts": {
-      "bytes": 2198,
+      "bytes": 2201,
       "lines": 56
     },
     "infinite-canvas/addons/node-editor-subgraph/node-editor-subgraph.dynamic-ports.spec.ts": {
@@ -2982,7 +2982,7 @@
       "lines": 1038
     },
     "infinite-canvas/addons/node-editor/node-editor.component.ts": {
-      "bytes": 95757,
+      "bytes": 95769,
       "lines": 2522
     },
     "infinite-canvas/addons/node-editor/node-editor.direction.spec.ts": {
@@ -3126,7 +3126,7 @@
       "lines": 52
     },
     "infinite-canvas/addons/node-editor/sub/node-editor-port.component.ts": {
-      "bytes": 7308,
+      "bytes": 7320,
       "lines": 163
     },
     "infinite-canvas/index.ts": {
@@ -3498,8 +3498,8 @@
       "lines": 118
     },
     "locale-labels.spec.ts": {
-      "bytes": 11410,
-      "lines": 245
+      "bytes": 13760,
+      "lines": 288
     },
     "magnetic.directive.spec.ts": {
       "bytes": 4946,
@@ -4374,11 +4374,11 @@
       "lines": 67
     },
     "rich-text-editor/addons/actions/presets/open-dialog.preset.spec.ts": {
-      "bytes": 3797,
-      "lines": 77
+      "bytes": 3987,
+      "lines": 79
     },
     "rich-text-editor/addons/actions/presets/open-dialog.preset.ts": {
-      "bytes": 8074,
+      "bytes": 8125,
       "lines": 164
     },
     "rich-text-editor/addons/actions/presets/preset-overlay.utils.spec.ts": {
@@ -5734,16 +5734,16 @@
       "lines": 70
     },
     "sortable/sortable.component.spec.ts": {
-      "bytes": 75330,
-      "lines": 1612
+      "bytes": 75639,
+      "lines": 1617
     },
     "sortable/sortable.component.ts": {
-      "bytes": 49552,
+      "bytes": 49616,
       "lines": 1184
     },
     "sortable/sortable.locales.ts": {
-      "bytes": 7341,
-      "lines": 132
+      "bytes": 7836,
+      "lines": 144
     },
     "sortable/sortable.nested.spec.ts": {
       "bytes": 16501,
@@ -6774,12 +6774,12 @@
       "lines": 350
     },
     "waterfall-chart/waterfall-chart.component.ts": {
-      "bytes": 12892,
+      "bytes": 12889,
       "lines": 298
     },
     "waterfall-chart/waterfall-chart.locales.ts": {
-      "bytes": 1282,
-      "lines": 26
+      "bytes": 2616,
+      "lines": 73
     },
     "waterfall-chart/waterfall-chart.stories.ts": {
       "bytes": 4513,
@@ -6932,8 +6932,8 @@
       "lines": 461
     },
     "chart.utils.ts": {
-      "bytes": 13474,
-      "lines": 357
+      "bytes": 13798,
+      "lines": 365
     },
     "code-highlight.spec.ts": {
       "bytes": 29218,
@@ -6988,20 +6988,20 @@
       "lines": 236
     },
     "i18n/i18n.spec.ts": {
-      "bytes": 13456,
-      "lines": 329
+      "bytes": 14812,
+      "lines": 354
     },
     "i18n/i18n.token.ts": {
-      "bytes": 4696,
-      "lines": 111
+      "bytes": 4950,
+      "lines": 115
     },
     "i18n/i18n.types.ts": {
       "bytes": 833,
       "lines": 24
     },
     "i18n/i18n.utils.ts": {
-      "bytes": 9585,
-      "lines": 250
+      "bytes": 11097,
+      "lines": 276
     },
     "i18n/index.ts": {
       "bytes": 709,
