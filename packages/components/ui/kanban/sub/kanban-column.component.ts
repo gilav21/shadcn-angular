@@ -24,6 +24,7 @@ import { ButtonComponent } from '../../button';
 import { KANBAN } from '../kanban.component';
 import { KanbanCardComponent } from './kanban-card.component';
 import { KanbanColumnHeaderComponent } from './kanban-column-header.component';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { type KanbanLocale, KANBAN_LOCALES } from '../kanban.locales';
 
 export const KANBAN_COLUMN = new InjectionToken<KanbanColumnComponent>('KANBAN_COLUMN');
@@ -65,7 +66,7 @@ export const KANBAN_COLUMN = new InjectionToken<KanbanColumnComponent>('KANBAN_C
                             type="button"
                             class="h-6 w-6 pointer-coarse:size-11 flex items-center justify-center rounded hover:bg-accent"
                             (click)="onAddCard()"
-                            [attr.aria-label]="locale().addCard"
+                            [attr.aria-label]="t().addCard"
                             data-slot="kanban-add-card-button"
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"
@@ -79,7 +80,7 @@ export const KANBAN_COLUMN = new InjectionToken<KanbanColumnComponent>('KANBAN_C
                                 type="button"
                                 class="h-6 w-6 pointer-coarse:size-11 flex items-center justify-center rounded hover:bg-accent"
                                 (click)="toggleCollapse()"
-                                [attr.aria-label]="collapsed() ? locale().expandColumn : locale().collapseColumn"
+                                [attr.aria-label]="collapsed() ? t().expandColumn : t().collapseColumn"
                                 [attr.aria-expanded]="!collapsed()"
                             >
                                 <svg
@@ -121,8 +122,8 @@ export const KANBAN_COLUMN = new InjectionToken<KanbanColumnComponent>('KANBAN_C
                             @if (visibleCards().length === 0) {
                                 <div class="flex flex-col items-center justify-center py-8 text-center"
                                      data-slot="kanban-empty-state">
-                                    <p class="text-sm text-muted-foreground mb-2">{{ locale().noCardsYet }}</p>
-                                    <ui-button variant="ghost" size="sm" (clicked)="onAddCard()">{{ locale().addACard }}</ui-button>
+                                    <p class="text-sm text-muted-foreground mb-2">{{ t().noCardsYet }}</p>
+                                    <ui-button variant="ghost" size="sm" (clicked)="onAddCard()">{{ t().addACard }}</ui-button>
                                 </div>
                             } @else {
                                 @for (c of visibleCards(); track c.id) {
@@ -161,8 +162,9 @@ export class KanbanColumnComponent implements AfterContentInit {
     wipLimit = input<number | undefined>(undefined);
     /** Shows the chevron that collapses the card list to just the header. Collapse state is local to the column and resets when the column is re-created. */
     collapsible = input(true);
-    /** Locale dictionary for the empty-state text. The board passes its own resolved locale down; set it only on a hand-placed `<ui-kanban-column>` outside a `<ui-kanban>`. */
-    locale = input<KanbanLocale>(KANBAN_LOCALES['en']);
+    /** Locale dictionary or registry key for the empty-state text and the button labels. The board passes its own resolved locale down; a hand-placed `<ui-kanban-column>` falls back to `UI_LOCALE_ID`. */
+    readonly locale = input<LocaleInput<KanbanLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, KANBAN_LOCALES);
     /**
      * Narrows this column to one swimlane, so a board with lanes renders one
      * column instance per (column x lane) cell. `undefined` (the default) is

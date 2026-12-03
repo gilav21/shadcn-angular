@@ -18,6 +18,7 @@ import {
     AlertDialogCancelComponent,
 } from '../../alert-dialog';
 import { ButtonComponent } from '../../button';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { type KanbanLocale, KANBAN_LOCALES } from '../kanban.locales';
 import { type KanbanColumn, type KanbanColumnDeleteEvent } from '../kanban.component';
 
@@ -34,14 +35,14 @@ import { type KanbanColumn, type KanbanColumnDeleteEvent } from '../kanban.compo
         <ui-alert-dialog #alertDialog>
             <ui-alert-dialog-content [class]="class()">
                 <ui-alert-dialog-header>
-                    <ui-alert-dialog-title>{{ locale().deleteColumn }}</ui-alert-dialog-title>
+                    <ui-alert-dialog-title>{{ t().deleteColumn }}</ui-alert-dialog-title>
                     <ui-alert-dialog-description>
                         @if (isLastColumn()) {
-                            {{ locale().lastColumnWarning }}
+                            {{ t().lastColumnWarning }}
                         } @else if (cardCount() > 0) {
-                            {{ locale().columnHasCards }}
+                            {{ t().columnHasCards }}
                         } @else {
-                            {{ locale().deleteEmptyColumn }}
+                            {{ t().deleteEmptyColumn }}
                         }
                     </ui-alert-dialog-description>
                 </ui-alert-dialog-header>
@@ -60,12 +61,12 @@ import { type KanbanColumn, type KanbanColumnDeleteEvent } from '../kanban.compo
                     </div>
                 }
                 <ui-alert-dialog-footer>
-                    <ui-alert-dialog-cancel>{{ locale().cancel }}</ui-alert-dialog-cancel>
+                    <ui-alert-dialog-cancel>{{ t().cancel }}</ui-alert-dialog-cancel>
                     <ui-button
                         variant="destructive"
                         [disabled]="!canConfirm()"
                         (clicked)="onConfirm()">
-                        {{ locale().deleteColumn }}
+                        {{ t().deleteColumn }}
                     </ui-button>
                 </ui-alert-dialog-footer>
             </ui-alert-dialog-content>
@@ -85,7 +86,8 @@ export class KanbanDeleteColumnDialogComponent {
      */
     columns = input<KanbanColumn[]>([]);
     /** Translated strings for the title, the three description variants and the move/delete options. Set by `<ui-kanban>` from its own `locale`; only override when using the dialog standalone. */
-    locale = input<KanbanLocale>(KANBAN_LOCALES['en']);
+    readonly locale = input<LocaleInput<KanbanLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, KANBAN_LOCALES);
 
     /**
      * Emits once the user confirms, with `columnId` plus `moveCardsTo` — the
@@ -108,7 +110,7 @@ export class KanbanDeleteColumnDialogComponent {
     moveOptions = computed(() => {
         const delCol = this.columnToDelete();
         if (!delCol) return [];
-        const l = this.locale();
+        const l = this.t();
         const others = this.columns().filter(c => c.id !== delCol.id);
         const options: { label: string; value: string | undefined }[] =
             others.map(c => ({ label: `${l.moveToColumn} "${c.title}"`, value: c.id }));
