@@ -185,13 +185,23 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     const { clientX: startX, clientY: startY } = this.getPointerCoords(event);
     const startScrollTop = viewport.scrollTop;
     const startScrollLeft = viewport.scrollLeft;
+    // The thumb percentages come from metrics sampled on scroll and resize; content
+    // that grew since then would pair a stale thumb size with the live scroll range.
+    this.updateScrollMetrics();
     const scrollPerPixel = this.scrollPerThumbPixel(viewport, event.currentTarget, orientation);
 
     // A drag whose mouseup never reached window (released over an iframe, or
     // swallowed by a context menu) is still registered: drop it, never the grab.
     this.dragCleanup?.();
     this.dragCleanup = onPointerDrag(
-      (clientX, clientY) => {
+      (clientX, clientY, moveEvent) => {
+        // No button held means the mouseup was lost (released outside the
+        // window); following the hover would keep scrolling after the user let go.
+        if (moveEvent instanceof MouseEvent && moveEvent.buttons === 0) {
+          this.dragCleanup?.();
+          this.dragCleanup = undefined;
+          return;
+        }
         if (orientation === 'vertical') {
           viewport.scrollTop = startScrollTop + (clientY - startY) * scrollPerPixel;
         } else {
@@ -225,14 +235,25 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     return thumbTravel > 0 ? (scrollSize - clientSize) / thumbTravel : scrollSize / clientSize;
   }
 
-  /** Length of the box the thumb's percentages resolve against: its track minus padding. */
+  /**
+   * Length, in viewport pixels, of the box the thumb's percentages resolve
+   * against: its track minus padding. Pointer deltas are viewport pixels, so the
+   * layout length is scaled by the track's rendered size — inside a CSS
+   * `transform: scale()` the two differ. Without layout (jsdom) it is 0.
+   */
   private trackContentLength(thumb: HTMLElement, orientation: ScrollAxis): number {
     const track = thumb.parentElement;
     if (!track) return 0;
+    const vertical = orientation === 'vertical';
+    const layoutLength = vertical ? track.offsetHeight : track.offsetWidth;
+    if (layoutLength <= 0) return 0;
+    const rect = track.getBoundingClientRect();
+    const visualScale = (vertical ? rect.height : rect.width) / layoutLength;
     const style = getComputedStyle(track);
-    return orientation === 'vertical'
+    const contentLength = vertical
       ? track.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
       : track.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    return contentLength * visualScale;
   }
 
   private getPointerCoords(event: MouseEvent | TouchEvent): { readonly clientX: number; readonly clientY: number } {

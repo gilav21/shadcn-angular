@@ -59,7 +59,6 @@ describe('ScrollAreaComponent', () => {
   let fixture: ComponentFixture<TestHostComponent>;
   let component: TestHostComponent;
   let originalResizeObserver: typeof ResizeObserver;
-  let originalGetRect: typeof Element.prototype.getBoundingClientRect;
   let resizeCallbacks: ResizeObserverCallback[];
 
   const getScrollArea = (): ScrollAreaComponent =>
@@ -76,7 +75,6 @@ describe('ScrollAreaComponent', () => {
 
   beforeEach(async () => {
     originalResizeObserver = globalThis.ResizeObserver;
-    originalGetRect = Element.prototype.getBoundingClientRect;
     resizeCallbacks = [];
 
     class ResizeObserverStub {
@@ -94,8 +92,6 @@ describe('ScrollAreaComponent', () => {
       }
     }
     globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
-    Element.prototype.getBoundingClientRect = () =>
-      ({ x: 0, y: 0, top: 0, left: 0, right: 100, bottom: 100, width: 100, height: 100, toJSON: () => ({}) }) as DOMRect;
 
     await TestBed.configureTestingModule({ imports: [TestHostComponent] }).compileComponents();
 
@@ -114,7 +110,6 @@ describe('ScrollAreaComponent', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     globalThis.ResizeObserver = originalResizeObserver;
-    Element.prototype.getBoundingClientRect = originalGetRect;
   });
 
   it('applies the custom class to the root element', () => {
@@ -218,16 +213,16 @@ describe('ScrollAreaComponent', () => {
     ).nativeElement as HTMLElement;
 
     thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button, clientX: 0, clientY: 100 }));
-    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 150 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 0, clientY: 150 }));
 
     expect(viewport.scrollTop).toBeCloseTo(scrolled);
 
     globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 300 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 0, clientY: 300 }));
     expect(viewport.scrollTop).toBeCloseTo(scrolled);
   });
 
-  it('a new grab takes over from a drag whose mouseup never reached the window', () => {
+  it('a drag whose mouseup never reached the window ends on a new grab or on a move with no button held', () => {
     component.orientation.set('both');
     fixture.detectChanges();
     applyMetrics(bothDragMetrics);
@@ -238,13 +233,19 @@ describe('ScrollAreaComponent', () => {
 
     try {
       thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 95, clientY: 100 }));
-      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 95, clientY: 150 }));
+      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 95, clientY: 150 }));
       // The mouseup is lost (released over an iframe); the user grabs the other thumb.
       thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 195 }));
-      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 30, clientY: 120 }));
+      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 30, clientY: 120 }));
 
       expect(viewport.scrollLeft).toBeCloseTo(200);
       expect(viewport.scrollTop).toBeCloseTo(500);
+
+      // That mouseup is lost too, and no grab follows: the next move without a
+      // held button ends the drag instead of scrolling with the hover.
+      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 0, clientX: 60, clientY: 120 }));
+      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 80, clientY: 120 }));
+      expect(viewport.scrollLeft).toBeCloseTo(200);
     } finally {
       globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     }
@@ -260,7 +261,7 @@ describe('ScrollAreaComponent', () => {
     ).nativeElement as HTMLElement;
 
     thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 20, clientY: 0 }));
-    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 70, clientY: 0 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 70, clientY: 0 }));
 
     expect(viewport.scrollLeft).toBeCloseTo(500);
     globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
@@ -352,7 +353,7 @@ describe('ScrollAreaComponent', () => {
 
     thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 100 }));
     fixture.destroy();
-    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 150 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 0, clientY: 150 }));
 
     expect(viewport.scrollTop).toBe(0);
   });

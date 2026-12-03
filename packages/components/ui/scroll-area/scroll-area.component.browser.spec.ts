@@ -17,15 +17,18 @@ class OverflowingHostComponent {}
 @Component({
   imports: [ScrollAreaComponent],
   template: `
-    <div [attr.dir]="dir()">
-      <ui-scroll-area class="h-[100px] w-[200px]" orientation="both">
-        <div style="width: 1000px; height: 300px">Wide and tall content</div>
+    <div [attr.dir]="dir()" [style.transform]="'scale(' + scale() + ')'" style="transform-origin: 0 0">
+      <ui-scroll-area class="h-[100px] w-[200px]" [orientation]="orientation()">
+        <div [style.width.px]="contentWidth()" style="height: 300px">Wide and tall content</div>
       </ui-scroll-area>
     </div>
   `,
 })
 class OverflowingBothWaysHostComponent {
   readonly dir = input<'ltr' | 'rtl'>('ltr');
+  readonly orientation = input<'horizontal' | 'both'>('both');
+  readonly scale = input(1);
+  readonly contentWidth = input(1000);
 }
 
 describe('ScrollAreaComponent native scrollbar (browser)', () => {
@@ -49,16 +52,28 @@ describe('ScrollAreaComponent horizontal thumb (browser)', () => {
     expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1.5);
   };
 
+  // A 0.5 scale makes pointer (viewport) pixels differ from the track's layout
+  // pixels; content grown without a scroll leaves the sampled thumb size stale.
   it.each([
-    { dir: 'ltr' as const, towardEnd: 1 },
-    { dir: 'rtl' as const, towardEnd: -1 },
-  ])('in $dir, the horizontal thumb starts at the inline-start edge and follows drag and scroll to an end clear of the corner', async ({ dir, towardEnd }) => {
+    { name: 'ltr, both bars', dir: 'ltr' as const, orientation: 'both' as const, scale: 1, grownTo: 0 },
+    { name: 'rtl, both bars', dir: 'rtl' as const, orientation: 'both' as const, scale: 1, grownTo: 0 },
+    { name: 'ltr, horizontal bar only', dir: 'ltr' as const, orientation: 'horizontal' as const, scale: 1, grownTo: 0 },
+    { name: 'rtl, both bars, scaled 0.5', dir: 'rtl' as const, orientation: 'both' as const, scale: 0.5, grownTo: 0 },
+    { name: 'ltr, both bars, content grown without a scroll', dir: 'ltr' as const, orientation: 'both' as const, scale: 1, grownTo: 2000 },
+  ])('$name: the horizontal thumb starts at the inline-start edge and follows drag and scroll to the track end', async ({ dir, orientation, scale, grownTo }) => {
     await TestBed.configureTestingModule({ imports: [OverflowingBothWaysHostComponent] }).compileComponents();
     const fixture = TestBed.createComponent(OverflowingBothWaysHostComponent);
     fixture.componentRef.setInput('dir', dir);
+    fixture.componentRef.setInput('orientation', orientation);
+    fixture.componentRef.setInput('scale', scale);
     fixture.detectChanges();
     fixture.detectChanges();
+    if (grownTo > 0) {
+      fixture.componentRef.setInput('contentWidth', grownTo);
+      fixture.detectChanges();
+    }
 
+    const towardEnd = dir === 'rtl' ? -1 : 1;
     const host = fixture.nativeElement as HTMLElement;
     const viewport = host.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
     const track = host.querySelector<HTMLElement>('[data-orientation="horizontal"]')!;
@@ -80,25 +95,32 @@ describe('ScrollAreaComponent horizontal thumb (browser)', () => {
     const grabY = grab.top + grab.height / 2;
     const target = document.elementFromPoint(grabX, grabY)!;
     target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: grabX, clientY: grabY }));
-    globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: grabX + 40 * towardEnd, clientY: grabY }));
+    globalThis.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: grabX + 40 * towardEnd, clientY: grabY }));
     globalThis.dispatchEvent(new MouseEvent('mouseup', {}));
     syncScroll();
     expect(viewport.scrollLeft * towardEnd).toBeGreaterThan(0);
     expectNear((thumb.getBoundingClientRect().left - grab.left) * towardEnd, 40);
 
-    // At the end of both ranges each thumb reaches its track's end, which stops
-    // short of the shared corner, and is grabbable right up to that end.
-    const vertical = host.querySelector<HTMLElement>('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]')!;
+    // At the end of the range the thumb reaches its track's end, which stops
+    // short of the shared corner only when both bars show, and is grabbable
+    // right up to that end.
     viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) * towardEnd;
     viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight;
     syncScroll();
     const viewportRect = viewport.getBoundingClientRect();
     const end = thumb.getBoundingClientRect();
-    const bottom = vertical.getBoundingClientRect();
+    const cornerGap = orientation === 'both' ? 10 * scale : 0;
     expectNear(endEdge(end), endEdge(trackRect));
-    expectNear(Math.abs(endEdge(viewportRect) - endEdge(trackRect)), 10);
-    expectNear(viewportRect.bottom - vertical.parentElement!.getBoundingClientRect().bottom, 10);
+    expectNear(Math.abs(endEdge(viewportRect) - endEdge(trackRect)), cornerGap);
     expect(document.elementFromPoint(endEdge(end) - 2 * towardEnd, end.top + end.height / 2)).toBe(thumb);
-    expect(document.elementFromPoint(bottom.left + bottom.width / 2, bottom.bottom - 2)).toBe(vertical);
+
+    const vertical = host.querySelector<HTMLElement>('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]');
+    if (orientation === 'both') {
+      const bottom = vertical!.getBoundingClientRect();
+      expectNear(viewportRect.bottom - vertical!.parentElement!.getBoundingClientRect().bottom, cornerGap);
+      expect(document.elementFromPoint(bottom.left + bottom.width / 2, bottom.bottom - 2)).toBe(vertical);
+    } else {
+      expect(vertical).toBeNull();
+    }
   });
 });
