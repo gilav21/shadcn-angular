@@ -953,6 +953,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "media.ts",
       "theme-presets.ts",
       "touch.ts"
     ],
@@ -1192,6 +1193,7 @@
       "dock/sub/dock-label.component.ts"
     ],
     "libFiles": [
+      "media.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -6384,6 +6386,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "media.ts",
       "observers.ts",
       "sortable-aria-live.ts",
       "touch.ts"

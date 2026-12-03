@@ -513,7 +513,7 @@ describe('SortableComponent', () => {
         expect(reorderedItems[2].className).toContain('pos-last');
     });
 
-    it('adds the landEffect class transiently to the landed item after a keyboard reorder', () => {
+    it('adds the landEffect class to the landed item for the --motion-scaled window after a keyboard reorder', () => {
         vi.useFakeTimers();
         @Component({
             selector: 'app-land-host',
@@ -543,21 +543,26 @@ describe('SortableComponent', () => {
         f.detectChanges();
 
         const sortable = f.debugElement.query(el => el.componentInstance instanceof SortableComponent).componentInstance as SortableComponent<TestRow>;
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
-        f.detectChanges();
-        vi.advanceTimersByTime(10);
-        f.detectChanges();
+        const landed = (): HTMLElement | null => f.nativeElement.querySelectorAll('[data-slot="sortable-item"]')[1];
+        document.documentElement.style.setProperty('--motion', '1.5');
+        try {
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+            f.detectChanges();
+            vi.advanceTimersByTime(10);
+            f.detectChanges();
+            expect(landed()?.className).toContain('land-test-class');
 
-        const landed: HTMLElement | null = f.nativeElement.querySelectorAll('[data-slot="sortable-item"]')[1];
-        expect(landed?.className).toContain('land-test-class');
+            // 700 ms at --motion 1 would already be over.
+            vi.advanceTimersByTime(800);
+            expect(landed()?.className).toContain('land-test-class');
 
-        vi.advanceTimersByTime(800);
-        f.detectChanges();
-        const after: HTMLElement | null = f.nativeElement.querySelectorAll('[data-slot="sortable-item"]')[1];
-        expect(after?.className).not.toContain('land-test-class');
-
-        document.body.removeChild(f.nativeElement);
+            vi.advanceTimersByTime(300);
+            expect(landed()?.className).not.toContain('land-test-class');
+        } finally {
+            document.documentElement.style.removeProperty('--motion');
+            document.body.removeChild(f.nativeElement);
+        }
     });
 
     it('landEffect returning null does not add any class', () => {

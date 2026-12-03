@@ -93,10 +93,17 @@ describe('WobbleCardComponent', () => {
         expect((comp().styles() as TransformStyle).transform).toContain('rotateY(15deg)');
     });
 
-    it('should not apply rotation at --motion 0 (which reduced motion sets)', () => {
-        document.documentElement.style.setProperty('--motion', '0');
+    it('does not rotate at --motion 0, read once per hover rather than per move', () => {
+        const move = (clientX: number) =>
+            nativeEl().dispatchEvent(new MouseEvent('mousemove', { clientX, clientY: 30, bubbles: true }));
 
-        nativeEl().dispatchEvent(new MouseEvent('mousemove', { clientX: 150, clientY: 30, bubbles: true }));
+        move(150);
+        document.documentElement.style.setProperty('--motion', '0');
+        move(160);
+        expect((comp().styles() as TransformStyle).transform).toContain('rotateY(9deg)');
+
+        nativeEl().dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+        move(150);
         fixture.detectChanges();
 
         const transform = (comp().styles() as TransformStyle).transform;

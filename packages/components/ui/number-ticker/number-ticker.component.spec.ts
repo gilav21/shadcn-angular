@@ -10,6 +10,7 @@ interface FakeAnimation {
     onfinish: (() => void) | null;
     finish: () => void;
     cancel: () => void;
+    duration?: number | CSSNumericValue | string;
 }
 
 let rafQueue: RafCb[] = [];
@@ -41,11 +42,12 @@ function installAnimateStubs(): void {
 
     const proto = Element.prototype as unknown as { animate?: unknown };
     originalAnimate = proto.animate;
-    proto.animate = function (): FakeAnimation {
+    proto.animate = function (...[, options]: [unknown, KeyframeAnimationOptions | undefined]): FakeAnimation {
         const anim: FakeAnimation = {
             onfinish: null,
             finish: () => undefined,
             cancel: () => undefined,
+            duration: options?.duration,
         };
         animations.push(anim);
         return anim;
@@ -163,7 +165,8 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         return fixture;
     }
 
-    it('counts up to the target across eased frames', async () => {
+    it('counts up to the target across eased frames, rolling digits at the --motion read when the count began', async () => {
+        document.documentElement.style.setProperty('--motion', '1.5');
         const fixture = await makeTicker({ value: 100, duration: 1 });
         const cmp = fixture.componentInstance;
 
@@ -171,10 +174,15 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         flushFrame(0);
         expect(cmp.displayValue()).toBe('0');
 
+        // A change mid-count reaches the next count, not this one's digits.
+        document.documentElement.style.setProperty('--motion', '0');
         flushFrame(500);
+        fixture.detectChanges();
         const mid = Number(cmp.displayValue());
         expect(mid).toBeGreaterThan(0);
         expect(mid).toBeLessThan(100);
+        expect(animations.length).toBeGreaterThan(0);
+        expect(animations.map(anim => anim.duration)).toEqual(animations.map(() => 450));
 
         flushFrame(1000);
         expect(cmp.displayValue()).toBe('100');

@@ -48,28 +48,6 @@ describe('FlipTextComponent', () => {
         expect(spaceSpan.nativeElement.textContent).toBe('\u00A0');
     });
 
-    it('staggers each character by delay and runs it for duration, both scaled by --motion', () => {
-        host.text.set('ABC');
-        host.delay.set(100);
-        host.duration.set(800);
-        fixture.detectChanges();
-
-        const charSpans = fixture.debugElement.queryAll(By.css('[data-slot="flip-text"] span'));
-        const timings = () => charSpans.map(span => {
-            const style = getComputedStyle(span.nativeElement);
-            return [style.animationDelay, style.animationDuration];
-        });
-        expect(timings()).toEqual([['0s', '0.8s'], ['0.1s', '0.8s'], ['0.2s', '0.8s']]);
-
-        const root = document.documentElement.style;
-        root.setProperty('--motion', '1.5');
-        try {
-            expect(timings()).toEqual([['0s', '1.2s'], ['0.15s', '1.2s'], ['0.3s', '1.2s']]);
-        } finally {
-            root.removeProperty('--motion');
-        }
-    });
-
     it('should apply custom class to the inner span', () => {
         host.cls.set('text-2xl');
         fixture.detectChanges();

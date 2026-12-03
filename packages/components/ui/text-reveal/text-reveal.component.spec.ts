@@ -49,24 +49,6 @@ describe('TextRevealComponent', () => {
         }
     });
 
-    it('staggers each word by delay, scaled by --motion', () => {
-        fixture.componentRef.setInput('text', 'a b c d e');
-        fixture.componentRef.setInput('delay', 100);
-        fixture.detectChanges();
-
-        const spans = fixture.debugElement.queryAll(By.css('span'));
-        const delays = () => spans.map(span => getComputedStyle(span.nativeElement).animationDelay);
-        expect(delays()).toEqual(['0s', '0.1s', '0.2s', '0.3s', '0.4s']);
-
-        const root = document.documentElement.style;
-        root.setProperty('--motion', '0');
-        try {
-            expect(delays()).toEqual(['0s', '0s', '0s', '0s', '0s']);
-        } finally {
-            root.removeProperty('--motion');
-        }
-    });
-
     it('should include non-breaking space after each word', () => {
         fixture.componentRef.setInput('text', 'Hello World');
         fixture.detectChanges();

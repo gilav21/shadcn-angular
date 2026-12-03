@@ -35,6 +35,16 @@ const SCALED_BY_MOTION = /^\s*(\*|_\*_)\s*var\(--motion/;
 
 const LIBRARY_DIRS = ['packages/components/ui', 'packages/components/lib'];
 
+/**
+ * Files whose animation times deliberately ignore --motion, and why. A loading
+ * indicator keeps moving at every level, reduced motion included: one that
+ * stops no longer says work is pending, and WCAG 2.3.3 treats progress
+ * indicators as essential motion.
+ */
+const ESSENTIAL_MOTION: Readonly<Record<string, string>> = {
+    'packages/components/ui/spinner/spinner.component.ts': 'the spinner is a loading indicator',
+};
+
 function libraryFiles(...extensions: string[]): string[] {
     return LIBRARY_DIRS.flatMap((relDir) =>
         readdirSync(path.join(REPO_ROOT, relDir), { recursive: true, encoding: 'utf8' })
@@ -84,13 +94,17 @@ function unscaledWebAnimations(relPath: string): string[] {
     return startsWebAnimation && !source.includes('motionScale(') ? [relPath] : [];
 }
 
-/** What each `@theme` key must hold: Tailwind's default, multiplied by `--motion`. */
+/**
+ * What each `@theme` key must hold: Tailwind's default, multiplied by
+ * `--motion`, except spin: the loading indicator keeps its speed for the
+ * reason {@link ESSENTIAL_MOTION} gives.
+ */
 const MOTION_THEME: Readonly<Record<string, string>> = {
     '--default-transition-duration': 'calc(150ms * var(--motion, 1))',
     ...Object.fromEntries([75, 100, 150, 200, 300, 500, 700, 1000].map((ms) => [
         `--transition-duration-${ms}`, `calc(${ms}ms * var(--motion, 1))`,
     ])),
-    '--animate-spin': 'spin calc(1s * var(--motion, 1)) linear infinite',
+    '--animate-spin': 'spin 1s linear infinite',
     '--animate-ping': 'ping calc(1s * var(--motion, 1)) cubic-bezier(0, 0, 0.2, 1) infinite',
     '--animate-pulse': 'pulse calc(2s * var(--motion, 1)) cubic-bezier(0.4, 0, 0.6, 1) infinite',
     '--animate-bounce': 'bounce calc(1s * var(--motion, 1)) infinite',
@@ -131,7 +145,7 @@ describe('--motion scales every duration the library declares', () => {
     it('TS and templates write no inline style time that ignores --motion', () => {
         const files = libraryFiles('.ts', '.html');
         expect(files).toContain('packages/components/ui/spinner/spinner.component.html');
-        expect(files.flatMap(unscaledInlineTimes)).toEqual([]);
+        expect(files.filter((file) => !(file in ESSENTIAL_MOTION)).flatMap(unscaledInlineTimes)).toEqual([]);
     });
 
     it('every Web Animation the library starts reads the --motion scale', () => {

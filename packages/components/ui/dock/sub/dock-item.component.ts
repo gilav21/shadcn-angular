@@ -9,6 +9,7 @@ import {
     Renderer2
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { motionScale } from '../../../lib/media';
 
 @Component({
     selector: 'ui-dock-item',
@@ -40,7 +41,8 @@ export class DockItemComponent {
     startBounce(): void {
         if (this.isBouncing()) return;
         this.isBouncing.set(true);
-        setTimeout(() => this.isBouncing.set(false), 750);
+        // Scaled like the animate-bounce it ends, so --motion 1.5 does not cut it short.
+        setTimeout(() => this.isBouncing.set(false), 750 * motionScale());
     }
 
     /** Sets the item's width in px. Called by the parent dock on every animation frame of a hover; it writes the style directly, outside change detection, so nothing here is signal-backed. */

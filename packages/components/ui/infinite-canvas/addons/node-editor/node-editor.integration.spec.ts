@@ -361,6 +361,36 @@ describe('the highlight on a node that just ran', () => {
 
         expect(lit()).toBe(0);
     });
+
+    /*
+     * The window ends the `node-editor-ran` animation, which lasts 900 ms x
+     * --motion. At 0 it keeps the full window: reduced motion swaps the
+     * animation for a still outline that must still say which node ran.
+     */
+    it.each([
+        { motion: '1.5', window: 1350 },
+        { motion: '0', window: 900 },
+    ])('keeps the light for the window of the --motion $motion read when the run started', async ({ motion, window }) => {
+        // The initial run's light, and the sweep it armed, must be gone first:
+        // that sweep would otherwise put out this run's light on its schedule.
+        await vi.advanceTimersByTimeAsync(1000);
+        await ctx.settle();
+        document.documentElement.style.setProperty('--motion', motion);
+        try {
+            await ctx.type('hi');
+            const lit = (): number => ctx.root.querySelectorAll('[data-ran="true"]').length;
+
+            await vi.advanceTimersByTimeAsync(window - 150);
+            await ctx.settle();
+            expect(lit()).toBeGreaterThan(0);
+
+            await vi.advanceTimersByTimeAsync(200);
+            await ctx.settle();
+            expect(lit()).toBe(0);
+        } finally {
+            document.documentElement.style.removeProperty('--motion');
+        }
+    });
 });
 
 describe('the drain lets the browser breathe', () => {

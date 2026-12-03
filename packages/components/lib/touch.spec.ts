@@ -97,14 +97,15 @@ describe('motionScale / prefersReducedMotion', () => {
         document.documentElement.style.removeProperty('--motion');
     });
 
-    it('scale by a set --motion token, which beats the OS preference; an unset token defers to the OS', () => {
+    it('the OS reduced-motion setting always gives 0; otherwise a set --motion token scales and an unset one gives 1', () => {
         const root = document.documentElement.style;
         // The suite's stylesheet sets --motion: 1; `initial` unsets it, as a stylesheet without the token would.
         const cases: Array<[os: boolean, motion: string | null, scale: number]> = [
             [false, null, 1],
             [false, '1.5', 1.5],
             [false, '0', 0],
-            [true, '1', 1],
+            // A stylesheet from an older `init` sets the token but never maps the OS setting onto it.
+            [true, '1', 0],
             [false, 'initial', 1],
             [true, 'initial', 0],
         ];

@@ -767,7 +767,8 @@ export class SortableComponent<T> {
             const builtIn: BuiltInLandEffect | undefined = BUILT_IN_LAND_EFFECTS[cls];
             if (builtIn === undefined) {
                 el.classList.add(cls);
-                setTimeout(() => el.classList.remove(cls), SortableComponent.LAND_EFFECT_MS);
+                // Scaled like the class's own animation, so --motion 1.5 does not cut it short.
+                setTimeout(() => el.classList.remove(cls), SortableComponent.LAND_EFFECT_MS * motionScale());
             } else {
                 playBuiltInLandEffect(el, builtIn);
             }

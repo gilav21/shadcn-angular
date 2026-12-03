@@ -23,6 +23,7 @@ import { CommonModule, DOCUMENT } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { cn, isRtl, stringifyValue } from "../../lib/utils";
 import { onPointerDrag, onLongPress, onDoubleTap } from "../../lib/touch";
+import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
 import { DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
@@ -1892,9 +1893,13 @@ export class DataTableComponent<T>
 
       if (flashes.size > 0) {
         this.flashingCells.set(flashes);
+        // Scaled like the flash animation the class runs, so --motion 1.5 does not
+        // cut it short. At 0 the full window holds: the tint alone still says which
+        // cells changed, and it does not move.
+        const scale = motionScale();
         const timer = setTimeout(() => {
           this.flashingCells.set(new Map());
-        }, duration);
+        }, scale === 0 ? duration : duration * scale);
         this.flashTimers.push(timer);
       }
     });

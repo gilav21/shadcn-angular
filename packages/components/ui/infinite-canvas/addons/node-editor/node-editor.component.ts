@@ -20,6 +20,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { UI_LOCALE_ID, interpolate } from '../../../../lib/i18n';
+import { motionScale } from '../../../../lib/media';
 import { acquireAriaLive } from '../../../../lib/sortable-aria-live';
 import { isSecondaryTouch, onDoubleTap } from '../../../../lib/touch';
 import { cn } from '../../../../lib/utils';
@@ -159,6 +160,19 @@ const DRAG_THRESHOLD_PX = 3;
  * enough that live typing does not leave the whole graph permanently lit.
  */
 const RECENTLY_RAN_MS = 900;
+
+/**
+ * The highlight window for a run: {@link RECENTLY_RAN_MS} scaled by `--motion`,
+ * so `data-ran` lasts exactly as long as the `node-editor-ran` animation it
+ * drives. At 0 the full window holds: under reduced motion the stylesheet
+ * shows a static outline instead of the animation, and it still has to say
+ * which node ran. Read once per run, not per node: the read is a
+ * computed-style lookup and a run can settle thousands of nodes.
+ */
+function recentlyRanWindow(): number {
+  const scale = motionScale();
+  return scale === 0 ? RECENTLY_RAN_MS : RECENTLY_RAN_MS * scale;
+}
 
 /**
  * How long a slice waits for a frame that may never come.
@@ -535,7 +549,10 @@ export class NodeEditorComponent {
      */
     this.runtime.yieldTo = () => this.frameOrTimeout();
 
-    this.runtime.onRunStarted = event => this.runStarted.emit(event);
+    this.runtime.onRunStarted = event => {
+      this.recentlyRanMs = recentlyRanWindow();
+      this.runStarted.emit(event);
+    };
     this.runtime.onNodeSettled = event => {
       this.markRecentlyRan(event.nodeId);
       this.nodeSettled.emit(event);
@@ -597,6 +614,8 @@ export class NodeEditorComponent {
   private readonly recentlyRanUntil = new Map<NodeId, number>();
   private readonly recentlyRanVersion = signal(0);
   private recentSweep: ReturnType<typeof setTimeout> | null = null;
+  /** The highlight window for the current run, from {@link recentlyRanWindow} when the run starts. */
+  private recentlyRanMs = RECENTLY_RAN_MS;
 
   protected recentlyRan(nodeId: NodeId): boolean {
     this.recentlyRanVersion();
@@ -606,7 +625,7 @@ export class NodeEditorComponent {
   private markRecentlyRan(nodeId: NodeId): void {
     // Restarted rather than stacked, so a node that runs twice in quick
     // succession stays lit for the full window after the SECOND run.
-    this.recentlyRanUntil.set(nodeId, Date.now() + RECENTLY_RAN_MS);
+    this.recentlyRanUntil.set(nodeId, Date.now() + this.recentlyRanMs);
     this.recentlyRanVersion.update(version => version + 1);
     this.scheduleRecentSweep();
   }

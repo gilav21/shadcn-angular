@@ -4705,8 +4705,14 @@ describe('DataTableComponent - Cell flash', () => {
         expect(component.getCellFlashClass('1', '_internal')).toBe('');
     });
 
-    it('clears flashingCells once cellFlashDuration elapses', () => {
+    // Scaled like the flash animation; at --motion 0 the still tint keeps the full window.
+    it.each([
+        { motion: '1', window: 50 },
+        { motion: '1.5', window: 75 },
+        { motion: '0', window: 50 },
+    ])('clears flashingCells once cellFlashDuration x --motion $motion elapses', ({ motion, window }) => {
         vi.useFakeTimers();
+        document.documentElement.style.setProperty('--motion', motion);
         try {
             fixture.componentRef.setInput('cellFlashDuration', 50);
             const next = structuredClone(NUM_DATA);
@@ -4716,10 +4722,13 @@ describe('DataTableComponent - Cell flash', () => {
 
             expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
 
-            vi.advanceTimersByTime(50);
+            vi.advanceTimersByTime(window - 1);
+            expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
 
+            vi.advanceTimersByTime(1);
             expect(component.getCellFlashClass('1', 'score')).toBe('');
         } finally {
+            document.documentElement.style.removeProperty('--motion');
             vi.useRealTimers();
         }
     });

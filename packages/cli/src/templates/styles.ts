@@ -298,7 +298,9 @@ const STYLES_THEME_BLOCK = `
   --transition-duration-500: calc(500ms * var(--motion, 1));
   --transition-duration-700: calc(700ms * var(--motion, 1));
   --transition-duration-1000: calc(1000ms * var(--motion, 1));
-  --animate-spin: spin calc(1s * var(--motion, 1)) linear infinite;
+  /* Not spin: it is the loading indicator, and a spinner that stops no longer
+     says work is pending (WCAG 2.3.3 treats progress indicators as essential). */
+  --animate-spin: spin 1s linear infinite;
   --animate-ping: ping calc(1s * var(--motion, 1)) cubic-bezier(0, 0, 0.2, 1) infinite;
   --animate-pulse: pulse calc(2s * var(--motion, 1)) cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-bounce: bounce calc(1s * var(--motion, 1)) infinite;

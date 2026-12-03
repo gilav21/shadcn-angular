@@ -9,7 +9,7 @@ import {
     signal,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale } from '../../lib/media';
 import { UI_LOCALE_ID } from '../../lib/i18n';
 import { NumberTickerDigitComponent } from './sub/number-ticker-digit.component';
 export { NumberTickerDigitComponent };
@@ -56,6 +56,12 @@ export class NumberTickerComponent implements OnDestroy {
 
     displayValue = signal<string>('0');
     displayDigits = computed(() => this.displayValue().split(''));
+    /**
+     * The `--motion` scale for the current count, read once when it starts and
+     * handed to every digit: a count re-renders its digits each frame, and the
+     * read is a computed-style lookup.
+     */
+    protected readonly runMotionScale = signal(1);
 
     private _animationFrameId: number | null = null;
     private _delayTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -78,7 +84,9 @@ export class NumberTickerComponent implements OnDestroy {
         this._endValue = value;
         this._startValue = this._currentValue;
 
-        if (prefersReducedMotion()) {
+        const scale = motionScale();
+        this.runMotionScale.set(scale);
+        if (scale === 0) {
             this._currentValue = value;
             this._startValue = value;
             this.displayValue.set(new Intl.NumberFormat(this.resolvedLocale(), {
