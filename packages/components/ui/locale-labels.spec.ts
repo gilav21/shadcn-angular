@@ -37,6 +37,8 @@ import { TIME_PICKER_LOCALES, TimePickerComponent } from './time-picker';
  * per-instance `locale`, reading the names it labels and comparing each with
  * the Hebrew entry for its own key — so a key wired to the wrong control (the
  * expand label on the collapse button) fails as surely as an English literal.
+ * The fields that format with their own `locale` are given a German one: the
+ * value is written the German way, but the name is still in the app's language.
  */
 interface Row {
     readonly name: string;
@@ -140,21 +142,21 @@ const ROWS: Row[] = [
     },
     {
         name: 'currency-input',
-        template: '<ui-currency-input currency="ILS" />',
+        template: '<ui-currency-input currency="EUR" locale="de-DE" />',
         imports: [CurrencyInputComponent],
         read: (r) => [attr(r, 'input', 'aria-label')],
         expected: [CURRENCY_INPUT_LOCALES['he'].amount],
     },
     {
         name: 'duration-input',
-        template: '<ui-duration-input />',
+        template: '<ui-duration-input locale="de-DE" />',
         imports: [DurationInputComponent],
         read: (r) => [attr(r, '[data-slot="duration-input"]', 'aria-label')],
         expected: [DURATION_INPUT_LOCALES['he'].duration],
     },
     {
         name: 'time-picker',
-        template: '<ui-time-picker />',
+        template: '<ui-time-picker locale="de-DE" />',
         imports: [TimePickerComponent],
         read: (r) => [attr(r, '[data-slot="time-picker"]', 'aria-label')],
         expected: [TIME_PICKER_LOCALES['he'].time],

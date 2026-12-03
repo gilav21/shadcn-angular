@@ -1,9 +1,9 @@
 import type { LocaleMeta } from '../../lib/i18n';
 
 /**
- * Locale dictionary for `<ui-time-picker>`, picked by the language of its
- * `locale` tag (`he-IL` reads `he`). The English default matches the previously
- * hardcoded label, so consumers who set no locale see no change.
+ * Locale dictionary for `<ui-time-picker>`, picked by the app's UI language
+ * (`UI_LOCALE_ID`), not the `locale` input, which only formats. The English
+ * default matches the previously hardcoded label.
  */
 export interface TimePickerLocale extends LocaleMeta {
     /** Accessible name of the field group when the consumer sets no `ariaLabel`. */

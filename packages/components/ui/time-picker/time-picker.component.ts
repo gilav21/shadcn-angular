@@ -166,8 +166,12 @@ export class TimePickerComponent implements ControlValueAccessor {
   private readonly _formDisabled = signal(false);
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
-  /** Dictionary for the default accessible name, in the language of {@link resolvedLocale} (`he-IL` reads `he`). */
-  private readonly t = computed(() => resolveLocale(this.resolvedLocale().split('-')[0], TIME_PICKER_LOCALES, 'en'));
+  /**
+   * Dictionary for the default accessible name, in the app's UI language
+   * (`UI_LOCALE_ID`), not the formatting `locale`: a field formatted `de-DE`
+   * in an English app is still named in English.
+   */
+  private readonly t = computed(() => resolveLocale(undefined, TIME_PICKER_LOCALES, this.globalLocale()));
   /** The field's accessible name: {@link ariaLabel}, else the locale's `time`. */
   protected readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().time);
   readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
