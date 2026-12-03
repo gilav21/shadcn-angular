@@ -33,9 +33,9 @@ export class OrbitComponent implements AfterViewInit, OnDestroy {
     class = input('');
     /** Orbit radius in pixels, applied as a horizontal offset from the ring's centre before rotation. Not responsive — pick a value that fits the smallest container you support. */
     radius = input(100);
-    /** Seconds for one full revolution. Read once when the Web Animation is created in `ngAfterViewInit`; changing it later does not retime the orbit. No animation is created at all when the user prefers reduced motion — items then rest at their starting angle. */
+    /** Seconds for one full revolution. Read once when the Web Animation is created in `ngAfterViewInit`; changing it later does not retime the orbit. Multiplied by `--motion`. No animation is created at all at `--motion: 0` (which the OS reduced-motion setting implies) — items then rest at their starting angle. */
     duration = input(10);
-    /** Seconds to wait before the orbit starts — give sibling orbits different values to spread items around the same ring. Also read only at init. */
+    /** Seconds to wait before the orbit starts — give sibling orbits different values to spread items around the same ring. Also read only at init. Multiplied by `--motion`. */
     delay = input(0);
     /** Reverses the direction of travel (counter-clockwise). Handy for making concentric rings counter-rotate. Read only at init. */
     reverse = input(false);

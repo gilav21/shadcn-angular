@@ -27,9 +27,9 @@ export class FlipTextComponent {
      * extensions) are torn apart — stick to BMP text.
      */
     text = input('');
-    /** Stagger between consecutive characters in milliseconds; character *n* starts at `n * delay`. Applied as each span's `animation-delay`. */
+    /** Stagger between consecutive characters in milliseconds; character *n* starts at `n * delay`. Applied as each span's `animation-delay`. Multiplied by `--motion`. */
     delay = input(50);
-    /** Duration of a single character's flip, in milliseconds. Independent of {@link delay}, which only controls the offset between characters. */
+    /** Duration of a single character's flip, in milliseconds. Independent of {@link delay}, which only controls the offset between characters. Multiplied by `--motion`. */
     duration = input(500);
 
     classes = computed(() => cn('inline-flex', this.class()));

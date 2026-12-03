@@ -33,7 +33,8 @@ export class MarqueeComponent implements AfterViewInit, OnDestroy {
     /**
      * Seconds for one full loop — i.e. the time to scroll past a single copy of
      * the content, not a fixed pixel rate. More content therefore moves faster
-     * at the same value. Read once at setup.
+     * at the same value. Read once at setup. The duration is multiplied by
+     * `--motion`.
      */
     speed = input(20);
     /**

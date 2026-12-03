@@ -98,7 +98,8 @@ inline style re-enables CSS motion only: the components' script-driven
 animations still read the OS setting and stay off.
 
 Projects initialised before this mapping existed must add it to the
-stylesheet `init` wrote (`tailwind.css`), since `init` does not rewrite it:
+stylesheet `init` wrote (`tailwind.css`) by hand: re-running `init` replaces
+that whole file, custom tokens included. Add:
 
 ```css
 /* after the :root { … } block, outside any @layer */

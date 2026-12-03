@@ -221,7 +221,8 @@ describe('MarqueeComponent', () => {
         expect(anim!.options.direction).toBe('reverse');
     });
 
-    it('should honor the speed input as animation duration, scaled by --motion', () => {
+    it.each(['left', 'up'] as const)('should honor the speed input as a %s animation duration, scaled by --motion', (direction) => {
+        host.direction.set(direction);
         host.speed.set(40);
         document.documentElement.style.setProperty('--motion', '1.5');
         fixture.detectChanges();

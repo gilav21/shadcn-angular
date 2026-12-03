@@ -32,9 +32,9 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
      * collapse the whole group into a single animated item.
      */
     class = input('');
-    /** Milliseconds to wait, after the group scrolls into view, before the first child starts. Later children add {@link staggerDelay} on top of this. */
+    /** Milliseconds to wait, after the group scrolls into view, before the first child starts. Later children add {@link staggerDelay} on top of this. Multiplied by `--motion`. */
     delay = input(0);
-    /** Duration of each individual child's fade/slide/deblur, in milliseconds. Independent of the stagger — the overall reveal lasts `delay + n * staggerDelay + duration`. */
+    /** Duration of each individual child's fade/slide/deblur, in milliseconds. Independent of the stagger — the overall reveal lasts `delay + n * staggerDelay + duration`. Multiplied by `--motion`. */
     duration = input(400);
     /**
      * Direction the children travel *towards*: `'up'` starts them 20px low and
@@ -42,7 +42,7 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
      * Fixed 20px offset, not RTL-aware.
      */
     direction = input<'up' | 'down' | 'left' | 'right'>('up');
-    /** Milliseconds added between consecutive children, producing the cascade. Set to 0 to reveal every child at once. */
+    /** Milliseconds added between consecutive children, producing the cascade. Set to 0 to reveal every child at once. Multiplied by `--motion`. */
     staggerDelay = input(80);
 
     classes = computed(() => cn('block', this.class()));

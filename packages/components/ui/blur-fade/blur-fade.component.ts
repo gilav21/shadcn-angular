@@ -30,9 +30,9 @@ export class BlurFadeComponent implements AfterViewInit, OnDestroy {
 
     /** Extra classes merged onto the `block` host, which is the element actually animated — the projected content moves with it. */
     class = input('');
-    /** Milliseconds to wait before the reveal begins, counted from the moment it is triggered. Give siblings increasing values to stagger a group by hand. */
+    /** Milliseconds to wait before the reveal begins, counted from the moment it is triggered. Give siblings increasing values to stagger a group by hand. Multiplied by `--motion`. */
     delay = input(0);
-    /** Length of the fade/blur/slide in milliseconds. Skipped entirely when the user prefers reduced motion — the content is then shown immediately at full opacity. */
+    /** Length of the fade/blur/slide in milliseconds. Multiplied by `--motion`. Skipped entirely at `--motion: 0` (which the OS reduced-motion setting implies) — the content is then shown immediately at full opacity. */
     duration = input(500);
     /** Direction the content travels *towards* over a fixed 8px: `'up'` starts 8px low and rises. Physical, not logical — it does not flip in RTL. */
     direction = input<'up' | 'down' | 'left' | 'right'>('up');

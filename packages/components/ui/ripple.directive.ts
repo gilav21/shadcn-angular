@@ -22,7 +22,7 @@ export class UiRippleDirective implements OnDestroy {
 
     /** Ripple colour. Defaults to a translucent tint of the current text colour, so it works on any background. */
     uiRippleColor = input('color-mix(in srgb, currentColor 35%, transparent)');
-    /** How long one ripple takes to finish, in milliseconds. */
+    /** How long one ripple takes to finish, in milliseconds. Multiplied by `--motion`. */
     uiRippleDuration = input(600);
     /** Stops the host from rippling. */
     uiRippleDisabled = input(false);

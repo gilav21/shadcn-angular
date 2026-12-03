@@ -765,7 +765,7 @@ export class DataTableComponent<T>
    * with the default id function the table warns and skips flashing.
    */
   readonly enableCellFlash = input(false);
-  /** Milliseconds a changed cell stays highlighted. See {@link enableCellFlash}. */
+  /** Milliseconds a changed cell stays highlighted, multiplied by `--motion` (the full value at `0`). See {@link enableCellFlash}. */
   readonly cellFlashDuration = input(500);
   /**
    * Enables Excel-style rectangular cell-range selection by dragging across
