@@ -274,6 +274,8 @@ describe('gitTreeClean', () => {
     process.env['GIT_DIR'] = path.join(hookRepo, '.git');
     try {
       execSync('git init -q', { cwd: dir, env: envWithoutGitVars() });
+      // A brand-new project has no HEAD yet; nothing to migrate over, so clean.
+      expect(gitTreeClean(dir)).toBe(true);
       fs.outputFileSync(path.join(dir, 'src/a.ts'), 'x');
       execSync('git add -A', { cwd: dir, env: envWithoutGitVars() });
       execSync('git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm base', { cwd: dir, env: envWithoutGitVars() });

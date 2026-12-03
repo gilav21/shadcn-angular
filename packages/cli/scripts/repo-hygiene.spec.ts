@@ -325,8 +325,8 @@ describe('sonar helpers', () => {
 
 // A fixture `git init` that inherits a hook's GIT_DIR re-initialises the shared
 // .git as bare, so every config that runs the CLI specs loads the strip.
-// Whichever config runs this spec, the strip must have run first.
-it('CLI specs never inherit a git hook repository: vitest.setup.cli.ts ran', () => {
+// Whichever config runs this spec, the strip (tested in git-env-lib.spec) must have run first.
+it('the vitest config running the CLI specs loads vitest.setup.cli.ts', () => {
     expect(process.env['CLI_GIT_ENV_STRIPPED']).toBe('1');
 });
 
