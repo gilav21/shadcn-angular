@@ -642,7 +642,7 @@
                                   [class.text-primary]="
                                     isColumnFilterActive(col)
                                   "
-                                  [attr.aria-label]="columnAriaLabel(t().filterColumnAriaLabel, col.header)"
+                                  [attr.aria-label]="columnAriaLabel('filterColumnAriaLabel', col.header)"
                                 >
                                   @if (isColumnFilterActive(col)) {
                                     <ui-icon
@@ -680,7 +680,7 @@
                                   [class.text-primary]="
                                     isColumnFilterActive(col)
                                   "
-                                  [attr.aria-label]="columnAriaLabel(t().filterColumnAriaLabel, col.header)"
+                                  [attr.aria-label]="columnAriaLabel('filterColumnAriaLabel', col.header)"
                                 >
                                   @if (isColumnFilterActive(col)) {
                                     <ui-icon
@@ -718,7 +718,7 @@
                         <button
                           type="button"
                           class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-0 group-hover/head:opacity-100 touch-visible pointer-coarse:size-11 hover:bg-accent hover:text-accent-foreground transition-opacity"
-                          [attr.aria-label]="columnAriaLabel(t().columnMenuAriaLabel, col.header)"
+                          [attr.aria-label]="columnAriaLabel('columnMenuAriaLabel', col.header)"
                           (click)="slot.onClick($event, col)"
                         >
                           <ui-icon [name]="slot.icon ?? 'more-vertical'" size="xs" />
@@ -741,7 +741,7 @@
                       (touchstart)="onResizeTouchStart($event, col)"
                       (dblclick)="onResizeDoubleClick($event, col)"
                       role="separator"
-                      [attr.aria-label]="columnAriaLabel(t().resizeColumnAriaLabel, col.header)"
+                      [attr.aria-label]="columnAriaLabel('resizeColumnAriaLabel', col.header)"
                     >
                       <div
                         [class]="resizeLineClass(col)"

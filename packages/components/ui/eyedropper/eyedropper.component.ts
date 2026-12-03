@@ -64,7 +64,7 @@ export class EyedropperComponent {
     protected readonly t = this.i18n.t;
     protected readonly dir = this.i18n.dir;
     /** Effective label — explicit input wins; otherwise the locale's `pickColor`. */
-    readonly resolvedLabel = computed(() => this.label() ?? this.t().pickColor ?? 'Pick color');
+    readonly resolvedLabel = computed(() => this.label() ?? this.t().pickColor ?? EYEDROPPER_LOCALES['en'].pickColor);
     /**
      * Element to sample from when the native EyeDropper API is unavailable.
      * Must be an `<img>` (with `crossorigin` set if cross-origin),

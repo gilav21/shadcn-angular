@@ -3931,7 +3931,17 @@ describe('DataTableComponent — i18n integration', () => {
         // chrome usable even with a partial dictionary.
         const partial = { code: 'xx' } as unknown as DataTableLocale;
         const fixture = await setup(partial);
+        fixture.componentRef.setInput('enableColumnResize', true);
+        fixture.detectChanges();
         const cmp = fixture.componentInstance;
+        const resizeNames = Array.from(
+            (fixture.nativeElement as HTMLElement).querySelectorAll('[role="separator"]'),
+            (el) => el.getAttribute('aria-label'),
+        );
+        expect(resizeNames).toEqual([
+            'Resize ID column (double-click or double-tap to auto-fit)',
+            'Resize Name column (double-click or double-tap to auto-fit)',
+        ]);
         expect(cmp.filterPlaceholder()).toBe('Filter...');
         expect(cmp.columnsLabel()).toBe('Columns');
         expect(cmp.noResultsLabel()).toBe('No results found.');

@@ -122,6 +122,9 @@ import { lastValueFrom } from "rxjs";
 
 const EMPTY_RECORD: Readonly<Record<string, never>> = Object.freeze({});
 
+/** The per-column `aria-label` templates, each interpolating `{column}`. */
+type ColumnLabelKey = 'filterColumnAriaLabel' | 'columnMenuAriaLabel' | 'resizeColumnAriaLabel';
+
 /** One reversible cell write captured for the edit-history (B3) stack. */
 interface EditChange {
   rowId: string;
@@ -1116,13 +1119,13 @@ export class DataTableComponent<T>
   // who passes a partial custom DataTableLocale (via an `as` cast or
   // dynamic translation source) sees the prior baseline rather than the
   // literal string "undefined" reaching the template or pagination child.
-  readonly filterPlaceholder = computed(() => this.t().filterPlaceholder ?? 'Filter...');
-  readonly columnsLabel = computed(() => this.t().columnsLabel ?? 'Columns');
-  readonly noResultsLabel = computed(() => this.t().noResultsLabel ?? 'No results found.');
-  readonly rowsPerPageLabel = computed(() => this.t().rowsPerPageLabel ?? 'Rows per page');
-  readonly pageLabel = computed(() => this.t().pageLabel ?? 'Page');
-  readonly ofLabel = computed(() => this.t().ofLabel ?? 'of');
-  readonly toggleColumnsLabel = computed(() => this.t().toggleColumns ?? 'Toggle columns');
+  readonly filterPlaceholder = computed(() => this.t().filterPlaceholder ?? DATA_TABLE_LOCALES['en'].filterPlaceholder);
+  readonly columnsLabel = computed(() => this.t().columnsLabel ?? DATA_TABLE_LOCALES['en'].columnsLabel);
+  readonly noResultsLabel = computed(() => this.t().noResultsLabel ?? DATA_TABLE_LOCALES['en'].noResultsLabel);
+  readonly rowsPerPageLabel = computed(() => this.t().rowsPerPageLabel ?? DATA_TABLE_LOCALES['en'].rowsPerPageLabel);
+  readonly pageLabel = computed(() => this.t().pageLabel ?? DATA_TABLE_LOCALES['en'].pageLabel);
+  readonly ofLabel = computed(() => this.t().ofLabel ?? DATA_TABLE_LOCALES['en'].ofLabel);
+  readonly toggleColumnsLabel = computed(() => this.t().toggleColumns ?? DATA_TABLE_LOCALES['en'].toggleColumns);
 
   /**
    * Build the localised `Toggle X column` aria-label for the
@@ -1130,18 +1133,18 @@ export class DataTableComponent<T>
    * (which would otherwise crash `interpolate(undefined, …)`).
    */
   toggleColumnAriaLabel(columnHeader: string): string {
-    const template = this.t().toggleColumnAriaLabel ?? 'Toggle {column} column';
+    const template = this.t().toggleColumnAriaLabel ?? DATA_TABLE_LOCALES['en'].toggleColumnAriaLabel;
     return interpolate(template, { column: columnHeader });
   }
 
   /**
    * Fills a per-column label template from the active locale with the
-   * column's header text. Tolerates a missing template, like
-   * {@link toggleColumnAriaLabel}, so a partial dictionary cast to
-   * `DataTableLocale` cannot crash the header row.
+   * column's header text. A partial dictionary cast to `DataTableLocale`
+   * falls back to the English template, like the other chrome labels, so the
+   * control never renders with an empty accessible name.
    */
-  protected columnAriaLabel(template: string | undefined, columnHeader: string): string {
-    return interpolate(template ?? '', { column: columnHeader });
+  protected columnAriaLabel(key: ColumnLabelKey, columnHeader: string): string {
+    return interpolate(this.t()[key] ?? DATA_TABLE_LOCALES['en'][key], { column: columnHeader });
   }
 
 

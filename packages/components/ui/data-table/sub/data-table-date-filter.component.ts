@@ -11,7 +11,7 @@ import { cn } from '../../../lib/utils';
 import { CalendarComponent } from '../../calendar';
 import { ButtonComponent } from '../../button';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
-import { CALENDAR_LOCALES, type CalendarLocale } from '../../../lib/i18n/calendar.locales';
+import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES, type CalendarLocale } from '../../../lib/i18n/calendar.locales';
 import { toDateOnlyTimestamp } from './data-table-date-utils';
 import { asEditableDate } from '../data-table.utils';
 
@@ -56,8 +56,8 @@ export class DataTableDateFilterComponent {
   readonly isRtl = this.i18n.isRtl;
   /** `'rtl'` when the active locale is RTL, otherwise `null` — bind to `[attr.dir]`. */
   readonly dir = this.i18n.dir;
-  readonly todayLabel = computed(() => this.activeLocale().todayLabel ?? 'Today');
-  readonly clearLabel = computed(() => this.activeLocale().clearLabel ?? 'Clear');
+  readonly todayLabel = computed(() => this.activeLocale().todayLabel ?? CALENDAR_LOCALE_EN.todayLabel);
+  readonly clearLabel = computed(() => this.activeLocale().clearLabel ?? CALENDAR_LOCALE_EN.clearLabel);
 
   constructor() {
     effect(() => {

@@ -27,25 +27,31 @@ export interface CalendarLocale extends LocaleMeta {
     yearLabel?: string;
 }
 
+/**
+ * The English dictionary, typed with every label present: what a component
+ * falls back to when a partial custom locale omits one.
+ */
+export const CALENDAR_LOCALE_EN = {
+    code: 'en',
+    monthNames: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    dayNames: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+    timeLabel: 'Time',
+    startTimeLabel: 'Start time',
+    endTimeLabel: 'End time',
+    prevMonthLabel: 'Previous month',
+    nextMonthLabel: 'Next month',
+    rtl: false,
+    todayLabel: 'Today',
+    clearLabel: 'Clear',
+    last7DaysLabel: 'Last 7 days',
+    last30DaysLabel: 'Last 30 days',
+    thisMonthLabel: 'This month',
+    monthLabel: 'Month',
+    yearLabel: 'Year',
+} satisfies Required<CalendarLocale>;
+
 export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
-    en: {
-        code: 'en',
-        monthNames: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-        dayNames: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
-        timeLabel: 'Time',
-        startTimeLabel: 'Start time',
-        endTimeLabel: 'End time',
-        prevMonthLabel: 'Previous month',
-        nextMonthLabel: 'Next month',
-        rtl: false,
-        todayLabel: 'Today',
-        clearLabel: 'Clear',
-        last7DaysLabel: 'Last 7 days',
-        last30DaysLabel: 'Last 30 days',
-        thisMonthLabel: 'This month',
-        monthLabel: 'Month',
-        yearLabel: 'Year',
-    },
+    en: CALENDAR_LOCALE_EN,
     he: {
         code: 'he',
         rtl: true,
