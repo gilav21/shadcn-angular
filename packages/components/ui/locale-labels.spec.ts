@@ -221,8 +221,8 @@ const ROWS: Row[] = [
         name: 'chat-input',
         template: '<ui-chat-input />',
         imports: [ChatInputComponent],
-        read: (r) => [attr(r, 'button[aria-label]', 'aria-label')],
-        expected: [CHAT_LOCALES['he'].sendMessage],
+        read: (r) => [attr(r, 'button[aria-label]', 'aria-label'), attr(r, 'textarea', 'placeholder')],
+        expected: [CHAT_LOCALES['he'].sendMessage, CHAT_LOCALES['he'].typeMessage],
     },
     {
         name: 'waterfall-chart',

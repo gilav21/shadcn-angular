@@ -54,21 +54,36 @@ export function resolveLocale<T extends LocaleMeta>(
 
 /**
  * `registry`'s entry for a BCP-47 `tag`: the exact key, else the language
- * subtag. Own keys only, so a tag such as `constructor` finds nothing rather
- * than `Object.prototype`'s member.
+ * subtag — except a Chinese tag in Traditional script (`zh-Hant`, or the
+ * `TW`/`HK`/`MO` regions that default to it), which must not be read as the
+ * Simplified `zh` entry. Own keys only, so a tag such as `constructor` finds
+ * nothing rather than `Object.prototype`'s member.
  */
 function lookupLocale<T>(registry: Record<string, T>, tag: string): T | undefined {
     if (tag.length === 0) return undefined;
     if (Object.hasOwn(registry, tag)) return registry[tag];
-    const language = tag.split(/[-_]/)[0].toLowerCase();
+    const [language, ...subtags] = tag.toLowerCase().split(/[-_]/);
+    if (language === 'zh' && isTraditionalChinese(subtags)) return undefined;
     return Object.hasOwn(registry, language) ? registry[language] : undefined;
 }
+
+/** CLDR's likely script for these subtags is Hant: `zh-Hant-*`, or `zh-TW`/`-HK`/`-MO` without `Hans`. */
+function isTraditionalChinese(subtags: readonly string[]): boolean {
+    if (subtags.includes('hant')) return true;
+    return !subtags.includes('hans') && subtags.some((subtag) => TRADITIONAL_CHINESE_REGIONS.has(subtag));
+}
+
+const TRADITIONAL_CHINESE_REGIONS = new Set(['tw', 'hk', 'mo']);
+
+const definedEntries = (record: object): [string, unknown][] =>
+    Object.entries(record).filter(([, value]) => value !== undefined);
 
 const isSection = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * `dictionary` with every key it omits read from `base`, one level deep into
+ * `dictionary` with every key it omits — or sets to `undefined`, as an untyped
+ * (JSON-loaded) dictionary can — read from `base`, one level deep into
  * plain-object sections, except `rtl`: that describes the locale rather than
  * translating anything, and an omitted `rtl` means "unknown" (a component may
  * keep the consumer's own direction then), not "the fallback's direction".
@@ -76,10 +91,13 @@ const isSection = (value: unknown): value is Record<string, unknown> =>
 function withFallback<T extends LocaleMeta>(dictionary: T, base: T | undefined): T {
     if (base === undefined || dictionary === base) return dictionary;
     const fallback = new Map<string, unknown>(Object.entries(base));
-    const merged: Record<string, unknown> = Object.fromEntries([...fallback, ...Object.entries(dictionary)]);
-    for (const [key, own] of Object.entries(dictionary)) {
+    const own = definedEntries(dictionary);
+    const merged: Record<string, unknown> = Object.fromEntries([...fallback, ...own]);
+    for (const [key, value] of own) {
         const inherited = fallback.get(key);
-        if (isSection(own) && isSection(inherited)) merged[key] = { ...inherited, ...own };
+        if (isSection(value) && isSection(inherited)) {
+            merged[key] = { ...inherited, ...Object.fromEntries(definedEntries(value)) };
+        }
     }
     if (dictionary.rtl === undefined) delete merged['rtl'];
     return merged as T;

@@ -112,6 +112,9 @@ describe('resolveLocale (pure)', () => {
         expect(resolveLocale(partial, TEST_LOCALES, 'fr', 'he')).toStrictEqual({ code: 'xx', greeting: 'שלום' });
         const builtInPartial = { ...TEST_LOCALES, fr: { code: 'fr' } as TestLocale };
         expect(resolveLocale('fr', builtInPartial, 'he').greeting).toBe('Hello');
+        // An untyped (e.g. JSON-mapped) dictionary can carry the key with no value.
+        const untyped = { code: 'xx', greeting: undefined } as unknown as TestLocale;
+        expect(resolveLocale(untyped, TEST_LOCALES, 'he').greeting).toBe('Hello');
     });
 
     it('fills a partial section of a custom locale key by key, but takes an array whole', () => {
@@ -122,7 +125,7 @@ describe('resolveLocale (pure)', () => {
         const registry: Record<string, SectionedLocale> = {
             en: { code: 'en', toolbar: { bold: 'Bold', italic: 'Italic' }, months: ['January', 'February'] },
         };
-        const partial = { code: 'xx', toolbar: { bold: 'Gras' }, months: ['janvier'] } as SectionedLocale;
+        const partial = { code: 'xx', toolbar: { bold: 'Gras', italic: undefined }, months: ['janvier'] } as unknown as SectionedLocale;
         expect(resolveLocale(partial, registry, 'en')).toStrictEqual({
             code: 'xx',
             toolbar: { bold: 'Gras', italic: 'Italic' },
@@ -137,6 +140,15 @@ describe('resolveLocale (pure)', () => {
         expect(resolveLocale(undefined, registry, 'FR-be').greeting).toBe('Bonjour');
         expect(resolveLocale('fr-CA', registry, 'en').greeting).toBe('Allô');
         expect(resolveLocale('constructor', registry, 'he').greeting).toBe('שלום');
+    });
+
+    it('never reads a Traditional Chinese tag as the Simplified zh entry', () => {
+        const registry = { ...TEST_LOCALES, zh: { code: 'zh', greeting: '你好' } };
+        expect(resolveLocale('zh-CN', registry, 'en').greeting).toBe('你好');
+        expect(resolveLocale('zh-Hans-HK', registry, 'en').greeting).toBe('你好');
+        expect(resolveLocale('zh-TW', registry, 'en').greeting).toBe('Hello');
+        expect(resolveLocale('zh-Hant', registry, 'en').greeting).toBe('Hello');
+        expect(resolveLocale('zh-HK', registry, 'en').greeting).toBe('Hello');
     });
 
     it('falls back to the global key when input is undefined', () => {

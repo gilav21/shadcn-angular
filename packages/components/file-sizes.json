@@ -1006,8 +1006,8 @@
       "lines": 77
     },
     "chat/chat.locales.ts": {
-      "bytes": 1026,
-      "lines": 23
+      "bytes": 1538,
+      "lines": 25
     },
     "chat/chat.stories.ts": {
       "bytes": 6818,
@@ -1018,7 +1018,7 @@
       "lines": 4
     },
     "chat/sub/chat-input.component.ts": {
-      "bytes": 3520,
+      "bytes": 3581,
       "lines": 82
     },
     "chat/sub/chat-list.component.ts": {
@@ -3498,7 +3498,7 @@
       "lines": 118
     },
     "locale-labels.spec.ts": {
-      "bytes": 13760,
+      "bytes": 13828,
       "lines": 288
     },
     "magnetic.directive.spec.ts": {
@@ -6988,8 +6988,8 @@
       "lines": 236
     },
     "i18n/i18n.spec.ts": {
-      "bytes": 14812,
-      "lines": 354
+      "bytes": 15678,
+      "lines": 366
     },
     "i18n/i18n.token.ts": {
       "bytes": 4950,
@@ -7000,8 +7000,8 @@
       "lines": 24
     },
     "i18n/i18n.utils.ts": {
-      "bytes": 11097,
-      "lines": 276
+      "bytes": 12031,
+      "lines": 294
     },
     "i18n/index.ts": {
       "bytes": 709,

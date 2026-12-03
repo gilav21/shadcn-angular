@@ -22,7 +22,7 @@ import { FormsModule } from '@angular/forms';
     <div [class]="classes()" [attr.data-slot]="'chat-input'">
       <ui-textarea
         [class]="textareaClasses()"
-        [placeholder]="placeholder()"
+        [placeholder]="placeholder() ?? t().typeMessage"
         [(ngModel)]="inputValue"
         (keydown.enter)="onEnter($event)"
         [rows]="1"
@@ -45,11 +45,11 @@ import { FormsModule } from '@angular/forms';
 export class ChatInputComponent {
   /** Extra classes merged onto the composer wrapper. It is `relative` because the send button is absolutely positioned in its bottom-end corner. */
   class = input('');
-  /** Placeholder text in the textarea. Not localized by the component — pass a translated string. */
-  placeholder = input('Type a message...');
+  /** Placeholder text in the textarea, and its accessible name. Defaults to the active {@link locale}'s "Type a message...". */
+  placeholder = input<string>();
   /** Blocks sending: the button is disabled and both Enter and {@link onSubmit} become no-ops. The textarea itself stays editable, so a half-typed message survives. */
   disabled = input(false);
-  /** Locale dictionary or registry key for the send button's label. Falls back to `UI_LOCALE_ID` when not set. */
+  /** Locale dictionary or registry key for the send button's label and the default placeholder. Falls back to `UI_LOCALE_ID` when not set. */
   readonly locale = input<LocaleInput<ChatLocale>>();
   protected readonly t = createLocaleSelector(this.locale, CHAT_LOCALES);
 

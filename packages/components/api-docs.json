@@ -1182,7 +1182,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<BentoGridLocale>",
-          "description": "Locale dictionary or registry key for the item-options and drag-handle labels. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the item-options and drag-handle labels, the context menu and the merge bar. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "resizeHandleType",
@@ -1469,7 +1469,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<BreadcrumbLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` (which is broadcast by the parent `<ui-breadcrumb>`)."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-breadcrumb>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2621,7 +2621,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CarouselLocale>",
-          "description": "Locale dictionary or registry key for the slide's role description. Falls back to the carousel's `locale`, then `UI_LOCALE_ID`."
+          "description": "Locale dictionary or registry key for the slide's role description. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2644,7 +2644,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CarouselLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2667,7 +2667,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CarouselLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2890,13 +2890,12 @@
         {
           "name": "locale",
           "type": "LocaleInput<ChatLocale>",
-          "description": "Locale dictionary or registry key for the send button's label. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the send button's label and the default placeholder. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "placeholder",
           "type": "string",
-          "description": "Placeholder text in the textarea. Not localized by the component — pass a translated string.",
-          "default": "'Type a message...'"
+          "description": "Placeholder text in the textarea, and its accessible name. Defaults to the active {@link locale}'s \"Type a message...\"."
         }
       ],
       "outputs": [
@@ -9785,7 +9784,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<KanbanLocale>",
-          "description": "Locale dictionary or registry key for the empty-state text and the button labels. The board passes its own resolved locale down; a hand-placed `<ui-kanban-column>` falls back to `UI_LOCALE_ID`."
+          "description": "Locale dictionary or registry key for the empty-state text and the button labels. The board passes its own resolved locale down; a hand-placed `<ui-kanban-column>` inherits the board's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         },
         {
           "name": "swimlaneId",
@@ -11137,7 +11136,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -11220,7 +11219,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -11249,7 +11248,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -12201,7 +12200,7 @@
         {
           "name": "confirmLabel",
           "type": "string",
-          "description": "Label of the confirm button; falls back to `'OK'` when empty. The Close button's label comes from {@link locale}.",
+          "description": "Label of the confirm button; falls back to the locale's `confirm` when empty. The Close button's label comes from {@link locale} too.",
           "default": "''"
         },
         {
@@ -12224,7 +12223,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CommonLocale>",
-          "description": "Locale dictionary or registry key for the Close button and backdrop labels. {@link openDialogHandlers} sets it from the action event's `locale`; unset falls back to the root `UI_LOCALE_ID`."
+          "description": "Locale dictionary or registry key for the Close and default confirm buttons and the backdrop label. {@link openDialogHandlers} sets it from the action event's `locale`; unset falls back to the root `UI_LOCALE_ID`."
         },
         {
           "name": "title",
@@ -15849,8 +15848,8 @@
         {
           "name": "ariaItemLabel",
           "type": "(item: T, index: number) => string",
-          "description": "Builds the spoken name of an item for the \"picked up\" announcement — override it to say something meaningful (e.g. `(task) => task.title`) instead of the default `item 1`, `item 2`, …",
-          "default": "(...[, i]) => `item ${i + 1}`"
+          "description": "Builds the spoken name of an item for the \"picked up\" announcement — override it to say something meaningful (e.g. `(task) => task.title`) instead of the default `item 1`, `item 2`, … in the active {@link locale}.",
+          "default": "(...[, i]) => this.currentLocale().item(i + 1)"
         },
         {
           "name": "ariaLabel",
@@ -16146,7 +16145,14 @@
       "selector": "speed-dial-mask-demo",
       "description": "",
       "projectsContent": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "locale",
+          "type": "string",
+          "description": "",
+          "default": "'en'"
+        }
+      ],
       "outputs": [],
       "methods": []
     },
