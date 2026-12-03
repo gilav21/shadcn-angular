@@ -1300,7 +1300,7 @@
         {
           "name": "delay",
           "type": "number",
-          "description": "Milliseconds to wait before the reveal begins, counted from the moment it is triggered. Give siblings increasing values to stagger a group by hand.",
+          "description": "Milliseconds to wait before the reveal begins, counted from the moment it is triggered. Give siblings increasing values to stagger a group by hand. Multiplied by `--motion`.",
           "default": "0"
         },
         {
@@ -1312,7 +1312,7 @@
         {
           "name": "duration",
           "type": "number",
-          "description": "Length of the fade/blur/slide in milliseconds. Skipped entirely when the user prefers reduced motion — the content is then shown immediately at full opacity.",
+          "description": "Length of the fade/blur/slide in milliseconds. Multiplied by `--motion`. Skipped entirely at `--motion: 0` (which the OS reduced-motion setting implies) — the content is then shown immediately at full opacity.",
           "default": "500"
         },
         {
@@ -4724,7 +4724,7 @@
         {
           "name": "cellFlashDuration",
           "type": "number",
-          "description": "Milliseconds a changed cell stays highlighted. See {@link enableCellFlash}.",
+          "description": "Milliseconds a changed cell stays highlighted, multiplied by `--motion` (the full value at `0`). See {@link enableCellFlash}.",
           "default": "500"
         },
         {
@@ -7604,13 +7604,13 @@
         {
           "name": "delay",
           "type": "number",
-          "description": "Stagger between consecutive characters in milliseconds; character *n* starts at `n * delay`. Applied as each span's `animation-delay`.",
+          "description": "Stagger between consecutive characters in milliseconds; character *n* starts at `n * delay`. Applied as each span's `animation-delay`. Multiplied by `--motion`.",
           "default": "50"
         },
         {
           "name": "duration",
           "type": "number",
-          "description": "Duration of a single character's flip, in milliseconds. Independent of {@link delay}, which only controls the offset between characters.",
+          "description": "Duration of a single character's flip, in milliseconds. Independent of {@link delay}, which only controls the offset between characters. Multiplied by `--motion`.",
           "default": "500"
         },
         {
@@ -9954,7 +9954,7 @@
         {
           "name": "uiMagneticSmoothing",
           "type": "number",
-          "description": "Easing duration in milliseconds applied to the movement.",
+          "description": "Easing duration in milliseconds applied to the movement, scaled by `--motion`.",
           "default": "150"
         },
         {
@@ -10002,7 +10002,7 @@
         {
           "name": "speed",
           "type": "number",
-          "description": "Seconds for one full loop — i.e. the time to scroll past a single copy of the content, not a fixed pixel rate. More content therefore moves faster at the same value. Read once at setup.",
+          "description": "Seconds for one full loop — i.e. the time to scroll past a single copy of the content, not a fixed pixel rate. More content therefore moves faster at the same value. Read once at setup. The duration is multiplied by `--motion`.",
           "default": "20"
         }
       ],
@@ -10648,6 +10648,11 @@
           "type": "string",
           "description": "One character of the formatted number. A digit that replaces a digit rolls over with a vertical slide from the previous one; every other change (to a separator, decimal point or minus sign, or from one to a digit) is swapped instantly. The first value sets the initial state without animating.",
           "required": true
+        },
+        {
+          "name": "motion",
+          "type": "number",
+          "description": "The `--motion` scale the roll's duration is multiplied by. The parent ticker reads it once per count and passes it in, so a frame that changes every digit does not force a style lookup per digit. Unset, the digit reads it itself on each roll."
         }
       ],
       "outputs": [],
@@ -10670,13 +10675,13 @@
         {
           "name": "delay",
           "type": "number",
-          "description": "Seconds to wait before the orbit starts — give sibling orbits different values to spread items around the same ring. Also read only at init.",
+          "description": "Seconds to wait before the orbit starts — give sibling orbits different values to spread items around the same ring. Also read only at init. Multiplied by `--motion`.",
           "default": "0"
         },
         {
           "name": "duration",
           "type": "number",
-          "description": "Seconds for one full revolution. Read once when the Web Animation is created in `ngAfterViewInit`; changing it later does not retime the orbit. No animation is created at all when the user prefers reduced motion — items then rest at their starting angle.",
+          "description": "Seconds for one full revolution. Read once when the Web Animation is created in `ngAfterViewInit`; changing it later does not retime the orbit. Multiplied by `--motion`. No animation is created at all at `--motion: 0` (which the OS reduced-motion setting implies) — items then rest at their starting angle.",
           "default": "10"
         },
         {
@@ -14143,7 +14148,7 @@
         {
           "name": "uiRippleDuration",
           "type": "number",
-          "description": "How long one ripple takes to finish, in milliseconds.",
+          "description": "How long one ripple takes to finish, in milliseconds. Multiplied by `--motion`.",
           "default": "600"
         }
       ],
@@ -15830,7 +15835,7 @@
         {
           "name": "landEffect",
           "type": "SortableLandEffectFn<T>",
-          "description": "Chooses a one-shot \"landed\" animation per successful reorder. Return a key of {@link SORTABLE_LAND_EFFECTS} to play a built-in Web Animations effect, any other class name to have that class added and removed ~700ms later, or `null` (the default) for no effect. Built-ins are skipped under `prefers-reduced-motion`. Not fired for a keyboard Escape revert.",
+          "description": "Chooses a one-shot \"landed\" animation per successful reorder. Return a key of {@link SORTABLE_LAND_EFFECTS} to play a built-in Web Animations effect, any other class name to have that class added and removed ~700ms later (scaled by `--motion`, but the full 700ms at `0`), or `null` (the default) for no effect. Built-ins are scaled by `--motion` and skipped at `0`, which the OS reduced-motion setting implies. Not fired for a keyboard Escape revert.",
           "default": "() => null"
         },
         {
@@ -16505,7 +16510,7 @@
         {
           "name": "delay",
           "type": "number",
-          "description": "Milliseconds to wait, after the group scrolls into view, before the first child starts. Later children add {@link staggerDelay} on top of this.",
+          "description": "Milliseconds to wait, after the group scrolls into view, before the first child starts. Later children add {@link staggerDelay} on top of this. Multiplied by `--motion`.",
           "default": "0"
         },
         {
@@ -16517,13 +16522,13 @@
         {
           "name": "duration",
           "type": "number",
-          "description": "Duration of each individual child's fade/slide/deblur, in milliseconds. Independent of the stagger — the overall reveal lasts `delay + n * staggerDelay + duration`.",
+          "description": "Duration of each individual child's fade/slide/deblur, in milliseconds. Independent of the stagger — the overall reveal lasts `delay + n * staggerDelay + duration`. Multiplied by `--motion`.",
           "default": "400"
         },
         {
           "name": "staggerDelay",
           "type": "number",
-          "description": "Milliseconds added between consecutive children, producing the cascade. Set to 0 to reveal every child at once.",
+          "description": "Milliseconds added between consecutive children, producing the cascade. Set to 0 to reveal every child at once. Multiplied by `--motion`.",
           "default": "80"
         }
       ],
@@ -17230,7 +17235,7 @@
         {
           "name": "delay",
           "type": "number",
-          "description": "Stagger between consecutive words, in milliseconds; word *n* starts at `n * delay`. Each word's own blur-in animation runs for a fixed 1s, so a large delay stretches the total reveal rather than slowing each word. Under `prefers-reduced-motion: reduce` the animation is skipped and all words appear at once.",
+          "description": "Stagger between consecutive words, in milliseconds; word *n* starts at `n * delay`. Each word's own blur-in animation runs for 1s (both times multiplied by `--motion`), so a large delay stretches the total reveal rather than slowing each word. At `--motion: 0`, which the OS reduced-motion setting implies, all words appear at once.",
           "default": "50"
         },
         {

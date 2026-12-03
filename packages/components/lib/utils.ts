@@ -67,7 +67,8 @@ export function getClippingRect(element: HTMLElement): DOMRect {
  * on the root element is `0` (`npx shadcn-angular set-motion 0`). The OS
  * setting wins over a set token because a stylesheet written by an older
  * `init` sets `--motion` without the rule that maps the OS setting onto it.
- * `lib/media.ts` holds the same rule beside `motionScale()`.
+ * `lib/media.ts` holds the same rule beside `motionScale()`. Reading it forces a
+ * style lookup: read it once per animation or gesture, not per frame.
  */
 export function prefersReducedMotion(): boolean {
     const win = globalThis.window;

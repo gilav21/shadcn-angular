@@ -24,10 +24,10 @@ export class TextRevealComponent {
     class = input('');
     /**
      * Stagger between consecutive words, in milliseconds; word *n* starts at
-     * `n * delay`. Each word's own blur-in animation runs for a fixed 1s, so a
-     * large delay stretches the total reveal rather than slowing each word.
-     * Under `prefers-reduced-motion: reduce` the animation is skipped and all
-     * words appear at once.
+     * `n * delay`. Each word's own blur-in animation runs for 1s (both times
+     * multiplied by `--motion`), so a large delay stretches the total reveal
+     * rather than slowing each word. At `--motion: 0`, which the OS
+     * reduced-motion setting implies, all words appear at once.
      */
     delay = input(50);
 

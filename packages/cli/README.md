@@ -90,7 +90,8 @@ spinner that stops no longer tells the user that work is pending (WCAG 2.3.3
 treats progress indicators as essential motion).
 Skeleton placeholders (`ui-skeleton`, `animate-pulse`) are not: they stop
 pulsing at `0`, and the grey placeholder alone still marks where content will
-appear.
+appear. The bar race chart's bars follow `--motion` up to `1` but never slow
+past it: each transition must finish before the next frame arrives.
 
 When the operating system asks for reduced motion, `--motion` drops to `0`
 regardless of the level you set. Setting `--motion` in a later rule or an

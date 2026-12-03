@@ -1257,21 +1257,24 @@ describe('SortableComponent — coverage completion', () => {
         document.body.appendChild(f.nativeElement);
         f.detectChanges();
         const animateSpy = vi.spyOn(HTMLElement.prototype, 'animate');
-        const sortable = firstSortable<TestRow>(f);
+        try {
+            const sortable = firstSortable<TestRow>(f);
 
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
-        f.detectChanges();
-        vi.advanceTimersByTime(20);
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+            f.detectChanges();
+            vi.advanceTimersByTime(20);
 
-        const additive = animateSpy.mock.calls.some(args => {
-            const opts = args[1] as KeyframeAnimationOptions | null | undefined;
-            return typeof opts === 'object' && opts?.composite === 'add';
-        });
-        expect(additive).toBe(false);
-        animateSpy.mockRestore();
-        document.documentElement.style.removeProperty('--motion');
-        document.body.removeChild(f.nativeElement);
+            const additive = animateSpy.mock.calls.some(args => {
+                const opts = args[1] as KeyframeAnimationOptions | null | undefined;
+                return typeof opts === 'object' && opts?.composite === 'add';
+            });
+            expect(additive).toBe(false);
+        } finally {
+            animateSpy.mockRestore();
+            document.documentElement.style.removeProperty('--motion');
+            document.body.removeChild(f.nativeElement);
+        }
     });
 
     it('moves its registration to the new group when [group] changes, and drops it on an empty group', () => {

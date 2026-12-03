@@ -462,7 +462,7 @@
       "lines": 377
     },
     "blur-fade/blur-fade.component.ts": {
-      "bytes": 4903,
+      "bytes": 4981,
       "lines": 139
     },
     "blur-fade/blur-fade.stories.ts": {
@@ -1646,11 +1646,11 @@
       "lines": 1533
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 327982,
+      "bytes": 327989,
       "lines": 7253
     },
     "data-table/data-table.component.ts": {
-      "bytes": 255583,
+      "bytes": 255655,
       "lines": 6820
     },
     "data-table/data-table.coverage.spec.ts": {
@@ -2438,7 +2438,7 @@
       "lines": 158
     },
     "flip-text/flip-text.component.ts": {
-      "bytes": 3460,
+      "bytes": 3512,
       "lines": 87
     },
     "flip-text/flip-text.stories.ts": {
@@ -2946,8 +2946,8 @@
       "lines": 495
     },
     "infinite-canvas/addons/node-editor/node-editor.component.css": {
-      "bytes": 2045,
-      "lines": 57
+      "bytes": 2206,
+      "lines": 58
     },
     "infinite-canvas/addons/node-editor/node-editor.component.html": {
       "bytes": 4675,
@@ -2958,8 +2958,8 @@
       "lines": 1038
     },
     "infinite-canvas/addons/node-editor/node-editor.component.ts": {
-      "bytes": 96199,
-      "lines": 2535
+      "bytes": 96516,
+      "lines": 2540
     },
     "infinite-canvas/addons/node-editor/node-editor.direction.spec.ts": {
       "bytes": 4324,
@@ -2986,8 +2986,8 @@
       "lines": 286
     },
     "infinite-canvas/addons/node-editor/node-editor.integration.spec.ts": {
-      "bytes": 20095,
-      "lines": 519
+      "bytes": 20244,
+      "lines": 521
     },
     "infinite-canvas/addons/node-editor/node-editor.layout.spec.ts": {
       "bytes": 10659,
@@ -3490,12 +3490,12 @@
       "lines": 14
     },
     "marquee/marquee.component.spec.ts": {
-      "bytes": 9063,
-      "lines": 278
+      "bytes": 9146,
+      "lines": 279
     },
     "marquee/marquee.component.ts": {
-      "bytes": 5063,
-      "lines": 142
+      "bytes": 5112,
+      "lines": 143
     },
     "marquee/marquee.stories.ts": {
       "bytes": 9041,
@@ -3794,7 +3794,7 @@
       "lines": 186
     },
     "orbit/orbit.component.ts": {
-      "bytes": 2902,
+      "bytes": 2980,
       "lines": 81
     },
     "orbit/orbit.stories.ts": {
@@ -4722,7 +4722,7 @@
       "lines": 976
     },
     "rich-text-editor/addons/images/rich-text-images.directive.ts": {
-      "bytes": 30015,
+      "bytes": 29990,
       "lines": 730
     },
     "rich-text-editor/addons/images/rich-text-images.locales.ts": {
@@ -5198,7 +5198,7 @@
       "lines": 208
     },
     "ripple.directive.ts": {
-      "bytes": 3023,
+      "bytes": 3049,
       "lines": 78
     },
     "ripple.stories.ts": {
@@ -5686,12 +5686,12 @@
       "lines": 70
     },
     "sortable/sortable.component.spec.ts": {
-      "bytes": 75608,
-      "lines": 1614
+      "bytes": 75925,
+      "lines": 1620
     },
     "sortable/sortable.component.ts": {
-      "bytes": 50152,
-      "lines": 1194
+      "bytes": 50557,
+      "lines": 1200
     },
     "sortable/sortable.locales.ts": {
       "bytes": 5073,
@@ -5918,7 +5918,7 @@
       "lines": 430
     },
     "stagger-children/stagger-children.component.ts": {
-      "bytes": 5948,
+      "bytes": 6026,
       "lines": 160
     },
     "stagger-children/stagger-children.stories.ts": {
@@ -6198,7 +6198,7 @@
       "lines": 59
     },
     "text-reveal/text-reveal.component.ts": {
-      "bytes": 1674,
+      "bytes": 1699,
       "lines": 37
     },
     "text-reveal/text-reveal.stories.ts": {
@@ -6944,8 +6944,8 @@
       "lines": 18
     },
     "media.ts": {
-      "bytes": 2130,
-      "lines": 48
+      "bytes": 2241,
+      "lines": 49
     },
     "menu-activation.spec.ts": {
       "bytes": 3101,
@@ -7336,8 +7336,8 @@
       "lines": 594
     },
     "utils.ts": {
-      "bytes": 3192,
-      "lines": 81
+      "bytes": 3283,
+      "lines": 82
     }
   },
   "blocks": {
