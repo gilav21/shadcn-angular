@@ -1893,9 +1893,9 @@ export class DataTableComponent<T>
 
       if (flashes.size > 0) {
         this.flashingCells.set(flashes);
-        // Scaled like the flash animation the class runs, so --motion 1.5 does not
-        // cut it short. At 0 the full window holds: the tint alone still says which
-        // cells changed, and it does not move.
+        // Scaled by --motion like every other timed effect, so a flash animation
+        // on the class is not cut short at 1.5. At 0 the full window holds: the
+        // tint alone still says which cells changed, and it does not move.
         const scale = motionScale();
         const timer = setTimeout(() => {
           this.flashingCells.set(new Map());

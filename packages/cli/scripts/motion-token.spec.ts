@@ -1,5 +1,5 @@
 /**
- * Issue #290 — the invariant: every animation / transition duration the
+ * The invariant: every animation / transition duration the
  * library declares scales with `--motion`, and the OS reduced-motion
  * preference sets `--motion` to 0.
  *
@@ -144,13 +144,13 @@ describe('--motion scales every duration the library declares', () => {
         expect(files.flatMap(unscaledCssDurations)).toEqual([]);
     });
 
-    it('TS and templates write no inline style time that ignores --motion', () => {
+    it('TS and templates write no literal inline style time that ignores --motion', () => {
         const files = libraryFiles('.ts', '.html');
         expect(files).toContain('packages/components/ui/spinner/spinner.component.html');
         expect(files.filter((file) => !(file in ESSENTIAL_MOTION)).flatMap(unscaledInlineTimes)).toEqual([]);
     });
 
-    it('every Web Animation the library starts reads the --motion scale', () => {
+    it('every file that starts a Web Animation reads the --motion scale', () => {
         const files = libraryFiles('.ts');
         expect(files).toContain('packages/components/ui/ripple.directive.ts');
         expect(files.flatMap(unscaledWebAnimations)).toEqual([]);

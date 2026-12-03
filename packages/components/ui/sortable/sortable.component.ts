@@ -64,10 +64,10 @@ export type {
 };
 
 /**
- * Pre-made land-effect class names that consumers can plug into the
- * `[landEffect]` input (added in T4.2). Each value is a CSS class
- * defined in `sortable-item.component.css` with a matching one-shot
- * `@keyframes` animation that respects `prefers-reduced-motion`.
+ * Pre-made land-effect names that consumers can plug into the
+ * `[landEffect]` input (added in T4.2). Each one plays a one-shot Web
+ * Animations effect whose duration is scaled by `--motion`, and none plays
+ * at `--motion: 0` (which the OS reduced-motion setting implies).
  *
  * Consumers may use these names directly OR pass their own class.
  *
@@ -371,8 +371,10 @@ export class SortableComponent<T> {
      * Chooses a one-shot "landed" animation per successful reorder. Return a
      * key of {@link SORTABLE_LAND_EFFECTS} to play a built-in Web Animations
      * effect, any other class name to have that class added and removed ~700ms
-     * later (scaled by `--motion`, but the full 700ms at `0`), or `null` (the default) for no effect. Built-ins are skipped
-     * under `prefers-reduced-motion`. Not fired for a keyboard Escape revert.
+     * later (scaled by `--motion`, but the full 700ms at `0`), or `null`
+     * (the default) for no effect. Built-ins are scaled by `--motion` and
+     * skipped at `0`, which the OS reduced-motion setting implies. Not fired
+     * for a keyboard Escape revert.
      */
     readonly landEffect = input<SortableLandEffectFn<T>>(() => null);
     /**
