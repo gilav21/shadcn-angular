@@ -73,6 +73,12 @@ describe('ScrollAreaComponent', () => {
     fixture.detectChanges();
   };
 
+  const dispatchTouchMove = (touches: readonly { clientX: number; clientY: number }[]): void => {
+    const move = new Event('touchmove');
+    Object.defineProperty(move, 'touches', { value: touches });
+    globalThis.window.dispatchEvent(move);
+  };
+
   beforeEach(async () => {
     originalResizeObserver = globalThis.ResizeObserver;
     resizeCallbacks = [];
@@ -320,7 +326,7 @@ describe('ScrollAreaComponent', () => {
     }
   });
 
-  it('a finger resting elsewhere does not block a grab, and a buttonless mouse move does not end a touch drag', () => {
+  it('a finger already resting on the screen does not stop another finger grabbing a thumb', () => {
     applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
     const viewport = getViewport();
     // A thumb resting on the screen edge is the first touch; the grab is the second.
@@ -333,14 +339,50 @@ describe('ScrollAreaComponent', () => {
 
     try {
       getScrollArea().onThumbDragStart(grab, 'vertical');
-      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 0, clientX: 40, clientY: 40 }));
-      const move = new Event('touchmove');
-      Object.defineProperty(move, 'touches', { value: [{ clientX: 300, clientY: 325 }] });
-      globalThis.window.dispatchEvent(move);
+      // Both fingers travel 25px, so this holds whichever finger the drag follows.
+      dispatchTouchMove([{ clientX: 300, clientY: 325 }, { clientX: 5, clientY: 30 }]);
 
       expect(viewport.scrollTop).toBe(250);
     } finally {
       globalThis.window.dispatchEvent(new Event('touchend'));
+    }
+  });
+
+  it.each([
+    { name: 'a mouse move during a touch drag', grabTouches: true },
+    { name: 'a finger move during a mouse drag', grabTouches: false },
+  ])('$name neither moves nor ends the drag', ({ grabTouches }) => {
+    applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
+    const viewport = getViewport();
+    const scrollArea = getScrollArea();
+    const moveDrag = (clientY: number): void => {
+      if (grabTouches) dispatchTouchMove([{ clientX: 5, clientY }]);
+      else globalThis.window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 5, clientY }));
+    };
+    const moveOther = (clientY: number): void => {
+      if (grabTouches) globalThis.window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 5, clientY }));
+      else dispatchTouchMove([{ clientX: 5, clientY }]);
+    };
+
+    try {
+      if (grabTouches) scrollArea.onThumbDragStart({
+      preventDefault: () => {
+        /* no-op */
+      },
+      touches: [{ clientX: 5, clientY: 5 }],
+    } as unknown as TouchEvent, 'vertical');
+      else scrollArea.onThumbDragStart(new MouseEvent('mousedown', { button: 0, clientX: 5, clientY: 5 }), 'vertical');
+      moveDrag(15);
+      expect(viewport.scrollTop).toBe(100);
+
+      moveOther(60);
+      expect(viewport.scrollTop).toBe(100);
+
+      moveDrag(30);
+      expect(viewport.scrollTop).toBe(250);
+    } finally {
+      globalThis.window.dispatchEvent(new Event('touchend'));
+      globalThis.window.dispatchEvent(new MouseEvent('mouseup'));
     }
   });
 

@@ -186,7 +186,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     // A second finger must not end the first finger's drag; a finger resting
     // elsewhere on the screen with no drag running must not block a grab.
     if (fromTouch && this.touchDragActive) return;
-    if (event instanceof MouseEvent && event.button !== 0) return;
+    if (!fromTouch && event.button !== 0) return;
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;
 
@@ -206,9 +206,13 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     this.touchDragActive = fromTouch;
     this.dragCleanup = onPointerDrag(
       (clientX, clientY, moveEvent) => {
+        // A move of the other input kind (a brushed touchpad mid touch drag, a
+        // finger mid mouse drag) is not this drag's pointer: it neither moves nor ends it.
+        const moveIsTouch = 'touches' in moveEvent;
+        if (moveIsTouch !== fromTouch) return;
         // No button held during a mouse drag means the mouseup was lost (released
-        // outside the window). A touch drag ignores mouse moves (a brushed touchpad).
-        if (!fromTouch && moveEvent instanceof MouseEvent && moveEvent.buttons === 0) {
+        // outside the window).
+        if (!moveIsTouch && moveEvent.buttons === 0) {
           this.dragCleanup?.();
           this.dragCleanup = undefined;
           return;
