@@ -9,23 +9,28 @@
  *
  * Template shapes that carry an accessible name, description, role
  * description or value text:
- * - a static attribute: `aria-label="Close"`, `aria-description="…"`,
- *   `aria-roledescription="slide"`, `aria-valuetext="…"`, or the
- *   `ariaLabel="Close"` input our wrapper components (`ui-button`,
- *   `ui-checkbox`, `ui-select-trigger`) forward to their inner element, or a
- *   tooltip (`uiTooltip`, `title`), whose text describes its trigger;
- * - a property binding whose expression contains a string literal:
- *   `[attr.aria-label]="'Remove ' + chip"`, `[ariaLabel]="x ?? 'Row actions'"`;
+ * - a static attribute, in either quote: `aria-label="Close"`,
+ *   `aria-description='…'`, `aria-roledescription="slide"`,
+ *   `aria-valuetext="…"`, an image's `alt`, or the `ariaLabel="Close"` input
+ *   our wrapper components (`ui-button`, `ui-checkbox`, `ui-select-trigger`)
+ *   forward to their inner element, or a tooltip (`uiTooltip`, `title`), whose
+ *   text describes its trigger;
+ * - a property binding whose expression contains a string literal, written as
+ *   an attribute binding, `[attr.aria-label]="'Remove ' + chip"`, as Angular's
+ *   direct ARIA property binding, `[aria-label]="…"`, or as a wrapper input,
+ *   `[ariaLabel]="x ?? 'Row actions'"`;
  * - a `{{ … }}` interpolation, inside either of the above or inside sr-only
  *   text, whose expression renders a string literal;
- * - text anywhere inside an element whose class list contains `sr-only`,
- *   child elements and control-flow blocks included.
+ * - text anywhere inside an element that is `sr-only`, by its class list or by
+ *   a `[class.sr-only]` binding, child elements and control-flow blocks
+ *   included.
  *
  * And two TypeScript shapes, because a default set in the class renders just
  * as surely as one in the template: an accessible-name input (a member named
- * `…Label`, `…label` or `…Description`) whose default is a literal,
+ * `…Label`, `…label`, `…Description` or an `alt`) whose default is a literal,
  * `readonly ariaLabel = input('Canvas')`, and a literal fallback after one,
- * `this.ariaLabel() ?? 'Select'`.
+ * `this.ariaLabel() ?? 'Select'`, read to the end of its expression however
+ * many lines it spans, a ternary's branches and backtick literals included.
  *
  * Text counts as a literal when it holds a letter (`\p{L}`), so punctuation
  * joining bound values (`a + ': ' + b`) passes while any word fails.
@@ -73,25 +78,58 @@ export const I18N_ALLOWLIST: readonly I18nAllowance[] = [
 const LETTER = /\p{L}/u;
 
 /**
- * Attributes whose static value is an accessible name, description, role
- * description or value text. `uiTooltip` and `title` are in the list because
- * a tooltip's text is also the trigger's accessible description.
+ * Attributes whose value is an accessible name, description, role
+ * description or value text. `title` is here because a tooltip's text is also
+ * the trigger's accessible description; `alt` because it is an image's name.
  */
-const STATIC_ATTRIBUTE =
-    /(?<=[\s<])(aria-label|aria-description|aria-roledescription|aria-valuetext|ariaLabel|ariaDescription|uiTooltip|title)="([^"]*)"/g;
+const NAMING_ATTRIBUTES = ['aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext', 'alt', 'title'];
 
-/** Property bindings whose expression yields one of the {@link STATIC_ATTRIBUTE} values. */
-const BOUND_ATTRIBUTE =
-    /\[(attr\.aria-label|attr\.aria-description|attr\.aria-roledescription|attr\.aria-valuetext|ariaLabel|ariaDescription|uiTooltip|attr\.title|title)\]="([^"]*)"/g;
+/** Our wrapper components' inputs that end up as one of {@link NAMING_ATTRIBUTES}. */
+const NAMING_INPUTS = ['ariaLabel', 'ariaDescription', 'uiTooltip'];
+
+/** Names that are a literal accessible name when written as a static attribute. */
+const STATIC_NAMES = new Set([...NAMING_ATTRIBUTES, ...NAMING_INPUTS]);
 
 /**
- * A string literal in an expression. A binding sits in a double-quoted
- * attribute, so only `'…'` occurs there, but a `{{ … }}` in text or a line of
- * TypeScript may use either quote.
+ * Names that render an accessible name when bound: `[attr.aria-label]`,
+ * Angular's direct ARIA property binding `[aria-label]`, and the inputs.
  */
-const STRING_LITERAL = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g;
+const BOUND_NAMES = new Set([...NAMING_ATTRIBUTES.flatMap((name) => [name, `attr.${name}`]), ...NAMING_INPUTS]);
 
-const CLASS_ATTRIBUTE = /\sclass="([^"]*)"/;
+/**
+ * A string literal in an expression, in any of the three quotes. A binding in
+ * a double-quoted attribute holds `'…'`, one in a single-quoted attribute
+ * holds `"…"`, and a line of TypeScript may also use a backtick template.
+ */
+const STRING_LITERAL = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
+
+/** A template literal's `${…}` substitutions: bound values, not literal words. */
+const SUBSTITUTION = /\$\{[^}]*\}/g;
+
+/** One attribute of a tag: its name, its value without the quotes, and its offset in the tag. */
+interface Attribute {
+    readonly name: string;
+    readonly value: string | undefined;
+    readonly offset: number;
+}
+
+/** `name`, `name="…"`, `name='…'` or `name=bare`. */
+const ATTRIBUTE = /([^\s=>/]+)(?:\s*=\s*(?:(["'])([\s\S]*?)\2|([^\s>]+)))?/g;
+
+/** The element name of a `<name …>` or `</name>` tag. */
+function tagName(tag: string): string | undefined {
+    return /^<\/?([\w-]+)/.exec(tag)?.[1];
+}
+
+/** Every attribute of `tag`, its value read with whichever quote delimits it. */
+function attributes(tag: string): Attribute[] {
+    const nameEnd = /^<\/?[\w-]*/.exec(tag)?.[0].length ?? 1;
+    return [...tag.slice(nameEnd).matchAll(ATTRIBUTE)].map((m) => ({
+        name: m[1],
+        value: m[3] ?? m[4],
+        offset: nameEnd + m.index,
+    }));
+}
 
 /**
  * `value` split into its text (each `{{ … }}` replaced by a space) and the
@@ -112,13 +150,41 @@ function splitInterpolation(value: string): { readonly text: string; readonly ex
     return { text: text + value.slice(from), expressions };
 }
 
-/** Each `<…>` tag in `text` with its start offset. */
-function* tags(text: string): Generator<{ readonly tag: string; readonly index: number }> {
-    for (let start = text.indexOf('<'); start !== -1;) {
-        const end = text.indexOf('>', start);
+/** Where the next tag starts at or after `from`: a `<` followed by a letter or `/`, so `a < b` in text is not one. */
+function nextTagStart(text: string, from: number): number {
+    const start = /<[a-z/]/gi;
+    start.lastIndex = from;
+    return start.exec(text)?.index ?? -1;
+}
+
+/**
+ * The `>` that closes the tag opened at `start`, skipping any inside a quoted
+ * attribute value, so `(click)="go(x => x)"` does not end the tag early.
+ */
+function tagEnd(text: string, start: number): number {
+    let quote = '';
+    let i = start + 1;
+    while (i < text.length) {
+        const c = text[i];
+        if (quote) {
+            if (c === quote) quote = '';
+        } else if (c === '"' || c === "'") {
+            quote = c;
+        } else if (c === '>') {
+            return i;
+        }
+        i++;
+    }
+    return -1;
+}
+
+/** Each `<…>` tag in `text` from `from` on, with its start offset. */
+function* tags(text: string, from = 0): Generator<{ readonly tag: string; readonly index: number }> {
+    for (let start = nextTagStart(text, from); start !== -1;) {
+        const end = tagEnd(text, start);
         if (end === -1) return;
         yield { tag: text.slice(start, end + 1), index: start };
-        start = text.indexOf('<', end);
+        start = nextTagStart(text, end + 1);
     }
 }
 
@@ -171,9 +237,22 @@ function isRenderedLiteral(expression: string, start: number, end: number): bool
 /** The string literals in a binding expression that hold a letter and reach the rendered text. */
 function boundLiterals(expression: string): string[] {
     return [...expression.matchAll(STRING_LITERAL)]
-        .map((m) => ({ text: m[1] ?? m[2], start: m.index, end: m.index + m[0].length }))
+        .map((m) => ({
+            text: m[1] ?? m[2] ?? m[3].replaceAll(SUBSTITUTION, ' ').replaceAll(/\s+/g, ' ').trim(),
+            start: m.index,
+            end: m.index + m[0].length,
+        }))
         .filter((l) => LETTER.test(l.text) && isRenderedLiteral(expression, l.start, l.end))
         .map((l) => l.text);
+}
+
+/** The literal accessible names one attribute renders, with the name to report them under. */
+function attributeLiterals({ name, value }: Attribute): { readonly where: string; readonly texts: string[] } {
+    if (value === undefined) return { where: name, texts: [] };
+    if (STATIC_NAMES.has(name)) return { where: name, texts: staticLiterals(value) };
+    const bound = /^\[(.+)\]$/.exec(name)?.[1];
+    if (bound !== undefined && BOUND_NAMES.has(bound)) return { where: name, texts: boundLiterals(value) };
+    return { where: name, texts: [] };
 }
 
 /**
@@ -188,17 +267,11 @@ export function findTemplateLiterals(template: string, file: string, lineOffset 
     const out: I18nViolation[] = [];
     const at = (index: number): number => lineOffset + lineAt(text, index);
 
-    for (const m of text.matchAll(STATIC_ATTRIBUTE)) {
-        for (const literal of staticLiterals(m[2])) {
-            out.push({ file, line: at(m.index), text: literal, where: m[1] });
-        }
-    }
-    for (const m of text.matchAll(BOUND_ATTRIBUTE)) {
-        for (const literal of boundLiterals(m[2])) {
-            out.push({ file, line: at(m.index), text: literal, where: `[${m[1]}]` });
-        }
-    }
     for (const { tag, index } of tags(text)) {
+        for (const attribute of attributes(tag)) {
+            const { where, texts } = attributeLiterals(attribute);
+            for (const literal of texts) out.push({ file, line: at(index + attribute.offset), text: literal, where });
+        }
         if (!isSrOnly(tag)) continue;
         for (const literal of staticLiterals(textOf(elementBody(text, tag, index + tag.length)))) {
             out.push({ file, line: at(index), text: literal, where: 'sr-only' });
@@ -207,8 +280,11 @@ export function findTemplateLiterals(template: string, file: string, lineOffset 
     return out.sort((a, b) => a.line - b.line);
 }
 
+/** Whether `tag` is visually hidden text: `sr-only` in its class list, or a `[class.sr-only]` binding. */
 function isSrOnly(tag: string): boolean {
-    return (CLASS_ATTRIBUTE.exec(tag)?.[1].split(/\s+/) ?? []).includes('sr-only');
+    return attributes(tag).some(
+        ({ name, value }) => name === '[class.sr-only]' || (name === 'class' && (value?.split(/\s+/) ?? []).includes('sr-only')),
+    );
 }
 
 /** Elements with no closing tag: their content ends at the opening tag. */
@@ -222,15 +298,14 @@ const VOID_ELEMENT = /^<(?:area|br|col|embed|hr|img|input|link|meta|source|track
  */
 function elementBody(text: string, open: string, end: number): string {
     if (open.endsWith('/>') || VOID_ELEMENT.test(open)) return '';
-    const name = /^<([\w-]+)/.exec(open)?.[1];
+    const name = tagName(open);
     if (!name) return '';
-    const same = new RegExp(String.raw`<(/?)${name}(?=[\s/>])[^>]*>`, 'g');
-    same.lastIndex = end;
     let depth = 1;
-    for (let m = same.exec(text); m; m = same.exec(text)) {
-        if (m[1]) depth--;
-        else if (!m[0].endsWith('/>')) depth++;
-        if (depth === 0) return text.slice(end, m.index);
+    for (const { tag, index } of tags(text, end)) {
+        if (tagName(tag) !== name) continue;
+        if (tag.startsWith('</')) depth--;
+        else if (!tag.endsWith('/>')) depth++;
+        if (depth === 0) return text.slice(end, index);
     }
     return text.slice(end);
 }
@@ -259,8 +334,8 @@ export function findInlineTemplateLiterals(source: string, file: string): I18nVi
     return out;
 }
 
-/** A name that holds an accessible name: `ariaLabel`, `dragHandleLabel`, `label`, `ariaDescription`. */
-const NAME = String.raw`\w*(?:[lL]abel|Description)`;
+/** A name that holds an accessible name: `ariaLabel`, `dragHandleLabel`, `label`, `ariaDescription`, an image's `alt` / `beforeAlt`. */
+const NAME = String.raw`\w*(?:[lL]abel|Description|[aA]lt)`;
 
 /** `ariaLabel = input('Canvas')`, `label = input<string>("Loading")`, `x = model(…)`: the default as the first argument. */
 const NAME_INPUT_DEFAULT = new RegExp(
@@ -269,13 +344,57 @@ const NAME_INPUT_DEFAULT = new RegExp(
 );
 
 /**
- * The rest of the statement after a fallback operator that follows an input
- * read, `this.ariaLabel() ?? this.placeholder() ?? 'Select'`, or a dictionary
- * key read guarded against a partial locale, `this.t().monthLabel ?? 'Month'`.
+ * A fallback operator after an input read, `this.ariaLabel() ?? …`, after a
+ * name-like key read, `this.activeLocale().monthLabel ?? …`, or after any key
+ * of the resolved dictionary, `this.t().copied ?? …`: `??`, `||`, or a
+ * ternary's `?` (not `?.`). The dictionary is already laid over its English
+ * entry, so a literal there is a second English copy that drifts from it.
  * A plain property such as an options bag's `o.label ?? 'Open dialog'` is
- * neither, and is not matched.
+ * none of these, and is not matched.
  */
-const NAME_FALLBACK = new RegExp(String.raw`(?:\b(${NAME})\(\)|\)\.(${NAME})\b)\s*(?:\?\?|\|\|)([^;\n]*)`, 'g');
+const NAME_FALLBACK = new RegExp(
+    String.raw`(?:\b(${NAME})\(\)|\)\.(${NAME})\b|\b(?:t|activeLocale|resolvedLocale)\(\)\.(\w+))\s*(?:\?\?|\|\||\?(?![.?]))`,
+    'g',
+);
+
+/** The offset just past the string literal that opens at `start` (any of the three quotes). */
+function stringEnd(code: string, start: number): number {
+    const quote = code[start];
+    let i = start + 1;
+    while (i < code.length && code[i] !== quote) i += code[i] === '\\' ? 2 : 1;
+    return i + 1;
+}
+
+const OPENERS = '([{';
+const CLOSERS = ')]}';
+
+/**
+ * The rest of the expression that starts at `from`: up to the `;` or `,` at
+ * its own depth, or the bracket that closes the one it sits in. Strings are
+ * skipped whole, so a `;` or `)` inside one does not end it, and newlines do
+ * not either: a `??` chain or ternary split over lines is read to its end.
+ */
+function expressionRest(code: string, from: number): string {
+    let depth = 0;
+    let i = from;
+    while (i < code.length) {
+        const c = code[i];
+        if (c === "'" || c === '"' || c === '`') {
+            i = stringEnd(code, i);
+            continue;
+        }
+        if (OPENERS.includes(c)) {
+            depth++;
+        } else if (CLOSERS.includes(c)) {
+            if (depth === 0) break;
+            depth--;
+        } else if (depth === 0 && (c === ';' || c === ',')) {
+            break;
+        }
+        i++;
+    }
+    return code.slice(from, i);
+}
 
 /**
  * Every English default an accessible-name input renders when the consumer
@@ -291,8 +410,8 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
         if (LETTER.test(text)) out.push({ file, line: lineAt(code, m.index), text, where: `${m[1]} default` });
     }
     for (const m of code.matchAll(NAME_FALLBACK)) {
-        for (const text of boundLiterals(m[3])) {
-            out.push({ file, line: lineAt(code, m.index), text, where: `${m[1] ?? m[2]} fallback` });
+        for (const text of boundLiterals(expressionRest(code, m.index + m[0].length))) {
+            out.push({ file, line: lineAt(code, m.index), text, where: `${m[1] ?? m[2] ?? m[3]} fallback` });
         }
     }
     return out.sort((a, b) => a.line - b.line);

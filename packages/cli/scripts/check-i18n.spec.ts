@@ -40,6 +40,13 @@ const LITERALS = `<div class="relative">
     }
   </div>
   <button type="button" [uiTooltip]="copied() ? 'Copied ' + color : t().clickToCopy"></button>
+  <button type="button" aria-label='Close menu'></button>
+  <button type="button" [aria-label]="'Delete ' + file.name"></button>
+  <img src="/logo.svg" alt="Company logo" />
+  <img [src]="url()" [attr.alt]="'Photo of ' + name()" />
+  <img [src]="url()" [alt]="name() ?? 'Avatar'" />
+  <span (keydown)="onKey($event, (e) => e.key)" class="sr-only">Press Enter to open</span>
+  <span [class.sr-only]="compact()">Show details</span>
 </div>`;
 
 /** The same controls once their strings come from the locale dictionary. */
@@ -66,6 +73,10 @@ const LOCALIZED = `<div class="relative">
   <ul [attr.aria-label]="type() === 'mention' ? t().selectUser : t().selectTag"></ul>
   <g [attr.aria-label]="bar.name + ': ' + bar.value"></g>
   <div role="group" [attr.aria-roledescription]="t().slide"></div>
+  <img [src]="url()" [alt]="name() ?? t().avatar" />
+  <img src="/divider.svg" alt="" />
+  <button (click)="items.forEach((i) => i.close())" [aria-label]="t().closeAll"></button>
+  <span [class.sr-only]="compact()">{{ t().showDetails }}</span>
 </div>`;
 
 describe('findTemplateLiterals', () => {
@@ -86,6 +97,13 @@ describe('findTemplateLiterals', () => {
             [15, 'sr-only', 'output'],
             [15, 'sr-only', 'input'],
             [30, '[uiTooltip]', 'Copied '],
+            [31, 'aria-label', 'Close menu'],
+            [32, '[aria-label]', 'Delete '],
+            [33, 'alt', 'Company logo'],
+            [34, '[attr.alt]', 'Photo of '],
+            [35, '[alt]', 'Avatar'],
+            [36, 'sr-only', 'Press Enter to open'],
+            [37, 'sr-only', 'Show details'],
         ]);
     });
 
@@ -115,7 +133,7 @@ describe('findInlineTemplateLiterals', () => {
 });
 
 describe('findInputDefaultLiterals', () => {
-    it('flags a literal default of an accessible-name input and a literal fallback after one or after a dictionary key', () => {
+    it('flags a literal default of an accessible-name input and a literal fallback after one or after a dictionary key, to the end of its expression', () => {
         const source = [
             "import { Component, computed, input } from '@angular/core';",
             '',
@@ -135,6 +153,16 @@ describe('findInputDefaultLiterals', () => {
             "    protected readonly handleName = computed(() => this.dragHandleLabel() ?? this.t().dragToReorder);",
             "    protected readonly pickLabel = computed(() => this.label() ?? this.t().pickColor ?? LOCALES['en'].pickColor);",
             "    readonly monthSelectLabel = computed(() => this.activeLocale().monthLabel ?? 'Month');",
+            '    protected readonly triggerLabel = computed(',
+            '        () => this.ariaLabel()',
+            '            ?? this.placeholder()',
+            "            ?? 'Select an option',",
+            '    );',
+            '    protected readonly countLabel = computed(() => this.ariaLabel() ?? `${this.count()} selected`);',
+            "    protected readonly toggleLabel = computed(() => this.expandLabel() ? this.expandLabel() : 'Expand');",
+            '    protected readonly chipLabel = computed(() => this.ariaLabel() ?? `${this.t().remove} ${this.chip()}`);',
+            "    readonly logoAlt = input('Company logo');",
+            "    readonly copyAriaLabel = computed(() => (this.copied() ? (this.t().copied ?? 'Copied') : this.t().copy));",
             '}',
             'export function openDialogAction(o: Options = {}): ActionDefinition {',
             "    return { id: o.id ?? DEFAULT_ID, label: o.label ?? 'Open dialog' };",
@@ -145,6 +173,11 @@ describe('findInputDefaultLiterals', () => {
             [9, 'dragHandleLabel default', 'Drag to reorder'],
             [13, 'ariaLabel fallback', 'Select'],
             [18, 'monthLabel fallback', 'Month'],
+            [20, 'ariaLabel fallback', 'Select an option'],
+            [24, 'ariaLabel fallback', 'selected'],
+            [25, 'expandLabel fallback', 'Expand'],
+            [27, 'logoAlt default', 'Company logo'],
+            [28, 'copied fallback', 'Copied'],
         ]);
     });
 });
