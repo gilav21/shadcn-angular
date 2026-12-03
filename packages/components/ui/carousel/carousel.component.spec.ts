@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CarouselComponent, CarouselContentComponent, CarouselItemComponent, CarouselPreviousComponent, CarouselNextComponent } from './index';
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -542,6 +542,39 @@ describe('Carousel — i18n integration', () => {
         expect(root.querySelector('[data-slot="carousel-item"]')?.getAttribute('aria-roledescription')).toBe('Bild');
         expect(root.querySelector('[data-slot="carousel-previous"]')?.getAttribute('aria-label')).toBe('Zurück');
         expect(root.querySelector('[data-slot="carousel-next"] .sr-only')?.textContent?.trim()).toBe('Weiter');
+    });
+
+    it('localizes its own parts from locale="he" while a component inside a slide keeps the app locale', async () => {
+        const { UI_LOCALE_ID } = await import('../../lib/i18n');
+        @Component({
+            selector: 'app-slide-calendar',
+            standalone: true,
+            template: `<span data-testid="slide-locale">{{ appLocale() }}</span>`,
+        })
+        class SlideCalendar {
+            readonly appLocale = inject(UI_LOCALE_ID);
+        }
+
+        @Component({
+            standalone: true,
+            imports: [CarouselComponent, CarouselContentComponent, CarouselItemComponent, CarouselPreviousComponent, SlideCalendar],
+            template: `
+                <ui-carousel locale="he">
+                    <ui-carousel-content>
+                        <ui-carousel-item><app-slide-calendar /></ui-carousel-item>
+                    </ui-carousel-content>
+                    <ui-carousel-previous />
+                </ui-carousel>
+            `,
+        })
+        class SlideHost {}
+
+        await TestBed.configureTestingModule({ imports: [SlideHost] }).compileComponents();
+        const fixture = TestBed.createComponent(SlideHost);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.querySelector('[data-slot="carousel-previous"]')?.getAttribute('aria-label')).toBe('השקופית הקודמת');
+        expect(root.querySelector('[data-testid="slide-locale"]')?.textContent).toBe('en');
     });
 
     it('per-instance locale input on a button overrides the global', async () => {

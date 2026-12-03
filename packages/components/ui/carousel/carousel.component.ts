@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { cn, isRtl } from '../../lib/utils';
 import { createMutationObserver, createResizeObserver } from '../../lib/observers';
-import { createLocaleSelector, provideComponentLocale, type LocaleInput } from '../../lib/i18n';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { CAROUSEL_LOCALES, type CarouselLocale } from './carousel.locales';
 
 type CarouselOrientation = 'horizontal' | 'vertical';
@@ -25,10 +25,11 @@ export const CAROUSEL = new InjectionToken<CarouselComponent>('CAROUSEL');
 @Component({
     selector: 'ui-carousel',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    providers: [
-        { provide: CAROUSEL, useExisting: forwardRef(() => CarouselComponent) },
-        provideComponentLocale(() => CarouselComponent),
-    ],
+    // No `provideComponentLocale` here: `providers` reach the projected slides,
+    // so a calendar or table inside a slide would take the carousel's language
+    // instead of the app's. The carousel's own parts read its `locale` through
+    // `inheritLocale` and need no re-broadcast.
+    providers: [{ provide: CAROUSEL, useExisting: forwardRef(() => CarouselComponent) }],
     template: `
     <div
       #container
