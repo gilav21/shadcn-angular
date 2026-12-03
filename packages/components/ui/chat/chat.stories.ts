@@ -5,13 +5,14 @@ import { ChatMessageComponent, ChatListComponent, ChatInputComponent } from './i
 // Controls panel; the Playground binds all of them. The list + input
 // sub-components are made available via moduleMetadata so the compound-mode
 // stories can compose a full chat window. `ui-chat-input`'s
-// `placeholder`/`disabled` and `ui-chat-list`'s `autoScroll` are real inputs
-// too, surfaced here as extra argTypes and wired into the stories that
+// `placeholder`/`disabled`/`locale` and `ui-chat-list`'s `autoScroll` are real
+// inputs too, surfaced here as extra argTypes and wired into the stories that
 // actually render those sub-components (Conversation, DisabledInput).
 type ChatStoryProps = ChatMessageComponent & {
     inputPlaceholder: string;
     inputDisabled: boolean;
     listAutoScroll: boolean;
+    locale: string;
 };
 
 const meta: Meta<ChatStoryProps> = {
@@ -36,6 +37,11 @@ const meta: Meta<ChatStoryProps> = {
         inputPlaceholder: { control: 'text', description: '`ui-chat-input` placeholder text.' },
         inputDisabled: { control: 'boolean', description: '`ui-chat-input` disabled state; blocks sending.' },
         listAutoScroll: { control: 'boolean', description: '`ui-chat-list` auto-scrolls to the bottom when new messages are appended.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: '`ui-chat-input` locale key for the send button\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         role: 'assistant',
@@ -46,6 +52,7 @@ const meta: Meta<ChatStoryProps> = {
         inputPlaceholder: 'Type a message...',
         inputDisabled: false,
         listAutoScroll: true,
+        locale: 'en',
     },
 };
 
@@ -74,7 +81,7 @@ const PLAYGROUND_TEMPLATE = `
                 [avatarFallback]="avatarFallback" [class]="class" />
         </ui-chat-list>
         <div class="p-4 border-t">
-            <ui-chat-input [placeholder]="inputPlaceholder" [disabled]="inputDisabled" />
+            <ui-chat-input [placeholder]="inputPlaceholder" [disabled]="inputDisabled" [locale]="locale" />
         </div>
     </div>`;
 
@@ -141,7 +148,7 @@ export const Conversation: Story = {
                     }
                 </ui-chat-list>
                 <div class="p-4 border-t">
-                    <ui-chat-input [placeholder]="inputPlaceholder" [disabled]="inputDisabled" (send)="onSend($event)" />
+                    <ui-chat-input [placeholder]="inputPlaceholder" [disabled]="inputDisabled" [locale]="locale" (send)="onSend($event)" />
                 </div>
             </div>`,
     }),
@@ -154,7 +161,7 @@ export const DisabledInput: Story = {
         props: args,
         template: `
             <div class="w-[500px] p-4">
-                <ui-chat-input [placeholder]="inputPlaceholder" [disabled]="inputDisabled" />
+                <ui-chat-input [placeholder]="inputPlaceholder" [disabled]="inputDisabled" [locale]="locale" />
             </div>`,
     }),
 };

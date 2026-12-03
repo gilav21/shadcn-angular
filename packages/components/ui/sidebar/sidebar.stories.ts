@@ -86,6 +86,11 @@ const meta: Meta<SidebarComponent> = {
       description: 'Width the sidebar collapses to once SidebarService reports collapsed: a narrow icon rail, or fully hidden.',
     },
     class: { control: 'text', description: 'Extra classes merged onto the host aside element.' },
+    locale: {
+      control: 'select',
+      options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+      description: 'Locale key for the mobile sheet\'s "Close sidebar" name. `ui-sidebar-trigger` ("Toggle sidebar") and `ui-sidebar-rail` ("Expand/Collapse sidebar") each take their own `locale`; the stories bind this one control to all three. Unset, each follows the app-wide `UI_LOCALE_ID`.',
+    },
   },
   args: {
     side: 'left',
@@ -93,6 +98,7 @@ const meta: Meta<SidebarComponent> = {
     collapsible: true,
     collapseMode: 'icon',
     class: '',
+    locale: 'en',
   },
   decorators: [
     moduleMetadata({
@@ -205,7 +211,7 @@ const SIDEBAR_INSET = `
   <ui-sidebar-inset>
     <header class="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12 border-b px-4">
       <div class="flex items-center gap-2">
-        <ui-sidebar-trigger class="-ml-1"></ui-sidebar-trigger>
+        <ui-sidebar-trigger class="-ml-1" [locale]="locale"></ui-sidebar-trigger>
       </div>
     </header>
     <div class="flex flex-1 flex-col gap-4 p-4 pt-0">
@@ -216,7 +222,7 @@ const SIDEBAR_INSET = `
   </ui-sidebar-inset>`;
 
 const SIDEBAR_TAG = `
-    <ui-sidebar [side]="side" [variant]="variant" [collapsible]="collapsible" [collapseMode]="collapseMode" [class]="class">
+    <ui-sidebar [side]="side" [variant]="variant" [collapsible]="collapsible" [collapseMode]="collapseMode" [class]="class" [locale]="locale">
       ${SIDEBAR_HEADER}
       ${SIDEBAR_CONTENT_GROUPS}
       ${SIDEBAR_FOOTER}
@@ -247,7 +253,7 @@ const COLLAPSED_TEMPLATE = `
 
 const ROUTER_TEMPLATE = `
   <ui-sidebar-provider>
-    <ui-sidebar [side]="side" [variant]="variant" [collapsible]="collapsible" [collapseMode]="collapseMode" [class]="class">
+    <ui-sidebar [side]="side" [variant]="variant" [collapsible]="collapsible" [collapseMode]="collapseMode" [class]="class" [locale]="locale">
       ${SIDEBAR_HEADER}
       <ui-sidebar-content>
         <ui-sidebar-group>
@@ -282,7 +288,7 @@ const ROUTER_TEMPLATE = `
     </ui-sidebar>
     <ui-sidebar-inset>
       <header class="flex h-16 shrink-0 items-center gap-2 border-b px-4">
-        <ui-sidebar-trigger class="-ml-1"></ui-sidebar-trigger>
+        <ui-sidebar-trigger class="-ml-1" [locale]="locale"></ui-sidebar-trigger>
       </header>
       <div class="flex flex-1 flex-col gap-4 p-4">
         <router-outlet />
@@ -293,7 +299,7 @@ const ROUTER_TEMPLATE = `
 
 const NESTED_TEMPLATE = `
   <ui-sidebar-provider [persistCollapsed]="false">
-    <ui-sidebar [side]="side" [variant]="variant" [collapsible]="collapsible" [collapseMode]="collapseMode" [class]="class">
+    <ui-sidebar [side]="side" [variant]="variant" [collapsible]="collapsible" [collapseMode]="collapseMode" [class]="class" [locale]="locale">
       ${SIDEBAR_HEADER}
       <ui-sidebar-content>
         <ui-sidebar-group>
@@ -346,7 +352,7 @@ const NESTED_TEMPLATE = `
           </ui-sidebar-group-content>
         </ui-sidebar-group>
       </ui-sidebar-content>
-      <ui-sidebar-rail [side]="side" />
+      <ui-sidebar-rail [side]="side" [locale]="locale" />
     </ui-sidebar>
     ${SIDEBAR_INSET}
   </ui-sidebar-provider>`;

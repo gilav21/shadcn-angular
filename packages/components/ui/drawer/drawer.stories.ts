@@ -17,6 +17,7 @@ interface DrawerStoryArgs {
     title: string;
     description: string;
     class: string;
+    locale: string;
 }
 
 const meta: Meta<DrawerStoryArgs> = {
@@ -60,6 +61,11 @@ const meta: Meta<DrawerStoryArgs> = {
             control: 'text',
             description: 'Extra classes merged onto the drawer content (ui-drawer-content input).',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the backdrop\'s accessible name ("Close") (ui-drawer-content input). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         direction: 'bottom',
@@ -67,6 +73,7 @@ const meta: Meta<DrawerStoryArgs> = {
         title: 'Move Goal',
         description: 'Set your daily activity goal.',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -78,7 +85,7 @@ const TEMPLATE = `
         <ui-drawer-trigger>
             <ui-button variant="outline">Open Drawer</ui-button>
         </ui-drawer-trigger>
-        <ui-drawer-content [title]="title" [description]="description" [class]="class">
+        <ui-drawer-content [title]="title" [description]="description" [class]="class" [locale]="locale">
             <div class="mx-auto w-full max-w-sm">
                 <div class="p-4 pb-0">
                     <div class="flex items-center justify-center space-x-2">
@@ -134,7 +141,7 @@ export const CustomContent: Story = {
                 <ui-drawer-trigger>
                     <ui-button variant="outline">Open Drawer</ui-button>
                 </ui-drawer-trigger>
-                <ui-drawer-content>
+                <ui-drawer-content [locale]="locale">
                     <div class="mx-auto w-full max-w-sm">
                         <ui-drawer-header>
                             <ui-drawer-title>Move Goal</ui-drawer-title>

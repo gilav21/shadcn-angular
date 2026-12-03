@@ -29,7 +29,7 @@ const meta: Meta<ComboChartComponent> = {
     width: { control: 'number', description: 'Fallback SVG width used before the container is measured.' },
     height: { control: 'number', description: 'SVG height.' },
     showCumulative: { control: 'boolean', description: 'Adds a cumulative-percentage line over the bars (Pareto mode) on the secondary axis.' },
-    cumulativeLabel: { control: 'text', description: 'Legend/tooltip label for the cumulative line.' },
+    cumulativeLabel: { control: 'text', description: 'Legend/tooltip label for the cumulative line. Unset, the `locale` dictionary names it.' },
     barRadius: { control: 'number', description: 'Corner radius of each bar.' },
     showGrid: { control: 'boolean', description: 'Shows the primary-axis gridlines and ticks.' },
     showTooltip: { control: 'boolean', description: 'Shows the hover tooltip.' },
@@ -37,6 +37,11 @@ const meta: Meta<ComboChartComponent> = {
     title: { control: 'text', description: 'Accessible chart title, used in the generated aria-label.' },
     dir: { control: 'select', options: ['auto', 'ltr', 'rtl'], description: 'Chart reading direction. `auto` detects from the surrounding DOM.' },
     class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+    locale: {
+      control: 'select',
+      options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+      description: 'Locale key for the cumulative line\'s default name (an explicit `cumulativeLabel` wins). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+    },
   },
   args: {
     barSeries: defects,
@@ -44,7 +49,8 @@ const meta: Meta<ComboChartComponent> = {
     width: 560,
     height: 340,
     showCumulative: false,
-    cumulativeLabel: 'Cumulative',
+    // Left unset so switching `locale` visibly renames the cumulative line.
+    cumulativeLabel: undefined,
     barRadius: 2,
     showGrid: true,
     showTooltip: true,
@@ -52,6 +58,7 @@ const meta: Meta<ComboChartComponent> = {
     title: undefined,
     dir: 'auto',
     class: '',
+    locale: 'en',
   },
 };
 export default meta;
@@ -62,7 +69,7 @@ const TEMPLATE = `
         [barSeries]="barSeries" [lineSeries]="lineSeries" [width]="width" [height]="height"
         [showCumulative]="showCumulative" [cumulativeLabel]="cumulativeLabel" [barRadius]="barRadius"
         [showGrid]="showGrid" [showTooltip]="showTooltip" [showLegend]="showLegend"
-        [title]="title" [dir]="dir" [class]="class">
+        [title]="title" [dir]="dir" [class]="class" [locale]="locale">
     </ui-combo-chart>`;
 
 const render: NonNullable<Story['render']> = (args) => ({
