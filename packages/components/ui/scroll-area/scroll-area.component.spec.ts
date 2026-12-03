@@ -55,6 +55,13 @@ const injectMetrics = (el: HTMLElement, m: Metrics): void => {
 const verticalDragMetrics: Metrics = { scrollHeight: 1980, clientHeight: 198, scrollWidth: 100, clientWidth: 100 };
 const bothDragMetrics: Metrics = { scrollHeight: 1880, clientHeight: 188, scrollWidth: 1880, clientWidth: 188 };
 
+/** The fields of a `Touch` the scroll area reads. */
+interface FakeTouch {
+  readonly identifier: number;
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
 describe('ScrollAreaComponent', () => {
   let fixture: ComponentFixture<TestHostComponent>;
   let component: TestHostComponent;
@@ -73,7 +80,16 @@ describe('ScrollAreaComponent', () => {
     fixture.detectChanges();
   };
 
-  const dispatchTouchMove = (touches: readonly { clientX: number; clientY: number }[]): void => {
+  /** A touchstart as the thumb handler receives it: every finger down, and the one that just landed. */
+  const touchStart = (touches: readonly FakeTouch[]): TouchEvent => ({
+    preventDefault: () => {
+      /* no-op */
+    },
+    touches,
+    changedTouches: touches.slice(-1),
+  }) as unknown as TouchEvent;
+
+  const dispatchTouchMove = (touches: readonly FakeTouch[]): void => {
     const move = new Event('touchmove');
     Object.defineProperty(move, 'touches', { value: touches });
     globalThis.window.dispatchEvent(move);
@@ -276,22 +292,15 @@ describe('ScrollAreaComponent', () => {
   it('scrolls the viewport when dragging the thumb with touch input', () => {
     applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
     const viewport = getViewport();
-    const scrollArea = getScrollArea();
 
-    const touchStart = {
-      preventDefault: () => {
-        /* no-op */
-      },
-      touches: [{ clientX: 5, clientY: 5 }],
-    } as unknown as TouchEvent;
-    scrollArea.onThumbDragStart(touchStart, 'vertical');
+    try {
+      getScrollArea().onThumbDragStart(touchStart([{ identifier: 1, clientX: 5, clientY: 5 }]), 'vertical');
+      dispatchTouchMove([{ identifier: 1, clientX: 5, clientY: 30 }]);
 
-    const move = new Event('touchmove');
-    Object.defineProperty(move, 'touches', { value: [{ clientX: 5, clientY: 30 }] });
-    globalThis.window.dispatchEvent(move);
-
-    expect(viewport.scrollTop).toBe(250);
-    globalThis.window.dispatchEvent(new Event('touchend'));
+      expect(viewport.scrollTop).toBe(250);
+    } finally {
+      globalThis.window.dispatchEvent(new Event('touchend'));
+    }
   });
 
   it('keeps following the first finger when a second finger lands on the other thumb', () => {
@@ -302,20 +311,19 @@ describe('ScrollAreaComponent', () => {
     const thumbOf = (orientation: string): HTMLElement =>
       fixture.debugElement.query(By.css(`[data-orientation="${orientation}"] [data-slot="scroll-area-thumb"]`))
         .nativeElement as HTMLElement;
-    const touchEvent = (type: string, touches: readonly { clientX: number; clientY: number }[]): Event => {
+    const touchEvent = (type: string, touches: readonly FakeTouch[]): Event => {
       const event = new Event(type, { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'touches', { value: touches });
+      Object.defineProperty(event, 'changedTouches', { value: touches.slice(-1) });
       return event;
     };
+    const first = { identifier: 1, clientX: 95, clientY: 10 };
 
     try {
-      thumbOf('vertical').dispatchEvent(touchEvent('touchstart', [{ clientX: 95, clientY: 10 }]));
-      const secondFinger = touchEvent('touchstart', [
-        { clientX: 95, clientY: 10 },
-        { clientX: 20, clientY: 95 },
-      ]);
+      thumbOf('vertical').dispatchEvent(touchEvent('touchstart', [first]));
+      const secondFinger = touchEvent('touchstart', [first, { identifier: 2, clientX: 20, clientY: 95 }]);
       thumbOf('horizontal').dispatchEvent(secondFinger);
-      globalThis.window.dispatchEvent(touchEvent('touchmove', [{ clientX: 75, clientY: 30 }]));
+      globalThis.window.dispatchEvent(touchEvent('touchmove', [{ identifier: 1, clientX: 75, clientY: 30 }]));
 
       expect(viewport.scrollTop).toBeCloseTo(200);
       expect(viewport.scrollLeft).toBe(0);
@@ -326,21 +334,33 @@ describe('ScrollAreaComponent', () => {
     }
   });
 
-  it('a finger already resting on the screen does not stop another finger grabbing a thumb', () => {
+  it.each([
+    {
+      name: 'a finger already resting on the screen',
+      staleDragFirst: false,
+      // A thumb resting on the screen edge is the first touch; the grab is the second.
+      grab: touchStart([{ identifier: 1, clientX: 300, clientY: 300 }, { identifier: 2, clientX: 5, clientY: 5 }]),
+      move: [{ identifier: 1, clientX: 300, clientY: 325 }, { identifier: 2, clientX: 5, clientY: 30 }],
+    },
+    {
+      name: 'a touch drag whose touchend never reached the window',
+      staleDragFirst: true,
+      grab: touchStart([{ identifier: 2, clientX: 5, clientY: 5 }]),
+      move: [{ identifier: 2, clientX: 5, clientY: 30 }],
+    },
+  ])('$name does not stop another finger grabbing a thumb', ({ staleDragFirst, grab, move }) => {
     applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
     const viewport = getViewport();
-    // A thumb resting on the screen edge is the first touch; the grab is the second.
-    const grab = {
-      preventDefault: () => {
-        /* no-op */
-      },
-      touches: [{ clientX: 300, clientY: 300 }, { clientX: 5, clientY: 5 }],
-    } as unknown as TouchEvent;
+    const scrollArea = getScrollArea();
 
     try {
-      getScrollArea().onThumbDragStart(grab, 'vertical');
-      // Both fingers travel 25px, so this holds whichever finger the drag follows.
-      dispatchTouchMove([{ clientX: 300, clientY: 325 }, { clientX: 5, clientY: 30 }]);
+      if (staleDragFirst) {
+        // The thumb under that finger was removed mid-grab, so its lift went nowhere.
+        scrollArea.onThumbDragStart(touchStart([{ identifier: 1, clientX: 5, clientY: 50 }]), 'vertical');
+      }
+      scrollArea.onThumbDragStart(grab, 'vertical');
+      // Every finger travels 25px, so this holds whichever finger the drag follows.
+      dispatchTouchMove(move);
 
       expect(viewport.scrollTop).toBe(250);
     } finally {
@@ -354,24 +374,20 @@ describe('ScrollAreaComponent', () => {
   ])('$name neither moves nor ends the drag', ({ grabTouches }) => {
     applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
     const viewport = getViewport();
-    const scrollArea = getScrollArea();
+    const grab = grabTouches
+      ? touchStart([{ identifier: 1, clientX: 5, clientY: 5 }])
+      : new MouseEvent('mousedown', { button: 0, clientX: 5, clientY: 5 });
     const moveDrag = (clientY: number): void => {
-      if (grabTouches) dispatchTouchMove([{ clientX: 5, clientY }]);
+      if (grabTouches) dispatchTouchMove([{ identifier: 1, clientX: 5, clientY }]);
       else globalThis.window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 5, clientY }));
     };
     const moveOther = (clientY: number): void => {
       if (grabTouches) globalThis.window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 5, clientY }));
-      else dispatchTouchMove([{ clientX: 5, clientY }]);
+      else dispatchTouchMove([{ identifier: 1, clientX: 5, clientY }]);
     };
 
     try {
-      if (grabTouches) scrollArea.onThumbDragStart({
-      preventDefault: () => {
-        /* no-op */
-      },
-      touches: [{ clientX: 5, clientY: 5 }],
-    } as unknown as TouchEvent, 'vertical');
-      else scrollArea.onThumbDragStart(new MouseEvent('mousedown', { button: 0, clientX: 5, clientY: 5 }), 'vertical');
+      getScrollArea().onThumbDragStart(grab, 'vertical');
       moveDrag(15);
       expect(viewport.scrollTop).toBe(100);
 

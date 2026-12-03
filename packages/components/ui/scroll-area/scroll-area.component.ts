@@ -50,8 +50,8 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private resizeObserver?: ResizeObserver;
   private dragCleanup?: () => void;
-  /** True while the registered drag was started by a finger. */
-  private touchDragActive = false;
+  /** The identifier of the finger dragging a thumb; undefined when no touch drag is registered. */
+  private dragTouchId?: number;
 
   rootClasses = computed(() => cn('relative overflow-hidden', this.class()));
 
@@ -179,13 +179,16 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
    * button starts a mouse drag, and a finger landing while another finger is
    * already dragging a thumb is ignored; any other grab replaces a drag still
    * registered. The track may be scaled (`transform: scale()`) but not rotated.
+   * A mouse drag ends on a move with no button held, so a test driving one with
+   * synthetic `mousemove` events must set `buttons: 1`.
    */
   onThumbDragStart(event: MouseEvent | TouchEvent, orientation: ScrollAxis): void {
     event.preventDefault();
     const fromTouch = 'touches' in event;
-    // A second finger must not end the first finger's drag; a finger resting
-    // elsewhere on the screen with no drag running must not block a grab.
-    if (fromTouch && this.touchDragActive) return;
+    // A second finger must not end the first finger's drag. A registered drag
+    // whose finger is no longer down is stale (its touchend never reached window,
+    // e.g. the thumb under it was removed) and must not block the grab.
+    if (fromTouch && this.isDragFingerDown(event.touches)) return;
     if (!fromTouch && event.button !== 0) return;
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;
@@ -203,7 +206,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     // A drag whose mouseup never reached window (released over an iframe, or
     // swallowed by a context menu) is still registered: drop it, never the grab.
     this.dragCleanup?.();
-    this.touchDragActive = fromTouch;
+    this.dragTouchId = fromTouch ? (event.changedTouches[0] ?? event.touches[0])?.identifier : undefined;
     this.dragCleanup = onPointerDrag(
       (clientX, clientY, moveEvent) => {
         // A move of the other input kind (a brushed touchpad mid touch drag, a
@@ -225,9 +228,14 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
       },
       () => {
         this.dragCleanup = undefined;
-        this.touchDragActive = false;
+        this.dragTouchId = undefined;
       },
     );
+  }
+
+  private isDragFingerDown(touches: TouchList): boolean {
+    return this.dragTouchId !== undefined &&
+      Array.from(touches).some((touch) => touch.identifier === this.dragTouchId);
   }
 
   /**
