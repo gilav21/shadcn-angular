@@ -104,7 +104,7 @@ export class PresetDialogComponent {
     readonly contentInjector = input<Injector | undefined>(undefined);
     /** Text direction, so RTL content aligns correctly in the detached top layer. */
     readonly dir = input<'ltr' | 'rtl'>('ltr');
-    /** Locale dictionary or registry key for the Close button and backdrop labels. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key for the Close button and backdrop labels. {@link openDialogHandlers} sets it from the action event's `locale`; unset falls back to the root `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<CommonLocale>>();
     protected readonly t = createLocaleSelector(this.locale, COMMON_LOCALES);
     /** Confirm button pressed. {@link openDialogHandlers} calls `onConfirm` with the params, then dismisses. */
@@ -136,6 +136,7 @@ export function openDialogHandlers(
             contentComponent: o.component ?? null,
             contentInjector,
             dir: directionOf(event.element),
+            locale: event.locale,
         });
         overlay.host.style.inset = '0';
         inheritThemeTokens(event.element, overlay.host);

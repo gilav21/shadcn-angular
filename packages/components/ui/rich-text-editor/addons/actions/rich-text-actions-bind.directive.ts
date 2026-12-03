@@ -4,6 +4,7 @@ import {
 } from './actions-runtime';
 import { RICH_TEXT_ACTIONS_SANITIZER_RULES } from './rich-text-actions.serializer';
 import { RichTextSanitizerService } from '../..';
+import { UI_LOCALE_ID } from '../../../../lib/i18n';
 
 /**
  * Binds {@link bindRichTextActions} to a host element and keeps it re-bound
@@ -28,6 +29,8 @@ import { RichTextSanitizerService } from '../..';
 @Directive({ selector: '[uiRichTextActions]', standalone: true })
 export class RichTextActionsBindDirective {
     private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+    /** The host's locale: an editor or view on this element re-broadcasts its own `locale` input here. */
+    private readonly uiLocale = inject(UI_LOCALE_ID);
 
     /** Map of action id → handler, plus an optional `'*'` catch-all. */
     readonly uiRichTextActions = input<Record<string, RichTextActionHandler>>({});
@@ -63,6 +66,7 @@ export class RichTextActionsBindDirective {
                 touchHoverBehavior: this.touchHoverBehavior(),
                 a11yAffordances: this.a11yAffordances(),
                 decorateClass: this.decorateClass(),
+                locale: this.uiLocale(),
             };
             this.rebind();
             this.ensureObserver();
