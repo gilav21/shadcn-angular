@@ -63,7 +63,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
 
   horizontalScrollbarClasses = computed(() =>
     cn(
-      'absolute bottom-0 left-0 flex touch-none p-px transition-colors select-none',
+      'absolute bottom-0 start-0 flex touch-none p-px transition-colors select-none',
       'h-2.5 w-full flex-row border-t border-t-transparent'
     )
   );
@@ -162,9 +162,13 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
    * tracking and teardown are delegated to `onPointerDrag`, so the same handler
    * covers mouse and touch. Movement is scaled by the content/viewport ratio so
    * the thumb tracks the cursor, and the default action is prevented to stop
-   * text selection or page panning mid-drag.
+   * text selection or page panning mid-drag. Ignored while a drag is already
+   * active, so a second finger landing on a thumb cannot start another one.
    */
   onThumbDragStart(event: MouseEvent | TouchEvent, orientation: 'vertical' | 'horizontal'): void {
+    // A second finger re-fires touchstart; another drag would overwrite
+    // dragCleanup and drive the other axis from the first finger's movement.
+    if (this.dragCleanup) return;
     event.preventDefault();
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;

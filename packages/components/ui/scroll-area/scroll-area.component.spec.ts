@@ -254,6 +254,34 @@ describe('ScrollAreaComponent', () => {
     globalThis.window.dispatchEvent(new Event('touchend'));
   });
 
+  it('keeps following the first finger when a second finger lands on the other thumb', () => {
+    component.orientation.set('both');
+    fixture.detectChanges();
+    applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 1000, clientWidth: 100 });
+    const viewport = getViewport();
+    const thumbOf = (orientation: string): HTMLElement =>
+      fixture.debugElement.query(By.css(`[data-orientation="${orientation}"] [data-slot="scroll-area-thumb"]`))
+        .nativeElement as HTMLElement;
+    const touchEvent = (type: string, touches: readonly { clientX: number; clientY: number }[]): Event => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', { value: touches });
+      return event;
+    };
+
+    thumbOf('vertical').dispatchEvent(touchEvent('touchstart', [{ clientX: 95, clientY: 10 }]));
+    thumbOf('horizontal').dispatchEvent(
+      touchEvent('touchstart', [
+        { clientX: 95, clientY: 10 },
+        { clientX: 20, clientY: 95 },
+      ]),
+    );
+    globalThis.window.dispatchEvent(touchEvent('touchmove', [{ clientX: 75, clientY: 30 }]));
+
+    expect(viewport.scrollTop).toBe(200);
+    expect(viewport.scrollLeft).toBe(0);
+    globalThis.window.dispatchEvent(touchEvent('touchend', []));
+  });
+
   it('ignores thumb drag and scroll when the viewport is unavailable', () => {
     const scrollArea = getScrollArea();
     scrollArea.viewportRef = undefined;
