@@ -264,17 +264,19 @@ describe('migrateCore', () => {
 });
 
 describe('gitTreeClean', () => {
-  it('is true on a committed tree and false once a file is added', () => {
+  it('answers about cwd even when a git hook exported another GIT_DIR: true on a committed tree, false once a file is added', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-'));
+    // vitest.setup.cli.ts strips the real hook's GIT_* before any spec runs, so
+    // the hook case is staged here: a GIT_DIR naming no repository makes git
+    // fail unless gitTreeClean drops it from its child's environment.
+    process.env.GIT_DIR = path.join(dir, 'not-a-repo');
     try {
-      // Without a scrubbed env this `git init` follows the caller's GIT_DIR —
-      // under the pre-push hook that is the real repository, which it then
-      // re-initialises as bare and breaks for every later git command.
       execSync('git init -q', { cwd: dir, env: envWithoutGitVars() });
       expect(gitTreeClean(dir)).toBe(true);
       fs.outputFileSync(path.join(dir, 'src/a.ts'), 'x');
       expect(gitTreeClean(dir)).toBe(false);
     } finally {
+      delete process.env.GIT_DIR;
       fs.removeSync(dir);
     }
   });

@@ -10,7 +10,10 @@
  * time (tree-hash, migrate-core, release-package-flow), so it is enforced here
  * for every spec rather than remembered per spec.
  *
- * Specs that read the real repository still find it from their `cwd`.
+ * The whole prefix goes, not just `GIT_DIR`: a hook also exports
+ * `GIT_INDEX_FILE`, `GIT_COMMON_DIR`, `GIT_CONFIG_PARAMETERS` and others that
+ * redirect a fixture just as well, and fixtures set their own identity. Specs
+ * that read the real repository still find it from their `cwd`.
  */
 for (const key of Object.keys(process.env)) {
     if (key.startsWith('GIT_')) {

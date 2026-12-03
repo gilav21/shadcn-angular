@@ -13,22 +13,12 @@ import { git as fixtureGit } from './repo-fixtures.js';
  */
 describe('treeHash', () => {
     let repo: string;
-    // Through repo-fixtures, which drops GIT_DIR and friends: under the pre-push
-    // hook a bare `git init` here re-initialised the real repository as bare and
-    // wrote this fixture's identity into its .git/config.
+    // treeHash follows an inherited GIT_DIR on purpose (under the hook that IS
+    // the repo to hash); vitest.setup.cli.ts keeps the hook's GIT_* away from
+    // these fixtures.
     const git = (...args: string[]) => fixtureGit(repo, ...args);
-    // treeHash spawns git itself and, rightly, follows an inherited GIT_DIR (under
-    // the hook that IS the repo to hash); the fixture is a different repo, so the
-    // hook's GIT_* variables are set aside while it is measured.
-    const hookGitEnv = new Map<string, string>();
 
     beforeEach(() => {
-        for (const [key, value] of Object.entries(process.env)) {
-            if (key.startsWith('GIT_') && value !== undefined) {
-                hookGitEnv.set(key, value);
-                delete process.env[key];
-            }
-        }
         repo = mkdtempSync(join(tmpdir(), 'tree-hash-'));
         git('init', '-q');
         git('config', 'user.email', 't@example.com');
@@ -41,8 +31,6 @@ describe('treeHash', () => {
 
     afterEach(() => {
         rmSync(repo, { recursive: true, force: true });
-        for (const [key, value] of hookGitEnv) process.env[key] = value;
-        hookGitEnv.clear();
     });
 
     it('is stable for an unchanged tree', () => {
