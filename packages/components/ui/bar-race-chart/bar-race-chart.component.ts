@@ -20,7 +20,7 @@ import { ChartDataPoint, ChartDirection } from '../../lib/chart.types';
 import {
   getChartColor,
   formatChartValue,
-  getChartSummary,
+  withChartTitle,
   extent,
 } from '../../lib/chart.utils';
 import { linearScale } from '../../lib/chart-scale';
@@ -233,7 +233,7 @@ export class BarRaceChartComponent implements OnDestroy, AfterViewInit {
   currentFrameLabel = computed(() => {
     const idx = this.currentFrameIndex();
     const labels = this.frameLabels();
-    return labels[idx] ?? `Frame ${idx + 1}`;
+    return labels[idx] ?? this.t().frame(idx + 1);
   });
 
   /** The positive end of the value axis: the frame's largest value plus 10% headroom for its label (100 for an empty frame). */
@@ -298,7 +298,7 @@ export class BarRaceChartComponent implements OnDestroy, AfterViewInit {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Bar race chart', this.currentFrame().length, this.title())
+    withChartTitle(this.t().summary(this.currentFrame().length), this.title())
   );
 
   containerClasses = computed(() => cn('relative block w-full', this.class()));

@@ -25,12 +25,21 @@
  *   a `[class.sr-only]` binding, child elements and control-flow blocks
  *   included.
  *
- * And two TypeScript shapes, because a default set in the class renders just
+ * And three TypeScript shapes, because a default set in the class renders just
  * as surely as one in the template: an accessible-name input (a member named
  * `…Label`, `…label`, `…Description` or an `alt`) whose default is a literal,
- * `readonly ariaLabel = input('Canvas')`, and a literal fallback after one,
- * `this.ariaLabel() ?? 'Select'`, read to the end of its expression however
- * many lines it spans, a ternary's branches and backtick literals included.
+ * `readonly ariaLabel = input('Canvas')`; a literal such a member's
+ * `input`/`model`/`computed` initializer renders itself, such as a default
+ * label function, `ariaItemLabel = input((…[, i]) => \`item ${i + 1}\`)`; and a
+ * literal fallback after one, `this.ariaLabel() ?? 'Select'`, read to the end
+ * of its expression however many lines it spans, a ternary's branches and
+ * backtick literals included.
+ *
+ * Known limits, each a literal the gate cannot tell from a key without
+ * following code it does not parse: a literal passed to a helper that renders
+ * it (`getChartSummary('Waterfall chart', n)`), and one built in a member whose
+ * name says nothing about labels (`summary = computed(() => \`${n} nodes\`)`)
+ * and reaches an `aria-label` through a binding.
  *
  * Text counts as a literal when it holds a letter (`\p{L}`), so punctuation
  * joining bound values (`a + ': ' + b`) passes while any word fails.
@@ -73,6 +82,36 @@ export const I18N_ALLOWLIST: readonly I18nAllowance[] = [
         text: 'Ctrl/Cmd + Shift + H',
         reason: 'A keyboard-shortcut tooltip in key notation, written the way the toolbar writes every shortcut (`Ctrl+B`, `Ctrl+Shift+Z`). Localizing key names is one change for all of them, not this one alone.',
     },
+];
+
+const CHART_GAP =
+    'A chart summary in a component with no locale dictionary yet. It belongs to one pass over every chart summary, with the charts that build theirs through getChartSummary, which this gate cannot see.';
+const COLUMN_HEADER_GAP =
+    'data-table-column-header reads no dictionary; its sort state needs DATA_TABLE_LOCALES keys and the table locale passed down.';
+
+/**
+ * Accessible names that ARE language and are still English, found when the
+ * gate learned to read label initializers. Unlike {@link I18N_ALLOWLIST} these
+ * are not exceptions but open work: remove an entry when its component is
+ * localized, never add one.
+ */
+export const I18N_KNOWN_GAPS: readonly I18nAllowance[] = [
+    ...['Column chart', 'Bar chart'].map((text) => ({ file: 'packages/components/ui/bar-chart/bar-chart.component.ts', text, reason: CHART_GAP })),
+    ...['(target )', 'Bullet chart. .'].map((text) => ({ file: 'packages/components/ui/bullet-chart/bullet-chart.component.ts', text, reason: CHART_GAP })),
+    { file: 'packages/components/ui/calendar-heatmap/calendar-heatmap.component.ts', text: 'Calendar heatmap with days.', reason: CHART_GAP },
+    { file: 'packages/components/ui/gauge-chart/gauge-chart.component.ts', text: 'Gauge. of .', reason: CHART_GAP },
+    { file: 'packages/components/ui/heatmap/heatmap.component.ts', text: 'Heatmap with rows and columns.', reason: CHART_GAP },
+    ...[': Organization chart with members', 'Organization chart with members'].map((text) => ({
+        file: 'packages/components/ui/org-chart/org-chart.component.ts',
+        text,
+        reason: CHART_GAP,
+    })),
+    ...[
+        ', sort priority',
+        ', sorted ascending . Activate to sort descending.',
+        ', sorted descending . Activate to remove sort.',
+        ', not sorted. Activate to sort ascending.',
+    ].map((text) => ({ file: 'packages/components/ui/data-table/sub/data-table-column-header.component.ts', text, reason: COLUMN_HEADER_GAP })),
 ];
 
 const LETTER = /\p{L}/u;
@@ -234,16 +273,20 @@ function isRenderedLiteral(expression: string, start: number, end: number): bool
     return !['(', ',', '['].some((opener) => before.endsWith(opener));
 }
 
-/** The string literals in a binding expression that hold a letter and reach the rendered text. */
-function boundLiterals(expression: string): string[] {
+/** The string literals in a binding expression that hold a letter and reach the rendered text, with their offsets. */
+function renderedLiterals(expression: string): { readonly text: string; readonly start: number }[] {
     return [...expression.matchAll(STRING_LITERAL)]
         .map((m) => ({
             text: m[1] ?? m[2] ?? m[3].replaceAll(SUBSTITUTION, ' ').replaceAll(/\s+/g, ' ').trim(),
             start: m.index,
             end: m.index + m[0].length,
         }))
-        .filter((l) => LETTER.test(l.text) && isRenderedLiteral(expression, l.start, l.end))
-        .map((l) => l.text);
+        .filter((l) => LETTER.test(l.text) && isRenderedLiteral(expression, l.start, l.end));
+}
+
+/** The string literals in a binding expression that hold a letter and reach the rendered text. */
+function boundLiterals(expression: string): string[] {
+    return renderedLiterals(expression).map((l) => l.text);
 }
 
 /** The literal accessible names one attribute renders, with the name to report them under. */
@@ -344,6 +387,14 @@ const NAME_INPUT_DEFAULT = new RegExp(
 );
 
 /**
+ * `ariaItemLabel = input<…>(…)`, `ariaLabel = computed(…)`: an accessible-name
+ * member's initializer, whose rendered literals are scanned to its end. A
+ * literal it passes as an argument is a key, as everywhere in this gate, so
+ * `input('Canvas')` stays {@link NAME_INPUT_DEFAULT}'s to report.
+ */
+const NAME_INITIALIZER = new RegExp(String.raw`\b(${NAME})\s*=\s*(?:input|model|computed)\b(?:\.required)?`, 'g');
+
+/**
  * A fallback operator after an input read, `this.ariaLabel() ?? …`, after a
  * name-like key read, `this.activeLocale().monthLabel ?? …`, or after any key
  * of the resolved dictionary, `this.t().copied ?? …`: `??`, `||`, or a
@@ -397,6 +448,36 @@ function expressionRest(code: string, from: number): string {
 }
 
 /**
+ * The offset just past the type arguments that open at `from` (`<string>`,
+ * `<(item: T, index: number) => string>`), or `from` when there are none. A
+ * union of string literals there (`<'start' | 'end'>`) is a type, not text.
+ */
+function skipTypeArguments(code: string, from: number): number {
+    if (code[from] !== '<') return from;
+    let depth = 0;
+    for (let i = from; i < code.length; i++) {
+        if (code[i] === '<') depth++;
+        else if (code[i] === '>' && code[i - 1] !== '=' && --depth === 0) return i + 1;
+    }
+    return code.length;
+}
+
+/**
+ * The literals an accessible-name member's initializer renders, reported at
+ * the member, except those at an offset in `reported`.
+ */
+function initializerLiterals(code: string, file: string, reported: ReadonlySet<number>): I18nViolation[] {
+    const out: I18nViolation[] = [];
+    for (const m of code.matchAll(NAME_INITIALIZER)) {
+        const from = skipTypeArguments(code, m.index + m[0].length);
+        for (const { text, start } of renderedLiterals(expressionRest(code, from))) {
+            if (!reported.has(from + start)) out.push({ file, line: lineAt(code, m.index), text, where: `${m[1]} initializer` });
+        }
+    }
+    return out;
+}
+
+/**
  * Every English default an accessible-name input renders when the consumer
  * sets nothing, in a component `.ts` file. Inline templates are skipped: the
  * template scan already covers them, and the visible text there is not an
@@ -409,18 +490,24 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
         const text = m[2].slice(1, -1);
         if (LETTER.test(text)) out.push({ file, line: lineAt(code, m.index), text, where: `${m[1]} default` });
     }
+    // A fallback inside a label's initializer is found by both scans; the
+    // fallback names the read it follows, so it is the one reported.
+    const fallbackOffsets = new Set<number>();
     for (const m of code.matchAll(NAME_FALLBACK)) {
-        for (const text of boundLiterals(expressionRest(code, m.index + m[0].length))) {
+        const from = m.index + m[0].length;
+        for (const { text, start } of renderedLiterals(expressionRest(code, from))) {
+            fallbackOffsets.add(from + start);
             out.push({ file, line: lineAt(code, m.index), text, where: `${m[1] ?? m[2] ?? m[3]} fallback` });
         }
     }
+    out.push(...initializerLiterals(code, file, fallbackOffsets));
     return out.sort((a, b) => a.line - b.line);
 }
 
-/** Drop the violations the allowlist documents. */
+/** Drop the violations the allowlist and the known gaps document. */
 export function withoutAllowed(
     violations: readonly I18nViolation[],
-    allowlist: readonly I18nAllowance[] = I18N_ALLOWLIST,
+    allowlist: readonly I18nAllowance[] = [...I18N_ALLOWLIST, ...I18N_KNOWN_GAPS],
 ): I18nViolation[] {
     return violations.filter((v) => !allowlist.some((a) => a.file === v.file && a.text === v.text));
 }

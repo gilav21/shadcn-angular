@@ -12,7 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { UI_LOCALE_ID } from '../../../../lib/i18n';
+import { UI_LOCALE_ID, resolveLocale } from '../../../../lib/i18n';
 import { isSecondaryTouch } from '../../../../lib/touch';
 import { cn } from '../../../../lib/utils';
 import { NODE_EDITOR_MINIMAP_LOCALES } from './node-editor-minimap.locales';
@@ -130,12 +130,12 @@ export class NodeEditorMinimapComponent {
   );
 
   protected readonly t = computed(
-    () => NODE_EDITOR_MINIMAP_LOCALES[this.localeId()] ?? NODE_EDITOR_MINIMAP_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_MINIMAP_LOCALES, this.localeId()),
   );
 
   /** A short description of what the map shows, for a screen reader. */
   protected readonly summary = computed(
-    () => `${this.nodes().length} nodes, ${this.connections().length} connections`,
+    () => this.t().summary(this.nodes().length, this.connections().length),
   );
 
   constructor() {

@@ -14,7 +14,7 @@ import {
 import { cn, isRtl } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { WaterfallBar, ChartClickEvent, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, getChartSummary, extent } from '../../lib/chart.utils';
+import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
 import { linearScale, niceDomain, bandScale } from '../../lib/chart-scale';
 import { nearestPointX, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
@@ -145,7 +145,7 @@ export class WaterfallChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Waterfall chart', this.data().length, this.title()),
+        withChartTitle(this.t().summary(this.data().length), this.title()),
     );
 
     private readonly levels = computed(() => {

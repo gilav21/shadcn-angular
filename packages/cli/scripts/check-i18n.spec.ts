@@ -180,6 +180,30 @@ describe('findInputDefaultLiterals', () => {
             [28, 'copied fallback', 'Copied'],
         ]);
     });
+
+    it('flags a literal an accessible-name initializer renders itself, but not a type, a key or a helper argument', () => {
+        const source = [
+            'export class ExampleComponent<T> {',
+            '    readonly ariaItemLabel = input<(item: T, index: number) => string>((...[, i]) => `item ${i + 1}`);',
+            "    readonly labelPosition = input<'start' | 'end'>('end');",
+            "    readonly ariaLabel = input<'compact' | 'full'>();",
+            '    readonly sortAriaLabel = computed(() => {',
+            '        const title = this.title();',
+            "        if (this.direction() === 'asc') return `${title}, sorted ascending.`;",
+            '        return `${title}, not sorted.`;',
+            '    });',
+            "    readonly chartAriaLabel = computed(() => getChartSummary('Waterfall chart', this.data().length));",
+            "    readonly resolvedLabel = computed(() => this.ariaLabel() ?? 'Select');",
+            '    readonly frameLabel = computed(() => this.labels()[this.index()] ?? this.t().frame(this.index() + 1));',
+            '}',
+        ].join('\n');
+        expect(findInputDefaultLiterals(source, FILE).map((v) => [v.line, v.where, v.text])).toEqual([
+            [2, 'ariaItemLabel initializer', 'item'],
+            [5, 'sortAriaLabel initializer', ', sorted ascending.'],
+            [5, 'sortAriaLabel initializer', ', not sorted.'],
+            [11, 'ariaLabel fallback', 'Select'],
+        ]);
+    });
 });
 
 describe('withoutAllowed', () => {

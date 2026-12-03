@@ -23,7 +23,7 @@ import {
 import {
     getChartColor,
     formatChartValueOrGap,
-    getChartSummary,
+    withChartTitle,
     extent,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain, bandScale } from '../../lib/chart-scale';
@@ -183,7 +183,7 @@ export class ComboChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Combo chart', this.categories().length, this.title()),
+        withChartTitle(this.t().summary(this.categories().length), this.title()),
     );
 
     readonly categories = computed(() => this.barSeries()[0]?.data.map(d => d.name) ?? []);

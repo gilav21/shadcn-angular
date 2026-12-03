@@ -4,16 +4,19 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { interpolate, provideUiLocale } from '../lib/i18n';
 import { CALENDAR_LOCALES } from '../lib/i18n/calendar.locales';
 import { COMMON_LOCALES } from '../lib/i18n/common.locales';
+import { BAR_RACE_CHART_LOCALES, BarRaceChartComponent } from './bar-race-chart';
 import { BENTO_GRID_LOCALES, BentoGridComponent } from './bento-grid';
 import { CalendarComponent } from './calendar';
 import { CAROUSEL_LOCALES, CarouselComponent, CarouselContentComponent, CarouselItemComponent } from './carousel';
 import { CHART_BRUSH_LOCALES, ChartBrushComponent } from './chart-brush';
 import { CHAT_LOCALES, ChatInputComponent } from './chat';
 import { COLOR_PICKER_LOCALES, ColorPickerComponent } from './color-picker';
+import { COMBO_CHART_LOCALES, ComboChartComponent } from './combo-chart';
 import { CURRENCY_INPUT_LOCALES, CurrencyInputComponent } from './currency-input';
 import { DATA_TABLE_LOCALES, DataTablePaginationComponent } from './data-table';
 import { DURATION_INPUT_LOCALES, DurationInputComponent } from './duration-input';
 import { INFINITE_CANVAS_LOCALES, InfiniteCanvasComponent } from './infinite-canvas';
+import { NODE_EDITOR_MINIMAP_LOCALES, NodeEditorMinimapComponent } from './infinite-canvas/addons/node-editor-minimap';
 import { INPUT_LOCALES, InputComponent } from './input';
 import { KANBAN_LOCALES, KanbanColumnComponent } from './kanban';
 import {
@@ -30,11 +33,13 @@ import { SPEED_DIAL_LOCALES, SpeedDialComponent, SpeedDialTriggerComponent } fro
 import { SPINNER_LOCALES, SpinnerComponent } from './spinner';
 import { SPLIT_BUTTON_LOCALES, SplitButtonComponent } from './split-button';
 import { TIME_PICKER_LOCALES, TimePickerComponent } from './time-picker';
+import { WATERFALL_CHART_LOCALES, WaterfallChartComponent } from './waterfall-chart';
 
 /**
  * Every accessible name a component renders by default comes from its locale
- * dictionary. One row per component, each rendered in a Hebrew app with no
- * per-instance `locale`, reading the names it labels and comparing each with
+ * dictionary. One row per component, each rendered in an app on `he-IL` (a
+ * region tag, as apps set it, so the dictionary is found by its language) with
+ * no per-instance `locale`, reading the names it labels and comparing each with
  * the Hebrew entry for its own key — so a key wired to the wrong control (the
  * expand label on the collapse button) fails as surely as an English literal.
  * The fields that format with their own `locale` are given a German one: the
@@ -220,6 +225,44 @@ const ROWS: Row[] = [
         expected: [CHAT_LOCALES['he'].sendMessage],
     },
     {
+        name: 'waterfall-chart',
+        template: '<ui-waterfall-chart title="Revenue bridge" [data]="data" />',
+        imports: [WaterfallChartComponent],
+        props: { data: [{ name: 'Q1', value: 500 }, { name: 'Q2', value: -200 }, { name: 'Total', value: 300, type: 'total' }] },
+        read: (r) => [attr(r, '[role="group"]', 'aria-label')],
+        expected: [`Revenue bridge. ${WATERFALL_CHART_LOCALES['he'].summary(3)}`],
+    },
+    {
+        name: 'combo-chart',
+        template: '<ui-combo-chart [barSeries]="bars" />',
+        imports: [ComboChartComponent],
+        props: { bars: [{ name: 'Defects', data: [{ name: 'Scratches', value: 50 }, { name: 'Dents', value: 30 }] }] },
+        read: (r) => [attr(r, '[role="group"]', 'aria-label')],
+        expected: [COMBO_CHART_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'bar-race-chart',
+        template: '<ui-bar-race-chart [frames]="frames" />',
+        imports: [BarRaceChartComponent],
+        props: { frames: [[{ name: 'Lisbon', value: 12 }, { name: 'Porto', value: 9 }]] },
+        read: (r) => [attr(r, '[role="img"]', 'aria-label')],
+        expected: [BAR_RACE_CHART_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'node-editor-minimap',
+        template: '<ui-node-editor-minimap [nodes]="nodes" [connections]="connections" />',
+        imports: [NodeEditorMinimapComponent],
+        props: {
+            nodes: [
+                { id: 'source', x: 0, y: 0, width: 180, height: 80 },
+                { id: 'sink', x: 400, y: 0, width: 180, height: 80 },
+            ],
+            connections: [{ id: 'c1', source: 'source', sourcePort: 'out', target: 'sink', targetPort: 'in' }],
+        },
+        read: (r) => [attr(r, '[data-slot="node-editor-minimap"]', 'aria-label')],
+        expected: [`${NODE_EDITOR_MINIMAP_LOCALES['he'].overview}: ${NODE_EDITOR_MINIMAP_LOCALES['he'].summary(2, 1)}`],
+    },
+    {
         name: 'input clear button',
         template: '<ui-input [clearable]="true" value="draft" />',
         imports: [InputComponent],
@@ -235,7 +278,7 @@ describe('default accessible names follow the app locale', () => {
         class Host {}
         Component({ template: row.template, imports: row.imports })(Host);
         TestBed.configureTestingModule({
-            providers: [provideUiLocale('he'), ...(row.needsSidebar ? [SidebarService] : [])],
+            providers: [provideUiLocale('he-IL'), ...(row.needsSidebar ? [SidebarService] : [])],
         });
         const fixture = TestBed.createComponent(Host);
         Object.assign(fixture.componentInstance as object, row.props ?? {});
