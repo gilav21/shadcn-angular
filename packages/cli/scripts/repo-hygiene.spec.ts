@@ -326,8 +326,9 @@ describe('sonar helpers', () => {
 // The pre-push hook runs this suite with the hook's GIT_DIR exported; a fixture
 // `git init` that inherits it re-initialises the shared .git as bare. Only
 // meaningful under the hook, which is exactly where it has to hold.
-it('CLI specs run with no inherited GIT_* variable (vitest.setup.cli.ts)', () => {
-    expect(Object.keys(process.env).filter((key) => key.startsWith('GIT_'))).toEqual([]);
+it('CLI specs run with no inherited repository-locating GIT_* variable (vitest.setup.cli.ts)', () => {
+    const local = execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' }).split(/\r?\n/);
+    expect(Object.keys(process.env).filter((key) => local.includes(key))).toEqual([]);
 });
 
 describe('scripts are reachable', () => {
