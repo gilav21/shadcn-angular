@@ -325,16 +325,9 @@ describe('sonar helpers', () => {
 
 // A fixture `git init` that inherits a hook's GIT_DIR re-initialises the shared
 // .git as bare, so every config that runs the CLI specs loads the strip.
-describe('CLI specs never inherit a git hook repository (vitest.setup.cli.ts)', () => {
-    it('every vitest config that runs CLI specs loads the setup file', () => {
-        const configs = ['vitest.config.cli.ts', 'packages/cli/vitest.config.ts'];
-        expect(configs.filter((config) => !read(config).includes('vitest.setup.cli.ts'))).toEqual([]);
-    });
-
-    it('no repository-locating GIT_* variable reaches a spec', () => {
-        const local = execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' }).split(/\r?\n/);
-        expect(Object.keys(process.env).filter((key) => local.includes(key))).toEqual([]);
-    });
+// Whichever config runs this spec, the strip must have run first.
+it('CLI specs never inherit a git hook repository: vitest.setup.cli.ts ran', () => {
+    expect(process.env['CLI_GIT_ENV_STRIPPED']).toBe('1');
 });
 
 describe('scripts are reachable', () => {

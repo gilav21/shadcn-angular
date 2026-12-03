@@ -266,18 +266,24 @@ describe('migrateCore', () => {
 describe('gitTreeClean', () => {
   it('answers about cwd even when a git hook exported another GIT_DIR: true on a committed tree, false once a file is added', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-'));
+    const hookRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'git-hook-'));
     // vitest.setup.cli.ts strips the real hook's GIT_* before any spec runs, so
-    // the hook case is staged here: a GIT_DIR naming no repository makes git
-    // fail unless gitTreeClean drops it from its child's environment.
-    process.env['GIT_DIR'] = path.join(dir, 'not-a-repo');
+    // the hook case is staged here: GIT_DIR names another, empty repository,
+    // whose index makes `dir`'s file look untracked and its answer the opposite.
+    execSync('git init -q', { cwd: hookRepo, env: envWithoutGitVars() });
+    process.env['GIT_DIR'] = path.join(hookRepo, '.git');
     try {
       execSync('git init -q', { cwd: dir, env: envWithoutGitVars() });
-      expect(gitTreeClean(dir)).toBe(true);
       fs.outputFileSync(path.join(dir, 'src/a.ts'), 'x');
+      execSync('git add -A', { cwd: dir, env: envWithoutGitVars() });
+      execSync('git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm base', { cwd: dir, env: envWithoutGitVars() });
+      expect(gitTreeClean(dir)).toBe(true);
+      fs.outputFileSync(path.join(dir, 'src/b.ts'), 'y');
       expect(gitTreeClean(dir)).toBe(false);
     } finally {
       delete process.env['GIT_DIR'];
       fs.removeSync(dir);
+      fs.removeSync(hookRepo);
     }
   });
 
