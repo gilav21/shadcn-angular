@@ -86,9 +86,10 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
      * Replays the cascade on demand: hides the children again, cancels any
      * in-flight animations and restarts from the top. The automatic run is
      * one-shot (its IntersectionObserver disconnects after firing), so this is
-     * how you re-trigger it — e.g. after the child list changes. Honours
-     * `prefers-reduced-motion` exactly as the automatic run does: under that
-     * preference every child is revealed at once and nothing animates.
+     * how you re-trigger it — e.g. after the child list changes. Follows
+     * `--motion` exactly as the automatic run does: its times are multiplied by
+     * it, and at `0` (which the OS reduced-motion setting implies) every child
+     * is revealed at once and nothing animates.
      */
     playAnimation(): void {
         this.animations.forEach(a => a.cancel());

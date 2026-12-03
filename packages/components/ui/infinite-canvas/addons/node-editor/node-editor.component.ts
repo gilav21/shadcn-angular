@@ -617,6 +617,8 @@ export class NodeEditorComponent {
   private readonly recentlyRanUntil = new Map<NodeId, number>();
   private readonly recentlyRanVersion = signal(0);
   private recentSweep: ReturnType<typeof setTimeout> | null = null;
+  /** When the armed {@link recentSweep} fires; `Infinity` while none is armed. */
+  private recentSweepAt = Number.POSITIVE_INFINITY;
   /** The highlight window for the current run, from {@link recentlyRanWindow} when the run starts. */
   private recentlyRanMs = RECENTLY_RAN_MS;
   /** Whether the current run's motion scale is 0, so its highlight is a still outline. */
@@ -630,8 +632,15 @@ export class NodeEditorComponent {
   private markRecentlyRan(nodeId: NodeId): void {
     // Restarted rather than stacked, so a node that runs twice in quick
     // succession stays lit for the full window after the SECOND run.
-    this.recentlyRanUntil.set(nodeId, Date.now() + this.recentlyRanMs);
+    const until = Date.now() + this.recentlyRanMs;
+    this.recentlyRanUntil.set(nodeId, until);
     this.recentlyRanVersion.update(version => version + 1);
+    // A run under a smaller --motion can set a deadline before the armed sweep;
+    // waiting for that sweep would leave the node lit past its window.
+    if (this.recentSweep !== null && until < this.recentSweepAt) {
+      clearTimeout(this.recentSweep);
+      this.recentSweep = null;
+    }
     this.scheduleRecentSweep();
   }
 
@@ -654,8 +663,11 @@ export class NodeEditorComponent {
 
   private scheduleRecentSweep(): void {
     if (this.recentSweep !== null || this.recentlyRanUntil.size === 0) return;
+    const delay = this.nextSweepDelay();
+    this.recentSweepAt = Date.now() + delay;
     this.recentSweep = setTimeout(() => {
       this.recentSweep = null;
+      this.recentSweepAt = Number.POSITIVE_INFINITY;
       const now = Date.now();
       let expired = false;
       for (const [nodeId, until] of this.recentlyRanUntil) {
@@ -666,7 +678,7 @@ export class NodeEditorComponent {
       }
       if (expired) this.recentlyRanVersion.update(version => version + 1);
       this.scheduleRecentSweep();
-    }, this.nextSweepDelay());
+    }, delay);
   }
 
   /** Definitions keyed by id — the lookup everything else uses. */

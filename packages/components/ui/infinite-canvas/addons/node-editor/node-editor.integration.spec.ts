@@ -362,6 +362,27 @@ describe('the highlight on a node that just ran', () => {
         expect(lit()).toBe(0);
     });
 
+    it("puts a light out at its own run's deadline when that is sooner than a light already burning", async () => {
+        const lit = (): number => ctx.root.querySelectorAll('[data-ran="true"]').length;
+        // The initial run's light, and the sweep it armed, must be gone first.
+        await vi.advanceTimersByTimeAsync(1000);
+        await ctx.settle();
+        try {
+            document.documentElement.style.setProperty('--motion', '1.5');
+            await ctx.type('hi');
+            await vi.advanceTimersByTimeAsync(100);
+            // The same nodes run again under a window of 900 ms, not 1350 ms.
+            document.documentElement.style.setProperty('--motion', '1');
+            await ctx.type('hey');
+
+            await vi.advanceTimersByTimeAsync(1000);
+            await ctx.settle();
+            expect(lit()).toBe(0);
+        } finally {
+            document.documentElement.style.removeProperty('--motion');
+        }
+    });
+
     /*
      * The window ends the `node-editor-ran` animation, which lasts 900 ms x
      * --motion. At 0 it keeps the full window: the animation gives way to a

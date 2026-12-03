@@ -2958,8 +2958,8 @@
       "lines": 1038
     },
     "infinite-canvas/addons/node-editor/node-editor.component.ts": {
-      "bytes": 96516,
-      "lines": 2540
+      "bytes": 97094,
+      "lines": 2552
     },
     "infinite-canvas/addons/node-editor/node-editor.direction.spec.ts": {
       "bytes": 4324,
@@ -2986,8 +2986,8 @@
       "lines": 286
     },
     "infinite-canvas/addons/node-editor/node-editor.integration.spec.ts": {
-      "bytes": 20244,
-      "lines": 521
+      "bytes": 21199,
+      "lines": 542
     },
     "infinite-canvas/addons/node-editor/node-editor.layout.spec.ts": {
       "bytes": 10659,
@@ -3986,7 +3986,7 @@
       "lines": 1
     },
     "particles/particles.component.spec.ts": {
-      "bytes": 16239,
+      "bytes": 16275,
       "lines": 435
     },
     "particles/particles.component.ts": {
@@ -5918,8 +5918,8 @@
       "lines": 430
     },
     "stagger-children/stagger-children.component.ts": {
-      "bytes": 6026,
-      "lines": 160
+      "bytes": 6086,
+      "lines": 161
     },
     "stagger-children/stagger-children.stories.ts": {
       "bytes": 10012,
