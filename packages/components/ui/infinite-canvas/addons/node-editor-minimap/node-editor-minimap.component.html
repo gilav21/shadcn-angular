@@ -31,7 +31,7 @@
       [style.width.px]="width()"
       [style.height.px]="height()"
       [attr.data-slot]="'node-editor-minimap'"
-      [attr.aria-label]="ariaLabel() + ': ' + summary()"
+      [attr.aria-label]="(ariaLabel() ?? t().overview) + ': ' + summary()"
       (pointerdown)="onPointerDown($event)"
       (pointermove)="onPointerMove($event)"
       (pointerup)="onPointerUp()"

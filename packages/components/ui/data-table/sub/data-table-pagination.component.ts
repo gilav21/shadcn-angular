@@ -81,12 +81,12 @@ export class DataTablePaginationComponent {
   pageSizeOptions = input<number[]>([10, 20, 30, 40, 50]);
   /** Hides the page-size select when false; the page buttons remain. */
   showPageSizeSelector = input(true);
-  /** Label beside the page-size select; hidden below the `sm` breakpoint. */
-  rowsPerPageLabel = input('Rows per page');
-  /** Prefix of the "Page X of Y" indicator. */
-  pageLabel = input('Page');
-  /** The word between current page and total pages in "Page X of Y". */
-  ofLabel = input('of');
+  /** Label beside the page-size select; hidden below the `sm` breakpoint. Unset, it comes from {@link locale}. */
+  readonly rowsPerPageLabel = input<string>();
+  /** Prefix of the "Page X of Y" indicator. Unset, it comes from {@link locale}. */
+  readonly pageLabel = input<string>();
+  /** The word between current page and total pages in "Page X of Y". Unset, it comes from {@link locale}. */
+  readonly ofLabel = input<string>();
   /**
    * Locale dictionary or registry key for the page buttons' `sr-only` names.
    * `<ui-data-table>` passes its own resolved locale; falls back to

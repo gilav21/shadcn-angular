@@ -422,7 +422,7 @@
       "lines": 26
     },
     "bento-grid/bento-grid.component.html": {
-      "bytes": 12656,
+      "bytes": 12677,
       "lines": 191
     },
     "bento-grid/bento-grid.component.spec.ts": {
@@ -430,12 +430,12 @@
       "lines": 1379
     },
     "bento-grid/bento-grid.component.ts": {
-      "bytes": 48033,
+      "bytes": 48067,
       "lines": 1202
     },
     "bento-grid/bento-grid.locales.ts": {
-      "bytes": 1082,
-      "lines": 23
+      "bytes": 1690,
+      "lines": 25
     },
     "bento-grid/bento-grid.stories.ts": {
       "bytes": 8135,
@@ -710,7 +710,7 @@
       "lines": 764
     },
     "calendar/calendar.component.ts": {
-      "bytes": 20589,
+      "bytes": 20755,
       "lines": 581
     },
     "calendar/calendar.stories.ts": {
@@ -882,16 +882,16 @@
       "lines": 115
     },
     "carousel/carousel.component.spec.ts": {
-      "bytes": 25501,
+      "bytes": 25605,
       "lines": 574
     },
     "carousel/carousel.component.ts": {
-      "bytes": 8849,
-      "lines": 220
+      "bytes": 9469,
+      "lines": 232
     },
     "carousel/carousel.locales.ts": {
-      "bytes": 1478,
-      "lines": 25
+      "bytes": 2114,
+      "lines": 29
     },
     "carousel/carousel.stories.ts": {
       "bytes": 7333,
@@ -906,8 +906,8 @@
       "lines": 41
     },
     "carousel/sub/carousel-item.component.ts": {
-      "bytes": 1223,
-      "lines": 45
+      "bytes": 1666,
+      "lines": 50
     },
     "carousel/sub/carousel-next.component.ts": {
       "bytes": 2994,
@@ -1146,7 +1146,7 @@
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 18293,
+      "bytes": 18251,
       "lines": 436
     },
     "color-picker/color-picker.component.spec.ts": {
@@ -1154,12 +1154,12 @@
       "lines": 994
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 31591,
-      "lines": 712
+      "bytes": 31838,
+      "lines": 716
     },
     "color-picker/color-picker.locales.ts": {
-      "bytes": 9454,
-      "lines": 188
+      "bytes": 13867,
+      "lines": 260
     },
     "color-picker/color-picker.stories.ts": {
       "bytes": 13338,
@@ -1210,16 +1210,20 @@
       "lines": 580
     },
     "combo-chart/combo-chart.component.ts": {
-      "bytes": 16540,
-      "lines": 400
+      "bytes": 17213,
+      "lines": 407
+    },
+    "combo-chart/combo-chart.locales.ts": {
+      "bytes": 1003,
+      "lines": 23
     },
     "combo-chart/combo-chart.stories.ts": {
       "bytes": 3723,
       "lines": 89
     },
     "combo-chart/index.ts": {
-      "bytes": 41,
-      "lines": 1
+      "bytes": 80,
+      "lines": 2
     },
     "command/command.component.browser.spec.ts": {
       "bytes": 2327,
@@ -1450,7 +1454,7 @@
       "lines": 9
     },
     "currency-input/currency-input.component.html": {
-      "bytes": 496,
+      "bytes": 504,
       "lines": 21
     },
     "currency-input/currency-input.component.spec.ts": {
@@ -1458,8 +1462,8 @@
       "lines": 335
     },
     "currency-input/currency-input.component.ts": {
-      "bytes": 9627,
-      "lines": 275
+      "bytes": 10154,
+      "lines": 280
     },
     "currency-input/currency-input.format.spec.ts": {
       "bytes": 6713,
@@ -1469,13 +1473,17 @@
       "bytes": 7665,
       "lines": 208
     },
+    "currency-input/currency-input.locales.ts": {
+      "bytes": 979,
+      "lines": 24
+    },
     "currency-input/currency-input.stories.ts": {
       "bytes": 5200,
       "lines": 137
     },
     "currency-input/index.ts": {
-      "bytes": 85,
-      "lines": 2
+      "bytes": 127,
+      "lines": 3
     },
     "data-list/data-list.component.browser.spec.ts": {
       "bytes": 4564,
@@ -1658,16 +1666,16 @@
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 69833,
+      "bytes": 69825,
       "lines": 1534
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 327685,
-      "lines": 7247
+      "bytes": 328176,
+      "lines": 7257
     },
     "data-table/data-table.component.ts": {
-      "bytes": 255603,
-      "lines": 6825
+      "bytes": 256034,
+      "lines": 6828
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 20044,
@@ -1730,7 +1738,7 @@
       "lines": 350
     },
     "data-table/sub/data-table-date-filter.component.ts": {
-      "bytes": 4003,
+      "bytes": 4067,
       "lines": 113
     },
     "data-table/sub/data-table-date-range-filter.component.html": {
@@ -1738,7 +1746,7 @@
       "lines": 26
     },
     "data-table/sub/data-table-date-range-filter.component.ts": {
-      "bytes": 6284,
+      "bytes": 6409,
       "lines": 183
     },
     "data-table/sub/data-table-date-utils.ts": {
@@ -1758,11 +1766,11 @@
       "lines": 232
     },
     "data-table/sub/data-table-multiselect-filter.component.ts": {
-      "bytes": 6278,
+      "bytes": 6387,
       "lines": 177
     },
     "data-table/sub/data-table-pagination.component.html": {
-      "bytes": 3328,
+      "bytes": 3384,
       "lines": 80
     },
     "data-table/sub/data-table-pagination.component.spec.ts": {
@@ -1770,7 +1778,7 @@
       "lines": 147
     },
     "data-table/sub/data-table-pagination.component.ts": {
-      "bytes": 5454,
+      "bytes": 5591,
       "lines": 159
     },
     "date-picker/date-picker.component.browser.spec.ts": {
@@ -1986,8 +1994,8 @@
       "lines": 40
     },
     "drawer/sub/drawer-content.component.ts": {
-      "bytes": 3852,
-      "lines": 108
+      "bytes": 3851,
+      "lines": 107
     },
     "drawer/sub/drawer-description.component.ts": {
       "bytes": 654,
@@ -2074,7 +2082,7 @@
       "lines": 30
     },
     "duration-input/duration-input.component.html": {
-      "bytes": 1495,
+      "bytes": 1503,
       "lines": 41
     },
     "duration-input/duration-input.component.spec.ts": {
@@ -2082,8 +2090,8 @@
       "lines": 356
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 11025,
-      "lines": 316
+      "bytes": 11556,
+      "lines": 321
     },
     "duration-input/duration-input.format.spec.ts": {
       "bytes": 7677,
@@ -2093,13 +2101,17 @@
       "bytes": 7230,
       "lines": 202
     },
+    "duration-input/duration-input.locales.ts": {
+      "bytes": 1017,
+      "lines": 24
+    },
     "duration-input/duration-input.stories.ts": {
       "bytes": 3283,
       "lines": 90
     },
     "duration-input/index.ts": {
-      "bytes": 85,
-      "lines": 2
+      "bytes": 127,
+      "lines": 3
     },
     "emoji-picker/emoji-data.ts": {
       "bytes": 71684,
@@ -2226,7 +2238,7 @@
       "lines": 413
     },
     "eyedropper/eyedropper.component.ts": {
-      "bytes": 10966,
+      "bytes": 10988,
       "lines": 268
     },
     "eyedropper/eyedropper.locales.ts": {
@@ -2766,7 +2778,7 @@
       "lines": 3
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.component.html": {
-      "bytes": 2351,
+      "bytes": 2369,
       "lines": 66
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.component.spec.ts": {
@@ -2774,12 +2786,12 @@
       "lines": 348
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.component.ts": {
-      "bytes": 12013,
+      "bytes": 12043,
       "lines": 331
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.locales.ts": {
-      "bytes": 1292,
-      "lines": 21
+      "bytes": 1741,
+      "lines": 23
     },
     "infinite-canvas/addons/node-editor-minimap/node-editor-minimap.utils.spec.ts": {
       "bytes": 5949,
@@ -2962,7 +2974,7 @@
       "lines": 57
     },
     "infinite-canvas/addons/node-editor/node-editor.component.html": {
-      "bytes": 4675,
+      "bytes": 4720,
       "lines": 138
     },
     "infinite-canvas/addons/node-editor/node-editor.component.spec.ts": {
@@ -2970,8 +2982,8 @@
       "lines": 1038
     },
     "infinite-canvas/addons/node-editor/node-editor.component.ts": {
-      "bytes": 95346,
-      "lines": 2516
+      "bytes": 95757,
+      "lines": 2522
     },
     "infinite-canvas/addons/node-editor/node-editor.direction.spec.ts": {
       "bytes": 4324,
@@ -3018,8 +3030,8 @@
       "lines": 83
     },
     "infinite-canvas/addons/node-editor/node-editor.locales.ts": {
-      "bytes": 21386,
-      "lines": 420
+      "bytes": 22855,
+      "lines": 456
     },
     "infinite-canvas/addons/node-editor/node-editor.materialize.spec.ts": {
       "bytes": 10645,
@@ -3118,8 +3130,8 @@
       "lines": 163
     },
     "infinite-canvas/index.ts": {
-      "bytes": 412,
-      "lines": 9
+      "bytes": 455,
+      "lines": 10
     },
     "infinite-canvas/infinite-canvas-item.directive.ts": {
       "bytes": 2063,
@@ -3134,7 +3146,7 @@
       "lines": 51
     },
     "infinite-canvas/infinite-canvas.component.html": {
-      "bytes": 2109,
+      "bytes": 2112,
       "lines": 56
     },
     "infinite-canvas/infinite-canvas.component.spec.ts": {
@@ -3142,8 +3154,8 @@
       "lines": 413
     },
     "infinite-canvas/infinite-canvas.component.ts": {
-      "bytes": 26567,
-      "lines": 759
+      "bytes": 27051,
+      "lines": 764
     },
     "infinite-canvas/infinite-canvas.edge-renderer.spec.ts": {
       "bytes": 31824,
@@ -3168,6 +3180,10 @@
     "infinite-canvas/infinite-canvas.item-pool.ts": {
       "bytes": 7013,
       "lines": 193
+    },
+    "infinite-canvas/infinite-canvas.locales.ts": {
+      "bytes": 1671,
+      "lines": 26
     },
     "infinite-canvas/infinite-canvas.perf.spec.ts": {
       "bytes": 11643,
@@ -3386,28 +3402,28 @@
       "lines": 23
     },
     "kanban/sub/kanban-card-dialog.component.ts": {
-      "bytes": 13567,
-      "lines": 269
+      "bytes": 13638,
+      "lines": 271
     },
     "kanban/sub/kanban-card.component.ts": {
       "bytes": 7283,
       "lines": 177
     },
     "kanban/sub/kanban-column-dialog.component.ts": {
-      "bytes": 6785,
-      "lines": 162
+      "bytes": 6906,
+      "lines": 164
     },
     "kanban/sub/kanban-column-header.component.ts": {
       "bytes": 825,
       "lines": 23
     },
     "kanban/sub/kanban-column.component.ts": {
-      "bytes": 15621,
-      "lines": 336
+      "bytes": 15780,
+      "lines": 338
     },
     "kanban/sub/kanban-delete-column-dialog.component.ts": {
-      "bytes": 6992,
-      "lines": 160
+      "bytes": 7113,
+      "lines": 162
     },
     "kbd/index.ts": {
       "bytes": 33,
@@ -3480,6 +3496,10 @@
     "line-chart/line-chart.stories.ts": {
       "bytes": 4583,
       "lines": 118
+    },
+    "locale-labels.spec.ts": {
+      "bytes": 11206,
+      "lines": 243
     },
     "magnetic.directive.spec.ts": {
       "bytes": 4946,
@@ -4238,7 +4258,7 @@
       "lines": 660
     },
     "rating/rating.component.ts": {
-      "bytes": 14846,
+      "bytes": 14855,
       "lines": 410
     },
     "rating/rating.locales.ts": {
@@ -4250,8 +4270,8 @@
       "lines": 183
     },
     "resizable/index.ts": {
-      "bytes": 138,
-      "lines": 3
+      "bytes": 175,
+      "lines": 4
     },
     "resizable/resizable.component.browser.spec.ts": {
       "bytes": 4715,
@@ -4269,13 +4289,17 @@
       "bytes": 1045,
       "lines": 31
     },
+    "resizable/resizable.locales.ts": {
+      "bytes": 1161,
+      "lines": 23
+    },
     "resizable/resizable.stories.ts": {
       "bytes": 5909,
       "lines": 147
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 14912,
-      "lines": 384
+      "bytes": 15378,
+      "lines": 389
     },
     "resizable/sub/resizable-panel.component.ts": {
       "bytes": 4843,
@@ -4322,8 +4346,8 @@
       "lines": 233
     },
     "rich-text-editor/addons/actions/actions-runtime.ts": {
-      "bytes": 8391,
-      "lines": 190
+      "bytes": 8876,
+      "lines": 199
     },
     "rich-text-editor/addons/actions/index.ts": {
       "bytes": 252,
@@ -4350,12 +4374,12 @@
       "lines": 67
     },
     "rich-text-editor/addons/actions/presets/open-dialog.preset.spec.ts": {
-      "bytes": 3269,
-      "lines": 69
+      "bytes": 3797,
+      "lines": 77
     },
     "rich-text-editor/addons/actions/presets/open-dialog.preset.ts": {
-      "bytes": 7969,
-      "lines": 163
+      "bytes": 8074,
+      "lines": 164
     },
     "rich-text-editor/addons/actions/presets/preset-overlay.utils.spec.ts": {
       "bytes": 3644,
@@ -4370,8 +4394,8 @@
       "lines": 114
     },
     "rich-text-editor/addons/actions/rich-text-actions-bind.directive.ts": {
-      "bytes": 3994,
-      "lines": 91
+      "bytes": 4249,
+      "lines": 95
     },
     "rich-text-editor/addons/actions/rich-text-actions-dialog.component.html": {
       "bytes": 4279,
@@ -5198,12 +5222,12 @@
       "lines": 1
     },
     "rich-text-view/rich-text-view.component.spec.ts": {
-      "bytes": 28919,
-      "lines": 700
+      "bytes": 28977,
+      "lines": 701
     },
     "rich-text-view/rich-text-view.component.ts": {
-      "bytes": 11108,
-      "lines": 258
+      "bytes": 11340,
+      "lines": 261
     },
     "rich-text-view/rich-text-view.stories.ts": {
       "bytes": 6996,
@@ -5358,8 +5382,8 @@
       "lines": 11
     },
     "select/sub/select-trigger.component.ts": {
-      "bytes": 4584,
-      "lines": 126
+      "bytes": 4961,
+      "lines": 133
     },
     "select/sub/select-value.component.ts": {
       "bytes": 2213,
@@ -5506,8 +5530,8 @@
       "lines": 211
     },
     "sidebar/sidebar.locales.ts": {
-      "bytes": 1782,
-      "lines": 26
+      "bytes": 2960,
+      "lines": 30
     },
     "sidebar/sidebar.service.ts": {
       "bytes": 4773,
@@ -5598,8 +5622,8 @@
       "lines": 80
     },
     "sidebar/sub/sidebar-rail.component.ts": {
-      "bytes": 4173,
-      "lines": 115
+      "bytes": 4575,
+      "lines": 120
     },
     "sidebar/sub/sidebar-separator.component.ts": {
       "bytes": 666,
@@ -5610,8 +5634,8 @@
       "lines": 48
     },
     "signature-pad/index.ts": {
-      "bytes": 84,
-      "lines": 2
+      "bytes": 125,
+      "lines": 3
     },
     "signature-pad/signature-pad.component.browser.spec.ts": {
       "bytes": 6393,
@@ -5622,7 +5646,7 @@
       "lines": 23
     },
     "signature-pad/signature-pad.component.html": {
-      "bytes": 1986,
+      "bytes": 2028,
       "lines": 60
     },
     "signature-pad/signature-pad.component.spec.ts": {
@@ -5630,8 +5654,12 @@
       "lines": 468
     },
     "signature-pad/signature-pad.component.ts": {
-      "bytes": 14566,
-      "lines": 436
+      "bytes": 15083,
+      "lines": 441
+    },
+    "signature-pad/signature-pad.locales.ts": {
+      "bytes": 1533,
+      "lines": 27
     },
     "signature-pad/signature-pad.stories.ts": {
       "bytes": 4226,
@@ -5710,12 +5738,12 @@
       "lines": 1612
     },
     "sortable/sortable.component.ts": {
-      "bytes": 49558,
+      "bytes": 49552,
       "lines": 1184
     },
     "sortable/sortable.locales.ts": {
-      "bytes": 5073,
-      "lines": 93
+      "bytes": 5512,
+      "lines": 102
     },
     "sortable/sortable.nested.spec.ts": {
       "bytes": 16501,
@@ -5734,12 +5762,12 @@
       "lines": 29
     },
     "sortable/sub/sortable-item.component.html": {
-      "bytes": 400,
+      "bytes": 416,
       "lines": 14
     },
     "sortable/sub/sortable-item.component.ts": {
-      "bytes": 5035,
-      "lines": 115
+      "bytes": 5494,
+      "lines": 122
     },
     "sortable/sub/sortable-placeholder.directive.ts": {
       "bytes": 1018,
@@ -5782,8 +5810,8 @@
       "lines": 42
     },
     "speed-dial/index.ts": {
-      "bytes": 359,
-      "lines": 7
+      "bytes": 397,
+      "lines": 8
     },
     "speed-dial/speed-dial.component.browser.spec.ts": {
       "bytes": 3757,
@@ -5800,6 +5828,10 @@
     "speed-dial/speed-dial.coverage.spec.ts": {
       "bytes": 17087,
       "lines": 441
+    },
+    "speed-dial/speed-dial.locales.ts": {
+      "bytes": 1360,
+      "lines": 23
     },
     "speed-dial/speed-dial.stories.ts": {
       "bytes": 11361,
@@ -5826,19 +5858,19 @@
       "lines": 144
     },
     "speed-dial/sub/speed-dial-trigger.component.ts": {
-      "bytes": 3509,
-      "lines": 98
+      "bytes": 3942,
+      "lines": 103
     },
     "spinner/index.ts": {
-      "bytes": 83,
-      "lines": 2
+      "bytes": 118,
+      "lines": 3
     },
     "spinner/spinner.component.browser.spec.ts": {
       "bytes": 2478,
       "lines": 44
     },
     "spinner/spinner.component.html": {
-      "bytes": 1621,
+      "bytes": 1653,
       "lines": 44
     },
     "spinner/spinner.component.spec.ts": {
@@ -5846,8 +5878,12 @@
       "lines": 145
     },
     "spinner/spinner.component.ts": {
-      "bytes": 4071,
-      "lines": 137
+      "bytes": 4658,
+      "lines": 144
+    },
+    "spinner/spinner.locales.ts": {
+      "bytes": 939,
+      "lines": 23
     },
     "spinner/spinner.stories.ts": {
       "bytes": 5756,
@@ -5862,8 +5898,8 @@
       "lines": 38
     },
     "split-button/index.ts": {
-      "bytes": 198,
-      "lines": 4
+      "bytes": 238,
+      "lines": 5
     },
     "split-button/split-button.component.browser.spec.ts": {
       "bytes": 1384,
@@ -5874,12 +5910,16 @@
       "lines": 244
     },
     "split-button/split-button.component.ts": {
-      "bytes": 14014,
-      "lines": 376
+      "bytes": 14501,
+      "lines": 381
     },
     "split-button/split-button.coverage.spec.ts": {
       "bytes": 8293,
       "lines": 220
+    },
+    "split-button/split-button.locales.ts": {
+      "bytes": 1094,
+      "lines": 23
     },
     "split-button/split-button.stories.ts": {
       "bytes": 5074,
@@ -6254,15 +6294,15 @@
       "lines": 96
     },
     "time-picker/index.ts": {
-      "bytes": 79,
-      "lines": 2
+      "bytes": 118,
+      "lines": 3
     },
     "time-picker/time-picker.component.css": {
       "bytes": 773,
       "lines": 30
     },
     "time-picker/time-picker.component.html": {
-      "bytes": 2204,
+      "bytes": 2212,
       "lines": 60
     },
     "time-picker/time-picker.component.spec.ts": {
@@ -6270,8 +6310,8 @@
       "lines": 573
     },
     "time-picker/time-picker.component.ts": {
-      "bytes": 14816,
-      "lines": 422
+      "bytes": 15330,
+      "lines": 427
     },
     "time-picker/time-picker.format.spec.ts": {
       "bytes": 9138,
@@ -6280,6 +6320,10 @@
     "time-picker/time-picker.format.ts": {
       "bytes": 9015,
       "lines": 244
+    },
+    "time-picker/time-picker.locales.ts": {
+      "bytes": 940,
+      "lines": 24
     },
     "time-picker/time-picker.stories.ts": {
       "bytes": 4014,
@@ -6936,8 +6980,8 @@
       "lines": 62
     },
     "i18n/calendar.locales.ts": {
-      "bytes": 8386,
-      "lines": 211
+      "bytes": 8549,
+      "lines": 217
     },
     "i18n/common.locales.ts": {
       "bytes": 6827,

@@ -8,7 +8,7 @@
               variant="icon"
               [fallbackTarget]="fallbackTarget()"
               (colorPick)="onEyedropperPick($event)"
-              uiTooltip="Pick color from screen"
+              [uiTooltip]="t().pickColorFromScreen"
             />
           }
           @if (enableImagePick()) {
@@ -18,7 +18,7 @@
               (click)="openImagePicker()"
               [attr.aria-label]="t().pickColorFromImage"
               data-slot="image-pick-trigger"
-              uiTooltip="Pick color from image"
+              [uiTooltip]="t().pickColorFromImage"
             >
               <ui-icon name="pipette-image" class="h-4 w-4" />
             </button>
@@ -44,7 +44,7 @@
         [attr.aria-valuenow]="saturation()"
         [attr.aria-valuemin]="0"
         [attr.aria-valuemax]="100"
-        [attr.aria-valuetext]="'S ' + saturation() + '%, V ' + hsvValue() + '%'"
+        [attr.aria-valuetext]="areaValueText()"
         (mousedown)="onAreaMouseDown($event)"
         (touchstart)="onAreaTouchStart($event)"
         (keydown)="onAreaKeyDown($event)"
@@ -174,7 +174,7 @@
                       class="relative aspect-square w-5 rounded border cursor-pointer hover:scale-110 transition-transform"
                       [style.backgroundColor]="color"
                       (click)="copyHarmony(color)"
-                      [uiTooltip]="copiedHarmony() === color ? 'Copied ' + color : 'Click to copy ' + color"
+                      [uiTooltip]="colorLabel(copiedHarmony() === color ? t().copiedColor : t().clickToCopyColor, color)"
                       [attr.aria-label]="colorLabel(t().copyColor, color)"
                     >
                       @if (copiedHarmony() === color) {
@@ -208,7 +208,7 @@
               [class.ring-2]="compareActive() === 'a'"
               [class.ring-ring]="compareActive() === 'a'"
               (click)="setCompareSlot('a')"
-              uiTooltip="Edit color A with the picker above"
+              [uiTooltip]="t().editColorAHint"
               [attr.aria-label]="t().editColorA + ' ' + compareAHex()"
             >
               <span
@@ -224,7 +224,7 @@
               [class.ring-2]="compareActive() === 'b'"
               [class.ring-ring]="compareActive() === 'b'"
               (click)="setCompareSlot('b')"
-              uiTooltip="Edit color B with the picker above"
+              [uiTooltip]="t().editColorBHint"
               [attr.aria-label]="t().editColorB + ' ' + compareBHex()"
             >
               <span

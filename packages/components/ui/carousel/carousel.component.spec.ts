@@ -532,8 +532,8 @@ describe('Carousel — i18n integration', () => {
             `,
         })
         class CustomLocaleHost {
-            prevLocale = { code: 'xx', previousSlide: 'CUSTOM_PREV', nextSlide: 'CUSTOM_NEXT' };
-            nextLocale = { code: 'xx', previousSlide: 'CUSTOM_PREV', nextSlide: 'CUSTOM_NEXT' };
+            prevLocale = { code: 'xx', previousSlide: 'CUSTOM_PREV', nextSlide: 'CUSTOM_NEXT', carousel: 'CUSTOM_CAROUSEL', slide: 'CUSTOM_SLIDE' };
+            nextLocale = { code: 'xx', previousSlide: 'CUSTOM_PREV', nextSlide: 'CUSTOM_NEXT', carousel: 'CUSTOM_CAROUSEL', slide: 'CUSTOM_SLIDE' };
         }
 
         await TestBed.configureTestingModule({ imports: [CustomLocaleHost] }).compileComponents();

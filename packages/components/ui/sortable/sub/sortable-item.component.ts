@@ -8,6 +8,8 @@ import {
 import { cn } from '../../../lib/utils';
 import { prefersReducedMotion } from '../../../lib/media';
 import { SortableComponent } from '../sortable.component';
+import { resolveLocale, UI_LOCALE_ID } from '../../../lib/i18n';
+import { SORTABLE_LOCALES } from '../sortable.locales';
 
 /** Wraps one rendered row inside ui-sortable. */
 @Component({
@@ -30,6 +32,11 @@ export class SortableItemComponent {
     readonly class = input('');
 
     private readonly parent = inject(SortableComponent, { optional: true }) as SortableComponent<unknown> | null;
+    private readonly uiLocale = inject(UI_LOCALE_ID);
+    /** `aria-roledescription`, in the list's locale (the app's, for an item outside a list). */
+    protected readonly roleDescription = computed(
+        () => (this.parent?.currentLocale() ?? resolveLocale(undefined, SORTABLE_LOCALES, this.uiLocale())).itemRoleDescription,
+    );
 
     readonly disabled = computed(() => this.parent?.disabled() ?? false);
 

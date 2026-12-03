@@ -352,7 +352,7 @@ export class SortableComponent<T> {
      * the container — per-item announcements come from {@link ariaItemLabel},
      * and cross-list announcements name the peer by its {@link listId}.
      */
-    readonly ariaLabel = input<string>('list');
+    readonly ariaLabel = input<string>();
     /**
      * Builds the spoken name of an item for the "picked up" announcement —
      * override it to say something meaningful (e.g. `(task) => task.title`)

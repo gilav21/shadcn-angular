@@ -6,6 +6,8 @@ import {
     inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { resolveLocale, UI_LOCALE_ID } from '../../../lib/i18n';
+import { COMMON_LOCALES } from '../../../lib/i18n/common.locales';
 import { SELECT } from '../select.component';
 import { SpinnerComponent } from '../../spinner';
 import { SkeletonComponent } from '../../skeleton';
@@ -53,6 +55,7 @@ import { SkeletonComponent } from '../../skeleton';
 })
 export class SelectTriggerComponent {
     readonly select = inject(SELECT, { optional: true });
+    private readonly uiLocale = inject(UI_LOCALE_ID);
     /** Extra classes merged onto the trigger button, after the defaults so they can override them. */
     class = input('');
     /** Explicit accessible name; overrides the placeholder fallback in {@link resolvedAriaLabel}. */
@@ -76,9 +79,13 @@ export class SelectTriggerComponent {
      * does not name it and the control was reaching screen readers anonymous
      * (axe `button-name`). Fall back to the select's resolved placeholder, which
      * is the same string the user sees, unless the consumer supplies a name.
+     * A trigger outside a `<ui-select>` falls back to the app locale's
+     * `selectPlaceholder`.
      */
     readonly resolvedAriaLabel = computed(
-        () => this.ariaLabel() ?? this.select?.resolvedPlaceholder() ?? 'Select',
+        () => this.ariaLabel()
+            ?? this.select?.resolvedPlaceholder()
+            ?? resolveLocale(undefined, COMMON_LOCALES, this.uiLocale()).selectPlaceholder,
     );
 
     readonly classes = computed(() =>

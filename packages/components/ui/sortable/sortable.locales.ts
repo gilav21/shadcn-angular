@@ -22,6 +22,8 @@ export interface SortableLocale extends LocaleMeta {
     rejected: (reason: string | null) => string;
     /** Keyboard drag cancelled (Escape) or mid-drag interruption. */
     cancelled: string;
+    /** `aria-roledescription` of each item: what a screen reader calls it. */
+    itemRoleDescription: string;
 }
 
 export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
@@ -33,6 +35,7 @@ export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
         dropped: (n) => `Dropped at position ${n}.`,
         rejected: (reason) => (reason ? `Cannot drop here. ${reason}.` : 'Cannot drop here.'),
         cancelled: 'Reorder cancelled.',
+        itemRoleDescription: 'sortable',
     },
     he: {
         code: 'he',
@@ -43,6 +46,7 @@ export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
         dropped: (n) => `שוחרר במיקום ${n}.`,
         rejected: (reason) => (reason ? `לא ניתן לשחרר כאן. ${reason}.` : 'לא ניתן לשחרר כאן.'),
         cancelled: 'הסידור בוטל.',
+        itemRoleDescription: 'ניתן לסידור',
     },
     ar: {
         code: 'ar',
@@ -53,6 +57,7 @@ export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
         dropped: (n) => `تم الإسقاط في الموضع ${n}.`,
         rejected: (reason) => (reason ? `لا يمكن الإسقاط هنا. ${reason}.` : 'لا يمكن الإسقاط هنا.'),
         cancelled: 'تم إلغاء إعادة الترتيب.',
+        itemRoleDescription: 'قابل للترتيب',
     },
     de: {
         code: 'de',
@@ -62,6 +67,7 @@ export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
         dropped: (n) => `An Position ${n} abgelegt.`,
         rejected: (reason) => (reason ? `Hier kann nicht abgelegt werden. ${reason}.` : 'Hier kann nicht abgelegt werden.'),
         cancelled: 'Sortierung abgebrochen.',
+        itemRoleDescription: 'sortierbar',
     },
     fr: {
         code: 'fr',
@@ -71,6 +77,7 @@ export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
         dropped: (n) => `Déposé à la position ${n}.`,
         rejected: (reason) => (reason ? `Dépôt impossible ici. ${reason}.` : 'Dépôt impossible ici.'),
         cancelled: 'Réorganisation annulée.',
+        itemRoleDescription: 'triable',
     },
     es: {
         code: 'es',
@@ -80,6 +87,7 @@ export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
         dropped: (n) => `Soltado en la posición ${n}.`,
         rejected: (reason) => (reason ? `No se puede soltar aquí. ${reason}.` : 'No se puede soltar aquí.'),
         cancelled: 'Reordenamiento cancelado.',
+        itemRoleDescription: 'ordenable',
     },
     ja: {
         code: 'ja',
@@ -89,5 +97,6 @@ export const SORTABLE_LOCALES: Record<string, SortableLocale> = {
         dropped: (n) => `${n} 番目の位置でドロップしました。`,
         rejected: (reason) => (reason ? `ここにはドロップできません。${reason}。` : 'ここにはドロップできません。'),
         cancelled: '並べ替えはキャンセルされました。',
+        itemRoleDescription: '並べ替え可能',
     },
 };

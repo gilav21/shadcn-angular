@@ -32,6 +32,18 @@ export interface ColorPickerLocale extends LocaleMeta {
     selectColor: string;
     /** `aria-label` of a colour-harmony swatch, which copies the colour. Interpolates `{color}`. */
     copyColor: string;
+    /** Tooltip of the screen eyedropper button. */
+    pickColorFromScreen: string;
+    /** `aria-valuetext` of the saturation/value area. Interpolates `{saturation}` and `{value}` (percentages). */
+    areaValueText: string;
+    /** Tooltip of the contrast checker's colour-A button. */
+    editColorAHint: string;
+    /** Tooltip of the contrast checker's colour-B button. */
+    editColorBHint: string;
+    /** Tooltip of a colour-harmony swatch before it is copied. Interpolates `{color}`. */
+    clickToCopyColor: string;
+    /** Tooltip of a colour-harmony swatch just copied. Interpolates `{color}`. */
+    copiedColor: string;
 }
 
 export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
@@ -49,6 +61,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'Apply extracted {color}',
         selectColor: 'Select {color}',
         copyColor: 'Copy {color}',
+        pickColorFromScreen: 'Pick color from screen',
+        areaValueText: 'S {saturation}%, V {value}%',
+        editColorAHint: 'Edit color A with the picker above',
+        editColorBHint: 'Edit color B with the picker above',
+        clickToCopyColor: 'Click to copy {color}',
+        copiedColor: 'Copied {color}',
     },
     he: {
         code: 'he', rtl: true,
@@ -64,6 +82,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'החל צבע שחולץ {color}',
         selectColor: 'בחר {color}',
         copyColor: 'העתק {color}',
+        pickColorFromScreen: 'בחר צבע מהמסך',
+        areaValueText: 'רוויה {saturation}%, ערך {value}%',
+        editColorAHint: 'ערוך את צבע A בבורר שלמעלה',
+        editColorBHint: 'ערוך את צבע B בבורר שלמעלה',
+        clickToCopyColor: 'לחץ כדי להעתיק {color}',
+        copiedColor: '{color} הועתק',
     },
     ar: {
         code: 'ar', rtl: true,
@@ -79,6 +103,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'تطبيق اللون المستخرج {color}',
         selectColor: 'اختيار {color}',
         copyColor: 'نسخ {color}',
+        pickColorFromScreen: 'اختر اللون من الشاشة',
+        areaValueText: 'التشبع {saturation}%، القيمة {value}%',
+        editColorAHint: 'عدّل اللون A باستخدام المنتقي أعلاه',
+        editColorBHint: 'عدّل اللون B باستخدام المنتقي أعلاه',
+        clickToCopyColor: 'انقر لنسخ {color}',
+        copiedColor: 'تم نسخ {color}',
     },
     de: {
         code: 'de',
@@ -94,6 +124,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'Extrahierte Farbe {color} anwenden',
         selectColor: '{color} auswählen',
         copyColor: '{color} kopieren',
+        pickColorFromScreen: 'Farbe vom Bildschirm wählen',
+        areaValueText: 'S {saturation} %, V {value} %',
+        editColorAHint: 'Farbe A mit dem Farbwähler oben bearbeiten',
+        editColorBHint: 'Farbe B mit dem Farbwähler oben bearbeiten',
+        clickToCopyColor: 'Klicken, um {color} zu kopieren',
+        copiedColor: '{color} kopiert',
     },
     fr: {
         code: 'fr',
@@ -109,6 +145,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'Appliquer la couleur extraite {color}',
         selectColor: 'Sélectionner {color}',
         copyColor: 'Copier {color}',
+        pickColorFromScreen: 'Sélectionner une couleur à l\'écran',
+        areaValueText: 'S {saturation} %, V {value} %',
+        editColorAHint: 'Modifier la couleur A avec le sélecteur ci-dessus',
+        editColorBHint: 'Modifier la couleur B avec le sélecteur ci-dessus',
+        clickToCopyColor: 'Cliquer pour copier {color}',
+        copiedColor: '{color} copié',
     },
     es: {
         code: 'es',
@@ -124,6 +166,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'Aplicar color extraído {color}',
         selectColor: 'Seleccionar {color}',
         copyColor: 'Copiar {color}',
+        pickColorFromScreen: 'Elegir color de la pantalla',
+        areaValueText: 'S {saturation} %, V {value} %',
+        editColorAHint: 'Editar el color A con el selector de arriba',
+        editColorBHint: 'Editar el color B con el selector de arriba',
+        clickToCopyColor: 'Haz clic para copiar {color}',
+        copiedColor: '{color} copiado',
     },
     ja: {
         code: 'ja',
@@ -139,6 +187,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: '抽出した色 {color} を適用',
         selectColor: '{color} を選択',
         copyColor: '{color} をコピー',
+        pickColorFromScreen: '画面から色を選択',
+        areaValueText: '彩度 {saturation}%、明度 {value}%',
+        editColorAHint: '上のピッカーで色 A を編集',
+        editColorBHint: '上のピッカーで色 B を編集',
+        clickToCopyColor: 'クリックして {color} をコピー',
+        copiedColor: '{color} をコピーしました',
     },
     zh: {
         code: 'zh',
@@ -154,6 +208,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: '应用提取的颜色 {color}',
         selectColor: '选择 {color}',
         copyColor: '复制 {color}',
+        pickColorFromScreen: '从屏幕选取颜色',
+        areaValueText: '饱和度 {saturation}%，明度 {value}%',
+        editColorAHint: '使用上方的取色器编辑颜色 A',
+        editColorBHint: '使用上方的取色器编辑颜色 B',
+        clickToCopyColor: '点击复制 {color}',
+        copiedColor: '已复制 {color}',
     },
     ru: {
         code: 'ru',
@@ -169,6 +229,12 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'Применить извлечённый цвет {color}',
         selectColor: 'Выбрать {color}',
         copyColor: 'Копировать {color}',
+        pickColorFromScreen: 'Выбрать цвет с экрана',
+        areaValueText: 'Насыщенность {saturation} %, значение {value} %',
+        editColorAHint: 'Изменить цвет A с помощью палитры выше',
+        editColorBHint: 'Изменить цвет B с помощью палитры выше',
+        clickToCopyColor: 'Нажмите, чтобы скопировать {color}',
+        copiedColor: '{color} скопирован',
     },
     pt: {
         code: 'pt',
@@ -184,5 +250,11 @@ export const COLOR_PICKER_LOCALES: Record<string, ColorPickerLocale> = {
         applyExtractedColor: 'Aplicar cor extraída {color}',
         selectColor: 'Selecionar {color}',
         copyColor: 'Copiar {color}',
+        pickColorFromScreen: 'Escolher cor da tela',
+        areaValueText: 'S {saturation}%, V {value}%',
+        editColorAHint: 'Editar a cor A com o seletor acima',
+        editColorBHint: 'Editar a cor B com o seletor acima',
+        clickToCopyColor: 'Clique para copiar {color}',
+        copiedColor: '{color} copiado',
     },
 };

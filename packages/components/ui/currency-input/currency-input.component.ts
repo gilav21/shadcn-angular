@@ -13,7 +13,8 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cva } from 'class-variance-authority';
-import { UI_LOCALE_ID } from '../../lib/i18n';
+import { resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
+import { CURRENCY_INPUT_LOCALES } from './currency-input.locales';
 import { UI_INPUT_GROUP } from '../../lib/input-group.token';
 import { cn } from '../../lib/utils';
 import { InputComponent } from '../input';
@@ -123,8 +124,8 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   readonly disabled = input<boolean>(false);
   /** Shown while the value is `null`. */
   readonly placeholder = input<string>('');
-  /** Accessible name for the field. */
-  readonly ariaLabel = input<string>('Amount');
+  /** Accessible name for the field. Unset, it is the locale's `amount`. */
+  readonly ariaLabel = input<string>();
   /** Extra classes for the wrapper, not the inner `<input>`. */
   readonly class = input('');
   /** Visual style of the wrapper: `outline`, `underline` or `ghost`. */
@@ -134,6 +135,10 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
+  /** Dictionary for the default accessible name, in the language of {@link resolvedLocale} (`he-IL` reads `he`). */
+  private readonly t = computed(() => resolveLocale(this.resolvedLocale().split('-')[0], CURRENCY_INPUT_LOCALES, 'en'));
+  /** The field's accessible name: {@link ariaLabel}, else the locale's `amount`. */
+  protected readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().amount);
 
   /** Decimal places this currency has: 2 for USD, 0 for JPY, 3 for KWD. */
   readonly scale = computed(() =>

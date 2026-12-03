@@ -73,8 +73,8 @@ export class NodeEditorMinimapComponent {
   readonly height = input(140);
   /** Extra classes merged onto the overview. */
   readonly class = input('');
-  /** Accessible name for the overview. */
-  readonly ariaLabel = input('Graph overview');
+  /** Accessible name for the overview. Unset, it is the locale's `overview`. */
+  readonly ariaLabel = input<string>();
 
   /**
    * Folded down to a single control.

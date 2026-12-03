@@ -312,13 +312,19 @@ export class NodeEditorComponent {
   readonly a11yTreeLimit = input(500);
   /** Extra classes for the editor root. Give it a height here. */
   readonly class = input('');
-  /** Accessible name for the canvas. */
-  readonly ariaLabel = input('Node editor');
+  /** Accessible name for the canvas. Unset, it is the locale's `editorLabel`. */
+  readonly ariaLabel = input<string>();
 
   private readonly localeId = inject(UI_LOCALE_ID);
   /** Every word this component says, in the application's language. */
   protected readonly t = computed(
     () => NODE_EDITOR_LOCALES[this.localeId()] ?? NODE_EDITOR_LOCALES['en'],
+  );
+  /** The canvas's accessible name: the consumer's {@link ariaLabel}, else the locale's. */
+  protected readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().editorLabel);
+  /** Heading of the screen-reader graph outline. */
+  protected readonly treeHeading = computed(() =>
+    interpolate(this.t().treeHeading, { label: this.resolvedAriaLabel() }),
   );
 
   /** The sentence explaining one refusal reason. */

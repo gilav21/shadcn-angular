@@ -134,10 +134,10 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
      */
     readonly editable = input<boolean>(true);
 
-    /** Accessible name of the touch drag grip each editable widget shows. */
-    readonly dragHandleLabel = input<string>('Drag to reorder');
+    /** Accessible name of the touch drag grip each editable widget shows. Unset, it is the locale's `dragToReorder`. */
+    readonly dragHandleLabel = input<string>();
 
-    /** Locale dictionary or registry key for the item-options button's label. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key for the item-options and drag-handle labels. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<BentoGridLocale>>();
     protected readonly t = createLocaleSelector(this.locale, BENTO_GRID_LOCALES);
 

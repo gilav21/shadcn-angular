@@ -149,6 +149,10 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     protected colorLabel(template: string, color: string): string {
         return interpolate(template, { color });
     }
+    /** `aria-valuetext` of the saturation/value area, from the active locale. */
+    protected readonly areaValueText = computed(() =>
+        interpolate(this.t().areaValueText, { saturation: this.saturation(), value: this.hsvValue() }),
+    );
     /** Adds the "pick from image" control. The chosen file is decoded locally — nothing is uploaded — and its dominant colours land in the extracted-palette row, with the first one selected immediately. */
     readonly enableImagePick = input(false);
     /** Quantisation strategy used by {@link enableImagePick}. `'median-cut'` gives evenly spread colours; the alternatives trade fidelity for speed on large images. */

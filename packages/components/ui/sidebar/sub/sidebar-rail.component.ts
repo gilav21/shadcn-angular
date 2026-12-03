@@ -8,6 +8,8 @@ import {
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { SidebarService } from '../sidebar.service';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { SIDEBAR_LOCALES, type SidebarLocale } from '../sidebar.locales';
 
 /**
  * The strip along the sidebar's inner edge that collapses and expands the rail.
@@ -66,6 +68,9 @@ export class SidebarRailComponent {
    * the action the click performs, which flips with the state.
    */
   readonly label = input('');
+  /** Locale dictionary or registry key for the default name. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<SidebarLocale>>();
+  private readonly t = createLocaleSelector(this.locale, SIDEBAR_LOCALES);
 
   readonly service = inject(SidebarService);
 
@@ -87,7 +92,7 @@ export class SidebarRailComponent {
   readonly side = input<'left' | 'right'>('left');
 
   readonly resolvedLabel = computed(
-    () => this.label() || (this.service.isCollapsed() ? 'Expand sidebar' : 'Collapse sidebar')
+    () => this.label() || (this.service.isCollapsed() ? this.t().expandSidebar : this.t().collapseSidebar)
   );
 
   readonly lineClasses = computed(() =>

@@ -13,7 +13,8 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
-import { formatDate, UI_LOCALE_ID } from '../../lib/i18n';
+import { formatDate, resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
+import { TIME_PICKER_LOCALES } from './time-picker.locales';
 import {
   dayPeriodFor,
   displayHour,
@@ -147,8 +148,8 @@ export class TimePickerComponent implements ControlValueAccessor {
   readonly withSeconds = input<boolean>(false);
   /** OR-ed with the state a reactive form pushes via `setDisabledState`. */
   readonly disabled = input<boolean>(false);
-  /** Accessible name for the group of segments. */
-  readonly ariaLabel = input<string>('Time');
+  /** Accessible name for the group of segments. Unset, it is the locale's `time`. */
+  readonly ariaLabel = input<string>();
   /** Id of the hidden element holding {@link valueText}; the group's `aria-describedby` points at it. */
   protected readonly valueTextId = `time-picker-value-${++timePickerInstances}`;
   /** Extra classes merged onto the wrapper. */
@@ -165,6 +166,10 @@ export class TimePickerComponent implements ControlValueAccessor {
   private readonly _formDisabled = signal(false);
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
+  /** Dictionary for the default accessible name, in the language of {@link resolvedLocale} (`he-IL` reads `he`). */
+  private readonly t = computed(() => resolveLocale(this.resolvedLocale().split('-')[0], TIME_PICKER_LOCALES, 'en'));
+  /** The field's accessible name: {@link ariaLabel}, else the locale's `time`. */
+  protected readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().time);
   readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 
   readonly layout = computed<TimeLayout>(() =>

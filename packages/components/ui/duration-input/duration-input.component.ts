@@ -12,7 +12,8 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
-import { formatList, formatNumber, UI_LOCALE_ID } from '../../lib/i18n';
+import { formatList, formatNumber, resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
+import { DURATION_INPUT_LOCALES } from './duration-input.locales';
 import {
   LEADING_WIDTH,
   SEGMENT_WIDTH,
@@ -172,8 +173,8 @@ export class DurationInputComponent implements ControlValueAccessor {
   readonly disabled = input<boolean>(false);
   /** BCP-47 tag the value is spoken in. Falls back to the app-wide `UI_LOCALE_ID`. */
   readonly locale = input<string>();
-  /** Accessible name for the group of segments. */
-  readonly ariaLabel = input<string>('Duration');
+  /** Accessible name for the group of segments. Unset, it is the locale's `duration`. */
+  readonly ariaLabel = input<string>();
   /** Id of the hidden element holding {@link valueText}; the group's `aria-describedby` points at it. */
   protected readonly valueTextId = `duration-input-value-${++durationInputInstances}`;
   /** Extra classes merged onto the wrapper. */
@@ -186,6 +187,10 @@ export class DurationInputComponent implements ControlValueAccessor {
   private readonly globalLocale = inject(UI_LOCALE_ID);
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
+  /** Dictionary for the default accessible name, in the language of {@link resolvedLocale} (`he-IL` reads `he`). */
+  private readonly t = computed(() => resolveLocale(this.resolvedLocale().split('-')[0], DURATION_INPUT_LOCALES, 'en'));
+  /** The field's accessible name: {@link ariaLabel}, else the locale's `duration`. */
+  protected readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().duration);
 
   readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 

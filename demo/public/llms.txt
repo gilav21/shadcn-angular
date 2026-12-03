@@ -782,7 +782,7 @@ Combined bar + line chart with a dual axis and optional cumulative Pareto line.
 - Category: charts
 - Depends on: `chart-legend`, `chart-tooltip`
 - npm dependencies: none
-- Inputs: `barRadius: number = 2`, `barSeries: ChartSeries[]` (required), `class: string = ''`, `cumulativeLabel: string = 'Cumulative'`, `dir: ChartDirection = 'auto'`, `height: number = 320`, `lineSeries: ChartSeries[] = []`, `showCumulative: boolean = false`, `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 540`
+- Inputs: `barRadius: number = 2`, `barSeries: ChartSeries[]` (required), `class: string = ''`, `cumulativeLabel: string`, `dir: ChartDirection = 'auto'`, `height: number = 320`, `lineSeries: ChartSeries[] = []`, `locale: LocaleInput<ComboChartLocale>`, `showCumulative: boolean = false`, `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 540`
 - Outputs: `barClick: ChartClickEvent`
 
 ```html
@@ -1570,7 +1570,7 @@ Drag-and-drop sortable list with reordering, auto-scroll, and FLIP animation.
 - Category: editor
 - Depends on: none
 - npm dependencies: none
-- Inputs: `accepts: SortableAccepts<T> = true`, `ariaItemLabel: (item: T, index: number) => string = (...[, i]) => `item ${i + 1}``, `ariaLabel: string = 'list'`, `autoScroll: boolean = true`, `class: string = ''`, `disabled: boolean = false`, `group: string = ''`, `handleOnly: boolean = false`, `items: T[]` (required), `landEffect: SortableLandEffectFn<T> = () => null`, `listId: string = ''`, `locale: LocaleInput<SortableLocale>`, `orientation: SortableOrientation = 'vertical'`, `positionClass: SortablePositionClassFn<T> = () => ''`, `trackBy: SortableTrackByFn<T> = (item) => item`
+- Inputs: `accepts: SortableAccepts<T> = true`, `ariaItemLabel: (item: T, index: number) => string = (...[, i]) => `item ${i + 1}``, `ariaLabel: string`, `autoScroll: boolean = true`, `class: string = ''`, `disabled: boolean = false`, `group: string = ''`, `handleOnly: boolean = false`, `items: T[]` (required), `landEffect: SortableLandEffectFn<T> = () => null`, `listId: string = ''`, `locale: LocaleInput<SortableLocale>`, `orientation: SortableOrientation = 'vertical'`, `positionClass: SortablePositionClassFn<T> = () => ''`, `trackBy: SortableTrackByFn<T> = (item) => item`
 - Outputs: `dropRejected: SortableDropRejectedEvent<T>`, `itemEnter: SortableForeignHoverEvent<T>`, `itemLeave: SortableForeignHoverEvent<T>`, `items: T[]`, `reorder: SortableReorderEvent<T>`
 
 ```html
@@ -1736,7 +1736,7 @@ Animated loading spinner, available inline or as a full-page overlay.
 - Category: feedback
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `customSize: number | null = null`, `label: string = 'Loading'`, `size: SpinnerSize = 'default'`, `variant: SpinnerVariant = 'ring'`
+- Inputs: `class: string = ''`, `customSize: number | null = null`, `label: string`, `locale: LocaleInput<SpinnerLocale>`, `size: SpinnerSize = 'default'`, `variant: SpinnerVariant = 'ring'`
 
 ```html
 <ui-spinner>Content</ui-spinner>
@@ -1839,7 +1839,7 @@ Money input that formats and parses for any locale and currency, including non-A
 - Category: form
 - Depends on: `input`
 - npm dependencies: none
-- Inputs: `ariaLabel: string = 'Amount'`, `class: string = ''`, `currency: string = 'USD'`, `disabled: boolean = false`, `locale: string`, `max: number | undefined`, `min: number | undefined`, `placeholder: string = ''`, `value: number | null = null`, `variant: CurrencyInputVariant = 'outline'`
+- Inputs: `ariaLabel: string`, `class: string = ''`, `currency: string = 'USD'`, `disabled: boolean = false`, `locale: string`, `max: number | undefined`, `min: number | undefined`, `placeholder: string = ''`, `value: number | null = null`, `variant: CurrencyInputVariant = 'outline'`
 - Outputs: `value: number | null`
 
 ```html
@@ -1873,7 +1873,7 @@ A length of time edited one unit at a time; the value is seconds.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `ariaLabel: string = 'Duration'`, `class: string = ''`, `disabled: boolean = false`, `locale: string`, `units: readonly DurationUnit[] = ['hours', 'minutes']`, `value: number | null = null`, `variant: DurationInputVariant = 'outline'`
+- Inputs: `ariaLabel: string`, `class: string = ''`, `disabled: boolean = false`, `locale: string`, `units: readonly DurationUnit[] = ['hours', 'minutes']`, `value: number | null = null`, `variant: DurationInputVariant = 'outline'`
 - Outputs: `value: number | null`
 
 ```html
@@ -2124,7 +2124,7 @@ Hand-drawn signature on a canvas. Strokes are the source of truth; the value is 
 - Category: form
 - Depends on: `button`
 - npm dependencies: none
-- Inputs: `ariaLabel: string = 'Signature'`, `class: string = ''`, `clearLabel: string = 'Clear'`, `disabled: boolean = false`, `height: number = 180`, `hideControls: boolean = false`, `penColor: string = 'currentColor'`, `penWidth: number = 2`, `undoLabel: string = 'Undo'`, `value: string | null = null`, `variant: SignaturePadVariant = 'outline'`
+- Inputs: `ariaLabel: string`, `class: string = ''`, `clearLabel: string`, `disabled: boolean = false`, `height: number = 180`, `hideControls: boolean = false`, `locale: LocaleInput<SignaturePadLocale>`, `penColor: string = 'currentColor'`, `penWidth: number = 2`, `undoLabel: string`, `value: string | null = null`, `variant: SignaturePadVariant = 'outline'`
 - Outputs: `strokeEnd: void`, `value: string | null`
 
 ```html
@@ -2192,7 +2192,7 @@ Time-of-day field whose segment order, meridiem and digits all come from the loc
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `ariaLabel: string = 'Time'`, `class: string = ''`, `disabled: boolean = false`, `locale: string`, `value: string | null = null`, `variant: TimePickerVariant = 'outline'`, `withSeconds: boolean = false`
+- Inputs: `ariaLabel: string`, `class: string = ''`, `disabled: boolean = false`, `locale: string`, `value: string | null = null`, `variant: TimePickerVariant = 'outline'`, `withSeconds: boolean = false`
 - Outputs: `value: string | null`
 
 ```html
@@ -2278,7 +2278,7 @@ Responsive bento-style grid of variable-size cells for feature showcases.
 - Category: layout
 - Depends on: `component-outlet`, `context-menu`
 - npm dependencies: none
-- Inputs: `borderRadius: string, string | number = '0.75rem'`, `class: string = ''`, `cols: number = 12`, `columnWidth: string, string | number = '1fr'`, `dragHandleLabel: string = 'Drag to reorder'`, `editable: boolean = true`, `gap: string, string | number = '1.5rem'`, `itemPadding: string, string | number = '1rem'`, `items: DashboardItem[] = []`, `locale: LocaleInput<BentoGridLocale>`, `resizeHandleType: "corners" | "edges" | "both" = 'both'`, `rowHeight: string, string | number = '120px'`, `showBorders: boolean = true`
+- Inputs: `borderRadius: string, string | number = '0.75rem'`, `class: string = ''`, `cols: number = 12`, `columnWidth: string, string | number = '1fr'`, `dragHandleLabel: string`, `editable: boolean = true`, `gap: string, string | number = '1.5rem'`, `itemPadding: string, string | number = '1rem'`, `items: DashboardItem[] = []`, `locale: LocaleInput<BentoGridLocale>`, `resizeHandleType: "corners" | "edges" | "both" = 'both'`, `rowHeight: string, string | number = '120px'`, `showBorders: boolean = true`
 - Outputs: `componentInit: { id: string, ref: ComponentRef<unknown> }`, `externalDrop: { widgetId: string, targetId: string | null, x?: number, y?: number }`, `itemsChange: DashboardItem[]`, `selectionChange: string[]`
 
 ```html
@@ -2328,7 +2328,7 @@ Infinite pannable, zoomable plane that renders only the items in view.
 - Category: layout
 - Depends on: none
 - npm dependencies: none
-- Inputs: `ariaLabel: string = 'Canvas'`, `class: string = ''`, `edges: readonly CanvasEdge[] = []`, `fitPadding: unknown = DEFAULT_FIT_PADDING`, `gridSize: number = 24`, `items: readonly T[] = []`, `maxZoom: unknown = DEFAULT_MAX_ZOOM`, `minZoom: unknown = DEFAULT_MIN_ZOOM`, `overscan: unknown = DEFAULT_OVERSCAN`, `pan: CanvasPoint = { x: 0, y: 0 }`, `showGrid: boolean = true`, `zoom: number = 1`
+- Inputs: `ariaLabel: string`, `class: string = ''`, `edges: readonly CanvasEdge[] = []`, `fitPadding: unknown = DEFAULT_FIT_PADDING`, `gridSize: number = 24`, `items: readonly T[] = []`, `locale: LocaleInput<InfiniteCanvasLocale>`, `maxZoom: unknown = DEFAULT_MAX_ZOOM`, `minZoom: unknown = DEFAULT_MIN_ZOOM`, `overscan: unknown = DEFAULT_OVERSCAN`, `pan: CanvasPoint = { x: 0, y: 0 }`, `showGrid: boolean = true`, `zoom: number = 1`
 - Outputs: `viewportChange: CanvasViewport`
 
 ```html
@@ -2345,7 +2345,7 @@ The infinite canvas's edit mode: a runnable graph of typed ports, with live data
 - Category: layout
 - Depends on: `infinite-canvas`
 - npm dependencies: none
-- Inputs: `a11yTreeLimit: number = 500`, `allowCycles: boolean = true`, `ariaLabel: string = 'Node editor'`, `class: string = ''`, `connections: readonly NodeConnection[] = []`, `definitions: readonly NodeTypeDefinition[] = []`, `executeRemote: RemoteExecutor | null = null`, `gridSnap: number = 0`, `live: boolean = true`, `nodes: readonly EditorNode[] = []`, `readonlyGraph: boolean = false`, `replay: ReplayFrame | null = null`, `selection: EditorSelection = EMPTY_SELECTION`, `showGrid: boolean = true`
+- Inputs: `a11yTreeLimit: number = 500`, `allowCycles: boolean = true`, `ariaLabel: string`, `class: string = ''`, `connections: readonly NodeConnection[] = []`, `definitions: readonly NodeTypeDefinition[] = []`, `executeRemote: RemoteExecutor | null = null`, `gridSnap: number = 0`, `live: boolean = true`, `nodes: readonly EditorNode[] = []`, `readonlyGraph: boolean = false`, `replay: ReplayFrame | null = null`, `selection: EditorSelection = EMPTY_SELECTION`, `showGrid: boolean = true`
 - Outputs: `addNodeRequested: CanvasPoint`, `connectionRejected: ConnectionRejectedEvent`, `connections: readonly NodeConnection[]`, `nodeExecute: readonly RemoteRequest[]`, `nodeOpened: NodeId`, `nodes: readonly EditorNode[]`, `nodeSettled: NodeSettledEvent`, `runFinished: RunFinishedEvent`, `runStarted: RunStartedEvent`, `selection: EditorSelection`, `viewportChange: CanvasViewport`
 
 ```html
@@ -2423,7 +2423,7 @@ Canvas overview of the whole graph, with a draggable viewport rectangle for navi
 - Category: layout
 - Depends on: `infinite-canvas/node-editor`
 - npm dependencies: none
-- Inputs: `ariaLabel: string = 'Graph overview'`, `class: string = ''`, `collapsed: boolean = false`, `collapsible: boolean = true`, `connections: readonly NodeConnection[] = []`, `height: number = 140`, `nodes: readonly EditorNode[] = []`, `viewport: CanvasRect | null = null`, `width: number = 200`
+- Inputs: `ariaLabel: string`, `class: string = ''`, `collapsed: boolean = false`, `collapsible: boolean = true`, `connections: readonly NodeConnection[] = []`, `height: number = 140`, `nodes: readonly EditorNode[] = []`, `viewport: CanvasRect | null = null`, `width: number = 200`
 - Outputs: `collapsed: boolean`, `navigate: CanvasPoint`
 
 ```html
@@ -2617,7 +2617,7 @@ Sliding content slider with previous/next controls for cycling through items.
 - Category: media
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `orientation: CarouselOrientation = 'horizontal'`
+- Inputs: `class: string = ''`, `locale: LocaleInput<CarouselLocale>`, `orientation: CarouselOrientation = 'horizontal'`
 
 ```html
 <ui-carousel />
@@ -2848,7 +2848,7 @@ Primary action button paired with a dropdown of secondary actions.
 - Category: navigation
 - Depends on: `button`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `disabled: unknown = false, { transform: booleanAttribute }`, `dropdownAriaLabel: string = 'More options'`, `items: SplitButtonItem[] = []`, `label: string = ''`, `size: ButtonSize = 'default'`, `variant: ButtonVariant = 'default'`
+- Inputs: `class: string = ''`, `disabled: unknown = false, { transform: booleanAttribute }`, `dropdownAriaLabel: string`, `items: SplitButtonItem[] = []`, `label: string = ''`, `locale: LocaleInput<SplitButtonLocale>`, `size: ButtonSize = 'default'`, `variant: ButtonVariant = 'default'`
 - Outputs: `itemClick: SplitButtonItem`, `primaryClick: MouseEvent`
 
 ```html
