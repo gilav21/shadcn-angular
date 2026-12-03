@@ -276,7 +276,8 @@ describe('ParticlesComponent', () => {
         fixture.componentInstance.color.set('#ff0000');
         fixture.detectChanges();
         expect(lastContext!.fillStyle).toBe('#ff0000');
-        expect(computedSpy).not.toHaveBeenCalled();
+        // The root element's style is read for the --motion token, never the host's for a color.
+        expect(computedSpy).not.toHaveBeenCalledWith(queryHostEl(fixture));
     });
 
     it('bounces particles off all four edges and repels them from the pointer', () => {

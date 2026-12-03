@@ -288,6 +288,33 @@ const STYLES_THEME_BLOCK = `
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
+  /* Every duration scales with --motion (0 = none, 1 = default, 1.5 = expressive). */
+  --default-transition-duration: calc(150ms * var(--motion, 1));
+  --transition-duration-75: calc(75ms * var(--motion, 1));
+  --transition-duration-100: calc(100ms * var(--motion, 1));
+  --transition-duration-150: calc(150ms * var(--motion, 1));
+  --transition-duration-200: calc(200ms * var(--motion, 1));
+  --transition-duration-300: calc(300ms * var(--motion, 1));
+  --transition-duration-500: calc(500ms * var(--motion, 1));
+  --transition-duration-700: calc(700ms * var(--motion, 1));
+  --transition-duration-1000: calc(1000ms * var(--motion, 1));
+  --animate-spin: spin calc(1s * var(--motion, 1)) linear infinite;
+  --animate-ping: ping calc(1s * var(--motion, 1)) cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-pulse: pulse calc(2s * var(--motion, 1)) cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-bounce: bounce calc(1s * var(--motion, 1)) infinite;
+}`;
+
+/**
+ * Unlayered and placed after the main `:root` so it beats it (an `@layer base`
+ * rule would lose). `setRootVar` edits the FIRST `:root {` in the file, so this
+ * one must never come before the token block. An inline style or a later rule
+ * still overrides it.
+ */
+const STYLES_REDUCED_MOTION_BLOCK = `
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0;
+  }
 }`;
 
 const STYLES_BASE_BLOCK = `
@@ -386,6 +413,7 @@ ${generateCssVars(darkVars)}
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.439 0 0);
 }
+${STYLES_REDUCED_MOTION_BLOCK}
 ${STYLES_THEME_BLOCK}
 ${STYLES_BASE_BLOCK}
 `;

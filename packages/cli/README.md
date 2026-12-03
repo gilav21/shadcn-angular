@@ -71,6 +71,46 @@ Spec files installed by `add --include-tests` are **not** prefix-rewritten
 yet. Under a custom prefix, specs that query elements by their `ui-` tag
 will fail in your project.
 
+### Motion and reduced motion
+
+`--motion` multiplies every animation and transition duration the
+components declare: Tailwind's `transition*` / `duration-*` /
+`animate-{spin,ping,pulse,bounce}` utilities, the components' own CSS, and
+the JS-driven animations (a `--motion` of `0` stops those too). Set it with
+`init --motion <0|1|2>` or `set-motion <0|1|2>` (`0` none, `1` default,
+`2` expressive = 1.5x). When the operating system asks for reduced motion,
+`--motion` drops to `0` regardless of the level you set; to override that,
+set `--motion` in a later rule or an inline style.
+
+Projects initialised before this mapping existed must add it to the
+stylesheet `init` wrote (`tailwind.css`), since `init` does not rewrite it:
+
+```css
+/* after the :root { … } block, outside any @layer */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0;
+  }
+}
+
+/* inside the existing @theme inline { … } block */
+@theme inline {
+  --default-transition-duration: calc(150ms * var(--motion, 1));
+  --transition-duration-75: calc(75ms * var(--motion, 1));
+  --transition-duration-100: calc(100ms * var(--motion, 1));
+  --transition-duration-150: calc(150ms * var(--motion, 1));
+  --transition-duration-200: calc(200ms * var(--motion, 1));
+  --transition-duration-300: calc(300ms * var(--motion, 1));
+  --transition-duration-500: calc(500ms * var(--motion, 1));
+  --transition-duration-700: calc(700ms * var(--motion, 1));
+  --transition-duration-1000: calc(1000ms * var(--motion, 1));
+  --animate-spin: spin calc(1s * var(--motion, 1)) linear infinite;
+  --animate-ping: ping calc(1s * var(--motion, 1)) cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-pulse: pulse calc(2s * var(--motion, 1)) cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-bounce: bounce calc(1s * var(--motion, 1)) infinite;
+}
+```
+
 ## Usage
 
 Use the `add` command to add components to your project:

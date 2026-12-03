@@ -85,6 +85,35 @@ describe('isTouchDevice / hasHover', () => {
     });
 });
 
+describe('prefersReducedMotion', () => {
+    let own: PropertyDescriptor | undefined;
+    beforeEach(() => {
+        own = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+    });
+    afterEach(() => {
+        if (own) Object.defineProperty(globalThis, 'matchMedia', own);
+        else Reflect.deleteProperty(globalThis, 'matchMedia');
+        document.documentElement.style.removeProperty('--motion');
+    });
+
+    it('answers the OS preference, or a --motion token of 0 on the root element', () => {
+        const root = document.documentElement.style;
+        const cases: Array<[os: boolean, motion: string | null, expected: boolean]> = [
+            [false, null, false],
+            [false, '1', false],
+            [false, '1.5', false],
+            [false, '0', true],
+            [true, '1.5', true],
+        ];
+        for (const [os, motion, expected] of cases) {
+            stubMatchMedia(q => os && q.includes('prefers-reduced-motion: reduce'));
+            if (motion === null) root.removeProperty('--motion');
+            else root.setProperty('--motion', motion);
+            expect(prefersReducedMotion(), JSON.stringify({ os, motion })).toBe(expected);
+        }
+    });
+});
+
 describe('media-query helpers where matchMedia does not exist', () => {
     /*
      * jsdom and SSR have no matchMedia; a consumer's own tests run there.

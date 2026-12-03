@@ -266,7 +266,7 @@ function playBuiltInLandEffect(el: HTMLElement, effect: BuiltInLandEffect): void
             to   { transform: scaleY(1);   opacity: 1; }
         }
         .ui-sortable-ghost-fade {
-            animation: ui-sortable-ghost-fade-in 110ms ease-out;
+            animation: ui-sortable-ghost-fade-in calc(110ms * var(--motion, 1)) ease-out;
             transform-origin: top;
         }
         @media (prefers-reduced-motion: reduce) {

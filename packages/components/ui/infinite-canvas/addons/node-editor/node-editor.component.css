@@ -30,7 +30,7 @@
  * cannot nudge a card whose geometry the port anchors depend on.
  */
 :host ::ng-deep [data-slot='node-editor-node'][data-ran='true'] {
-    animation: node-editor-ran 900ms ease-out;
+    animation: node-editor-ran calc(900ms * var(--motion, 1)) ease-out;
 }
 
 @keyframes node-editor-ran {

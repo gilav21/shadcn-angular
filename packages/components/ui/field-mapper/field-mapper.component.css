@@ -24,7 +24,8 @@
 .field-mapper-item {
     cursor: pointer;
     outline: none;
-    transition: border-color 150ms, box-shadow 150ms, background-color 150ms;
+    transition-property: border-color, box-shadow, background-color;
+    transition-duration: calc(150ms * var(--motion, 1));
 }
 
 .field-mapper-item:hover {

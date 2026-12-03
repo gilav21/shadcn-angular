@@ -57,7 +57,7 @@ const AUTO_UPLOAD_STYLES = `
     img[data-auto-upload-status="uploading"] {
         background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--muted-foreground) / 0.1) 50%, hsl(var(--muted)) 75%);
         background-size: 200% 100%;
-        animation: ui-auto-upload-shimmer 1.5s ease-in-out infinite;
+        animation: ui-auto-upload-shimmer calc(1.5s * var(--motion, 1)) ease-in-out infinite;
         border-radius: 0.375rem;
     }
     img[data-auto-upload-status="error"] {

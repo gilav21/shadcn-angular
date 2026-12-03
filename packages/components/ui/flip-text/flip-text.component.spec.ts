@@ -48,25 +48,26 @@ describe('FlipTextComponent', () => {
         expect(spaceSpan.nativeElement.textContent).toBe('\u00A0');
     });
 
-    it('should apply staggered animation delays based on character index', () => {
+    it('staggers each character by delay and runs it for duration, both scaled by --motion', () => {
         host.text.set('ABC');
         host.delay.set(100);
-        fixture.detectChanges();
-
-        const charSpans = fixture.debugElement.queryAll(By.css('[data-slot="flip-text"] span'));
-        expect(charSpans[0].nativeElement.style.animationDelay).toBe('0ms');
-        expect(charSpans[1].nativeElement.style.animationDelay).toBe('100ms');
-        expect(charSpans[2].nativeElement.style.animationDelay).toBe('200ms');
-    });
-
-    it('should apply custom animation duration to each character span', () => {
-        host.text.set('AB');
         host.duration.set(800);
         fixture.detectChanges();
 
         const charSpans = fixture.debugElement.queryAll(By.css('[data-slot="flip-text"] span'));
-        expect(charSpans[0].nativeElement.style.animationDuration).toBe('800ms');
-        expect(charSpans[1].nativeElement.style.animationDuration).toBe('800ms');
+        const timings = () => charSpans.map(span => {
+            const style = getComputedStyle(span.nativeElement);
+            return [style.animationDelay, style.animationDuration];
+        });
+        expect(timings()).toEqual([['0s', '0.8s'], ['0.1s', '0.8s'], ['0.2s', '0.8s']]);
+
+        const root = document.documentElement.style;
+        root.setProperty('--motion', '1.5');
+        try {
+            expect(timings()).toEqual([['0s', '1.2s'], ['0.15s', '1.2s'], ['0.3s', '1.2s']]);
+        } finally {
+            root.removeProperty('--motion');
+        }
     });
 
     it('should apply custom class to the inner span', () => {

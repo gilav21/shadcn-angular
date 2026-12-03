@@ -1,5 +1,5 @@
 .animate-blur-in {
-  animation: blur-in 1s forwards cubic-bezier(0.2, 0.2, 0, 1);
+  animation: blur-in calc(1s * var(--motion, 1)) forwards cubic-bezier(0.2, 0.2, 0, 1);
 }
 @keyframes blur-in {
   0% {
