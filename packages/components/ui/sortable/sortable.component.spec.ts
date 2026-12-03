@@ -903,7 +903,12 @@ describe('SortableComponent', () => {
         sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
         vi.advanceTimersByTime(80);
         const region: HTMLElement | null = document.querySelector('[data-slot="sortable-aria-live"]');
-        expect(region?.textContent).toContain('הורם');
+        expect(region?.textContent?.trim()).toBe('פריט 1 הורם. מיקום 1 מתוך 2.');
+
+        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'Escape' }));
+        sortable.handleItemKeyDown(5, new KeyboardEvent('keydown', { key: ' ' }));
+        vi.advanceTimersByTime(80);
+        expect(region?.textContent).toContain('פריט 6');
 
         document.body.removeChild(f.nativeElement);
     });

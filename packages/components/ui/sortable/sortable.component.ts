@@ -356,9 +356,9 @@ export class SortableComponent<T> {
     /**
      * Builds the spoken name of an item for the "picked up" announcement —
      * override it to say something meaningful (e.g. `(task) => task.title`)
-     * instead of the default `item 1`, `item 2`, …
+     * instead of the default `item 1`, `item 2`, … in the active {@link locale}.
      */
-    readonly ariaItemLabel = input<(item: T, index: number) => string>((...[, i]) => `item ${i + 1}`);
+    readonly ariaItemLabel = input<(item: T, index: number) => string>((...[, i]) => this.currentLocale().item(i + 1));
     /**
      * Per-position class recomputed whenever {@link items} changes and merged
      * into each row's wrapper — for styling that depends on where an item sits
@@ -443,7 +443,7 @@ export class SortableComponent<T> {
 
     private itemLabel(index: number): string {
         const item = this.items()[index];
-        if (item === undefined) return `item ${index + 1}`;
+        if (item === undefined) return this.currentLocale().item(index + 1);
         return this.ariaItemLabel()(item, index);
     }
 
