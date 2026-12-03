@@ -269,14 +269,14 @@ describe('gitTreeClean', () => {
     // vitest.setup.cli.ts strips the real hook's GIT_* before any spec runs, so
     // the hook case is staged here: a GIT_DIR naming no repository makes git
     // fail unless gitTreeClean drops it from its child's environment.
-    process.env.GIT_DIR = path.join(dir, 'not-a-repo');
+    process.env['GIT_DIR'] = path.join(dir, 'not-a-repo');
     try {
       execSync('git init -q', { cwd: dir, env: envWithoutGitVars() });
       expect(gitTreeClean(dir)).toBe(true);
       fs.outputFileSync(path.join(dir, 'src/a.ts'), 'x');
       expect(gitTreeClean(dir)).toBe(false);
     } finally {
-      delete process.env.GIT_DIR;
+      delete process.env['GIT_DIR'];
       fs.removeSync(dir);
     }
   });
