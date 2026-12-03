@@ -8,9 +8,8 @@ import { execFileSync } from 'node:child_process';
  * environment does not create a fixture: it re-initialises the repository
  * `GIT_DIR` names. From a worktree that is `.git/worktrees/<name>`, and the
  * re-init writes `core.bare = true` into the shared `.git/config`, breaking the
- * main checkout and every worktree. It slipped in three times, one spec at a
- * time (tree-hash, migrate-core, release-package-flow), so it is enforced here
- * for every spec rather than remembered per spec.
+ * main checkout and every worktree. Enforced here for every spec, so no spec
+ * has to remember it.
  *
  * The list is git's own (`rev-parse --local-env-vars`: GIT_DIR, GIT_WORK_TREE,
  * GIT_INDEX_FILE, GIT_COMMON_DIR, GIT_CONFIG_PARAMETERS, …), so a developer's

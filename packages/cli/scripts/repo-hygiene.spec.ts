@@ -323,12 +323,18 @@ describe('sonar helpers', () => {
     });
 });
 
-// The pre-push hook runs this suite with the hook's GIT_DIR exported; a fixture
-// `git init` that inherits it re-initialises the shared .git as bare. Only
-// meaningful under the hook, which is exactly where it has to hold.
-it('CLI specs run with no inherited repository-locating GIT_* variable (vitest.setup.cli.ts)', () => {
-    const local = execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' }).split(/\r?\n/);
-    expect(Object.keys(process.env).filter((key) => local.includes(key))).toEqual([]);
+// A fixture `git init` that inherits a hook's GIT_DIR re-initialises the shared
+// .git as bare, so every config that runs the CLI specs loads the strip.
+describe('CLI specs never inherit a git hook repository (vitest.setup.cli.ts)', () => {
+    it('every vitest config that runs CLI specs loads the setup file', () => {
+        const configs = ['vitest.config.cli.ts', 'packages/cli/vitest.config.ts'];
+        expect(configs.filter((config) => !read(config).includes('vitest.setup.cli.ts'))).toEqual([]);
+    });
+
+    it('no repository-locating GIT_* variable reaches a spec', () => {
+        const local = execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' }).split(/\r?\n/);
+        expect(Object.keys(process.env).filter((key) => local.includes(key))).toEqual([]);
+    });
 });
 
 describe('scripts are reachable', () => {
