@@ -12,6 +12,9 @@ import {
 import { cn } from '../../lib/utils';
 import { onPointerDrag } from '../../lib/touch';
 
+/** The axis a scrollbar thumb drags along. */
+export type ScrollAxis = 'vertical' | 'horizontal';
+
 @Component({
   selector: 'ui-scroll-area',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,17 +57,21 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     )
   );
 
+  // With both bars shown each track stops short of the shared corner, so no
+  // part of either thumb's travel lies under the other track or the corner.
   verticalScrollbarClasses = computed(() =>
     cn(
       'absolute end-0 top-0 flex touch-none p-px transition-colors select-none',
-      'h-full w-2.5 border-s border-s-transparent'
+      'w-2.5 border-s border-s-transparent',
+      this.showHorizontal() ? 'bottom-2.5' : 'bottom-0'
     )
   );
 
   horizontalScrollbarClasses = computed(() =>
     cn(
       'absolute bottom-0 start-0 flex touch-none p-px transition-colors select-none',
-      'h-2.5 w-full flex-row border-t border-t-transparent'
+      'h-2.5 flex-row border-t border-t-transparent',
+      this.showVertical() ? 'end-2.5' : 'end-0'
     )
   );
 
@@ -160,39 +167,72 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
   /**
    * Starts a thumb drag from either a `mousedown` or a `touchstart` — pointer
    * tracking and teardown are delegated to `onPointerDrag`, so the same handler
-   * covers mouse and touch. Movement is scaled by the content/viewport ratio so
-   * the thumb tracks the cursor, and the default action is prevented to stop
-   * text selection or page panning mid-drag. Ignored while a drag is already
-   * active, so a second finger landing on a thumb cannot start another one.
+   * covers mouse and touch. Movement is scaled so the thumb stays under the
+   * pointer, and the default action is always prevented to stop text
+   * selection, page panning or pinch-zoom mid-drag. Only the primary mouse
+   * button and a single finger start a drag; a new grab replaces any drag
+   * still registered.
    */
-  onThumbDragStart(event: MouseEvent | TouchEvent, orientation: 'vertical' | 'horizontal'): void {
-    // A second finger re-fires touchstart; another drag would overwrite
-    // dragCleanup and drive the other axis from the first finger's movement.
-    if (this.dragCleanup) return;
+  onThumbDragStart(event: MouseEvent | TouchEvent, orientation: ScrollAxis): void {
     event.preventDefault();
+    // A second finger re-fires touchstart listing both touches; it must not
+    // end the first finger's drag or start one driven by the wrong finger.
+    if ('touches' in event && event.touches.length > 1) return;
+    if (event instanceof MouseEvent && event.button !== 0) return;
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;
 
     const { clientX: startX, clientY: startY } = this.getPointerCoords(event);
     const startScrollTop = viewport.scrollTop;
     const startScrollLeft = viewport.scrollLeft;
+    const scrollPerPixel = this.scrollPerThumbPixel(viewport, event.currentTarget, orientation);
 
+    // A drag whose mouseup never reached window (released over an iframe, or
+    // swallowed by a context menu) is still registered: drop it, never the grab.
+    this.dragCleanup?.();
     this.dragCleanup = onPointerDrag(
       (clientX, clientY) => {
         if (orientation === 'vertical') {
-          const deltaY = clientY - startY;
-          const scrollRatio = viewport.scrollHeight / viewport.clientHeight;
-          viewport.scrollTop = startScrollTop + deltaY * scrollRatio;
+          viewport.scrollTop = startScrollTop + (clientY - startY) * scrollPerPixel;
         } else {
-          const deltaX = clientX - startX;
-          const scrollRatio = viewport.scrollWidth / viewport.clientWidth;
-          viewport.scrollLeft = startScrollLeft + deltaX * scrollRatio;
+          viewport.scrollLeft = startScrollLeft + (clientX - startX) * scrollPerPixel;
         }
       },
       () => {
         this.dragCleanup = undefined;
       },
     );
+  }
+
+  /**
+   * Scroll distance per pixel of thumb movement — the inverse of
+   * `scrollTopPercent`/`scrollLeftPercent`, measured on the rendered track so a
+   * track shortened by the corner, or a thumb held at its minimum size, still
+   * keeps the thumb under the pointer. Without layout (jsdom, where consumers'
+   * own component tests run) it falls back to the content/viewport ratio.
+   */
+  private scrollPerThumbPixel(
+    viewport: HTMLElement,
+    thumb: EventTarget | null,
+    orientation: ScrollAxis,
+  ): number {
+    const vertical = orientation === 'vertical';
+    const scrollSize = vertical ? viewport.scrollHeight : viewport.scrollWidth;
+    const clientSize = vertical ? viewport.clientHeight : viewport.clientWidth;
+    const thumbPercent = vertical ? this.thumbHeightPercent() : this.thumbWidthPercent();
+    const trackLength = thumb instanceof HTMLElement ? this.trackContentLength(thumb, orientation) : 0;
+    const thumbTravel = trackLength * (1 - thumbPercent / 100);
+    return thumbTravel > 0 ? (scrollSize - clientSize) / thumbTravel : scrollSize / clientSize;
+  }
+
+  /** Length of the box the thumb's percentages resolve against: its track minus padding. */
+  private trackContentLength(thumb: HTMLElement, orientation: ScrollAxis): number {
+    const track = thumb.parentElement;
+    if (!track) return 0;
+    const style = getComputedStyle(track);
+    return orientation === 'vertical'
+      ? track.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
+      : track.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
   }
 
   private getPointerCoords(event: MouseEvent | TouchEvent): { readonly clientX: number; readonly clientY: number } {

@@ -52,7 +52,7 @@ describe('ScrollAreaComponent horizontal thumb (browser)', () => {
   it.each([
     { dir: 'ltr' as const, towardEnd: 1 },
     { dir: 'rtl' as const, towardEnd: -1 },
-  ])('in $dir, the horizontal thumb starts at the inline-start edge and follows drag and scroll to the end', async ({ dir, towardEnd }) => {
+  ])('in $dir, the horizontal thumb starts at the inline-start edge and follows drag and scroll to an end clear of the corner', async ({ dir, towardEnd }) => {
     await TestBed.configureTestingModule({ imports: [OverflowingBothWaysHostComponent] }).compileComponents();
     const fixture = TestBed.createComponent(OverflowingBothWaysHostComponent);
     fixture.componentRef.setInput('dir', dir);
@@ -86,8 +86,19 @@ describe('ScrollAreaComponent horizontal thumb (browser)', () => {
     expect(viewport.scrollLeft * towardEnd).toBeGreaterThan(0);
     expectNear((thumb.getBoundingClientRect().left - grab.left) * towardEnd, 40);
 
+    // At the end of both ranges each thumb reaches its track's end, which stops
+    // short of the shared corner, and is grabbable right up to that end.
+    const vertical = host.querySelector<HTMLElement>('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]')!;
     viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) * towardEnd;
+    viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight;
     syncScroll();
-    expectNear(endEdge(thumb.getBoundingClientRect()), endEdge(trackRect));
+    const viewportRect = viewport.getBoundingClientRect();
+    const end = thumb.getBoundingClientRect();
+    const bottom = vertical.getBoundingClientRect();
+    expectNear(endEdge(end), endEdge(trackRect));
+    expectNear(Math.abs(endEdge(viewportRect) - endEdge(trackRect)), 10);
+    expectNear(viewportRect.bottom - vertical.parentElement!.getBoundingClientRect().bottom, 10);
+    expect(document.elementFromPoint(endEdge(end) - 2 * towardEnd, end.top + end.height / 2)).toBe(thumb);
+    expect(document.elementFromPoint(bottom.left + bottom.width / 2, bottom.bottom - 2)).toBe(vertical);
   });
 });

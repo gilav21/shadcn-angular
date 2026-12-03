@@ -49,6 +49,12 @@ const injectMetrics = (el: HTMLElement, m: Metrics): void => {
   Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => m.clientWidth ?? 0 });
 };
 
+// Drags scale by the rendered track, so the drag tests give the mocked viewport
+// the track's content length: the 200px host less 2px padding (less the 10px
+// corner too when both bars show). One thumb pixel is then 10 scroll pixels.
+const verticalDragMetrics: Metrics = { scrollHeight: 1980, clientHeight: 198, scrollWidth: 100, clientWidth: 100 };
+const bothDragMetrics: Metrics = { scrollHeight: 1880, clientHeight: 188, scrollWidth: 1880, clientWidth: 188 };
+
 describe('ScrollAreaComponent', () => {
   let fixture: ComponentFixture<TestHostComponent>;
   let component: TestHostComponent;
@@ -200,27 +206,54 @@ describe('ScrollAreaComponent', () => {
     expect(getScrollArea().thumbHeightPercent()).toBe(10);
   });
 
-  it('scrolls the viewport vertically when dragging the vertical thumb with a mouse', () => {
-    applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
+  it.each([
+    { name: 'primary', button: 0, scrolled: 500 },
+    { name: 'middle', button: 1, scrolled: 0 },
+    { name: 'secondary', button: 2, scrolled: 0 },
+  ])('a $name-button drag on the vertical thumb scrolls the viewport by $scrolled', ({ button, scrolled }) => {
+    applyMetrics(verticalDragMetrics);
     const viewport = getViewport();
     const thumb = fixture.debugElement.query(
       By.css('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]'),
     ).nativeElement as HTMLElement;
 
-    thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 100 }));
+    thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button, clientX: 0, clientY: 100 }));
     globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 150 }));
 
-    expect(viewport.scrollTop).toBe(500);
+    expect(viewport.scrollTop).toBeCloseTo(scrolled);
 
     globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 300 }));
-    expect(viewport.scrollTop).toBe(500);
+    expect(viewport.scrollTop).toBeCloseTo(scrolled);
+  });
+
+  it('a new grab takes over from a drag whose mouseup never reached the window', () => {
+    component.orientation.set('both');
+    fixture.detectChanges();
+    applyMetrics(bothDragMetrics);
+    const viewport = getViewport();
+    const thumbOf = (orientation: string): HTMLElement =>
+      fixture.debugElement.query(By.css(`[data-orientation="${orientation}"] [data-slot="scroll-area-thumb"]`))
+        .nativeElement as HTMLElement;
+
+    try {
+      thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 95, clientY: 100 }));
+      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 95, clientY: 150 }));
+      // The mouseup is lost (released over an iframe); the user grabs the other thumb.
+      thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 195 }));
+      globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 30, clientY: 120 }));
+
+      expect(viewport.scrollLeft).toBeCloseTo(200);
+      expect(viewport.scrollTop).toBeCloseTo(500);
+    } finally {
+      globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    }
   });
 
   it('scrolls the viewport horizontally when dragging the horizontal thumb with a mouse', () => {
     component.orientation.set('horizontal');
     fixture.detectChanges();
-    applyMetrics({ scrollWidth: 1000, clientWidth: 100, scrollHeight: 100, clientHeight: 100 });
+    applyMetrics({ scrollWidth: 1980, clientWidth: 198, scrollHeight: 100, clientHeight: 100 });
     const viewport = getViewport();
     const thumb = fixture.debugElement.query(
       By.css('[data-orientation="horizontal"] [data-slot="scroll-area-thumb"]'),
@@ -229,7 +262,7 @@ describe('ScrollAreaComponent', () => {
     thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 20, clientY: 0 }));
     globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 70, clientY: 0 }));
 
-    expect(viewport.scrollLeft).toBe(500);
+    expect(viewport.scrollLeft).toBeCloseTo(500);
     globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   });
 
@@ -257,7 +290,7 @@ describe('ScrollAreaComponent', () => {
   it('keeps following the first finger when a second finger lands on the other thumb', () => {
     component.orientation.set('both');
     fixture.detectChanges();
-    applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 1000, clientWidth: 100 });
+    applyMetrics(bothDragMetrics);
     const viewport = getViewport();
     const thumbOf = (orientation: string): HTMLElement =>
       fixture.debugElement.query(By.css(`[data-orientation="${orientation}"] [data-slot="scroll-area-thumb"]`))
@@ -268,18 +301,22 @@ describe('ScrollAreaComponent', () => {
       return event;
     };
 
-    thumbOf('vertical').dispatchEvent(touchEvent('touchstart', [{ clientX: 95, clientY: 10 }]));
-    thumbOf('horizontal').dispatchEvent(
-      touchEvent('touchstart', [
+    try {
+      thumbOf('vertical').dispatchEvent(touchEvent('touchstart', [{ clientX: 95, clientY: 10 }]));
+      const secondFinger = touchEvent('touchstart', [
         { clientX: 95, clientY: 10 },
         { clientX: 20, clientY: 95 },
-      ]),
-    );
-    globalThis.window.dispatchEvent(touchEvent('touchmove', [{ clientX: 75, clientY: 30 }]));
+      ]);
+      thumbOf('horizontal').dispatchEvent(secondFinger);
+      globalThis.window.dispatchEvent(touchEvent('touchmove', [{ clientX: 75, clientY: 30 }]));
 
-    expect(viewport.scrollTop).toBe(200);
-    expect(viewport.scrollLeft).toBe(0);
-    globalThis.window.dispatchEvent(touchEvent('touchend', []));
+      expect(viewport.scrollTop).toBeCloseTo(200);
+      expect(viewport.scrollLeft).toBe(0);
+      // Ignored as a grab, but still cancelled so the browser cannot pinch-zoom mid-drag.
+      expect(secondFinger.defaultPrevented).toBe(true);
+    } finally {
+      globalThis.window.dispatchEvent(touchEvent('touchend', []));
+    }
   });
 
   it('ignores thumb drag and scroll when the viewport is unavailable', () => {
@@ -307,7 +344,7 @@ describe('ScrollAreaComponent', () => {
   });
 
   it('cleans up an active drag when the component is destroyed', () => {
-    applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
+    applyMetrics(verticalDragMetrics);
     const viewport = getViewport();
     const thumb = fixture.debugElement.query(
       By.css('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]'),
