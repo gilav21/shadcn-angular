@@ -364,8 +364,9 @@ describe('the highlight on a node that just ran', () => {
 
     /*
      * The window ends the `node-editor-ran` animation, which lasts 900 ms x
-     * --motion. At 0 it keeps the full window: reduced motion swaps the
-     * animation for a still outline that must still say which node ran.
+     * --motion. At 0 it keeps the full window: the animation gives way to a
+     * still outline that must still say which node ran, so either way a lit
+     * node shows an outline.
      */
     it.each([
         { motion: '1.5', window: 1350 },
@@ -383,6 +384,7 @@ describe('the highlight on a node that just ran', () => {
             await vi.advanceTimersByTimeAsync(window - 150);
             await ctx.settle();
             expect(lit()).toBeGreaterThan(0);
+            expect(getComputedStyle(ctx.root.querySelector('[data-ran="true"]')!).outlineStyle).toBe('solid');
 
             await vi.advanceTimersByTimeAsync(200);
             await ctx.settle();

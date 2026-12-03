@@ -162,15 +162,13 @@ const DRAG_THRESHOLD_PX = 3;
 const RECENTLY_RAN_MS = 900;
 
 /**
- * The highlight window for a run: {@link RECENTLY_RAN_MS} scaled by `--motion`,
- * so `data-ran` lasts exactly as long as the `node-editor-ran` animation it
- * drives. At 0 the full window holds: under reduced motion the stylesheet
- * shows a static outline instead of the animation, and it still has to say
- * which node ran. Read once per run, not per node: the read is a
- * computed-style lookup and a run can settle thousands of nodes.
+ * The highlight window for a run at motion `scale`: {@link RECENTLY_RAN_MS}
+ * scaled, so `data-ran` lasts exactly as long as the `node-editor-ran`
+ * animation it drives. At 0 the full window holds: the host is marked
+ * `data-still-highlight` and the stylesheet shows a still outline instead of
+ * the animation, which still has to say which node ran.
  */
-function recentlyRanWindow(): number {
-  const scale = motionScale();
+function recentlyRanWindow(scale: number): number {
   return scale === 0 ? RECENTLY_RAN_MS : RECENTLY_RAN_MS * scale;
 }
 
@@ -302,6 +300,7 @@ function capturePointer(event: PointerEvent): void {
     '(pointercancel)': 'onPointerCancel()',
     '(focusin)': 'onNodeFocus($event)',
     '(dblclick)': 'onDoubleClick($event)',
+    '[attr.data-still-highlight]': "stillHighlight() ? 'true' : null",
   },
 })
 export class NodeEditorComponent {
@@ -550,7 +549,11 @@ export class NodeEditorComponent {
     this.runtime.yieldTo = () => this.frameOrTimeout();
 
     this.runtime.onRunStarted = event => {
-      this.recentlyRanMs = recentlyRanWindow();
+      // Read once per run, not per node: it is a computed-style lookup and a
+      // run can settle thousands of nodes.
+      const scale = motionScale();
+      this.recentlyRanMs = recentlyRanWindow(scale);
+      this.stillHighlight.set(scale === 0);
       this.runStarted.emit(event);
     };
     this.runtime.onNodeSettled = event => {
@@ -616,6 +619,8 @@ export class NodeEditorComponent {
   private recentSweep: ReturnType<typeof setTimeout> | null = null;
   /** The highlight window for the current run, from {@link recentlyRanWindow} when the run starts. */
   private recentlyRanMs = RECENTLY_RAN_MS;
+  /** Whether the current run's motion scale is 0, so its highlight is a still outline. */
+  protected readonly stillHighlight = signal(false);
 
   protected recentlyRan(nodeId: NodeId): boolean {
     this.recentlyRanVersion();

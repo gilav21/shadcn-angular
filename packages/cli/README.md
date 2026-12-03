@@ -88,6 +88,9 @@ Loading indicators are the exception: `animate-spin`, the `ui-spinner`
 component and the rich text editor's upload shimmer keep their normal speed at every level, including `0`, because a
 spinner that stops no longer tells the user that work is pending (WCAG 2.3.3
 treats progress indicators as essential motion).
+Skeleton placeholders (`ui-skeleton`, `animate-pulse`) are not: they stop
+pulsing at `0`, and the grey placeholder alone still marks where content will
+appear.
 
 When the operating system asks for reduced motion, `--motion` drops to `0`
 regardless of the level you set. Setting `--motion` in a later rule or an

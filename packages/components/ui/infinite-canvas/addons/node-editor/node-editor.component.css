@@ -44,14 +44,15 @@
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    /*
-     * Still says which node ran — a person who has turned motion off needs
-     * that answer more than anyone, not less. It simply holds and cuts.
-     */
-    :host ::ng-deep [data-slot='node-editor-node'][data-ran='true'] {
-        animation: none;
-        outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
-        outline-offset: 2px;
-    }
+/*
+ * Still says which node ran — a person who has turned motion off needs that
+ * answer more than anyone, not less. It simply holds and cuts. Keyed on the
+ * host mark rather than a media query: `--motion: 0` set by the app must hold
+ * the outline too, and the script that marks the host already folds the OS
+ * reduced-motion setting into the scale.
+ */
+:host([data-still-highlight='true']) ::ng-deep [data-slot='node-editor-node'][data-ran='true'] {
+    animation: none;
+    outline: 2px solid color-mix(in oklab, var(--color-primary) 70%, transparent);
+    outline-offset: 2px;
 }
