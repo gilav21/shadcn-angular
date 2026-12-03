@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { UI_LOCALE_ID } from '../../../../lib/i18n';
+import { UI_LOCALE_ID, resolveLocale } from '../../../../lib/i18n';
 import { cn } from '../../../../lib/utils';
 import type { GraphProblem } from '../node-editor';
 import { NODE_EDITOR_PROBLEMS_LOCALES } from './node-editor-problems.locales';
@@ -43,7 +43,7 @@ export class NodeEditorProblemsComponent {
 
   private readonly localeId = inject(UI_LOCALE_ID);
   protected readonly t = computed(
-    () => NODE_EDITOR_PROBLEMS_LOCALES[this.localeId()] ?? NODE_EDITOR_PROBLEMS_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_PROBLEMS_LOCALES, this.localeId()),
   );
 
   /**

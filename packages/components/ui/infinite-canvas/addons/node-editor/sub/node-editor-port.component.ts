@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { UI_LOCALE_ID, interpolate } from '../../../../../lib/i18n';
+import { UI_LOCALE_ID, interpolate, resolveLocale } from '../../../../../lib/i18n';
 import { cn } from '../../../../../lib/utils';
 import { NODE_EDITOR_LOCALES } from '../node-editor.locales';
 import { portOffsetTop, type PortMetrics } from '../node-editor.layout';
@@ -131,7 +131,7 @@ export class NodeEditorPortComponent {
    */
   private readonly localeId = inject(UI_LOCALE_ID);
   private readonly t = computed(
-    () => NODE_EDITOR_LOCALES[this.localeId()] ?? NODE_EDITOR_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_LOCALES, this.localeId()),
   );
 
   protected readonly ariaLabel = computed(() => {

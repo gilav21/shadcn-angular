@@ -8,19 +8,26 @@ import type { LocaleInput, LocaleMeta } from './i18n.types';
  *
  * Resolution order:
  * 1. `input` is a non-null object → the consumer-supplied custom locale.
- * 2. `input` is a non-empty string → look up `registry[input]`.
+ * 2. `input` is a non-empty string → look up `registry[input]`, then its
+ *    language subtag (`he-IL` → `he`, `zh-Hant-TW` → `zh`).
  * 3. If step 2 missed (or `input` was `undefined`/`''`) → look up
- *    `registry[globalKey]`.
+ *    `globalKey` the same way.
  * 4. If that also missed → `registry[fallback]` (default `'en'`).
  * 5. If even the fallback is absent the registry is malformed; throw a
  *    descriptive error so the failure mode is loud, not a silent
  *    `undefined` reaching a template.
  *
+ * A region tag reaches its language because registries are keyed by language
+ * while `UI_LOCALE_ID` and a field's formatting `locale` are usually full
+ * BCP-47 tags: an app on `de-DE` should read the German names, not English.
+ *
  * Whatever was chosen is laid over `registry[fallback]`, so a key that a
  * partial dictionary omits (a hand-written custom locale, or one written
- * before the key existed) reads the English entry. This is the library's one
- * fallback path: every key a component reads falls back, not only the ones a
- * component remembered to guard with `??`.
+ * before the key existed) reads the English entry. The merge goes one level
+ * into a section that is a plain object (`toolbar`, `advancedFilter`), so a
+ * partial section falls back key by key too. This is the library's one
+ * fallback path: a component does not guard keys with `??`. Arrays (month
+ * names) and anything nested deeper are taken whole.
  *
  * Treating `''` the same as `undefined` means components binding `locale`
  * to a form control / query param that hasn't been set yet still inherit
@@ -34,9 +41,8 @@ export function resolveLocale<T extends LocaleMeta>(
 ): T {
     const base = registry[fallback];
     if (input && typeof input === 'object') return withFallback(input, base);
-    const explicit =
-        typeof input === 'string' && input.length > 0 ? registry[input] : undefined;
-    const resolved = explicit ?? registry[globalKey] ?? base;
+    const explicit = typeof input === 'string' ? lookupLocale(registry, input) : undefined;
+    const resolved = explicit ?? lookupLocale(registry, globalKey) ?? base;
     if (!resolved) {
         throw new Error(
             `[shadcn-angular i18n] Locale registry is missing the "${fallback}" fallback entry. ` +
@@ -47,16 +53,36 @@ export function resolveLocale<T extends LocaleMeta>(
 }
 
 /**
- * `dictionary` with every key it omits read from `base` (shallow), except
- * `rtl`: that describes the locale rather than translating anything, and an
- * omitted `rtl` means "unknown" (a component may keep the consumer's own
- * direction then), not "the fallback's direction".
+ * `registry`'s entry for a BCP-47 `tag`: the exact key, else the language
+ * subtag. Own keys only, so a tag such as `constructor` finds nothing rather
+ * than `Object.prototype`'s member.
+ */
+function lookupLocale<T>(registry: Record<string, T>, tag: string): T | undefined {
+    if (tag.length === 0) return undefined;
+    if (Object.hasOwn(registry, tag)) return registry[tag];
+    const language = tag.split(/[-_]/)[0].toLowerCase();
+    return Object.hasOwn(registry, language) ? registry[language] : undefined;
+}
+
+const isSection = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * `dictionary` with every key it omits read from `base`, one level deep into
+ * plain-object sections, except `rtl`: that describes the locale rather than
+ * translating anything, and an omitted `rtl` means "unknown" (a component may
+ * keep the consumer's own direction then), not "the fallback's direction".
  */
 function withFallback<T extends LocaleMeta>(dictionary: T, base: T | undefined): T {
     if (base === undefined || dictionary === base) return dictionary;
-    const merged = { ...base, ...dictionary };
-    if (dictionary.rtl === undefined) delete merged.rtl;
-    return merged;
+    const fallback = new Map<string, unknown>(Object.entries(base));
+    const merged: Record<string, unknown> = Object.fromEntries([...fallback, ...Object.entries(dictionary)]);
+    for (const [key, own] of Object.entries(dictionary)) {
+        const inherited = fallback.get(key);
+        if (isSection(own) && isSection(inherited)) merged[key] = { ...inherited, ...own };
+    }
+    if (dictionary.rtl === undefined) delete merged['rtl'];
+    return merged as T;
 }
 
 /**

@@ -8,7 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { UI_LOCALE_ID } from '../../../../lib/i18n';
+import { UI_LOCALE_ID, resolveLocale } from '../../../../lib/i18n';
 // Through the barrel, never a deep path: a deep import defeats
 // sync-registry's component-boundary detection, which then copies the
 // command's files into this addon and drops the dependency on it.
@@ -99,7 +99,7 @@ export class NodeEditorPaletteComponent {
 
   private readonly localeId = inject(UI_LOCALE_ID);
   protected readonly t = computed(
-    () => NODE_EDITOR_PALETTE_LOCALES[this.localeId()] ?? NODE_EDITOR_PALETTE_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_PALETTE_LOCALES, this.localeId()),
   );
 
   /** Where the node was asked for, when opened via `openAt`. */

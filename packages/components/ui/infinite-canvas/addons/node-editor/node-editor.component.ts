@@ -19,7 +19,7 @@ import {
   type Type,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { UI_LOCALE_ID, interpolate } from '../../../../lib/i18n';
+import { UI_LOCALE_ID, interpolate, resolveLocale } from '../../../../lib/i18n';
 import { acquireAriaLive } from '../../../../lib/sortable-aria-live';
 import { isSecondaryTouch, onDoubleTap } from '../../../../lib/touch';
 import { cn } from '../../../../lib/utils';
@@ -318,7 +318,7 @@ export class NodeEditorComponent {
   private readonly localeId = inject(UI_LOCALE_ID);
   /** Every word this component says, in the application's language. */
   protected readonly t = computed(
-    () => NODE_EDITOR_LOCALES[this.localeId()] ?? NODE_EDITOR_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_LOCALES, this.localeId()),
   );
   /** The canvas's accessible name: the consumer's {@link ariaLabel}, else the locale's. */
   protected readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().editorLabel);

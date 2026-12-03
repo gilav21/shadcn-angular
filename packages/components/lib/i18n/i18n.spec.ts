@@ -114,6 +114,31 @@ describe('resolveLocale (pure)', () => {
         expect(resolveLocale('fr', builtInPartial, 'he').greeting).toBe('Hello');
     });
 
+    it('fills a partial section of a custom locale key by key, but takes an array whole', () => {
+        interface SectionedLocale extends LocaleMeta {
+            toolbar: { bold: string; italic: string };
+            months: string[];
+        }
+        const registry: Record<string, SectionedLocale> = {
+            en: { code: 'en', toolbar: { bold: 'Bold', italic: 'Italic' }, months: ['January', 'February'] },
+        };
+        const partial = { code: 'xx', toolbar: { bold: 'Gras' }, months: ['janvier'] } as SectionedLocale;
+        expect(resolveLocale(partial, registry, 'en')).toStrictEqual({
+            code: 'xx',
+            toolbar: { bold: 'Gras', italic: 'Italic' },
+            months: ['janvier'],
+        });
+    });
+
+    it('reads a region tag as its language unless the registry has the exact tag', () => {
+        const registry = { ...TEST_LOCALES, 'fr-CA': { code: 'fr-CA', greeting: 'Allô' } };
+        expect(resolveLocale('he-IL', registry, 'en').greeting).toBe('שלום');
+        expect(resolveLocale(undefined, registry, 'fr-FR').greeting).toBe('Bonjour');
+        expect(resolveLocale(undefined, registry, 'FR-be').greeting).toBe('Bonjour');
+        expect(resolveLocale('fr-CA', registry, 'en').greeting).toBe('Allô');
+        expect(resolveLocale('constructor', registry, 'he').greeting).toBe('שלום');
+    });
+
     it('falls back to the global key when input is undefined', () => {
         expect(resolveLocale(undefined, TEST_LOCALES, 'fr').greeting).toBe('Bonjour');
     });
