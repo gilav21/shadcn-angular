@@ -350,7 +350,8 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
       () => this.cleanupListeners(),
       start,
     );
-    if (this.group) this.group.heldDrag = this.dragCleanup;
+    // A mouse drag on another handle must not make the group forget the finger it holds.
+    if (this.group && 'touches' in start) this.group.heldDrag = this.dragCleanup;
   }
 
   private startDrag(start: MouseEvent | TouchEvent): void {

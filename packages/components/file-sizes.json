@@ -4246,8 +4246,8 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 26399,
-      "lines": 588
+      "bytes": 27325,
+      "lines": 602
     },
     "resizable/resizable.component.ts": {
       "bytes": 1190,
@@ -4258,8 +4258,8 @@
       "lines": 147
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 14546,
-      "lines": 379
+      "bytes": 14658,
+      "lines": 380
     },
     "resizable/sub/resizable-panel.component.ts": {
       "bytes": 4843,
@@ -7332,8 +7332,8 @@
       "lines": 1040
     },
     "touch.ts": {
-      "bytes": 26046,
-      "lines": 635
+      "bytes": 26183,
+      "lines": 637
     },
     "utils.ts": {
       "bytes": 3283,

@@ -257,26 +257,40 @@ describe('Resizable drag guards', () => {
     it('takes one finger at a time across the handles of a group, which share panels', () => {
         const fixture = TestBed.createComponent(ThreePanelHostComponent);
         fixture.detectChanges();
+        const sized = fixture.nativeElement.querySelectorAll(
+            '[data-slot="resizable-panel-group"], [data-slot="resizable-panel"]');
+        sized.forEach((el: HTMLElement, i: number) =>
+            Object.defineProperty(el, 'offsetWidth', { configurable: true, value: i === 0 ? 1000 : 333 }));
         const [first, second] = fixture.debugElement.queryAll(By.directive(ResizableHandleComponent));
+        const bar = (handle: typeof first) => handle.query(By.css('[data-slot="resizable-handle"]'));
         const held = { identifier: 1, clientX: 100, clientY: 0 };
         const other = { identifier: 2, clientX: 700, clientY: 0 };
         const land = (handle: typeof first, touches: object[], finger: object): void => {
-            handle.query(By.css('[data-slot="resizable-handle"]')).triggerEventHandler('touchstart', {
+            bar(handle).triggerEventHandler('touchstart', {
                 preventDefault: () => { }, touches, targetTouches: [finger], changedTouches: [finger],
             });
         };
+        const touch = (type: string, touches: object[], changedTouches: object[]): void => {
+            document.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }));
+        };
         let secondResized = 0;
         second.componentInstance.resized.subscribe(() => secondResized++);
+        const moved = { ...other, clientX: 720 };
 
         land(first, [held], held);
+        // A mouse drag elsewhere in the group leaves the finger's hold in place.
+        bar(second).triggerEventHandler('mousedown', { preventDefault: () => { }, clientX: 700, clientY: 0 });
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         land(second, [held, other], other);
-        const moved = { ...other, clientX: 720 };
-        document.dispatchEvent(Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
-            touches: [held, moved], changedTouches: [moved],
-        }));
-
+        touch('touchmove', [held, moved], [moved]);
         expect(secondResized).toBe(0);
-        document.dispatchEvent(Object.assign(new Event('touchend', { bubbles: true }), { touches: [], changedTouches: [] }));
+
+        // Released: a resting finger that is given the same identifier holds nothing.
+        touch('touchend', [], [held]);
+        land(second, [held, other], other);
+        touch('touchmove', [held, moved], [moved]);
+        expect(secondResized).toBe(1);
+        touch('touchend', [], [held, moved]);
     });
 
     const triggerDrag = (fixture: ComponentFixture<unknown>) => {

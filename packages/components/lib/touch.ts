@@ -628,6 +628,8 @@ export function onPointerDrag(
         globalThis.window?.removeEventListener('touchmove', handleTouchMove);
         globalThis.window?.removeEventListener('touchend', handleTouchEnd);
         globalThis.window?.removeEventListener('touchcancel', handleTouchEnd);
+        // A drag that is over holds nothing, even if another finger is later given its identifier.
+        dragFingers.delete(cleanup);
     };
     if (finger !== undefined) dragFingers.set(cleanup, finger);
 
