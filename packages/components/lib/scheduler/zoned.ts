@@ -3,6 +3,7 @@ import { TimeZoneError, type InstantInput, type IsoWeek, type WallTimeInput, typ
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DAY = 86_400_000;
+const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** One formatter per zone: constructing `Intl.DateTimeFormat` is the expensive part. */
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -36,6 +37,8 @@ function formatterFor(zone: string): Intl.DateTimeFormat {
  * 0-99 to 1900-1999; `setUTCFullYear` does not.
  */
 function utcOf(year: number, month: number, day: number, hour = 0, minute = 0, second = 0, millisecond = 0): number {
+    // The fast path for the years `Date.UTC` reads as written; expansion calls this per candidate day.
+    if (year >= 100) return Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
     const date = new Date(0);
     date.setUTCFullYear(year, month - 1, day);
     date.setUTCHours(hour, minute, second, millisecond);
@@ -61,7 +64,58 @@ export const INTL_ZONE_OFFSETS: ZoneOffsetProvider = {
     },
 };
 
-const offsets: ZoneOffsetProvider = INTL_ZONE_OFFSETS;
+/** One UTC day of a zone: its offset before and after `change`, the first instant of the new offset (Infinity when none). */
+interface DayOffsets {
+    before: number;
+    after: number;
+    change: number;
+}
+
+/** Days remembered per zone before the zone's cache is dropped, so a long session cannot grow it without bound. */
+const DAYS_PER_ZONE = 50_000;
+
+const days = new Map<string, Map<number, DayOffsets>>();
+/** The zone of the last lookup and its days: an expansion asks about one zone many times in a row. */
+let lastZone: string | undefined;
+let lastDays: Map<number, DayOffsets> | undefined;
+
+/** A UTC day's offsets: the change inside it, if any, found to the millisecond. */
+function measureDay(day: number, zone: string): DayOffsets {
+    const start = day * DAY;
+    const [before, after] = [INTL_ZONE_OFFSETS.offsetAt(start, zone), INTL_ZONE_OFFSETS.offsetAt(start + DAY, zone)];
+    if (before === after) return { before, after, change: Infinity };
+    let [low, high] = [start, start + DAY];
+    while (high - low > 1) {
+        const middle = Math.floor((low + high) / 2);
+        if (INTL_ZONE_OFFSETS.offsetAt(middle, zone) === before) low = middle;
+        else high = middle;
+    }
+    return { before, after, change: high };
+}
+
+/**
+ * The Intl offsets, measured once per zone and UTC day (§3.2: a series walks
+ * the same days again and again). Exact under the rule `fromZoned` already
+ * relies on, that no zone changes its offset twice within two days: a day
+ * whose midnights agree has no change, and one whose midnights differ has one.
+ */
+const offsets: ZoneOffsetProvider = {
+    offsetAt(epochMs: number, zone: string): number {
+        let zoneDays = zone === lastZone ? lastDays : days.get(zone);
+        if (!zoneDays || zoneDays.size >= DAYS_PER_ZONE) {
+            zoneDays = new Map();
+            days.set(zone, zoneDays);
+        }
+        [lastZone, lastDays] = [zone, zoneDays];
+        const day = Math.floor(epochMs / DAY);
+        let measured = zoneDays.get(day);
+        if (!measured) {
+            measured = measureDay(day, zone);
+            zoneDays.set(day, measured);
+        }
+        return epochMs < measured.change ? measured.before : measured.after;
+    },
+};
 
 /** An ISO 8601 date-time that names its offset (date and time halves); anything else is a wall time, not an instant. */
 const ISO_DATE = /^[+-]?\d{4,6}-\d{2}-\d{2}T/i;
@@ -148,6 +202,8 @@ export function fromZoned(parts: WallTimeInput, zone: string): number {
     // either side are the only candidates (the technique Temporal specifies).
     const before = offsets.offsetAt(local - DAY, zone);
     const after = offsets.offsetAt(local + DAY, zone);
+    // One offset on both sides: by the same rule, no change lies between them.
+    if (before === after) return local - before;
     const valid = [before, after].map(offset => local - offset).filter(instant => offsets.offsetAt(instant, zone) === local - instant);
     // Ambiguous: two valid instants, the earlier is the first occurrence.
     // Nonexistent: none valid; the pre-transition offset moves it forward.
@@ -172,7 +228,8 @@ export function addDays(instant: InstantInput, days: number, zone: string): numb
  * @example daysInMonth(2024, 2) // 29
  */
 export function daysInMonth(year: number, month: number): number {
-    return new Date(utcOf(year, month + 1, 0)).getUTCDate();
+    if (month !== 2) return MONTH_LENGTHS[month - 1];
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
 }
 
 /**

@@ -487,3 +487,24 @@ _(append-only; never delete entries)_
     for Cairo and Casablanca.
   - *Fixtures* are hand-written to the published Outlook and Google formats: no real
     exports were provided.
+- **2026-12-04 — §2.3 expansion budget (task 7).** `recurrence.workload.spec.ts`
+  (`WORKLOAD=1 npx vitest --run <file>`) expands 500 series over November 2026.
+  The series start over 2024-2026 in five zones and use ten rule shapes, a COUNT=400
+  daily rule among them; a quarter have EXDATEs and a tenth an override, giving 3,165
+  occurrences. Each pass takes the p95 of 40 runs; the test asserts the best of 3.
+  - *First measurement:* p95 295 / 398 / 359 ms, ten times over budget. Every
+    occurrence asked Intl for an offset three times, and COUNT rules walk from DTSTART.
+  - *Fix, per §3.2:* offsets are memoized per zone and **UTC day** rather than per hour
+    bucket. An hour bucket is wrong for changes that fall mid-UTC-hour (Lord Howe's
+    02:00 at +10:30 is 15:30Z). A day whose two midnights agree has no change, and one
+    whose midnights differ has exactly one, found by binary search to the millisecond.
+    This is exact under the rule `fromZoned` already relies on: no zone changes its
+    offset twice within two days. `fromZoned` skips its validity check when the
+    offsets a day either side agree. `utcOf`, `daysInMonth` and expansion's `dateOf`
+    became arithmetic; `dateOf` matches `Date` for every day from year -2000 to 4000.
+  - *Result (node env, 2026-12-04 23:12):* p95 per pass **15.78 / 14.58 / 14.49 ms**
+    against the 30 ms budget.
+  - *Cache size:* each zone's cache is dropped after 50,000 days, so memory stays
+    bounded in a long session.
+  - *Layout budgets* (`layoutDayColumn`, `layoutMonthWeek`) moved with layout to the
+    model spec.

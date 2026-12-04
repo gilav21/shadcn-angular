@@ -113,6 +113,10 @@ describe('zoned calendar arithmetic', () => {
         expect(addMonths('2026-01-31T14:00:00Z', 1, NY)).toBe(utc('2026-02-28T14:00:00Z'));
         expect(addMonths('2024-01-31T14:00:00Z', 1, NY)).toBe(utc('2024-02-29T14:00:00Z'));
         expect(addMonths('2024-02-29T14:00:00Z', 12, NY)).toBe(utc('2025-02-28T14:00:00Z'));
+        // Century years leap only every 400 years; years 0-99 are not 1900-1999.
+        expect(addMonths('2100-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('2100-02-28T12:00:00Z'));
+        expect(addMonths('2000-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('2000-02-29T12:00:00Z'));
+        expect(addMonths('0050-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('0050-02-28T12:00:00Z'));
         // Backwards across a year boundary and a DST change: 09:00 EDT → 09:00 EST.
         expect(addMonths('2026-04-30T13:00:00Z', -5, NY)).toBe(utc('2025-11-30T14:00:00Z'));
 
