@@ -27,6 +27,28 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=MONTHLY;COUNT=3;BYDAY=TU,WE,TH;BYSETPOS=3', 'Every month on the third Tuesday, Wednesday or Thursday, 3 times',
         'כל חודש ביום השלישי מבין שלישי, רביעי או חמישי, 3 פעמים'],
     ['FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', 'Every month on Friday, when it falls on day 13', 'כל חודש ביום שישי, כשהוא חל ביום 13'],
+    // BYSETPOS over one weekday reads as an ordinal of that weekday.
+    ['FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-3', 'Every month on the third-to-last Monday', 'כל חודש ביום שני ה-3 מהסוף'],
+    // BYSETPOS over any other set keeps the whole set and says which of it is taken.
+    ['FREQ=MONTHLY;BYMONTHDAY=1,2,3;BYSETPOS=-1', 'Every month on days 1, 2 and 3, the last of these', 'כל חודש בימים 1, 2 ו-3, האחרון מביניהם'],
+    ['FREQ=MONTHLY;BYDAY=2MO;BYSETPOS=1', 'Every month on the second Monday, the first of these', 'כל חודש ביום שני השני, הראשון מביניהם'],
+    [
+        'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=13;BYSETPOS=1',
+        'Every month on Monday, Tuesday, Wednesday, Thursday and Friday, when it falls on day 13, the first of these',
+        'כל חודש בימים שני, שלישי, רביעי, חמישי ושישי, כשהוא חל ביום 13, הראשון מביניהם',
+    ],
+    ['FREQ=YEARLY;BYMONTH=1,6;BYSETPOS=1', 'Every year in January and June, the first of these', 'כל שנה בינואר וביוני, הראשון מביניהם'],
+    // Monday-to-Friday narrowed by a month day is not "every weekday".
+    [
+        'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=1',
+        'Every day on Monday, Tuesday, Wednesday, Thursday and Friday, when it falls on day 1 of every month',
+        'כל יום בימים שני, שלישי, רביעי, חמישי ושישי, כשהוא חל ביום 1 בכל חודש',
+    ],
+    // A month day without BYMONTH in a yearly or daily rule is that day of every month.
+    ['FREQ=YEARLY;BYMONTHDAY=1', 'Every year on day 1 of every month', 'כל שנה ביום 1 בכל חודש'],
+    ['FREQ=DAILY;BYMONTHDAY=1,15', 'Every day on days 1 and 15 of every month', 'כל יום בימים 1 ו-15 בכל חודש'],
+    // "on March 15" is a yearly date; a monthly rule limited to March says so plainly.
+    ['FREQ=MONTHLY;BYMONTH=3;BYMONTHDAY=15', 'Every month on day 15 in March', 'כל חודש ביום 15 במרץ'],
     ['FREQ=YEARLY', 'Every year', 'כל שנה'],
     ['FREQ=YEARLY;INTERVAL=4;BYMONTHDAY=14;BYMONTH=3', 'Every 4 years on March 14', 'כל 4 שנים ב-14 במרץ'],
     ['FREQ=YEARLY;BYMONTH=6,7', 'Every year in June and July', 'כל שנה ביוני וביולי'],

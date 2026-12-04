@@ -25,8 +25,12 @@ export interface RecurrenceTextLocale {
     onNthWeekdays(days: ByDay[]): string;
     /** "on days 1 and 15", "on the last day" (negative = from the month's end). */
     onMonthDays(days: number[]): string;
-    /** BYSETPOS over BYDAY: "on the last weekday", "on the third Tuesday, Wednesday or Thursday". */
+    /** BYSETPOS over plain weekdays: "on the last weekday", "on the third Tuesday, Wednesday or Thursday". */
     onSetPositions(positions: number[], days: Weekday[]): string;
+    /** BYSETPOS over any other set, after the set's own phrase: "the last of these". */
+    ofThese(positions: number[]): string;
+    /** Month days in a daily or yearly rule without BYMONTH: "of every month". */
+    everyMonth: string;
     /** BYDAY and BYMONTHDAY together: "on Friday, when it falls on day 13". */
     fallsOn(dayPhrase: string, monthDays: number[]): string;
     /** One month and one day of a yearly rule: "on March 14". */
@@ -85,6 +89,8 @@ const EN: RecurrenceTextLocale = {
         const which = enAnd(positions.map(enOrdinal));
         return isMondayToFriday(days) ? `on the ${which} weekday` : `on the ${which} ${enOr(days.map(day => EN_DAYS[day]))}`;
     },
+    ofThese: positions => `the ${enAnd(positions.map(enOrdinal))} of these`,
+    everyMonth: 'of every month',
     fallsOn: (dayPhrase, monthDays) => `${dayPhrase}, when it falls on ${enMonthDays(monthDays)}`,
     yearlyOn: (month, day) => `on ${EN_MONTHS[month - 1]} ${day}`,
     inMonths: months => `in ${enAnd(months.map(month => EN_MONTHS[month - 1]))}`,
@@ -134,6 +140,8 @@ const HE: RecurrenceTextLocale = {
         const which = heAnd(positions.map(heOrdinal));
         return isMondayToFriday(days) ? `ביום החול ${which}` : `ביום ${which} מבין ${heOr(days.map(day => HE_DAYS[day]))}`;
     },
+    ofThese: positions => `${heAnd(positions.map(heOrdinal))} מביניהם`,
+    everyMonth: 'בכל חודש',
     fallsOn: (dayPhrase, monthDays) => `${dayPhrase}, כשהוא חל ${heMonthDays(monthDays)}`,
     yearlyOn: (month, day) => `ב-${day} ב${HE_MONTHS[month - 1]}`,
     inMonths: months => heAnd(months.map(month => `ב${HE_MONTHS[month - 1]}`)),
@@ -157,34 +165,58 @@ function untilDate(until: RRuleUntil): TextDate {
     return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
 }
 
-/** The BYDAY / BYMONTHDAY / BYSETPOS phrase, or '' when the rule has none. */
+/** The weekdays of a BYDAY list without ordinals, or undefined when any entry has one. */
+function plainWeekdays(byDay: ByDay[] | undefined): Weekday[] | undefined {
+    if (!byDay || byDay.some(({ ordinal }) => ordinal !== undefined)) return undefined;
+    return byDay.map(({ weekday }) => weekday);
+}
+
+/**
+ * BYSETPOS phrased into the day itself: over one plain weekday it is that
+ * weekday's ordinal ("the third-to-last Monday"), over several plain weekdays
+ * a pick among them. Any other set (ordinals, month days, months) returns
+ * undefined, and the sentence says "…, the first of these" instead.
+ */
+function setPositionPhrase(rule: RRule, text: RecurrenceTextLocale): string | undefined {
+    const days = plainWeekdays(rule.byDay);
+    if (!rule.bySetPos || !days || rule.byMonthDay) return undefined;
+    if (days.length > 1) return text.onSetPositions(rule.bySetPos, days);
+    return text.onNthWeekdays(rule.bySetPos.map(ordinal => ({ weekday: days[0], ordinal })));
+}
+
+/** The BYDAY / BYMONTHDAY phrase, or '' when the rule has neither. */
 function dayPhrase(rule: RRule, text: RecurrenceTextLocale): string {
-    const { byDay, byMonthDay, bySetPos } = rule;
-    if (byDay && bySetPos) return text.onSetPositions(bySetPos, byDay.map(({ weekday }) => weekday));
+    const { byDay, byMonthDay } = rule;
     if (!byDay) return byMonthDay ? text.onMonthDays(byMonthDay) : '';
-    const days = byDay.some(({ ordinal }) => ordinal !== undefined)
-        ? text.onNthWeekdays(byDay)
-        : text.onWeekdays(byDay.map(({ weekday }) => weekday));
+    const weekdays = plainWeekdays(byDay);
+    const days = weekdays ? text.onWeekdays(weekdays) : text.onNthWeekdays(byDay);
     return byMonthDay ? text.fallsOn(days, byMonthDay) : days;
 }
 
 /** A daily or weekly rule on exactly Monday to Friday and nothing else. */
 function isEveryWeekday(rule: RRule): boolean {
-    const { byDay } = rule;
-    if (!byDay || byDay.some(({ ordinal }) => ordinal !== undefined)) return false;
-    const shape = (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') && (rule.interval ?? 1) === 1 && !rule.byMonth && !rule.bySetPos;
-    return shape && isMondayToFriday(byDay.map(({ weekday }) => weekday));
+    const days = plainWeekdays(rule.byDay);
+    const shape = (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') && (rule.interval ?? 1) === 1;
+    return shape && !rule.byMonth && !rule.byMonthDay && !rule.bySetPos && !!days && isMondayToFriday(days);
 }
 
-/** The base, day and month phrases of a rule. */
-function patternPhrases(rule: RRule, text: RecurrenceTextLocale): string[] {
-    if (isEveryWeekday(rule)) return [text.everyWeekday];
+/** The month phrase: BYMONTH, or "of every month" for month days a daily or yearly rule would otherwise leave unanchored. */
+function monthPhrase(rule: RRule, text: RecurrenceTextLocale): string {
+    if (rule.byMonth) return text.inMonths(rule.byMonth);
+    return rule.byMonthDay && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
+}
+
+/** The sentence before COUNT/UNTIL. WKST is left out: it changes which days match, never how the rule reads. */
+function pattern(rule: RRule, text: RecurrenceTextLocale): string {
+    if (isEveryWeekday(rule)) return text.everyWeekday;
     const base = text.every(rule.freq, rule.interval ?? 1);
     const { byMonth, byMonthDay } = rule;
-    if (byMonth?.length === 1 && byMonthDay?.length === 1 && !rule.byDay && byMonthDay[0] > 0) {
-        return [base, text.yearlyOn(byMonth[0], byMonthDay[0])];
+    if (rule.freq === 'YEARLY' && byMonth?.length === 1 && byMonthDay?.length === 1 && !rule.byDay && !rule.bySetPos && byMonthDay[0] > 0) {
+        return `${base} ${text.yearlyOn(byMonth[0], byMonthDay[0])}`;
     }
-    return [base, dayPhrase(rule, text), byMonth ? text.inMonths(byMonth) : ''];
+    const picked = setPositionPhrase(rule, text);
+    const sentence = [base, picked ?? dayPhrase(rule, text), monthPhrase(rule, text)].filter(Boolean).join(' ');
+    return rule.bySetPos && picked === undefined ? `${sentence}, ${text.ofThese(rule.bySetPos)}` : sentence;
 }
 
 /**
@@ -198,7 +230,7 @@ function patternPhrases(rule: RRule, text: RecurrenceTextLocale): string[] {
 export function describeRRule(rule: RRule | string, locale: string | RecurrenceTextLocale = 'en'): string {
     const parsed = typeof rule === 'string' ? parseRRule(rule) : rule;
     const text = localeFor(locale);
-    const sentence = patternPhrases(parsed, text).filter(Boolean).join(' ');
+    const sentence = pattern(parsed, text);
     if (parsed.count !== undefined) return `${sentence}, ${text.times(parsed.count)}`;
     return parsed.until ? `${sentence}, ${text.until(untilDate(parsed.until))}` : sentence;
 }
