@@ -420,7 +420,12 @@ _(append-only; never delete entries)_
   שבועיים, חודשיים, שנתיים), masculine ordinals agreeing with יום, and the
   attached conjunction ו (ו-15 before a numeral). The Hebrew sentences were
   written by the implementing agent and still need a native speaker's review
-  (§3.6). A UTC `UNTIL` is shown as its UTC date, since the rule names no zone.
+  (§3.6). A DATE-TIME `UNTIL` needs the series to become a date: given
+  `describeRRule(rule, locale, { start, timeZone })` it reads as the date of
+  the last occurrence that fits (the day before, when that day's occurrence
+  starts after the UNTIL time; this is what `splitSeries` produces). Without
+  the series it is said with its time ("until December 31, 2029 at 23:00
+  UTC"). That optional third argument is an addition to UC-11's signature.
   The sentence must name the dates the rule produces, so: BY* lists are read
   as sets; a plain weekday in a month or year is "every Monday"; BYSETPOS is
   folded into the day phrase only when it picks from one month or one year of

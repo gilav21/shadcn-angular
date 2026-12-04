@@ -1,5 +1,6 @@
 import { parseRRule } from './rrule';
-import type { ByDay, Frequency, RRule, RRuleUntil, Weekday } from './types';
+import type { ByDay, Frequency, InstantInput, RRule, RRuleUntil, Weekday } from './types';
+import { zonedParts } from './zoned';
 
 /** A calendar date, for the UNTIL phrase. */
 export interface TextDate {
@@ -7,6 +8,29 @@ export interface TextDate {
     /** 1-12. */
     month: number;
     day: number;
+}
+
+/** A time of day, for an UNTIL that no series resolved to a date. */
+export interface TextTime {
+    hour: number;
+    minute: number;
+    second: number;
+    /** UNTIL in UTC (`…Z`) rather than the series' local time. */
+    utc: boolean;
+}
+
+/** Where a rule's series starts: what resolves a DATE-TIME UNTIL to the last date it can occur on. */
+export interface DescribedSeries {
+    /** DTSTART. */
+    start: InstantInput;
+    /** The zone the rule's wall time is kept in. */
+    timeZone: string;
+}
+
+/** "08:00", "12:59:59" (seconds only when there are some). */
+function clock({ hour, minute, second }: TextTime): string {
+    const hhmm = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    return second === 0 ? hhmm : `${hhmm}:${String(second).padStart(2, '0')}`;
 }
 
 /**
@@ -44,8 +68,12 @@ export interface RecurrenceTextLocale {
     weekStartsOn(day: Weekday): string;
     /** "6 times". */
     times(count: number): string;
-    /** "until June 30, 2027". */
-    until(date: TextDate): string;
+    /**
+     * "until June 30, 2027": the last date the series can occur on. With `time`,
+     * the UNTIL instant itself, for a DATE-TIME UNTIL no series resolved to a
+     * date: "until June 30, 2027 at 12:59:59 UTC".
+     */
+    until(date: TextDate, time?: TextTime): string;
 }
 
 const MONDAY_TO_FRIDAY: readonly Weekday[] = [1, 2, 3, 4, 5];
@@ -107,7 +135,11 @@ const EN: RecurrenceTextLocale = {
     inMonths: months => `in ${enAnd(months.map(month => EN_MONTHS[month - 1]))}`,
     weekStartsOn: day => `weeks starting on ${EN_DAYS[day]}`,
     times: count => ({ 1: 'once', 2: 'twice' })[count] ?? `${count} times`,
-    until: ({ year, month, day }) => `until ${EN_MONTHS[month - 1]} ${day}, ${year}`,
+    until: ({ year, month, day }, time) => {
+        const date = `until ${EN_MONTHS[month - 1]} ${day}, ${year}`;
+        if (!time) return date;
+        return time.utc ? `${date} at ${clock(time)} UTC` : `${date} at ${clock(time)}`;
+    },
 };
 
 const HE_DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -124,7 +156,6 @@ const HE_ORDINALS = ['הראשון', 'השני', 'השלישי', 'הרביעי',
 
 /** "ו" attaches to the word; before a numeral it takes a hyphen ("1 ו-15"). */
 const heAnd = (items: string[]): string => joinList(items, item => (/^\d/.test(item) ? ` ו-${item}` : ` ו${item}`));
-const heOr = (items: string[]): string => joinList(items, item => ` או ${item}`);
 
 function heOrdinal(n: number): string {
     if (n === -1) return 'האחרון';
@@ -154,8 +185,9 @@ const HE: RecurrenceTextLocale = {
     onMonthDays: heMonthDays,
     onSetPositions: (positions, days) => {
         // "יום חול" includes Sunday in Israeli usage, so Monday-Friday is named, as in everyWeekday.
-        const among = isMondayToFriday(days) ? 'שני עד שישי' : heOr(days.map(day => HE_DAYS[day]));
-        return `ביום ${heAnd(positions.map(heOrdinal))} מבין ${among}`;
+        // "מבין" takes the whole set ("מבין הימים שני ושלישי"); "הימים" also keeps "ביום השני" from reading as Monday.
+        const among = isMondayToFriday(days) ? 'שני עד שישי' : heAnd(days.map(day => HE_DAYS[day]));
+        return `ביום ${heAnd(positions.map(heOrdinal))} מבין הימים ${among}`;
     },
     ofThese: positions => `${heAnd(positions.map(heOrdinal))} מביניהם`,
     everyMonth: 'בכל חודש',
@@ -164,22 +196,38 @@ const HE: RecurrenceTextLocale = {
     inMonths: months => heAnd(months.map(month => `ב${HE_MONTHS[month - 1]}`)),
     weekStartsOn: day => `כשהשבוע מתחיל ביום ${HE_DAYS[day]}`,
     times: count => ({ 1: 'פעם אחת', 2: 'פעמיים' })[count] ?? `${count} פעמים`,
-    until: ({ year, month, day }) => `עד ${day} ב${HE_MONTHS[month - 1]} ${year}`,
+    until: ({ year, month, day }, time) => {
+        const date = `עד ${day} ב${HE_MONTHS[month - 1]} ${year}`;
+        if (!time) return date;
+        return time.utc ? `${date} בשעה ${clock(time)} UTC` : `${date} בשעה ${clock(time)}`;
+    },
 };
 
-/** Built-in dictionaries, keyed by language. */
-export const RECURRENCE_TEXT_LOCALES: Readonly<Record<string, RecurrenceTextLocale>> = { en: EN, he: HE };
+/** Built-in dictionaries, keyed by language (`iw` is Hebrew's legacy code, still sent by some systems). */
+export const RECURRENCE_TEXT_LOCALES: Readonly<Record<string, RecurrenceTextLocale>> = { en: EN, he: HE, iw: HE };
 
 function localeFor(locale: string | RecurrenceTextLocale): RecurrenceTextLocale {
     if (typeof locale !== 'string') return locale;
     return RECURRENCE_TEXT_LOCALES[locale.split('-')[0].toLowerCase()] ?? EN;
 }
 
-/** UNTIL as a calendar date; a UTC DATE-TIME is shown as its UTC date (the rule names no zone). */
-function untilDate(until: RRuleUntil): TextDate {
-    if (until.kind !== 'utc') return { year: until.year, month: until.month, day: until.day };
-    const date = new Date(until.epoch);
-    return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+/**
+ * The UNTIL phrase. A DATE is the last date. A DATE-TIME is resolved, given the
+ * series, to the last date an occurrence fits before it: its date in the
+ * series' zone, or the day before when that day's occurrence would start after
+ * it. Without the series the instant is said as it is, time and all.
+ */
+function untilPhrase(until: RRuleUntil, text: RecurrenceTextLocale, series: DescribedSeries | undefined): string {
+    if (until.kind === 'date') return text.until(until);
+    const local = until.kind === 'local'
+        ? { ...until, millisecond: 0 }
+        : zonedParts(until.epoch, series?.timeZone ?? 'UTC');
+    if (!series) return text.until(local, { hour: local.hour, minute: local.minute, second: local.second, utc: until.kind === 'utc' });
+    const first = zonedParts(series.start, series.timeZone);
+    const timeOfDay = ({ hour, minute, second, millisecond }: typeof first): number => ((hour * 60 + minute) * 60 + second) * 1000 + millisecond;
+    if (timeOfDay(local) >= timeOfDay(first)) return text.until(local);
+    const previous = new Date(Date.UTC(local.year, local.month - 1, local.day - 1));
+    return text.until({ year: previous.getUTCFullYear(), month: previous.getUTCMonth() + 1, day: previous.getUTCDate() });
 }
 
 /** Sorts a position list: 1, 2, …, then …, second-to-last, last. */
@@ -237,11 +285,16 @@ function isEveryWeekday(rule: RRule): boolean {
 /** The month phrase: BYMONTH, or "of every month" for month days a daily or yearly rule would otherwise leave unanchored. */
 function monthPhrase(rule: RRule, text: RecurrenceTextLocale): string {
     if (rule.byMonth) return text.inMonths(rule.byMonth);
-    return rule.byMonthDay && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
+    // With BYDAY the month days only filter the weekdays, and "of every month" would make a yearly ordinal read as monthly.
+    return rule.byMonthDay && !rule.byDay && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
 }
 
-/** WKST changes the dates only where weeks are skipped or picked from: a weekly rule with INTERVAL > 1 or BYSETPOS. */
-const weekStartMatters = (rule: RRule): boolean => rule.freq === 'WEEKLY' && ((rule.interval ?? 1) > 1 || !!rule.bySetPos);
+/**
+ * WKST changes the dates only where a week's days are grouped: a weekly rule
+ * skipping weeks with more than one weekday, or picking from a week (BYSETPOS).
+ */
+const weekStartMatters = (rule: RRule): boolean =>
+    rule.freq === 'WEEKLY' && (((rule.interval ?? 1) > 1 && (rule.byDay?.length ?? 0) > 1) || !!rule.bySetPos);
 
 /** The sentence before WKST and COUNT/UNTIL. */
 function pattern(rule: RRule, text: RecurrenceTextLocale): string {
@@ -260,18 +313,20 @@ function pattern(rule: RRule, text: RecurrenceTextLocale): string {
  * A readable sentence for an RRULE, in English or Hebrew built in, or any
  * language through a `RecurrenceTextLocale`. A locale string resolves by its
  * language (`he-IL` → `he`), then English. BY* lists are read as sets. WKST is
- * said only for a weekly rule with INTERVAL > 1 or BYSETPOS, the supported
- * shapes where it changes the dates.
+ * said only where it changes the dates. Pass the `series` (DTSTART and zone)
+ * so that a DATE-TIME UNTIL reads as the last date the series can occur on;
+ * without it, the UNTIL instant is said with its time.
  *
  * @example describeRRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270630') // 'Every 2 weeks on Monday and Wednesday, until June 30, 2027'
+ * @example describeRRule('FREQ=DAILY;UNTIL=20270630T125959Z', 'en', { start: '2027-06-01T09:00:00-04:00', timeZone: 'America/New_York' }) // 'Every day, until June 29, 2027'
  * @throws RRuleError when given a malformed rule string.
  */
-export function describeRRule(rule: RRule | string, locale: string | RecurrenceTextLocale = 'en'): string {
+export function describeRRule(rule: RRule | string, locale: string | RecurrenceTextLocale = 'en', series?: DescribedSeries): string {
     const parsed = normalized(typeof rule === 'string' ? parseRRule(rule) : rule);
     const text = localeFor(locale);
     const phrases = [pattern(parsed, text)];
     if (parsed.wkst !== undefined && weekStartMatters(parsed)) phrases.push(text.weekStartsOn(parsed.wkst));
     if (parsed.count !== undefined) phrases.push(text.times(parsed.count));
-    if (parsed.until) phrases.push(text.until(untilDate(parsed.until)));
+    if (parsed.until) phrases.push(untilPhrase(parsed.until, text, series));
     return phrases.join(', ');
 }

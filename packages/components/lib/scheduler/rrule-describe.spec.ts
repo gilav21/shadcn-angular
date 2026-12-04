@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { describeRRule, RECURRENCE_TEXT_LOCALES, type RecurrenceTextLocale } from './rrule-describe';
+import { expandRecurrence, splitSeries } from './recurrence';
 import { parseRRule } from './rrule';
+import type { RecurrenceSource } from './types';
+import { zonedParts } from './zoned';
+
+/** A daily one-hour New York series starting at `start`. */
+const daily = (start: string): RecurrenceSource => ({
+    seriesId: 'a', start: Date.parse(start), end: Date.parse(start) + 3_600_000, allDay: false, timeZone: 'America/New_York', rrule: 'FREQ=DAILY',
+});
 
 const WEEKDAYS_EN = 'Monday, Tuesday, Wednesday, Thursday and Friday';
 const WEEKDAYS_HE = 'שני, שלישי, רביעי, חמישי ושישי';
@@ -20,16 +28,18 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=WEEKLY;BYMONTH=1;BYDAY=MO,TU,WE,TH,FR', `Every week on ${WEEKDAYS_EN} in January`, `כל שבוע בימים ${WEEKDAYS_HE} בינואר`],
     [
         'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=1',
-        `Every day on ${WEEKDAYS_EN}, when it falls on day 1 of every month`,
-        `כל יום בימים ${WEEKDAYS_HE}, כשהם חלים ביום 1 בכל חודש`,
+        `Every day on ${WEEKDAYS_EN}, when it falls on day 1`,
+        `כל יום בימים ${WEEKDAYS_HE}, כשהם חלים ביום 1`,
     ],
 
     // In a day or a week a weekday happens once; in a month or a year a plain weekday is every such weekday.
     ['FREQ=WEEKLY;BYDAY=TH', 'Every week on Thursday', 'כל שבוע ביום חמישי'],
     ['FREQ=WEEKLY;INTERVAL=3;BYDAY=FR,SU,TU', 'Every 3 weeks on Sunday, Tuesday and Friday', 'כל 3 שבועות בימים ראשון, שלישי ושישי'],
     ['FREQ=MONTHLY;BYDAY=MO', 'Every month on every Monday', 'כל חודש בכל יום שני'],
-    ['FREQ=YEARLY;UNTIL=20300101T000000Z;BYDAY=TH;BYMONTH=11', 'Every year on every Thursday in November, until January 1, 2030',
-        'כל שנה בכל יום חמישי בנובמבר, עד 1 בינואר 2030'],
+    // Without a series a DATE-TIME UNTIL is said with its time: its UTC date and local date can differ.
+    ['FREQ=YEARLY;UNTIL=20291231T230000Z;BYDAY=TH;BYMONTH=11', 'Every year on every Thursday in November, until December 31, 2029 at 23:00 UTC',
+        'כל שנה בכל יום חמישי בנובמבר, עד 31 בדצמבר 2029 בשעה 23:00 UTC'],
+    ['FREQ=DAILY;UNTIL=20270110T083015', 'Every day, until January 10, 2027 at 08:30:15', 'כל יום, עד 10 בינואר 2027 בשעה 08:30:15'],
     ['FREQ=MONTHLY;BYDAY=1FR,MO', 'Every month on every Monday and the first Friday', 'כל חודש בכל יום שני וביום שישי הראשון'],
     ['FREQ=MONTHLY;BYDAY=MO,1MO', 'Every month on the first Monday and every Monday', 'כל חודש ביום שני הראשון ובכל יום שני'],
     ['FREQ=MONTHLY;BYDAY=2TU','Every month on the second Tuesday', 'כל חודש ביום שלישי השני'],
@@ -45,6 +55,9 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=MONTHLY;BYMONTHDAY=15,1,15;COUNT=6', 'Every month on days 1 and 15, 6 times', 'כל חודש בימים 1 ו-15, 6 פעמים'],
     ['FREQ=MONTHLY;BYMONTHDAY=-1,1', 'Every month on day 1 and the last day', 'כל חודש ביום 1 וביום האחרון'],
     ['FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', 'Every month on Friday, when it falls on day 13', 'כל חודש ביום שישי, כשהוא חל ביום 13'],
+    // With weekdays the month days only filter them; a yearly ordinal stays yearly.
+    ['FREQ=YEARLY;BYDAY=1MO;BYMONTHDAY=7,1,2,3,4,5,6', 'Every year on the first Monday, when it falls on days 1, 2, 3, 4, 5, 6 and 7',
+        'כל שנה ביום שני הראשון, כשהוא חל בימים 1, 2, 3, 4, 5, 6 ו-7'],
     ['FREQ=YEARLY;BYMONTHDAY=1', 'Every year on day 1 of every month', 'כל שנה ביום 1 בכל חודש'],
     ['FREQ=DAILY;BYMONTHDAY=1,15', 'Every day on days 1 and 15 of every month', 'כל יום בימים 1 ו-15 בכל חודש'],
 
@@ -55,9 +68,9 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=YEARLY;BYMONTH=7,6', 'Every year in June and July', 'כל שנה ביוני וביולי'],
 
     // BYSETPOS over plain weekdays of one month or one year is said inside the day phrase.
-    ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 'Every month on the last weekday', 'כל חודש ביום האחרון מבין שני עד שישי'],
+    ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 'Every month on the last weekday', 'כל חודש ביום האחרון מבין הימים שני עד שישי'],
     ['FREQ=MONTHLY;COUNT=3;BYDAY=TU,WE,TH;BYSETPOS=3', 'Every month on the third Tuesday, Wednesday or Thursday, 3 times',
-        'כל חודש ביום השלישי מבין שלישי, רביעי או חמישי, 3 פעמים'],
+        'כל חודש ביום השלישי מבין הימים שלישי, רביעי וחמישי, 3 פעמים'],
     ['FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-3', 'Every month on the third-to-last Monday', 'כל חודש ביום שני ה-3 מהסוף'],
     ['FREQ=YEARLY;BYDAY=MO;BYMONTH=6;BYSETPOS=-1', 'Every year on the last Monday in June', 'כל שנה ביום שני האחרון ביוני'],
     // Any other set (several months of a year, a day, a week, ordinals, month days) keeps its phrase and says which is taken.
@@ -82,7 +95,8 @@ const RULES: [rule: string, en: string, he: string][] = [
         'כל שבועיים בימים ראשון ושלישי, כשהשבוע מתחיל ביום שני, 4 פעמים'],
     ['FREQ=WEEKLY;BYDAY=MO,SU;BYSETPOS=1;WKST=MO', 'Every week on Sunday and Monday, the first of these, weeks starting on Monday',
         'כל שבוע בימים ראשון ושני, הראשון מביניהם, כשהשבוע מתחיל ביום שני'],
-    ['FREQ=WEEKLY;BYDAY=TU;WKST=SU','Every week on Tuesday', 'כל שבוע ביום שלישי'],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;WKST=SU', 'Every 2 weeks on Monday', 'כל שבועיים ביום שני'],
+    ['FREQ=WEEKLY;BYDAY=TU;WKST=SU', 'Every week on Tuesday', 'כל שבוע ביום שלישי'],
 
     ['FREQ=WEEKLY;INTERVAL=2;UNTIL=20270630;BYDAY=MO,WE', 'Every 2 weeks on Monday and Wednesday, until June 30, 2027',
         'כל שבועיים בימים שני ורביעי, עד 30 ביוני 2027'],
@@ -96,8 +110,30 @@ describe('describeRRule', () => {
         }
         // Region tags reach their language; an unknown language falls back to English.
         expect(describeRRule('FREQ=DAILY', 'he-IL')).toBe('כל יום');
+        expect(describeRRule('FREQ=DAILY', 'iw')).toBe('כל יום');
         expect(describeRRule('FREQ=DAILY', 'sw')).toBe('Every day');
         expect(describeRRule('FREQ=DAILY')).toBe('Every day');
+    });
+
+    it('with the series, a DATE-TIME UNTIL reads as the date of the last occurrence', () => {
+        const NY = 'America/New_York';
+        // Daily series split by splitSeries (UNTIL one second before the split), an UNTIL that is itself an
+        // occurrence, and a local UNTIL before the occurrence time.
+        const cases: [start: string, rrule: string, en: string][] = [
+            ['2027-06-01T09:00:00-04:00', splitSeries(daily('2027-06-01T09:00:00-04:00'), Date.parse('2027-06-30T09:00:00-04:00'), 'b').original.rrule ?? '', 'June 29, 2027'],
+            ['2027-06-01T21:00:00-04:00', splitSeries(daily('2027-06-01T21:00:00-04:00'), Date.parse('2027-06-30T21:00:00-04:00'), 'b').original.rrule ?? '', 'June 29, 2027'],
+            ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T140000Z', 'January 10, 2027'],
+            ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T080000', 'January 9, 2027'],
+        ];
+        for (const [start, rrule, until] of cases) {
+            const series = { start, timeZone: NY };
+            expect(describeRRule(rrule, 'en', series), rrule).toBe(`Every day, until ${until}`);
+            // The date named is the last occurrence's own date.
+            const { occurrences } = expandRecurrence([{ ...daily(start), rrule }], [], { start: Date.parse(start), end: Date.parse('2028-01-01T00:00:00Z') });
+            const last = zonedParts(occurrences.at(-1)?.start ?? 0, NY);
+            expect(new Date(Date.UTC(last.year, last.month - 1, last.day)).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' })).toBe(until);
+        }
+        expect(describeRRule(cases[1][1], 'he', { start: cases[1][0], timeZone: NY })).toBe('כל יום, עד 29 ביוני 2027');
     });
 
     it('takes a custom locale dictionary, overriding only what it needs', () => {
