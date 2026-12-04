@@ -27,10 +27,9 @@
  * `touchend` counts the fingers still down; for pointer events the same
  * question is {@link isSecondaryTouch}.
  *
- * `onPointerDrag` is the one helper below that does NOT yet enforce this — it
- * keeps following `touches[0]` through a pinch. It is used by sliders and
- * pickers rather than by a pannable canvas, where the answer may legitimately
- * differ, so it is left as it is deliberately rather than by omission.
+ * - `onPointerDrag` followed `touches[0]` and ended on any finger lifting, so a
+ *   resting thumb hijacked a slider and a second tap dropped it. It now follows
+ *   the finger of the press it is given; {@link isDragHeld} refuses a second one.
  */
 
 /** Detect if the device has a coarse pointer (touch screen) */
@@ -551,6 +550,18 @@ export function dismissOnOutsideTouch(host: Element, onDismiss: () => void): () 
     return cleanup;
 }
 
+/** The finger each touch drag follows, keyed by the cleanup `onPointerDrag` returned for it. */
+const dragFingers = new WeakMap<() => void, number>();
+
+/**
+ * Whether the finger of the drag behind `cleanup` is still down as `press` arrives. A control being
+ * dragged must ignore such a press: another drag would take it from the finger that holds it.
+ */
+export function isDragHeld(cleanup: (() => void) | null | undefined, press: MouseEvent | TouchEvent): boolean {
+    const finger = cleanup ? dragFingers.get(cleanup) : undefined;
+    return finger !== undefined && 'touches' in press && Array.from(press.touches).some(touch => touch.identifier === finger);
+}
+
 /**
  * Unified pointer tracking — handles both mouse and touch move/up events
  * for drag operations. Attaches to `window` so the pointer can leave
@@ -608,6 +619,7 @@ export function onPointerDrag(
         globalThis.window?.removeEventListener('touchend', handleTouchEnd);
         globalThis.window?.removeEventListener('touchcancel', handleTouchEnd);
     };
+    if (finger !== undefined) dragFingers.set(cleanup, finger);
 
     return cleanup;
 }

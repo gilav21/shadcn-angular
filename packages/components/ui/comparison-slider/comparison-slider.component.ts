@@ -14,7 +14,7 @@ import {
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COMPARISON_SLIDER_LOCALES, type ComparisonSliderLocale } from './comparison-slider.locales';
-import { onPointerDrag, pointOf } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import { createResizeObserver } from '../../lib/observers';
 
 export type ComparisonSliderOrientation = 'horizontal' | 'vertical';
@@ -145,6 +145,7 @@ export class ComparisonSliderComponent implements AfterViewInit {
     onTrackTouchStart(event: TouchEvent): void {
         if (event.touches.length === 0) return;
         event.preventDefault();
+        if (isDragHeld(this.dragCleanup, event)) return;
         this.startDrag(event);
     }
 

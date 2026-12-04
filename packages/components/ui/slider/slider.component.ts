@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
-import { onPointerDrag, pointOf } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import { UI_LOCALE_ID, formatNumber } from '../../lib/i18n';
 import { snapToStep, stepFrom, type StepGrid } from '../../lib/numeric-step';
 
@@ -146,7 +146,7 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
 
     constructor() {
         // A slider destroyed mid-drag (navigating away with the button held)
-        // would otherwise keep its document listeners writing into a dead view.
+        // would otherwise keep its window listeners writing into a dead view.
         inject(DestroyRef).onDestroy(() => this.cancelDrag());
     }
 
@@ -181,7 +181,7 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
         )
     );
 
-    /** Jumps the value to the clicked position, begins a document-level drag and focuses the hidden range input so the keyboard keeps working. */
+    /** Jumps the value to the clicked position, begins a window-level drag and focuses the hidden range input so the keyboard keeps working. */
     onTrackMouseDown(event: MouseEvent): void {
         if (this.isDisabled()) return;
 
@@ -211,6 +211,7 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
         if (this.isDisabled()) return;
 
         event.preventDefault();
+        if (isDragHeld(this.dragCleanup, event)) return;
         if (event.touches.length > 0) {
             this.updateValueFromPosition(pointOf(event).x);
         }

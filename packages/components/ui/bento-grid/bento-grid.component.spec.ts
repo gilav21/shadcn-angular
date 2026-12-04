@@ -891,6 +891,9 @@ describe('BentoGridComponent', () => {
 
             grid.onResizeStart(
                 makeTouchEvent('touchstart', [RESTING_FINGER, finger(90)], itemEl), component.items()[0], 'se');
+            const second: TouchPoint = { identifier: 9, clientX: 300, clientY: 90 };
+            grid.onResizeStart(
+                makeTouchEvent('touchstart', [RESTING_FINGER, finger(90), second], itemEl), component.items()[0], 'se');
             globalThis.window.dispatchEvent(makeTouchEvent('touchmove', [RESTING_FINGER, finger(190)]));
 
             expect(grid.resizePreview()?.cols).toBe(component.items()[0].cols + 1);
@@ -938,6 +941,9 @@ describe('BentoGridComponent', () => {
             const ev = makeTouchEvent('touchstart', [RESTING_FINGER, finger(5)], handleEl());
             grid.onTouchDragStart(ev, component.items()[0]);
             expect(grid.draggedItemId()).toBe('1');
+            const second: TouchPoint = { identifier: 9, clientX: 60, clientY: 5 };
+            grid.onTouchDragStart(
+                makeTouchEvent('touchstart', [RESTING_FINGER, finger(5), second], handleEl()), component.items()[0]);
 
             // Grabbed 5px into the card, so x 395 puts the card's left edge in column 4.
             globalThis.window.dispatchEvent(makeTouchEvent('touchmove', [RESTING_FINGER, finger(395)]));

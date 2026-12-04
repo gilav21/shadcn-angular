@@ -461,6 +461,10 @@ describe('ColorPickerComponent', () => {
             picker.onAreaTouchStart(touch('touchstart', [resting, finger(200)], [finger(200)]));
             expect(picker.currentColor()).toBe('#ff0000');
 
+            const second = { identifier: 9, clientX: 0, clientY: 0 };
+            picker.onAreaTouchStart(touch('touchstart', [resting, finger(200), second], [second]));
+            expect(picker.currentColor()).toBe('#ff0000');
+
             globalThis.dispatchEvent(touch('touchend', [finger(200)], [resting]));
             globalThis.dispatchEvent(touch('touchmove', [finger(100)], [finger(100)]));
             expect(picker.saturation()).toBe(50);

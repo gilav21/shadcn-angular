@@ -199,7 +199,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
    * (10–90% by default) and the move is dropped outright when either would leave
    * its range, so a fast drag stops dead at the limit. The axis is the group's
    * current `direction`, and the delta is mirrored in RTL. Listeners are on
-   * `document`, so the drag survives the pointer leaving the handle and ends on
+   * `window`, so the drag survives the pointer leaving the handle and ends on
    * mouseup anywhere.
    */
   onMouseDown(event: MouseEvent): void {

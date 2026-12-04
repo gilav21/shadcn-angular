@@ -282,6 +282,13 @@ describe('Slider pointer dragging', () => {
         fixture.detectChanges();
         expect(component.value()).toBe(0);
 
+        // A second finger on the track while the first holds it.
+        const second = { identifier: 9, clientX: rect.left + rect.width / 2, clientY: 0 };
+        t.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), {
+            touches: [{ identifier: 7, clientX: rect.left, clientY: 0 }, second], changedTouches: [second],
+        }));
+        expect(component.value()).toBe(0);
+
         document.dispatchEvent(mkTouch('touchmove', rect.right));
         fixture.detectChanges();
         expect(component.value()).toBe(100);

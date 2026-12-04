@@ -13,7 +13,7 @@ import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i
 import { FILE_UPLOAD_LOCALES, type FileUploadLocale } from './file-upload.locales';
 import { ButtonComponent } from '../button';
 import { ProgressComponent } from '../progress';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, isDragHeld } from '../../lib/touch';
 import type { CropRect, CropResult } from './file-upload.types';
 import {
   clampCropRect,
@@ -465,6 +465,7 @@ export class FileUploadComponent {
     if (!start) return;
     event.preventDefault();
     event.stopPropagation();
+    if (isDragHeld(this.cropDragCleanup, event)) return;
 
     const origin = this._cropRect();
     const box = frame.getBoundingClientRect();

@@ -1215,6 +1215,12 @@ describe('SortableComponent — coverage completion', () => {
 
         items[0].dispatchEvent(makeTouchEvent('touchstart', 5, 5, [RESTING_FINGER]));
         expect(sortable.dragSource()).toBe(0);
+        // A second finger on another row while the first holds one.
+        items[1].dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), {
+            touches: [{ identifier: 7, clientX: 5, clientY: 5 }, { identifier: 9, clientX: 5, clientY: 60 }],
+            changedTouches: [{ identifier: 9, clientX: 5, clientY: 60 }],
+        }));
+        expect(sortable.dragSource()).toBe(0);
         globalThis.dispatchEvent(makeTouchEvent('touchmove', 5, 115, [RESTING_FINGER]));
         expect(sortable.dragDelta()).toEqual({ x: 0, y: 110 });
         globalThis.dispatchEvent(makeTouchEvent('touchend', 5, 115, [RESTING_FINGER]));

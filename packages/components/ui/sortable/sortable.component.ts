@@ -18,7 +18,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { cn } from '../../lib/utils';
 import { motionScale, prefersReducedMotion } from '../../lib/media';
-import { onPointerDrag, pointOf } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import { createFlip, type FlipHandle } from '../../lib/flip';
 import { startAutoScroll, type AutoScrollController } from '../../lib/auto-scroll';
 import { acquireAriaLive, type AriaLiveHandle } from '../../lib/sortable-aria-live';
@@ -820,7 +820,7 @@ export class SortableComponent<T> {
      * alone. Without it, any pointer moves the item and the first release drops it.
      */
     startDrag(fromIndex: number, startX: number, startY: number, start?: MouseEvent | TouchEvent): void {
-        if (this.disabled()) return;
+        if (this.disabled() || (start && isDragHeld(this.dragCleanup, start))) return;
         this.dragCleanup?.();
         this.captureRects();
         this.draggedEl = this.collectItemElements()[fromIndex] ?? null;

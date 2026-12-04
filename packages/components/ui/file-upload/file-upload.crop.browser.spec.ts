@@ -99,6 +99,8 @@ describe('FileUploadComponent — inline crop', () => {
             Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
 
         upload.startCropMove(touch('touchstart', [resting, finger(10)], [finger(10)]), frame);
+        const second = { identifier: 9, clientX: 150, clientY: 10 };
+        upload.startCropMove(touch('touchstart', [resting, finger(10), second], [second]), frame);
         globalThis.dispatchEvent(touch('touchmove', [resting, finger(60)], [finger(60)]));
         fixture.detectChanges();
 

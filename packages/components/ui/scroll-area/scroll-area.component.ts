@@ -12,7 +12,7 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { onPointerDrag, pointOf } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 
 /** The axis a scrollbar thumb drags along. */
 export type ScrollAxis = 'vertical' | 'horizontal';
@@ -50,8 +50,6 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private resizeObserver?: ResizeObserver;
   private dragCleanup?: () => void;
-  /** The identifier of the finger dragging a thumb; undefined when no touch drag is registered. */
-  private dragTouchId?: number;
 
   rootClasses = computed(() => cn('relative overflow-hidden', this.class()));
 
@@ -188,7 +186,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     // A second finger must not end the first finger's drag. A registered drag
     // whose finger is no longer down is stale (its touchend never reached window,
     // e.g. the thumb under it was removed) and must not block the grab.
-    if (fromTouch && this.isDragFingerDown(event.touches)) return;
+    if (isDragHeld(this.dragCleanup, event)) return;
     if (!fromTouch && event.button !== 0) return;
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;
@@ -206,7 +204,6 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     // A drag whose mouseup never reached window (released over an iframe, or
     // swallowed by a context menu) is still registered: drop it, never the grab.
     this.dragCleanup?.();
-    this.dragTouchId = fromTouch ? (event.changedTouches[0] ?? event.touches[0])?.identifier : undefined;
     this.dragCleanup = onPointerDrag(
       (clientX, clientY, moveEvent) => {
         // No button held during a mouse drag means the mouseup was lost (released
@@ -224,15 +221,9 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
       },
       () => {
         this.dragCleanup = undefined;
-        this.dragTouchId = undefined;
       },
       event,
     );
-  }
-
-  private isDragFingerDown(touches: TouchList): boolean {
-    return this.dragTouchId !== undefined &&
-      Array.from(touches).some((touch) => touch.identifier === this.dragTouchId);
   }
 
   /**

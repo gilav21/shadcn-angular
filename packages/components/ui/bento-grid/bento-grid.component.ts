@@ -23,7 +23,7 @@ import {
     ContextMenuItemComponent,
 } from '../context-menu';
 import { UiComponentOutletDirective } from '../component-outlet.directive';
-import { onLongPress, onPointerDrag, pointOf } from '../../lib/touch';
+import { onLongPress, onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 
 
 
@@ -944,6 +944,7 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         if (!this.editable()) return;
         event.preventDefault();
         event.stopPropagation();
+        if (isDragHeld(this.resizeDragCleanup, event)) return;
 
         const { x: startClientX, y: startClientY } = pointOf(event);
 
@@ -1036,6 +1037,7 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         if (this.resizingItemId()) return;
         // Only the grip drags: a touchstart on the body must stay a native scroll gesture.
         if (!(event.target as Element | null)?.closest('[data-slot="bento-drag-handle"]')) return;
+        if (isDragHeld(this.touchDragCleanup, event)) return;
 
         const { x, y } = pointOf(event);
         const element = (event.target as HTMLElement).closest<HTMLElement>('.bento-item');

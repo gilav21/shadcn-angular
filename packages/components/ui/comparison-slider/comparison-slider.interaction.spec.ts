@@ -106,6 +106,10 @@ describe('ComparisonSliderComponent — pointer & resize interactions', () => {
         root.dispatchEvent(touch('touchstart', [resting, finger(100)], [finger(100)]));
         expect(component.position()).toBe(25);
 
+        const second = { identifier: 9, clientX: 360, clientY: 0 };
+        root.dispatchEvent(touch('touchstart', [resting, finger(100), second], [second]));
+        expect(component.position()).toBe(25);
+
         globalThis.dispatchEvent(touch('touchend', [finger(100)], [resting]));
         globalThis.dispatchEvent(touch('touchmove', [finger(200)], [finger(200)]));
         expect(component.position()).toBe(50);

@@ -20,7 +20,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/f
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COLOR_PICKER_LOCALES, type ColorPickerLocale } from './color-picker.locales';
-import { onPointerDrag, pointOf } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import {
     parseColor,
     formatHex,
@@ -414,6 +414,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     onAreaTouchStart(event: TouchEvent): void {
         if (this.isDisabled() || event.touches.length === 0) return;
         event.preventDefault();
+        if (isDragHeld(this.dragCleanup, event)) return;
         this.startAreaDrag(event);
     }
 
