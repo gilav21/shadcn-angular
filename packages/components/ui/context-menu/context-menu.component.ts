@@ -154,13 +154,14 @@ export class ContextMenuComponent implements OnDestroy {
     /**
      * Opens the menu with its top-left corner at viewport coordinates
      * (`x`, `y`) — pass `clientX`/`clientY`, not page coordinates, since the
-     * content is `position: fixed`. The content is clamped 8px inside the
-     * viewport before it is painted, and again whenever its size changes.
+     * content is `position: fixed`. A menu that would overflow the viewport is
+     * moved 8px inside it before it is painted, and it is placed again
+     * whenever its size changes.
      * Calling this while already open repositions it and closes any open
      * sub-menu. `data` is stashed
      * on the `data` signal for the duration, so a shared menu can read which
      * row was right-clicked. Closed again by {@link close}, an outside click,
-     * Escape, a scroll outside the menu's own panels, or selecting an item. A
+     * Escape, a scroll outside any context menu's panels, or selecting an item. A
      * panel taller than the viewport scrolls, and starts at its top here.
      */
     show(x: number, y: number, data?: unknown): void {

@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { createResizeObserver } from '../../../lib/observers';
+import { watchPanel } from '../context-menu-panel.utils';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
 import { CONTEXT_MENU } from '../context-menu.component';
 
@@ -77,7 +77,7 @@ export class ContextMenuContentComponent implements OnDestroy {
     private embeddedViewRef: EmbeddedViewRef<unknown> | null = null;
     private portalHost: HTMLElement | null = null;
     private returnFocusTo: HTMLElement | null = null;
-    private sizeObserver: ResizeObserver | null = null;
+    private unwatchPanel: (() => void) | null = null;
 
     adjustedPosition = signal({ x: 0, y: 0 });
 
@@ -125,17 +125,13 @@ export class ContextMenuContentComponent implements OnDestroy {
         this.embeddedViewRef.rootNodes.forEach((node: Node) => {
             this.portalHost?.appendChild(node);
         });
-        this.watchSize();
+        this.watch();
     }
 
-    /** Places the panel again, before the next paint, whenever its size changes: entries can render or arrive after it opens. */
-    private watchSize(): void {
+    private watch(): void {
         const panel = this.panel();
-        this.sizeObserver = createResizeObserver(() => {
-            this.calculatePosition();
-            this.contextMenu?.followFlyouts();
-        });
-        if (panel) this.sizeObserver?.observe(panel);
+        if (!panel) return;
+        this.unwatchPanel = watchPanel(panel, () => this.calculatePosition(), () => this.contextMenu?.followFlyouts());
     }
 
     /**
@@ -152,8 +148,8 @@ export class ContextMenuContentComponent implements OnDestroy {
 
     private teardown(): void {
         this.returnFocusTo = null;
-        this.sizeObserver?.disconnect();
-        this.sizeObserver = null;
+        this.unwatchPanel?.();
+        this.unwatchPanel = null;
         this.embeddedViewRef?.destroy();
         this.embeddedViewRef = null;
         this.portalHost?.remove();

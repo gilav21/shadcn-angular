@@ -315,6 +315,9 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
             expect(Math.abs(box(flyoutPanel()).top - (before - 30))).toBeLessThanOrEqual(1);
         });
         expectBesideTrigger();
+        // Focus in the flyout of the flyout, as a keyboard user's is.
+        document.querySelectorAll<HTMLElement>('[data-slot="context-menu-sub-content"]')[1]
+            .querySelector<HTMLElement>('[data-slot="context-menu-item"]')!.focus({ preventScroll: true });
 
         rootPanel().scrollTop = 600;
 
@@ -322,6 +325,28 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
             expect(document.querySelector('[data-slot="context-menu-sub-content"]')).toBeNull();
         });
         expect(menu.open()).toBe(true);
+        // Not lost with the flyout: the arrow keys still reach the menu.
+        expect(document.activeElement).toBe(subTrigger());
+    });
+
+    // At its maximum height the panel does not change size, and nothing scrolls: only its entries move.
+    it('moves a flyout with its trigger as entries arrive above it in a full-height menu', async () => {
+        const { show, openFlyout, fixture } = await render(host => {
+            host.entries.set(numbered('File', 2));
+            host.laterEntries.set(numbered('Other', 60));
+            host.subEntries.set(['Drive']);
+        });
+        show(8, 8);
+        openFlyout();
+        await frames();
+        const before = box(flyoutPanel()).top;
+
+        fixture.componentInstance.entries.set(numbered('File', 5));
+
+        await vi.waitFor(() => {
+            expect(box(flyoutPanel()).top).toBeGreaterThan(before);
+            expect(Math.abs(box(flyoutPanel()).top - subTrigger().getBoundingClientRect().top)).toBeLessThanOrEqual(1);
+        });
     });
 
     // A parent flyout closes when the pointer goes on into its own flyout, which stays: it has no trigger to follow.

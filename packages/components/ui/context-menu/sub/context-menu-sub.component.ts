@@ -69,20 +69,26 @@ export class ContextMenuSubComponent implements OnDestroy {
      */
     follow(): void {
         if (!this.isOpen()) return;
-        if (this.isScrolledOutOfView()) this.dismiss();
-        else this.content?.calculatePosition();
+        const gone = this.scrolledAway();
+        if (!gone) {
+            this.content?.calculatePosition();
+            return;
+        }
+        // Focus would go with the flyout: leave it on the row of the menu that is still there, for the arrow keys.
+        if (this.content?.holdsFocus()) gone.getTriggerElement()?.focus({ preventScroll: true });
+        this.dismiss();
     }
 
-    /** Whether this sub's trigger, or the one of a sub it is nested in, is entirely outside its panel. */
-    private isScrolledOutOfView(): boolean {
+    /** The outermost sub, of this one and those it is nested in, whose trigger is entirely outside its panel. */
+    private scrolledAway(): ContextMenuSubComponent | null {
+        const outer = this.parent?.scrolledAway();
+        if (outer) return outer;
         const trigger = this.getTriggerElement();
         const panel = trigger?.closest('[role="menu"]');
-        if (trigger && panel) {
-            const row = trigger.getBoundingClientRect();
-            const view = panel.getBoundingClientRect();
-            if (row.bottom < view.top || row.top > view.bottom) return true;
-        }
-        return this.parent?.isScrolledOutOfView() ?? false;
+        if (!trigger || !panel) return null;
+        const row = trigger.getBoundingClientRect();
+        const view = panel.getBoundingClientRect();
+        return row.bottom < view.top || row.top > view.bottom ? this : null;
     }
 
     private trigger: ContextMenuSubTriggerComponent | null = null;

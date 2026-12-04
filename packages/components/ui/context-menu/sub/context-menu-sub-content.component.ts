@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
-import { createResizeObserver } from '../../../lib/observers';
+import { watchPanel } from '../context-menu-panel.utils';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
 import { CONTEXT_MENU } from '../context-menu.component';
 import { CONTEXT_MENU_SUB, type ContextMenuSubComponent } from './context-menu-sub.component';
@@ -69,7 +69,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
 
     private embeddedViewRef: EmbeddedViewRef<unknown> | null = null;
     private portalHost: HTMLElement | null = null;
-    private sizeObserver: ResizeObserver | null = null;
+    private unwatchPanel: (() => void) | null = null;
     portalPosition = signal({ x: 0, y: 0 });
 
     constructor() {
@@ -113,23 +113,19 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         this.embeddedViewRef.rootNodes.forEach((node: Node) => {
             this.portalHost?.appendChild(node);
         });
-        this.watchSize();
+        this.watch();
     }
 
-    /** Places the flyout again, before the next paint, whenever its size changes: entries can render or arrive after it opens. */
-    private watchSize(): void {
+    private watch(): void {
         const panel = this.panel();
-        this.sizeObserver = createResizeObserver(() => {
-            this.calculatePosition();
-            // Its own sub-triggers moved with it.
-            this.contextMenu?.followFlyouts();
-        });
-        if (panel) this.sizeObserver?.observe(panel);
+        if (!panel) return;
+        // Its own sub-triggers move with it.
+        this.unwatchPanel = watchPanel(panel, () => this.calculatePosition(), () => this.contextMenu?.followFlyouts());
     }
 
     private hidePortal(): void {
-        this.sizeObserver?.disconnect();
-        this.sizeObserver = null;
+        this.unwatchPanel?.();
+        this.unwatchPanel = null;
         if (this.embeddedViewRef) {
             this.embeddedViewRef.destroy();
             this.embeddedViewRef = null;
@@ -208,6 +204,11 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         'animate-in fade-in-0 zoom-in-95',
         this.class()
     ));
+
+    /** Whether the focused element is in this flyout. */
+    holdsFocus(): boolean {
+        return this.panel()?.contains(this.document.activeElement) ?? false;
+    }
 
     /**
      * Moves focus to the first enabled entry of the open flyout — called by
