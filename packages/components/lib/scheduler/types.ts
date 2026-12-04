@@ -175,3 +175,69 @@ export interface ExpansionResult {
     /** True when a cap stopped the expansion: the list is incomplete. */
     truncated: boolean;
 }
+
+/** An attendee's reply (iCalendar PARTSTAT). */
+export type AttendeeStatus = 'accepted' | 'declined' | 'tentative' | 'needs-action';
+
+/** A person on an event: display data only. */
+export interface EventPerson {
+    name?: string;
+    email?: string;
+}
+
+/**
+ * The default event shape: what `parseICS` produces and `toICS` consumes.
+ *
+ * Date strings take one of four forms, which `parseICS` always produces and
+ * `toICS` writes back unchanged: date-only (`2026-12-25`) for all-day events;
+ * an offset (`2026-11-02T09:00:00+02:00`) when `timeZone` names the zone it
+ * was authored in; `Z` for UTC; no offset (`2026-03-11T09:00:00`) for
+ * floating time, which means the same wall time in any zone.
+ *
+ * @example
+ * const event: SchedulerEvent = { id: 'standup', title: 'Standup', start: '2026-03-02T09:00:00-05:00', end: '2026-03-02T09:15:00-05:00', timeZone: 'America/New_York', rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' };
+ */
+export interface SchedulerEvent<TMeta = unknown> {
+    id: string;
+    title: string;
+    /** ISO 8601. With an offset or Z = an instant. Date-only (`2027-03-14`) = all-day. No offset = floating. */
+    start: string;
+    /** Exclusive. */
+    end: string;
+    /** Inferred from a date-only start when omitted. */
+    allDay?: boolean;
+    /** IANA zone the event was authored in; recurrence keeps wall-clock time here. Default: the display zone. */
+    timeZone?: string;
+    /** RFC 5545 RRULE value without the `RRULE:` prefix, e.g. `FREQ=WEEKLY;BYDAY=MO,WE`. */
+    rrule?: string;
+    exdates?: string[];
+    rdates?: string[];
+    /** On an override: the series it belongs to and the original start it replaces. */
+    seriesId?: string;
+    recurrenceId?: string;
+    calendarId?: string;
+    color?: string;
+    location?: string;
+    description?: string;
+    /** iCalendar CATEGORIES. */
+    categories?: string[];
+    organizer?: EventPerson;
+    attendees?: (EventPerson & { status?: AttendeeStatus })[];
+    editable?: boolean;
+    meta?: TMeta;
+}
+
+/** A component `parseICS` read past without importing (VTODO, VALARM, VJOURNAL…). */
+export interface SkippedComponent {
+    component: string;
+    /** The UID of the component, or of the event it sat in. */
+    uid?: string;
+}
+
+/** Result of `parseICS`. */
+export interface ICSImport {
+    events: SchedulerEvent[];
+    skipped: SkippedComponent[];
+    /** What was imported approximately: an unknown TZID read as floating time, an unsupported RRULE dropped. */
+    warnings: string[];
+}

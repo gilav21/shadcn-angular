@@ -5,3 +5,4 @@ export * from './week-start';
 export * from './rrule';
 export * from './recurrence';
 export * from './rrule-describe';
+export * from './ics';
