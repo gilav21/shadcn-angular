@@ -378,6 +378,8 @@ export interface RowActionContext<T> {
 }
 
 export type CellFlashDirection = 'up' | 'down' | 'changed';
+/** `again` marks every other flash of a cell that changes while still flashing, so it replays. */
+export type CellFlashState = CellFlashDirection | `${CellFlashDirection} again`;
 
 export interface CellRange {
     startRow: number;

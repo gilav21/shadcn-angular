@@ -527,3 +527,100 @@ describe('DataTableComponent column auto-fit by touch (browser)', () => {
         expect(headerWidth()).toBe(initial + 40);
     });
 });
+
+interface Quote {
+    id: string;
+    symbol: string;
+    price: number;
+    venue: string;
+    status: string;
+    children?: Quote[];
+}
+
+const QUOTES: Quote[] = [
+    { id: '1', symbol: 'ACME', price: 10, venue: 'NYSE', status: 'open', children: [] },
+    { id: '2', symbol: 'GLOBEX', price: 20, venue: 'LSE', status: 'open' },
+];
+
+const QUOTE_COLUMNS: ColumnDef<Quote>[] = [
+    { accessorKey: 'symbol', header: 'Symbol', pin: 'left', width: '100px' },
+    { accessorKey: 'price', header: 'Price' },
+    { accessorKey: 'venue', header: 'Venue' },
+    { accessorKey: 'status', header: 'Status', pin: 'right', width: '100px' },
+];
+
+/** Every template branch that renders data cells. */
+describe('DataTableComponent - a changed cell is visibly flashed', () => {
+    const COLUMNS = ['symbol', 'price', 'venue', 'status'];
+
+    const setup = async (inputs: Record<string, unknown>) => {
+        const fixture = TestBed.createComponent(DataTableComponent<Quote>);
+        const host = fixture.nativeElement as HTMLElement;
+        host.style.cssText = 'display: block; width: 600px; height: 300px';
+        const settle = async (): Promise<void> => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+        };
+        for (const [name, value] of Object.entries({
+            data: structuredClone(QUOTES),
+            columns: QUOTE_COLUMNS,
+            getRowId: (row: Quote) => row.id,
+            enableCellFlash: true,
+            cellFlashDuration: 4000,
+            ...inputs,
+        })) {
+            fixture.componentRef.setInput(name, value);
+        }
+        await settle();
+        const cell = (column: string): HTMLElement =>
+            host.querySelector(`[data-column="${column}"]:not([data-slot="table-head"])`)!;
+        const change = async (price: number): Promise<void> => {
+            const changed = structuredClone(QUOTES);
+            changed[0] = { ...changed[0], symbol: `ACME${price}`, price, venue: `TSE${price}`, status: `halted${price}` };
+            fixture.componentRef.setInput('data', changed);
+            await settle();
+        };
+        return { fixture, settle, cell, change };
+    };
+
+    it.each([
+        { mode: 'a plain table', inputs: {} },
+        { mode: 'a virtual table', inputs: { enableVirtualScroll: true } },
+        { mode: 'a tree table', inputs: { enableSubRows: true } },
+        { mode: 'a virtual tree table', inputs: { enableSubRows: true, enableVirtualScroll: true } },
+        { mode: 'a grouped table', inputs: { groupBy: 'status' } },
+    ])('in $mode, pinned columns included', async ({ inputs }) => {
+        const { fixture, cell, change } = await setup(inputs);
+        const backgrounds = COLUMNS.map(column => getComputedStyle(cell(column)).backgroundColor);
+
+        await change(11);
+
+        const rendered = COLUMNS.map((column, index) => {
+            const style = getComputedStyle(cell(column));
+            const timing = [style.animationName.endsWith('ui-cell-flash'), style.animationDuration];
+            // What is left without the animation, as at --motion 0: the tint, over an untouched background.
+            cell(column).getAnimations().forEach(animation => animation.cancel());
+            return [column, ...timing, style.boxShadow.includes('inset'), style.backgroundColor === backgrounds[index]];
+        });
+
+        expect(rendered).toEqual(COLUMNS.map(column => [column, true, '4s', true, true]));
+        fixture.destroy();
+    });
+
+    it('replays a repeat change and leaves the focused cell its ring', async () => {
+        const { fixture, settle, cell, change } = await setup({});
+        fixture.componentInstance.focusedCell.set({ rowIndex: 0, columnKey: 'price' });
+        await settle();
+
+        await change(11);
+        await change(12);
+
+        const style = getComputedStyle(cell('price'));
+        expect(style.animationName).toMatch(/ui-cell-flash-again$/);
+        expect(cell('price').getAnimations()).toHaveLength(1);
+        expect(style.boxShadow).toContain('0px 0px 0px 2px inset');
+        expect(style.boxShadow.split('inset')).toHaveLength(3);
+        fixture.destroy();
+    });
+});

@@ -28,6 +28,7 @@ import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
+import { isSameCellContent, toCellContent } from "./data-table.cell-content";
 import {
   DataTableAddonHost,
   AddonSlotRegistry,
@@ -89,6 +90,7 @@ import {
   RowDragPosition,
   CellRange,
   CellFlashDirection,
+  CellFlashState,
   CellStyleColumn,
   GroupRow,
   DataTableDisplayRow,
@@ -367,6 +369,7 @@ function columnMinWidthPx(col: CellStyleColumn): number {
     '[class]': 'hostClasses()',
     '[attr.dir]': 'dir()',
     '[attr.data-ui-theme]': 'theme()',
+    '[style.--cell-flash-duration]': "cellFlashDuration() + 'ms'",
   },
   templateUrl: './data-table.component.html',
   styleUrl: './data-table.component.css',
@@ -1809,33 +1812,31 @@ export class DataTableComponent<T>
   });
 
   private readonly previousCellValues = new Map<string, Map<string, unknown>>();
-  readonly flashingCells = signal<Map<string, "up" | "down" | "changed">>(
-    new Map(),
-  );
-  private readonly flashTimers: ReturnType<typeof setTimeout>[] = [];
+  readonly flashingCells = signal<Map<string, CellFlashState>>(new Map());
+  /** The latest change of each flashing cell; only that change's timer may end its flash. */
+  private readonly flashBatches = new Map<string, number>();
+  private lastFlashBatch = 0;
+  private readonly flashTimers = new Set<ReturnType<typeof setTimeout>>();
 
   /**
-   * Animation classes for a cell that just changed — green for a numeric
-   * increase, red for a decrease, yellow for any other change — or `''` when the
-   * cell is not flashing. Requires {@link enableCellFlash}.
+   * How a cell that just changed is flashing — `'up'` for a numeric increase, `'down'` for a
+   * decrease, `'changed'` for any other change — or `null`; see {@link CellFlashState} for `again`.
+   * Rendered as the cell's `data-flash`, which the stylesheet colours and animates. Requires
+   * {@link enableCellFlash}.
    */
-  getCellFlashClass(rowId: string, columnKey: string): string {
-    const flash = this.flashingCells().get(`${rowId}:${columnKey}`);
-    if (!flash) return "";
-    if (flash === "up")
-      return "animate-[flash-up_calc(0.5s_*_var(--motion,1))_ease-out] bg-green-500/20";
-    if (flash === "down")
-      return "animate-[flash-down_calc(0.5s_*_var(--motion,1))_ease-out] bg-red-500/20";
-    return "animate-[flash-changed_calc(0.5s_*_var(--motion,1))_ease-out] bg-yellow-500/20";
+  getCellFlash(row: T, col: { accessorKey: unknown }): CellFlashState | null {
+    const flashes = this.flashingCells();
+    if (flashes.size === 0) return null;
+    return flashes.get(`${this.getRowId()(row)}:${String(col.accessorKey)}`) ?? null;
   }
 
   private diffCellValues(
-    data: T[], columns: ColumnDef<T>[], getId: (row: T) => string
+    rows: T[], columns: ColumnDef<T>[], getId: (row: T) => string
   ): Map<string, CellFlashDirection> {
     const prev = this.previousCellValues;
     const flashes = new Map<string, CellFlashDirection>();
 
-    for (const row of data) {
+    for (const row of rows) {
       const rowId = getId(row);
       const prevRow = prev.get(rowId);
       if (!prevRow) continue;
@@ -1851,11 +1852,12 @@ export class DataTableComponent<T>
     for (const col of columns) {
       if (col.enableCellFlash === false) continue;
       const key = String(col.accessorKey);
-      if (key.startsWith('_')) continue;
+      // A column just added has nothing to have changed from.
+      if (key.startsWith('_') || !prevRow.has(key)) continue;
 
       const oldVal = prevRow.get(key);
-      const newVal = this.resolveColumnValue(row, col, key);
-      if (oldVal === newVal) continue;
+      const newVal = toCellContent(this.getCellValue(row, col.accessorKey, col));
+      if (isSameCellContent(oldVal, newVal)) continue;
 
       const cellKey = `${rowId}:${key}`;
       flashes.set(cellKey, this.classifyChange(oldVal, newVal));
@@ -1871,19 +1873,22 @@ export class DataTableComponent<T>
     return 'changed';
   }
 
-  private resolveColumnValue(row: T, col: ColumnDef<T>, key: string): unknown {
-    return col.accessorFn ? col.accessorFn(row) : (row as Record<string, unknown>)[key];
+  /** The rows cell flash watches: with sub-rows, the whole tree, expanded or not. */
+  private cellFlashRows(rows: T[]): T[] {
+    if (!this.enableSubRows()) return rows;
+    const getChildren = this.getChildren();
+    return rows.flatMap((row) => [row, ...this.cellFlashRows(getChildren(row) ?? [])]);
   }
 
-  private snapshotCellValues(data: T[], columns: ColumnDef<T>[], getId: (row: T) => string): void {
+  private snapshotCellValues(rows: T[], columns: ColumnDef<T>[], getId: (row: T) => string): void {
     this.previousCellValues.clear();
-    for (const row of data) {
+    for (const row of rows) {
       const rowId = getId(row);
       const rowMap = new Map<string, unknown>();
       for (const col of columns) {
         const key = String(col.accessorKey);
         if (key.startsWith('_')) continue;
-        rowMap.set(key, this.resolveColumnValue(row, col, key));
+        rowMap.set(key, toCellContent(this.getCellValue(row, col.accessorKey, col)));
       }
       this.previousCellValues.set(rowId, rowMap);
     }
@@ -1891,27 +1896,55 @@ export class DataTableComponent<T>
 
   private setupCellFlashEffect(): void {
     effect(() => {
-      if (!this.enableCellFlash()) return;
-      const data = this.data();
+      if (!this.enableCellFlash()) {
+        // Turned back on, it starts from what is there then, not from before.
+        this.previousCellValues.clear();
+        // The timers still pending then find nothing to end.
+        if (untracked(this.flashingCells).size > 0) this.flashingCells.set(new Map());
+        return;
+      }
+      const rows = this.cellFlashRows(this.data());
       const getId = this.getRowId();
       const columns = this.columns();
       const duration = this.cellFlashDuration();
 
-      const flashes = this.diffCellValues(data, columns, getId);
-      this.snapshotCellValues(data, columns, getId);
+      const flashes = this.diffCellValues(rows, columns, getId);
+      this.snapshotCellValues(rows, columns, getId);
 
-      if (flashes.size > 0) {
-        this.flashingCells.set(flashes);
-        // Scaled by --motion like every other timed effect, so a flash animation
-        // on the class is not cut short at 1.5. At 0 the full window holds: the
-        // tint alone still says which cells changed, and it does not move.
-        const scale = motionScale();
-        const timer = setTimeout(() => {
-          this.flashingCells.set(new Map());
-        }, scale === 0 ? duration : duration * scale);
-        this.flashTimers.push(timer);
-      }
+      if (flashes.size > 0) this.startFlash(flashes, duration);
     });
+  }
+
+  private startFlash(changes: Map<string, CellFlashDirection>, duration: number): void {
+    const batch = ++this.lastFlashBatch;
+    // The effect that calls this must not depend on what it writes.
+    const cells = new Map(untracked(this.flashingCells));
+    for (const [key, direction] of changes) {
+      const replay = cells.get(key)?.endsWith(' again') === false;
+      cells.set(key, replay ? `${direction} again` : direction);
+      this.flashBatches.set(key, batch);
+    }
+    this.flashingCells.set(cells);
+
+    // Scaled by --motion like the stylesheet's animation, so that is not cut
+    // short at 1.5. At 0 the full window holds: the tint alone still says which
+    // cells changed, and it does not move.
+    const scale = motionScale();
+    const timer = setTimeout(() => {
+      this.flashTimers.delete(timer);
+      this.endFlash(changes.keys(), batch);
+    }, scale === 0 ? duration : duration * scale);
+    this.flashTimers.add(timer);
+  }
+
+  private endFlash(keys: Iterable<string>, batch: number): void {
+    const cells = new Map(this.flashingCells());
+    for (const key of keys) {
+      if (this.flashBatches.get(key) !== batch) continue;
+      this.flashBatches.delete(key);
+      cells.delete(key);
+    }
+    this.flashingCells.set(cells);
   }
 
   private setupPaginationEffect(): void {
