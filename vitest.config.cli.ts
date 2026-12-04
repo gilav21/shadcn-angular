@@ -10,6 +10,7 @@ export default defineConfig({
             'e2e/orchestrator/**/*.{test,spec}.ts',
         ],
         exclude: ['**/node_modules/**', '**/dist/**'],
+        setupFiles: ['vitest.setup.cli.ts'],
         reporters: ['default'],
         // These are not pure unit tests: many scan the whole repo or spawn git and
         // node, and all ~100 files run in parallel (in the release preflight too).
