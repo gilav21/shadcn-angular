@@ -2,7 +2,8 @@
 
 > # 🛑 STOP — READ BEFORE ANY WORK
 >
-> **This spec depends on:** `scheduler-time-and-recurrence-lib-spec.md`
+> **This spec depends on:** `scheduler-time-and-recurrence-lib-spec.md` ·
+> `scheduler-model-and-rules-spec.md` (added in revision 2)
 >
 > **Before writing any code, verify each prerequisite is complete** by checking
 > its Completion Log — every task row must show a review score ≥ 91.
@@ -19,6 +20,21 @@ Interaction that *changes* events (drag, resize, create, editor) is
 **Source plan:** `specs/ideas-backlog-2026-08-19.md` §1 Tier A item 4;
 maintainer decisions 2026-12-04 (views: day, week, work-week, custom N-day,
 month, year, agenda; display zone + per-event zone; full RRULE).
+
+> **⚠️ Revision 2 (2026-12-04, afternoon) — generic data.** The scheduler is
+> generic, `ui-scheduler<T>`, and reads the developer's own objects through
+> the adapter from `scheduler-model-and-rules-spec.md`.
+> - **Read:** `[events]: SchedulerEvent[]` throughout this spec now means
+>   `[items]: T[]` + `[adapter]`. With no adapter, `SCHEDULER_EVENT_ADAPTER`
+>   is used, so the simple-mode example still works with `[items]="events"`.
+> - **New:** use cases UC-24…UC-31 add item types, rule-violation markings, a
+>   conflicts panel, markings, status classes, named time slots and dimension
+>   filters. They come from `specs/scheduler-use-cases-and-integrations.md`
+>   (G-7, G-8).
+> - **Moved:** the grouped (per worker/room) views moved to
+>   `scheduler-grouped-views-spec.md`.
+>
+> The original text is kept below.
 
 ---
 
@@ -100,11 +116,26 @@ and whose source they own.
 | UC-22 | Density and theme: `--density-scheduler` scales paddings/row heights; light and dark mode render with theme tokens; `class` merges on the host. |
 | UC-23 | Performance: a week with 500 events and a month with 2,000 events (incl. 100 recurring series) render within the budgets in §3.2. |
 
+**Added in revision 2:**
+
+| ID | Use case |
+|---|---|
+| UC-24 | **Own data:** `<ui-scheduler [items]="shifts()" [adapter]="shiftAdapter">` renders the hospital roster fixture (model spec) with no mapping code. Every output (`eventClick` etc.) and template context carries the developer's `T`, typed. |
+| UC-25 | **Item types:** `[itemTypes]` gives each type its colour, icon and label. `<ng-template uiSchedulerItem="shift" let-occ>` renders one type differently from another (a shift shows the worker avatar; a meeting shows the room). Falls back to the generic `uiSchedulerEvent` template, then to the default rendering. |
+| UC-26 | **Violations visible:** with `[rules]`, each occurrence that breaks a rule gets a severity marking: error = solid red ring + icon, warning = amber, info = dotted. Colour is never the only signal; the icon and accessible name say it too. Hover, focus or tap shows the messages. |
+| UC-27 | **Conflicts panel:** an optional `<ui-scheduler-conflicts>` (side panel or toolbar badge with count) lists all violations in the evaluated range, grouped by rule and severity. Activating one navigates to and focuses the involved item, or the time range for key-level violations. `violationsChange` emits the list for the consumer's own UI. |
+| UC-28 | **Markings:** `[markings]` render `shade` as a tinted band with optional label (holiday, exam week), `block` as a hatched band that also refuses slot activation (with an announcement), and `skip` as a ghosted "cancelled: <title>" occurrence when `showSkipped` is on. Markings scoped to a dimension key render only in views filtered or grouped by that key. |
+| UC-29 | **Status and custom classes:** `[itemClass]="(occ, violations) => string"` and `[slotClass]="(slot) => string"` let the developer style any status (draft, pending, cancelled, no-show) or any slot (lunch, overtime) without a fixed status enum. |
+| UC-30 | **Named time slots (G-8):** `[timeSlots]="[{ label: 'P1', start: '08:00', end: '08:45' }, …]"` replaces uniform hour rows in time-grid views with the developer's periods: labelled gutter, breaks between periods rendered as gaps, slot activation and snapping by period. |
+| UC-31 | **Dimension filter and colour:** `[filter]="{ worker: ['w-3'] }"` shows only items of those keys (e.g. "my schedule"). `colorBy="ward"` colours items by a dimension key's group colour instead of the item type. The calendars list (UC-13) can list the keys of any dimension (`[sideList]="'ward'"`), with visibility toggles. |
+
 ### 1.4 Explicitly out of scope
 
 - Creating, moving, resizing, deleting or editing events; editor dialog;
   recurrence edit scopes — all in `scheduler-interaction-and-editing-spec.md`.
 - Resource / room / timeline views (maintainer chose not to include them).
+  ⚠️ Revision 2: the maintainer reversed this. They are now
+  `scheduler-grouped-views-spec.md`, which comes after editing.
 - Printing layout, reminders/notifications, free/busy lookup, invitations.
 - Data fetching: the scheduler is controlled; the consumer loads events in
   response to `rangeChange`.
@@ -151,6 +182,14 @@ geometry in the browser leg, never class strings.
 | T-22 | `perf: week 500 events first render < 120 ms p95; month 2,000 events < 200 ms p95; navigation re-render < 50 ms p95` (best of 3, logged) | UC-23 | browser, measured |
 | T-23 | Storybook: every view, side panel, RTL, dark, dense, empty, many-overlaps, custom templates — axe clean | all | a11y |
 | T-24 | e2e harness `e2e/harness/scheduler/` — consumer install; switch views; navigate; open "+N more"; toggle a calendar | UC-2, UC-3, UC-10, UC-13 | e2e |
+| T-25 | `roster fixture renders through the shift adapter; eventClick payload is the original Shift object (identity)` | UC-24 | component |
+| T-26 | `per-type template, generic template, default — precedence` | UC-25 | component |
+| T-27 | `violation markings per severity: ring/icon present, accessible name includes the message, tap shows messages` (rendered, not class strings) | UC-26 | browser |
+| T-28 | `conflicts panel lists roster violations grouped; activating one focuses the item or scrolls to the key-level range` | UC-27 | component |
+| T-29 | `markings: shade band, block hatched and refuses slotClick with announcement, skip ghost when showSkipped` | UC-28 | browser |
+| T-30 | `itemClass/slotClass applied` and `school periods: gutter labels, break gaps, slotClick returns the period range` | UC-29, UC-30 | component |
+| T-31 | `filter by worker; colorBy ward; side list of a dimension toggles visibility` | UC-31 | component |
+| T-32 | `perf with rules: roster month (2,000 items, 6 rules) first render < 250 ms p95` | UC-26 | browser, measured |
 
 ### 2.2 Edge cases the tests must sample
 
@@ -342,7 +381,10 @@ panel), `ui-tooltip` — barrel imports only.
 | 5 | Side panel: mini-month + calendars list | UC-13, UC-14 | ⬜ Not started | — | — | — |
 | 6 | Write failing T-15, T-17…T-20; keyboard, grid a11y, RTL, responsive/mobile, swipe, custom templates | UC-16…UC-21 | ⬜ Not started | — | — | — |
 | 7 | Perf test T-22 and fixes | UC-23 | ⬜ Not started | — | — | — |
-| 8 | Storybook (T-23), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
+| 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | ⬜ Not started | — | — | — |
+| 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
+| 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | ⬜ Not started | — | — | — |
+| 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)
 

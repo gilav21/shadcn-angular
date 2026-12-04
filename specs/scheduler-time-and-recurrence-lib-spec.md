@@ -13,6 +13,18 @@
 **Scope:** zoned date arithmetic, RFC 5545 recurrence (RRULE / EXDATE / RDATE /
 overrides), iCalendar import/export, localized recurrence text, event layout
 (time-grid overlap packing, month-row bar packing).
+> **⚠️ Revision 2 (2026-12-04, afternoon).** The maintainer asked for a
+> scheduler that works with the developer's own data (shift rosters,
+> timetables, bookings), not a fixed event type. Two things changed here, and
+> both are marked inline below, with the original text kept:
+> 1. `SchedulerEvent` is **no longer the data model**. It is only the default
+>    shape for simple mode. Recurrence functions take a neutral
+>    `RecurrenceSource` instead (§3.1); the adapter that produces it from any
+>    `T` lives in `scheduler-model-and-rules-spec.md`.
+> 2. **Layout (UC-14, UC-15, T-16, T-17, task 7) moved** to
+>    `scheduler-model-and-rules-spec.md`, which lays out the developer's own
+>    occurrences and adds per-key lanes.
+
 **Source plan:** `specs/ideas-backlog-2026-08-19.md` §1 Tier A item 4;
 maintainer decisions 2026-12-04: **full RRULE**, **display zone + per-event
 zone**, views day / week / work-week / custom N-day / month / year / agenda.
@@ -83,8 +95,8 @@ compute reminders) is a feature in itself.
 | UC-11 | `describeRRule(rule, locale)` produces a readable sentence in English and Hebrew at minimum, with a locale-dictionary extension point for others. |
 | UC-12 | `parseICS(text)` imports VEVENTs (SUMMARY, DESCRIPTION, LOCATION, DTSTART/DTEND/DURATION with TZID or UTC or floating, all-day DATE values, RRULE, EXDATE, RDATE, RECURRENCE-ID, UID, CATEGORIES, ORGANIZER/ATTENDEE as display data), with line unfolding and escaped text, and reports unsupported components without throwing. |
 | UC-13 | `toICS(events)` exports a valid VCALENDAR that re-imports to identical events (`parseICS(toICS(x))` equals `x`) and that Outlook/Google accept (RFC-conformant folding at 75 octets, CRLF, escaped text). |
-| UC-14 | `layoutDayColumn(events, day, zone)` assigns each timed event a column and column span so that overlapping events never overlap visually and each uses the most width it can (expand right when free). |
-| UC-15 | `layoutMonthWeek(events, weekStart, zone, maxLanes)` assigns multi-day and single-day items to lanes in a week row, splits bars at week boundaries with continuation flags, and reports the hidden count per day ("+N more"). |
+| UC-14 | ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` UC-18 (revision 2). Original text: `layoutDayColumn(events, day, zone)` assigns each timed event a column and column span so that overlapping events never overlap visually and each uses the most width it can (expand right when free). |
+| UC-15 | ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` UC-18 (revision 2). Original text: `layoutMonthWeek(events, weekStart, zone, maxLanes)` assigns multi-day and single-day items to lanes in a week row, splits bars at week boundaries with continuation flags, and reports the hidden count per day ("+N more"). |
 | UC-16 | All functions are pure and Angular-free: they run unchanged in Node (verified by a test file that imports them without TestBed). |
 
 ### 1.4 Explicitly out of scope
@@ -132,8 +144,8 @@ committed under `lib/scheduler/__fixtures__/`).
 | T-13 | `parseICS imports the committed Outlook and Google fixtures` (assert titles, zones, rules, exdates, all-day, override linkage) | UC-12 | unit |
 | T-14 | `parseICS unfolds lines, unescapes \\, \\; \\n, and reports VTODO/VALARM as skipped` | UC-12 | unit |
 | T-15 | `toICS output folds at 75 octets (multi-byte safe), uses CRLF, and parseICS(toICS(x)) deep-equals x` | UC-13 | unit |
-| T-16 | `layoutDayColumn: no two placed rects intersect; free space expands right` (classes: no overlap, chain A–B–C where A∩C=∅, full nest, 20 identical starts, zero-length event) — checked by a rect-intersection invariant, plus exact columns for the small cases | UC-14 | unit |
-| T-17 | `layoutMonthWeek splits bars at week edges with continuation flags and counts hidden items per day` | UC-15 | unit |
+| T-16 | ⚠️ **Moved** to the model spec T-19 (revision 2). `layoutDayColumn: no two placed rects intersect; free space expands right` (classes: no overlap, chain A–B–C where A∩C=∅, full nest, 20 identical starts, zero-length event) — checked by a rect-intersection invariant, plus exact columns for the small cases | UC-14 | unit |
+| T-17 | ⚠️ **Moved** to the model spec T-19 (revision 2). `layoutMonthWeek splits bars at week edges with continuation flags and counts hidden items per day` | UC-15 | unit |
 | T-18 | `node-only import: every lib/scheduler module loads and runs in plain vitest node env without Angular` | UC-16 | unit |
 | T-19 | Property test: 300 random rules (fresh seed per run, seed logged) — every occurrence satisfies the rule's BY* filters and lies within [DTSTART, UNTIL]; expansion over [a,c] equals expansion over [a,b] ∪ [b,c] | UC-6, UC-10 | unit |
 
@@ -186,7 +198,34 @@ const occ = expandRecurrence(events, { start, end }, 'Europe/Berlin');
 const placed = layoutDayColumn(occ, day, 'Europe/Berlin');  // [{ occurrence, column, columns, span }]
 ```
 
-**The event model** — shared by all three scheduler specs, defined here:
+**⚠️ Revision 2 — what this library takes as input.** Recurrence and zone
+functions never see the developer's type. They take:
+
+```ts
+export interface RecurrenceSource {
+  /** Identifies the series; the model spec's adapter supplies it from the developer's id. */
+  seriesId: string;
+  start: number;          // epoch ms
+  end: number;            // epoch ms, exclusive
+  allDay: boolean;
+  timeZone: string;       // zone the wall-clock rule is evaluated in
+  rrule?: string;
+  exdates?: number[];
+  rdates?: number[];
+}
+export interface RecurrenceOverride { seriesId: string; recurrenceId: number; start: number; end: number; ref: unknown }
+export function expandRecurrence(sources: RecurrenceSource[], overrides: RecurrenceOverride[],
+  window: { start: number; end: number }, opts?: { maxOccurrences?: number }):
+  { occurrences: { seriesId: string; originalStart: number; start: number; end: number; override?: unknown }[]; truncated: boolean };
+```
+
+Wherever the rest of this spec says `expandRecurrence(event…)`, read
+`expandRecurrence(sources…)`. `SchedulerEvent` below stays as the **default
+simple-mode shape** (`SCHEDULER_EVENT_ADAPTER` in the model spec maps it), and
+`parseICS`/`toICS` keep producing and consuming it, because ICS *is* that shape.
+`Occurrence<T>` moves to the model spec as a generic.
+
+**The event model (original text, superseded as the model; kept as the default shape):**
 
 ```ts
 export interface SchedulerEvent<TMeta = unknown> {
@@ -289,7 +328,7 @@ packages/components/lib/scheduler/
   recurrence.ts        # expandRecurrence, splitSeries, override merge
   rrule-describe.ts    # describeRRule + RecurrenceTextLocale (en, he)
   ics.ts               # parseICS, toICS
-  layout.ts            # layoutDayColumn, layoutMonthWeek
+  layout.ts            # ⚠️ moved to the model spec (revision 2)
   __fixtures__/        # outlook.ics, google.ics, rfc5545-examples.ts
   *.spec.ts            # one per module
 ```
@@ -323,7 +362,7 @@ the scheduler component — verify with the "files[] covers disk" check from
 | 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ⬜ Not started | — | — | — |
 | 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ⬜ Not started | — | — | — |
 | 6 | Write T-13…T-15; implement `ics.ts` incl. Windows-zone mapping | UC-12, UC-13 | ⬜ Not started | — | — | — |
-| 7 | Write T-16, T-17 + §2.3 perf tests; implement `layout.ts` | UC-14, UC-15 | ⬜ Not started | — | — | — |
+| 7 | ~~Write T-16, T-17 + §2.3 perf tests; implement `layout.ts`~~ ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` task 6 (revision 2). Do only the §2.3 perf tests for expansion here. | UC-14, UC-15 (moved) | ⬜ Not started | — | — | — |
 | 8 | Mutation check (§2.5), barrel + JSDoc examples, log results | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)

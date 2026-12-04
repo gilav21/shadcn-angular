@@ -13,69 +13,98 @@ checked against the source first; each spec's §0 records what was found.
 |---|---|
 | Scheduler recurrence | Full RFC 5545 RRULE + EXDATE/RDATE + per-occurrence overrides; "this / this and following / all" edits |
 | Scheduler time zones | Display zone + per-event zone, through `Intl` (no tz database shipped) |
-| Scheduler views | Day, week, work week, custom N-day, month, **year**, agenda. No resource/room view |
+| Scheduler views | Day, week, work week, custom N-day, month, **year**, agenda |
 | Form API | Signal Forms first (structural `value` model, never importing `@angular/forms/signals`), Reactive Forms through CVA + `ValidatorFn` |
 | Diff viewer | Added to the set at the maintainer's request |
+| **Scheduler data model (revision 2, afternoon)** | **The developer's own types**, read and written through an adapter. Named **dimensions** (worker, room, teacher…), **item types** with their own form schemas, **markings**, and a **rules engine** that flags conflicts such as double-booking. It must suit shift rosters, class timetables, bookings and more, not only meetings. |
+| **Grouped views (revision 2)** | ⚠️ Reversed the morning's "no resource view": a **timeline** (row per key) and **group columns** are added |
+| **Integrations (revision 2)** | Analysed in `scheduler-use-cases-and-integrations.md`. A data-source contract with cache, optimism, concurrency and realtime; Google/Graph/ICS adapters; Excel import; recipes; and starter-kit blocks |
 
 ## ⚠️ Order changed from the request, and why
 
 The request ordered them scheduler → form builder → query builder. The
 **query builder now comes before the form builder**: the form's show-if rules
-are query trees, so the form renderer reuses `lib/query.ts`. Building the form
-first would mean writing a second evaluator, then deleting it. The query
-builder is the smallest of the three, so this costs the scheduler nothing:
-Wave 0 runs scheduler-lib, query-builder and diff-viewer in parallel.
+are query trees, so the form renderer reuses `lib/query.ts`. In revision 2
+the **scheduler editor also depends on the form renderer**, since an item
+type's fields are a `FormSchema`. The chains still interleave without anyone
+waiting idle.
 
 ---
 
 ## Wave 0 — start now, no prerequisites, disjoint files
 
-| Spec | Scope | Tasks |
-|---|---|---|
-| `scheduler-time-and-recurrence-lib-spec.md` | Pure `lib/scheduler/`: zoned date math, week start, RRULE parse/expand/describe, ICS import/export, overlap + month-lane layout | 8 |
-| `query-builder-spec.md` | `lib/query.ts` + `lib/query-export.ts` (SQL/Mongo/JSON Logic/URL) + typed accessible `ui-query-builder`; data-table re-pointed at it | 7 |
-| `diff-viewer-spec.md` | `lib/text-diff.ts` (linear-space Myers + word diff) + `ui-diff-viewer` (split/unified, collapse, highlighting, virtualized) | 8 |
+| Spec | Scope |
+|---|---|
+| `scheduler-time-and-recurrence-lib-spec.md` | Pure `lib/scheduler/`: zoned date math, week start, RRULE parse/expand/describe, ICS (layout moved out in revision 2) |
+| `query-builder-spec.md` | `lib/query.ts` + exports (SQL/Mongo/JSON Logic/URL) + typed accessible `ui-query-builder`; data-table re-pointed |
+| `diff-viewer-spec.md` | `lib/text-diff.ts` + `ui-diff-viewer` |
 
-## Wave 1 — needs Wave 0
-
-| Spec | Prerequisites | Scope |
-|---|---|---|
-| `scheduler-views-spec.md` | scheduler-lib | `ui-scheduler` all views, navigation, mini-month, calendars list, zones, a11y, RTL, mobile |
-| `form-builder-renderer-spec.md` | query-builder | `FormSchema` v1 + `ui-form-renderer` (Signal Forms + Reactive), validation as data, conditional rules, sections/steps |
-
-## Wave 2 — needs Wave 1
+## Wave 1
 
 | Spec | Prerequisites | Scope |
 |---|---|---|
-| `scheduler-interaction-and-editing-spec.md` | scheduler-lib, scheduler-views | Drag create/move/resize (mouse+touch+keyboard), quick view, editor dialog, recurrence editor, edit scopes, undo, ICS actions |
-| `form-builder-designer-spec.md` | form-builder-renderer, query-builder | `ui-form-builder`: palette, sortable tree canvas, inspector (options, validators, conditions), preview, JSON, undo |
+| `scheduler-model-and-rules-spec.md` *(rev 2, new)* | time-lib | Adapter for any `T`, dimensions, item types, markings, layout + lanes, rules engine (incl. coverage, weighted capacity, free slots), changes + batch + copyRange, server `validateSchedule` |
+| `form-builder-renderer-spec.md` | query-builder | `FormSchema` v1 + `ui-form-renderer` |
+
+## Wave 2
+
+| Spec | Prerequisites | Scope |
+|---|---|---|
+| `scheduler-views-spec.md` | time-lib, model | `ui-scheduler<T>` views, item types, violation markings, conflicts panel, markings, named time slots, filters |
+| `form-builder-designer-spec.md` | renderer, query-builder | `ui-form-builder` designer |
+
+## Wave 3
+
+| Spec | Prerequisites | Scope |
+|---|---|---|
+| `scheduler-interaction-and-editing-spec.md` | time-lib, views, model, renderer | Drag/resize/create, type-driven form editor, live conflict preview, `blockOn`, availability pickers, recurring scopes, bulk + copy week, undo, ICS actions |
+| `scheduler-data-and-integrations-spec.md` *(rev 2, new)* | model, views | Data-source store (cache, optimistic, 409, realtime), fetch helper, Google/Graph adapters, ICS feeds, Excel import/export, marking sources, recipes |
+
+## Wave 4
+
+| Spec | Prerequisites | Scope |
+|---|---|---|
+| `scheduler-grouped-views-spec.md` *(rev 2, new)* | model, views, editing | Timeline per dimension key (hour→month units, hierarchy, 500 rows virtualized, coverage bands, drag between rows, unscheduled tray) + group columns |
+
+## Wave 5
+
+| Spec | Prerequisites | Scope |
+|---|---|---|
+| `scheduler-starter-kits-spec.md` *(rev 2, new)* | all scheduler specs + renderer | Blocks: `team-calendar`, `shift-roster`, `class-timetable`, `booking-calendar` |
 
 ## Conflict map
 
 | Contested surface | Specs | Rule |
 |---|---|---|
-| `ui/data-table/**` | query-builder only | Check `gh pr list` for open data-table PRs first |
-| `lib/touch.ts` | scheduler-interaction consumes it; #297/#306 are changing it | Start scheduler-interaction only after that work merges, and re-read the signatures |
-| `ui/scheduler/**` | views → interaction | sequential by wave |
-| `ui/form-renderer/**`, `lib/form-schema.ts` | renderer → designer | sequential by wave |
+| `ui/data-table/**` | query-builder; data-integrations (moves `parseClipboardGrid` to `lib/csv.ts`) | different waves; check `gh pr list` for open data-table PRs first |
+| `lib/touch.ts` | scheduler-editing and grouped views consume it; #297/#306 are changing it | start them only after that work merges, and re-read the signatures |
+| `ui/scheduler/scheduler.component.ts` | editing ∥ data-integrations (wave 3) | data work lives in `scheduler-data.store.ts`; resolve the one-line wiring conflict on the integration branch |
+| `lib/scheduler/**` | time-lib → model → data-integrations (adapters/) | sequential by wave; distinct files |
+| `ui/form-renderer/**`, `lib/form-schema.ts` | renderer → designer; scheduler-editing consumes | sequential |
 | `packages/cli/src/registry/index.ts` | every spec adds a hand-authored entry | **union-merge**, never `--ours`; `sync-registry` does not invent entries (`ideas-backlog-index.md` item 2) |
 | `registry.json`, docs artifacts | all | regenerate on the integration branch, never merge |
 
 ## Release consequences (expected — verify with the dry-runs)
 
-- **query-builder:** changes the `@gilav21/shadcn-angular-data-table` closure,
-  so a `data-table` package release is needed after merge. No CLI publish unless
-  the manifest shape changes.
-- **All four:** new components go live on merge. Broad edits to `ui/**` mean
-  the utils baselines need regenerating before the next CLI release.
+- **query-builder:** changes the data-table package closure, so a `data-table`
+  package release follows. **data-integrations** moves `parseClipboardGrid`
+  out of data-table, which needs a data-table release as well.
+- **All:** new components go live on merge. Broad edits to `ui/**` mean the
+  utils baselines need regenerating before the next CLI release.
+- **Open maintainer decision:** a compiled `lib/scheduler` package for Node
+  backends (use-case analysis §4).
 
 ## Progress
 
 | Spec | Written | Implemented |
 |---|---|---|
-| `scheduler-time-and-recurrence-lib-spec.md` | ✅ 2026-12-04 | ⬜ |
-| `scheduler-views-spec.md` | ✅ 2026-12-04 | ⬜ |
-| `scheduler-interaction-and-editing-spec.md` | ✅ 2026-12-04 | ⬜ |
+| `scheduler-time-and-recurrence-lib-spec.md` | ✅ 2026-12-04 (rev 2 same day) | ⬜ |
+| `scheduler-model-and-rules-spec.md` | ✅ 2026-12-04 | ⬜ |
+| `scheduler-views-spec.md` | ✅ 2026-12-04 (rev 2 same day) | ⬜ |
+| `scheduler-interaction-and-editing-spec.md` | ✅ 2026-12-04 (rev 2 same day) | ⬜ |
+| `scheduler-data-and-integrations-spec.md` | ✅ 2026-12-04 | ⬜ |
+| `scheduler-grouped-views-spec.md` | ✅ 2026-12-04 | ⬜ |
+| `scheduler-starter-kits-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `query-builder-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `form-builder-renderer-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `form-builder-designer-spec.md` | ✅ 2026-12-04 | ⬜ |

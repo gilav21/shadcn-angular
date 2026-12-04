@@ -3,7 +3,8 @@
 > # 🛑 STOP — READ BEFORE ANY WORK
 >
 > **This spec depends on:** `scheduler-time-and-recurrence-lib-spec.md` ·
-> `scheduler-views-spec.md`
+> `scheduler-views-spec.md` · `scheduler-model-and-rules-spec.md` ·
+> `form-builder-renderer-spec.md` (the last two added in revision 2)
 >
 > **Before writing any code, verify each prerequisite is complete** by checking
 > its Completion Log — every task row must show a review score ≥ 91.
@@ -20,6 +21,32 @@ following / all" scopes for recurring events, delete, undo, ICS import/export
 actions.
 **Source plan:** maintainer request 2026-12-04 — "an Outlook-like full way to
 display and manage meetings and events".
+
+> **⚠️ Revision 2 (2026-12-04, afternoon) — the developer's fields, the
+> developer's rules.**
+>
+> **The editor is the item type's form.** The fixed field list in §1.1 (title,
+> location, attendees…) stays only as the form of the *default* `event` item
+> type. Every other type renders its own `FormSchema` through
+> `ui-form-renderer`, plus built-in scheduler field types for time, repeat,
+> zone and dimension. See UC-19…UC-21.
+>
+> **Changes are generic.** `SchedulerChange<T>`, `applySchedulerChange` and
+> `invertSchedulerChange` **moved** to `scheduler-model-and-rules-spec.md`
+> (`changes.ts`), taking the adapter. Task 1 below is superseded by that spec.
+>
+> **Rules act during editing:**
+> - live conflict preview while dragging;
+> - opt-in blocking or confirmation by severity;
+> - availability hints in the editor's dimension pickers.
+>
+> See UC-22…UC-24.
+>
+> **Bulk editing (G-6) is now in scope.** It covers multi-select, bulk
+> move/reassign/delete and "copy week" (UC-25), and supersedes the
+> out-of-scope line for multi-select.
+>
+> The original text is kept below.
 
 ---
 
@@ -105,6 +132,13 @@ every backend (REST, GraphQL, Firestore) without the library owning state.
 | UC-15 | `exportICS()` returns a VCALENDAR of the visible (or given) range's series; the toolbar "Import .ics" opens a file picker, parses with `parseICS`, and emits `importRequest({ events, skipped })` — it does not add events itself. |
 | UC-16 | **Custom mode:** the consumer can replace the editor entirely (`<ng-template uiSchedulerEditor let-draft let-save="save" let-cancel="cancel">`), add fields to the built-in editor (`<ng-template uiSchedulerEditorFields let-draft>`), or turn off built-in UI (`[editor]="false"` → consumer listens to `editRequest` and opens their own). |
 | UC-17 | `eventChange` can be **rejected**: the consumer returns `false` from a `canChange(change)` input function (sync or Promise), and the dragged event snaps back with an announcement; a rejected Promise shows the error via toast. |
+| UC-19 | **(rev 2) Type-driven create:** when several `itemTypes` are `creatable`, quick-create shows a type picker (remembering the last choice). A toolbar "New ▾" menu lists types. Drag-create uses the selected type. The draft gets the type's `defaultDuration` and `defaults(draft)`. |
+| UC-20 | **(rev 2) The editor renders the item type's `form`** with `ui-form-renderer`: validation, conditional fields, sections and steps all come from the schema. The built-in field types `scheduler:time-range` (start/end/all-day), `scheduler:repeat` (UC-9's editor), `scheduler:timezone` (UC-10's select) and `scheduler:dimension` (UC-22) can be placed anywhere in the schema. When the schema omits the time range, it is inserted first. Values map to the item through the adapter (model spec UC-7). |
+| UC-21 | **(rev 2) Per-type editor templates:** `<ng-template uiSchedulerEditor="exam" …>` replaces the editor for one type; a type with no `form` gets only the time fields. The `event` type's form reproduces §1.1's fields, so the Outlook experience is just the default schema. |
+| UC-22 | **(rev 2) Availability-aware dimension picker:** the `scheduler:dimension` field (e.g. "Worker") lists the dimension's keys. Each option shows what choosing it would cause, computed with `previewChange`: "Free", "Double-booked 10:00–14:00", "Would exceed 40 h". Options are sorted free first; error options stay selectable unless `blockOn` forbids it. |
+| UC-23 | **(rev 2) Live conflict preview while dragging/resizing:** the ghost shows the would-be severity (ring + icon) and a tooltip with the messages ("Dana would be double-booked"); key-level violations that would appear or disappear (coverage) flash in their range. Budget: preview ≤ 4 ms per frame together with drag rendering. |
+| UC-24 | **(rev 2) Enforcement policy:** `blockOn: 'error' \| 'warning' \| 'never'` (default `'never'`: allowed, then marked) refuses a drop or save that would add violations at or above that severity, snapping back with an announcement. `confirmOn` (default `'never'`) asks "This change adds 2 warnings: … Save anyway?" first. Emitted changes carry `violationsAdded`/`violationsRemoved` so a backend can log overrides. |
+| UC-25 | **(rev 2, G-6) Bulk editing:** multi-select with Ctrl/Cmd+click, Shift+click, lasso drag in empty space, or a "Select" mode toggle on touch. Then move/resize-by-delta, reassign a dimension ("Assign to…"), delete, or duplicate the selection as one `batch` change. "Copy range…" (e.g. last week → this week) uses `copyRange`, with a preview of the conflicts it would create before applying. Undo treats the batch as one step. |
 | UC-18 | Everything works in RTL (drag direction mirrors, `Alt+←/→` follows visual direction), at 320 px (editor becomes a full-height sheet), and on touch-only devices (no hover dependency, ≥ 44 px handles; the resize handle is always visible on touch for the focused event). |
 
 ### 1.4 Explicitly out of scope
@@ -115,7 +149,8 @@ every backend (REST, GraphQL, Firestore) without the library owning state.
 - Rich-text event descriptions (plain text; a consumer can project the RTE via
   UC-16).
 - Conflict detection beyond `canChange` (the consumer decides).
-- Multi-select / bulk move of events; copy-paste between days (follow-up).
+- ~~Multi-select / bulk move of events; copy-paste between days (follow-up).~~
+  ⚠️ Revision 2: now in scope (UC-25).
 - Persisting undo history across reloads.
 
 ---
@@ -154,6 +189,13 @@ applies the change via `applySchedulerChange`.
 | T-18 | `canChange false (sync) snaps back with announcement; rejected Promise snaps back and toasts` | UC-17 | browser |
 | T-19 | `RTL drag direction and Alt+←/→ follow visual direction; 320px editor is a full sheet; coarse-pointer handle ≥ 44px` | UC-18 | browser |
 | T-20 | Storybook: create, move, resize, recurring scope prompt, editor (all repeat modes), readonly, custom editor — axe clean (dialog + popover open states included) | all | a11y |
+| T-22 | (rev 2) `type picker on quick-create; "New ▾" menu; defaults and defaultDuration applied` | UC-19 | component |
+| T-23 | (rev 2) `roster shift editor renders the shift type's FormSchema (worker, role, break) with scheduler:time-range first; save patches the Shift through the adapter (only changed fields differ)` | UC-20 | component |
+| T-24 | (rev 2) `per-type editor template; event type reproduces the Outlook fields` | UC-21 | component |
+| T-25 | (rev 2) `worker picker annotations match previewChange for each candidate on the roster fixture; free first` | UC-22 | component |
+| T-26 | (rev 2) `drag ghost shows would-be error over a double booking and clears when moved away; coverage gap flashes` | UC-23 | browser |
+| T-27 | (rev 2) `blockOn error refuses the drop; confirmOn warning prompts; payload carries violationsAdded/Removed` | UC-24 | browser |
+| T-28 | (rev 2) `multi-select (mouse, keyboard, lasso, touch select mode) → batch move/assign/delete/duplicate; copy last week previews conflicts then applies; one undo restores all` | UC-25 | browser |
 | T-21 | e2e: consumer install; create by drag; move; edit title in dialog; change a recurring occurrence with "This event"; undo | UC-1, UC-3, UC-8, UC-11, UC-13 | e2e |
 
 ### 2.2 Edge cases
@@ -311,13 +353,16 @@ packages/components/ui/scheduler/
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Write failing T-13; implement `scheduler-changes.ts` (apply/invert, all scopes) | UC-11, UC-12 | ⬜ Not started | — | — | — |
+| 1 | ~~Write failing T-13; implement `scheduler-changes.ts` (apply/invert, all scopes)~~ ⚠️ Superseded (revision 2): done in `scheduler-model-and-rules-spec.md` task 5. Here only **verify** T-13 there covers the scopes this UI emits, and tighten `SchedulerItemType.form` to `FormSchema` if the model spec left it `unknown`. | UC-11, UC-12 | ⬜ Not started | — | — | — |
 | 2 | Write failing T-1…T-7, T-18; implement drag state machine: create, move, resize, touch, keyboard, `canChange` | UC-1…UC-6, UC-17 | ⬜ Not started | — | — | — |
 | 3 | Write failing T-8, T-12, T-15; quick view, scope prompt, readonly/editable gating, delete | UC-7, UC-11, UC-14 | ⬜ Not started | — | — | — |
 | 4 | Write failing T-9…T-11; editor dialog, recurrence editor, time zone select | UC-8…UC-10 | ⬜ Not started | — | — | — |
 | 5 | Write failing T-14, T-16, T-17; undo history + toast, ICS import/export actions, custom editor slots | UC-13, UC-15, UC-16 | ⬜ Not started | — | — | — |
 | 6 | T-19 RTL/mobile/touch polish; perf measurement §3.2 | UC-18 | ⬜ Not started | — | — | — |
-| 7 | Storybook (T-20), demo page "Outlook-style team calendar" with copy-paste examples, extend e2e (T-21), `sync-registry --fix`, `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
+| 6a | (rev 2) Write failing T-22…T-24; type-driven create and form-renderer editor with the scheduler field types (rework task 4's editor onto this if task 4 is done) | UC-19…UC-21 | ⬜ Not started | — | — | — |
+| 6b | (rev 2) Write failing T-25…T-27; availability-aware dimension picker, live conflict preview, `blockOn`/`confirmOn` | UC-22…UC-24 | ⬜ Not started | — | — | — |
+| 6c | (rev 2) Write failing T-28; multi-select, batch operations, copy range | UC-25 | ⬜ Not started | — | — | — |
+| 7 | Storybook (T-20, plus roster editing with conflicts), demo page "Outlook-style team calendar" with copy-paste examples, extend e2e (T-21), `sync-registry --fix`, `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)
 
