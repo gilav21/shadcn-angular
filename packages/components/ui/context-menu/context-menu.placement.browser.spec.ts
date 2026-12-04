@@ -243,3 +243,124 @@ describe('ContextMenu panel placement (real browser)', () => {
         expectBesideTrigger();
     });
 });
+
+describe('ContextMenu taller than the viewport (real browser)', () => {
+    /** The panel stays 8px inside the viewport and scrolling it, not the page, brings its last entry into it. */
+    async function expectScrollsToItsLastEntry(panel: HTMLElement): Promise<void> {
+        await frames();
+        expect(box(panel).top).toBeGreaterThanOrEqual(8);
+        expect(box(panel).bottom).toBeLessThanOrEqual(innerHeight - 8);
+        expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+        expect(getComputedStyle(panel).overscrollBehaviorY).toBe('contain');
+
+        panel.scrollTop = panel.scrollHeight;
+        await frames();
+
+        const last = Array.from(panel.querySelectorAll('[data-slot="context-menu-item"]')).at(-1)!;
+        expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(panel.getBoundingClientRect().bottom);
+    }
+
+    it('keeps a tall flyout and a tall menu on screen and open while they are scrolled', async () => {
+        const { show, openFlyout, menu, fixture } = await render(host => host.subEntries.set(numbered('Folder', 60)));
+        show(8, 100);
+        openFlyout();
+
+        await expectScrollsToItsLastEntry(flyoutPanel());
+        expect(menu.open()).toBe(true);
+        expect(flyoutIsOpen()).toBe(true);
+
+        menu.close();
+        fixture.componentInstance.entries.set(numbered('File', 60));
+        fixture.detectChanges();
+        show(8, 100);
+
+        await expectScrollsToItsLastEntry(rootPanel());
+        expect(menu.open()).toBe(true);
+    });
+
+    it('stays where it was scrolled to as entries arrive, and starts at the top again when shown elsewhere', async () => {
+        const { show, fixture } = await render(host => host.entries.set(numbered('File', 60)));
+        show(8, 100);
+        rootPanel().scrollTop = 200;
+        await frames();
+        // Fewer entries, still more than fit: the size observer has nothing to move.
+        fixture.componentInstance.entries.set(numbered('File', 50));
+        rootPanel().style.maxHeight = '300px';
+        await frames();
+        expect(rootPanel().scrollTop).toBe(200);
+
+        show(150, 100);
+
+        expect(rootPanel().scrollTop).toBe(0);
+    });
+
+    it('moves a flyout with its trigger as the menu scrolls, and closes it once the trigger is out of view', async () => {
+        const { show, openFlyout, menu, fixture } = await render(host => {
+            host.entries.set(numbered('File', 3));
+            host.laterEntries.set(numbered('Other', 60));
+            host.subEntries.set(['Drive']);
+        });
+        const nested = (): ContextMenuSubComponent =>
+            fixture.debugElement.queryAll(By.directive(ContextMenuSubComponent))[1].componentInstance;
+        show(8, 8);
+        openFlyout();
+        nested().enter();
+        fixture.detectChanges();
+        await frames();
+        const before = box(flyoutPanel()).top;
+
+        rootPanel().scrollTop = 30;
+
+        await vi.waitFor(() => {
+            expect(Math.abs(box(flyoutPanel()).top - (before - 30))).toBeLessThanOrEqual(1);
+        });
+        expectBesideTrigger();
+
+        rootPanel().scrollTop = 600;
+
+        await vi.waitFor(() => {
+            expect(document.querySelector('[data-slot="context-menu-sub-content"]')).toBeNull();
+        });
+        expect(menu.open()).toBe(true);
+    });
+
+    // A parent flyout closes when the pointer goes on into its own flyout, which stays: it has no trigger to follow.
+    it('leaves a nested flyout where it is once its parent flyout has closed', async () => {
+        const { show, openFlyout, sub, fixture } = await render(host => host.laterEntries.set(numbered('Other', 60)));
+        show(8, 8);
+        openFlyout();
+        const nested: ContextMenuSubComponent = fixture.debugElement.queryAll(By.directive(ContextMenuSubComponent))[1].componentInstance;
+        nested.enter();
+        fixture.detectChanges();
+        await frames();
+        sub().dismiss();
+        fixture.detectChanges();
+        const left = flyoutPanel();
+        const before = box(left);
+
+        rootPanel().scrollTop = 1;
+        await frames();
+
+        expect(box(left)).toEqual(before);
+    });
+
+    it('opens the flyout beside its trigger from the keyboard after the trigger was scrolled out of view', async () => {
+        const { show } = await render(host => {
+            host.entries.set(['Open']);
+            host.laterEntries.set(numbered('Other', 60));
+            host.subEntries.set(['Drive']);
+        });
+        show(8, 8);
+        await frames();
+        subTrigger().focus({ preventScroll: true });
+        rootPanel().scrollTop = 600;
+        await frames();
+
+        subTrigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+
+        await vi.waitFor(() => {
+            expect(document.activeElement?.textContent?.trim()).toBe('Recent');
+            expectBesideTrigger();
+        });
+    });
+});

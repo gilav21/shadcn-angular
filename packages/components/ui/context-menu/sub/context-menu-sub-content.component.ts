@@ -51,11 +51,11 @@ type PanelSize = Pick<DOMRect, 'width' | 'height'>;
 export class ContextMenuSubContentComponent implements OnDestroy {
     /**
      * Extra classes for the flyout panel, merged after the defaults. Like the
-     * root content this is portalled to `document.body` (`position: fixed`,
-     * `z-index: 10000` so it stacks above the root menu), positioned 4px to the
-     * inline-end of its trigger — flipping to the other side, then clamping 8px
-     * inside the viewport, when it would overflow. Overriding `position`/
-     * `left`/`top` fights that logic.
+     * root content it scrolls when taller than the viewport and is portalled to
+     * `document.body` (`position: fixed`, `z-index: 10000` so it stacks above
+     * the root menu), positioned 4px to the inline-end of its trigger —
+     * flipping to the other side, then clamping 8px inside the viewport, when it
+     * would overflow. Overriding `position`/`left`/`top` fights that logic.
      */
     class = input('');
     readonly sub = inject(CONTEXT_MENU_SUB) as ContextMenuSubComponent;
@@ -173,11 +173,15 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         return this.portalHost?.querySelector<HTMLElement>('[data-slot="context-menu-sub-content"]') ?? null;
     }
 
-    /** Places the open flyout beside its trigger. A no-op while the portal is unmounted. */
+    /**
+     * Places the open flyout beside its trigger. A no-op while the portal is
+     * unmounted, or while the trigger is off the page (a parent flyout that has
+     * closed), which leaves the flyout where it is.
+     */
     calculatePosition(): void {
         const triggerEl = this.sub.getTriggerElement();
         const content = this.panel();
-        if (!triggerEl || !content) return;
+        if (!triggerEl?.isConnected || !content) return;
 
         const triggerRect = triggerEl.getBoundingClientRect();
         // The layout size: a bounding rect would include a scaling enter animation.
@@ -200,7 +204,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
 
     classes = computed(() => cn(
         // `w-max`: shrink-to-fit would size the flyout by the room beside it, so its width would depend on where it is.
-        'w-max min-w-[8rem] max-w-[calc(100vw-16px)] rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
+        'w-max min-w-[8rem] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-auto overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
         'animate-in fade-in-0 zoom-in-95',
         this.class()
     ));

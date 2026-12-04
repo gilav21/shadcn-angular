@@ -4653,7 +4653,7 @@
             {
               "name": "class",
               "type": "string",
-              "description": "Extra classes for the floating panel, merged after the defaults (`min-w-[8rem]`, popover colours, `max-w-[calc(100vw-16px)]` / `max-h-[calc(100vh-16px)]` scroll clamps, enter animation). The panel is portalled to `document.body` with `position: fixed` and `z-index: 9999`, so apart from the theme tokens and the host's resolved `dir`, which are copied onto the portal, it inherits nothing from the host — width, padding and colours must be set here rather than on an ancestor. Avoid overriding `position`/`left`/`top`: they are re-applied from the clamped coordinates on every open.",
+              "description": "Extra classes for the floating panel, merged after the defaults (`min-w-[8rem]`, popover colours, `max-w-[calc(100vw-16px)]` / `max-h-[calc(100dvh-16px)]` scroll clamps, enter animation). The panel is portalled to `document.body` with `position: fixed` and `z-index: 9999`, so apart from the theme tokens and the host's resolved `dir`, which are copied onto the portal, it inherits nothing from the host — width, padding and colours must be set here rather than on an ancestor. Avoid overriding `position`/`left`/`top`: they are re-applied from the clamped coordinates on every open.",
               "default": "''"
             }
           ],
@@ -4768,7 +4768,7 @@
             {
               "name": "class",
               "type": "string",
-              "description": "Extra classes for the flyout panel, merged after the defaults. Like the root content this is portalled to `document.body` (`position: fixed`, `z-index: 10000` so it stacks above the root menu), positioned 4px to the inline-end of its trigger — flipping to the other side, then clamping 8px inside the viewport, when it would overflow. Overriding `position`/ `left`/`top` fights that logic.",
+              "description": "Extra classes for the flyout panel, merged after the defaults. Like the root content it scrolls when taller than the viewport and is portalled to `document.body` (`position: fixed`, `z-index: 10000` so it stacks above the root menu), positioned 4px to the inline-end of its trigger — flipping to the other side, then clamping 8px inside the viewport, when it would overflow. Overriding `position`/`left`/`top` fights that logic.",
               "default": "''"
             }
           ],

@@ -60,7 +60,7 @@ export class ContextMenuContentComponent implements OnDestroy {
     /**
      * Extra classes for the floating panel, merged after the defaults
      * (`min-w-[8rem]`, popover colours, `max-w-[calc(100vw-16px)]` /
-     * `max-h-[calc(100vh-16px)]` scroll clamps, enter animation). The panel is
+     * `max-h-[calc(100dvh-16px)]` scroll clamps, enter animation). The panel is
      * portalled to `document.body` with `position: fixed` and `z-index: 9999`,
      * so apart from the theme tokens and the host's resolved `dir`, which are
      * copied onto the portal, it inherits nothing from the host — width,
@@ -97,6 +97,9 @@ export class ContextMenuContentComponent implements OnDestroy {
     private openAt({ x, y }: { x: number; y: number }): void {
         this.adjustedPosition.set({ x, y });
         this.showContent();
+        // A menu shown again elsewhere is the same panel, still scrolled where it was.
+        const panel = this.panel();
+        if (panel) panel.scrollTop = 0;
         // Placed before it can be painted: a panel that moves frames later can be tapped where it no longer is.
         this.calculatePosition();
         requestAnimationFrame(() => {
@@ -259,7 +262,7 @@ export class ContextMenuContentComponent implements OnDestroy {
 
     classes = computed(() => cn(
         // `w-max`: shrink-to-fit would size the panel by the room beside it, so its width would depend on where it is.
-        'w-max min-w-[8rem] outline-none focus-visible:ring-1 focus-visible:ring-ring max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
+        'w-max min-w-[8rem] outline-none focus-visible:ring-1 focus-visible:ring-ring max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-auto overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
         'animate-in fade-in-0 zoom-in-95',
         this.class()
     ));

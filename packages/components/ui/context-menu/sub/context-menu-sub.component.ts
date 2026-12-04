@@ -36,6 +36,7 @@ export class ContextMenuSubComponent implements OnDestroy {
     isOpen = signal(false);
     private timeoutId: ReturnType<typeof setTimeout> | undefined;
     private readonly contextMenu = inject(CONTEXT_MENU, { optional: true });
+    private readonly parent = inject<ContextMenuSubComponent>(CONTEXT_MENU_SUB, { optional: true, skipSelf: true });
     private readonly unregister: (() => void) | undefined;
 
     constructor() {
@@ -61,9 +62,27 @@ export class ContextMenuSubComponent implements OnDestroy {
         this.isOpen.set(false);
     }
 
-    /** Places the open flyout beside its trigger again, after the panel the trigger is in has moved. */
+    /**
+     * Places the open flyout beside its trigger again, after the panel the
+     * trigger is in has moved or scrolled; closes it once the trigger has
+     * scrolled out of view.
+     */
     follow(): void {
-        if (this.isOpen()) this.content?.calculatePosition();
+        if (!this.isOpen()) return;
+        if (this.isScrolledOutOfView()) this.dismiss();
+        else this.content?.calculatePosition();
+    }
+
+    /** Whether this sub's trigger, or the one of a sub it is nested in, is entirely outside its panel. */
+    private isScrolledOutOfView(): boolean {
+        const trigger = this.getTriggerElement();
+        const panel = trigger?.closest('[role="menu"]');
+        if (trigger && panel) {
+            const row = trigger.getBoundingClientRect();
+            const view = panel.getBoundingClientRect();
+            if (row.bottom < view.top || row.top > view.bottom) return true;
+        }
+        return this.parent?.isScrolledOutOfView() ?? false;
     }
 
     private trigger: ContextMenuSubTriggerComponent | null = null;
@@ -127,6 +146,8 @@ export class ContextMenuSubComponent implements OnDestroy {
      * first entry that matches `[role="menuitem"]:not([data-disabled])`.
      */
     focusContent(): void {
+        // A focused trigger may have been scrolled out of its panel since; its flyout is placed beside it.
+        this.getTriggerElement()?.scrollIntoView?.({ block: 'nearest' });
         setTimeout(() => {
             this.content?.focusFirst();
         }, 0);

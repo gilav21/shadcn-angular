@@ -40,6 +40,9 @@ export interface ContextMenuFlyout {
     follow(): void;
 }
 
+/** Every menu's body portals: what happens inside them does not happen "outside the menu". */
+const MENU_PORTALS = '[data-context-menu-portal], [data-context-menu-sub-portal]';
+
 export const CONTEXT_MENU = new InjectionToken<ContextMenuComponent>('CONTEXT_MENU');
 
 @Component({
@@ -123,14 +126,16 @@ export class ContextMenuComponent implements OnDestroy {
     private readonly flyouts = new Set<ContextMenuFlyout>();
 
     private readonly clickListener = (event: MouseEvent): void => {
-        const target = event.target as HTMLElement;
-        if (target.closest('[data-context-menu-portal]') || target.closest('[data-context-menu-sub-portal]')) {
-            return;
-        }
+        if ((event.target as HTMLElement).closest(MENU_PORTALS)) return;
         this.close();
     };
 
-    private readonly scrollListener = (): void => {
+    private readonly scrollListener = (event: Event): void => {
+        // A tall panel scrolling its own entries is not the page moving under the menu.
+        if (event.target instanceof Element && event.target.closest(MENU_PORTALS)) {
+            this.followFlyouts();
+            return;
+        }
         this.close();
     };
 
@@ -155,7 +160,8 @@ export class ContextMenuComponent implements OnDestroy {
      * sub-menu. `data` is stashed
      * on the `data` signal for the duration, so a shared menu can read which
      * row was right-clicked. Closed again by {@link close}, an outside click,
-     * Escape, a scroll anywhere on the page, or selecting an item.
+     * Escape, a scroll outside the menu's own panels, or selecting an item. A
+     * panel taller than the viewport scrolls, and starts at its top here.
      */
     show(x: number, y: number, data?: unknown): void {
         // Here and not in an effect, so that a sub-menu opened after this call stays open.
@@ -171,7 +177,7 @@ export class ContextMenuComponent implements OnDestroy {
         return () => this.flyouts.delete(flyout);
     }
 
-    /** Keeps the open flyouts beside their triggers; a panel calls it after it has moved. */
+    /** Keeps the open flyouts beside their triggers; a panel calls it after it has moved or scrolled. */
     followFlyouts(): void {
         // In registration order, a parent before its nested subs, so each follows a trigger already in place.
         this.flyouts.forEach(flyout => flyout.follow());
