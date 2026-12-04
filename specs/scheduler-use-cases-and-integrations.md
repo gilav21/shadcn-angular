@@ -43,7 +43,7 @@ From `scheduler-model-and-rules-spec.md`:
 - Item types, each with its own form.
 - Markings that shade, block or skip.
 - Recurrence, including A/B weeks through `INTERVAL=2`.
-- The built-in rules: `noDoubleBooking`, `capacity`, `minGap`, `maxMinutesPerPeriod`, `duration`, `withinWindows`, `requireDimension`, `respectBlocks`.
+- The built-in rules: `noDoubleBooking`, `capacity` (⚠️ rev 3: both merged into `concurrency` with threshold levels and per-level actions, e.g. notify at 3 and block at 4), `minGap`, `maxMinutesPerPeriod`, `duration`, `withinWindows`, `requireDimension`, `respectBlocks`.
 - Custom rules, so domain-specific checks (qualified worker, home/away balance) are a function.
 - `previewChange` for live feedback during drag.
 - `validateSchedule` on the server.
