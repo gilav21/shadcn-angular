@@ -156,7 +156,7 @@ export class StackedBarChartComponent implements AfterViewInit {
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
   /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
-  locale = input<LocaleInput<StackedBarChartLocale>>();
+  readonly locale = input<LocaleInput<StackedBarChartLocale>>();
   private readonly t = createLocaleSelector(this.locale, STACKED_BAR_CHART_LOCALES);
   /** Human-readable chart name, used only to prefix the SVG's accessible summary. */
   title = input<string | undefined>(undefined);

@@ -7,7 +7,7 @@ import type { LocaleMeta } from '../../lib/i18n';
  */
 export interface ScatterChartLocale extends LocaleMeta {
     /**
-     * The chart's accessible name for `count` series; the consumer's
+     * The chart's accessible name for `count` points; the consumer's
      * `title`, when set, goes before it. A function so each language can
      * pluralize.
      */

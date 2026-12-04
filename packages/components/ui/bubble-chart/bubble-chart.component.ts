@@ -148,7 +148,7 @@ export class BubbleChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        withChartTitle(this.t().summary(this.series().length), this.title()),
+        withChartTitle(this.t().summary(this.series().flatMap(s => s.points).length), this.title()),
     );
 
     private seriesKey(s: XYZSeries): string {

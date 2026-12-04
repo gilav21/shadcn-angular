@@ -113,7 +113,7 @@ export class CandlestickComponent implements AfterViewInit {
     readonly fallingColor = input('hsl(0, 84%, 60%)');
     /** Suffix appended to every rendered price — tooltip, tick labels and aria-labels alike (e.g. `'$'`, `' USD'`). Written verbatim with no separating space. */
     readonly unit = input('');
-    /** BCP-47 locale used to format `Date`/epoch-ms period labels. Ignored for label-string periods, which are printed verbatim. */
+    /** BCP-47 locale used to format `Date`/epoch-ms period labels. Ignored for label-string periods, which are printed verbatim. The accessible name's language is the app's (`UI_LOCALE_ID`), not this one. */
     readonly locale = input('en-US');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');

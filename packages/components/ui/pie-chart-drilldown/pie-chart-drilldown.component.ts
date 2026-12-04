@@ -110,7 +110,7 @@ export class PieChartDrilldownComponent {
   /** Extra classes merged onto the outer container, which already carries `relative inline-block max-w-full`. The inner chart/legend flex row is not affected. */
   class = input('');
   /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
-  locale = input<LocaleInput<PieChartDrilldownLocale>>();
+  readonly locale = input<LocaleInput<PieChartDrilldownLocale>>();
   private readonly t = createLocaleSelector(this.locale, PIE_CHART_DRILLDOWN_LOCALES);
   /** Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to the locale's `overview`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}. */
   title = input<string | undefined>(undefined);

@@ -354,7 +354,7 @@
       "lines": 505
     },
     "bar-chart-drilldown/bar-chart-drilldown.component.ts": {
-      "bytes": 14130,
+      "bytes": 14139,
       "lines": 378
     },
     "bar-chart-drilldown/bar-chart-drilldown.locales.ts": {
@@ -382,7 +382,7 @@
       "lines": 480
     },
     "bar-chart/bar-chart.component.ts": {
-      "bytes": 13668,
+      "bytes": 13677,
       "lines": 360
     },
     "bar-chart/bar-chart.locales.ts": {
@@ -586,7 +586,7 @@
       "lines": 312
     },
     "bubble-chart/bubble-chart.component.ts": {
-      "bytes": 12934,
+      "bytes": 12957,
       "lines": 328
     },
     "bubble-chart/bubble-chart.locales.ts": {
@@ -758,7 +758,7 @@
       "lines": 421
     },
     "candlestick/candlestick.component.ts": {
-      "bytes": 14960,
+      "bytes": 15036,
       "lines": 367
     },
     "candlestick/candlestick.locales.ts": {
@@ -1218,7 +1218,7 @@
       "lines": 365
     },
     "column-range-chart/column-range-chart.component.ts": {
-      "bytes": 11606,
+      "bytes": 11615,
       "lines": 312
     },
     "column-range-chart/column-range-chart.locales.ts": {
@@ -3558,7 +3558,7 @@
       "lines": 118
     },
     "locale-labels.spec.ts": {
-      "bytes": 25283,
+      "bytes": 25321,
       "lines": 537
     },
     "magnetic.directive.spec.ts": {
@@ -3910,7 +3910,7 @@
       "lines": 239
     },
     "org-chart/org-chart.component.ts": {
-      "bytes": 12760,
+      "bytes": 12769,
       "lines": 370
     },
     "org-chart/org-chart.locales.ts": {
@@ -4150,7 +4150,7 @@
       "lines": 488
     },
     "pie-chart-drilldown/pie-chart-drilldown.component.ts": {
-      "bytes": 13744,
+      "bytes": 13753,
       "lines": 334
     },
     "pie-chart-drilldown/pie-chart-drilldown.locales.ts": {
@@ -4174,7 +4174,7 @@
       "lines": 197
     },
     "pie-chart/pie-chart.component.ts": {
-      "bytes": 10135,
+      "bytes": 10144,
       "lines": 260
     },
     "pie-chart/pie-chart.locales.ts": {
@@ -5338,7 +5338,7 @@
       "lines": 200
     },
     "scatter-chart/scatter-chart.component.ts": {
-      "bytes": 12373,
+      "bytes": 12396,
       "lines": 311
     },
     "scatter-chart/scatter-chart.locales.ts": {
@@ -6034,7 +6034,7 @@
       "lines": 482
     },
     "stacked-bar-chart/stacked-bar-chart.component.ts": {
-      "bytes": 15530,
+      "bytes": 15539,
       "lines": 421
     },
     "stacked-bar-chart/stacked-bar-chart.locales.ts": {

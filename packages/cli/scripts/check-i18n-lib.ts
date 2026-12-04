@@ -1,6 +1,6 @@
 /**
- * The i18n gate's detector, as pure functions over template text so it can be
- * unit-tested without touching the tree.
+ * The i18n gate's detector, as pure functions over template and component
+ * source so it can be unit-tested without touching the tree.
  *
  * The rule it enforces: every accessible name or `sr-only` text a component
  * renders by default comes from a locale dictionary the consumer can override,
@@ -48,6 +48,7 @@
  * Text counts as a literal when it holds a letter (`\p{L}`), so punctuation
  * joining bound values (`a + ': ' + b`) passes while any word fails.
  */
+import ts from 'typescript';
 
 /** One literal found in a template. */
 export interface I18nViolation {
@@ -478,25 +479,23 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
     return out.sort((a, b) => a.line - b.line);
 }
 
-/** A call of `getChartSummary`, up to the parenthesis its arguments open at. */
-const ENGLISH_HELPER_CALL = /\bgetChartSummary\s*\(/g;
-
-/** A line that is already inside a comment where the match sits on it. */
-const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
-
 /**
  * Every call of the English `getChartSummary` helper in a component `.ts`
  * file, reported with its first argument. A component builds its summary from
- * its own dictionary and `withChartTitle` instead.
+ * its own dictionary and `withChartTitle` instead. Read from the syntax tree,
+ * so a comment or string naming the helper is not a call of it.
  */
 export function findEnglishHelperCalls(source: string, file: string): I18nViolation[] {
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
     const out: I18nViolation[] = [];
-    for (const m of source.matchAll(ENGLISH_HELPER_CALL)) {
-        const lineStart = source.lastIndexOf('\n', m.index) + 1;
-        if (COMMENT_LINE.test(source.slice(lineStart, m.index))) continue;
-        const text = expressionRest(source, m.index + m[0].length).trim();
-        out.push({ file, line: lineAt(source, m.index), text, where: 'getChartSummary' });
-    }
+    const visit = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'getChartSummary') {
+            const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+            out.push({ file, line, text: node.arguments[0]?.getText() ?? '', where: 'getChartSummary' });
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(tree);
     return out;
 }
 

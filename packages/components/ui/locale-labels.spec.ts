@@ -345,9 +345,9 @@ const ROWS: Row[] = [
         name: 'bubble-chart',
         template: '<ui-bubble-chart [series]="series" />',
         imports: [BubbleChartComponent],
-        props: { series: [{ name: 'Trial', points: [{ x: 1, y: 2, z: 3 }] }, { name: 'Paid', points: [{ x: 3, y: 5, z: 8 }] }] },
+        props: { series: [{ name: 'Trial', points: [{ x: 1, y: 2, z: 3 }, { x: 2, y: 4, z: 5 }] }, { name: 'Paid', points: [{ x: 3, y: 5, z: 8 }] }] },
         read: (r) => [chartName(r, 'bubble-chart')],
-        expected: [BUBBLE_CHART_LOCALES['he'].summary(2)],
+        expected: [BUBBLE_CHART_LOCALES['he'].summary(3)],
     },
     {
         name: 'bullet-chart',
@@ -455,9 +455,9 @@ const ROWS: Row[] = [
         name: 'scatter-chart',
         template: '<ui-scatter-chart [series]="series" />',
         imports: [ScatterChartComponent],
-        props: { series: [{ name: 'Trial', points: [{ x: 1, y: 2 }] }, { name: 'Paid', points: [{ x: 3, y: 5 }] }] },
+        props: { series: [{ name: 'Trial', points: [{ x: 1, y: 2 }, { x: 2, y: 4 }] }, { name: 'Paid', points: [{ x: 3, y: 5 }] }] },
         read: (r) => [chartName(r, 'scatter-chart')],
-        expected: [SCATTER_CHART_LOCALES['he'].summary(2)],
+        expected: [SCATTER_CHART_LOCALES['he'].summary(3)],
     },
     {
         name: 'stacked-bar-chart',

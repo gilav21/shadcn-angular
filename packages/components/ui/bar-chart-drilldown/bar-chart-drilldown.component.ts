@@ -135,7 +135,7 @@ export class BarChartDrilldownComponent implements AfterViewInit {
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
   /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
-  locale = input<LocaleInput<BarChartDrilldownLocale>>();
+  readonly locale = input<LocaleInput<BarChartDrilldownLocale>>();
   private readonly t = createLocaleSelector(this.locale, BAR_CHART_DRILLDOWN_LOCALES);
   /**
    * Human-readable chart name. Used to prefix the SVG's accessible summary and,

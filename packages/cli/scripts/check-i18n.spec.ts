@@ -222,12 +222,14 @@ describe('findEnglishHelperCalls', () => {
             '            this.kind(),',
             '            this.data().length));',
             "    // getChartSummary('Line chart', 2)",
-            '    readonly name = computed(() => withChartTitle(this.t().summary(2), this.title()));',
+            '    readonly name = computed(() => withChartTitle(this.t().summary(2), this.title())); // not getChartSummary(type, n)',
+            "    /* a11y */ readonly spoken = computed(() => getChartSummary('Pareto chart', 2));",
             '}',
         ].join('\n');
         expect(findEnglishHelperCalls(source, FILE).map((v) => [v.line, v.where, v.text])).toEqual([
             [4, 'getChartSummary', "'Waterfall chart'"],
             [6, 'getChartSummary', 'this.kind()'],
+            [11, 'getChartSummary', "'Pareto chart'"],
         ]);
     });
 });

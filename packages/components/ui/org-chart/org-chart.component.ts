@@ -56,7 +56,7 @@ export class OrgChartComponent {
   /** Extra classes merged onto the chart wrapper (`relative block w-full max-w-full`). */
   class = input('');
   /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
-  locale = input<LocaleInput<OrgChartLocale>>();
+  readonly locale = input<LocaleInput<OrgChartLocale>>();
   private readonly t = createLocaleSelector(this.locale, ORG_CHART_LOCALES);
   /** Prefixed onto the SVG's `aria-label` (which always states the member count). Not rendered visually. */
   title = input<string | undefined>(undefined);
