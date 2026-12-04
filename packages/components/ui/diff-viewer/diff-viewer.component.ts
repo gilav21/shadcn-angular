@@ -1,0 +1,354 @@
+import {
+    afterNextRender,
+    booleanAttribute,
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    contentChild,
+    DestroyRef,
+    effect,
+    ElementRef,
+    forwardRef,
+    inject,
+    Injector,
+    input,
+    isDevMode,
+    linkedSignal,
+    model,
+    output,
+    signal,
+    viewChild,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
+import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
+import { computeHunks, computeTextDiff, DEFAULT_MAX_COST, type TextDiff } from '../../lib/text-diff';
+import { cn } from '../../lib/utils';
+import { BadgeComponent } from '../badge';
+import { ButtonComponent } from '../button';
+import { IconComponent } from '../icon';
+import { ToggleGroupComponent, ToggleGroupItemComponent } from '../toggle-group';
+import { TooltipDirective } from '../tooltip';
+import { VirtualItemDirective, VirtualScrollComponent } from '../virtual-scroll';
+import { DIFF_VIEWER_LOCALES, type DiffViewerLocale } from './diff-viewer.locales';
+import {
+    DIFF_VIEWER,
+    type DiffChangeFocus,
+    type DiffGap,
+    type DiffViewerHeaderContext,
+    type DiffViewerHost,
+    type DiffViewerMode,
+} from './diff-viewer.types';
+import {
+    changeStarts,
+    collapsedGaps,
+    EXPAND_STEP,
+    unchangedRuns,
+    viewLines,
+    type GapExpansion,
+} from './diff-viewer.utils';
+import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
+import { DiffViewerRowComponent } from './sub/diff-viewer-row.component';
+
+/** Above this many rendered lines the body is virtualized; below it, a plain list has no measuring jitter. */
+const VIRTUALIZE_ABOVE = 1000;
+
+/** How long a copy button shows its "copied" state. */
+const COPIED_MS = 2000;
+
+/**
+ * The difference between two texts, side by side or unified, with changed words
+ * emphasised, unchanged runs collapsed and optional syntax highlighting.
+ *
+ * ```html
+ * <ui-diff-viewer [oldText]="before" [newText]="after" language="json" />
+ * ```
+ *
+ * Project a `<ui-diff-viewer-header>` to replace the header; pass a
+ * precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker.
+ */
+@Component({
+    selector: 'ui-diff-viewer',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [
+        NgTemplateOutlet,
+        BadgeComponent,
+        ButtonComponent,
+        IconComponent,
+        ToggleGroupComponent,
+        ToggleGroupItemComponent,
+        TooltipDirective,
+        VirtualScrollComponent,
+        VirtualItemDirective,
+        DiffViewerHeaderComponent,
+        DiffViewerRowComponent,
+    ],
+    templateUrl: './diff-viewer.component.html',
+    styleUrl: './diff-viewer.component.css',
+    providers: [{ provide: DIFF_VIEWER, useExisting: forwardRef(() => DiffViewerComponent) }],
+    host: { class: 'block', '(keydown)': 'onKeydown($event)' },
+})
+export class DiffViewerComponent implements DiffViewerHost {
+    /** The original text. Ignored when {@link diff} is set. */
+    readonly oldText = input('');
+    /** The changed text. Ignored when {@link diff} is set. */
+    readonly newText = input('');
+    /** A precomputed diff from `computeTextDiff()`; wins over the texts. */
+    readonly diff = input<TextDiff | undefined>(undefined);
+    /** `split` (side by side) or `unified`. Two-way bindable; the header toggle writes it. */
+    readonly mode = model<DiffViewerMode>('split');
+    /**
+     * Highlighting language: any built-in language or fence alias (`ts`, `json`,
+     * `yml`…). Unset (or `text`) means prose: no colours, and each line takes
+     * its own direction. An unknown language renders plain, never as a guess.
+     */
+    readonly language = input<string | undefined>(undefined);
+    /** Unchanged lines kept visible around each change. */
+    readonly context = input(3);
+    /** Hide unchanged runs longer than `2 × context` behind an expandable bar. */
+    readonly collapseUnchanged = input(true, { transform: booleanAttribute });
+    /** Emphasise the changed words inside a modified line. */
+    readonly wordDiff = input(true, { transform: booleanAttribute });
+    /** Lines differing only in whitespace compare equal (each side still shows its own text). */
+    readonly ignoreWhitespace = input(false, { transform: booleanAttribute });
+    /** Lines differing only in case compare equal (each side still shows its own text). */
+    readonly ignoreCase = input(false, { transform: booleanAttribute });
+    /** Show the line-number gutters. */
+    readonly lineNumbers = input(true, { transform: booleanAttribute });
+    /** Wrap long lines instead of scrolling each line sideways. */
+    readonly wrap = input(false, { transform: booleanAttribute });
+    /** Name shown for the original side; defaults to the localized "Original". */
+    readonly oldLabel = input<string>();
+    /** Name shown for the changed side; defaults to the localized "Modified". */
+    readonly newLabel = input<string>();
+    /** Below this host width (px) split mode renders as unified. `0` never falls back. */
+    readonly autoUnifiedBelow = input(640);
+    /** Search steps before the diff degrades to a block replacement (see `computeTextDiff`). */
+    readonly maxCost = input(DEFAULT_MAX_COST);
+    /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<DiffViewerLocale>>();
+    /** Extra classes merged onto the viewer's frame. */
+    readonly class = input('');
+
+    /** Emitted whenever navigation focuses a change. */
+    readonly changeFocus = output<DiffChangeFocus>();
+
+    private readonly i18n = createLocaleBindings(this.locale, DIFF_VIEWER_LOCALES);
+    protected readonly t = this.i18n.t;
+    protected readonly dir = this.i18n.dir;
+
+    private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly injector = inject(Injector);
+    private readonly customHeader = contentChild(DiffViewerHeaderComponent);
+    private readonly modeToggle = viewChild(ToggleGroupComponent);
+    private readonly virtualScroll = viewChild(VirtualScrollComponent);
+
+    /** The diff on screen: {@link diff} when given, else computed from the texts. */
+    readonly result = computed<TextDiff>(
+        () =>
+            this.diff() ??
+            computeTextDiff(this.oldText(), this.newText(), {
+                context: this.context(),
+                ignoreWhitespace: this.ignoreWhitespace(),
+                ignoreCase: this.ignoreCase(),
+                wordDiff: this.wordDiff(),
+                maxCost: this.maxCost(),
+            }),
+    );
+    /** Line totals of the diff on screen. */
+    readonly summary = computed(() => this.result().summary);
+    /** `true` when the cost cap turned the middle of the diff into one block replacement. */
+    readonly degraded = computed(() => this.result().degraded);
+
+    protected readonly hasCustomHeader = computed(() => this.customHeader() !== undefined);
+    protected readonly patterns = computed(() => languagePatternsFor(this.language()));
+    protected readonly prose = computed(() => {
+        const language = this.language();
+        return !language || canonicalLanguage(language) === 'text';
+    });
+
+    private readonly hostWidth = signal<number | null>(null);
+    /** The mode rendered: split falls back to unified on a host narrower than {@link autoUnifiedBelow}. */
+    protected readonly effectiveMode = computed<DiffViewerMode>(() => {
+        const width = this.hostWidth();
+        return width !== null && width < this.autoUnifiedBelow() ? 'unified' : this.mode();
+    });
+    protected readonly narrow = computed(() => this.effectiveMode() !== this.mode());
+
+    /** What the reader has opened of each unchanged run, keyed by the run's first row; reset by a new diff. */
+    private readonly expansions = linkedSignal<TextDiff, ReadonlyMap<number, GapExpansion>>({
+        source: this.result,
+        computation: () => new Map(),
+    });
+    private readonly runs = computed(() => {
+        const rows = this.result().rows;
+        return this.collapseUnchanged() ? unchangedRuns(rows.length, computeHunks(rows, this.context())) : [];
+    });
+    private readonly gaps = computed(() => collapsedGaps(this.runs(), this.result().rows.length, this.expansions()));
+    protected readonly lines = computed(() => viewLines(this.result().rows, this.gaps(), this.effectiveMode()));
+    protected readonly virtual = computed(() => this.lines().length > VIRTUALIZE_ABOVE);
+    protected readonly expandStep = EXPAND_STEP;
+
+    protected readonly changeTotal = computed(() => changeStarts(this.result().rows).size);
+    /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
+    private readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
+    protected readonly status = signal('');
+    protected readonly copied = signal<'old' | 'new' | null>(null);
+
+    /** Wide enough for the longest line number, so every row's gutter lines up. */
+    protected readonly gutterWidth = computed(() => {
+        let widest = 0;
+        for (const row of this.result().rows) widest = Math.max(widest, row.oldNo ?? 0, row.newNo ?? 0);
+        return `${Math.max(2, String(widest).length) + 1}ch`;
+    });
+
+    protected readonly summaryText = computed(() =>
+        interpolate(this.t().summary, { added: this.summary().added, removed: this.summary().removed }),
+    );
+
+    protected readonly classes = computed(() =>
+        cn('diff-viewer flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border bg-background', this.class()),
+    );
+
+    /** Read by a projected `ui-diff-viewer-header`. */
+    readonly headerContext = computed<DiffViewerHeaderContext>(() => ({
+        $implicit: this.summary(),
+        summary: this.summary(),
+        mode: this.effectiveMode(),
+        degraded: this.degraded(),
+        changeIndex: this.changeIndex(),
+        nextChange: () => this.nextChange(),
+        previousChange: () => this.previousChange(),
+    }));
+
+    private warnedBoth = false;
+
+    /** Says once, in dev mode, that the texts are ignored when a diff is given. */
+    protected readonly warnBothInputs = effect(() => {
+        if (this.warnedBoth || !isDevMode() || this.diff() === undefined) return;
+        if (this.oldText() || this.newText()) {
+            this.warnedBoth = true;
+            console.error('ui-diff-viewer: `diff` was given, so `oldText`/`newText` are ignored.');
+        }
+    });
+
+    /** Says, in dev mode, that a language is unknown: an unhighlighted diff is otherwise silent. */
+    protected readonly warnUnknownLanguage = effect(() => {
+        const language = this.language();
+        if (!isDevMode() || this.prose() || this.patterns() !== null) return;
+        console.error(
+            `ui-diff-viewer: unknown language "${language}", rendering unhighlighted. Known languages: ${Object.keys(LANGUAGE_PATTERNS).join(', ')}.`,
+        );
+    });
+
+    constructor() {
+        const destroyRef = inject(DestroyRef);
+        // afterNextRender never runs on the server, so ResizeObserver exists here.
+        afterNextRender(() => {
+            const observer = new ResizeObserver(([entry]) => this.hostWidth.set(entry.contentRect.width));
+            observer.observe(this.element.nativeElement);
+            destroyRef.onDestroy(() => observer.disconnect());
+        });
+    }
+
+    /** Focus and scroll to the next change; stays on the last one. */
+    nextChange(): void {
+        this.goToChange(Math.min(this.changeIndex() + 1, this.changeTotal() - 1));
+    }
+
+    /** Focus and scroll to the previous change; stays on the first one. */
+    previousChange(): void {
+        this.goToChange(Math.max(this.changeIndex() - 1, 0));
+    }
+
+    /** Open every collapsed run. */
+    expandAll(): void {
+        this.expansions.set(new Map(this.runs().map((run) => [run.start, { top: run.end - run.start, bottom: 0 }])));
+    }
+
+    protected gapLabel(gap: DiffGap): string {
+        const count = gap.end - gap.start;
+        return count === 1 ? this.t().unchangedLine : interpolate(this.t().unchangedLines, { count });
+    }
+
+    protected expandLabel(template: string): string {
+        return interpolate(template, { count: EXPAND_STEP });
+    }
+
+    protected expandGap(gap: DiffGap): void {
+        this.openGap(gap, gap.end - gap.start, 0);
+    }
+
+    protected expandGapDown(gap: DiffGap): void {
+        this.openGap(gap, EXPAND_STEP, 0);
+    }
+
+    protected expandGapUp(gap: DiffGap): void {
+        this.openGap(gap, 0, EXPAND_STEP);
+    }
+
+    protected onModeToggle(value: string | string[] | undefined): void {
+        if (value === 'split' || value === 'unified') {
+            this.mode.set(value);
+        } else {
+            // Pressing the selected item would leave the view modeless: keep it pressed.
+            this.modeToggle()?.value.set(this.mode());
+        }
+    }
+
+    protected onKeydown(event: KeyboardEvent): void {
+        if (!event.altKey) return;
+        if (event.key === 'ArrowDown') this.nextChange();
+        else if (event.key === 'ArrowUp') this.previousChange();
+        else return;
+        event.preventDefault();
+    }
+
+    protected copyOld(): void {
+        this.copy('old');
+    }
+
+    protected copyNew(): void {
+        this.copy('new');
+    }
+
+    private copy(side: 'old' | 'new'): void {
+        const lines = this.result().rows.flatMap((row) => {
+            const text = side === 'old' ? row.oldLine : row.newLine;
+            return text === undefined ? [] : [text];
+        });
+        navigator.clipboard?.writeText(lines.join('\n')).then(() => {
+            this.copied.set(side);
+            setTimeout(() => this.copied.set(null), COPIED_MS);
+        });
+    }
+
+    private openGap(gap: DiffGap, top: number, bottom: number): void {
+        const next = new Map(this.expansions());
+        const opened = next.get(gap.key) ?? { top: 0, bottom: 0 };
+        next.set(gap.key, { top: opened.top + top, bottom: opened.bottom + bottom });
+        this.expansions.set(next);
+    }
+
+    private goToChange(index: number): void {
+        const total = this.changeTotal();
+        if (total === 0) return;
+        this.changeIndex.set(index);
+        this.status.set(interpolate(this.t().changePosition, { index: index + 1, total }));
+        this.changeFocus.emit({ index, total });
+        const lineIndex = this.lines().findIndex((line) => line.type !== 'gap' && line.change === index);
+        this.virtualScroll()?.scrollToIndex(lineIndex);
+        if (!this.focusChange(index)) {
+            // A virtualized line far away is rendered by the next change detection, after scrollToIndex.
+            afterNextRender(() => this.focusChange(index), { injector: this.injector });
+        }
+    }
+
+    /** Focus the change's first line and bring it into view; `false` when it is not rendered yet. */
+    private focusChange(index: number): boolean {
+        const target = this.element.nativeElement.querySelector<HTMLElement>(`[data-change="${index}"]`);
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: 'nearest' });
+        return target !== null;
+    }
+}

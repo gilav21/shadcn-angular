@@ -1,0 +1,102 @@
+/*
+ * Every row is its own grid with the same columns, sized from
+ * --diff-gutter-width (set by the viewer from the widest line number), so the
+ * gutters of all rows line up without one table around them — which is what
+ * lets the viewer virtualize rows.
+ */
+:host {
+    --_gutter: var(--diff-gutter-width, 4ch);
+    color: var(--foreground);
+}
+
+:host(.diff-row-split) {
+    grid-template-columns: var(--_gutter) minmax(0, 1fr) var(--_gutter) minmax(0, 1fr);
+}
+
+:host(.diff-row-unified) {
+    grid-template-columns: var(--_gutter) var(--_gutter) 2ch minmax(0, 1fr);
+}
+
+:host(.diff-row-split.diff-row-bare) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+:host(.diff-row-unified.diff-row-bare) {
+    grid-template-columns: 2ch minmax(0, 1fr);
+}
+
+.diff-gutter {
+    padding-inline: 0.5ch;
+    text-align: end;
+    color: var(--diff-gutter-fg);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+}
+
+.diff-sign {
+    text-align: center;
+    color: var(--diff-gutter-fg);
+    user-select: none;
+}
+
+.diff-cell {
+    min-width: 0;
+    min-height: 1.25rem;
+}
+
+/* The split's two halves read as two panes. */
+:host(.diff-row-split) .diff-cell[data-side='old'] {
+    border-inline-end: 1px solid var(--border);
+}
+
+[data-kind='add'] {
+    background: var(--diff-add-bg);
+}
+
+[data-kind='remove'] {
+    background: var(--diff-remove-bg);
+}
+
+[data-kind='empty'] {
+    background: var(--diff-empty-bg);
+}
+
+.diff-cell[data-kind='add'] [data-changed] {
+    background: var(--diff-add-word-bg);
+    border-radius: 2px;
+}
+
+.diff-cell[data-kind='remove'] [data-changed] {
+    background: var(--diff-remove-word-bg);
+    border-radius: 2px;
+}
+
+/* Tokens only set colour: the diff tint is the cell's background, so the two never fight. */
+[data-token='keyword'],
+[data-token='selector'],
+[data-token='tag'] {
+    color: var(--diff-token-keyword);
+}
+
+[data-token='string'] {
+    color: var(--diff-token-string);
+}
+
+[data-token='comment'] {
+    color: var(--diff-token-comment);
+    font-style: italic;
+}
+
+[data-token='number'] {
+    color: var(--diff-token-number);
+}
+
+[data-token='function'],
+[data-token='decorator'] {
+    color: var(--diff-token-function);
+}
+
+[data-token='attr'],
+[data-token='property'] {
+    color: var(--diff-token-property);
+}

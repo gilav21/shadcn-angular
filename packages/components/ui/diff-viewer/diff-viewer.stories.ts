@@ -1,0 +1,220 @@
+import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
+import { computeTextDiff } from '../../lib/text-diff';
+import { BadgeComponent } from '../badge';
+import { ButtonComponent } from '../button';
+import { DiffViewerComponent } from './diff-viewer.component';
+import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
+import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
+
+const tsBefore = `import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Logger } from './logger';
+
+@Injectable({ providedIn: 'root' })
+export class CartService {
+    private readonly http = inject(HttpClient);
+
+    /** The cart total after line discounts. */
+    total(lines: CartLine[]): number {
+        let sum = 0;
+        for (const line of lines) {
+            sum += line.quantity * line.unitPrice;
+        }
+        return Math.round(sum * 100) / 100;
+    }
+
+    checkout(cartId: string) {
+        return this.http.post(\`/api/carts/\${cartId}/checkout\`, {});
+    }
+}
+`;
+
+const tsAfter = `import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+@Injectable({ providedIn: 'root' })
+export class CartService {
+    private readonly http = inject(HttpClient);
+
+    /** The cart total after line discounts. */
+    total(lines: CartLine[]): number {
+        let sum = 0;
+        for (const line of lines) {
+            sum += line.quantity * line.unitPrice * (1 - line.discount);
+        }
+        return Math.round(sum * 100) / 100;
+    }
+
+    /** Empties the cart without placing an order. */
+    clear(cartId: string) {
+        return this.http.delete(\`/api/carts/\${cartId}\`);
+    }
+
+    checkout(cartId: string) {
+        return this.http.post(\`/api/carts/\${cartId}/checkout\`, {});
+    }
+}
+`;
+
+const jsonBefore = `{
+  "name": "storefront-api",
+  "version": "2.3.1",
+  "port": 8080,
+  "features": {
+    "checkoutV2": false,
+    "giftCards": true
+  },
+  "telemetry": { "enabled": true, "sampleRate": 0.1 }
+}
+`;
+
+const jsonAfter = `{
+  "name": "storefront-api",
+  "version": "2.4.0",
+  "port": 8080,
+  "features": {
+    "checkoutV2": true,
+    "giftCards": true,
+    "wishlist": true
+  },
+  "telemetry": { "enabled": true, "sampleRate": 0.25 }
+}
+`;
+
+const hebrewBefore = `גרסה 2.4 כוללת שיפורי ביצועים.
+התמיכה בדפדפנים ישנים הוסרה.
+תודה לכל התורמים!
+`;
+
+const hebrewAfter = `גרסה 2.5 כוללת שיפורי ביצועים ותיקוני באגים.
+התמיכה בדפדפנים ישנים הוסרה.
+נוספה תמיכה בעברית מלאה.
+תודה לכל התורמים!
+`;
+
+const hugeBefore = Array.from({ length: 5000 }, (...[, i]) => `export const setting${i} = compute(${i});`).join('\n');
+const hugeAfter = hugeBefore
+    .split('\n')
+    .map((line, i) => (i % 250 === 17 ? line.replace('compute', 'computeFast') : line))
+    .join('\n');
+
+const unrelatedBefore = Array.from({ length: 3000 }, (...[, i]) => `old record ${i * 7919}`).join('\n');
+const unrelatedAfter = Array.from({ length: 3000 }, (...[, i]) => `new record ${i * 104729}`).join('\n');
+
+type DiffViewerStoryProps = DiffViewerComponent & { oldText: string; newText: string };
+
+const meta: Meta<DiffViewerStoryProps> = {
+    title: 'UI/DiffViewer',
+    component: DiffViewerComponent,
+    tags: ['autodocs'],
+    decorators: [moduleMetadata({ imports: [DiffViewerComponent, DiffViewerHeaderComponent, BadgeComponent, ButtonComponent] })],
+    argTypes: {
+        oldText: { control: 'text', description: 'The original text.' },
+        newText: { control: 'text', description: 'The changed text.' },
+        mode: { control: 'radio', options: ['split', 'unified'], description: 'Side by side or one column.' },
+        language: { control: 'text', description: 'Highlighting language; unset means prose.' },
+        context: { control: { type: 'number', min: 0, max: 20 }, description: 'Unchanged lines kept around each change.' },
+        collapseUnchanged: { control: 'boolean', description: 'Collapse long unchanged runs.' },
+        wordDiff: { control: 'boolean', description: 'Emphasise changed words.' },
+        ignoreWhitespace: { control: 'boolean', description: 'Whitespace-only differences compare equal.' },
+        ignoreCase: { control: 'boolean', description: 'Case-only differences compare equal.' },
+        lineNumbers: { control: 'boolean', description: 'Show the line-number gutters.' },
+        wrap: { control: 'boolean', description: 'Wrap long lines.' },
+        oldLabel: { control: 'text', description: 'Name of the original side.' },
+        newLabel: { control: 'text', description: 'Name of the changed side.' },
+        autoUnifiedBelow: { control: 'number', description: 'Host width (px) below which split renders unified.' },
+        locale: { control: 'select', options: Object.keys(DIFF_VIEWER_LOCALES), description: 'Locale key.' },
+    },
+    args: {
+        oldText: tsBefore,
+        newText: tsAfter,
+        mode: 'split',
+        language: 'typescript',
+        context: 3,
+        collapseUnchanged: true,
+        wordDiff: true,
+        ignoreWhitespace: false,
+        ignoreCase: false,
+        lineNumbers: true,
+        wrap: false,
+        oldLabel: 'cart.service.ts',
+        newLabel: 'cart.service.ts',
+        autoUnifiedBelow: 640,
+    },
+};
+
+export default meta;
+type Story = StoryObj<DiffViewerStoryProps>;
+
+const template = `
+  <ui-diff-viewer
+    [oldText]="oldText" [newText]="newText" [mode]="mode" [language]="language" [context]="context"
+    [collapseUnchanged]="collapseUnchanged" [wordDiff]="wordDiff" [ignoreWhitespace]="ignoreWhitespace"
+    [ignoreCase]="ignoreCase" [lineNumbers]="lineNumbers" [wrap]="wrap" [oldLabel]="oldLabel"
+    [newLabel]="newLabel" [autoUnifiedBelow]="autoUnifiedBelow" [locale]="locale" />
+`;
+
+/** Every input wired to a control. */
+export const Split: Story = {
+    render: (args) => ({ props: args, template }),
+};
+
+export const Unified: Story = {
+    args: { mode: 'unified' },
+    render: (args) => ({ props: args, template }),
+};
+
+export const HighlightedTypeScriptDark: Story = {
+    args: { mode: 'unified' },
+    render: (args) => ({ props: args, template: `<div class="dark bg-background p-4">${template}</div>` }),
+};
+
+export const Json: Story = {
+    args: { oldText: jsonBefore, newText: jsonAfter, language: 'json', oldLabel: 'config.v1.json', newLabel: 'config.v2.json' },
+    render: (args) => ({ props: args, template }),
+};
+
+export const HebrewProse: Story = {
+    args: {
+        oldText: hebrewBefore,
+        newText: hebrewAfter,
+        language: undefined,
+        locale: 'he',
+        oldLabel: 'הערות גרסה 2.4',
+        newLabel: 'הערות גרסה 2.5',
+    },
+    render: (args) => ({ props: args, template: `<div dir="rtl">${template}</div>` }),
+};
+
+/** 5,000 lines with 20 scattered edits: expand a bar to see the virtualized body. */
+export const HugeFile: Story = {
+    args: { oldText: hugeBefore, newText: hugeAfter, oldLabel: 'settings.ts', newLabel: 'settings.ts' },
+    render: (args) => ({ props: args, template }),
+};
+
+/** Two unrelated texts past the cost cap: one block replacement, flagged in the header. */
+export const Degraded: Story = {
+    args: { oldText: unrelatedBefore, newText: unrelatedAfter, language: undefined, maxCost: 10_000, oldLabel: 'a.log', newLabel: 'b.log' },
+    render: (args) => ({ props: args, template: template.replace('[locale]="locale"', '[locale]="locale" [maxCost]="maxCost"') }),
+};
+
+/** A precomputed diff and a projected header with its own actions. */
+export const CustomHeader: Story = {
+    render: () => ({
+        props: { diff: computeTextDiff(jsonBefore, jsonAfter), accepted: false },
+        template: `
+          <ui-diff-viewer [diff]="diff" language="json">
+            <ui-diff-viewer-header>
+              <ng-template let-summary let-next="nextChange">
+                <span class="font-medium">config.json</span>
+                <ui-badge variant="outline">+{{ summary.added }}</ui-badge>
+                <ui-badge variant="outline">−{{ summary.removed }}</ui-badge>
+                <span class="flex-1"></span>
+                <ui-button size="sm" variant="outline" (click)="next()">Next change</ui-button>
+                <ui-button size="sm" (click)="accepted = true">{{ accepted ? 'Accepted' : 'Accept' }}</ui-button>
+              </ng-template>
+            </ui-diff-viewer-header>
+          </ui-diff-viewer>
+        `,
+    }),
+};

@@ -1,0 +1,206 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  BadgeComponent,
+  ButtonComponent,
+  CodeBlockComponent,
+  DiffViewerComponent,
+  DiffViewerHeaderComponent,
+  type DiffViewerMode,
+} from '../../../../../packages/components/ui';
+import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
+import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
+
+@Component({
+  selector: 'app-diff-viewer-demo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DiffViewerComponent, DiffViewerHeaderComponent, BadgeComponent, ButtonComponent, CodeBlockComponent],
+  template: `
+    <section class="space-y-4">
+      <h2 id="diff-viewer" class="text-2xl font-semibold scroll-m-20">{{ t().heading }}</h2>
+      <p class="text-muted-foreground">{{ t().description }}</p>
+
+      <h3 class="mt-4 font-semibold">{{ t().labelCode }}</h3>
+      <ui-diff-viewer
+        [oldText]="serviceBefore"
+        [newText]="serviceAfter"
+        language="typescript"
+        oldLabel="cart.service.ts"
+        newLabel="cart.service.ts"
+        [(mode)]="mode"
+      />
+
+      <h3 class="mt-4 font-semibold">{{ t().labelJson }}</h3>
+      <ui-diff-viewer
+        [oldText]="configBefore"
+        [newText]="configAfter"
+        language="json"
+        mode="unified"
+        oldLabel="config.v1.json"
+        newLabel="config.v2.json"
+      />
+
+      <h3 class="mt-4 font-semibold">{{ t().labelUnified }}</h3>
+      <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json" mode="unified" [collapseUnchanged]="false" />
+
+      <h3 class="mt-4 font-semibold">{{ t().labelIgnore }}</h3>
+      <ui-diff-viewer [oldText]="sqlBefore" [newText]="sqlAfter" language="sql" ignoreWhitespace ignoreCase [collapseUnchanged]="false" />
+
+      <h3 class="mt-4 font-semibold">{{ t().labelProse }}</h3>
+      <div dir="rtl">
+        <ui-diff-viewer [oldText]="notesBefore" [newText]="notesAfter" locale="he" oldLabel="2.4" newLabel="2.5" />
+      </div>
+
+      <h3 class="mt-4 font-semibold">{{ t().labelCustomHeader }}</h3>
+      <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json">
+        <ui-diff-viewer-header>
+          <ng-template let-summary let-next="nextChange">
+            <span class="font-medium">config.json</span>
+            <ui-badge variant="outline">+{{ summary.added }}</ui-badge>
+            <ui-badge variant="outline">−{{ summary.removed }}</ui-badge>
+            <span class="flex-1"></span>
+            <ui-button size="sm" variant="outline" (click)="decision.set('rejected')">{{ t().reject }}</ui-button>
+            <ui-button size="sm" (click)="decision.set('accepted')">
+              {{ decision() === 'accepted' ? t().accepted : t().accept }}
+            </ui-button>
+          </ng-template>
+        </ui-diff-viewer-header>
+      </ui-diff-viewer>
+
+      <h3 class="mt-4 font-semibold">{{ t().labelUsage }}</h3>
+      <ui-code-block [code]="usage" language="html" />
+    </section>
+  `,
+})
+export class DiffViewerDemoComponent {
+  private readonly localeId = inject(UI_LOCALE_ID);
+  protected readonly t = computed(() => DIFF_VIEWER_DEMO_LOCALES[this.localeId()] ?? DIFF_VIEWER_DEMO_LOCALES['en']);
+
+  protected readonly mode = signal<DiffViewerMode>('split');
+  protected readonly decision = signal<'accepted' | 'rejected' | null>(null);
+
+  protected readonly serviceBefore = `import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Logger } from './logger';
+
+@Injectable({ providedIn: 'root' })
+export class CartService {
+  private readonly http = inject(HttpClient);
+
+  /** The cart total after line discounts. */
+  total(lines: CartLine[]): number {
+    let sum = 0;
+    for (const line of lines) {
+      sum += line.quantity * line.unitPrice;
+    }
+    return Math.round(sum * 100) / 100;
+  }
+
+  checkout(cartId: string) {
+    return this.http.post(\`/api/carts/\${cartId}/checkout\`, {});
+  }
+}
+`;
+
+  protected readonly serviceAfter = `import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+
+@Injectable({ providedIn: 'root' })
+export class CartService {
+  private readonly http = inject(HttpClient);
+
+  /** The cart total after line discounts. */
+  total(lines: CartLine[]): number {
+    let sum = 0;
+    for (const line of lines) {
+      sum += line.quantity * line.unitPrice * (1 - line.discount);
+    }
+    return Math.round(sum * 100) / 100;
+  }
+
+  /** Empties the cart without placing an order. */
+  clear(cartId: string) {
+    return this.http.delete(\`/api/carts/\${cartId}\`);
+  }
+
+  checkout(cartId: string) {
+    return this.http.post(\`/api/carts/\${cartId}/checkout\`, {});
+  }
+}
+`;
+
+  protected readonly configBefore = `{
+  "name": "storefront-api",
+  "version": "2.3.1",
+  "port": 8080,
+  "logLevel": "info",
+  "database": { "host": "db.internal", "port": 5432, "pool": 10 },
+  "cache": { "driver": "redis", "ttlSeconds": 300 },
+  "features": {
+    "checkoutV2": false,
+    "giftCards": true,
+    "wishlist": true,
+    "reviews": true
+  },
+  "cors": ["https://shop.example.com"],
+  "rateLimit": { "windowMs": 60000, "max": 120 },
+  "telemetry": { "enabled": true, "sampleRate": 0.1 }
+}
+`;
+
+  protected readonly configAfter = `{
+  "name": "storefront-api",
+  "version": "2.4.0",
+  "port": 8080,
+  "logLevel": "info",
+  "database": { "host": "db.internal", "port": 5432, "pool": 10 },
+  "cache": { "driver": "redis", "ttlSeconds": 300 },
+  "features": {
+    "checkoutV2": true,
+    "giftCards": true,
+    "wishlist": true,
+    "reviews": true
+  },
+  "cors": ["https://shop.example.com"],
+  "rateLimit": { "windowMs": 60000, "max": 120 },
+  "telemetry": { "enabled": true, "exporter": "otlp", "sampleRate": 0.25 }
+}
+`;
+
+  protected readonly sqlBefore = `SELECT id, name
+FROM customers
+WHERE active = 1
+ORDER BY name;
+`;
+
+  protected readonly sqlAfter = `select id,   name
+from customers
+where active = 1 and region = 'EU'
+order by name;
+`;
+
+  protected readonly notesBefore = `גרסה 2.4 כוללת שיפורי ביצועים.
+התמיכה בדפדפנים ישנים הוסרה.
+תודה לכל התורמים!
+`;
+
+  protected readonly notesAfter = `גרסה 2.5 כוללת שיפורי ביצועים ותיקוני באגים.
+התמיכה בדפדפנים ישנים הוסרה.
+נוספה תמיכה מלאה בעברית.
+תודה לכל התורמים!
+`;
+
+  protected readonly usage = `<!-- Simple: two texts -->
+<ui-diff-viewer [oldText]="before" [newText]="after" language="json"
+  oldLabel="config.v1.json" newLabel="config.v2.json" />
+
+<!-- Custom: precomputed diff, controlled mode, own header -->
+<ui-diff-viewer [diff]="serverDiff()" [(mode)]="mode" [context]="5">
+  <ui-diff-viewer-header>
+    <ng-template let-summary>
+      <ui-badge>+{{ summary.added }}</ui-badge>
+      <ui-badge>−{{ summary.removed }}</ui-badge>
+      <ui-button size="sm" (click)="accept()">Accept</ui-button>
+    </ng-template>
+  </ui-diff-viewer-header>
+</ui-diff-viewer>`;
+}

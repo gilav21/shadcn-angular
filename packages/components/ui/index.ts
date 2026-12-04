@@ -179,3 +179,4 @@ export { parseDocx } from '../lib/parsers/docx-parser';
 export type { DocxParseResult, DocxElement, DocxParagraph, DocxTable, DocxImage, DocxRun, DocxRunStyle, DocxTableCell } from '../lib/parsers/docx-parser';
 export { parsePptx } from '../lib/parsers/pptx-parser';
 export type { PptxParseResult, PptxSlide, PptxSlideElement, PptxTextFrame, PptxImageElement, PptxShapeElement, PptxTextRun } from '../lib/parsers/pptx-parser';
+export * from './diff-viewer';
