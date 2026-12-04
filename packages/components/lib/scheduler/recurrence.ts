@@ -22,6 +22,9 @@ const DEFAULT_MAX_OCCURRENCES = 5000;
  */
 const MAX_PERIODS = 100_000;
 
+/** The latest instant a `Date` can hold: the bound an open window or walk is clamped to. */
+const MAX_INSTANT = 8.64e15;
+
 interface CalendarDate {
     year: number;
     month: number;
@@ -124,9 +127,9 @@ function planOf(source: RecurrenceSource, rrule: string, range: TimeWindow): Pla
     const rule = withDefaults(parsed, first);
     const interval = rule.interval ?? 1;
     const anchor = anchorOf(rule, first);
-    const stop = Math.min(range.end, untilInstant(rule.until, zone) + 1);
+    const stop = Math.min(range.end, MAX_INSTANT, untilInstant(rule.until, zone) + 1);
     // COUNT counts from DTSTART, so a counted rule is always walked from the start.
-    const lookBack = range.start - (source.end - source.start);
+    const lookBack = Math.max(range.start - (source.end - source.start), source.start);
     const skip = rule.count === undefined
         ? Math.max(0, periodIndexOf({ rule, anchor, interval }, dayNumber(zonedParts(lookBack, zone)) - 1))
         : 0;
@@ -326,9 +329,6 @@ export function expandRecurrence(
     return { occurrences: occurrences.slice(0, cap), truncated: truncated || occurrences.length > cap };
 }
 
-/** The latest instant a `Date` can hold: an open end for walks that stop on their own. */
-const MAX_INSTANT = 8.64e15;
-
 /** The largest whole-second UNTIL before `at` (all-day: the previous date). */
 function untilBefore(source: RecurrenceSource, at: number): RRuleUntil {
     if (!source.allDay) return { kind: 'utc', epoch: Math.ceil(at / SECOND) * SECOND - SECOND };
@@ -338,12 +338,16 @@ function untilBefore(source: RecurrenceSource, at: number): RRuleUntil {
 
 /** Where `at` sits in a series: how many occurrences precede it, whether it is one, and the one after it. */
 function locate(source: RecurrenceSource, rrule: string, at: number): { before: number; isOccurrence: boolean; next?: number } {
-    const starts = walk(planOf(source, rrule, { start: source.start, end: MAX_INSTANT }), { capped: false });
+    const state: Walk = { capped: false };
+    const starts = walk(planOf(source, rrule, { start: source.start, end: MAX_INSTANT }), state);
     let before = 0;
     let step = starts.next();
     while (!step.done && step.value < at) {
         before++;
         step = starts.next();
+    }
+    if (step.done && state.capped) {
+        throw new RangeError(`Series "${source.seriesId}" reached the iteration limit before ${new Date(at).toISOString()}; split it closer to its start`);
     }
     const isOccurrence = !step.done && step.value === at;
     const after = isOccurrence ? starts.next() : step;

@@ -38,8 +38,9 @@ describe('parseRRule / formatRRule', () => {
         expect(parseRRule('FREQ=DAILY;UNTIL=20270630T083000').until)
             .toEqual({ kind: 'local', year: 2027, month: 6, day: 30, hour: 8, minute: 30, second: 0 });
 
-        // Lenient on input (prefix, case, part order), canonical on output.
+        // Lenient on input (prefix, case, part order, spaces around parts), canonical on output.
         expect(formatRRule(parseRRule('RRULE:byday=mo,we;freq=weekly'))).toBe('FREQ=WEEKLY;BYDAY=MO,WE');
+        expect(formatRRule(parseRRule(' FREQ=DAILY; COUNT=3 ;'))).toBe('FREQ=DAILY;COUNT=3');
     });
 
     it('malformed and unsupported parts raise RRuleError with the part name', () => {

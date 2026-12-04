@@ -20,7 +20,7 @@ const isPart = (name: string): name is Part => (SUPPORTED_RRULE_PARTS as readonl
 function readParts(text: string): Map<Part, string> {
     const parts = new Map<Part, string>();
     const body = text.trim().replace(/^RRULE:/i, '').toUpperCase();
-    for (const pair of body.split(';').filter(Boolean)) {
+    for (const pair of body.split(';').map(item => item.trim()).filter(Boolean)) {
         // Split at the first '=' only: the rest is the value, so `COUNT=5=6` fails as a value.
         const equals = pair.indexOf('=');
         const name = equals < 0 ? pair : pair.slice(0, equals);

@@ -166,6 +166,9 @@ describe('expandRecurrence', () => {
         const daily30 = expandRecurrence([series('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', dtstart)], [],
             { start: century.start, end: at('2426-01-01', NY) });
         expect(daily30).toEqual({ occurrences: onlyDtstart, truncated: true });
+        // An unbounded window is the whole timeline, for recurring and single sources alike.
+        const forever = expandRecurrence([series('FREQ=DAILY;COUNT=3', dtstart)], [], { start: -Infinity, end: Infinity });
+        expect(starts(forever.occurrences)).toEqual([dtstart, dtstart + DAY, dtstart + 2 * DAY]);
 
         // The occurrence cap (default 5,000) keeps the earliest occurrences across all series.
         const many = expandRecurrence([series('FREQ=DAILY', at('2026-01-01T09:00', NY))], [], century);
@@ -245,6 +248,8 @@ describe('splitSeries', () => {
         expect(() => splitSeries(allDay, Date.UTC(2026, 5, 23), 'A2')).toThrow(RangeError);
         expect(() => splitSeries(allDay, allDay.start, 'A2')).toThrow(RangeError);
         expect(() => splitSeries({ ...allDay, rrule: undefined }, Date.UTC(2026, 5, 8), 'A2')).toThrow(RangeError);
+        // Past the iteration cap the split cannot tell, and says so rather than calling it a non-occurrence.
+        expect(() => splitSeries({ ...allDay, rrule: 'FREQ=DAILY' }, Date.UTC(2426, 5, 1), 'A2')).toThrow(/iteration limit/);
     });
 });
 

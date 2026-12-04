@@ -358,8 +358,8 @@ the scheduler component — verify with the "files[] covers disk" check from
 |---|------|--------|--------|-----------|-------|---------------|
 | 1 | Write failing tests T-1…T-5, T-18 (zoned math) and commit fixtures | UC-1…UC-4, UC-16 | ✅ Done | 2026-12-04 21:59 | 92 (gated with task 2) | Real 2026 transitions of five zones, hand-checked by two reviewers, made the tests potent. T-18 could not run in plain Vitest Node (the root config loads a DOM setup file); it proves Angular-freedom statically instead, logged in §5. |
 | 2 | Implement `types.ts`, `zoned.ts`, `week-start.ts`; record Temporal support finding in the log | UC-1…UC-4 | ✅ Done | 2026-12-04 21:59 | 92 | Intl offsets with ±1-day candidate offsets resolve gaps and repeats per RFC 5545 in one small function. The first fallback table was CLDR-from-memory and wrong for AE/CN; it is now checked against the engine for every region. |
-| 3 | Write failing tests T-6…T-11, T-19 | UC-5…UC-10 | ⬜ Not started | — | — | — |
-| 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ⬜ Not started | — | — | — |
+| 3 | Write failing tests T-6…T-11, T-19 | UC-5…UC-10 | ✅ Done | 2026-12-04 22:13 | 92 (gated with task 4) | All 35 RFC 5545 §3.8.5.3 examples as data, checked line by line against the RFC by the reviewer. The first property test reused the implementation's ordinal logic; it now compares against an independent day-by-day oracle with unordered BY* lists. |
+| 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ✅ Done | 2026-12-04 22:13 | 92 | Three review rounds found real bugs (BYMONTH order, `COUNT=5=6`, a DST-gap split repeating at the wrong wall time); each was fixed for its class with a test. The window jump for uncounted rules keeps far-future windows cheap without walking from DTSTART. |
 | 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ⬜ Not started | — | — | — |
 | 6 | Write T-13…T-15; implement `ics.ts` incl. Windows-zone mapping | UC-12, UC-13 | ⬜ Not started | — | — | — |
 | 7 | ~~Write T-16, T-17 + §2.3 perf tests; implement `layout.ts`~~ ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` task 6 (revision 2). Do only the §2.3 perf tests for expansion here. | UC-14, UC-15 (moved) | ⬜ Not started | — | — | — |
@@ -426,3 +426,11 @@ _(append-only; never delete entries)_
   includes it; EXDATE applies after COUNT. BY* lists are treated as sets
   (order and repeats ignored) — review round 1 found a YEARLY walk that
   depended on BYMONTH order.
+- **2026-12-04 — split at a DST-gap occurrence (task 4), deviation from UC-9.**
+  UC-9 says the new series starts "at that occurrence". When a spring-forward
+  gap moved that occurrence (a 02:30 series occurs at 03:30), a series starting
+  at 03:30 would recur at 03:30. `splitSeries` then starts the new series at
+  the next occurrence and carries the split occurrence as an RDATE, so the two
+  halves still yield exactly the original occurrences. Also: splitting past the
+  100,000-period iteration limit throws a RangeError naming the limit, and a
+  window may be unbounded (`±Infinity`).
