@@ -58,9 +58,14 @@ describe('toSql', () => {
             sql: `(("name""; --" IS NOT NULL AND LOWER("name""; --") = LOWER($1)) AND ("a\`]b" IS NOT NULL AND LOWER("a\`]b") LIKE LOWER($2) ESCAPE '!'))`,
             params: [drop, '50!%!_off!!%'],
         });
-        expect(toSql(query, hostile, { dialect: 'mysql' }).sql).toContain('`a``]b`');
-        expect(toSql(query, hostile, { dialect: 'mssql' }).sql).toContain('[a`]]b]');
-        expect(toSql(query, hostile, { dialect: 'mssql' }).params[1]).toBe('50!%!_off!!%');
+        expect(toSql(query, hostile, { dialect: 'mysql' })).toEqual({
+            sql: "((`name\"; --` IS NOT NULL AND LOWER(`name\"; --`) = LOWER(?)) AND (`a``]b` IS NOT NULL AND LOWER(`a``]b`) LIKE LOWER(?) ESCAPE '!'))",
+            params: [drop, '50!%!_off!!%'],
+        });
+        expect(toSql(query, hostile, { dialect: 'mssql' })).toEqual({
+            sql: `(([name"; --] IS NOT NULL AND LOWER([name"; --]) = LOWER(@p1)) AND ([a\`]]b] IS NOT NULL AND LOWER([a\`]]b]) LIKE LOWER(@p2) ESCAPE '!'))`,
+            params: [drop, '50!%!_off!!%'],
+        });
         expect(toSql(group('and', [cond('a', 'startsWith', 'x[y')]), [{ name: 'a', label: 'A', type: 'text' }], { dialect: 'mssql' }).params).toEqual(['x![y%']);
         for (const dialect of ['postgres', 'mysql', 'sqlite', 'mssql'] as const) {
             expect(toSql(query, hostile, { dialect }).sql).not.toContain('DROP');
@@ -95,7 +100,9 @@ describe('toSql', () => {
         expect(sql(cond('active', 'isFalse')).params).toEqual([false]);
         expect(sql(cond('country', 'equals', 'US'))).toEqual({ sql: `(("country" IS NOT NULL AND "country" = $1))`, params: ['US'] });
         expect(sql(cond('country', 'notEquals', 'US')).sql).toBe(`(("country" IS NULL OR NOT ("country" = $1)))`);
-        expect(sql(cond('country', 'isEmpty')).sql).toBe(`(("country" IS NULL OR TRIM("country") = ''))`);
+        expect(sql(cond('country', 'isEmpty')).sql).toBe(`(("country" IS NULL OR TRIM(CAST("country" AS TEXT)) = ''))`);
+        expect(sql(cond('country', 'isNotEmpty'), 'mssql').sql).toBe(`(NOT ([country] IS NULL OR TRIM(CAST([country] AS NVARCHAR(MAX))) = ''))`);
+        expect(sql(cond('country', 'isEmpty'), 'mysql').sql).toBe("((`country` IS NULL OR TRIM(CAST(`country` AS CHAR)) = ''))");
 
         const any = cond('tags', 'containsAny', ['vip', 'lead']);
         const all = cond('tags', 'containsAll', ['vip', 'lead', 'vip']);
@@ -116,7 +123,7 @@ describe('toSql', () => {
         expect(toSql(group('and', [cond('stars', 'equals', 4)]), rating, { dialect: 'postgres' })).toEqual({ sql: `(("stars" IS NOT NULL AND "stars" = $1))`, params: [4] });
         // A custom type may opt into an operator its comparison kind cannot translate: refused, never guessed.
         const graded: QueryField[] = [{ name: 'grade', label: 'Grade', type: 'grade', operators: ['between'] }];
-        const range = group('and', [cond('grade', 'between', ['a', 'c'])]);
+        const range = group('and', [cond('grade', 'between', [1, 3])]);
         expect(() => toSql(range, graded, { dialect: 'postgres' })).toThrow('"Grade": SQL has no translation for "between" on a grade field');
         expect(() => toMongo(range, graded)).toThrow(QueryExportError);
         expect(() => toJsonLogic(range, graded)).toThrow(QueryExportError);
@@ -150,8 +157,10 @@ describe('toMongo', () => {
         expect(mongo(cond('name', 'notEquals', 'x'))).toEqual({ $and: [{ name: { $not: { $regex: '^x$', $options: 'i' } } }] });
         expect(mongo(cond('name', 'startsWith', '(x'))).toEqual({ $and: [{ name: { $regex: String.raw`^\(x`, $options: 'i' } }] });
         expect(mongo(cond('name', 'endsWith', 'x'))).toEqual({ $and: [{ name: { $regex: 'x$', $options: 'i' } }] });
-        expect(mongo(cond('name', 'in', ['a', 'b']))).toEqual({ $and: [{ name: { $in: [/^a$/i, /^b$/i] } }] });
-        expect(mongo(cond('name', 'notIn', ['a']))).toEqual({ $and: [{ name: { $nin: [/^a$/i] } }] });
+        const exact = (v: string) => ({ name: { $regex: `^${v}$`, $options: 'i' } });
+        expect(mongo(cond('name', 'in', ['a', 'b.c']))).toEqual({ $and: [{ $or: [exact('a'), exact(String.raw`b\.c`)] }] });
+        expect(mongo(cond('name', 'notIn', ['a']))).toEqual({ $and: [{ $nor: [exact('a')] }] });
+        expect(JSON.parse(JSON.stringify(mongo(cond('name', 'in', ['a']))))).toEqual(mongo(cond('name', 'in', ['a'])));
         const blank = { $or: [{ name: null }, { name: { $regex: String.raw`^\s*$` } }] };
         expect(mongo(cond('name', 'isEmpty'))).toEqual({ $and: [blank] });
         expect(mongo(cond('name', 'isNotEmpty'))).toEqual({ $and: [{ $nor: [blank] }] });
@@ -211,20 +220,31 @@ function substr(text: string, start: number, length?: number): string {
     return length === undefined ? text.slice(from) : text.slice(from, from + length);
 }
 
-const LOGIC_OPS: Record<string, (v: any[], data: Record<string, unknown>) => unknown> = {
-    var: ([name], data) => data[name],
+/** JavaScript's relational operators coerce any operands; the casts only let TypeScript express that. */
+const lt = (a: unknown, b: unknown): boolean => (a as number) < (b as number);
+const lte = (a: unknown, b: unknown): boolean => (a as number) <= (b as number);
+const gt = (a: unknown, b: unknown): boolean => (a as number) > (b as number);
+const gte = (a: unknown, b: unknown): boolean => (a as number) >= (b as number);
+
+function contains(haystack: unknown, needle: unknown): boolean {
+    if (typeof haystack === 'string') return haystack.includes(String(needle));
+    return Array.isArray(haystack) && haystack.includes(needle);
+}
+
+const LOGIC_OPS: Record<string, (v: unknown[], data: Record<string, unknown>) => unknown> = {
+    var: ([name], data) => data[String(name)],
     and: (v) => v.every(truthy),
     or: (v) => v.some(truthy),
     '!': ([a]) => !truthy(a),
     '==': ([a, b]) => looseEquals(a, b),
     '===': ([a, b]) => a === b,
     '!=': ([a, b]) => !looseEquals(a, b),
-    '<': (v) => (v.length === 3 ? v[0] < v[1] && v[1] < v[2] : v[0] < v[1]),
-    '<=': (v) => (v.length === 3 ? v[0] <= v[1] && v[1] <= v[2] : v[0] <= v[1]),
-    '>': ([a, b]) => a > b,
-    '>=': ([a, b]) => a >= b,
-    in: ([needle, haystack]) => typeof haystack?.indexOf === 'function' && haystack.indexOf(needle) !== -1,
-    substr: ([text, start, length]) => substr(String(text), start, length),
+    '<': (v) => (v.length === 3 ? lt(v[0], v[1]) && lt(v[1], v[2]) : lt(v[0], v[1])),
+    '<=': (v) => (v.length === 3 ? lte(v[0], v[1]) && lte(v[1], v[2]) : lte(v[0], v[1])),
+    '>': ([a, b]) => gt(a, b),
+    '>=': ([a, b]) => gte(a, b),
+    in: ([needle, haystack]) => contains(haystack, needle),
+    substr: ([text, start, length]) => substr(String(text), Number(start), length === undefined ? undefined : Number(length)),
 };
 
 /** JavaScript's `==` over the primitives the exporter emits: null and undefined equal only each other; mixed types compare as numbers. */
@@ -256,8 +276,11 @@ function crmRecords(count: number): Record<string, unknown>[] {
         age: next() < 0.1 ? null : Math.floor(next() * 90),
         signupDate: next() < 0.1 ? null : `2027-03-${String(1 + Math.floor(next() * 28)).padStart(2, '0')}T${String(Math.floor(next() * 24)).padStart(2, '0')}:15:00`,
         active: pick([true, false, null]),
-        country: next() < 0.1 ? null : pick(COUNTRIES).value,
-        tags: next() < 0.1 ? null : TAGS.filter(() => next() < 0.4),
+        // Off-case option values ('us', 'VIP') must not match 'US' / 'vip' in any converter.
+        country: next() < 0.1 ? null : pick([...COUNTRIES.map((c) => c.value), 'us', 'gb']),
+        tags: next() < 0.1 ? null : [...TAGS, 'VIP'].filter(() => next() < 0.4),
+        // Undeclared, so untyped: numeric text must compare as a number ('7' < '30'), not as text.
+        score: pick(['41', '7', 7, 'abc', null, 30, '300', '8.5']),
     }));
 }
 
@@ -299,6 +322,10 @@ describe('toJsonLogic', () => {
             group('or', [cond('tags', 'containsAny', ['vip', 'churned']), cond('tags', 'containsAll', ['lead', 'beta'])]),
             group('or', [cond('tags', 'isEmpty')]),
             group('and', [cond('tags', 'isNotEmpty'), group('and', [], true)]),
+            group('or', [cond('country', 'in', ['US', 'GB'])]),
+            group('or', [cond('tags', 'containsAll', ['vip'])]),
+            group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
+            group('and', [cond('score', 'lte', '8.5')]),
         ];
         const records = crmRecords(100);
         for (const query of queries) {

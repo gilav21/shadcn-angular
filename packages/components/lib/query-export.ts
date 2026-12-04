@@ -130,6 +130,8 @@ interface SqlDialectRules {
     placeholder(position: number): string;
     /** LIKE metacharacters to escape beyond `%`, `_` and the escape character itself. */
     readonly likeExtra: string;
+    /** The text type a `CAST` reads any column as. */
+    readonly textType: string;
     containsAny(col: string, ctx: SqlContext, values: readonly unknown[]): string;
     containsAll(col: string, ctx: SqlContext, values: readonly unknown[]): string;
     emptyList(col: string): string;
@@ -152,6 +154,7 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         quote: doubleQuoted,
         placeholder: (n) => `$${n}`,
         likeExtra: '',
+        textType: 'TEXT',
         containsAny: (col, ctx, values) => `${col} && ${ctx.bind(values)}`,
         containsAll: (col, ctx, values) => `${col} @> ${ctx.bind(values)}`,
         emptyList: (col) => `cardinality(${col}) = 0`,
@@ -160,6 +163,7 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         quote: (name) => `\`${name.replaceAll('`', '``')}\``,
         placeholder: () => '?',
         likeExtra: '',
+        textType: 'CHAR',
         containsAny: (col, ctx, values) => `JSON_OVERLAPS(${col}, ${ctx.bind(JSON.stringify(values))})`,
         containsAll: (col, ctx, values) => `JSON_CONTAINS(${col}, ${ctx.bind(JSON.stringify(values))})`,
         emptyList: (col) => `JSON_LENGTH(${col}) = 0`,
@@ -168,6 +172,7 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         quote: doubleQuoted,
         placeholder: () => '?',
         likeExtra: '',
+        textType: 'TEXT',
         ...jsonTableRules((col) => `json_each(${col})`, 'value'),
         emptyList: (col) => `json_array_length(${col}) = 0`,
     },
@@ -175,6 +180,7 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         quote: (name) => `[${name.replaceAll(']', ']]')}]`,
         placeholder: (n) => `@p${n}`,
         likeExtra: '[',
+        textType: 'NVARCHAR(MAX)',
         ...jsonTableRules((col) => `OPENJSON(${col})`, '[value]'),
         emptyList: (col) => `NOT EXISTS (SELECT 1 FROM OPENJSON(${col}))`,
     },
@@ -249,7 +255,9 @@ const SQL_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperator,
 /** The disjuncts of "this cell is empty" for a field kind. */
 function sqlEmptyParts(kind: ExportKind, col: string, rules: SqlDialectRules): string[] {
     if (kind === 'multiselect') return [`${col} IS NULL`, rules.emptyList(col)];
-    if (kind === 'text' || kind === 'select') return [`${col} IS NULL`, `TRIM(${col}) = ''`];
+    if (kind === 'text') return [`${col} IS NULL`, `TRIM(${col}) = ''`];
+    // A select or custom column may be numeric, where `TRIM(int)` and `int = ''` fail in Postgres: compare its text.
+    if (kind === 'select') return [`${col} IS NULL`, `TRIM(CAST(${col} AS ${rules.textType})) = ''`];
     return [`${col} IS NULL`];
 }
 
@@ -291,6 +299,11 @@ function groupSql(group: QueryGroup, index: ReadonlyMap<string, QueryField>, ctx
  * parameters, and multiselect columns are arrays in Postgres and JSON arrays
  * elsewhere. An empty group is `1=1`. An invalid query throws
  * {@link QueryExportError}.
+ *
+ * Where SQL cannot follow the evaluator exactly: `LOWER` folds case by the
+ * database's collation (SQLite folds ASCII only); text equality compares text,
+ * where the evaluator treats `'1.0'` and `'1'` as one number; `TRIM` strips
+ * spaces, not every whitespace character.
  */
 export function toSql(query: QueryGroup, fields: readonly QueryField[], options: SqlOptions): SqlQuery {
     const index = exportableFields(query, fields, false);
@@ -311,11 +324,12 @@ function textRegex(prefix: string, suffix: string): (value: unknown) => { $regex
     return (value) => ({ $regex: prefix + escapeRegex(value) + suffix, $options: 'i' });
 }
 
-function exactPatterns(value: unknown): RegExp[] {
-    return list(value).map((v) => new RegExp(`^${escapeRegex(v)}$`, 'i'));
-}
-
 const textEquals = textRegex('^', '$');
+
+/** One case-insensitive exact match per value, as `$regex` documents: a RegExp object would not survive JSON. */
+function textAnyOf(name: string, value: unknown): MongoFilter[] {
+    return list(value).map((v) => ({ [name]: textEquals(v) }));
+}
 const textContains = textRegex('', '');
 
 const MONGO_TEXT: Partial<Record<QueryOperator, MongoComparison>> = {
@@ -325,8 +339,6 @@ const MONGO_TEXT: Partial<Record<QueryOperator, MongoComparison>> = {
     notContains: (value) => ({ $not: textContains(value) }),
     startsWith: textRegex('^', ''),
     endsWith: textRegex('', '$'),
-    in: (value) => ({ $in: exactPatterns(value) }),
-    notIn: (value) => ({ $nin: exactPatterns(value) }),
 };
 
 const MONGO_NUMBER: Partial<Record<QueryOperator, MongoComparison>> = {
@@ -400,6 +412,8 @@ function conditionMongo(condition: QueryCondition, field: QueryField): MongoFilt
     if (operator === 'isNotEmpty') return { $nor: [mongoEmpty(kind, field.name)] };
     // A day is a range, and a range has no single-operator negation that keeps empty cells.
     if (kind === 'date' && operator === 'notEquals') return { $nor: [{ [field.name]: dayRange(value) }] };
+    if (kind === 'text' && operator === 'in') return { $or: textAnyOf(field.name, value) };
+    if (kind === 'text' && operator === 'notIn') return { $nor: textAnyOf(field.name, value) };
     const compare = MONGO_COMPARISONS[kind][operator];
     if (!compare) throw untranslatable(field, operator, 'MongoDB');
     return { [field.name]: compare(value) };
@@ -419,6 +433,8 @@ function groupMongo(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * smuggled in) and values compare as data. Text matches case-insensitively
  * through escaped regular expressions; dates as UTC-midnight day ranges. An
  * empty group is `{}`. An invalid query throws {@link QueryExportError}.
+ * Unlike the evaluator, text equality compares text, so `'1.0'` does not
+ * equal `'1'`, and a select cell that is only spaces is not empty.
  */
 export function toMongo(query: QueryGroup, fields: readonly QueryField[]): MongoFilter {
     return groupMongo(query, exportableFields(query, fields, false));
@@ -461,7 +477,7 @@ const inList: LogicComparison = (cell, value) => ({ in: [cell, literal(list(valu
 
 const LOGIC_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperator, LogicComparison>>>> = {
     text: {
-        ...logicOrdered((v) => v, (cell) => cell),
+        ...logicOrdered(toQueryNumber, (cell) => cell),
         equals: looseEquals,
         contains: (cell, value) => ({ in: [literal(value), cell] }),
         startsWith: (cell, value) => present(cell, { '==': [{ substr: [cell, 0, String(value).length] }, literal(value)] }),
@@ -509,7 +525,9 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * A JSON Logic rule with the evaluator's typed semantics where JSON Logic can
  * express them: numbers, whole-day dates (compared as the `YYYY-MM-DD` prefix
  * of ISO strings), booleans, lists. JSON Logic has no case folding, so text
- * compares case-sensitively. A field missing from `fields` is untyped (text);
+ * compares case-sensitively; and it coerces as JavaScript does, so an untyped
+ * ordered comparison (`v > 30`) reads a blank text cell as 0 where the
+ * evaluator reads no number. A field missing from `fields` is untyped (text);
  * with no `fields` at all, every field is. An empty group is `true`.
  */
 export function toJsonLogic(query: QueryGroup, fields: readonly QueryField[] = []): JsonLogic {

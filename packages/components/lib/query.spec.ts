@@ -155,6 +155,9 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T00:30:00+05:00' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: GRACE.signupDate.getTime() }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: 'soon' }, day)).toBe(false);
+        expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: '2027-02-30' }, day)).toBe(false);
+        expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14junk' }, day)).toBe(false);
+        expect(evaluateQuery(group('and', [cond('d', 'equals', '2028-02-29')]), { d: '2028-02-29 08:00' }, day)).toBe(true);
     });
 
     it('boolean, select in / notIn and multiselect containsAny / containsAll', () => {
@@ -175,13 +178,16 @@ describe('typed evaluation', () => {
         expect(matching(group('and', [cond('country', 'notEquals', 'US')]))).toEqual(['Ada Lovelace', 'Linus', 'נועם כהן']);
     });
 
-    it('select and custom types compare like legacy equality (case-insensitive, numeric-first); an operator outside the type menu keeps its untyped meaning, so saved table views still filter', () => {
+    it('select, multiselect and custom types compare option values exactly (numeric-first, never case-folded); an operator outside the type menu keeps its untyped meaning, so saved table views still filter', () => {
         const rating: QueryField = { name: 'stars', label: 'Stars', type: 'rating' };
         expect(evaluateQuery(group('and', [cond('stars', 'equals', 4)]), { stars: 4 }, [rating])).toBe(true);
         expect(evaluateQuery(group('and', [cond('stars', 'equals', 4)]), { stars: 5 }, [rating])).toBe(false);
         expect(evaluateQuery(group('and', [cond('stars', 'equals', '4')]), { stars: 4 }, [rating])).toBe(true);
-        expect(matching(group('and', [cond('country', 'equals', 'us')]))).toEqual(['Grace Hopper']);
-        expect(matching(group('and', [cond('country', 'in', ['il', 'jp'])]))).toEqual(['נועם כהן']);
+        expect(matching(group('and', [cond('country', 'equals', 'us')]))).toEqual([]);
+        expect(matching(group('and', [cond('country', 'in', ['il', 'IL', 'jp'])]))).toEqual(['נועם כהן']);
+        expect(matching(group('and', [cond('tags', 'containsAny', ['VIP', 'lead'])]))).toEqual(['Grace Hopper']);
+        expect(evaluateQuery(group('and', [cond('tags', 'containsAll', ['vip'])]), { tags: 'vip' }, FIELDS)).toBe(true);
+        expect(evaluateQuery(group('and', [cond('tags', 'containsAny', ['vip'])]), { tags: 'VIP' }, FIELDS)).toBe(false);
         expect(matching(group('and', [cond('age', 'contains', '8')]))).toEqual(['Grace Hopper']);
         expect(evaluateQuery(group('and', [cond('meta', 'contains', '"vip"')]), { meta: { tier: 'vip' } }, [])).toBe(true);
     });
@@ -248,6 +254,9 @@ describe('operatorsFor and field / operator changes', () => {
         expect(changeConditionField(cond('country', 'in', ['GB']), region, fields)).toEqual(cond('region', 'in', ['GB']));
         expect(changeConditionField(cond('country', 'in', ['GB', 'US']), region, fields)).toEqual(cond('region', 'in', []));
         expect(changeConditionField(cond('country', 'equals', 'US'), region, fields)).toEqual(cond('region', 'equals', null));
+        expect(changeConditionField(cond('emial', 'equals', 'x'), FIELDS[0], FIELDS)).toEqual(cond('name', 'equals', null));
+        const noOptions: QueryField = { name: 'tier', label: 'Tier', type: 'select', options: [] };
+        expect(changeConditionField(cond('country', 'equals', 'US'), noOptions, [...FIELDS, noOptions])).toEqual(cond('tier', 'equals', null));
     });
 
     it('an operator change keeps a value of the same shape and resets one of another shape', () => {
@@ -272,7 +281,7 @@ describe('operatorsFor and field / operator changes', () => {
 
 describe('validateQuery', () => {
     it('reports each class of incomplete rule with its path, and accepts empty groups', () => {
-        // A custom type that opts into `between` compares what it is given: no reading, so no invalid or reversed bound.
+        // A custom type that opts into `between` is compared by order the way the evaluator reads it: as numbers.
         const withScore: QueryField[] = [...FIELDS, { name: 'score', label: 'Score', type: 'grade', operators: ['between'] }];
         const query = group('and', [
             cond('', 'equals', 'x'),
@@ -299,6 +308,10 @@ describe('validateQuery', () => {
             cond('age', 'gt', '40'),
             cond('signupDate', 'equals', '2027-03-14T10:00'),
             cond('score', 'between', ['b', 'a']),
+            cond('score', 'between', ['2', '10']),
+            cond('score', 'between', ['10', '2']),
+            cond('signupDate', 'equals', '2027-02-30'),
+            cond('signupDate', 'gt', '2027-03-14junk'),
         ]);
         expect(validateQuery(query, withScore).map((issue) => [issue.path, issue.code])).toEqual([
             [[0], 'missingField'],
@@ -316,9 +329,14 @@ describe('validateQuery', () => {
             [[12], 'invalidValue'],
             [[13], 'invalidValue'],
             [[14], 'invalidValue'],
+            [[17], 'invalidValue'],
+            [[19], 'reversedRange'],
+            [[20], 'invalidValue'],
+            [[21], 'invalidValue'],
         ]);
         expect(validateQuery(query, withScore)[11].id).toBe('r9');
         expect(validateQuery(query, withScore)[1].message).toBe('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags, score');
+        expect(validateQuery(group('and', [cond('score', 'between', ['b', 'a'])]), withScore)[0].message).toBe('"Score" needs a valid number');
         expect(validateQuery(emptyQuery(), FIELDS)).toEqual([]);
     });
 });
