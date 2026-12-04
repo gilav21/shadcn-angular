@@ -11,7 +11,7 @@ import {
   AfterViewInit,
   OnDestroy,
 } from '@angular/core';
-import { onPointerDrag, pointOf } from '../../../lib/touch';
+import { isDragHeld, onPointerDrag, pointOf } from '../../../lib/touch';
 import { cn, isRtl } from '../../../lib/utils';
 import { ResizablePanelGroupComponent } from '../resizable.component';
 import { ResizablePanelComponent } from './resizable-panel.component';
@@ -113,16 +113,15 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   private readonly direction = computed(() => this.group?.direction() ?? 'horizontal');
   private readonly adjacent = signal<AdjacentPanels | null>(null);
 
-  // Store cleanup functions
-  private listeners: (() => void)[] = [];
+  private dragCleanup: (() => void) | null = null;
 
   ngOnDestroy(): void {
     this.cleanupListeners();
   }
 
   private cleanupListeners(): void {
-    this.listeners.forEach(remove => remove());
-    this.listeners = [];
+    this.dragCleanup?.();
+    this.dragCleanup = null;
     this.isDragging.set(false);
     this.document.body.style.cursor = '';
     this.document.body.style.userSelect = '';
@@ -185,12 +184,16 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     );
   });
 
-  /** Begins a resize from a single-finger touch, cancelling the default so the page does not scroll under the drag. Multi-touch is ignored, so a pinch never starts a resize. */
+  /**
+   * Begins a resize from one finger on the handle, cancelling the default so the page does not
+   * scroll under the drag. Fingers resting elsewhere do not matter; two landing on the handle are a
+   * pinch and start nothing, and a second one while a finger already drags it is ignored.
+   */
   onTouchStart(event: TouchEvent): void {
-    if (event.touches.length === 1) {
-      event.preventDefault();
-      this.startDrag(event);
-    }
+    if (event.targetTouches.length !== 1) return;
+    event.preventDefault();
+    if (isDragHeld(this.dragCleanup, event)) return;
+    this.startDrag(event);
   }
 
   /**
@@ -339,14 +342,14 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const doc = this.document;
     doc.body.style.cursor = isHorizontal ? 'col-resize' : 'row-resize';
     doc.body.style.userSelect = 'none';
-    this.listeners.push(onPointerDrag(
+    this.dragCleanup = onPointerDrag(
       (clientX, clientY, event) => {
         if ('touches' in event) event.preventDefault();
         onMove(clientX, clientY);
       },
       () => this.cleanupListeners(),
       start,
-    ));
+    );
   }
 
   private startDrag(start: MouseEvent | TouchEvent): void {

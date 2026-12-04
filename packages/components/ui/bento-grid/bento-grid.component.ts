@@ -944,7 +944,7 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         if (!this.editable()) return;
         event.preventDefault();
         event.stopPropagation();
-        if (isDragHeld(this.resizeDragCleanup, event)) return;
+        if (isDragHeld(this.resizeDragCleanup, event) || isDragHeld(this.touchDragCleanup, event)) return;
 
         const { x: startClientX, y: startClientY } = pointOf(event);
 

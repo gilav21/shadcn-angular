@@ -426,11 +426,11 @@
       "lines": 191
     },
     "bento-grid/bento-grid.component.spec.ts": {
-      "bytes": 63048,
-      "lines": 1399
+      "bytes": 63254,
+      "lines": 1402
     },
     "bento-grid/bento-grid.component.ts": {
-      "bytes": 47688,
+      "bytes": 47732,
       "lines": 1200
     },
     "bento-grid/bento-grid.stories.ts": {
@@ -4246,8 +4246,8 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 23961,
-      "lines": 539
+      "bytes": 24511,
+      "lines": 549
     },
     "resizable/resizable.component.ts": {
       "bytes": 1045,
@@ -4258,8 +4258,8 @@
       "lines": 147
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 14318,
-      "lines": 375
+      "bytes": 14467,
+      "lines": 378
     },
     "resizable/sub/resizable-panel.component.ts": {
       "bytes": 4843,
@@ -5242,8 +5242,8 @@
       "lines": 50
     },
     "scroll-area/scroll-area.component.spec.ts": {
-      "bytes": 18663,
-      "lines": 449
+      "bytes": 18898,
+      "lines": 455
     },
     "scroll-area/scroll-area.component.ts": {
       "bytes": 11503,
@@ -5662,7 +5662,7 @@
       "lines": 39
     },
     "slider/slider.component.spec.ts": {
-      "bytes": 31706,
+      "bytes": 31698,
       "lines": 723
     },
     "slider/slider.component.ts": {
@@ -7332,8 +7332,8 @@
       "lines": 1039
     },
     "touch.ts": {
-      "bytes": 25417,
-      "lines": 625
+      "bytes": 25805,
+      "lines": 630
     },
     "utils.ts": {
       "bytes": 3283,

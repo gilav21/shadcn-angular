@@ -221,7 +221,7 @@ describe('Slider pointer dragging', () => {
         fixture.detectChanges();
         expect(component.value()).toBeGreaterThanOrEqual(45);
         expect(component.value()).toBeLessThanOrEqual(55);
-        // Clean up the document-level listeners
+        // Clean up the window listeners
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 

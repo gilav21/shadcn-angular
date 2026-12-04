@@ -355,6 +355,12 @@ describe('ScrollAreaComponent', () => {
       grab: touchStart([{ identifier: 2, clientX: 5, clientY: 5 }]),
       move: [{ identifier: 2, clientX: 5, clientY: 30 }],
     },
+    {
+      name: 'a stale drag whose identifier the new finger reuses',
+      staleDragFirst: true,
+      grab: touchStart([{ identifier: 1, clientX: 5, clientY: 5 }]),
+      move: [{ identifier: 1, clientX: 5, clientY: 30 }],
+    },
   ])('$name does not stop another finger grabbing a thumb', ({ staleDragFirst, grab, move }) => {
     applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
     const viewport = getViewport();

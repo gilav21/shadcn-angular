@@ -6,10 +6,14 @@
  *
  * ### The rule every gesture here obeys
  *
- * **More than one finger means pan and zoom, and nothing else.** Not a press,
- * not a tap, not a drag — whatever a first finger had begun is given up the
- * moment a second arrives, and no gesture may start while more than one finger
- * is down.
+ * **A second finger changes what a gesture means.** For a press or a tap, more
+ * than one finger means pan and zoom and nothing else: whatever a first finger
+ * had begun is given up the moment a second arrives, and none may start while
+ * more than one finger is down.
+ *
+ * A drag of a control is the exception: it belongs to the one finger that
+ * started it, whatever else is on the screen ({@link onPointerDrag}), and a
+ * second finger on the same control is refused ({@link isDragHeld}).
  *
  * It reads as an obvious thing to remember and it is not, because a browser
  * will not tell you a gesture has changed meaning. It re-fires `touchstart`
@@ -21,15 +25,13 @@
  *   suppress a context menu, they guaranteed one.
  * - `onDoubleTap` counted any two `touchend` events in 300ms, including a
  *   finger lifting out of a pinch.
- *
- * So when adding a gesture here, or a surface that owns a drag: check the
- * finger count on every event, not only the first. `touches.length` on a
- * `touchend` counts the fingers still down; for pointer events the same
- * question is {@link isSecondaryTouch}.
- *
  * - `onPointerDrag` followed `touches[0]` and ended on any finger lifting, so a
- *   resting thumb hijacked a slider and a second tap dropped it. It now follows
- *   the finger of the press it is given; {@link isDragHeld} refuses a second one.
+ *   resting thumb hijacked a slider and a second tap dropped it.
+ *
+ * So when adding a gesture here: check the finger count on every event, not
+ * only the first, or for a drag, which finger the event is about.
+ * `touches.length` on a `touchend` counts the fingers still down; for pointer
+ * events the same question is {@link isSecondaryTouch}.
  */
 
 /** Detect if the device has a coarse pointer (touch screen) */
@@ -559,7 +561,10 @@ const dragFingers = new WeakMap<() => void, number>();
  */
 export function isDragHeld(cleanup: (() => void) | null | undefined, press: MouseEvent | TouchEvent): boolean {
     const finger = cleanup ? dragFingers.get(cleanup) : undefined;
-    return finger !== undefined && 'touches' in press && Array.from(press.touches).some(touch => touch.identifier === finger);
+    if (finger === undefined || !('touches' in press)) return false;
+    const isFinger = (touch: Touch): boolean => touch.identifier === finger;
+    // A finger that is only now landing was not holding anything: browsers reuse identifiers.
+    return Array.from(press.touches).some(isFinger) && !Array.from(press.changedTouches ?? []).some(isFinger);
 }
 
 /**

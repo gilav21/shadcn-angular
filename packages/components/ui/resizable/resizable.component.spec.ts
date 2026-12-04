@@ -81,7 +81,16 @@ describe('ResizableComponent', () => {
         const touch = (type: string, touches: object[], changedTouches: object[]): Event =>
             Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches });
 
-        handleEl.triggerEventHandler('touchstart', { preventDefault: () => { }, touches: [finger(500)] });
+        // A thumb already rests elsewhere on the screen when the finger grabs the handle.
+        handleEl.triggerEventHandler('touchstart', {
+            preventDefault: () => { },
+            touches: [other, finger(500)], targetTouches: [finger(500)], changedTouches: [finger(500)],
+        });
+        const second = { identifier: 11, clientX: 400, clientY: 0 };
+        handleEl.triggerEventHandler('touchstart', {
+            preventDefault: () => { },
+            touches: [finger(500), second], targetTouches: [second], changedTouches: [second],
+        });
         document.dispatchEvent(touch('touchend', [finger(500)], [other]));
         document.dispatchEvent(touch('touchmove', [other, finger(600)], [finger(600)]));
         fixture.detectChanges();
@@ -103,7 +112,8 @@ describe('ResizableComponent', () => {
 
         handleEl.triggerEventHandler('touchstart', {
             preventDefault: () => { },
-            touches: [{ clientX: 500, clientY: 0 }, { clientX: 520, clientY: 10 }]
+            touches: [{ clientX: 500, clientY: 0 }, { clientX: 520, clientY: 10 }],
+            targetTouches: [{ clientX: 500, clientY: 0 }, { clientX: 520, clientY: 10 }]
         });
         // A pinch that then lifts a finger must not have started a drag.
         const move = new Event('touchmove', { bubbles: true, cancelable: true });
