@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import {
     ContextMenuComponent,
@@ -59,16 +59,26 @@ async function render(dir: 'ltr' | 'rtl') {
     return { fixture, menu };
 }
 
-/** Opens the root menu at (x, y) and its flyout, and waits for the flyout to position itself. */
-async function openFlyout(dir: 'ltr' | 'rtl', x: number, y: number) {
+/** Opens the root menu at (x, y) and its flyout, returning in the task that opened the flyout: no frame has passed since. */
+async function showFlyout(dir: 'ltr' | 'rtl', x: number, y: number) {
     const { fixture, menu } = await render(dir);
     menu.show(x, y);
     fixture.detectChanges();
     await fixture.whenStable();
     // As with a pointer, the flyout opens from a root panel that has already clamped itself into the viewport.
-    await new Promise(resolve => setTimeout(resolve, 50));
+    // Waited for, not slept for: the clamp lands a few frames later, however long those take.
+    await vi.waitFor(() => {
+        const panel = document.querySelector('[data-slot="context-menu-content"]')!.getBoundingClientRect();
+        expect(panel.right).toBeLessThanOrEqual(innerWidth);
+        expect(panel.bottom).toBeLessThanOrEqual(innerHeight);
+    });
     fixture.debugElement.query(By.directive(ContextMenuSubComponent)).componentInstance.enter();
     fixture.detectChanges();
+}
+
+/** {@link showFlyout}, then past the flyout's own follow-up frames. */
+async function openFlyout(dir: 'ltr' | 'rtl', x: number, y: number) {
+    await showFlyout(dir, x, y);
     await new Promise(resolve => setTimeout(resolve, 50));
 }
 
@@ -78,6 +88,7 @@ describe('ContextMenu flyout placement (real browser)', () => {
         document.querySelectorAll('[data-context-menu-portal], [data-context-menu-sub-portal]').forEach(el => el.remove());
     });
 
+    // Asserted before any frame passes: a flyout that appears elsewhere and then moves can be tapped where it no longer is.
     // The flyout sits 4px off its trigger row, top-aligned with it, on the inline-end side when that fits; otherwise
     // it flips to the other side, and it is clamped 8px inside the viewport.
     it.each([
@@ -86,7 +97,7 @@ describe('ContextMenu flyout placement (real browser)', () => {
         { name: 'RTL against the left edge: flipped right', dir: 'rtl', at: () => [0, 100], side: 'right', clampedBottom: false },
     ] as const)('places the flyout beside its trigger ($name)', async ({ dir, at, side, clampedBottom }) => {
         const [x, y] = at();
-        await openFlyout(dir, x, y);
+        await showFlyout(dir, x, y);
 
         const trigger = document.querySelector('[data-slot="context-menu-sub-trigger"]')!.getBoundingClientRect();
         const flyout = document.querySelector('[data-slot="context-menu-sub-content"]')!.getBoundingClientRect();
@@ -103,11 +114,36 @@ describe('ContextMenu flyout placement (real browser)', () => {
             expect(Math.abs(flyout.top - trigger.top)).toBeLessThan(1);
         }
     });
+
+    it('places the flyout again when its trigger moves within the first frames', async () => {
+        await showFlyout('ltr', 100, 100);
+        document.querySelector<HTMLElement>('[data-slot="context-menu-content"]')!.style.top = '40px';
+
+        await vi.waitFor(() => {
+            const trigger = document.querySelector('[data-slot="context-menu-sub-trigger"]')!.getBoundingClientRect();
+            const flyout = document.querySelector('[data-slot="context-menu-sub-content"]')!.getBoundingClientRect();
+            expect(Math.abs(flyout.top - trigger.top)).toBeLessThan(1);
+        });
+    });
 });
 
 describe('ContextMenu flyout dismissal (real browser)', () => {
     afterEach(() => {
         document.querySelectorAll('[data-context-menu-portal], [data-context-menu-sub-portal]').forEach(el => el.remove());
+    });
+
+    // Placing the flyout writes a signal its template reads. Tracked by the opening effect, that never ends.
+    it('does no further work once the flyout is open', async () => {
+        await openFlyout('ltr', 100, 100);
+        const frames = vi.spyOn(globalThis, 'requestAnimationFrame');
+
+        // Passes at the first quiet tenth of a second; a flyout that keeps placing itself never has one.
+        await vi.waitFor(async () => {
+            frames.mockClear();
+            await new Promise(resolve => setTimeout(resolve, 100));
+            expect(frames).not.toHaveBeenCalled();
+        }, { timeout: 2000 });
+        frames.mockRestore();
     });
 
     // The flyout is portalled to <body>, so it outlives the root panel unless closing the root closes it.

@@ -9,6 +9,7 @@ import {
     OnDestroy,
     ViewChild,
     effect,
+    untracked,
     TemplateRef,
     ViewContainerRef,
     EmbeddedViewRef,
@@ -69,17 +70,26 @@ export class ContextMenuSubContentComponent implements OnDestroy {
 
     constructor() {
         this.sub.registerContent(this);
+        // Only `isOpen` may re-run this. Placing writes a signal the flyout's template reads: tracked here, an open
+        // flyout would place itself again every other frame.
         effect(() => {
             if (this.sub.isOpen()) {
-                this.showPortal();
-                requestAnimationFrame(() => {
-                    requestAnimationFrame(() => {
-                        this.calculatePosition();
-                    });
-                });
+                untracked(() => this.openPortal());
             } else {
-                this.hidePortal();
+                untracked(() => this.hidePortal());
             }
+        });
+    }
+
+    private openPortal(): void {
+        this.showPortal();
+        // Placed before it can be painted: a flyout that moves frames later can be tapped where it no longer is.
+        this.calculatePosition();
+        // Again once the root panel it hangs off has settled.
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                this.calculatePosition();
+            });
         });
     }
 

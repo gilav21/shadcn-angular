@@ -499,15 +499,17 @@ describe('ContextMenuSubContentComponent positioning', () => {
         expect(contentInstance().portalPosition()).toEqual({ x: 0, y: 0 });
 
         const content = openSub();
+        const untouched = { x: 123, y: 45 };
+        content.portalPosition.set(untouched);
         const triggerSpy = vi.spyOn(subInstance(), 'getTriggerElement').mockReturnValue(null);
         calc(content);
-        expect(content.portalPosition()).toEqual({ x: 0, y: 0 });
+        expect(content.portalPosition()).toEqual(untouched);
         triggerSpy.mockRestore();
 
         const host = (content as unknown as PositionedPortal).portalHost!;
         host.querySelector('[data-slot="context-menu-sub-content"]')?.remove();
         calc(content);
-        expect(content.portalPosition()).toEqual({ x: 0, y: 0 });
+        expect(content.portalPosition()).toEqual(untouched);
     });
 });
 
