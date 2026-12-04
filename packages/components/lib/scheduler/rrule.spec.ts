@@ -56,6 +56,7 @@ describe('parseRRule / formatRRule', () => {
             ['FREQ=DAILY;INTERVAL=0', 'INTERVAL', 'invalid'],
             ['FREQ=DAILY;INTERVAL=1.5', 'INTERVAL', 'invalid'],
             ['FREQ=DAILY;COUNT', 'COUNT', 'invalid'],
+            ['FREQ=DAILY;COUNT=5=6', 'COUNT', 'invalid'],
             ['FREQ=DAILY;COUNT=-1', 'COUNT', 'invalid'],
             ['FREQ=DAILY;COUNT=5;UNTIL=20270101', 'UNTIL', 'invalid'],
             ['FREQ=DAILY;UNTIL=2027-01-01', 'UNTIL', 'invalid'],

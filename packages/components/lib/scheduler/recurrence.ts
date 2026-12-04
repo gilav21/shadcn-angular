@@ -326,11 +326,34 @@ export function expandRecurrence(
     return { occurrences: occurrences.slice(0, cap), truncated: truncated || occurrences.length > cap };
 }
 
+/** The latest instant a `Date` can hold: an open end for walks that stop on their own. */
+const MAX_INSTANT = 8.64e15;
+
 /** The largest whole-second UNTIL before `at` (all-day: the previous date). */
 function untilBefore(source: RecurrenceSource, at: number): RRuleUntil {
     if (!source.allDay) return { kind: 'utc', epoch: Math.ceil(at / SECOND) * SECOND - SECOND };
     const { year, month, day } = dateOf(Math.floor(at / DAY) - 1);
     return { kind: 'date', year, month, day };
+}
+
+/** Where `at` sits in a series: how many occurrences precede it, whether it is one, and the one after it. */
+function locate(source: RecurrenceSource, rrule: string, at: number): { before: number; isOccurrence: boolean; next?: number } {
+    const starts = walk(planOf(source, rrule, { start: source.start, end: MAX_INSTANT }), { capped: false });
+    let before = 0;
+    let step = starts.next();
+    while (!step.done && step.value < at) {
+        before++;
+        step = starts.next();
+    }
+    const isOccurrence = !step.done && step.value === at;
+    const after = isOccurrence ? starts.next() : step;
+    return { before, isOccurrence, next: after.done ? undefined : after.value };
+}
+
+/** Whether two instants show the same time of day in `zone`. */
+function sameWallTime(a: number, b: number, zone: string): boolean {
+    const [x, y] = [zonedParts(a, zone), zonedParts(b, zone)];
+    return x.hour === y.hour && x.minute === y.minute && x.second === y.second && x.millisecond === y.millisecond;
 }
 
 /**
@@ -340,6 +363,12 @@ function untilBefore(source: RecurrenceSource, at: number): RRuleUntil {
  * reduced by the occurrences the original kept). EXDATEs and RDATEs go to the
  * half they fall in. The two together yield exactly the original occurrences.
  * Overrides stay the caller's to re-point.
+ *
+ * One exception keeps that promise: when a DST gap moved `at` off the series'
+ * wall time (a 02:30 series on a spring-forward day occurs at 03:30), a series
+ * starting there would repeat at 03:30. The following series then starts at
+ * the next occurrence and carries `at` as an RDATE (or, when `at` is the last
+ * occurrence, is the single occurrence `at` with no rule).
  *
  * @example
  * const nine = Date.parse('2026-06-01T09:00:00-04:00');
@@ -356,32 +385,36 @@ export function splitSeries(
     if (!source.rrule) throw new RangeError(`Series "${source.seriesId}" does not recur, so it cannot be split`);
     if (at <= source.start) throw new RangeError('Splitting at or before the first occurrence would leave nothing behind; edit the whole series instead');
     const rule = parseRRule(source.rrule);
-    let before = 0;
-    let isOccurrence = false;
-    for (const start of walk(planOf(source, source.rrule, { start: source.start, end: at + 1 }), { capped: false })) {
-        isOccurrence = start === at;
-        if (start >= at) break;
-        before++;
-    }
+    const { before, isOccurrence, next } = locate(source, source.rrule, at);
     if (!isOccurrence) throw new RangeError(`${new Date(at).toISOString()} is not an occurrence of series "${source.seriesId}"`);
     const originalRule: RRule = rule.count === undefined ? { ...rule, until: untilBefore(source, at) } : { ...rule, count: before };
-    const followingRule: RRule = rule.count === undefined ? rule : { ...rule, count: rule.count - before };
+    const remaining = rule.count === undefined ? undefined : rule.count - before;
     const split = (dates: number[] | undefined, keep: (date: number) => boolean): number[] | undefined => dates?.filter(keep);
+    const duration = source.end - source.start;
+    const following: RecurrenceSource = {
+        ...source,
+        seriesId,
+        start: at,
+        end: at + duration,
+        rrule: formatRRule({ ...rule, count: remaining }),
+        exdates: split(source.exdates, date => date >= at),
+        rdates: split(source.rdates, date => date >= at),
+    };
     return {
-        original: {
-            ...source,
-            rrule: formatRRule(originalRule),
-            exdates: split(source.exdates, date => date < at),
-            rdates: split(source.rdates, date => date < at),
-        },
-        following: {
-            ...source,
-            seriesId,
-            start: at,
-            end: at + source.end - source.start,
-            rrule: formatRRule(followingRule),
-            exdates: split(source.exdates, date => date >= at),
-            rdates: split(source.rdates, date => date >= at),
-        },
+        original: { ...source, rrule: formatRRule(originalRule), exdates: split(source.exdates, date => date < at), rdates: split(source.rdates, date => date < at) },
+        following: source.allDay || sameWallTime(at, source.start, source.timeZone) ? following : startAfterGap(following, rule, remaining, next),
+    };
+}
+
+/** The following half of a split whose first occurrence a DST gap moved: start at the next one, keep `at` as an RDATE. */
+function startAfterGap(following: RecurrenceSource, rule: RRule, remaining: number | undefined, next: number | undefined): RecurrenceSource {
+    if (next === undefined || remaining === 1) return { ...following, rrule: undefined };
+    const at = following.start;
+    return {
+        ...following,
+        start: next,
+        end: next + following.end - at,
+        rrule: formatRRule({ ...rule, count: remaining === undefined ? undefined : remaining - 1 }),
+        rdates: [at, ...(following.rdates ?? [])],
     };
 }

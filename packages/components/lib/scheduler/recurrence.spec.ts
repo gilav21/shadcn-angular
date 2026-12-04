@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RFC5545_EXAMPLES, rfcDates } from './__fixtures__/rfc5545-examples';
 import { expandRecurrence, splitSeries } from './recurrence';
 import { parseRRule } from './rrule';
-import type { ExpandedOccurrence, RecurrenceOverride, RecurrenceSource, RRule, TimeWindow, ZonedParts } from './types';
+import type { ByDay, ExpandedOccurrence, RecurrenceOverride, RecurrenceSource, RRule, TimeWindow, Weekday, ZonedParts } from './types';
 import { fromZoned, zonedParts } from './zoned';
 
 const HOUR = 3_600_000;
@@ -69,6 +69,10 @@ describe('expandRecurrence', () => {
         // Several BYSETPOS positions, written last-first, still yield date order: first and last weekday.
         const firstAndLast = expandRecurrence([series('FREQ=MONTHLY;COUNT=4;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1,1', at('2026-06-01T09:00', NY))], [], decade);
         expect(starts(firstAndLast.occurrences)).toEqual(['2026-06-01', '2026-06-30', '2026-07-01', '2026-07-31'].map(date => at(`${date}T09:00`, NY)));
+
+        // A negative ordinal without BYMONTH counts back from the year's end: the last Monday of each year.
+        const lastMonday = expandRecurrence([series('FREQ=YEARLY;COUNT=3;BYDAY=-1MO', at('2026-12-28T09:00', NY))], [], decade);
+        expect(starts(lastMonday.occurrences)).toEqual(['2026-12-28', '2027-12-27', '2028-12-25'].map(date => at(`${date}T09:00`, NY)));
 
         // EXDATE removes from the set COUNT produced: an excluded occurrence still counts.
         const counted = expandRecurrence([series('FREQ=DAILY;COUNT=3', at('2026-06-01T09:00', NY), { exdates: [at('2026-06-02T09:00', NY)] })], [], decade);
@@ -217,6 +221,19 @@ describe('splitSeries', () => {
         }
     });
 
+    it('splitting at an occurrence a DST gap moved keeps the series wall time', () => {
+        // 02:30 does not exist in New York on 8 March 2026; that occurrence is 03:30 EDT.
+        const moved = at('2026-03-08T02:30', NY);
+        for (const rrule of ['FREQ=DAILY;COUNT=20', 'FREQ=DAILY', 'FREQ=DAILY;UNTIL=20260308T080000Z']) {
+            const source = series(rrule, at('2026-03-01T02:30', NY));
+            const before = starts(expandRecurrence([source], [], window).occurrences);
+            const { original, following } = splitSeries(source, moved, 'S2');
+            const after = [original, following].flatMap(half => starts(expandRecurrence([half], [], window).occurrences));
+            expect(after, rrule).toEqual(before);
+            expect(starts(expandRecurrence([following], [], window).occurrences)[0], rrule).toBe(moved);
+        }
+    });
+
     it('splits an all-day series with a DATE UNTIL, and refuses a non-occurrence or the first occurrence', () => {
         const allDay: RecurrenceSource = {
             seriesId: 'A', start: Date.UTC(2026, 5, 1), end: Date.UTC(2026, 5, 2), allDay: true, timeZone: NY, rrule: 'FREQ=WEEKLY',
@@ -270,37 +287,88 @@ function randomSeries(next: () => number): RecurrenceSource {
     return { seriesId: 'P', start, end: start + HOUR, allDay: false, timeZone, rrule };
 }
 
-/** Whether a local date matches one BYDAY entry, ordinals counted in its month or year as RFC 5545 defines. */
-function matchesByDay(rule: RRule, local: ZonedParts): boolean {
-    const date = Date.UTC(local.year, local.month - 1, local.day);
-    const inMonth = rule.freq === 'MONTHLY' || (rule.freq === 'YEARLY' && rule.byMonth !== undefined);
-    const first = inMonth ? Date.UTC(local.year, local.month - 1, 1) : Date.UTC(local.year, 0, 1);
-    const last = inMonth ? Date.UTC(local.year, local.month, 0) : Date.UTC(local.year, 11, 31);
-    const fromStart = Math.floor((date - first) / (7 * DAY)) + 1;
-    const fromEnd = -(Math.floor((last - date) / (7 * DAY)) + 1);
-    const weekday = new Date(date).getUTCDay();
-    return (rule.byDay ?? []).some(entry =>
-        entry.weekday === weekday && (entry.ordinal === undefined || entry.ordinal === fromStart || entry.ordinal === fromEnd));
+/**
+ * The BYDAY test, restated by enumeration rather than arithmetic: list the
+ * span's days with the same weekday and find this one's place from either end.
+ * The span is the month for MONTHLY (and YEARLY with BYMONTH), else the year.
+ */
+function matchesByDay(rule: RRule, entries: ByDay[], day: number): boolean {
+    const date = new Date(day);
+    const year = date.getUTCFullYear();
+    const inMonth = rule.freq === 'MONTHLY' || rule.byMonth !== undefined;
+    const spanStart = inMonth ? Date.UTC(year, date.getUTCMonth(), 1) : Date.UTC(year, 0, 1);
+    const spanEnd = inMonth ? Date.UTC(year, date.getUTCMonth() + 1, 1) : Date.UTC(year + 1, 0, 1);
+    const same: number[] = [];
+    for (let candidate = spanStart; candidate < spanEnd; candidate += DAY) {
+        if (new Date(candidate).getUTCDay() === date.getUTCDay()) same.push(candidate);
+    }
+    const index = same.indexOf(day);
+    return entries.some(({ weekday, ordinal }) =>
+        weekday === date.getUTCDay() && (ordinal === undefined || ordinal === index + 1 || ordinal === index - same.length));
 }
 
-/** The BY* filters and the DTSTART wall time an occurrence other than DTSTART must satisfy. */
-function satisfiesRule(source: RecurrenceSource, rule: RRule, occurrence: number): boolean {
-    const local = zonedParts(occurrence, source.timeZone);
+/** The BY* parts after RFC 5545's DTSTART defaults (no BYDAY/BYMONTHDAY: DTSTART's month, day or weekday). */
+function effectiveParts(rule: RRule, first: ZonedParts): Pick<RRule, 'byDay' | 'byMonth' | 'byMonthDay'> {
+    if (rule.byDay || rule.byMonthDay) return rule;
+    const weekday = new Date(Date.UTC(first.year, first.month - 1, first.day)).getUTCDay() as Weekday;
+    return {
+        byMonth: rule.byMonth ?? (rule.freq === 'YEARLY' ? [first.month] : undefined),
+        byMonthDay: rule.freq === 'YEARLY' || rule.freq === 'MONTHLY' ? [first.day] : undefined,
+        byDay: rule.freq === 'WEEKLY' ? [{ weekday }] : undefined,
+    };
+}
+
+/** Whether a local day (UTC-midnight ms) is in a period the INTERVAL keeps, counting periods from DTSTART's. */
+function inKeptPeriod(rule: RRule, first: ZonedParts, day: number): boolean {
+    const interval = rule.interval ?? 1;
+    const date = new Date(day);
+    const firstDay = Date.UTC(first.year, first.month - 1, first.day);
+    const weekStart = (value: number): number => value - ((new Date(value).getUTCDay() - (rule.wkst ?? 1) + 7) % 7) * DAY;
+    const elapsed = {
+        DAILY: (day - firstDay) / DAY,
+        WEEKLY: (weekStart(day) - weekStart(firstDay)) / (7 * DAY),
+        MONTHLY: (date.getUTCFullYear() - first.year) * 12 + date.getUTCMonth() + 1 - first.month,
+        YEARLY: date.getUTCFullYear() - first.year,
+    }[rule.freq];
+    return elapsed % interval === 0;
+}
+
+/** Whether a local day passes the rule's BY* filters (DTSTART defaults applied). */
+function matchesDay(rule: RRule, first: ZonedParts, day: number): boolean {
+    const { byDay, byMonth, byMonthDay } = effectiveParts(rule, first);
+    const date = new Date(day);
+    const length = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+    const monthDay = date.getUTCDate();
+    return (byMonth?.includes(date.getUTCMonth() + 1) ?? true)
+        && (byMonthDay?.some(value => value === monthDay || length + 1 + value === monthDay) ?? true)
+        && (byDay === undefined || matchesByDay(rule, byDay, day));
+}
+
+/**
+ * An independent expansion for rules without BYSETPOS: walk every calendar
+ * day from DTSTART, keep the days in kept periods that pass the filters, stop
+ * at COUNT, UNTIL or `end`. Slow and obvious, unlike the period walk under test.
+ */
+function oracleStarts(source: RecurrenceSource, rule: RRule, end: number): number[] {
     const first = zonedParts(source.start, source.timeZone);
-    const monthLength = new Date(Date.UTC(local.year, local.month, 0)).getUTCDate();
-    // Same wall time as DTSTART, or the instant it moves to when that time does not exist that day.
-    const wallTime = occurrence === fromZoned({ ...local, hour: first.hour, minute: first.minute, second: 0, millisecond: 0 }, source.timeZone);
-    const month = rule.byMonth?.includes(local.month) ?? true;
-    const monthDay = rule.byMonthDay?.some(day => day === local.day || monthLength + 1 + day === local.day) ?? true;
-    const weekday = rule.byDay === undefined || matchesByDay(rule, local);
-    return wallTime && month && monthDay && weekday;
+    const until = rule.until?.kind === 'utc' ? rule.until.epoch : Infinity;
+    const starts = [source.start];
+    for (let day = Date.UTC(first.year, first.month - 1, first.day) + DAY; day < end + 2 * DAY; day += DAY) {
+        if (rule.count !== undefined && starts.length >= rule.count) break;
+        if (!inKeptPeriod(rule, first, day) || !matchesDay(rule, first, day)) continue;
+        const date = new Date(day);
+        const instant = fromZoned({ year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), hour: first.hour, minute: first.minute }, source.timeZone);
+        if (instant >= end || instant > until) break;
+        starts.push(instant);
+    }
+    return starts;
 }
 
 describe('expandRecurrence properties', () => {
     // The seed is in the test name, so every run logs it and a failure replays exactly.
     const seed = Date.now() % 1_000_000_007;
 
-    it(`300 random rules: every occurrence satisfies the BY* filters within [DTSTART, UNTIL]; windows split cleanly (seed ${seed})`, () => {
+    it(`300 random rules match an independent day-by-day expansion; windows split cleanly (seed ${seed})`, () => {
         const next = random(seed);
         const int = (min: number, max: number): number => min + Math.floor(next() * (max - min + 1));
         for (let index = 0; index < 300; index++) {
@@ -315,12 +383,23 @@ describe('expandRecurrence properties', () => {
             const right = expandRecurrence([source], [], { start: b, end: c }).occurrences;
             const union = [...new Map([...left, ...right].map(occurrence => [occurrence.originalStart, occurrence])).values()];
             expect(union, label).toEqual(whole);
-            expect(whole.length, label).toBeLessThanOrEqual(rule.count ?? Infinity);
-            const until = rule.until?.kind === 'utc' ? rule.until.epoch : Infinity;
-            const outside = whole.filter(({ start }) => start < source.start || start > until);
-            expect(outside, label).toEqual([]);
-            const broken = whole.filter(({ start }) => start !== source.start && !satisfiesRule(source, rule, start));
-            expect(broken, label).toEqual([]);
+
+            const first = zonedParts(source.start, source.timeZone);
+            if (rule.bySetPos) {
+                // BYSETPOS picks within a period; the oracle does not model it, so check what it may return.
+                const until = rule.until?.kind === 'utc' ? rule.until.epoch : Infinity;
+                const local = (start: number): number => {
+                    const parts = zonedParts(start, source.timeZone);
+                    return Date.UTC(parts.year, parts.month - 1, parts.day);
+                };
+                const broken = whole.filter(({ start }) => start !== source.start
+                    && (start > until || !inKeptPeriod(rule, first, local(start)) || !matchesDay(rule, first, local(start))));
+                expect(broken, label).toEqual([]);
+                expect(whole.length, label).toBeLessThanOrEqual(rule.count ?? Infinity);
+            } else {
+                const expected = oracleStarts(source, rule, c).filter(start => start < c && start + HOUR > a);
+                expect(whole.map(({ start }) => start), label).toEqual(expected);
+            }
         }
     });
 });

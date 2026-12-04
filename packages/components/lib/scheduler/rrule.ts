@@ -21,7 +21,10 @@ function readParts(text: string): Map<Part, string> {
     const parts = new Map<Part, string>();
     const body = text.trim().replace(/^RRULE:/i, '').toUpperCase();
     for (const pair of body.split(';').filter(Boolean)) {
-        const [name, value = ''] = pair.split('=', 2);
+        // Split at the first '=' only: the rest is the value, so `COUNT=5=6` fails as a value.
+        const equals = pair.indexOf('=');
+        const name = equals < 0 ? pair : pair.slice(0, equals);
+        const value = equals < 0 ? '' : pair.slice(equals + 1);
         if (!isPart(name)) throw new RRuleError(name, 'unsupported', '');
         if (value === '') throw invalid(name, 'has no value');
         if (parts.has(name)) throw invalid(name, 'appears more than once');
