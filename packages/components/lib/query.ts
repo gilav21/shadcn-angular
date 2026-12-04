@@ -89,6 +89,7 @@ export type QueryIssueCode =
     | 'operatorNotAllowed'
     | 'missingValue'
     | 'incompleteRange'
+    | 'invalidValue'
     | 'reversedRange';
 
 /** One incomplete or invalid rule, located by its index path from the root group. */
@@ -323,7 +324,8 @@ const EMPTINESS: Partial<Record<QueryOperator, Matcher>> = {
 
 /**
  * Text, and any condition whose field is undeclared: the data-table's
- * evaluator, operator for operator — the parity oracle in `query.spec.ts`.
+ * evaluator for its twelve operators — the parity oracle in `query.spec.ts` —
+ * extended with `between`, `in` and `notIn`, which it never had.
  */
 const TEXT_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
     ...EMPTINESS,
@@ -361,7 +363,11 @@ const SELECT_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
 const MULTISELECT_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
     ...EMPTINESS,
     containsAny: (cell, value) => asList(value).some((v) => asList(cell).some((c) => sameText(c, v))),
-    containsAll: (cell, value) => asList(value).every((v) => asList(cell).some((c) => sameText(c, v))),
+    // An empty list is an unfinished rule, and `every` over nothing is vacuously true: it would match every record.
+    containsAll: (cell, value) => {
+        const wanted = asList(value);
+        return wanted.length > 0 && wanted.every((v) => asList(cell).some((c) => sameText(c, v)));
+    },
 };
 
 const BOOLEAN_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
@@ -459,27 +465,45 @@ function isMissing(value: unknown): boolean {
     return Array.isArray(value) && value.length === 0;
 }
 
+/** Number and date fields read their values; any other type takes what it is given. */
+const ORDERED_TYPES: ReadonlySet<QueryFieldType> = new Set(['number', 'date']);
+
 function rangeKey(type: QueryFieldType, value: unknown): Comparable | null {
     return type === 'date' ? toQueryDay(value) : toQueryNumber(value);
 }
 
-function valueIssue(condition: QueryCondition, field: QueryField): Pick<QueryIssue, 'code' | 'message'> | null {
-    const kind = valueKind(condition.operator);
-    if (kind === 'none') return null;
-    if (kind !== 'range') {
-        const wrongShape = (kind === 'list') !== Array.isArray(condition.value);
-        return wrongShape || isMissing(condition.value) ? { code: 'missingValue', message: `"${field.label}" needs a value` } : null;
-    }
-    const [from, to] = asPair(condition.value);
+type IssueBody = Pick<QueryIssue, 'code' | 'message'>;
+
+/** A number or date value the evaluator cannot read (`age > 'abc'`) would never match: flag it rather than filter everything out silently. */
+function unreadable(field: QueryField, values: readonly unknown[]): IssueBody | null {
+    if (!ORDERED_TYPES.has(field.type)) return null;
+    return values.some((v) => rangeKey(field.type, v) === null)
+        ? { code: 'invalidValue', message: `"${field.label}" needs a valid ${field.type}` }
+        : null;
+}
+
+function rangeIssue(value: unknown, field: QueryField): IssueBody | null {
+    const [from, to] = asPair(value);
     if (isMissing(from) || isMissing(to)) {
         return { code: 'incompleteRange', message: `"${field.label}" needs both bounds` };
     }
+    const invalid = unreadable(field, [from, to]);
+    if (invalid) return invalid;
     const lo = rangeKey(field.type, from);
     const hi = rangeKey(field.type, to);
     return lo !== null && hi !== null && lo > hi ? { code: 'reversedRange', message: `"${field.label}": the first bound is after the second` } : null;
 }
 
-function conditionIssue(condition: QueryCondition, fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>): Pick<QueryIssue, 'code' | 'message'> | null {
+function valueIssue(condition: QueryCondition, field: QueryField): IssueBody | null {
+    const kind = valueKind(condition.operator);
+    if (kind === 'none') return null;
+    if (kind === 'range') return rangeIssue(condition.value, field);
+    const wrongShape = (kind === 'list') !== Array.isArray(condition.value);
+    if (wrongShape || isMissing(condition.value)) return { code: 'missingValue', message: `"${field.label}" needs a value` };
+    return kind === 'single' ? unreadable(field, [condition.value]) : null;
+}
+
+function conditionIssue(condition: QueryCondition, fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>): IssueBody | null {
     if (!condition.field) return { code: 'missingField', message: 'Choose a field' };
     const field = index.get(condition.field);
     if (!field) return { code: 'unknownField', message: unknownFieldMessage(condition.field, fields) };
@@ -512,4 +536,104 @@ export function validateQuery(query: QueryGroup, fields: readonly QueryField[]):
     const out: QueryIssue[] = [];
     collectIssues(query, [], fields, new Map(fields.map((f) => [f.name, f])), out);
     return out;
+}
+
+// ── URL serialization ──
+//
+// The compact form is JSON of tuples, base64url-encoded: a group is
+// `[code, ...rules]` with a numeric code, a condition `[field, operator]` or
+// `[field, operator, value]` with a string field — so the first element alone
+// tells them apart, whatever a field is named. Ids are not carried: they are
+// view state, and the builder assigns fresh ones.
+
+/** Group codes: the combinator, plus 2 when negated. */
+const GROUP_CODES: readonly (readonly [QueryCombinator, boolean])[] = [['and', false], ['or', false], ['and', true], ['or', true]];
+
+type CompactRule = readonly unknown[];
+
+function compactRule(rule: QueryRule): CompactRule {
+    if (rule.type === 'group') {
+        const code = (rule.combinator === 'or' ? 1 : 0) + (rule.not ? 2 : 0);
+        return [code, ...rule.rules.map(compactRule)];
+    }
+    return rule.value === undefined ? [rule.field, rule.operator] : [rule.field, rule.operator, rule.value];
+}
+
+function toBase64Url(text: string): string {
+    const binary = Array.from(new TextEncoder().encode(text), (byte) => String.fromCodePoint(byte)).join('');
+    return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+/** The query as a compact, URL-safe string (`[A-Za-z0-9_-]`), for a link or a `?q=` parameter. */
+export function serializeQuery(query: QueryGroup): string {
+    return toBase64Url(JSON.stringify(compactRule(query)));
+}
+
+/** Why {@link parseQuery} refused a string: not base64url UTF-8, not JSON, or JSON that is no query. */
+export interface QueryParseError {
+    readonly code: 'encoding' | 'json' | 'shape';
+    readonly message: string;
+}
+
+export type QueryParseResult = { readonly ok: true; readonly query: QueryGroup } | { readonly ok: false; readonly error: QueryParseError };
+
+class ShapeError extends Error {}
+
+function expandGroup(compact: CompactRule): QueryGroup {
+    const [code, ...rules] = compact;
+    const flags = typeof code === 'number' ? GROUP_CODES[code] : undefined;
+    if (!flags) throw new ShapeError(`unknown group code ${JSON.stringify(code)}`);
+    const [combinator, not] = flags;
+    return { type: 'group', combinator, ...(not ? { not } : {}), rules: rules.map(expandRule) };
+}
+
+function expandCondition(compact: CompactRule): QueryCondition {
+    const [field, operator, ...rest] = compact;
+    if (typeof operator !== 'string' || !isQueryOperator(operator) || rest.length > 1) {
+        throw new ShapeError(`malformed condition ${JSON.stringify(compact)}`);
+    }
+    return compact.length === 3 ? { type: 'condition', field: field as string, operator, value: rest[0] } : { type: 'condition', field: field as string, operator };
+}
+
+function expandRule(compact: unknown): QueryRule {
+    if (!Array.isArray(compact)) throw new ShapeError(`expected a rule, got ${JSON.stringify(compact)}`);
+    return typeof compact[0] === 'string' ? expandCondition(compact) : expandGroup(compact);
+}
+
+function fromBase64Url(text: string): string {
+    if (!/^[\w-]+$/.test(text)) throw new RangeError('not base64url');
+    const binary = atob(text.replaceAll('-', '+').replaceAll('_', '/'));
+    const bytes = Uint8Array.from(binary, (ch) => Number(ch.codePointAt(0)));
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+function failure(code: QueryParseError['code'], message: string): QueryParseResult {
+    return { ok: false, error: { code, message } };
+}
+
+/**
+ * Reads a {@link serializeQuery} string back. Never throws: a string from a
+ * URL is untrusted input, so a malformed one returns a typed error instead.
+ * The result is well-formed but not validated against any fields — run
+ * {@link validateQuery} before trusting it.
+ */
+export function parseQuery(text: string): QueryParseResult {
+    let json: string;
+    try {
+        json = fromBase64Url(text);
+    } catch {
+        return failure('encoding', 'The query is not a base64url-encoded UTF-8 string.');
+    }
+    let compact: unknown;
+    try {
+        compact = JSON.parse(json);
+    } catch {
+        return failure('json', 'The query does not decode to JSON.');
+    }
+    try {
+        if (!Array.isArray(compact) || typeof compact[0] === 'string') throw new ShapeError('the root must be a group');
+        return { ok: true, query: expandGroup(compact) };
+    } catch (error) {
+        return failure('shape', `The query is not a query tree: ${(error as Error).message}.`);
+    }
 }

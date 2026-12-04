@@ -9,6 +9,8 @@ import {
     emptyQuery,
     evaluateQuery,
     operatorsFor,
+    parseQuery,
+    serializeQuery,
     validateQuery,
     type QueryCondition,
     type QueryField,
@@ -149,6 +151,8 @@ describe('typed evaluation', () => {
         expect(matching(group('and', [cond('signupDate', 'between', ['2027-03-13', '2027-03-14'])]))).toEqual(['Ada Lovelace', 'Grace Hopper']);
         expect(matching(group('and', [cond('signupDate', 'notEquals', '2027-03-14')]))).toEqual(['Grace Hopper', 'Linus', 'נועם כהן']);
         const day: QueryField[] = [{ name: 'd', label: 'D', type: 'date' }];
+        expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T23:30:00Z' }, day)).toBe(true);
+        expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T00:30:00+05:00' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: GRACE.signupDate.getTime() }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: 'soon' }, day)).toBe(false);
     });
@@ -162,6 +166,8 @@ describe('typed evaluation', () => {
         expect(matching(group('and', [cond('tags', 'containsAny', ['beta', 'lead'])]))).toEqual(['Ada Lovelace', 'Grace Hopper']);
         expect(matching(group('and', [cond('tags', 'containsAll', ['vip', 'beta'])]))).toEqual(['Ada Lovelace']);
         expect(matching(group('and', [cond('tags', 'containsAll', ['vip', 'lead'])]))).toEqual([]);
+        expect(matching(group('and', [cond('tags', 'containsAll', [])]))).toEqual([]);
+        expect(matching(group('and', [cond('tags', 'containsAny', [])]))).toEqual([]);
         expect(matching(group('and', [cond('tags', 'isEmpty')]))).toEqual(['Linus', 'נועם כהן']);
         expect(matching(group('and', [cond('name', 'in', ['ada lovelace', 'LINUS'])]))).toEqual(['Ada Lovelace', 'Linus']);
         expect(matching(group('and', [cond('name', 'notIn', ['ada lovelace', 'LINUS'])]))).toEqual(['Grace Hopper', 'נועם כהן']);
@@ -217,14 +223,17 @@ describe('typed evaluation', () => {
 });
 
 describe('operatorsFor and field / operator changes', () => {
-    it('offers the operators each field type supports', () => {
-        expect(operatorsFor('text')).toEqual(['contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'in', 'notIn', 'isEmpty', 'isNotEmpty']);
-        expect(operatorsFor('number')).toEqual(['equals', 'notEquals', 'lt', 'lte', 'gt', 'gte', 'between', 'isEmpty', 'isNotEmpty']);
-        expect(operatorsFor('date')).toEqual(['equals', 'notEquals', 'lt', 'lte', 'gt', 'gte', 'between', 'isEmpty', 'isNotEmpty']);
-        expect(operatorsFor('boolean')).toEqual(['isTrue', 'isFalse']);
-        expect(operatorsFor('select')).toEqual(['equals', 'notEquals', 'in', 'notIn', 'isEmpty', 'isNotEmpty']);
-        expect(operatorsFor('multiselect')).toEqual(['containsAny', 'containsAll', 'isEmpty', 'isNotEmpty']);
-        expect(operatorsFor('rating')).toEqual(['equals', 'notEquals', 'isEmpty', 'isNotEmpty']);
+    it('offers the operators each field type supports, starting with the one a new condition takes', () => {
+        const sorted = (ops: readonly QueryOperator[]) => [...ops].sort((a, b) => a.localeCompare(b));
+        expect(['text', 'number', 'date', 'boolean', 'select', 'multiselect', 'rating'].map((t) => operatorsFor(t)[0]))
+            .toEqual(['contains', 'equals', 'equals', 'isTrue', 'equals', 'containsAny', 'equals']);
+        expect(sorted(operatorsFor('text'))).toEqual(['contains', 'endsWith', 'equals', 'in', 'isEmpty', 'isNotEmpty', 'notContains', 'notEquals', 'notIn', 'startsWith']);
+        expect(sorted(operatorsFor('number'))).toEqual(['between', 'equals', 'gt', 'gte', 'isEmpty', 'isNotEmpty', 'lt', 'lte', 'notEquals']);
+        expect(sorted(operatorsFor('date'))).toEqual(['between', 'equals', 'gt', 'gte', 'isEmpty', 'isNotEmpty', 'lt', 'lte', 'notEquals']);
+        expect(sorted(operatorsFor('boolean'))).toEqual(['isFalse', 'isTrue']);
+        expect(sorted(operatorsFor('select'))).toEqual(['equals', 'in', 'isEmpty', 'isNotEmpty', 'notEquals', 'notIn']);
+        expect(sorted(operatorsFor('multiselect'))).toEqual(['containsAll', 'containsAny', 'isEmpty', 'isNotEmpty']);
+        expect(sorted(operatorsFor('rating'))).toEqual(['equals', 'isEmpty', 'isNotEmpty', 'notEquals']);
     });
 
     it('a field change keeps a compatible operator but drops the value of a different type, and resets an incompatible operator', () => {
@@ -263,6 +272,8 @@ describe('operatorsFor and field / operator changes', () => {
 
 describe('validateQuery', () => {
     it('reports each class of incomplete rule with its path, and accepts empty groups', () => {
+        // A custom type that opts into `between` compares what it is given: no reading, so no invalid or reversed bound.
+        const withScore: QueryField[] = [...FIELDS, { name: 'score', label: 'Score', type: 'grade', operators: ['between'] }];
         const query = group('and', [
             cond('', 'equals', 'x'),
             cond('emial', 'contains', 'x'),
@@ -282,8 +293,14 @@ describe('validateQuery', () => {
             cond('country', 'in', 'US'),
             cond('age', 'equals', [18]),
             { ...cond('age', 'between', 18), id: 'r9' },
+            cond('age', 'gt', 'abc'),
+            cond('signupDate', 'equals', 'soon'),
+            cond('age', 'between', ['abc', 40]),
+            cond('age', 'gt', '40'),
+            cond('signupDate', 'equals', '2027-03-14T10:00'),
+            cond('score', 'between', ['b', 'a']),
         ]);
-        expect(validateQuery(query, FIELDS).map((issue) => [issue.path, issue.code])).toEqual([
+        expect(validateQuery(query, withScore).map((issue) => [issue.path, issue.code])).toEqual([
             [[0], 'missingField'],
             [[1], 'unknownField'],
             [[2], 'unknownOperator'],
@@ -296,9 +313,61 @@ describe('validateQuery', () => {
             [[9], 'missingValue'],
             [[10], 'missingValue'],
             [[11], 'incompleteRange'],
+            [[12], 'invalidValue'],
+            [[13], 'invalidValue'],
+            [[14], 'invalidValue'],
         ]);
-        expect(validateQuery(query, FIELDS).at(-1)?.id).toBe('r9');
-        expect(validateQuery(query, FIELDS)[1].message).toBe('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags');
+        expect(validateQuery(query, withScore)[11].id).toBe('r9');
+        expect(validateQuery(query, withScore)[1].message).toBe('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags, score');
         expect(validateQuery(emptyQuery(), FIELDS)).toEqual([]);
+    });
+});
+
+describe('serializeQuery / parseQuery', () => {
+    it('round-trips nested, negated, between, multiselect and unicode queries through a URL-safe string', () => {
+        const queries: QueryGroup[] = [
+            emptyQuery(),
+            { type: 'group', combinator: 'or', not: true, rules: [
+                cond('name', 'contains', 'נועם 👋 "quoted" & ?x=1'),
+                cond('age', 'between', [18, 65.5]),
+                { type: 'group', combinator: 'and', rules: [cond('tags', 'containsAll', ['vip', 'beta']), cond('active', 'isTrue')] },
+                { type: 'group', combinator: 'and', not: true, rules: [cond('signupDate', 'lt', '2027-03-14'), cond('country', 'in', ['GB', 'IL'])] },
+            ] },
+            { type: 'group', combinator: 'and', rules: [cond('&', 'equals', null), cond('n', 'equals', 0)] },
+        ];
+        for (const query of queries) {
+            const text = serializeQuery(query);
+            expect(text).toMatch(/^[\w-]*$/);
+            expect(encodeURIComponent(text)).toBe(text);
+            expect(parseQuery(text)).toEqual({ ok: true, query });
+        }
+    });
+
+    it('drops rule ids and false flags, which carry no meaning', () => {
+        const withIds: QueryGroup = { type: 'group', id: 'g1', combinator: 'and', not: false, rules: [{ ...cond('age', 'gt', 1), id: 'c1' }] };
+        expect(parseQuery(serializeQuery(withIds))).toEqual({ ok: true, query: { type: 'group', combinator: 'and', rules: [cond('age', 'gt', 1)] } });
+        expect(serializeQuery(withIds).length).toBeLessThan(JSON.stringify(withIds).length);
+    });
+
+    it('returns a typed error for malformed input instead of throwing', () => {
+        const encode = (value: unknown) => btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+        const cases: [string, string][] = [
+            ['', 'encoding'],
+            ['not base64!', 'encoding'],
+            [btoa('{not json').replaceAll('=', ''), 'json'],
+            [encode({ a: 1 }), 'shape'],
+            [encode([9]), 'shape'],
+            [encode([null]), 'shape'],
+            [encode([0, ['age', 'bogus', 1]]), 'shape'],
+            [encode([0, [7, 'equals', 1]]), 'shape'],
+            [encode([0, ['age']]), 'shape'],
+            [encode([0, 'age']), 'shape'],
+            [encode([1, [0, [2, ['x', 'isEmpty', 1, 2]]]]), 'shape'],
+        ];
+        for (const [text, code] of cases) {
+            const result = parseQuery(text);
+            expect(result, text).toMatchObject({ ok: false, error: { code } });
+            if (!result.ok) expect(result.error.message.length).toBeGreaterThan(0);
+        }
     });
 });
