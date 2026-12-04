@@ -5,7 +5,9 @@
 > **This spec depends on:** `scheduler-model-and-rules-spec.md` ·
 > `scheduler-views-spec.md` · `scheduler-interaction-and-editing-spec.md` ·
 > `scheduler-grouped-views-spec.md` · `scheduler-data-and-integrations-spec.md` ·
-> `form-builder-renderer-spec.md`
+> `form-builder-renderer-spec.md` · ⚠️ (rev 6) `scheduler-preferences-spec.md`:
+> `shift-roster` and `class-timetable` ship worker/teacher preferences with the
+> self-service editor, and `shift-roster` ships `rule-settings` (UC-8)
 >
 > **Before writing any code, verify each prerequisite is complete** by checking
 > its Completion Log — every task row must show a review score ≥ 91.
