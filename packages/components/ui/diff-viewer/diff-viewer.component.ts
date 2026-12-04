@@ -250,6 +250,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
         // afterNextRender never runs on the server, so ResizeObserver exists here.
         afterNextRender(() => {
+            // Measured now, not on the first observer callback, so a narrow host never paints a split frame.
+            this.hostWidth.set(this.element.nativeElement.getBoundingClientRect().width);
             const observer = new ResizeObserver(([entry]) => this.hostWidth.set(entry.contentRect.width));
             observer.observe(this.element.nativeElement);
             destroyRef.onDestroy(() => observer.disconnect());

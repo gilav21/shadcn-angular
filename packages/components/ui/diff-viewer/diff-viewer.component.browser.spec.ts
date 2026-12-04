@@ -209,6 +209,12 @@ describe('DiffViewerComponent (browser)', () => {
     /** T-20 */
     it('below 640px split renders as unified and the host does not overflow the viewport', async () => {
         await page.viewport(320, 700);
+        // The first synchronous render already knows the width: a phone never paints a split frame.
+        const first = TestBed.createComponent(Host);
+        first.detectChanges();
+        expect((first.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="diff-viewer"]')!.dataset['mode']).toBe('unified');
+        first.destroy();
+
         const { fixture, host, viewer } = await render();
 
         expect(host.mode()).toBe('split');
@@ -254,5 +260,9 @@ describe('DiffViewerComponent (browser)', () => {
         document.documentElement.classList.add('dark');
         await settle(fixture);
         expect(background('remove')).not.toBe(light);
+        // Dark mode still reads the variable: a dark-only palette class would win over it here.
+        root.style.setProperty('--diff-remove-bg', 'rgb(4, 5, 6)');
+        expect(background('remove')).toBe('rgb(4, 5, 6)');
+        root.style.removeProperty('--diff-remove-bg');
     });
 });

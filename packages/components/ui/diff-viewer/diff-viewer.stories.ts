@@ -1,5 +1,5 @@
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
-import { computeTextDiff } from '../../lib/text-diff';
+import { computeTextDiff, DEFAULT_MAX_COST } from '../../lib/text-diff';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
 import { DiffViewerComponent } from './diff-viewer.component';
@@ -123,6 +123,8 @@ const meta: Meta<DiffViewerStoryProps> = {
         oldLabel: { control: 'text', description: 'Name of the original side.' },
         newLabel: { control: 'text', description: 'Name of the changed side.' },
         autoUnifiedBelow: { control: 'number', description: 'Host width (px) below which split renders unified.' },
+        maxCost: { control: 'number', description: 'Search steps before the diff degrades to one block replacement.' },
+        diff: { control: false, description: 'A precomputed computeTextDiff() result; wins over the texts (see Custom Header).' },
         locale: { control: 'select', options: Object.keys(DIFF_VIEWER_LOCALES), description: 'Locale key.' },
     },
     args: {
@@ -131,6 +133,7 @@ const meta: Meta<DiffViewerStoryProps> = {
         mode: 'split',
         language: 'typescript',
         context: 3,
+        maxCost: DEFAULT_MAX_COST,
         collapseUnchanged: true,
         wordDiff: true,
         ignoreWhitespace: false,
@@ -151,7 +154,7 @@ const template = `
     [oldText]="oldText" [newText]="newText" [mode]="mode" [language]="language" [context]="context"
     [collapseUnchanged]="collapseUnchanged" [wordDiff]="wordDiff" [ignoreWhitespace]="ignoreWhitespace"
     [ignoreCase]="ignoreCase" [lineNumbers]="lineNumbers" [wrap]="wrap" [oldLabel]="oldLabel"
-    [newLabel]="newLabel" [autoUnifiedBelow]="autoUnifiedBelow" [locale]="locale" />
+    [newLabel]="newLabel" [autoUnifiedBelow]="autoUnifiedBelow" [locale]="locale" [maxCost]="maxCost" />
 `;
 
 /** Every input wired to a control. */
@@ -166,7 +169,7 @@ export const Unified: Story = {
 
 export const HighlightedTypeScriptDark: Story = {
     args: { mode: 'unified' },
-    render: (args) => ({ props: args, template: `<div class="dark bg-background p-4">${template}</div>` }),
+    render: (args) => ({ props: args, template: `<div class="dark bg-background text-foreground p-4">${template}</div>` }),
 };
 
 export const Json: Story = {
@@ -195,7 +198,7 @@ export const HugeFile: Story = {
 /** Two unrelated texts past the cost cap: one block replacement, flagged in the header. */
 export const Degraded: Story = {
     args: { oldText: unrelatedBefore, newText: unrelatedAfter, language: undefined, maxCost: 10_000, oldLabel: 'a.log', newLabel: 'b.log' },
-    render: (args) => ({ props: args, template: template.replace('[locale]="locale"', '[locale]="locale" [maxCost]="maxCost"') }),
+    render: (args) => ({ props: args, template }),
 };
 
 /** A precomputed diff and a projected header with its own actions. */

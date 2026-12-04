@@ -424,7 +424,8 @@ describe('diffWords', () => {
 
     /** T-3, without Intl.Segmenter (old Safari): the regex fallback still splits on words. */
     it('falls back to a letter/number/space tokenizer when Intl.Segmenter is missing', () => {
-        vi.stubGlobal('Intl', { ...Intl, Segmenter: undefined });
+        // Intl members are not enumerable, so inherit them rather than spread them.
+        vi.stubGlobal('Intl', Object.assign(Object.create(Intl), { Segmenter: undefined }));
         const words = diffWords('padding: 12px 4px; // שלום עולם', 'padding: 16px 4px; // שלום חבר');
         expect(changedText(words.old)).toEqual(['12', 'עולם']);
         expect(changedText(words.new)).toEqual(['16', 'חבר']);

@@ -90,7 +90,9 @@ export class DiffViewerRowComponent {
     private cell(side: DiffLineSide): RowCell {
         const row = this.line().row;
         const kind = cellKind(row.kind, side);
-        const text = side === 'new' ? row.newLine : row.oldLine;
+        // A unified unchanged line shows the new text: under ignoreWhitespace/ignoreCase the
+        // two sides may be spelled differently, and the current version is the one being read.
+        const text = side === 'old' ? row.oldLine : row.newLine;
         const words = this.wordDiff() ? row.words : undefined;
         const sideWords = side === 'new' ? words?.new : words?.old;
         return {

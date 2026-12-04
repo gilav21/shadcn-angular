@@ -28,6 +28,7 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
         newLabel="cart.service.ts"
         [(mode)]="mode"
       />
+      <ui-code-block [code]="snippets.code" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelJson }}</h3>
       <ui-diff-viewer
@@ -38,17 +39,21 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
         oldLabel="config.v1.json"
         newLabel="config.v2.json"
       />
+      <ui-code-block [code]="snippets.json" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelUnified }}</h3>
       <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json" mode="unified" [collapseUnchanged]="false" />
+      <ui-code-block [code]="snippets.unified" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelIgnore }}</h3>
       <ui-diff-viewer [oldText]="sqlBefore" [newText]="sqlAfter" language="sql" ignoreWhitespace ignoreCase [collapseUnchanged]="false" />
+      <ui-code-block [code]="snippets.ignore" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelProse }}</h3>
       <div dir="rtl">
         <ui-diff-viewer [oldText]="notesBefore" [newText]="notesAfter" locale="he" oldLabel="2.4" newLabel="2.5" />
       </div>
+      <ui-code-block [code]="snippets.prose" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelCustomHeader }}</h3>
       <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json">
@@ -65,6 +70,7 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
           </ng-template>
         </ui-diff-viewer-header>
       </ui-diff-viewer>
+      <ui-code-block [code]="snippets.customHeader" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelUsage }}</h3>
       <ui-code-block [code]="usage" language="html" />
@@ -188,6 +194,33 @@ order by name;
 נוספה תמיכה מלאה בעברית.
 תודה לכל התורמים!
 `;
+
+  /** Copy-paste markup for each example above, in the order shown. */
+  protected readonly snippets = {
+    code: `<ui-diff-viewer [oldText]="before" [newText]="after" language="typescript"
+  oldLabel="cart.service.ts" newLabel="cart.service.ts" [(mode)]="mode" />`,
+    json: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json" mode="unified"
+  oldLabel="config.v1.json" newLabel="config.v2.json" />`,
+    unified: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json"
+  mode="unified" [collapseUnchanged]="false" />`,
+    ignore: `<ui-diff-viewer [oldText]="before" [newText]="after" language="sql"
+  ignoreWhitespace ignoreCase [collapseUnchanged]="false" />`,
+    prose: `<div dir="rtl">
+  <ui-diff-viewer [oldText]="before" [newText]="after" locale="he" oldLabel="2.4" newLabel="2.5" />
+</div>`,
+    customHeader: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json">
+  <ui-diff-viewer-header>
+    <ng-template let-summary>
+      <span class="font-medium">config.json</span>
+      <ui-badge variant="outline">+{{ summary.added }}</ui-badge>
+      <ui-badge variant="outline">−{{ summary.removed }}</ui-badge>
+      <span class="flex-1"></span>
+      <ui-button size="sm" variant="outline" (click)="reject()">Reject</ui-button>
+      <ui-button size="sm" (click)="accept()">Accept</ui-button>
+    </ng-template>
+  </ui-diff-viewer-header>
+</ui-diff-viewer>`,
+  };
 
   protected readonly usage = `<!-- Simple: two texts -->
 <ui-diff-viewer [oldText]="before" [newText]="after" language="json"

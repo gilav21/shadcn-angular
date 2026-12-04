@@ -90,8 +90,14 @@ const TS_NEW = `export function total(items: Item[]): number {
 }
 `;
 
+/**
+ * Render the viewer with `inputs`. The test iframe is narrower than the default 640 px
+ * breakpoint, so the breakpoint is off unless a test sets it: these tests are about
+ * the layout asked for, and the fallback has its own real-viewport test (T-20).
+ */
 function create(inputs: Record<string, unknown>): ComponentFixture<DiffViewerComponent> {
     const fixture = TestBed.createComponent(DiffViewerComponent);
+    fixture.componentRef.setInput('autoUnifiedBelow', 0);
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
     return fixture;
@@ -112,9 +118,7 @@ function lineNumber(row: HTMLElement, side: 'old' | 'new'): string {
 
 /** The lines of a unified view: sign, then text. */
 const unifiedLines = (root: HTMLElement): string[] =>
-    rowsIn(root)
-        .filter((row) => row.dataset['kind'] !== 'collapsed')
-        .map((row) => {
+    rowsIn(root).map((row) => {
             const side = row.dataset['side'] as 'old' | 'new' | 'both';
             const sign = { old: '-', new: '+', both: ' ' }[side];
             return `${sign}${lineText(row, side)}`;
@@ -213,7 +217,7 @@ describe('DiffViewerComponent', () => {
         const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), context: 3, locale: 'he' });
         const root = fixture.nativeElement as HTMLElement;
         const bar = () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-collapsed"]');
-        const shownOld = () => rowsIn(root).filter((row) => row.dataset['kind'] !== 'collapsed').map((row) => lineNumber(row, 'old'));
+        const shownOld = () => rowsIn(root).map((row) => lineNumber(row, 'old'));
 
         // Rows 5…76 (72 lines) sit between the two hunks.
         expect(bar()!.querySelector('[data-slot="diff-viewer-expand"]')!.textContent!.trim()).toBe('72 שורות ללא שינוי');
@@ -234,7 +238,7 @@ describe('DiffViewerComponent', () => {
         expect(shownOld()).toEqual(before.map((...[, i]) => String(i + 1)));
     });
 
-    /** UC-4: only runs longer than 2·context collapse, one hidden line reads in the singular, expandAll() opens every bar. */
+    /** UC-4: only runs longer than 2·context collapse (an unchanged file whole), one hidden line reads in the singular, expandAll() opens every bar. */
     it('collapses only long unchanged runs, words one hidden line in the singular, and expandAll() opens every bar', () => {
         const before = Array.from({ length: 36 }, (...[, i]) => `row ${i}`);
         const after = before.map((line, i) => ([6, 14, 30].includes(i) ? `${line}!` : line));
@@ -250,6 +254,12 @@ describe('DiffViewerComponent', () => {
         fixture.detectChanges();
         expect(labels()).toEqual([]);
         expect(rowsIn(root)).toHaveLength(36);
+
+        // An unchanged file is one run touching both edges: it collapses whole.
+        fixture.componentRef.setInput('newText', before.join('\n'));
+        fixture.detectChanges();
+        expect(labels()).toEqual(['36 unchanged lines']);
+        expect(rowsIn(root)).toHaveLength(0);
     });
 
     /** T-13 */
@@ -309,7 +319,7 @@ describe('DiffViewerComponent', () => {
         expect(prefixes()).toEqual(['שורה 2 הוסרה: ', 'שורה 3 הוסרה: ', 'שורה 2 נוספה: ']);
     });
 
-    /** UC-9 through the component: equal under the option, rendered as typed. */
+    /** UC-9 through the component: equal under the option, rendered as typed; unified shows the new spelling. */
     it('forwards ignoreWhitespace and keeps each side’s original text', () => {
         const fixture = create({ oldText: 'if (a) {\n\treturn b;\n}\n', newText: 'if (a) {\n    return b;   \n}\n', ignoreWhitespace: true });
         const root = fixture.nativeElement as HTMLElement;
@@ -318,6 +328,10 @@ describe('DiffViewerComponent', () => {
         expect(row.dataset['kind']).toBe('equal');
         expect(lineText(row, 'old')).toBe('\treturn b;');
         expect(lineText(row, 'new')).toBe('    return b;   ');
+
+        fixture.componentRef.setInput('mode', 'unified');
+        fixture.detectChanges();
+        expect(lineText(rowsIn(root)[1], 'both')).toBe('    return b;   ');
     });
 
     /** UC-11: the degraded flag reaches the consumer and the reader. */
@@ -370,7 +384,7 @@ describe('DiffViewerComponent', () => {
 @Component({
     imports: [DiffViewerComponent, DiffViewerHeaderComponent],
     template: `
-        <ui-diff-viewer [oldText]="oldText()" [newText]="newText()">
+        <ui-diff-viewer [oldText]="oldText()" [newText]="newText()" [autoUnifiedBelow]="0">
             <ui-diff-viewer-header class="custom-header">
                 <ng-template let-summary let-mode="mode" let-next="nextChange" let-previous="previousChange">
                     <span data-testid="file">orders.service.ts</span>

@@ -11,7 +11,9 @@
  * visited, or one matching line followed — costs one unit, and once
  * `maxCost` units are spent the search stops and the changed middle is reported
  * as one block replacement, flagged `degraded`. Two unrelated large files then
- * cost a fixed amount of work instead of hanging the page.
+ * cost a fixed amount of work instead of hanging the page. The word diff of each
+ * modified line pair runs under its own fixed cap (500 tokens a side), not under
+ * `maxCost`.
  *
  * Everything here is pure, so a diff can be computed on a server or in a worker
  * and handed to `ui-diff-viewer` through its `diff` input.
@@ -197,7 +199,7 @@ class MyersSearch {
     constructor(
         private readonly a: Int32Array,
         private readonly b: Int32Array,
-        /** Steps left. Shared by every recursion level, so the cap bounds the whole diff. */
+        /** Steps left. Shared by every recursion level, so the cap bounds the whole line search. */
         private remaining: number,
     ) {}
 
@@ -516,7 +518,8 @@ function summarize(rows: readonly DiffRow[]): DiffSummary {
     return { added, removed, changes: changeBlocks(rows).length };
 }
 
-const isChange = (row: DiffRow): boolean => row.kind === 'add' || row.kind === 'remove' || row.kind === 'modify';
+/** Whether a row is part of a change block (add, remove or modify). */
+export const isChange = (row: DiffRow): boolean => row.kind === 'add' || row.kind === 'remove' || row.kind === 'modify';
 
 /**
  * The change blocks of `rows`: each maximal run of add, remove and modify rows,

@@ -1,5 +1,5 @@
 import { tokenizeLine, type LanguagePattern } from '../../lib/code-highlight';
-import type { DiffRow, DiffWord } from '../../lib/text-diff';
+import { isChange, type DiffRow, type DiffWord } from '../../lib/text-diff';
 import type { DiffGap, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
 
 /** Rows one "expand up" or "expand down" press reveals. */
@@ -18,14 +18,12 @@ export interface LinePiece {
     readonly changed: boolean;
 }
 
-const isChange = (row: DiffRow): boolean => row.kind === 'add' || row.kind === 'remove' || row.kind === 'modify';
-
 /**
  * The rows a viewer may hide, as `[start, end)` runs (UC-4): every maximal run
  * of unchanged rows LONGER than `2 · context`, less the `context` rows it keeps
- * beside a change on either side. A shorter run stays visible whole — hiding a
- * line behind a bar of the same height saves nothing — and so does a whole file
- * no longer than that.
+ * beside a change on either side. A run of at most `2 · context` stays visible
+ * whole, as UC-4 specifies. A run at a file edge keeps context on its inner side
+ * only, and an unchanged file is one run with no change beside it.
  */
 export function unchangedRuns(rows: readonly DiffRow[], context: number): { start: number; end: number }[] {
     const runs: { start: number; end: number }[] = [];

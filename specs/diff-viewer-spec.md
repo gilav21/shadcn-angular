@@ -409,3 +409,38 @@ their red state was not observed.
    `ui-diff-viewer` (prose mode, `dir=auto`).
 3. **3-way merge view.** Needs structured regions from `merge3` first; a
    separate spec.
+
+### 2026-12-04 — review round 3 (agent)
+
+- **T-23 axe: 8/8 stories clean** (`npm run test-storybook:a11y -- --index-json iff`).
+  The first run found `color-contrast` failures in every story, from three
+  causes. First, the `+N/−N` badges were drawn in raw success/destructive;
+  they are now mixed 60/40 with the foreground. Second, the light-theme
+  token colours were too light on the tinted changed-word backgrounds; they
+  are darkened, and the removed-word tint drops to 18%, because the theme's
+  destructive red is much darker than success. Third, the dark story's
+  wrapper set the background but not the text colour.
+  *Tooling gap:* a plain `npm run test-storybook:a11y -- diff-viewer` finds
+  **0 story files** from any `.t3\worktrees\…` checkout. Jest's `testMatch`
+  glob skips the dot-directory `.t3`, so every story is invisible and the
+  scoped a11y gate passes vacuously. `--index-json` avoids this. This is a
+  repo tooling issue, outside this spec's scope.
+- **Unified mode shows the new spelling of an unchanged line.** Under
+  `ignoreWhitespace`/`ignoreCase` the two sides may differ; split mode shows
+  both.
+- **No split frame on a phone.** The host width is measured synchronously in
+  `afterNextRender`, before the first observer callback. This also exposed
+  that the component tests relied on the observer being late (their iframe is
+  narrower than 640 px). The test helper now turns the breakpoint off
+  explicitly, and T-20 asserts the first synchronous render.
+- Stories bind `maxCost` and document `diff`. Every demo example has its own
+  copy-paste snippet.
+- Mutations added this round (round-2 list above, plus):
+
+| Mutation | Result |
+|---|---|
+| Measure the width only on the first observer callback | KILLED (T-20) |
+| Unified unchanged line shows the old spelling | KILLED (1) |
+
+Coverage: `lib/text-diff.ts` 100/100; `ui/diff-viewer/**` 100% lines and
+branches. e2e `diff-viewer`: 1/1 passed.
