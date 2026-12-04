@@ -146,25 +146,3 @@
     background-image: linear-gradient(var(--muted), var(--muted));
   }
 }
-
-/*
- * A cell whose value just changed (enableCellFlash): a bright tint that settles to a soft one until the flash
- * clears. An inset shadow lies over whatever the cell is painted with (tree shade, pinned, selected range) and
- * under its text. `again` swaps to an identical animation, which is what makes a repeat change replay.
- */
-[data-flash] {
-  box-shadow: var(--_ring, 0 0 transparent), inset 0 0 0 100vmax color-mix(in oklab, var(--_flash) 20%, transparent);
-  animation: cell-flash calc(var(--cell-flash-duration) * var(--motion, 1)) ease-out;
-}
-/* The focused cell's ring is a box-shadow too. */
-[data-flash].ring-inset { --_ring: inset 0 0 0 2px var(--primary); }
-[data-flash~='again'] { animation-name: cell-flash-again; }
-[data-flash~='up'] { --_flash: var(--color-green-500, #22c55e); }
-[data-flash~='down'] { --_flash: var(--color-red-500, #ef4444); }
-[data-flash~='changed'] { --_flash: var(--color-yellow-500, #eab308); }
-@keyframes cell-flash {
-  from { box-shadow: var(--_ring, 0 0 transparent), inset 0 0 0 100vmax color-mix(in oklab, var(--_flash) 60%, transparent); }
-}
-@keyframes cell-flash-again {
-  from { box-shadow: var(--_ring, 0 0 transparent), inset 0 0 0 100vmax color-mix(in oklab, var(--_flash) 60%, transparent); }
-}

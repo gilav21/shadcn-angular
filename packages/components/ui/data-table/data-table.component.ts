@@ -372,7 +372,7 @@ function columnMinWidthPx(col: CellStyleColumn): number {
     '[style.--cell-flash-duration]': "cellFlashDuration() + 'ms'",
   },
   templateUrl: './data-table.component.html',
-  styleUrl: './data-table.component.css',
+  styleUrls: ['./data-table.component.css', './data-table.cell-flash.css'],
 })
 export class DataTableComponent<T>
   implements AfterViewInit, OnDestroy, DataTableAddonHost<T>
@@ -767,13 +767,15 @@ export class DataTableComponent<T>
   readonly rowReorder = output<RowReorderEvent<T>>();
   /**
    * Briefly highlights cells whose value changed between two {@link data}
-   * emissions — for live/streaming feeds. Requires a stable {@link getRowId};
-   * with the default id function the table warns and skips flashing.
+   * emissions — for live/streaming feeds. Rows are matched by {@link getRowId}:
+   * the default one uses `row.id`, and identifies a row without one by its
+   * content, so that a changed row reads as a new one.
    *
    * A cell is unchanged if it holds the same primitive (a Date or a wrapper
    * counts by its `valueOf`), or a plain object, array, Set or Map of equal
-   * content. Any other object is equal only to itself, so a column holding new
-   * class instances on every fetch needs an `accessorFn` returning what it shows.
+   * content. Any other object, and any value that refers back to itself, is equal
+   * only to itself, so a column holding new instances on every fetch needs an
+   * `accessorFn` returning what it shows.
    */
   readonly enableCellFlash = input(false);
   /** Milliseconds a changed cell stays highlighted, multiplied by `--motion` (the full value at `0`). See {@link enableCellFlash}. */
@@ -1835,29 +1837,25 @@ export class DataTableComponent<T>
     return flashes.get(`${this.getRowId()(row)}:${String(col.accessorKey)}`) ?? null;
   }
 
-  private diffCellValues(
-    next: Map<string, Map<string, unknown>>, columns: ColumnDef<T>[]
-  ): Map<string, CellFlashDirection> {
+  private diffCellValues(next: Map<string, Map<string, unknown>>): Map<string, CellFlashDirection> {
     const flashes = new Map<string, CellFlashDirection>();
 
     for (const [rowId, after] of next) {
       const before = this.previousCellValues.get(rowId);
-      if (before) this.diffRowCells(rowId, columns, before, after, flashes);
+      if (before) this.diffRowCells(rowId, before, after, flashes);
     }
     return flashes;
   }
 
   private diffRowCells(
-    rowId: string, columns: ColumnDef<T>[], before: Map<string, unknown>,
-    after: Map<string, unknown>, flashes: Map<string, CellFlashDirection>
+    rowId: string, before: Map<string, unknown>, after: Map<string, unknown>,
+    flashes: Map<string, CellFlashDirection>
   ): void {
-    for (const col of columns) {
-      const key = String(col.accessorKey);
-      // Not there before: a column just added, or one of the table's own `_` columns.
-      if (col.enableCellFlash === false || !before.has(key)) continue;
+    for (const [key, newVal] of after) {
+      // A column just added has nothing to have changed from.
+      if (!before.has(key)) continue;
 
       const oldVal = before.get(key);
-      const newVal = after.get(key);
       if (isSameCellContent(oldVal, newVal)) continue;
 
       flashes.set(`${rowId}:${key}`, this.classifyChange(oldVal, newVal));
@@ -1885,7 +1883,8 @@ export class DataTableComponent<T>
       const rowMap = new Map<string, unknown>();
       for (const col of columns) {
         const key = String(col.accessorKey);
-        if (key.startsWith('_')) continue;
+        // Not watched, so not walked either: the value may be large. `_` marks the table's own columns.
+        if (col.enableCellFlash === false || key.startsWith('_')) continue;
         rowMap.set(key, toCellContent(this.getCellValue(row, col.accessorKey, col)));
       }
       snapshot.set(getId(row), rowMap);
@@ -1908,7 +1907,7 @@ export class DataTableComponent<T>
       const duration = this.cellFlashDuration();
 
       const snapshot = this.snapshotCellValues(rows, columns, getId);
-      const flashes = this.diffCellValues(snapshot, columns);
+      const flashes = this.diffCellValues(snapshot);
       this.previousCellValues = snapshot;
 
       if (flashes.size > 0) this.startFlash(flashes, duration);

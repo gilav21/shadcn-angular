@@ -4733,10 +4733,17 @@ describe('DataTableComponent - Cell flash', () => {
     });
 
     it('skips columns with enableCellFlash=false and special (underscore-prefixed) accessor keys', () => {
+        let reads = 0;
+        /** An opted-out column may hold something large: its content is never walked. */
+        const history = { get entries(): string[] { reads++; return []; } };
         fixture.componentRef.setInput('columns', [
             { accessorKey: 'id', header: 'ID' },
             { accessorKey: 'name', header: 'Name' },
             { accessorKey: 'score', header: 'Score', enableCellFlash: false },
+            {
+                accessorKey: 'history' as keyof NumRow, header: 'History', enableCellFlash: false,
+                accessorFn: () => history, cell: () => '',
+            },
             { accessorKey: '_internal' as keyof NumRow, header: 'Internal', accessorFn: (r: NumRow) => r.score },
         ] as ColumnDef<NumRow>[]);
         fixture.detectChanges();
@@ -4748,6 +4755,7 @@ describe('DataTableComponent - Cell flash', () => {
 
         expect(flashOf('1', 'score')).toBe('');
         expect(flashOf('1', '_internal')).toBe('');
+        expect(reads).toBe(0);
     });
 
     it('gives every changed cell its own full window, replaying a repeat change', () => {

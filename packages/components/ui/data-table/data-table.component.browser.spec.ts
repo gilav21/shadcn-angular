@@ -608,6 +608,26 @@ describe('DataTableComponent - a changed cell is visibly flashed', () => {
         fixture.destroy();
     });
 
+    // A stylesheet written by an older `init` keeps --motion at 1 whatever the OS asks.
+    it('holds a still tint when the OS asks for reduced motion', async () => {
+        const reducedMotion = (value: string) => cdp().send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-reduced-motion', value }],
+        });
+        await reducedMotion('reduce');
+        try {
+            const { fixture, cell, change } = await setup({});
+
+            await change(11);
+            await change(12);
+
+            const style = getComputedStyle(cell('price'));
+            expect([style.animationName, style.boxShadow.includes('inset')]).toEqual(['none', true]);
+            fixture.destroy();
+        } finally {
+            await reducedMotion('');
+        }
+    });
+
     it('replays a repeat change and leaves the focused cell its ring', async () => {
         const { fixture, settle, cell, change } = await setup({});
         fixture.componentInstance.focusedCell.set({ rowIndex: 0, columnKey: 'price' });

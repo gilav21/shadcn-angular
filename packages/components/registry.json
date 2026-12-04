@@ -893,6 +893,7 @@
     "files": [
       "data-table/data-table-column-builder.ts",
       "data-table/data-table.cell-content.ts",
+      "data-table/data-table.cell-flash.css",
       "data-table/data-table.component.css",
       "data-table/data-table.component.html",
       "data-table/data-table.component.ts",

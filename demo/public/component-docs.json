@@ -5241,7 +5241,7 @@
             {
               "name": "enableCellFlash",
               "type": "boolean",
-              "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Requires a stable {@link getRowId}; with the default id function the table warns and skips flashing. A cell is unchanged if it holds the same primitive (a Date or a wrapper counts by its `valueOf`), or a plain object, array, Set or Map of equal content. Any other object is equal only to itself, so a column holding new class instances on every fetch needs an `accessorFn` returning what it shows.",
+              "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Rows are matched by {@link getRowId}: the default one uses `row.id`, and identifies a row without one by its content, so that a changed row reads as a new one. A cell is unchanged if it holds the same primitive (a Date or a wrapper counts by its `valueOf`), or a plain object, array, Set or Map of equal content. Any other object, and any value that refers back to itself, is equal only to itself, so a column holding new instances on every fetch needs an `accessorFn` returning what it shows.",
               "default": "false"
             },
             {
