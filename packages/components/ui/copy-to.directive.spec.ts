@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, ApplicationRef } from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CopyToDirective } from './copy-to.directive';
+import { motionScale } from '../lib/media';
 
 function clickButton(button: HTMLButtonElement): void {
 	button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -111,16 +112,21 @@ describe('CopyToDirective', () => {
 
 		expect(document.body.querySelector('.ui-copy-indicator')).toBeNull();
 
+		document.documentElement.style.setProperty('--motion', '1.5');
+		// Still 0 where the machine asks for reduced motion.
+		const scale = motionScale();
 		clickButton(button);
 		appRef.tick();
 		await flushPromises();
+		document.documentElement.style.removeProperty('--motion');
 
 		const indicator = document.body.querySelector('.ui-copy-indicator');
 		expect(indicator).toBeTruthy();
 		expect(indicator?.textContent).toBe('Copied!');
 		// It fades in. Not in jsdom, which has no animations at all.
 		if (indicator && 'getAnimations' in indicator) {
-			expect(indicator.getAnimations().map(a => a.effect?.getTiming().duration)).toEqual([150]);
+			const durations = indicator.getAnimations().map(a => a.effect?.getTiming().duration);
+			expect(durations).toEqual(scale ? [150 * scale] : []);
 		}
 	});
 
