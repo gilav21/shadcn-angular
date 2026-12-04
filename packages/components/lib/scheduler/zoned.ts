@@ -14,6 +14,7 @@ function formatterFor(zone: string): Intl.DateTimeFormat {
             formatter = new Intl.DateTimeFormat('en-US', {
                 timeZone: zone,
                 hourCycle: 'h23',
+                era: 'short',
                 year: 'numeric',
                 month: 'numeric',
                 day: 'numeric',
@@ -50,9 +51,13 @@ function utcOf(year: number, month: number, day: number, hour = 0, minute = 0, s
 export const INTL_ZONE_OFFSETS: ZoneOffsetProvider = {
     offsetAt(epochMs: number, zone: string): number {
         const whole = Math.floor(epochMs / SECOND) * SECOND;
-        const fields: Record<string, number> = {};
-        for (const part of formatterFor(zone).formatToParts(whole)) fields[part.type] = Number(part.value);
-        return utcOf(fields['year'], fields['month'], fields['day'], fields['hour'], fields['minute'], fields['second']) - whole;
+        const fields: Record<string, string> = {};
+        for (const part of formatterFor(zone).formatToParts(whole)) fields[part.type] = part.value;
+        const year = Number(fields['year']);
+        // Intl counts years by era (1 BC precedes AD 1); ISO 8601 has a year 0.
+        const isoYear = fields['era'] === 'BC' ? 1 - year : year;
+        const field = (type: string): number => Number(fields[type]);
+        return utcOf(isoYear, field('month'), field('day'), field('hour'), field('minute'), field('second')) - whole;
     },
 };
 

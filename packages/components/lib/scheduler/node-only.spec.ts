@@ -19,12 +19,12 @@ const modules = import.meta.glob(['./*.ts', '!./*.spec.ts'], { eager: true });
 
 /** Every import specifier of a module's source. */
 function importsOf(source: string): string[] {
-    const patterns = [/\bfrom\s+'([^']+)'/g, /\bimport\s*\(\s*'([^']+)'/g, /\bimport\s+'([^']+)'/g];
+    const patterns = [/\bfrom\s+['"]([^'"]+)['"]/g, /\bimport\s*\(\s*['"]([^'"]+)['"]/g, /\bimport\s+['"]([^'"]+)['"]/g];
     return patterns.flatMap(pattern => [...source.matchAll(pattern)].map(match => match[1]));
 }
 
 describe('lib/scheduler without Angular', () => {
-    it('node-only import: every lib/scheduler module loads and runs in plain vitest node env without Angular', async () => {
+    it('node-only import: every lib/scheduler module imports only its siblings, touches no browser global, and loads and runs', async () => {
         const files = Object.keys(sources);
         expect(files.length).toBeGreaterThan(0);
         for (const file of files) {

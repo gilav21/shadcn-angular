@@ -59,6 +59,9 @@ describe('zonedParts / fromZoned', () => {
         expect(zonedParts(new Date('2026-12-04T14:05:07.250Z'), 'Asia/Kolkata')).toEqual(expected);
         expect(zonedParts('2026-12-04T16:05:07.250+02:00', 'Asia/Kolkata')).toEqual(expected);
         expect(fromZoned(expected, 'Asia/Kolkata')).toBe(utc('2026-12-04T14:05:07.250Z'));
+        // Years before AD 1 use ISO numbering (year 0 = 1 BC), not Intl's era-relative count.
+        expect(zonedParts('-000001-06-15T12:00:00Z', 'UTC')).toMatchObject({ year: -1, month: 6, day: 15, hour: 12 });
+        expect(fromZoned({ year: -1, month: 6, day: 15, hour: 12 }, 'UTC')).toBe(Date.parse('-000001-06-15T12:00:00Z'));
         // Time-of-day fields default to midnight.
         expect(fromZoned({ year: 2026, month: 12, day: 4 }, 'Asia/Kolkata')).toBe(utc('2026-12-03T18:30:00Z'));
     });

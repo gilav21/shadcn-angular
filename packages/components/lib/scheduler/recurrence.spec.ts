@@ -139,25 +139,28 @@ describe('expandRecurrence', () => {
         expect(starts(far.occurrences)).toEqual(Array.from({ length: 7 }, (...[, day]) => at(`2426-06-${String(7 + day).padStart(2, '0')}T09:00`, NY)));
         expect(far.truncated).toBe(false);
 
-        // 30 February never happens: no occurrences, and it terminates.
+        // 30 February never happens: nothing after DTSTART (which always counts), and it terminates.
         const century: TimeWindow = { start: at('2026-01-01', NY), end: at('2126-01-01', NY) };
-        const february30 = expandRecurrence([series('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30', at('2026-01-01T09:00', NY))], [], century);
-        expect(february30).toEqual({ occurrences: [], truncated: false });
+        const dtstart = at('2026-01-01T09:00', NY);
+        const onlyDtstart = [{ seriesId: 'S', originalStart: dtstart, start: dtstart, end: dtstart + HOUR }];
+        const february30 = expandRecurrence([series('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30', dtstart)], [], century);
+        expect(february30).toEqual({ occurrences: onlyDtstart, truncated: false });
         // The same pattern walked day by day over four centuries runs into the
         // iteration cap, independent of the occurrence cap, and says so.
-        const daily30 = expandRecurrence([series('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', at('2026-01-01T09:00', NY))], [],
+        const daily30 = expandRecurrence([series('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', dtstart)], [],
             { start: century.start, end: at('2426-01-01', NY) });
-        expect(daily30).toEqual({ occurrences: [], truncated: true });
+        expect(daily30).toEqual({ occurrences: onlyDtstart, truncated: true });
 
         // The occurrence cap (default 5,000) keeps the earliest occurrences across all series.
         const many = expandRecurrence([series('FREQ=DAILY', at('2026-01-01T09:00', NY))], [], century);
         expect(many.occurrences).toHaveLength(5000);
         expect(many.truncated).toBe(true);
         const capped = expandRecurrence(
-            [series('FREQ=DAILY', at('2026-01-01T09:00', NY)), series('FREQ=DAILY', at('2026-01-01T08:00', NY), { seriesId: 'T' })],
+            // Same start time: series id breaks the tie, whatever order the sources came in.
+            [series('FREQ=DAILY', at('2026-01-01T09:00', NY), { seriesId: 'T' }), series('FREQ=DAILY', at('2026-01-01T09:00', NY))],
             [], century, { maxOccurrences: 3 });
         expect(capped.occurrences.map(({ seriesId, start }) => [seriesId, start])).toEqual([
-            ['T', at('2026-01-01T08:00', NY)], ['S', at('2026-01-01T09:00', NY)], ['T', at('2026-01-02T08:00', NY)],
+            ['S', at('2026-01-01T09:00', NY)], ['T', at('2026-01-01T09:00', NY)], ['S', at('2026-01-02T09:00', NY)],
         ]);
         expect(capped.truncated).toBe(true);
 
@@ -178,7 +181,10 @@ describe('splitSeries', () => {
             { rrule: 'FREQ=MONTHLY;BYDAY=-1FR', start: '2026-06-26T09:00', split: '2027-01-29T09:00' },
         ];
         for (const { rrule, start, split, counts } of cases) {
-            const source = series(rrule, at(start, NY), { exdates: [at('2026-06-03T09:00', NY), at('2026-09-07T09:00', NY)] });
+            const source = series(rrule, at(start, NY), {
+                exdates: [at('2026-06-03T09:00', NY), at('2026-09-07T09:00', NY)],
+                rdates: [at('2026-06-02T15:00', NY), at('2027-03-10T15:00', NY)],
+            });
             const before = expandRecurrence([source], [], window).occurrences;
             const { original, following } = splitSeries(source, at(split, NY), 'S2');
             const originalStarts = starts(expandRecurrence([original], [], window).occurrences);
@@ -188,8 +194,11 @@ describe('splitSeries', () => {
             expect(Math.max(...originalStarts), rrule).toBeLessThan(at(split, NY));
             expect(followingStarts[0], rrule).toBe(at(split, NY));
             expect(following, rrule).toMatchObject({ seriesId: 'S2', start: at(split, NY), end: at(split, NY) + HOUR });
-            // Each half keeps only its own EXDATEs.
-            expect([...(original.exdates ?? []), ...(following.exdates ?? [])], rrule).toEqual(source.exdates);
+            // Each half keeps only its own EXDATEs and RDATEs.
+            const halves = (dates: number[] = []): number[][] =>
+                [dates.filter(date => date < at(split, NY)), dates.filter(date => date >= at(split, NY))];
+            expect([original.exdates, following.exdates], rrule).toEqual(halves(source.exdates));
+            expect([original.rdates, following.rdates], rrule).toEqual(halves(source.rdates));
             if (counts) {
                 expect([parseRRule(original.rrule ?? '').count, parseRRule(following.rrule ?? '').count], rrule).toEqual(counts);
             }

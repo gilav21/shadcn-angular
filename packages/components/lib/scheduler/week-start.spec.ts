@@ -54,11 +54,17 @@ describe('weekStartFor', () => {
         expect(weekStartFor('en-001')).toBe(1);
         // A locale with no likely region at all ("no linguistic content") too.
         expect(weekStartFor('zxx')).toBe(1);
+        // An explicit `fw` keyword beats the region, in either direction.
+        expect(weekStartFor('en-US-u-fw-mon')).toBe(1);
+        expect(weekStartFor('de-u-ca-gregory-fw-sun')).toBe(0);
     });
 
-    it('the fallback table agrees with the engine\'s own CLDR week data for every region', () => {
-        const engine = new Intl.Locale('und-US') as Intl.Locale & { getWeekInfo?: () => { firstDay: number } };
-        expect(typeof engine.getWeekInfo, 'this check needs an engine with week data').toBe('function');
+    // The table exists for engines without week data; where the engine has its
+    // own, the two must agree, so a CLDR update the table missed turns this red
+    // (the cue to refresh it). Engines without week data skip it.
+    const hasWeekData = typeof (Intl.Locale.prototype as { getWeekInfo?: unknown }).getWeekInfo === 'function';
+
+    it.skipIf(!hasWeekData)('the fallback table agrees with the engine\'s own CLDR week data for every region', () => {
         const names = new Intl.DisplayNames('en', { type: 'region' });
         const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
         const regions = [...letters].flatMap(first => [...letters].map(second => first + second))
