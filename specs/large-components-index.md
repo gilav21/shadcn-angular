@@ -20,6 +20,7 @@ checked against the source first; each spec's §0 records what was found.
 | **Overlap thresholds (revision 3)** | Double booking was too narrow. **`concurrency` levels** replace it: each level is a count threshold with its own actions (`mark`, `notify`, `confirm`, `block`), e.g. the 3rd overlap notifies and the 4th is blocked. It absorbs `capacity`. The `[overlap]` shorthand takes `notifyAt`/`blockAt`. The same level shape applies to `maxPerPeriod`, `minGap` and `duration`. |
 | **Custom actions + ranges (revision 4)** | Action names are open: developers register handlers with `enter`/`leave`/`gate` hooks (e.g. `createHappyHour`). The built-ins are pre-registered handlers. Levels take `atMost`, so "between 3 and 4" applies only at 3 or 4 and leaves at 5. `combine` decides what happens when several levels match. `during` limits a rule to time windows. Servers run the same hooks via `runRuleActions`. |
 | **One rule model (revision 5)** | A full case analysis (`scheduler-rules-casebook.md`, about 50 cases across 8 families) showed that each factory hard-wired its own measurement, grouping and window. Every rule is now `defineRule`: which items → grouped how → measured how → over what window → levels. Built-ins become presets. Added: measures (distinct, days, span, streak, lead time, ratio, balance); rolling and averaged windows; a key universe so absence is checked; pair rules (exclusive types, rotation, linked items, eligibility, coverage by); change rules (freeze, lock past); `override` with a reason and `suggest` actions; hook timing (load and remote deltas never run hooks, `instanceId`, `update`); batch-aggregated gates; server rejections; rules as JSON with a `rule-settings` admin block. Excluded: solving, forecasting, payroll. |
+| **Preferences + add-ons + package (revision 6)** | Yes to a compiled **`scheduler-core`** npm package for Node backends. **Personal preferences** are generic: a preference is a person-scoped rule with soft levels, an owner, validity, approval and privacy; 8 families (time, dates, load, shape, place, content, people, any rule); shown as grid bands, picker notes, timeline meters and a separate Preferences tab; a self-service editor with a paint grid. Of the four exclusions: **autofill** (heuristic, not an optimal solver) and **hours report** (classified hours, not pay) become add-ons; Gantt waits for a separate future component; forecasting becomes a docs recipe. |
 | **Grouped views (revision 2)** | ⚠️ Reversed the morning's "no resource view": a **timeline** (row per key) and **group columns** are added |
 | **Integrations (revision 2)** | Analysed in `scheduler-use-cases-and-integrations.md`. A data-source contract with cache, optimism, concurrency and realtime; Google/Graph/ICS adapters; Excel import; recipes; and starter-kit blocks |
 
@@ -55,6 +56,7 @@ waiting idle.
 |---|---|---|
 | `scheduler-views-spec.md` | time-lib, model | `ui-scheduler<T>` views, item types, violation markings, conflicts panel, markings, named time slots, filters |
 | `form-builder-designer-spec.md` | renderer, query-builder | `ui-form-builder` designer |
+| `scheduler-core-package-spec.md` *(rev 6, new)* | time-lib, model, query-builder | `@gilav21/shadcn-angular-scheduler-core`: Node ESM build of `lib/scheduler/**` + `lib/query.ts`, tarball contract test, release train |
 
 ## Wave 3
 
@@ -73,7 +75,14 @@ waiting idle.
 
 | Spec | Prerequisites | Scope |
 |---|---|---|
-| `scheduler-starter-kits-spec.md` *(rev 2, new)* | all scheduler specs + renderer | Blocks: `team-calendar`, `shift-roster`, `class-timetable`, `booking-calendar` |
+| `scheduler-preferences-spec.md` *(rev 6, new)* | model, views, editing, grouped, data, renderer | Personal preferences: model + compile to rules/markings, satisfaction and fairness, grid overlay, picker notes, timeline meters, self-service editor with a paint grid, approval, privacy |
+
+## Wave 6
+
+| Spec | Prerequisites | Scope |
+|---|---|---|
+| `scheduler-starter-kits-spec.md` *(rev 2, new; ⚠️ moved from wave 5 in rev 6)* | all scheduler specs + renderer + preferences | Blocks: `team-calendar`, `shift-roster`, `class-timetable`, `booking-calendar` (+ `rule-settings`) |
+| `scheduler-addons-autofill-and-hours-spec.md` *(rev 6, new)* | model, editing, grouped, preferences | Add-ons `scheduler-autofill` (greedy + local search, proposals as undoable batch) and `scheduler-hours-report` (classified hours, CSV/XLSX); demand-curve recipe |
 
 ## Conflict map
 
@@ -94,8 +103,10 @@ waiting idle.
   out of data-table, which needs a data-table release as well.
 - **All:** new components go live on merge. Broad edits to `ui/**` mean the
   utils baselines need regenerating before the next CLI release.
-- **Open maintainer decision:** a compiled `lib/scheduler` package for Node
-  backends (use-case analysis §4).
+- ~~**Open maintainer decision:** a compiled `lib/scheduler` package for Node
+  backends.~~ ⚠️ Decided yes (rev 6): `scheduler-core-package-spec.md`. Its
+  first publish is manual. It is a new package release train
+  (`scheduler-core-v*`) and needs no CLI publish.
 
 ## Progress
 
@@ -112,3 +123,7 @@ waiting idle.
 | `form-builder-renderer-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `form-builder-designer-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `diff-viewer-spec.md` | ✅ 2026-12-04 | ⬜ |
+| `scheduler-rules-casebook.md` (analysis) | ✅ 2026-12-04 | — |
+| `scheduler-core-package-spec.md` | ✅ 2026-12-04 | ⬜ |
+| `scheduler-preferences-spec.md` | ✅ 2026-12-04 | ⬜ |
+| `scheduler-addons-autofill-and-hours-spec.md` | ✅ 2026-12-04 | ⬜ |
