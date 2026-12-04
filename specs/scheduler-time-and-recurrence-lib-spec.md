@@ -421,11 +421,17 @@ _(append-only; never delete entries)_
   attached conjunction ו (ו-15 before a numeral). The Hebrew sentences were
   written by the implementing agent and still need a native speaker's review
   (§3.6). **Addition to UC-11's signature:** an optional third argument,
-  the series (`{ start, timeZone }`). With it, a DATE-TIME `UNTIL` reads as
-  the date of the last occurrence (that day's occurrence resolved through
-  DST gaps and folds as expansion resolves it, the day before when it starts
-  after UNTIL, never before DTSTART), and the day or weekday a rule takes
-  from DTSTART is named (`withStartDefaults`, shared with expansion).
+  the series (`{ start, timeZone }`). With it, `UNTIL` reads as the last date
+  the series can occur on: an inclusive bound, which is the last occurrence's
+  own date only for a rule that occurs daily. For a DATE-TIME UNTIL, that
+  day's occurrence is resolved through DST gaps and folds as expansion
+  resolves it, and the day before is named when the occurrence starts after
+  UNTIL. A DATE or DATE-TIME UNTIL before DTSTART names DTSTART's date. With
+  the series, the day or weekday a rule takes from DTSTART is also named
+  (`withStartDefaults`, shared with expansion). A DTSTART off the pattern
+  (RFC 5545 leaves it undefined; expansion counts it as the first
+  occurrence) is not mentioned: `FREQ=MONTHLY;COUNT=3;BYDAY=-1FR` from a
+  Monday reads "Every month on the last Friday, 3 times".
   Without it, UNTIL is said with its time ("until December 31, 2029 at 23:00
   UTC") and DTSTART-derived days go unsaid. The sentence must name the dates
   the rule produces, so: BY* lists are read as sets; a plain weekday in a

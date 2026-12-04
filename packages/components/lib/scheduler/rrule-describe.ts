@@ -215,23 +215,29 @@ function localeFor(locale: string | RecurrenceTextLocale): RecurrenceTextLocale 
 const dateOf = ({ year, month, day }: TextDate): TextDate => ({ year, month, day });
 
 /**
- * The UNTIL phrase. A DATE is the last date. A DATE-TIME is resolved, given the
- * series, to the date of the last occurrence it allows: the UNTIL date in the
- * series' zone when that day's occurrence (resolved through DST gaps and folds
- * as expansion does) starts at or before it, else the day before; never before
- * DTSTART, which always occurs. Without the series the instant is said with its time.
+ * The UNTIL phrase: the last date the series can occur on, an inclusive bound
+ * (the last occurrence's own date only when the rule occurs daily). A DATE is
+ * that date. A DATE-TIME is resolved, given the series, to the UNTIL date in
+ * the series' zone when that day's occurrence (resolved through DST gaps and
+ * folds as expansion does) starts at or before it, else the day before. Either
+ * is never before DTSTART, which always occurs. Without the series a DATE-TIME
+ * is said with its time.
  */
 function untilPhrase(until: RRuleUntil, text: RecurrenceTextLocale, series: DescribedSeries | undefined): string {
-    if (until.kind === 'date') return text.until(dateOf(until));
     if (!series) {
+        if (until.kind === 'date') return text.until(dateOf(until));
         const local = until.kind === 'local' ? until : zonedParts(until.epoch, 'UTC');
         return text.until(dateOf(local), { hour: local.hour, minute: local.minute, second: local.second, utc: until.kind === 'utc' });
     }
     const zone = series.timeZone;
     const start = toEpoch(series.start);
-    const limit = until.kind === 'utc' ? until.epoch : fromZoned(until, zone);
-    if (limit < start) return text.until(dateOf(zonedParts(start, zone)));
     const first = zonedParts(start, zone);
+    if (until.kind === 'date') {
+        const dayNumber = ({ year, month, day }: TextDate): number => Date.UTC(year, month - 1, day);
+        return text.until(dayNumber(until) < dayNumber(first) ? dateOf(first) : dateOf(until));
+    }
+    const limit = until.kind === 'utc' ? until.epoch : fromZoned(until, zone);
+    if (limit < start) return text.until(dateOf(first));
     const day = zonedParts(limit, zone);
     const occurrence = fromZoned({ ...first, year: day.year, month: day.month, day: day.day }, zone);
     if (occurrence <= limit) return text.until(dateOf(day));

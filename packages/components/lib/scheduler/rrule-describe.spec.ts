@@ -47,6 +47,7 @@ const RULES: [rule: string, en: string, he: string][] = [
         'כל חודשיים ביום ראשון הראשון וביום ראשון האחרון, פעמיים'],
     ['FREQ=MONTHLY;BYDAY=-2MO', 'Every month on the second-to-last Monday', 'כל חודש ביום שני הלפני האחרון'],
     ['FREQ=YEARLY;BYDAY=20MO', 'Every year on the 20th Monday', 'כל שנה ביום שני ה-20'],
+    ['FREQ=YEARLY;BYDAY=-23TU,21MO', 'Every year on the 21st Monday and the 23rd-to-last Tuesday', 'כל שנה ביום שני ה-21 וביום שלישי ה-23 מהסוף'],
     ['FREQ=YEARLY;BYDAY=11MO,-6FR,24SU,22TU', 'Every year on the 24th Sunday, the 11th Monday, the 22nd Tuesday and the 6th-to-last Friday',
         'כל שנה ביום ראשון ה-24, ביום שני ה-11, ביום שלישי ה-22 וביום שישי ה-6 מהסוף'],
 
@@ -118,29 +119,39 @@ describe('describeRRule', () => {
         expect(describeRRule('FREQ=DAILY')).toBe('Every day');
     });
 
-    it('with the series, a DATE-TIME UNTIL reads as the date of the last occurrence', () => {
+    it('with the series, UNTIL reads as the last date the series can occur on', () => {
         const NY = 'America/New_York';
-        const cases: [start: string, rrule: string, en: string][] = [
+        const split = (start: string, at: string): string => splitSeries(daily(start), Date.parse(at), 'b').original.rrule ?? '';
+        const cases: [start: string, rrule: string, sentence: string][] = [
             // Split by splitSeries (UNTIL one second before the split): UTC date on and after the local date.
-            ['2027-06-01T09:00:00-04:00', splitSeries(daily('2027-06-01T09:00:00-04:00'), Date.parse('2027-06-30T09:00:00-04:00'), 'b').original.rrule ?? '', 'June 29, 2027'],
-            ['2027-06-01T21:00:00-04:00', splitSeries(daily('2027-06-01T21:00:00-04:00'), Date.parse('2027-06-30T21:00:00-04:00'), 'b').original.rrule ?? '', 'June 29, 2027'],
+            ['2027-06-01T09:00:00-04:00', split('2027-06-01T09:00:00-04:00', '2027-06-30T09:00:00-04:00'), 'Every day, until June 29, 2027'],
+            ['2027-06-01T21:00:00-04:00', split('2027-06-01T21:00:00-04:00', '2027-06-30T21:00:00-04:00'), 'Every day, until June 29, 2027'],
             // UNTIL exactly an occurrence, and a local UNTIL before the occurrence time.
-            ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T140000Z', 'January 10, 2027'],
-            ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T080000', 'January 9, 2027'],
+            ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T140000Z', 'Every day, until January 10, 2027'],
+            ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T080000', 'Every day, until January 9, 2027'],
             // DST: on 14 March 02:30 falls in the gap and occurs at 03:30, after a 03:00 UNTIL; on 7 November
             // 01:30 occurs in its first (daylight) pass, before the second 01:00 (06:00Z).
-            ['2027-03-01T02:30:00-05:00', 'FREQ=DAILY;UNTIL=20270314T030000', 'March 13, 2027'],
-            ['2027-11-01T01:30:00-04:00', 'FREQ=DAILY;UNTIL=20271107T060000Z', 'November 7, 2027'],
-            // An UNTIL before DTSTART leaves DTSTART, which always occurs.
-            ['2027-03-01T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270101T000000Z', 'March 1, 2027'],
+            ['2027-03-01T02:30:00-05:00', 'FREQ=DAILY;UNTIL=20270314T030000', 'Every day, until March 13, 2027'],
+            ['2027-11-01T01:30:00-04:00', 'FREQ=DAILY;UNTIL=20271107T060000Z', 'Every day, until November 7, 2027'],
+            // A rule that skips days: the bound, not the last occurrence (Monday 11 January, Friday 26 March).
+            ['2027-01-04T09:00:00-05:00', 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270113T230000Z', 'Every week on Monday, until January 13, 2027'],
+            ['2027-01-29T09:00:00-05:00', 'FREQ=MONTHLY;BYDAY=-1FR;UNTIL=20270415T120000Z', 'Every month on the last Friday, until April 14, 2027'],
+            ['2027-01-04T09:00:00-05:00', 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270113', 'Every week on Monday, until January 13, 2027'],
+            // An UNTIL before DTSTART leaves DTSTART, which always occurs, whether a DATE-TIME or a DATE.
+            ['2027-03-01T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270101T000000Z', 'Every day, until March 1, 2027'],
+            ['2027-01-04T09:00:00-05:00', 'FREQ=MONTHLY;UNTIL=20261201', 'Every month on day 4, until January 4, 2027'],
         ];
-        for (const [start, rrule, until] of cases) {
-            const series = { start, timeZone: NY };
-            expect(describeRRule(rrule, 'en', series), rrule).toBe(`Every day, until ${until}`);
-            // The date named is the last occurrence's own date.
+        const dateOf = (epoch: number): number => {
+            const { year, month, day } = zonedParts(epoch, NY);
+            return Date.UTC(year, month - 1, day);
+        };
+        for (const [start, rrule, sentence] of cases) {
+            expect(describeRRule(rrule, 'en', { start, timeZone: NY }), rrule).toBe(sentence);
+            // Every occurrence is on or before the date named, and a daily rule occurs on it.
+            const named = Date.parse(`${/until (.+)$/.exec(sentence)?.[1]} UTC`);
             const { occurrences } = expandRecurrence([{ ...daily(start), rrule }], [], { start: Date.parse(start), end: Date.parse('2028-01-01T00:00:00Z') });
-            const last = zonedParts(occurrences.at(-1)?.start ?? 0, NY);
-            expect(new Date(Date.UTC(last.year, last.month - 1, last.day)).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' })).toBe(until);
+            const last = dateOf(occurrences.at(-1)?.start ?? 0);
+            expect(rrule.startsWith('FREQ=DAILY') ? last === named : last <= named, rrule).toBe(true);
         }
         expect(describeRRule(cases[1][1], 'he', { start: cases[1][0], timeZone: NY })).toBe('כל יום, עד 29 ביוני 2027');
     });
