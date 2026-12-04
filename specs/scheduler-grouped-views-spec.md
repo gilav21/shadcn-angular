@@ -90,6 +90,7 @@ their flagship.
 | UC-11 | **Row data:** `[groupSummary]="(key, range) => string"` shows per-row text (e.g. "38 h / 40 h"), and the model spec's rule results can drive it (e.g. hours from `maxPerPeriod`'s measurement, exposed on its violations and on a `ctx.measure` helper). |
 | UC-12 | a11y: the timeline is a `grid` with row headers (`rowheader`) and column headers; arrow keys move across cells; items announce key, time and violations; RTL mirrors the time axis (time runs right-to-left) and the row header moves to the right. |
 | UC-13 | Touch: horizontal and vertical panning, long-press to drag, pinch to zoom the unit; row headers stay sticky; targets ≥ 44 px. |
+| UC-14 | **(rev 5) Rows from the key universe:** rows come from `keys` (data spec UC-16), so keys with no items still show, and a worker under the minimum hours shows a key-level violation band. `groupSummary` shows a rule's measure against its levels ("18 h / min 20 h"), coloured by the level reached. `balance` violations highlight the outlier rows. |
 
 ### 1.4 Explicitly out of scope
 
@@ -132,6 +133,7 @@ nightly reservations).
 | T-13 | `touch pan, long-press drag, pinch zoom; sticky headers; 44px targets` | UC-13 | browser |
 | T-14 | Storybook: roster timeline (with violations and coverage gaps), hotel, hierarchy, group columns, tray, RTL, dark — axe clean | all | a11y |
 | T-15 | e2e: extend `e2e/harness/scheduler` with a timeline journey (reassign by drag, see violation clear) | UC-1, UC-8 | e2e |
+| T-16 | (rev 5) `a worker with no shifts has a row with an under-minimum band; the summary reads "18 h / min 20 h" in the warning colour; the weekend-balance outlier row is highlighted` | UC-14 | browser |
 
 ### 2.2 Coverage and mutation check
 
@@ -221,6 +223,7 @@ packages/components/ui/scheduler/sub/scheduler-group-columns.component.ts / .htm
 | 3 | Write failing T-5, T-7, T-11; hierarchy, key-level violation bands, row summaries | UC-5, UC-7, UC-11 | ⬜ Not started | — | — | — |
 | 4 | Write failing T-8, T-10; drag between rows, unscheduled tray | UC-8, UC-10 | ⬜ Not started | — | — | — |
 | 5 | Write failing T-9, T-12, T-13; group columns, a11y, RTL, touch | UC-9, UC-12, UC-13 | ⬜ Not started | — | — | — |
+| 5b | (rev 5) Write failing T-16; rows from `keys`, level-aware summaries, balance highlighting | UC-14 | ⬜ Not started | — | — | — |
 | 6 | Storybook T-14, demo pages (roster, hotel), e2e T-15, `docs:regen`, mutation check | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)

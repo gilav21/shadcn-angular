@@ -91,6 +91,8 @@ import is how real rosters and timetables arrive on day one.
 | UC-12 | **Spreadsheet export:** `exportRange(range, { format: 'csv' \| 'xlsx', columns? })` writes the occurrences in the range with dimension labels and times in the display zone. |
 | UC-13 | **Free/busy marking sources (G-14):** `[markingSources]` (each `load(range) → SchedulerMarking[]`, cached like items) shade other people's busy time or block unavailable resources without making them items. |
 | UC-14 | **Recipes, each a working demo page with a mock backend** and a docs section: REST with `createFetchDataSource`; `HttpClient`; Supabase Realtime; Firestore `onSnapshot`; SignalR/WebSocket; Google via the consumer's backend + `GOOGLE_EVENT_ADAPTER`; Node/Express handler that runs `validateSchedule` before saving and serves `toICS` as a feed. The demos use in-memory fakes; the docs show the real calls. **Nothing in the library imports Supabase, Firebase, SignalR or googleapis.** |
+| UC-15 | **(rev 5) Server rule rejections and overrides:** `save` may reject with `SchedulerRuleRejection { violations }`, checked with the `isRuleRejection` helper. `createFetchDataSource` maps an HTTP 422 whose body is `{ violations }` to it. The store rolls the change back, and the views show those violations with `source: 'server'`. `change.meta.overrides` is sent with `save`. The Node recipe uses `validateChange` + `runRuleActions` (model spec UC-51). |
+| UC-16 | **(rev 5) Keys and key data:** a data source may provide `keys(dimension, range)` and `keyData(dimension, key)` (the worker list, room seats, contract hours). Both are cached like ranges and feed the rules' `keys`/`keyData` and the grouped views' rows. Realtime deltas never run hooks (model UC-45). With `ruleAuthority: 'server'`, the recipe shows the server running them. |
 
 ### 1.4 Explicitly out of scope
 
@@ -134,6 +136,7 @@ adapters are tested against committed fixtures of the real API JSON shapes.
 | T-14 | `each recipe demo runs against its fake and performs load/save/realtime` (demo-level tests) + `Node handler rejects an illegal change with validateSchedule` (node env) | UC-14 | component + unit (node) |
 | T-15 | `lib/csv.ts move: data-table paste tests still pass unchanged` (move tests, do not duplicate) | — (refactor safety) | unit |
 | T-16 | Storybook: data-source states (loading, error, conflict prompt), import wizard steps — axe clean | UC-1…UC-5, UC-11 | a11y |
+| T-17 | (rev 5) `a 422 with violations rolls the change back and shows the server violations; overrides reach the fake backend in save; the Node recipe rejects a 49 h roster with the message the UI shows, and runs the enter hook once with two clients connected; keys/keyData load once per range and feed a min-hours rule` | UC-15, UC-16 | unit + component |
 
 ### 2.2 Edge cases
 
@@ -271,6 +274,7 @@ docs: a "Connecting your backend" page generated into the demo docs
 | 3 | Write failing T-1, T-3…T-6 (component), T-13; implement `scheduler-data.store.ts` + wiring + marking sources | UC-1…UC-6, UC-13 | ⬜ Not started | — | — | — |
 | 4 | Write failing T-8, T-9; implement Google and Graph adapters | UC-8, UC-9 | ⬜ Not started | — | — | — |
 | 5 | Write failing T-11, T-12; import wizard and export | UC-11, UC-12 | ⬜ Not started | — | — | — |
+| 5b | (rev 5) Write failing T-17; `SchedulerRuleRejection`, 422 mapping, overrides in `save`, `keys`/`keyData` on the data source, authority mode in the Node recipe | UC-15, UC-16 | ⬜ Not started | — | — | — |
 | 6 | Recipes with fakes + docs page (T-14); Storybook T-16; `sync-registry --fix`; `docs:regen`; mutation check | UC-14 | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)

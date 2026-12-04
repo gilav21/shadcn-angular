@@ -150,6 +150,34 @@ And what if I want the rule to be true between 3 and 4?"*
 | UC-34 | **Ranges:** a level takes **`atMost`** (inclusive) as well as `atLeast`, so `{ atLeast: 3, atMost: 4, actions: ['createHappyHour'] }` applies only while 3 or 4 items overlap. When the count reaches 5 the level **leaves** (its `leave` hook runs) and any higher level enters. Either bound may be a number or `(key, at) => number`. The same `atMost` works with `below`/`above` on gap, period and duration levels (e.g. rest between 8 h and 11 h → notify). |
 | UC-35 | **When several levels match:** for each rule, the default `combine: 'highest'` applies only the matching level with the greatest lower bound. Ranges that don't overlap therefore never conflict. `combine: 'all'` applies every matching level (e.g. a happy-hour range plus a separate block level). |
 | UC-36 | **Time-limited rules:** every rule accepts `during: SchedulerWindow[]` (the same recurring windows as markings). A rule, or a single level, counts only inside those windows, e.g. "max 3 overlapping between 15:00 and 16:00 on weekdays". |
+
+**Revision 5 (2026-12-04, maintainer: "think about those cases, don't let
+me keep adding things myself"):** the full case analysis is in
+`scheduler-rules-casebook.md` (≈50 cases, gaps A4–H14). Its conclusion: each
+factory hard-wired its own measurement, grouping and window. Here they become
+explicit, and **every built-in factory is a preset of `defineRule`**.
+`concurrency`, `coverage`, `maxPerPeriod`, `minGap`, `duration`,
+`noDoubleBooking` and the `overlap` shorthand keep their names and behaviour
+(T-30…T-33 still apply). They are now implemented as presets.
+
+| ID | Use case |
+|---|---|
+| UC-37 | **One rule shape:** `defineRule<T>({ id, label, select: { types?, when?, during? }, groupBy?, measure, window?, levels, combine? })`. `groupBy` is a dimension name, `(item) => string \| string[]`, or omitted (the whole schedule is one group: licence counts, budgets). A level is `{ atLeast?, atMost?, severity, label?, penalty?, actions?, message? }`. Bounds are a number, `(groupKey, at) => number`, or `{ fromKey: field, plus? }` (H13). |
+| UC-38 | **Measures:** `concurrent` (count or `weight`), `total` (`minutes` \| `count` \| `weight`), `distinct(field)`, `days` (distinct days with items), `span` (first start → last end), `streak` (`unit: 'day' \| 'item'`: consecutive days or items that match `when`), `gap` (between consecutive items, pair function allowed), `duration`, `leadTime` (start − now), `ratio({ numerator, denominator })`, `balance({ of, across })` (the spread of a per-key measure across keys; G1), and `custom: (ctx, groupKey, window) => number`. |
+| UC-39 | **Windows:** `instant` (default for concurrent), `{ period: 'day' \| 'week' \| 'month' \| 'year', zone?: 'display' \| (key) => tz, attribute?: 'split' \| 'start' \| 'end' }` (split is the default, so a 22:00–06:00 night puts 2 h on day 1 and 6 h on day 2), `{ rolling: duration }` ("any 7 days", "any hour"), and `{ period, average: duration }` (EU 48 h average over 17 weeks). `lookaround` is **derived** from the window, never set by hand for presets. |
+| UC-40 | **Absence needs a key universe (B2, A8, H14):** `keys: (groupBy, range) => string[]` on the rules options. Keys with no items are measured as 0, so "at least 20 h/week" flags a worker with no shifts, and coverage flags an empty ward. Without `keys`, only keys that have items are measured, and the dev-mode warning names the rules that need `keys`. |
+| UC-41 | **Pair rules** for what isn't a number: `overlapPairs({ groupBy, conflict: (a, b) => boolean })` (exclusive maintenance, exam vs lecture, cross-site stacking), `consecutive({ groupBy, forbid: (prev, next) => boolean })` (forward rotation), `linked({ link: item => otherId, gap: { atLeast?, atMost? }, order?: 'after' })` (follow-ups, prerequisites), `eligible({ dimension, allowed: (item, key, keyData) => boolean })` (qualifications, room features), and `coveredBy({ groupBy, items, by, min })` (every surgery covered by an anaesthetist). They take the same `levels` with the bound on the number of offending pairs (default: 1 or more). |
+| UC-42 | **Change rules** judge a proposed change, never stored state: `defineChangeRule({ id, check: ({ change, before, after, now, user }) => number \| boolean, levels })`. Presets: `freezeBefore({ hours })`, `lockPast()`, `onlyWhen(before => before.status !== 'published')`. They run in `previewChange`/`validateChange` and on the server, **never on load**, and leave no marking once the change is done. |
+| UC-43 | **Preferences (F5):** a level's `penalty` (a number, default 0) is summed per candidate by `scoreChange(state, change)`. `findFreeSlots` and the availability-aware picker sort by the score, so "prefers mornings" or "avoid Fridays" rank options without blocking anything. |
+| UC-44 | **Explainable violations (H11):** each violation carries `value`, `bound` (the level edge it crossed), `unit` (`count` \| `minutes` \| `days` \| custom), `level.label`, `instanceId` and `window`. The default messages are built from them ("4 of max 3 at once, 10:00–11:00"; "46 h of max 45 h, week 49") in the 10 locales. |
+| UC-45 | **Hook timing (H2–H5):** a level *instance* is identified by `instanceId` = rule + level + group key + window start (for `instant` measures, the start of the connected span). Diffing the instances before and after a **local** change gives the `enter`, `update` (same instance, span or value changed) and `leave` hooks. Loading data and **remote deltas** only re-mark; they never run hooks or gates. `instanceId` is the idempotency key a handler sends to its backend. |
+| UC-46 | **Built-in `override` action (H7):** a gate that refuses unless `canOverride(ctx)` returns true, or the user gives a reason in the prompt. The reason is stored in `change.meta.overrides: { instanceId, rule, reason, user }[]` for audit and passed to `save`. A server can accept an override with `validateSchedule(..., { overrides })` only when its own `canOverride` agrees. |
+| UC-47 | **Built-in `suggest` action (H8):** when a change is refused or confirmed, offer up to `n` fixes. For time conflicts, the nearest free slots from `findFreeSlots` for the same keys and duration. For dimension conflicts, the best-scoring other keys from the availability check. The UI shows each fix as a one-click change. |
+| UC-48 | **Failure policy (H9):** a gate that throws, rejects or exceeds `gateTimeout` (default 10 s) blocks the change, and the message names the action. An `enter`/`update`/`leave` hook that fails keeps the change and emits `ruleActionError { action, instanceId, error }`. The undo stack holds the hook's applied changes only if they succeeded. |
+| UC-49 | **Batches (H6):** for a batch (copy week, import, bulk assign), all gates run once on the **union** of the levels reached. One prompt lists them grouped by rule and level, and `block` refuses the whole batch unless `batchPolicy: 'partial'` drops only the refused items and reports them. |
+| UC-50 | **Rules as data (H12):** `RuleConfig` is JSON: preset id + options, `when` as a `QueryGroup` (evaluated with `lib/query.ts`), bounds as numbers or `{ fromKey }`, action names as strings. `compileRules(configs, { keyData, actions, schemaVersion })` returns `SchedulerRule<T>[]`, and unknown presets, fields or actions are reported, never thrown, so a bad database row can't take the calendar down. `ruleToConfig` round-trips every preset (functions excluded and reported). |
+| UC-51 | **Server parity:** `validateChange(state, change, { rules, actions, now, user, overrides })` returns `{ allowed, violationsAdded, violationsRemoved, gates, transitions: { enter, update, leave } }`. A server that runs it before writing, then `runRuleActions(transitions, handlers)`, behaves exactly like the client. A `save` that rejects with `SchedulerRuleRejection` is shown by the UI as its own violations (data spec UC-15). |
+| UC-52 | **Authority mode:** `ruleAuthority: 'client' \| 'server'`. In `'server'` mode the client still previews and marks, but `enter`/`update`/`leave` run **only** on the server (H3), so two open browsers never both create the happy hour. Gates still run on the client for instant feedback, and the server re-checks them. |
 | UC-12 | **Custom rules:** `{ id, severity, label, lookaround?, check(ctx) }` where `ctx` gives the occurrences in the evaluation range, `ctx.byKey(dimension)` (sorted per key), `ctx.get(item, field)`, `ctx.dimensionKeys(item, dim)`, and `ctx.violation(...)` helpers; a rule that throws is reported as a rule error (dev-mode console + one `error` violation naming the rule), never crashing the scheduler. |
 | UC-13 | `evaluateRules(occurrences, rules, options)` returns `{ violations, byOccurrence }`; every violation names the rule, severity, message, all involved occurrence keys, and (for dimension rules) the dimension key and the conflicting time range. Each occurrence's violations are reachable in O(1). |
 | UC-14 | `previewChange(state, change)` returns the violations a proposed change would **add** and **remove**, cheap enough to run on every drag frame (budget §3.2), so the UI can show a red ghost before the user drops. |
@@ -179,7 +207,11 @@ And what if I want the rule to be true between 3 and 4?"*
 - Rendering (views spec), editing UI (editing spec), grouped views (grouped
   views spec).
 - Rules expressed as query trees / no-code rule editing (possible later with
-  `ui-query-builder`; log as follow-up).
+  `ui-query-builder`; log as follow-up). ⚠️ **Revision 5 brings rules as data
+  into scope** (UC-50). The admin UI for it is the `rule-settings` block in
+  the starter-kits spec.
+- (rev 5) Solving, forecast-driven staffing and payroll. See
+  `scheduler-rules-casebook.md` §4.
 
 ---
 
@@ -242,6 +274,14 @@ each with its **own** item type (never `SchedulerEvent`):
 | T-31 | (rev 3) `overlap { worker: 'block', room: { notifyAt: 3, blockAt: 4 } } → identical violations (severity + actions) from the component's rules and from overlapRules(config) in validateSchedule; previewChange reports the level a change would reach and which actions it triggers; a custom rule's own actions pass through unchanged` | UC-29, UC-31 | unit |
 | T-32 | (rev 4) `clinic fixture, level { atLeast: 3, atMost: 4, actions: ['createHappyHour'] } with a registered handler that applies a create: a 3rd overlap runs enter once (the happy hour exists, and one undo removes both); a 4th runs nothing new; a 5th runs leave (the happy hour is deleted) and enters the block level; dropping back to 4 re-enters; a gate returning a Promise of 'block' refuses the change; an unknown action name throws in dev mode; a handler that re-triggers itself stops at depth 3` | UC-32…UC-34 | unit |
 | T-33 | (rev 4) `combine 'highest' vs 'all' on overlapping ranges gives the documented set of levels; during [weekdays 15–16] counts only inside the window; runRuleActions on the server runs the same enter/leave hooks for the same change as the UI` | UC-35, UC-36 | unit |
+| T-34 | (rev 5) `every preset equals its defineRule spelling: the roster/timetable/clinic violations from concurrency, coverage, maxPerPeriod, minGap and duration are identical before and after the preset refactor (snapshot of value, bound, keys, ranges)` | UC-37 | unit |
+| T-35 | (rev 5) `measures × windows on the roster: a night 22–06 split 2 h/6 h across days (and start/end attribution); 48 h in a rolling 7 days flags a Wed–Tue run that no calendar week sees; 17-week average; distinct buildings per day; span 13 h; days off per week; streak of 7 days and 4 nights; leadTime 23 h vs 24 h; ratio 1:4 seniors at 02:00; balance of weekend counts flags the outlier; worker zone vs display zone change the day boundary` | UC-38, UC-39 | unit |
+| T-36 | (rev 5) `with keys: a worker with zero shifts is below 20 h and an empty ward is under coverage; without keys they aren't, and the dev warning names the rule; groupBy none counts licences across the whole schedule; groupBy function gives composite keys` | UC-37, UC-40 | unit |
+| T-37 | (rev 5) `pair rules on real fixtures: maintenance overlaps nothing while production jobs stack; exam vs lecture for one group; no early after late; follow-up at day 5 flagged and day 10 accepted; a non-ICU nurse on an ICU shift is ineligible (and the picker check returns the same); a surgery without an anaesthetist is flagged` | UC-41 | unit |
+| T-38 | (rev 5) `change rules: moving a shift 47 h before its start is frozen and 49 h is not; editing a past item is refused; never reported on load; override with a reason allows it and records it in change.meta.overrides; the server's validateChange rejects the same override when its canOverride says no` | UC-42, UC-46, UC-51 | unit |
+| T-39 | (rev 5) `hook timing: load with existing violations runs no hooks; a remote delta that creates the 3rd overlap marks but runs no enter; a local change runs enter once; extending the overlap runs update with the same instanceId; authority 'server' runs no client hooks; a failing gate blocks, a slow gate times out, a failing enter keeps the change and emits ruleActionError; a batch of 50 copies triggers one aggregated gate; 'partial' drops only the refused items` | UC-45, UC-48, UC-49, UC-52 | unit |
+| T-40 | (rev 5) `explainable + preferences + suggest: messages show value/bound/unit in en and he; scoreChange ranks a morning slot above an evening one for the "prefers mornings" penalty; suggest offers the nearest 3 free slots and the 2 free workers for a refused move` | UC-43, UC-44, UC-47 | unit |
+| T-41 | (rev 5) `rules as data: a JSON config set (with QueryGroup when and fromKey bounds) compiles to rules giving the same violations as the hand-written rules; ruleToConfig → compileRules round-trips every preset; an unknown preset, field or action is reported and the rest still run` | UC-50 | unit |
 
 ### 2.2 Edge cases
 
@@ -336,6 +376,36 @@ const noBackToBackNights: SchedulerRule<Shift> = {
 };
 ```
 
+**Revision 5: the general rule shape (presets are spelled this way inside)**
+
+```ts
+// "Max 48 h in any 7 days; warn at 44, block above 48, a manager may override"
+defineRule<Shift>({
+  id: 'rolling-48h', label: 'Working time',
+  select: { when: s => s.status !== 'cancelled' },
+  groupBy: 'worker',
+  measure: { total: 'minutes' },
+  window: { rolling: { days: 7 } },
+  levels: [
+    { atLeast: 44 * 60, severity: 'warning', label: 'Near the limit', actions: ['mark', 'notify'] },
+    { atLeast: 48 * 60 + 1, severity: 'error', label: 'Over 48 h', actions: ['mark', 'override', 'suggest'] },
+  ],
+});
+
+// "At least the contract hours each week", for workers with no shifts too
+defineRule<Shift>({
+  id: 'contract-min', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' },
+  levels: [{ atMost: { fromKey: 'contractMinutes', plus: -1 }, severity: 'warning', actions: ['mark'] }],
+});
+// rules options: { keys: (dim, range) => api.workers(), keyData: (dim, key) => workerById[key] }
+
+// Change rule: frozen 48 h before the start, overridable
+defineChangeRule<Shift>({
+  id: 'freeze-48h', check: ({ before, now }) => before && before.start - now < 48 * 3_600_000,
+  levels: [{ atLeast: 1, severity: 'error', actions: ['override'] }],
+});
+```
+
 Exported types: `SchedulerAdapter<T>`, `Accessor<T, V>`, `SchedulerPatch`,
 `SchedulerDraft`, `SchedulerItemType<T>`, `SchedulerMarking`,
 `SchedulerRule<T>`, `RuleContext<T>`, `SchedulerViolation`,
@@ -353,6 +423,9 @@ Exported types: `SchedulerAdapter<T>`, `Accessor<T, V>`, `SchedulerPatch`,
 | `evaluateRules` 5,000 occurrences, 6 built-in rules, 200 keys | < 30 ms p95 |
 | `previewChange` (one item moved) on the same state | < 2 ms p95 (drag frame) |
 | Memory | indexes are per-dimension sorted arrays; no n² pair lists |
+| (rev 5) rolling 7-day window, 5,000 occurrences, 200 keys | < 30 ms p95 (two-pointer sweep per key, not one window per item) |
+| (rev 5) 17-week average | evaluated over the derived lookaround; the client measures only the loaded range and says so on the violation (`partial: true`), the server measures the full range |
+| (rev 5) `overlapPairs` | pairs are found inside the per-key sweep's active set, so the cost is O(n log n + overlapping pairs) |
 
 Interval rules use a per-key sweep over start-sorted arrays (O(n log n));
 `previewChange` re-evaluates only the keys the changed item belongs to before
@@ -397,6 +470,8 @@ declarative rule DSL / query trees (Option B). A covers every case named by the
 maintainer and every unknown case (any code can be a rule) with full typing; B
 is attractive for no-code admins but is a layer that can be built on A later
 (a factory that compiles a `QueryGroup` into a rule). **Chosen: A.**
+⚠️ Revision 5 builds that layer now (UC-50, `compileRules`), on top of A,
+as planned here.
 
 ### 3.5 Files
 
@@ -407,7 +482,12 @@ packages/components/lib/scheduler/
   markings.ts (+ .spec.ts)
   occurrences.ts (+ .spec.ts)     # toOccurrences (uses recurrence.ts from the time spec)
   rules.ts (+ .spec.ts)           # engine, RuleContext, evaluateRules, previewChange, validateSchedule
-  rules-builtin.ts (+ .spec.ts)   # factories
+  rules-builtin.ts (+ .spec.ts)   # factories (rev 5: presets of defineRule)
+  rule-measures.ts (+ .spec.ts)   # (rev 5) measures + windows (rolling, average, attribution, zones)
+  rule-pairs.ts (+ .spec.ts)      # (rev 5) overlapPairs, consecutive, linked, eligible, coveredBy
+  rule-changes.ts (+ .spec.ts)    # (rev 5) defineChangeRule, freezeBefore, lockPast, validateChange
+  rule-actions.ts (+ .spec.ts)    # (rev 4/5) registry, instances + enter/update/leave, gates, override, suggest, runRuleActions
+  rule-config.ts (+ .spec.ts)     # (rev 5) RuleConfig JSON, compileRules, ruleToConfig
   rules.locales.ts
   changes.ts (+ .spec.ts)         # SchedulerChange (incl. batch), apply, invert, copyRange (moved here from the editing spec)
   free-slots.ts (+ .spec.ts)      # findFreeSlots
@@ -443,6 +523,11 @@ packages/components/lib/scheduler/
 | 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ⬜ Not started | — | — | — |
 | 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⬜ Not started | — | — | — |
 | 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⬜ Not started | — | — | — |
+| 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⬜ Not started | — | — | — |
+| 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⬜ Not started | — | — | — |
+| 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⬜ Not started | — | — | — |
+| 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⬜ Not started | — | — | — |
+| 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⬜ Not started | — | — | — |
 | 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)

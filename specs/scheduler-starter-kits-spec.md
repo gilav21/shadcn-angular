@@ -75,6 +75,7 @@ four specs' worth of API.
 | UC-5 | Each kit works with **no backend** (mock data source with simulated latency) and has a clearly marked, one-file place to plug a real data source (`<kit>.data-source.ts`). |
 | UC-6 | Each kit passes the repo gates: e2e harness journey, axe, responsive (320 px → 1920 px), touch, RTL with Hebrew locale, dark mode. |
 | UC-7 | Each kit's demo page links to "how this kit is built", a walkthrough of its adapter, types, rules and markings. |
+| UC-8 | **(rev 5) `rule-settings` block:** an admin screen over `RuleConfig` rows (model UC-50). It lists the rules. Each rule is edited with the form renderer, with `ui-query-builder` for "which items". A level editor covers ranges, severity, penalty and actions, with action names chosen from the registered registry. A live preview shows "this would flag N items this week" via `evaluateRules`. The JSON is saved through a callback. The shift-roster kit uses it. |
 
 ### 1.4 Explicitly out of scope
 
@@ -94,6 +95,7 @@ features to the scheduler (see §0).
 | T-5 | `each kit renders with the mock source; swapping in a data source file is the only change needed (type-check a sample real source)` | UC-5 | component + type test |
 | T-6 | Storybook per kit + axe; browser checks at 320/768/1920, RTL, dark | UC-6 | a11y + browser |
 | T-7 | `walkthrough docs exist and link from each demo page` (docs check) | UC-7 | unit (docs) |
+| T-8 | (rev 5) `rule-settings: create "max 3 per room, notify at 3, block at 4" without code; the preview count matches evaluateRules on the fixture week; the saved JSON compiles to the same rules; an old config with an unknown action is shown with a warning and does not crash` | UC-8 | browser |
 
 Mutation check: break a rule's wiring in each kit (remove `minGap` from the
 roster); the kit's journey test must fail.
@@ -142,6 +144,7 @@ packages/cli/src/registry/index.ts  # hand-authored entries, new category 'sched
 | 3 | `shift-roster` | UC-2, UC-5 | ⬜ Not started | — | — | — |
 | 4 | `class-timetable` | UC-3, UC-5 | ⬜ Not started | — | — | — |
 | 5 | `booking-calendar` | UC-4, UC-5 | ⬜ Not started | — | — | — |
+| 5b | (rev 5) `rule-settings` block + T-8 | UC-8 | ⬜ Not started | — | — | — |
 | 6 | T-6, T-7, walkthrough docs, registry entries + `sync-registry --fix`, `docs:regen`, mutation check; log every scheduler gap found as an issue | UC-6, UC-7 | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)
