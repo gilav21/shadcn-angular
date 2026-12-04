@@ -66,7 +66,12 @@ async function showFlyout(dir: 'ltr' | 'rtl', x: number, y: number) {
     fixture.detectChanges();
     await fixture.whenStable();
     // As with a pointer, the flyout opens from a root panel that has already clamped itself into the viewport.
-    await new Promise(resolve => setTimeout(resolve, 50));
+    // Waited for, not slept for: the clamp lands a few frames later, however long those take.
+    await vi.waitFor(() => {
+        const panel = document.querySelector('[data-slot="context-menu-content"]')!.getBoundingClientRect();
+        expect(panel.right).toBeLessThanOrEqual(innerWidth);
+        expect(panel.bottom).toBeLessThanOrEqual(innerHeight);
+    });
     fixture.debugElement.query(By.directive(ContextMenuSubComponent)).componentInstance.enter();
     fixture.detectChanges();
 }
@@ -109,6 +114,17 @@ describe('ContextMenu flyout placement (real browser)', () => {
             expect(Math.abs(flyout.top - trigger.top)).toBeLessThan(1);
         }
     });
+
+    it('places the flyout again when its trigger moves within the first frames', async () => {
+        await showFlyout('ltr', 100, 100);
+        document.querySelector<HTMLElement>('[data-slot="context-menu-content"]')!.style.top = '40px';
+
+        await vi.waitFor(() => {
+            const trigger = document.querySelector('[data-slot="context-menu-sub-trigger"]')!.getBoundingClientRect();
+            const flyout = document.querySelector('[data-slot="context-menu-sub-content"]')!.getBoundingClientRect();
+            expect(Math.abs(flyout.top - trigger.top)).toBeLessThan(1);
+        });
+    });
 });
 
 describe('ContextMenu flyout dismissal (real browser)', () => {
@@ -119,12 +135,14 @@ describe('ContextMenu flyout dismissal (real browser)', () => {
     // Placing the flyout writes a signal its template reads. Tracked by the opening effect, that never ends.
     it('does no further work once the flyout is open', async () => {
         await openFlyout('ltr', 100, 100);
-        await new Promise(resolve => setTimeout(resolve, 100));
         const frames = vi.spyOn(globalThis, 'requestAnimationFrame');
 
-        await new Promise(resolve => setTimeout(resolve, 150));
-
-        expect(frames).not.toHaveBeenCalled();
+        // Passes at the first quiet tenth of a second; a flyout that keeps placing itself never has one.
+        await vi.waitFor(async () => {
+            frames.mockClear();
+            await new Promise(resolve => setTimeout(resolve, 100));
+            expect(frames).not.toHaveBeenCalled();
+        }, { timeout: 2000 });
         frames.mockRestore();
     });
 
