@@ -73,12 +73,13 @@ export const CONTEXT_MENU = new InjectionToken<ContextMenuComponent>('CONTEXT_ME
           } @else if (item.type === 'label') {
               <ui-context-menu-label [inset]="item.inset">{{ item.label }}</ui-context-menu-label>
           } @else if (item.type === 'sub') {
-               <ui-context-menu-sub>
+               <ui-context-menu-sub #sub>
                   <ui-context-menu-sub-trigger [inset]="item.inset" [disabled]="item.disabled">
                       {{ item.label }}
                   </ui-context-menu-sub-trigger>
                   <ui-context-menu-sub-content>
-                      <ng-container *ngTemplateOutlet="menuItemsTpl; context: { $implicit: item.children }"></ng-container>
+                      <!-- The injector keeps a nested sub nested: an outlet otherwise injects from where the template is declared. -->
+                      <ng-container *ngTemplateOutlet="menuItemsTpl; context: { $implicit: item.children }; injector: sub.injector"></ng-container>
                   </ui-context-menu-sub-content>
                </ui-context-menu-sub>
           } @else {

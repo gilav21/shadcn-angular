@@ -349,6 +349,34 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
         });
     });
 
+    // The data-driven menu builds its sub-menus from one recursive template: they are nested all the same.
+    it('closes the flyouts of an [items] menu together once the outer row is out of view', async () => {
+        await TestBed.configureTestingModule({ imports: [ContextMenuComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(ContextMenuComponent);
+        fixture.componentRef.setInput('items', [
+            { type: 'sub', label: 'Move to', children: [{ type: 'sub', label: 'Recent', children: [{ label: 'One' }] }] },
+            ...numbered('Other', 60).map(label => ({ label })),
+        ] satisfies ContextMenuItem[]);
+        fixture.componentInstance.show(8, 8);
+        fixture.detectChanges();
+        await frames();
+        for (const depth of [0, 1]) {
+            document.querySelectorAll('[data-slot="context-menu-sub-trigger"]')[depth].dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+            await frames();
+        }
+        document.querySelectorAll<HTMLElement>('[data-slot="context-menu-sub-content"]')[1]
+            .querySelector<HTMLElement>('[data-slot="context-menu-item"]')!.focus({ preventScroll: true });
+
+        rootPanel().scrollTop = 600;
+
+        await vi.waitFor(() => {
+            expect(document.querySelectorAll('[data-slot="context-menu-sub-content"]')).toHaveLength(0);
+        });
+        expect(document.activeElement).toBe(subTrigger());
+        fixture.destroy();
+    });
+
     // A parent flyout closes when the pointer goes on into its own flyout, which stays: it has no trigger to follow.
     it('leaves a nested flyout where it is once its parent flyout has closed', async () => {
         const { show, openFlyout, sub, fixture } = await render(host => host.laterEntries.set(numbered('Other', 60)));

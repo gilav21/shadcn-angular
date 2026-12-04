@@ -10,6 +10,7 @@ import {
     inject,
     effect,
     untracked,
+    Injector,
 } from '@angular/core';
 import type { ContextMenuSubTriggerComponent } from './context-menu-sub-trigger.component';
 import type { ContextMenuSubContentComponent } from './context-menu-sub-content.component';
@@ -34,6 +35,8 @@ export class ContextMenuSubComponent implements OnDestroy {
     readonly classes = computed(() => cn('relative block w-full', this.class()));
 
     isOpen = signal(false);
+    /** This sub-menu's injector, for content stamped from a template declared outside it. */
+    readonly injector = inject(Injector);
     private timeoutId: ReturnType<typeof setTimeout> | undefined;
     private readonly contextMenu = inject(CONTEXT_MENU, { optional: true });
     private readonly parent = inject<ContextMenuSubComponent>(CONTEXT_MENU_SUB, { optional: true, skipSelf: true });
@@ -128,6 +131,8 @@ export class ContextMenuSubComponent implements OnDestroy {
      * timer.
      */
     leave(): void {
+        // One pending close at a time: `enter` and `dismiss` can only cancel the one they know of.
+        clearTimeout(this.timeoutId);
         this.timeoutId = setTimeout(() => {
             this.isOpen.set(false);
         }, 100);

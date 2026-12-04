@@ -1378,16 +1378,16 @@
       "lines": 668
     },
     "context-menu/context-menu.component.ts": {
-      "bytes": 8528,
-      "lines": 204
+      "bytes": 8693,
+      "lines": 205
     },
     "context-menu/context-menu.coverage.spec.ts": {
       "bytes": 20511,
       "lines": 540
     },
     "context-menu/context-menu.placement.browser.spec.ts": {
-      "bytes": 17318,
-      "lines": 391
+      "bytes": 18813,
+      "lines": 419
     },
     "context-menu/context-menu.separator.browser.spec.ts": {
       "bytes": 1382,
@@ -1422,8 +1422,8 @@
       "lines": 22
     },
     "context-menu/sub/context-menu-sub-content.component.spec.ts": {
-      "bytes": 12062,
-      "lines": 304
+      "bytes": 12259,
+      "lines": 306
     },
     "context-menu/sub/context-menu-sub-content.component.ts": {
       "bytes": 12279,
@@ -1434,8 +1434,8 @@
       "lines": 131
     },
     "context-menu/sub/context-menu-sub.component.ts": {
-      "bytes": 6471,
-      "lines": 161
+      "bytes": 6759,
+      "lines": 166
     },
     "context-menu/sub/context-menu-trigger.component.ts": {
       "bytes": 2343,
