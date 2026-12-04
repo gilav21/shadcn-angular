@@ -64,8 +64,8 @@ export interface ClientPoint {
     clientY: number;
 }
 
-/** Extract client coordinates from a mouse or touch event. */
-export function getClientPoint(evt: MouseEvent | TouchEvent): ClientPoint {
+/** Extract client coordinates from a mouse or touch event, or a point that already has them. */
+export function getClientPoint(evt: MouseEvent | TouchEvent | ClientPoint): ClientPoint {
     if ('touches' in evt) {
         const touch = evt.touches[0] ?? evt.changedTouches[0];
         return { clientX: touch?.clientX ?? 0, clientY: touch?.clientY ?? 0 };
@@ -73,8 +73,8 @@ export function getClientPoint(evt: MouseEvent | TouchEvent): ClientPoint {
     return { clientX: evt.clientX, clientY: evt.clientY };
 }
 
-/** Map a pointer event to SVG user-space coordinates (mouse + touch). */
-export function pointerToSvg(evt: MouseEvent | TouchEvent, svg: SVGSVGElement): { x: number; y: number } {
+/** Map a pointer event, or a client point, to SVG user-space coordinates (mouse + touch). */
+export function pointerToSvg(evt: MouseEvent | TouchEvent | ClientPoint, svg: SVGSVGElement): { x: number; y: number } {
     const rect = svg.getBoundingClientRect();
     const { clientX, clientY } = getClientPoint(evt);
     const localX = clientX - rect.left;

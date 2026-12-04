@@ -426,12 +426,12 @@
       "lines": 191
     },
     "bento-grid/bento-grid.component.spec.ts": {
-      "bytes": 65113,
-      "lines": 1434
+      "bytes": 66514,
+      "lines": 1456
     },
     "bento-grid/bento-grid.component.ts": {
-      "bytes": 48508,
-      "lines": 1212
+      "bytes": 48914,
+      "lines": 1221
     },
     "bento-grid/bento-grid.locales.ts": {
       "bytes": 4479,
@@ -926,12 +926,12 @@
       "lines": 62
     },
     "chart-brush/chart-brush.component.ts": {
-      "bytes": 12697,
-      "lines": 312
+      "bytes": 12856,
+      "lines": 317
     },
     "chart-brush/chart-brush.dom.spec.ts": {
-      "bytes": 13002,
-      "lines": 312
+      "bytes": 15068,
+      "lines": 351
     },
     "chart-brush/chart-brush.locales.ts": {
       "bytes": 1827,
@@ -1638,7 +1638,7 @@
       "lines": 63
     },
     "data-table/data-table-pinned-resize.spec.ts": {
-      "bytes": 3025,
+      "bytes": 3059,
       "lines": 62
     },
     "data-table/data-table-query.spec.ts": {
@@ -1658,8 +1658,8 @@
       "lines": 190
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 27255,
-      "lines": 529
+      "bytes": 27365,
+      "lines": 528
     },
     "data-table/data-table.component.css": {
       "bytes": 4973,
@@ -1670,15 +1670,15 @@
       "lines": 1534
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 329828,
-      "lines": 7287
+      "bytes": 334294,
+      "lines": 7354
     },
     "data-table/data-table.component.ts": {
-      "bytes": 255904,
-      "lines": 6834
+      "bytes": 256153,
+      "lines": 6854
     },
     "data-table/data-table.coverage.spec.ts": {
-      "bytes": 20044,
+      "bytes": 20093,
       "lines": 546
     },
     "data-table/data-table.host.spec.ts": {
@@ -4254,16 +4254,16 @@
       "lines": 122
     },
     "rating/rating.component.html": {
-      "bytes": 3753,
-      "lines": 96
+      "bytes": 4017,
+      "lines": 100
     },
     "rating/rating.component.spec.ts": {
-      "bytes": 26648,
-      "lines": 660
+      "bytes": 28859,
+      "lines": 706
     },
     "rating/rating.component.ts": {
-      "bytes": 14817,
-      "lines": 410
+      "bytes": 15470,
+      "lines": 429
     },
     "rating/rating.locales.ts": {
       "bytes": 1501,
@@ -4750,19 +4750,19 @@
       "lines": 84
     },
     "rich-text-editor/addons/images/rich-text-images-resizer.component.spec.ts": {
-      "bytes": 37909,
-      "lines": 887
+      "bytes": 40653,
+      "lines": 933
     },
     "rich-text-editor/addons/images/rich-text-images-resizer.component.ts": {
-      "bytes": 25041,
-      "lines": 573
+      "bytes": 24891,
+      "lines": 566
     },
     "rich-text-editor/addons/images/rich-text-images.context.ts": {
       "bytes": 1209,
       "lines": 28
     },
     "rich-text-editor/addons/images/rich-text-images.directive.spec.ts": {
-      "bytes": 42947,
+      "bytes": 42981,
       "lines": 976
     },
     "rich-text-editor/addons/images/rich-text-images.directive.ts": {
@@ -5082,11 +5082,11 @@
       "lines": 302
     },
     "rich-text-editor/rich-text-editor.component.spec.ts": {
-      "bytes": 540648,
-      "lines": 12012
+      "bytes": 544211,
+      "lines": 12087
     },
     "rich-text-editor/rich-text-editor.component.ts": {
-      "bytes": 391334,
+      "bytes": 390662,
       "lines": 9057
     },
     "rich-text-editor/rich-text-editor.fixtures.ts": {
@@ -5738,12 +5738,12 @@
       "lines": 70
     },
     "sortable/sortable.component.spec.ts": {
-      "bytes": 77237,
-      "lines": 1638
+      "bytes": 82522,
+      "lines": 1746
     },
     "sortable/sortable.component.ts": {
-      "bytes": 50899,
-      "lines": 1203
+      "bytes": 51469,
+      "lines": 1216
     },
     "sortable/sortable.locales.ts": {
       "bytes": 7836,
@@ -6888,7 +6888,7 @@
       "lines": 85
     },
     "chart-interaction.ts": {
-      "bytes": 4370,
+      "bytes": 4452,
       "lines": 125
     },
     "chart-invariants.browser.spec.ts": {

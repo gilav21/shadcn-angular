@@ -22,7 +22,7 @@ import {
 import { CommonModule, DOCUMENT } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { cn, isRtl, stringifyValue } from "../../lib/utils";
-import { onPointerDrag, onLongPress, onDoubleTap } from "../../lib/touch";
+import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "../../lib/touch";
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
@@ -2201,10 +2201,8 @@ export class DataTableComponent<T>
     this.flashTimers.forEach((t) => clearTimeout(t));
     this._document.removeEventListener('wheel', this.dragWheelHandler, { capture: true });
     this._document.removeEventListener('drag', this.dragEventHandler);
-    this._document.removeEventListener('mousemove', this._onFillMove);
-    this._document.removeEventListener('mouseup', this._onFillEnd);
-    this._document.removeEventListener('touchmove', this._onFillMove);
-    this._document.removeEventListener('touchend', this._onFillEnd);
+    this._fillDragCleanup?.();
+    this.releaseColumnResize();
     this._rangeDragCleanup?.();
     this._longPressCleanup?.();
     this._coarsePointerCleanup?.();
@@ -3147,47 +3145,48 @@ export class DataTableComponent<T>
     );
   }
 
+  private _fillDragCleanup: (() => void) | null = null;
+
   /**
    * Begins a fill-handle drag (mouse or touch) from the current range or focused
-   * cell, attaching document-level move/end listeners that track the pointer by
-   * hit-testing rows. The values are written on release, through each column's
-   * `valueSetter` only — columns without one are skipped. See
+   * cell, following the pointer or finger that grabbed and hit-testing rows under
+   * it. The values are written on release, through each column's `valueSetter`
+   * only — columns without one are skipped; a cancelled touch fills nothing. See
    * {@link enableFillHandle} and {@link fillSeries}.
    */
-  onFillHandleStart(event: Event): void {
-    this._fillSource = this.fillSourceRange();
-    if (!this._fillSource) return;
+  onFillHandleStart(event: MouseEvent | TouchEvent): void {
+    const source = this.fillSourceRange();
+    if (!source) return;
     event.preventDefault();
     event.stopPropagation();
-    this._fillPreviewEndRow.set(this._fillSource.maxRow);
-    this._document.addEventListener("mousemove", this._onFillMove);
-    this._document.addEventListener("mouseup", this._onFillEnd);
-    this._document.addEventListener("touchmove", this._onFillMove, { passive: false });
-    this._document.addEventListener("touchend", this._onFillEnd);
+    if (isDragHeld(this._fillDragCleanup, event)) return;
+    this._fillDragCleanup?.();
+    this._fillSource = source;
+    this._fillPreviewEndRow.set(source.maxRow);
+    this._fillDragCleanup = onPointerDrag(
+      (x, y, ev) => this.onFillMove(x, y, ev),
+      (ev) => this.onFillEnd(ev),
+      event,
+    );
   }
 
-  private readonly _onFillMove = (event: MouseEvent | TouchEvent): void => {
-    const point = "touches" in event ? event.touches[0] : event;
-    if (!point) return;
+  private onFillMove(clientX: number, clientY: number, event: MouseEvent | TouchEvent): void {
     if ("touches" in event) event.preventDefault();
-    const target = this._document.elementFromPoint(point.clientX, point.clientY);
+    const target = this._document.elementFromPoint(clientX, clientY);
     const rowEl = target?.closest<HTMLElement>("[data-row-index]");
     const raw = rowEl?.dataset["rowIndex"];
     if (raw === undefined) return;
     const idx = Number(raw);
     if (Number.isFinite(idx)) this._fillPreviewEndRow.set(idx);
-  };
+  }
 
-  private readonly _onFillEnd = (): void => {
-    this._document.removeEventListener("mousemove", this._onFillMove);
-    this._document.removeEventListener("mouseup", this._onFillEnd);
-    this._document.removeEventListener("touchmove", this._onFillMove);
-    this._document.removeEventListener("touchend", this._onFillEnd);
+  private onFillEnd(event: MouseEvent | TouchEvent): void {
+    this._fillDragCleanup = null;
     const end = this._fillPreviewEndRow();
     this._fillPreviewEndRow.set(null);
     this._fillSource = null;
-    if (end !== null) this.fillDownTo(end);
-  };
+    if (event.type !== "touchcancel" && end !== null) this.fillDownTo(end);
+  }
 
   /** Localized labels for the range readout (English fallback). */
   readonly rangeLabels = computed(() => {
@@ -4499,6 +4498,7 @@ export class DataTableComponent<T>
     this._document.getSelection()?.removeAllRanges();
     const focused = this.focusedCell();
     const anchor = extend && focused ? focused : cell;
+    const rangeBefore = this.cellRange();
     this._rangeAnchor = anchor;
     this.focusedCell.set(anchor);
     this.cellRange.set({
@@ -4513,7 +4513,12 @@ export class DataTableComponent<T>
         if ("touches" in ev) ev.preventDefault();
         this.onRangeDragMove(x, y);
       },
-      () => this.onRangeDragEnd(),
+      (ev) => {
+        this.onRangeDragEnd();
+        if (ev.type !== "touchcancel") return;
+        this.focusedCell.set(focused);
+        this.cellRange.set(rangeBefore);
+      },
       start,
     );
   }
@@ -6550,7 +6555,7 @@ export class DataTableComponent<T>
 
   /**
    * Begins a mouse column resize from the header's drag handle, capturing the
-   * start width and attaching document move/up listeners. The drag delta is
+   * start width and following the mouse until it is released. The drag delta is
    * signed by which way the column's edge actually moves (`resizeGrowthSign`):
    * flow direction (RTL-aware), reversed for a pinned column stuck to the
    * viewport edge.
@@ -6558,19 +6563,20 @@ export class DataTableComponent<T>
   onResizeStart(event: MouseEvent, col: CellStyleColumn): void {
     event.preventDefault();
     event.stopPropagation();
-    this.startResize(event.clientX, col);
+    this.startResize(event, col);
   }
 
   /**
-   * Touch counterpart of {@link onResizeStart}. Single-finger only, so a
-   * pinch-zoom over the header is left to the browser.
+   * Touch counterpart of {@link onResizeStart}: follows the finger on the handle,
+   * whatever rests elsewhere on the screen. Two fingers landing together on the
+   * handle are a pinch, left to the browser, and while one finger drags a second
+   * is ignored. A cancelled touch puts the width back.
    */
   onResizeTouchStart(event: TouchEvent, col: CellStyleColumn): void {
-    if (event.touches.length === 1) {
-      event.preventDefault();
-      event.stopPropagation();
-      this.startResize(event.touches[0].clientX, col);
-    }
+    if (event.targetTouches.length !== 1) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.startResize(event, col);
   }
 
   /** True while the given column is actively being resized. */
@@ -6616,40 +6622,54 @@ export class DataTableComponent<T>
     return !container || container.scrollWidth > container.clientWidth + 1;
   }
 
-  private startResize(clientX: number, col: CellStyleColumn): void {
+  private _columnResizeCleanup: (() => void) | null = null;
+
+  private startResize(start: MouseEvent | TouchEvent, col: CellStyleColumn): void {
+    if (isDragHeld(this._columnResizeCleanup, start)) return;
+    this.releaseColumnResize();
     const key = String(col.accessorKey);
+    const widthBefore = this.columnWidths()[key];
     this._resizingColumn.set(col);
-    this.resizeStartX = clientX;
+    this.resizeStartX = pointOf(start).x;
     const actualWidth = this.getColumnActualWidth(key);
     this.resizeStartWidth = Number.parseInt(col._width, 10) || actualWidth || 150;
     this.resizeOldWidth = this.columnWidths()[key] ?? col._width ?? "auto";
     this._resizeGrowthSign = this.resizeGrowthSign(col);
 
-    const onMouseMove = (e: MouseEvent): void => this.onResizeMove(e.clientX);
-    const onTouchMove = (e: TouchEvent): void => {
-      if (e.touches.length === 1) {
-        e.preventDefault();
-        this.onResizeMove(e.touches[0].clientX);
-      }
-    };
-
-    const onEnd = (): void => {
-      this.onResizeEnd();
-      this._document.removeEventListener("mousemove", onMouseMove);
-      this._document.removeEventListener("mouseup", onEnd);
-      this._document.removeEventListener("touchmove", onTouchMove);
-      this._document.removeEventListener("touchend", onEnd);
-      this._document.body.style.cursor = "";
-      this._document.body.style.userSelect = "";
-    };
-
     this._document.body.style.cursor = "col-resize";
     this._document.body.style.userSelect = "none";
 
-    this._document.addEventListener("mousemove", onMouseMove);
-    this._document.addEventListener("mouseup", onEnd);
-    this._document.addEventListener("touchmove", onTouchMove, { passive: false });
-    this._document.addEventListener("touchend", onEnd);
+    this._columnResizeCleanup = onPointerDrag(
+      (clientX, ...[, event]) => {
+        if ("touches" in event) event.preventDefault();
+        this.onResizeMove(clientX);
+      },
+      (event) => {
+        this.releaseColumnResize();
+        if (event.type === "touchcancel") this.revertResize(key, widthBefore);
+        else this.onResizeEnd();
+      },
+      start,
+    );
+  }
+
+  /** Stops following the resize in progress, if there is one, and gives the page its cursor back. */
+  private releaseColumnResize(): void {
+    if (!this._columnResizeCleanup) return;
+    this._columnResizeCleanup();
+    this._columnResizeCleanup = null;
+    this._document.body.style.cursor = "";
+    this._document.body.style.userSelect = "";
+  }
+
+  private revertResize(key: string, widthBefore: string | undefined): void {
+    this._resizingColumn.set(null);
+    this.columnWidths.update((widths) => {
+      const next = { ...widths };
+      if (widthBefore === undefined) delete next[key];
+      else next[key] = widthBefore;
+      return next;
+    });
   }
 
   private onResizeMove(clientX: number): void {

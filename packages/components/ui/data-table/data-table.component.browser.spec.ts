@@ -180,10 +180,8 @@ describe('DataTableComponent (browser)', () => {
         host.querySelector('[data-slot="fill-handle"]')!.dispatchEvent(
             new MouseEvent('mousedown', { bubbles: true, cancelable: true }),
         );
-        document.dispatchEvent(new MouseEvent('mousemove', {
-            clientX: target.left + target.width / 2,
-            clientY: target.top + target.height / 2,
-        }));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: target.left + target.width / 2,
+            clientY: target.top + target.height / 2, bubbles: true }));
         fixture.detectChanges();
 
         const outline = (row: number, key: string): string => getComputedStyle(cell(row, key)).outlineStyle;
@@ -191,7 +189,7 @@ describe('DataTableComponent (browser)', () => {
             expect([outline(1, 'n'), outline(2, 'n')]).toEqual(['dashed', 'dashed']);
             expect([outline(0, 'n'), outline(3, 'n'), outline(1, 'label')]).toEqual(['none', 'none', 'none']);
         } finally {
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         }
     });
 
@@ -463,6 +461,7 @@ function fingerEvent(type: string, points: Array<{ clientX: number; clientY: num
     const event = new Event(type, { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : points });
     Object.defineProperty(event, 'changedTouches', { value: changed });
+    Object.defineProperty(event, 'targetTouches', { value: type === 'touchend' ? [] : points });
     return event;
 }
 

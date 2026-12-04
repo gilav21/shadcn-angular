@@ -10,12 +10,13 @@ import {
   inject,
   ElementRef,
   viewChild,
+  OnDestroy,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { RATING_LOCALES, type RatingLocale } from './rating.locales';
-import { isTouchDevice } from '../../lib/touch';
+import { isDragHeld, isTouchDevice, onPointerDrag } from '../../lib/touch';
 import { stepFrom } from '../../lib/numeric-step';
 
 /** Star count used when {@link RatingComponent.max} is left unset. */
@@ -34,7 +35,7 @@ const DEFAULT_MAX_RATING = 5;
   templateUrl: './rating.component.html',
   host: { class: 'inline-flex' },
 })
-export class RatingComponent implements ControlValueAccessor {
+export class RatingComponent implements ControlValueAccessor, OnDestroy {
   /** Number of stars rendered, and the ceiling for the value (`End` sets it). Defaults to 5. */
   readonly max = input<number | undefined>(DEFAULT_MAX_RATING);
 
@@ -108,6 +109,7 @@ export class RatingComponent implements ControlValueAccessor {
   hoverValue = signal<number | null>(null);
   private readonly formDisabled = signal(false);
 
+  private dragCleanup: (() => void) | null = null;
   private onChange: (value: number) => void = () => { };
   private onTouched: () => void = () => { };
 
@@ -186,15 +188,34 @@ export class RatingComponent implements ControlValueAccessor {
   }
 
   /**
-   * Starts a touch drag on a star: previews the whole-star value under the finger and
+   * A press on a star: previews the whole-star value under the finger and
    * calls `preventDefault()` to suppress the synthetic mouse events that would
    * otherwise double-fire {@link onStarClick}. Half stars are not reachable on the
-   * initial touch — drag first, since {@link onTouchMove} does the fine hit-testing.
+   * initial touch — drag first, since only the move does the fine hit-testing.
    */
   onStarTouchStart(event: TouchEvent, index: number): void {
     if (this.isDisabled() || this.readonly()) return;
     event.preventDefault();
+    if (isDragHeld(this.dragCleanup, event)) return;
     this.hoverValue.set(index + 1);
+  }
+
+  /**
+   * Starts a touch drag anywhere on the row. It follows the finger that came down,
+   * past the star it started on, and a second finger meanwhile is ignored.
+   */
+  onTouchStart(event: TouchEvent): void {
+    if (this.isDisabled() || this.readonly() || isDragHeld(this.dragCleanup, event)) return;
+    this.dragCleanup?.();
+    this.dragCleanup = onPointerDrag(
+      (clientX, ...[, move]) => this.onTouchMove(clientX, move),
+      (end) => this.onTouchEnd(end),
+      event,
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.dragCleanup?.();
   }
 
   /**
@@ -225,17 +246,14 @@ export class RatingComponent implements ControlValueAccessor {
   }
 
   /**
-   * Tracks a finger sliding across the row, previewing the star nearest the touch X
-   * (and its half, when {@link precision} is `0.5`). Bound on the container rather
-   * than each star, so the drag keeps working past the star it started on. Scrolling
-   * is suppressed for the duration.
+   * Previews the star nearest the finger's X (and its half, when {@link precision}
+   * is `0.5`). Scrolling is suppressed for the duration.
    */
-  onTouchMove(event: TouchEvent): void {
+  private onTouchMove(clientX: number, event: MouseEvent | TouchEvent): void {
     if (this.isDisabled() || this.readonly()) return;
     event.preventDefault();
 
-    const touch = event.touches[0];
-    const ratingValue = this.getRatingFromPoint(touch.clientX);
+    const ratingValue = this.getRatingFromPoint(clientX);
     if (ratingValue !== null) {
       this.hoverValue.set(ratingValue);
     }
@@ -244,14 +262,15 @@ export class RatingComponent implements ControlValueAccessor {
   /**
    * Commits the previewed value when the finger lifts and clears the preview.
    * Lifting on the already-selected value clears the rating to `0`, matching the
-   * click gesture in {@link onStarClick}.
+   * click gesture in {@link onStarClick}. A cancelled touch commits nothing.
    */
-  onTouchEnd(event: TouchEvent): void {
-    if (this.isDisabled() || this.readonly()) return;
-    event.preventDefault();
-
+  private onTouchEnd(event: MouseEvent | TouchEvent): void {
+    this.dragCleanup = null;
     const currentHover = this.hoverValue();
     this.hoverValue.set(null);
+
+    if (event.type === 'touchcancel' || this.isDisabled() || this.readonly()) return;
+    event.preventDefault();
 
     if (currentHover !== null) {
       const finalValue = this.value() === currentHover ? 0 : currentHover;
