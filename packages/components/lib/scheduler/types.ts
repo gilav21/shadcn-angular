@@ -44,7 +44,12 @@ export interface ZoneOffsetProvider {
     offsetAt(epochMs: number, zone: string): number;
 }
 
-/** Thrown for a zone the platform's `Intl` does not know. */
+/**
+ * Thrown for a zone the platform's `Intl` does not know.
+ *
+ * @example
+ * try { zonedParts(Date.now(), 'Europe/Jeruslem'); } catch (error) { if (error instanceof TimeZoneError) console.warn(error.zone); }
+ */
 export class TimeZoneError extends Error {
     constructor(readonly zone: string) {
         super(`Unknown time zone "${zone}" — Intl.supportedValuesOf("timeZone") lists the valid ones`);
@@ -94,7 +99,12 @@ export type RRuleErrorReason = 'invalid' | 'unsupported' | 'missing';
 /** The RRULE parts the library supports, in the order `formatRRule` writes them. */
 export const SUPPORTED_RRULE_PARTS = ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYDAY', 'BYMONTHDAY', 'BYMONTH', 'BYSETPOS', 'WKST'] as const;
 
-/** Thrown for a malformed or unsupported RRULE; `part` names the offending part. */
+/**
+ * Thrown for a malformed or unsupported RRULE; `part` names the offending part.
+ *
+ * @example
+ * try { parseRRule('FREQ=DAILY;BYHOUR=9'); } catch (error) { if (error instanceof RRuleError) console.warn(error.part, error.reason); } // 'BYHOUR' 'unsupported'
+ */
 export class RRuleError extends Error {
     constructor(readonly part: string, readonly reason: RRuleErrorReason, detail: string) {
         super(reason === 'unsupported'

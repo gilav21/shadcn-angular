@@ -9,7 +9,7 @@
 > No component, no template. `scheduler-views-spec.md` and
 > `scheduler-interaction-and-editing-spec.md` build on it.
 
-**Status:** not started
+**Status:** in progress (tasks 1-2 done)
 **Scope:** zoned date arithmetic, RFC 5545 recurrence (RRULE / EXDATE / RDATE /
 overrides), iCalendar import/export, localized recurrence text, event layout
 (time-grid overlap packing, month-row bar packing).
@@ -356,8 +356,8 @@ the scheduler component — verify with the "files[] covers disk" check from
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Write failing tests T-1…T-5, T-18 (zoned math) and commit fixtures | UC-1…UC-4, UC-16 | ⬜ Not started | — | — | — |
-| 2 | Implement `types.ts`, `zoned.ts`, `week-start.ts`; record Temporal support finding in the log | UC-1…UC-4 | ⬜ Not started | — | — | — |
+| 1 | Write failing tests T-1…T-5, T-18 (zoned math) and commit fixtures | UC-1…UC-4, UC-16 | ✅ Done | 2026-12-04 21:59 | 92 (gated with task 2) | Real 2026 transitions of five zones, hand-checked by two reviewers, made the tests potent. T-18 could not run in plain Vitest Node (the root config loads a DOM setup file); it proves Angular-freedom statically instead, logged in §5. |
+| 2 | Implement `types.ts`, `zoned.ts`, `week-start.ts`; record Temporal support finding in the log | UC-1…UC-4 | ✅ Done | 2026-12-04 21:59 | 92 | Intl offsets with ±1-day candidate offsets resolve gaps and repeats per RFC 5545 in one small function. The first fallback table was CLDR-from-memory and wrong for AE/CN; it is now checked against the engine for every region. |
 | 3 | Write failing tests T-6…T-11, T-19 | UC-5…UC-10 | ⬜ Not started | — | — | — |
 | 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ⬜ Not started | — | — | — |
 | 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ⬜ Not started | — | — | — |

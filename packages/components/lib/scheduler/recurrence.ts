@@ -152,7 +152,9 @@ function periodDays(plan: Plan, k: number): number[] {
         }
         default: {
             const year = plan.anchor + step;
-            return (plan.rule.byMonth ?? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).flatMap(month => monthDays(year, month));
+            // RFC 5545 lists are sets: BYMONTH=6,1,6 walks January, then June, once each.
+            const months = plan.rule.byMonth ? [...new Set(plan.rule.byMonth)].sort((a, b) => a - b) : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+            return months.flatMap(month => monthDays(year, month));
         }
     }
 }
@@ -277,8 +279,15 @@ const byStart = (a: ExpandedOccurrence, b: ExpandedOccurrence): number => a.star
  * start they name. Wall-clock time is kept in each series' zone, so a 09:00
  * meeting stays 09:00 across DST; durations are kept in absolute time.
  *
+ * As RFC 5545 §3.8.5.3 defines, DTSTART is always the first occurrence, even
+ * when it does not match the rule, and COUNT includes it. EXDATE is applied
+ * after COUNT, so an excluded occurrence still counts. BY* lists are sets:
+ * their order and repeats carry no meaning.
+ *
  * An override is placed by its own start and end, so it appears in a window
  * its original occurrence was never in, and vanishes from one it moved out of.
+ * An override whose series is not among `sources` is still returned (an ICS
+ * file may hold a moved instance without its master).
  * Expansion jumps straight to the window for rules without COUNT. At most
  * `maxOccurrences` (default 5,000) earliest occurrences are returned, and
  * `truncated` says when that cap, or the per-series iteration cap, cut the list.
@@ -333,7 +342,10 @@ function untilBefore(source: RecurrenceSource, at: number): RRuleUntil {
  * Overrides stay the caller's to re-point.
  *
  * @example
- * const { original, following } = splitSeries(series, occurrenceStart, 'standup-2');
+ * const nine = Date.parse('2026-06-01T09:00:00-04:00');
+ * const daily = { seriesId: 'standup', start: nine, end: nine + 900_000, allDay: false, timeZone: 'America/New_York', rrule: 'FREQ=DAILY;COUNT=10' };
+ * const { original, following } = splitSeries(daily, nine + 3 * 86_400_000, 'standup-2');
+ * // original.rrule === 'FREQ=DAILY;COUNT=3', following.rrule === 'FREQ=DAILY;COUNT=7'
  * @throws RangeError when the series does not recur or `at` is not one of its occurrences after the first.
  */
 export function splitSeries(

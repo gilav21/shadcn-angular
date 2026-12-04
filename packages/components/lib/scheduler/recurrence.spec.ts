@@ -62,6 +62,18 @@ describe('expandRecurrence', () => {
         const offPattern = expandRecurrence([series('FREQ=WEEKLY;COUNT=3;BYDAY=MO', at('2026-06-03T09:00', NY))], [], decade);
         expect(starts(offPattern.occurrences)).toEqual(['2026-06-03', '2026-06-08', '2026-06-15'].map(date => at(`${date}T09:00`, NY)));
 
+        // List order and repeats carry no meaning: BYMONTH=6,1,6 is January and June, in date order.
+        const unordered = expandRecurrence([series('FREQ=YEARLY;COUNT=4;BYMONTH=6,1,6;BYMONTHDAY=1', at('2026-01-01T09:00', NY))], [], decade);
+        expect(starts(unordered.occurrences)).toEqual(['2026-01-01', '2026-06-01', '2027-01-01', '2027-06-01'].map(date => at(`${date}T09:00`, NY)));
+
+        // Several BYSETPOS positions, written last-first, still yield date order: first and last weekday.
+        const firstAndLast = expandRecurrence([series('FREQ=MONTHLY;COUNT=4;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1,1', at('2026-06-01T09:00', NY))], [], decade);
+        expect(starts(firstAndLast.occurrences)).toEqual(['2026-06-01', '2026-06-30', '2026-07-01', '2026-07-31'].map(date => at(`${date}T09:00`, NY)));
+
+        // EXDATE removes from the set COUNT produced: an excluded occurrence still counts.
+        const counted = expandRecurrence([series('FREQ=DAILY;COUNT=3', at('2026-06-01T09:00', NY), { exdates: [at('2026-06-02T09:00', NY)] })], [], decade);
+        expect(starts(counted.occurrences)).toEqual([at('2026-06-01T09:00', NY), at('2026-06-03T09:00', NY)]);
+
         // No rule: the single occurrence, plus any RDATE.
         const single = expandRecurrence([series(undefined, at('2026-06-03T09:00', NY), { rdates: [at('2026-07-01T10:00', NY)] })], [], decade);
         expect(single.occurrences).toEqual([
@@ -237,8 +249,8 @@ const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 function randomSeries(next: () => number): RecurrenceSource {
     const int = (min: number, max: number): number => min + Math.floor(next() * (max - min + 1));
     const pick = <T>(items: readonly T[]): T => items[int(0, items.length - 1)];
-    const some = (min: number, max: number): number[] =>
-        [...new Set(Array.from({ length: int(1, 3) }, () => int(min, max)))].sort((a, b) => a - b);
+    // RFC 5545 lists are sets: drawn in any order, never sorted, so expansion must not depend on it.
+    const some = (min: number, max: number): number[] => [...new Set(Array.from({ length: int(1, 3) }, () => int(min, max)))];
     const freq = pick(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const);
     const timeZone = pick(PROPERTY_ZONES);
     const start = fromZoned({ year: int(2020, 2030), month: int(1, 12), day: int(1, 28), hour: int(0, 23), minute: pick([0, 15, 30, 45]) }, timeZone);
@@ -253,7 +265,7 @@ function randomSeries(next: () => number): RecurrenceSource {
         freq !== 'WEEKLY' && next() < 0.3 ? `BYMONTHDAY=${some(1, 31).map(day => (next() < 0.3 ? -day : day)).join(',')}` : '',
         next() < 0.3 ? `BYMONTH=${some(1, 12).join(',')}` : '',
     ].filter(Boolean);
-    if (by.length > 0 && next() < 0.3) by.push(`BYSETPOS=${pick([1, 2, -1, -2])}`);
+    if (by.length > 0 && next() < 0.3) by.push(`BYSETPOS=${[...new Set([pick([1, 2, -1, -2]), pick([1, 2, -1, -2])])].join(',')}`);
     const rrule = [...parts, ...by, `WKST=${pick(DAY_CODES)}`].join(';');
     return { seriesId: 'P', start, end: start + HOUR, allDay: false, timeZone, rrule };
 }
