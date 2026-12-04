@@ -100,3 +100,10 @@
 [data-token='property'] {
     color: var(--_token-property);
 }
+
+/* Line padding follows the viewer's density (--_d is set on the viewer host). */
+@layer components {
+    .diff-line {
+        padding-inline: calc(0.5rem * var(--_d, 1));
+    }
+}

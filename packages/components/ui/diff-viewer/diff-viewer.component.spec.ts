@@ -347,14 +347,22 @@ describe('DiffViewerComponent', () => {
     /** UC-1 header: copy buttons put each side's text on the clipboard, and only a copy that succeeded says so. */
     it('copies the original and the modified text, and a denied copy claims nothing', async () => {
         const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
-        const fixture = create({ oldText: CONFIG_V1, newText: CONFIG_V2 });
+        // A Windows-saved original: the copy must hand back the same bytes, not normalised lines.
+        const windowsOld = CONFIG_V1.replaceAll('\n', '\r\n');
+        const fixture = create({ oldText: windowsOld, newText: CONFIG_V2 });
         const root = fixture.nativeElement as HTMLElement;
 
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-new"] button')!.click();
         await fixture.whenStable();
 
-        expect(writeText.mock.calls).toEqual([[CONFIG_V1.trimEnd()], [CONFIG_V2.trimEnd()]]);
+        expect(writeText.mock.calls).toEqual([[windowsOld], [CONFIG_V2]]);
+
+        // A precomputed diff carries only its lines, so that is what it copies.
+        const fromDiff = create({ diff: computeTextDiff(windowsOld, CONFIG_V2) });
+        (fromDiff.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
+        await fromDiff.whenStable();
+        expect(writeText.mock.lastCall).toEqual([CONFIG_V1.trimEnd()]);
         fixture.detectChanges();
         expect(copyLabel(root, 'new')).toBe('Copied');
 

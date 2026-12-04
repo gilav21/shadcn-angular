@@ -125,6 +125,8 @@ const meta: Meta<DiffViewerStoryProps> = {
         autoUnifiedBelow: { control: 'number', description: 'Host width (px) below which split renders unified.' },
         maxCost: { control: 'number', description: 'Search steps before the diff degrades to one block replacement.' },
         diff: { control: false, description: 'A precomputed computeTextDiff() result; wins over the texts (see Custom Header).' },
+        class: { control: 'text', description: 'Extra classes merged onto the viewer.' },
+        changeFocus: { action: 'changeFocus', description: 'Emits { index, total } when navigation moves to a change.' },
         locale: { control: 'select', options: Object.keys(DIFF_VIEWER_LOCALES), description: 'Locale key.' },
     },
     args: {
@@ -134,6 +136,7 @@ const meta: Meta<DiffViewerStoryProps> = {
         language: 'typescript',
         context: 3,
         maxCost: DEFAULT_MAX_COST,
+        class: '',
         collapseUnchanged: true,
         wordDiff: true,
         ignoreWhitespace: false,
@@ -154,7 +157,8 @@ const template = `
     [oldText]="oldText" [newText]="newText" [mode]="mode" [language]="language" [context]="context"
     [collapseUnchanged]="collapseUnchanged" [wordDiff]="wordDiff" [ignoreWhitespace]="ignoreWhitespace"
     [ignoreCase]="ignoreCase" [lineNumbers]="lineNumbers" [wrap]="wrap" [oldLabel]="oldLabel"
-    [newLabel]="newLabel" [autoUnifiedBelow]="autoUnifiedBelow" [locale]="locale" [maxCost]="maxCost" />
+    [newLabel]="newLabel" [autoUnifiedBelow]="autoUnifiedBelow" [locale]="locale" [maxCost]="maxCost" [class]="class"
+    (changeFocus)="changeFocus($event)" />
 `;
 
 /** Every input wired to a control. */

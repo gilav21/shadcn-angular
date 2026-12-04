@@ -13,6 +13,7 @@ export interface DiffViewerDemoLocale extends LocaleMeta {
   accept: string;
   accepted: string;
   reject: string;
+  rejected: string;
 }
 
 export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
@@ -30,6 +31,7 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     accept: 'Accept',
     accepted: 'Accepted',
     reject: 'Reject',
+    rejected: 'Rejected',
   },
   he: {
     code: 'he',
@@ -46,5 +48,6 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     accept: 'אשר',
     accepted: 'אושר',
     reject: 'דחה',
+    rejected: 'נדחה',
   },
 };

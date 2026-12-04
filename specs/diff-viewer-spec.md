@@ -444,3 +444,21 @@ their red state was not observed.
 
 Coverage: `lib/text-diff.ts` 100/100; `ui/diff-viewer/**` 100% lines and
 branches. e2e `diff-viewer`: 1/1 passed.
+
+### 2026-12-04 — review round 4 (agent)
+
+- **Mode toggle on a phone:** it was hidden only when the rendered layout
+  differed from the bound `mode`, so a host bound to `unified` below the
+  breakpoint still offered a "Split" that did nothing. It is now hidden
+  whenever the host is below `autoUnifiedBelow` (T-20 covers both bindings).
+- **Copy returns the consumer's text verbatim.** Line endings, BOM and the
+  final newline are kept. A precomputed `[diff]` carries only lines, so it
+  copies those joined with `\n`.
+- **The diff body is a tab stop** (`role="region"`, localized `changes` name),
+  so Alt+↑/↓ is reachable even when a custom header has no focusable control.
+- Line padding follows density (`calc(0.5rem * var(--_d))`) instead of `px-2`.
+- Stories wire `class` and the `changeFocus` action. The demo's custom header
+  shows its "rejected" state and drops an unused template variable.
+- Mutations: toggle hidden only on override → KILLED (T-20); copy normalised
+  lines → KILLED (copy test); body not a tab stop → KILLED (T-15).
+- Re-run: 38/38 tests, axe 8/8, e2e 1/1, `docs:check` clean, `check:i18n` clean.

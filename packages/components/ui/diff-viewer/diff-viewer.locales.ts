@@ -20,6 +20,8 @@ export interface DiffViewerLocale extends LocaleMeta {
     oldLabel: string;
     newLabel: string;
     summary: string;
+    /** Accessible name of the focusable diff body, the keyboard entry point for Alt+↑/↓. */
+    changes: string;
     addedLine: string;
     removedLine: string;
     unchangedLine: string;
@@ -45,6 +47,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         oldLabel: 'Original',
         newLabel: 'Modified',
         summary: '{added} lines added, {removed} lines removed',
+        changes: 'Changes',
         addedLine: 'Added line {n}: ',
         removedLine: 'Removed line {n}: ',
         unchangedLine: '1 unchanged line',
@@ -69,6 +72,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         oldLabel: 'מקור',
         newLabel: 'מעודכן',
         summary: '{added} שורות נוספו, {removed} שורות הוסרו',
+        changes: 'שינויים',
         addedLine: 'שורה {n} נוספה: ',
         removedLine: 'שורה {n} הוסרה: ',
         unchangedLine: 'שורה אחת ללא שינוי',
@@ -93,6 +97,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         oldLabel: 'الأصلي',
         newLabel: 'المعدل',
         summary: 'أضيف {added} سطر، وحذف {removed} سطر',
+        changes: 'التغييرات',
         addedLine: 'السطر {n} مضاف: ',
         removedLine: 'السطر {n} محذوف: ',
         unchangedLine: 'سطر واحد دون تغيير',

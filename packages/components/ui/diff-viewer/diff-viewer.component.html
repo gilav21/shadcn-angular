@@ -77,7 +77,12 @@
     </ui-diff-viewer-header>
   }
 
-  <div data-slot="diff-viewer-body" class="diff-viewer-body min-w-0" [attr.data-virtual]="virtual() ? '' : null">
+  <div
+    data-slot="diff-viewer-body"
+    class="diff-viewer-body min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    tabindex="0"
+    role="region"
+    [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
     @if (virtual()) {
       <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" class="h-full">
         <ng-template uiVirtualItem let-line>

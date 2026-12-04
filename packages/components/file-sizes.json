@@ -1894,40 +1894,40 @@
       "lines": 63
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 12356,
-      "lines": 258
+      "bytes": 13734,
+      "lines": 282
     },
     "diff-viewer/diff-viewer.component.css": {
-      "bytes": 2143,
-      "lines": 65
+      "bytes": 2976,
+      "lines": 69
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 6560,
-      "lines": 146
+      "bytes": 6697,
+      "lines": 151
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
-      "bytes": 19098,
-      "lines": 405
+      "bytes": 21222,
+      "lines": 438
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 15283,
-      "lines": 354
+      "bytes": 16540,
+      "lines": 380
     },
     "diff-viewer/diff-viewer.locales.ts": {
-      "bytes": 4310,
-      "lines": 106
+      "bytes": 4530,
+      "lines": 111
     },
     "diff-viewer/diff-viewer.stories.ts": {
-      "bytes": 8513,
-      "lines": 220
+      "bytes": 9060,
+      "lines": 227
     },
     "diff-viewer/diff-viewer.types.ts": {
       "bytes": 2882,
       "lines": 82
     },
     "diff-viewer/diff-viewer.utils.ts": {
-      "bytes": 5775,
-      "lines": 140
+      "bytes": 6075,
+      "lines": 147
     },
     "diff-viewer/index.ts": {
       "bytes": 267,
@@ -1942,16 +1942,16 @@
       "lines": 42
     },
     "diff-viewer/sub/diff-viewer-row.component.css": {
-      "bytes": 2260,
-      "lines": 102
+      "bytes": 2389,
+      "lines": 109
     },
     "diff-viewer/sub/diff-viewer-row.component.html": {
       "bytes": 1695,
       "lines": 45
     },
     "diff-viewer/sub/diff-viewer-row.component.ts": {
-      "bytes": 5166,
-      "lines": 119
+      "bytes": 5361,
+      "lines": 121
     },
     "dock/dock.component.browser.spec.ts": {
       "bytes": 9407,
@@ -7444,12 +7444,12 @@
       "lines": 146
     },
     "text-diff.spec.ts": {
-      "bytes": 23644,
-      "lines": 470
+      "bytes": 24896,
+      "lines": 489
     },
     "text-diff.ts": {
-      "bytes": 25687,
-      "lines": 615
+      "bytes": 26690,
+      "lines": 638
     },
     "theme-presets.spec.ts": {
       "bytes": 3610,

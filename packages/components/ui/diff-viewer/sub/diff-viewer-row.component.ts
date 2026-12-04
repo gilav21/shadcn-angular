@@ -82,7 +82,7 @@ export class DiffViewerRowComponent {
     );
 
     protected readonly lineClasses = computed(() =>
-        cn('block min-w-0 px-2', this.wrap() ? 'whitespace-pre-wrap break-all' : 'whitespace-pre overflow-x-auto'),
+        cn('diff-line block min-w-0', this.wrap() ? 'whitespace-pre-wrap break-all' : 'whitespace-pre overflow-x-auto'),
     );
 
     protected readonly direction = computed(() => (this.prose() ? 'auto' : 'ltr'));

@@ -58,12 +58,14 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
       <h3 class="mt-4 font-semibold">{{ t().labelCustomHeader }}</h3>
       <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json">
         <ui-diff-viewer-header>
-          <ng-template let-summary let-next="nextChange">
+          <ng-template let-summary>
             <span class="font-medium">config.json</span>
             <ui-badge variant="outline">+{{ summary.added }}</ui-badge>
             <ui-badge variant="outline">−{{ summary.removed }}</ui-badge>
             <span class="flex-1"></span>
-            <ui-button size="sm" variant="outline" (click)="decision.set('rejected')">{{ t().reject }}</ui-button>
+            <ui-button size="sm" variant="outline" (click)="decision.set('rejected')">
+              {{ decision() === 'rejected' ? t().rejected : t().reject }}
+            </ui-button>
             <ui-button size="sm" (click)="decision.set('accepted')">
               {{ decision() === 'accepted' ? t().accepted : t().accept }}
             </ui-button>

@@ -173,7 +173,11 @@ export class DiffViewerComponent implements DiffViewerHost {
         const width = this.hostWidth();
         return width !== null && width < this.autoUnifiedBelow() ? 'unified' : this.mode();
     });
-    protected readonly narrow = computed(() => this.effectiveMode() !== this.mode());
+    /** The host is below the breakpoint: only unified can render, so the mode toggle is hidden. */
+    protected readonly narrow = computed(() => {
+        const width = this.hostWidth();
+        return width !== null && width < this.autoUnifiedBelow();
+    });
 
     /** What the reader has opened of each unchanged run, keyed by the run's first row; reset by a new diff. */
     private readonly expansions = linkedSignal<TextDiff, ReadonlyMap<number, GapExpansion>>({
@@ -320,11 +324,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     }
 
     private copy(side: 'old' | 'new'): void {
-        const lines = this.result().rows.flatMap((row) => {
-            const text = side === 'old' ? row.oldLine : row.newLine;
-            return text === undefined ? [] : [text];
-        });
-        navigator.clipboard?.writeText(lines.join('\n')).then(
+        navigator.clipboard?.writeText(this.sideText(side)).then(
             () => {
                 clearTimeout(this.copiedTimer);
                 this.copied.set(side);
@@ -333,6 +333,20 @@ export class DiffViewerComponent implements DiffViewerHost {
             // A denied clipboard copied nothing, so no button may claim it did.
             () => this.copied.set(null),
         );
+    }
+
+    /**
+     * One side as the consumer gave it: the input text verbatim (line endings, BOM and final
+     * newline kept), or, for a precomputed `diff` that carries only lines, its lines joined.
+     */
+    private sideText(side: 'old' | 'new'): string {
+        if (this.diff() === undefined) return side === 'old' ? this.oldText() : this.newText();
+        return this.result()
+            .rows.flatMap((row) => {
+                const text = side === 'old' ? row.oldLine : row.newLine;
+                return text === undefined ? [] : [text];
+            })
+            .join('\n');
     }
 
     private openGap(gap: DiffGap, top: number, bottom: number): void {

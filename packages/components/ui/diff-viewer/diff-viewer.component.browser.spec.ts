@@ -128,6 +128,14 @@ describe('DiffViewerComponent (browser)', () => {
             { index: 0, total: 2 },
             { index: 0, total: 2 },
         ]);
+
+        // The body is a tab stop, so the keys work even when the header has no control to focus.
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+        body.focus();
+        expect(document.activeElement).toBe(body);
+        body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+        await settle(fixture);
+        expect(focusedChange()).toBe('1');
     });
 
     /** T-17 */
@@ -221,6 +229,12 @@ describe('DiffViewerComponent (browser)', () => {
         expect(viewer.dataset['mode']).toBe('unified');
         expect(viewer.getBoundingClientRect().right).toBeLessThanOrEqual(320);
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+
+        // Bound to unified on a phone, the toggle stays hidden too: there is no other layout to pick.
+        host.mode.set('unified');
+        await settle(fixture);
+        expect(viewer.querySelector('[data-slot="diff-viewer-mode"]')).toBeNull();
+        host.mode.set('split');
 
         await page.viewport(1024, 768);
         await settle(fixture);
