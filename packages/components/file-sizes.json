@@ -1366,8 +1366,8 @@
       "lines": 274
     },
     "context-menu/context-menu.component.browser.spec.ts": {
-      "bytes": 14900,
-      "lines": 320
+      "bytes": 15962,
+      "lines": 338
     },
     "context-menu/context-menu.component.spec.ts": {
       "bytes": 28858,
@@ -1892,6 +1892,66 @@
     "dialog/sub/dialog-trigger.component.ts": {
       "bytes": 1945,
       "lines": 63
+    },
+    "diff-viewer/diff-viewer.component.browser.spec.ts": {
+      "bytes": 12356,
+      "lines": 258
+    },
+    "diff-viewer/diff-viewer.component.css": {
+      "bytes": 2143,
+      "lines": 65
+    },
+    "diff-viewer/diff-viewer.component.html": {
+      "bytes": 6560,
+      "lines": 146
+    },
+    "diff-viewer/diff-viewer.component.spec.ts": {
+      "bytes": 19098,
+      "lines": 405
+    },
+    "diff-viewer/diff-viewer.component.ts": {
+      "bytes": 15283,
+      "lines": 354
+    },
+    "diff-viewer/diff-viewer.locales.ts": {
+      "bytes": 4310,
+      "lines": 106
+    },
+    "diff-viewer/diff-viewer.stories.ts": {
+      "bytes": 8513,
+      "lines": 220
+    },
+    "diff-viewer/diff-viewer.types.ts": {
+      "bytes": 2882,
+      "lines": 82
+    },
+    "diff-viewer/diff-viewer.utils.ts": {
+      "bytes": 5775,
+      "lines": 140
+    },
+    "diff-viewer/index.ts": {
+      "bytes": 267,
+      "lines": 5
+    },
+    "diff-viewer/sub/diff-viewer-header.component.css": {
+      "bytes": 394,
+      "lines": 14
+    },
+    "diff-viewer/sub/diff-viewer-header.component.ts": {
+      "bytes": 1586,
+      "lines": 42
+    },
+    "diff-viewer/sub/diff-viewer-row.component.css": {
+      "bytes": 2260,
+      "lines": 102
+    },
+    "diff-viewer/sub/diff-viewer-row.component.html": {
+      "bytes": 1695,
+      "lines": 45
+    },
+    "diff-viewer/sub/diff-viewer-row.component.ts": {
+      "bytes": 5166,
+      "lines": 119
     },
     "dock/dock.component.browser.spec.ts": {
       "bytes": 9407,
@@ -2662,8 +2722,8 @@
       "lines": 2
     },
     "index.ts": {
-      "bytes": 6119,
-      "lines": 181
+      "bytes": 6150,
+      "lines": 182
     },
     "infinite-canvas/addons/node-editor-context-menu/index.ts": {
       "bytes": 156,
@@ -7382,6 +7442,14 @@
     "testing/vitest-compat.ts": {
       "bytes": 6481,
       "lines": 146
+    },
+    "text-diff.spec.ts": {
+      "bytes": 23644,
+      "lines": 470
+    },
+    "text-diff.ts": {
+      "bytes": 25687,
+      "lines": 615
     },
     "theme-presets.spec.ts": {
       "bytes": 3610,

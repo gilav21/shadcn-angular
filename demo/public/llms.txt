@@ -25,7 +25,7 @@ Rules that hold for every component:
 - Inputs marked `(required)` must be bound or the template will not compile.
 - A section without a snippet says so explicitly; do not invent one.
 
-## Index (181 components)
+## Index (182 components)
 
 - [accordion](#accordion): Vertically stacked, collapsible sections that expand one or more panels to reveal content.
 - [alert](#alert): Inline callout banner for important messages with title, description, and variants.
@@ -80,6 +80,7 @@ Rules that hold for every component:
 - [data-table/pivot](#data-tablepivot): Opt-in pivot transform (rows x columns x values) for the data-table; exposes getPivot + the pure computePivot.
 - [date-picker](#date-picker): Popover date and date-range picker combining an input trigger with a calendar.
 - [dialog](#dialog): Modal dialog overlay with header, content, and footer for focused tasks.
+- [diff-viewer](#diff-viewer): Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.
 - [dock](#dock): macOS-style dock of icons that magnify on hover for quick app navigation.
 - [drawer](#drawer): Bottom-anchored sliding panel with drag-to-dismiss, ideal for mobile.
 - [dropdown-menu](#dropdown-menu): Button-triggered menu of actions with labels, separators, and submenus.
@@ -1253,6 +1254,23 @@ Syntax-highlighted code display with a copy-to-clipboard button.
 
 ```html
 <ui-code-block />
+```
+
+### diff-viewer
+
+Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer`
+- Import: `import { DiffViewerComponent } from '@/components/ui/diff-viewer';`
+- Selector: `ui-diff-viewer`
+- Category: editor
+- Depends on: `badge`, `button`, `icon`, `toggle-group`, `tooltip`, `virtual-scroll`
+- npm dependencies: none
+- Inputs: `autoUnifiedBelow: number = 640`, `class: string = ''`, `collapseUnchanged: unknown = true, { transform: booleanAttribute }`, `context: number = 3`, `diff: TextDiff | undefined`, `ignoreCase: unknown = false, { transform: booleanAttribute }`, `ignoreWhitespace: unknown = false, { transform: booleanAttribute }`, `language: string | undefined`, `lineNumbers: unknown = true, { transform: booleanAttribute }`, `locale: LocaleInput<DiffViewerLocale>`, `maxCost: unknown = DEFAULT_MAX_COST`, `mode: DiffViewerMode = 'split'`, `newLabel: string`, `newText: string = ''`, `oldLabel: string`, `oldText: string = ''`, `wordDiff: unknown = true, { transform: booleanAttribute }`, `wrap: unknown = false, { transform: booleanAttribute }`
+- Outputs: `changeFocus: DiffChangeFocus`, `mode: DiffViewerMode`
+
+```html
+<ui-diff-viewer>Content</ui-diff-viewer>
 ```
 
 ### kanban

@@ -208,7 +208,7 @@ describe('DiffViewerComponent', () => {
 
     /** T-12 */
     it('collapse bar shows the localized count; expand-all and expand-20 reveal the right lines', () => {
-        const before = Array.from({ length: 80 }, (_, i) => `line ${i + 1}`);
+        const before = Array.from({ length: 80 }, (...[, i]) => `line ${i + 1}`);
         const after = before.map((line, i) => (i === 0 || i === 79 ? `${line} edited` : line));
         const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), context: 3, locale: 'he' });
         const root = fixture.nativeElement as HTMLElement;
@@ -221,7 +221,7 @@ describe('DiffViewerComponent', () => {
 
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand-down"] button')!.click();
         fixture.detectChanges();
-        expect(shownOld().slice(0, 25)).toEqual([...Array.from({ length: 24 }, (_, i) => String(i + 1)), '77']);
+        expect(shownOld().slice(0, 25)).toEqual([...Array.from({ length: 24 }, (...[, i]) => String(i + 1)), '77']);
         expect(bar()!.querySelector('[data-slot="diff-viewer-expand"]')!.textContent!.trim()).toBe('52 שורות ללא שינוי');
 
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand-up"] button')!.click();
@@ -231,23 +231,25 @@ describe('DiffViewerComponent', () => {
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand"]')!.click();
         fixture.detectChanges();
         expect(bar()).toBeNull();
-        expect(shownOld()).toEqual(before.map((_, i) => String(i + 1)));
+        expect(shownOld()).toEqual(before.map((...[, i]) => String(i + 1)));
     });
 
-    /** UC-4: one hidden line still reads in the singular, and expandAll() opens every bar. */
-    it('words a single hidden line in the singular and expandAll() opens every bar', () => {
-        const before = Array.from({ length: 30 }, (_, i) => `row ${i}`);
-        const after = before.map((line, i) => ([0, 8, 29].includes(i) ? `${line}!` : line));
+    /** UC-4: only runs longer than 2·context collapse, one hidden line reads in the singular, expandAll() opens every bar. */
+    it('collapses only long unchanged runs, words one hidden line in the singular, and expandAll() opens every bar', () => {
+        const before = Array.from({ length: 36 }, (...[, i]) => `row ${i}`);
+        const after = before.map((line, i) => ([6, 14, 30].includes(i) ? `${line}!` : line));
         const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), context: 3 });
         const root = fixture.nativeElement as HTMLElement;
         const labels = () =>
             Array.from(root.querySelectorAll('[data-slot="diff-viewer-expand"]'), (button) => button.textContent!.trim());
 
-        expect(labels()).toEqual(['1 unchanged line', '14 unchanged lines']);
+        // Rows 0–5 lead the file and are exactly 2·context long: they stay visible whole.
+        expect(lineNumber(rowsIn(root)[0], 'old')).toBe('1');
+        expect(labels()).toEqual(['1 unchanged line', '9 unchanged lines']);
         fixture.componentInstance.expandAll();
         fixture.detectChanges();
         expect(labels()).toEqual([]);
-        expect(rowsIn(root)).toHaveLength(30);
+        expect(rowsIn(root)).toHaveLength(36);
     });
 
     /** T-13 */
@@ -311,9 +313,6 @@ describe('DiffViewerComponent', () => {
     it('forwards ignoreWhitespace and keeps each side’s original text', () => {
         const fixture = create({ oldText: 'if (a) {\n\treturn b;\n}\n', newText: 'if (a) {\n    return b;   \n}\n', ignoreWhitespace: true });
         const root = fixture.nativeElement as HTMLElement;
-        // Nothing changed, so the whole file is one collapsed run; open it.
-        fixture.componentInstance.expandAll();
-        fixture.detectChanges();
 
         const row = rowsIn(root)[1];
         expect(row.dataset['kind']).toBe('equal');
@@ -328,8 +327,11 @@ describe('DiffViewerComponent', () => {
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-degraded"]')).not.toBeNull();
     });
 
-    /** UC-1 header: copy buttons put each side's text on the clipboard. */
-    it('copies the original and the modified text', async () => {
+    const copyLabel = (root: HTMLElement, side: 'old' | 'new') =>
+        root.querySelector(`[data-slot="diff-viewer-copy-${side}"] button`)!.getAttribute('aria-label');
+
+    /** UC-1 header: copy buttons put each side's text on the clipboard, and only a copy that succeeded says so. */
+    it('copies the original and the modified text, and a denied copy claims nothing', async () => {
         const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
         const fixture = create({ oldText: CONFIG_V1, newText: CONFIG_V2 });
         const root = fixture.nativeElement as HTMLElement;
@@ -339,6 +341,15 @@ describe('DiffViewerComponent', () => {
         await fixture.whenStable();
 
         expect(writeText.mock.calls).toEqual([[CONFIG_V1.trimEnd()], [CONFIG_V2.trimEnd()]]);
+        fixture.detectChanges();
+        expect(copyLabel(root, 'new')).toBe('Copied');
+
+        // A denied clipboard copied nothing: no button may still say it did.
+        writeText.mockRejectedValue(new DOMException('denied', 'NotAllowedError'));
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect([copyLabel(root, 'old'), copyLabel(root, 'new')]).not.toContain('Copied');
     });
 
     /** UC-7, the degenerate class: nothing to navigate. */

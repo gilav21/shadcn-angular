@@ -25,7 +25,7 @@ async function emulateTouch(enabled: boolean): Promise<void> {
 }
 
 /** An 80-line module with an edit at each end: the second change sits far below the fold. */
-const LONG_OLD = Array.from({ length: 80 }, (_, i) => `export const setting${i} = ${i};`);
+const LONG_OLD = Array.from({ length: 80 }, (...[, i]) => `export const setting${i} = ${i};`);
 const LONG_NEW = LONG_OLD.map((line, i) => (i === 1 || i === 78 ? line.replace(';', ' * 2;') : line));
 
 /** Real Hebrew release notes: prose, so each line takes its own direction. */
@@ -132,7 +132,7 @@ describe('DiffViewerComponent (browser)', () => {
 
     /** T-17 */
     it('20k-line diff: computes < 150 ms p95 (3 passes, best p95) and renders ≤ 300 row elements', async () => {
-        const before = Array.from({ length: 20_000 }, (_, i) => `    const value${i} = compute(${i}, options.scale * ${i % 97});`);
+        const before = Array.from({ length: 20_000 }, (...[, i]) => `    const value${i} = compute(${i}, options.scale * ${i % 97});`);
         const after = before.map((line, i) => (i % 100 === 37 ? line.replace('compute', 'computeFast') : line));
         const oldText = before.join('\n');
         const newText = after.join('\n');
@@ -244,10 +244,10 @@ describe('DiffViewerComponent (browser)', () => {
             root.querySelector<HTMLElement>(`[data-slot="diff-viewer-cell"][data-kind="${kind}"]`)!;
         const background = (kind: 'add' | 'remove') => getComputedStyle(cell(kind)).backgroundColor;
 
-        const host = root.querySelector<HTMLElement>('ui-diff-viewer')!;
-        host.style.setProperty('--diff-add-bg', 'rgb(1, 2, 3)');
+        // An override set on an ancestor, as a theme would, must reach the rows.
+        root.style.setProperty('--diff-add-bg', 'rgb(1, 2, 3)');
         expect(background('add')).toBe('rgb(1, 2, 3)');
-        host.style.removeProperty('--diff-add-bg');
+        root.style.removeProperty('--diff-add-bg');
 
         const light = background('remove');
         expect(light).not.toBe('rgba(0, 0, 0, 0)');

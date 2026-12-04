@@ -339,3 +339,73 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+### 2026-12-04 — wave0/diff-viewer implementation (agent)
+
+**Deviations from the spec, each deliberate:**
+
+- **Dev warnings use `console.error`, not `console.warn` (§3.3).** The library's
+  ESLint `no-console` rule allows only `console.error` in shipped code. The
+  message text matches §3.3. *Spec bug:* §3.3 should say `console.error`.
+- **Extra files beyond §3.5:** `diff-viewer.utils.ts` holds the pure view logic
+  (collapse runs, gaps, unified ordering, token × word painting). This keeps
+  the component under the complexity cap and unit-reachable. The header and
+  row sub-components each have a `.css` (density / grid columns / tints).
+  *Spec gap:* §3.5 lists no utils file.
+- **Demo path:** `demo/src/app/demos/data-display/diff-viewer-demo.component.ts`
+  (+ `.locales.ts`), because demos are grouped by category. §3.5 shows the
+  ungrouped path.
+- **Horizontal scroll is per line, not per side (§3.6).** Every row is its own
+  grid so the viewer can virtualize. A shared per-side scroller would need one
+  scroll container spanning all rows, which virtualization rules out. With
+  `wrap` off each line cell scrolls on its own (`overflow-x-auto`); `wrap`
+  wraps both sides in one row height. *Spec conflict:* §3.4's per-row grid
+  and §3.6's "scroll per side" cannot both hold.
+- **Theme variables are public overrides, not `:host` declarations (§3.3).**
+  `:host` defines private `--_*` copies as `var(--diff-*, <theme default>)`.
+  Declaring `--diff-*` on `:host` would shadow a value a consumer sets on an
+  ancestor; T-22 now sets the override on an ancestor. Token colours are
+  overridable the same way (`--diff-token-keyword|string|comment|number|function|property`).
+- **Degraded diffs pair the replaced block into `modify` rows, with no word
+  diff.** This keeps split alignment and the row count bounded. Summary
+  counts stay line-true (T-7).
+- **UC-4 collapse rule as built:** only a maximal unchanged run longer than
+  2·context collapses, keeping `context` rows beside each change. A leading or
+  trailing run of exactly 2·context stays whole.
+- **T-1…T-8 property seeds** are fresh each run and appear only in failure
+  messages, not logged on success. On success there is nothing to replay.
+- **T-17 logs its pass timings with `console.info`.** The spec mandates the
+  log ("logs every pass"), and it is the one lint *warning* in the folder,
+  inside a spec file that never ships.
+
+**Mutation check (§2.4), all run against the three spec files, 38 tests:**
+
+| Mutation | Result |
+|---|---|
+| Myers diagonal preference: ties go right (`<` → `<=`) | KILLED (2) |
+| Myers diagonal preference: prefer right (`<` → `>`) | KILLED (3) |
+| Drop the common-prefix trim | KILLED (31) |
+| Context merge `<` instead of `<=` | KILLED (1) |
+| Skip CRLF normalisation | KILLED (1) |
+| `ignoreWhitespace` alters the rendered text | KILLED (2) |
+| Remove the sr-only prefix | KILLED (1) |
+| Disable the auto-unified breakpoint | KILLED (1) |
+| Collapse runs of exactly 2·context too | first SURVIVED; the collapse test now samples a leading run of exactly 2·context → KILLED (1) |
+| Collapse every unchanged row outside hunks (the pre-review rule) | KILLED (2) |
+| Ignore the caller `context` | KILLED (1) |
+| Compare whitespace tokens under `ignoreWhitespace` | KILLED (2) |
+| A denied clipboard copy leaves the "copied" state | KILLED (1) |
+
+**Process note:** the lib tests were seen failing (15/15) against a stub
+before the engine was written. The component tests were written before the
+component, but the browser lock meant they first ran after it existed, so
+their red state was not observed.
+
+**Follow-ups (recorded here because this wave opens no issues or PRs):**
+
+1. **CLI engine swap.** Replace the CLI's O(n·m) LCS (`packages/cli`) with
+   `lib/text-diff.ts`. This is a CLI-logic change and needs a CLI publish.
+2. **RTE revision-history diff.** Feed two markdown revisions to
+   `ui-diff-viewer` (prose mode, `dir=auto`).
+3. **3-way merge view.** Needs structured regions from `merge3` first; a
+   separate spec.

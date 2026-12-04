@@ -28,14 +28,14 @@
 .diff-gutter {
     padding-inline: 0.5ch;
     text-align: end;
-    color: var(--diff-gutter-fg);
+    color: var(--_gutter-fg);
     font-variant-numeric: tabular-nums;
     user-select: none;
 }
 
 .diff-sign {
     text-align: center;
-    color: var(--diff-gutter-fg);
+    color: var(--_gutter-fg);
     user-select: none;
 }
 
@@ -50,24 +50,24 @@
 }
 
 [data-kind='add'] {
-    background: var(--diff-add-bg);
+    background: var(--_add-bg);
 }
 
 [data-kind='remove'] {
-    background: var(--diff-remove-bg);
+    background: var(--_remove-bg);
 }
 
 [data-kind='empty'] {
-    background: var(--diff-empty-bg);
+    background: var(--_empty-bg);
 }
 
 .diff-cell[data-kind='add'] [data-changed] {
-    background: var(--diff-add-word-bg);
+    background: var(--_add-word-bg);
     border-radius: 2px;
 }
 
 .diff-cell[data-kind='remove'] [data-changed] {
-    background: var(--diff-remove-word-bg);
+    background: var(--_remove-word-bg);
     border-radius: 2px;
 }
 
@@ -75,28 +75,28 @@
 [data-token='keyword'],
 [data-token='selector'],
 [data-token='tag'] {
-    color: var(--diff-token-keyword);
+    color: var(--_token-keyword);
 }
 
 [data-token='string'] {
-    color: var(--diff-token-string);
+    color: var(--_token-string);
 }
 
 [data-token='comment'] {
-    color: var(--diff-token-comment);
+    color: var(--_token-comment);
     font-style: italic;
 }
 
 [data-token='number'] {
-    color: var(--diff-token-number);
+    color: var(--_token-number);
 }
 
 [data-token='function'],
 [data-token='decorator'] {
-    color: var(--diff-token-function);
+    color: var(--_token-function);
 }
 
 [data-token='attr'],
 [data-token='property'] {
-    color: var(--diff-token-property);
+    color: var(--_token-property);
 }

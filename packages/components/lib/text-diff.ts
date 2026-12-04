@@ -106,7 +106,11 @@ export const DEFAULT_MAX_COST = 2_000_000;
 /** Past this many tokens on either side, a modify row is emphasised whole instead of word by word. */
 const MAX_WORD_TOKENS = 500;
 
-/** The cap for one word diff: 500 tokens a side can never need more. */
+/**
+ * The cap for one word diff: far above what two 500-token lines need in
+ * practice. A pair that does reach it keeps its common prefix and suffix and
+ * emphasises the middle whole, as a degraded line diff does.
+ */
 const WORD_MAX_COST = (MAX_WORD_TOKENS * 2) ** 2;
 
 const DEFAULT_CONTEXT = 3;
@@ -144,13 +148,23 @@ function lineKey(line: string, options: WordDiffOptions): string {
     return options.ignoreCase ? key.toLowerCase() : key;
 }
 
-/**
- * The comparison key of a word token. Under `ignoreWhitespace` every whitespace
- * run is the same token, so a tab and four spaces match without vanishing.
- */
+/** The comparison key of a word token: case folded under `ignoreCase`. */
 function wordKey(token: string, options: WordDiffOptions): string {
-    if (options.ignoreWhitespace && /^\s+$/.test(token)) return ' ';
     return options.ignoreCase ? token.toLowerCase() : token;
+}
+
+/**
+ * The indices of the tokens a word diff compares. Under `ignoreWhitespace` that
+ * is every token but whitespace — the rule the line key follows, which drops
+ * whitespace outright — so `fetchAll( )` and `fetchAll()` agree word by word as
+ * they do line by line, and no space is ever emphasised.
+ */
+function comparedTokens(tokens: readonly string[], options: WordDiffOptions): number[] {
+    const indices: number[] = [];
+    tokens.forEach((token, i) => {
+        if (!options.ignoreWhitespace || !/^\s+$/.test(token)) indices.push(i);
+    });
+    return indices;
 }
 
 /** Both sequences as small integers, equal exactly when their keys are equal: the search compares numbers. */
@@ -603,13 +617,19 @@ export function diffWords(oldLine: string, newLine: string, options: WordDiffOpt
     if (oldTokens.length > MAX_WORD_TOKENS || newTokens.length > MAX_WORD_TOKENS) {
         return { old: [{ text: oldLine, changed: true }], new: [{ text: newLine, changed: true }] };
     }
-    const [a, b] = intern(oldTokens, newTokens, (token) => wordKey(token, options));
+    const oldCompared = comparedTokens(oldTokens, options);
+    const newCompared = comparedTokens(newTokens, options);
+    const [a, b] = intern(
+        oldCompared.map((i) => oldTokens[i]),
+        newCompared.map((i) => newTokens[i]),
+        (token) => wordKey(token, options),
+    );
     const { edits } = editScript(a, b, WORD_MAX_COST);
     const removed = new Set<number>();
     const added = new Set<number>();
     for (const edit of edits) {
-        if (edit.op === Op.Remove) removed.add(edit.a);
-        else if (edit.op === Op.Add) added.add(edit.b);
+        if (edit.op === Op.Remove) removed.add(oldCompared[edit.a]);
+        else if (edit.op === Op.Add) added.add(newCompared[edit.b]);
     }
     return { old: runsOf(oldTokens, removed), new: runsOf(newTokens, added) };
 }

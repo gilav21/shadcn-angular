@@ -304,6 +304,12 @@ describe('computeTextDiff', () => {
         expect(changes(whitespaceOnly.rows).map((row) => row.oldLine)).toEqual(['const Mode = "Fast";']);
         const caseOnly = computeTextDiff(old, edited, { ignoreCase: true });
         expect(changes(caseOnly.rows).map((row) => row.oldLine)).toEqual(['\treturn fetchAll( );']);
+
+        // Under ignoreWhitespace a whitespace-only difference inside a changed line is not emphasised either.
+        const pair = computeTextDiff('return fetchAll( );\n', 'return fetchAll(1);\n', { ignoreWhitespace: true }).rows[0];
+        expect(pair.kind).toBe('modify');
+        expect(changedText(pair.words!.old)).toEqual([]);
+        expect(changedText(pair.words!.new)).toEqual(['1']);
     });
 
     /** T-6 */
@@ -379,6 +385,18 @@ describe('computeTextDiff', () => {
         const everyLine = computeTextDiff('a\nb\nc', 'x\ny\nz');
         expect(everyLine.rows.map((row) => row.kind)).toEqual(['modify', 'modify', 'modify']);
         expect(everyLine.hunks).toEqual([{ rowStart: 0, rowEnd: 3, oldStart: 1, oldLines: 3, newStart: 1, newLines: 3 }]);
+    });
+
+    /** T-4 through the public entry: the context option shapes the hunks, three lines by default. */
+    it('builds hunks with the caller context, three lines by default', () => {
+        const before = Array.from({ length: 20 }, (...[, i]) => `line ${i + 1}`);
+        const after = before.map((line, i) => (i === 10 ? `${line} edited` : line));
+        expect(computeTextDiff(textOf(before), textOf(after)).hunks).toEqual([
+            { rowStart: 7, rowEnd: 14, oldStart: 8, oldLines: 7, newStart: 8, newLines: 7 },
+        ]);
+        expect(computeTextDiff(textOf(before), textOf(after), { context: 1 }).hunks).toEqual([
+            { rowStart: 9, rowEnd: 12, oldStart: 10, oldLines: 3, newStart: 10, newLines: 3 },
+        ]);
     });
 });
 

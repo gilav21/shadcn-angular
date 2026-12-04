@@ -1,32 +1,33 @@
 /*
- * The diff palette. Every colour is a variable on the host, derived from the
- * theme's semantic tokens, so light and dark follow the theme and a consumer
- * overrides any of them on the element or an ancestor.
+ * The diff palette. Each colour reads a public --diff-* variable a consumer may
+ * set on the element or any ancestor, falling back to a default derived from
+ * the theme tokens. The rows read the private --_* copies: declaring --diff-*
+ * on :host itself would shadow an ancestor override.
  */
 :host {
     --_d: var(--density-diff-viewer, var(--density, 1));
     --_added: var(--success, oklch(0.62 0.17 150));
-    --diff-add-bg: color-mix(in oklab, var(--_added) 14%, transparent);
-    --diff-add-word-bg: color-mix(in oklab, var(--_added) 38%, transparent);
-    --diff-remove-bg: color-mix(in oklab, var(--destructive) 14%, transparent);
-    --diff-remove-word-bg: color-mix(in oklab, var(--destructive) 38%, transparent);
-    --diff-empty-bg: color-mix(in oklab, var(--muted) 60%, transparent);
-    --diff-gutter-fg: var(--muted-foreground);
-    --diff-collapsed-bg: var(--muted);
-    --diff-token-keyword: oklch(0.5 0.2 330);
-    --diff-token-string: oklch(0.5 0.14 150);
-    --diff-token-comment: var(--muted-foreground);
-    --diff-token-number: oklch(0.55 0.15 50);
-    --diff-token-function: oklch(0.5 0.17 260);
-    --diff-token-property: oklch(0.5 0.12 220);
+    --_add-bg: var(--diff-add-bg, color-mix(in oklab, var(--_added) 14%, transparent));
+    --_add-word-bg: var(--diff-add-word-bg, color-mix(in oklab, var(--_added) 38%, transparent));
+    --_remove-bg: var(--diff-remove-bg, color-mix(in oklab, var(--destructive) 14%, transparent));
+    --_remove-word-bg: var(--diff-remove-word-bg, color-mix(in oklab, var(--destructive) 38%, transparent));
+    --_empty-bg: var(--diff-empty-bg, color-mix(in oklab, var(--muted) 60%, transparent));
+    --_gutter-fg: var(--diff-gutter-fg, var(--muted-foreground));
+    --_collapsed-bg: var(--diff-collapsed-bg, var(--muted));
+    --_token-keyword: var(--diff-token-keyword, oklch(0.5 0.2 330));
+    --_token-string: var(--diff-token-string, oklch(0.5 0.14 150));
+    --_token-comment: var(--diff-token-comment, var(--muted-foreground));
+    --_token-number: var(--diff-token-number, oklch(0.55 0.15 50));
+    --_token-function: var(--diff-token-function, oklch(0.5 0.17 260));
+    --_token-property: var(--diff-token-property, oklch(0.5 0.12 220));
 }
 
 :host-context(.dark) {
-    --diff-token-keyword: oklch(0.75 0.15 330);
-    --diff-token-string: oklch(0.78 0.13 150);
-    --diff-token-number: oklch(0.8 0.12 60);
-    --diff-token-function: oklch(0.78 0.12 260);
-    --diff-token-property: oklch(0.8 0.1 220);
+    --_token-keyword: var(--diff-token-keyword, oklch(0.75 0.15 330));
+    --_token-string: var(--diff-token-string, oklch(0.78 0.13 150));
+    --_token-number: var(--diff-token-number, oklch(0.8 0.12 60));
+    --_token-function: var(--diff-token-function, oklch(0.78 0.12 260));
+    --_token-property: var(--diff-token-property, oklch(0.8 0.1 220));
 }
 
 /* A long diff scrolls inside the viewer: virtualization needs a bounded viewport. */
@@ -35,7 +36,7 @@
 }
 
 .diff-collapsed {
-    background: var(--diff-collapsed-bg);
+    background: var(--_collapsed-bg);
 }
 
 .diff-badge-add {

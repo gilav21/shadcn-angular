@@ -22,7 +22,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
-import { computeHunks, computeTextDiff, DEFAULT_MAX_COST, type TextDiff } from '../../lib/text-diff';
+import { computeTextDiff, DEFAULT_MAX_COST, type TextDiff } from '../../lib/text-diff';
 import { cn } from '../../lib/utils';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
@@ -182,7 +182,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     private readonly runs = computed(() => {
         const rows = this.result().rows;
-        return this.collapseUnchanged() ? unchangedRuns(rows.length, computeHunks(rows, this.context())) : [];
+        return this.collapseUnchanged() ? unchangedRuns(rows, this.context()) : [];
     });
     private readonly gaps = computed(() => collapsedGaps(this.runs(), this.result().rows.length, this.expansions()));
     protected readonly lines = computed(() => viewLines(this.result().rows, this.gaps(), this.effectiveMode()));
@@ -222,6 +222,10 @@ export class DiffViewerComponent implements DiffViewerHost {
     }));
 
     private warnedBoth = false;
+    private copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // The dev-mode notices below use console.error, not the spec's console.warn:
+    // the library's lint allows no other console method in shipped code.
 
     /** Says once, in dev mode, that the texts are ignored when a diff is given. */
     protected readonly warnBothInputs = effect(() => {
@@ -243,6 +247,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     constructor() {
         const destroyRef = inject(DestroyRef);
+        destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
         // afterNextRender never runs on the server, so ResizeObserver exists here.
         afterNextRender(() => {
             const observer = new ResizeObserver(([entry]) => this.hostWidth.set(entry.contentRect.width));
@@ -317,10 +322,15 @@ export class DiffViewerComponent implements DiffViewerHost {
             const text = side === 'old' ? row.oldLine : row.newLine;
             return text === undefined ? [] : [text];
         });
-        navigator.clipboard?.writeText(lines.join('\n')).then(() => {
-            this.copied.set(side);
-            setTimeout(() => this.copied.set(null), COPIED_MS);
-        });
+        navigator.clipboard?.writeText(lines.join('\n')).then(
+            () => {
+                clearTimeout(this.copiedTimer);
+                this.copied.set(side);
+                this.copiedTimer = setTimeout(() => this.copied.set(null), COPIED_MS);
+            },
+            // A denied clipboard copied nothing, so no button may claim it did.
+            () => this.copied.set(null),
+        );
     }
 
     private openGap(gap: DiffGap, top: number, bottom: number): void {

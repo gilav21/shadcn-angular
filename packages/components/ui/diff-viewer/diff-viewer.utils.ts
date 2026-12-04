@@ -1,5 +1,5 @@
 import { tokenizeLine, type LanguagePattern } from '../../lib/code-highlight';
-import type { DiffHunk, DiffRow, DiffWord } from '../../lib/text-diff';
+import type { DiffRow, DiffWord } from '../../lib/text-diff';
 import type { DiffGap, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
 
 /** Rows one "expand up" or "expand down" press reveals. */
@@ -20,15 +20,24 @@ export interface LinePiece {
 
 const isChange = (row: DiffRow): boolean => row.kind === 'add' || row.kind === 'remove' || row.kind === 'modify';
 
-/** The rows outside every hunk, as `[start, end)` runs: what a viewer may hide. */
-export function unchangedRuns(rowCount: number, hunks: readonly DiffHunk[]): { start: number; end: number }[] {
+/**
+ * The rows a viewer may hide, as `[start, end)` runs (UC-4): every maximal run
+ * of unchanged rows LONGER than `2 · context`, less the `context` rows it keeps
+ * beside a change on either side. A shorter run stays visible whole — hiding a
+ * line behind a bar of the same height saves nothing — and so does a whole file
+ * no longer than that.
+ */
+export function unchangedRuns(rows: readonly DiffRow[], context: number): { start: number; end: number }[] {
     const runs: { start: number; end: number }[] = [];
-    let cursor = 0;
-    for (const hunk of hunks) {
-        if (hunk.rowStart > cursor) runs.push({ start: cursor, end: hunk.rowStart });
-        cursor = hunk.rowEnd;
+    let start = 0;
+    while (start < rows.length) {
+        let end = start;
+        while (end < rows.length && !isChange(rows[end])) end++;
+        if (end - start > 2 * context) {
+            runs.push({ start: start > 0 ? start + context : start, end: end < rows.length ? end - context : end });
+        }
+        start = end + 1;
     }
-    if (rowCount > cursor) runs.push({ start: cursor, end: rowCount });
     return runs;
 }
 
