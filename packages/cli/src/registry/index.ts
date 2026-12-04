@@ -2256,6 +2256,15 @@ export const registry = defineRegistry({
       selector: 'TEXT_OUTPUT_NODE',
     },
   },
+  'query-builder': {
+    name: 'query-builder',
+    category: 'form',
+    description: 'Nested AND/OR/NOT query editor over typed fields, with an evaluator and safe SQL, MongoDB and JSON Logic export.',
+    tags: ['query-builder', 'filter', 'rules', 'conditions', 'sql', 'search'],
+    files: ['query-builder/index.ts', 'query-builder/query-builder.component.css', 'query-builder/query-builder.component.html', 'query-builder/query-builder.component.ts', 'query-builder/query-builder.context.ts', 'query-builder/query-builder.locales.ts', 'query-builder/query-builder.tree.ts', 'query-builder/query-field-label.directive.ts', 'query-builder/query-value-editor.directive.ts', 'query-builder/sub/query-condition.component.html', 'query-builder/sub/query-condition.component.ts', 'query-builder/sub/query-control-name.directive.ts', 'query-builder/sub/query-group.component.css', 'query-builder/sub/query-group.component.html', 'query-builder/sub/query-group.component.ts', 'query-builder/sub/query-value-editor.component.html', 'query-builder/sub/query-value-editor.component.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'query-export.ts', 'query.ts'],
+    dependencies: ['autocomplete', 'button', 'chip-list', 'date-picker', 'icon', 'input', 'number-input', 'select'],
+  },
 });
 
 export type ComponentName = keyof typeof registry;

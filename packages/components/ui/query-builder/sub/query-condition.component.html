@@ -1,0 +1,49 @@
+<div
+  data-slot="query-condition"
+  [attr.data-rule-id]="id()"
+  [attr.aria-invalid]="issue() ? 'true' : null"
+  [attr.aria-describedby]="issue() ? issueElementId() : null"
+  class="flex flex-col gap-2 @md:flex-row @md:flex-wrap @md:items-start"
+>
+  <ui-select class="w-full @md:w-40" [value]="condition().field" (valueChange)="builder.changeField(condition(), $any($event))">
+    <ui-select-trigger class="w-full" [ariaLabel]="builder.label('field', id())">
+      <ui-select-value [placeholder]="t().fieldPlaceholder" [displayValue]="field()?.label" />
+    </ui-select-trigger>
+    <ui-select-content>
+      @for (option of builder.fields(); track option.name) {
+        <ui-select-item [value]="option.name">
+          @if (builder.fieldLabelTemplate(); as template) {
+            <ng-container *ngTemplateOutlet="template; context: { $implicit: option }" />
+          } @else {
+            {{ option.label }}
+          }
+        </ui-select-item>
+      }
+    </ui-select-content>
+  </ui-select>
+
+  <ui-select class="w-full @md:w-44" [value]="condition().operator" (valueChange)="setOperator($any($event))">
+    <ui-select-trigger class="w-full" [ariaLabel]="builder.label('operator', id())">
+      <ui-select-value [displayValue]="operatorLabel(condition().operator)" />
+    </ui-select-trigger>
+    <ui-select-content>
+      @for (operator of operators(); track operator) {
+        <ui-select-item [value]="operator">{{ operatorLabel(operator) }}</ui-select-item>
+      }
+    </ui-select-content>
+  </ui-select>
+
+  <ui-query-value-editor class="min-w-0 @md:flex-1" [condition]="condition()" [field]="field()" />
+
+  <ui-button
+    size="icon"
+    variant="ghost"
+    class="self-end @md:self-start"
+    [ariaLabel]="builder.label('removeCondition', id())"
+    (clicked)="removed.emit()"
+  ><ui-icon name="x" size="xs" /></ui-button>
+
+  @if (issue()) {
+    <p [id]="issueElementId()" data-slot="query-condition-issue" class="text-xs text-destructive @md:basis-full">{{ issueText() }}</p>
+  }
+</div>
