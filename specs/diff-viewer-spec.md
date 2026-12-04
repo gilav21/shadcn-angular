@@ -1,0 +1,341 @@
+# Diff Viewer — Spec
+
+> # ✅ NO PREREQUISITES
+>
+> This spec is self-contained and can start immediately. It depends on no other
+> spec in this set (`specs/large-components-index.md`).
+>
+> It creates only new files: `packages/components/lib/text-diff.ts` (+ spec) and
+> `packages/components/ui/diff-viewer/**`. It does **not** edit the CLI's diff
+> code; see §1.4.
+
+**Status:** not started
+**Scope:** `ui-diff-viewer` component + `lib/text-diff.ts` diff engine
+**Source plan:** `specs/ideas-backlog-2026-08-19.md` §1 Tier B item 13 (approved
+2026-08-19); re-requested by the maintainer 2026-12-04.
+
+---
+
+## 0. What already exists (verified 2026-12-04, not assumed)
+
+| Claim in the plan | Verified state |
+|---|---|
+| "The CLI already computes diffs" | ✅ True, but **not reusable as-is**. `packages/cli/src/core/diff-core.ts:43` `lcsOps()` is private, a full O(n·m) LCS table in an `Int32Array` (two 10k-line files ≈ 400 MB, no cap). `unifiedDiff()` (:126) returns unified-diff *text*, not structured data. The file imports `fs-extra`/`node:path`. |
+| A 3-way merge exists | ✅ `packages/cli/src/core/merge3.ts:223` `merge3()` — zero imports, in-house (no third-party licence), but returns merged *text with git markers*; the structured regions stay internal (`mergeLines` :198). A second O(n·m) LCS copy (`number[][]`, :47). |
+| RTE has a revision diff | ⚠️ **No.** `rich-text-editor.component.ts:8532` `computeDelta` is a greedy 5-line-lookahead storage compressor, not a display diff. `reconstructHistoryEntry(i)` (:8814) returns `{html, markdown}` — a future consumer, not a provider. |
+| Syntax highlighting can be reused | ✅ `lib/code-highlight.ts:218` `tokenizeLine(line, patterns)` is pure and tokenizes **one line at a time by design** (module rule 1, :14-24). `languagePatternsFor` (:209), `canonicalLanguage` (:197), `tokenClassFor` (:348). 12 languages + aliases. `ui-code-block` itself has no per-line decoration hook and is hard-wired `bg-zinc-950`; reuse the **lib**, not the component. |
+| Long diffs can be virtualized | ✅ `ui-virtual-scroll` (`virtual-scroll.component.ts:105`) — variable row heights measured by ResizeObserver, `scrollToIndex` (:545), `<ng-template uiVirtualItem>`. No sticky headers. |
+| Unicode-safe word splitting | ⚠️ Partial. `lib/grapheme.ts` uses `Intl.Segmenter` at grapheme granularity only and keeps the segmenter private. Word granularity must be added (new code in `text-diff.ts`). `tsconfig.json` targets ES2022, so `Intl.Segmenter` types are available. |
+
+**Conclusion:** the viewer and a display-grade diff engine are genuinely new.
+The CLI code proves the hunk/context logic (`hunkRanges` :76, `linePositions`
+:90) and is a reference, not a dependency.
+
+---
+
+## 1. Product Manager section
+
+### 1.1 Business logic
+
+`ui-diff-viewer` shows the difference between two texts — source code,
+configuration, JSON, or prose — the way GitHub and VS Code do:
+
+- **Split** (side-by-side) or **unified** (single column) layout, switchable.
+- Changed lines are tinted; inside a changed line, the **changed words** are
+  tinted more strongly.
+- Long unchanged stretches collapse into an "N unchanged lines" bar that the
+  user can expand (all, or 20 lines up/down).
+- Optional syntax highlighting using the library's existing highlighter.
+- Line numbers for old and new sides; a header with file names and a
+  `+added −removed` summary; copy buttons.
+- Navigation between changes (buttons + keyboard).
+
+### 1.2 Why the customer wants this
+
+Admin panels, CMSs, config tools, audit logs and AI "suggested edit" screens
+all need to show *what changed*. Today a developer either pulls in
+`diff2html` + `diff` (two runtime dependencies, a non-Angular DOM renderer and
+its own CSS that ignores the theme) or `ngx-diff`/Monaco's diff editor (a
+multi-MB editor for a read-only view). The library's zero-dependency promise
+breaks the moment they need it. The workaround in practice is a `<pre>` with
+`+`/`-` prefixes, which nobody can read past 50 lines.
+
+### 1.3 Use cases — definition of done
+
+| ID | Use case |
+|---|---|
+| UC-1 | A developer binds `[oldText]` and `[newText]` and sees a side-by-side diff: removed lines tinted on the left, added lines on the right, unchanged lines aligned. |
+| UC-2 | Setting `mode="unified"` renders one column with `−` lines above their `+` replacements; the user can also switch mode from the built-in header toggle. |
+| UC-3 | Inside a modified line, only the changed words are emphasised (e.g. `color: red` → `color: blue` emphasises `red`/`blue` only). |
+| UC-4 | Unchanged runs longer than `2 × context` lines collapse into a bar reading "N unchanged lines" (localized); activating it expands the run, and "expand 20 up/down" expands partially. |
+| UC-5 | With `language="typescript"` (or any built-in language/alias), tokens are syntax-coloured on both sides **and** the diff tint still shows. |
+| UC-6 | The header shows both file names (`oldLabel`/`newLabel`) and a `+X −Y` summary that matches the counted lines. |
+| UC-7 | "Next change" / "Previous change" buttons and `Alt+↓` / `Alt+↑` move focus and scroll to the next/previous change; the position is announced ("Change 3 of 7"). |
+| UC-8 | A screen-reader user hears each changed line as "Added line 12: …" / "Removed line 9: …" (localized), not just colour. |
+| UC-9 | `ignoreWhitespace` treats lines differing only in whitespace as equal; `ignoreCase` likewise for case. |
+| UC-10 | A 20,000-line file with scattered edits opens without freezing the page (budget in §3.2) and scrolls smoothly; the DOM holds only the visible window. |
+| UC-11 | Two very different large inputs (beyond the cost cap) still render — as whole-block replacement — instead of hanging the tab, and a `degraded` flag is exposed. |
+| UC-12 | A developer can pass a precomputed `[diff]` (from `computeTextDiff()` in `lib/text-diff.ts`, e.g. produced on a server or in a worker) instead of the two texts. |
+| UC-13 | A developer projects `<ui-diff-viewer-header>` with their own content (file icon, badges, "Accept / Reject" buttons) and it replaces the default header; the summary numbers remain available via a template context. |
+| UC-14 | Prose in Hebrew/Arabic (`language` unset/`text`) renders each line with `dir="auto"`; code stays LTR; the chrome (header, gutters, collapse bar) mirrors under `dir="rtl"`. |
+| UC-15 | At 320 px width, `mode="split"` falls back to unified automatically (`autoUnifiedBelow`, default 640 px) and nothing overflows the viewport horizontally except the code rows' own scroll. |
+| UC-16 | Every interactive control (mode toggle, expand bars, nav, copy) is reachable by touch with ≥ 44 px targets and by keyboard. |
+| UC-17 | Diff colours follow the theme (light and dark) through CSS variables the consumer can override, not hard-coded palette classes. |
+
+### 1.4 Explicitly out of scope
+
+- **Editing / merging.** Read-only. No "accept hunk" logic inside the
+  component (consumers do it via UC-13).
+- **3-way merge view.** `merge3` does not expose structured regions; a 3-pane
+  view is a follow-up spec if asked for.
+- **Switching the CLI to `lib/text-diff.ts`.** The CLI bundles its own code and
+  is published separately; replacing its LCS is a separate CLI-publish change.
+  Record it as a follow-up in this spec's log.
+- **RTE revision-history integration.** Follow-up; this spec only proves the
+  viewer can show two markdown strings.
+- **Character-level diff** beyond words, image diff, binary files, directory
+  trees, patch-file (`.diff`) *parsing*.
+- Web Worker execution (UC-12 makes it possible for the consumer).
+
+---
+
+## 2. QA section — tests are written FIRST
+
+> **The agent must write every test in this section before writing any
+> implementation code.** Tests fail first, then implementation makes them pass.
+
+Follow `.claude/CLAUDE.md` "Writing Tests": one test per behaviour,
+real-shaped inputs (actual source files, actual JSON, real Hebrew prose), the
+lowest layer that can observe it.
+
+### 2.1 Traceability
+
+| Test ID | Test name | Proves | Type |
+|---|---|---|---|
+| T-1 | `computeTextDiff returns the minimal edit script for real source edits` (a 120-line TS file with an inserted method, a deleted import and a changed line; assert ops content, not count) | UC-1 | unit (lib) |
+| T-2 | `pairs a removed and an added line as one modified row and diffs their words` | UC-3 | unit (lib) |
+| T-3 | `word diff splits on Intl.Segmenter word boundaries for Hebrew, CJK and emoji text` | UC-3, UC-14 | unit (lib) |
+| T-4 | `hunks keep `context` lines and merge overlapping hunks` (classes: change at file start, at end, two changes 2·context apart, 2·context+1 apart) | UC-4 | unit (lib) |
+| T-5 | `ignoreWhitespace and ignoreCase equate lines but render original text` | UC-9 | unit (lib) |
+| T-6 | `CRLF, lone CR, missing final newline and BOM do not produce phantom changes` | UC-1 | unit (lib) |
+| T-7 | `beyond maxCost the result is a block replacement flagged degraded, and returns within budget` | UC-11 | unit (lib) |
+| T-8 | `identical inputs and empty-vs-text inputs` (degenerate classes) | UC-1 | unit (lib) |
+| T-9 | `fromX(toX)`: `computeTextDiff` output fed to `[diff]` renders the same DOM as the texts | UC-12 | component |
+| T-10 | `split mode aligns rows; unified mode orders − before +` (assert row text and side, via DOM) | UC-1, UC-2 | component |
+| T-11 | `header toggle switches mode and emits modeChange` | UC-2 | component |
+| T-12 | `collapse bar shows the localized count; expand-all and expand-20 reveal the right lines` | UC-4 | component |
+| T-13 | `syntax tokens and diff tint coexist on the same line` | UC-5 | component |
+| T-14 | `summary counts match added/removed line totals` | UC-6 | component |
+| T-15 | `next/previous change moves focus, scrolls into view, and updates the live region` | UC-7 | browser |
+| T-16 | `changed rows carry localized sr-only "Added line N" / "Removed line N" prefixes` | UC-8 | component |
+| T-17 | `20k-line diff: computes < 150 ms p95 (3 passes, best p95) and renders ≤ 300 row elements` | UC-10 | browser, measured |
+| T-18 | `projected ui-diff-viewer-header replaces the default header and receives the summary context` | UC-13 | component |
+| T-19 | `RTL: prose lines get dir=auto, code rows dir=ltr, gutter on the inline-start side` (rendered geometry) | UC-14 | browser |
+| T-20 | `below 640px split renders as unified and the host does not overflow the viewport` (real viewport, rects) | UC-15 | browser |
+| T-21 | `interactive controls are ≥ 44×44 px under pointer: coarse` (computed size) | UC-16 | browser |
+| T-22 | `added/removed backgrounds resolve from --diff-* variables in light and dark` (computed style) | UC-17 | browser |
+| T-23 | Storybook stories: split, unified, highlighted TS, JSON, Hebrew prose, huge file, degraded, custom header — axe clean | UC-1…UC-17 | a11y |
+| T-24 | e2e harness `e2e/harness/diff-viewer/` — consumer install, toggles mode, expands a collapsed region, navigates changes | UC-2, UC-4, UC-7 | e2e |
+
+### 2.2 Edge cases the tests above must sample
+
+Empty old, empty new, both empty, identical, one-line files, a file where every
+line changed, a 1-character change inside a 2,000-character minified line
+(word diff must not blow up: cap word diff per line pair at 500 tokens, fall
+back to whole-line emphasis), trailing whitespace only, tab vs spaces under
+`ignoreWhitespace`, surrogate pairs/emoji, RTL prose, touch-only, dark mode.
+
+### 2.3 Coverage
+
+`lib/text-diff.ts` 100% lines/branches. `ui/diff-viewer/**` ≥ 95% lines, no
+uncovered line introduced.
+
+### 2.4 Mutation check (before Done)
+
+Break, one at a time, and confirm a red test each: flip Myers' diagonal
+direction preference; drop the common-prefix trim; off-by-one the context
+merge (`<` vs `<=`); skip CRLF normalisation; make `ignoreWhitespace` alter the
+rendered text; remove the sr-only prefix; disable the auto-unified breakpoint.
+
+---
+
+## 3. Architecture section
+
+### 3.1 Usability — public API
+
+**Simple mode**
+
+```html
+<ui-diff-viewer
+  [oldText]="previous"
+  [newText]="current"
+  language="json"
+  oldLabel="config.v1.json"
+  newLabel="config.v2.json" />
+```
+
+**Custom mode** — own header, precomputed diff, controlled mode
+
+```html
+<ui-diff-viewer [diff]="serverDiff()" [(mode)]="mode" [context]="5" wordDiff>
+  <ui-diff-viewer-header>
+    <ng-template let-summary>
+      <lucide-file-code /> {{ file.name }}
+      <ui-badge variant="success">+{{ summary.added }}</ui-badge>
+      <ui-badge variant="destructive">−{{ summary.removed }}</ui-badge>
+      <ui-button size="sm" (click)="accept()">Accept</ui-button>
+    </ng-template>
+  </ui-diff-viewer-header>
+</ui-diff-viewer>
+```
+
+Inputs (all signals): `oldText`, `newText`, `diff: TextDiff | undefined`
+(wins over the texts), `mode = model<'split' | 'unified'>('split')`,
+`language?: string` (unset = prose), `context = 3`, `collapseUnchanged = true`,
+`wordDiff = true`, `ignoreWhitespace = false`, `ignoreCase = false`,
+`lineNumbers = true`, `wrap = false`, `oldLabel`, `newLabel`,
+`autoUnifiedBelow = 640`, `maxCost` (forwarded to the engine), `locale`,
+`class`. Outputs: `modeChange` (from the model), `changeFocus: { index, total }`.
+Public methods: `nextChange()`, `previousChange()`, `expandAll()`.
+Readonly signals: `summary()`, `degraded()`.
+
+**Engine (lib, usable alone)**
+
+```ts
+import { computeTextDiff } from './lib/text-diff';
+const diff = computeTextDiff(oldText, newText, { context: 3, ignoreWhitespace: true });
+// diff.hunks, diff.rows, diff.summary, diff.degraded
+```
+
+### 3.2 Efficiency — budgets
+
+| Metric | Budget |
+|---|---|
+| `computeTextDiff` on 20k vs 20k lines, 200 scattered edits | < 150 ms p95 (T-17, best of 3 passes, logs every pass) |
+| Memory | O(N + M) — linear-space Myers; no n·m table |
+| Rendered row elements, any size | ≤ 300 (virtual scroll kicks in above 1,000 rows) |
+| Word diff | only on paired modified lines, ≤ 500 tokens per side, else whole-line emphasis |
+| `maxCost` default | 2,000,000 Myers steps → degrade to block replacement (T-7) |
+
+### 3.3 DX for the consuming developer
+
+- Learn two inputs to start (`oldText`, `newText`); everything else has a
+  sensible default.
+- Exported types: `TextDiff`, `DiffRow` (`{ kind: 'equal' | 'add' | 'remove' |
+  'modify' | 'collapsed', oldLine?, newLine?, oldNo?, newNo?, words? }`),
+  `DiffHunk`, `DiffSummary`, `TextDiffOptions`, `DiffViewerMode`,
+  `DiffViewerLocale`.
+- `diff` and the texts both set → dev-mode `console.warn` once: "ui-diff-viewer:
+  `diff` was given, so `oldText`/`newText` are ignored."
+- Unknown `language` → renders unhighlighted (unlike `ui-code-block`, which
+  silently falls back to TypeScript — a wrong colouring in a diff reads as a
+  change), plus a dev-mode warning naming the known languages.
+- Theme: `--diff-add-bg`, `--diff-add-word-bg`, `--diff-remove-bg`,
+  `--diff-remove-word-bg`, `--diff-gutter-fg`, `--diff-collapsed-bg`, defined on
+  `:host` from the semantic tokens (success/destructive with alpha), overridable.
+
+### 3.4 Implementation options
+
+**Option 1 — Port the CLI's LCS table into lib.**
+Pros: code exists, known-correct for small files. Cons: O(n·m) memory
+(≈400 MB at 10k×10k) — fails UC-10/UC-11 outright; two copies already drifted
+(`Int32Array` vs `number[][]`).
+
+**Option 2 — Myers O((N+M)·D) with linear-space middle-snake, prefix/suffix
+trimming, a cost cap, and a second pass for word diff.**
+Pros: the algorithm git and every serious viewer use; linear memory; fast when
+edits are few (the common case); the cap gives a guaranteed bound. Cons: more
+code to get right (~250 lines) — mitigated by T-1…T-8 and the mutation check.
+
+**Option 3 — Patience diff (unique-line anchors) + Myers inside gaps.**
+Pros: nicer alignment for code moves. Cons: more complex, still needs Myers
+underneath; benefit is cosmetic for a v1.
+
+**✅ Chosen: Option 2.** It is the only option that meets the memory and time
+budgets with a provable bound, and Option 3 can be layered on later behind an
+`algorithm` option without changing the output types.
+
+**Rendering sub-decision:** rows are a flat `DiffRow[]` rendered through
+`ui-virtual-scroll` when > 1,000 rows, and a plain `@for` below that (keeps
+small diffs free of virtualization quirks and measured-height jitter). Each
+side of a split row is a CSS grid cell, so both sides share one row height
+when lines wrap.
+
+### 3.5 Files
+
+```text
+packages/components/lib/text-diff.ts           # engine, pure
+packages/components/lib/text-diff.spec.ts
+packages/components/ui/diff-viewer/
+  index.ts
+  diff-viewer.component.ts / .html / .css      # .css: density + --diff-* vars
+  diff-viewer.locales.ts                       # en + he at minimum
+  diff-viewer.types.ts
+  diff-viewer.component.spec.ts
+  diff-viewer.component.browser.spec.ts
+  diff-viewer.stories.ts
+  sub/diff-viewer-header.component.ts          # projection slot
+  sub/diff-viewer-row.component.ts / .html     # one rendered row (both modes)
+demo/src/app/demos/diff-viewer-demo.component.ts + route
+e2e/harness/diff-viewer/ (via npm run e2e:scaffold -- diff-viewer)
+```
+
+Uses `ui-button`, `ui-toggle-group`, `ui-badge`, `ui-tooltip`, `ui-icon`,
+`ui-virtual-scroll` (barrel imports only).
+
+### 3.6 Risks
+
+| Risk | Mitigation |
+|---|---|
+| Myers off-by-one bugs produce wrong-but-plausible diffs | T-1 asserts exact ops on real files; property check: applying the script to old yields new, over 200 seeded random edits (fresh seeds each run, logged) |
+| Virtual scroll + wrapped lines jitter | wrap off by default; measured-height path already in virtual-scroll; T-17 scroll check |
+| Highlighter colours fighting the diff tint | tint is a row background, tokens only set `color`; T-13 + dark-mode story |
+| `Intl.Segmenter` missing (old Safari) | fall back to a `\p{L}+|\p{N}+|\s+|.` regex tokenizer; tested by stubbing |
+| Very long single lines | word-diff cap (§2.2), `wrap` input, horizontal scroll per side |
+
+---
+
+## 4. Task table (ordered = implementation order)
+
+| # | Task | Proves | Status | Completed | Score | Retrospective |
+|---|------|--------|--------|-----------|-------|---------------|
+| 1 | Write failing lib tests T-1…T-8 | UC-1, 3, 4, 9, 11 | ⬜ Not started | — | — | — |
+| 2 | Implement `lib/text-diff.ts`: normalisation, prefix/suffix trim, linear-space Myers, cost cap, pairing, word diff, hunks, summary | UC-1, 3, 4, 9, 11, 12 | ⬜ Not started | — | — | — |
+| 3 | Write failing component/browser tests T-9…T-22 | UC-1…UC-17 | ⬜ Not started | — | — | — |
+| 4 | Implement `ui-diff-viewer` split + unified rendering, header, summary, locales, theme vars, density css | UC-1, 2, 6, 8, 14, 17 | ⬜ Not started | — | — | — |
+| 5 | Collapse/expand, syntax highlighting, change navigation + live region, keyboard | UC-4, 5, 7, 16 | ⬜ Not started | — | — | — |
+| 6 | Virtualization path + perf test T-17; auto-unified breakpoint; custom header slot | UC-10, 13, 15 | ⬜ Not started | — | — | — |
+| 7 | Storybook (T-23), demo page with copy-paste examples, `npm run e2e:scaffold -- diff-viewer` + extend (T-24), registry `sync-registry --fix`, `docs:regen` | all | ⬜ Not started | — | — | — |
+| 8 | Mutation check (§2.4), log results below; file follow-up issues (CLI engine swap, RTE history diff, 3-way view) | all | ⬜ Not started | — | — | — |
+
+## Definition of Done (per task)
+
+A task row may be marked ✅ Done only when **all** of these pass:
+
+1. **Fully tested** — every test named for this task is written and passing.
+2. **Fully covered** — no uncovered lines introduced in the files touched.
+3. **Zero lint errors** — `npm run lint` clean.
+4. **Zero SonarQube issues** — the **full server scan** (`npm run sonar:gate`
+   against `http://localhost:9000` — coverage re-measured unless the tree
+   fingerprint proves it current) run and clean on the changed code. eslint is NOT a substitute. If the token, server, or Docker
+   is unavailable, the task is **blocked, not done** — stop and tell the user.
+5. **Review gate ≥ 91** — invoke the `review-gate` skill and reach a score of
+   at least 91 from a fresh independent reviewer.
+
+Then, and only then, update this spec's task row with:
+
+- **Completed** — the date/time (`date +"%Y-%m-%d %H:%M"`).
+- **Score** — the review-gate score.
+- **Retrospective** — 1–2 sentences: what went well, and what to improve later.
+
+Marking a row Done without all five is a process violation, not a shortcut.
+
+> Wave note (`feedback_sonar-once-at-end-for-waves`): when this spec runs as
+> part of a parallel wave, the agent runs `npm run sonar` while iterating and
+> the lead runs the single `npm run sonar:gate` on the integration branch.
+
+---
+
+## 5. Build log
+
+_(append-only; never delete entries)_

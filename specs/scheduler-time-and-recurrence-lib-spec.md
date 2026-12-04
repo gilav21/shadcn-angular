@@ -1,0 +1,358 @@
+# Scheduler — Time, Recurrence & Layout Library — Spec
+
+> # ✅ NO PREREQUISITES
+>
+> This spec is self-contained and can start immediately. It depends on no other
+> spec in this set (`specs/large-components-index.md`).
+>
+> It creates only new, pure files under `packages/components/lib/scheduler/`.
+> No component, no template. `scheduler-views-spec.md` and
+> `scheduler-interaction-and-editing-spec.md` build on it.
+
+**Status:** not started
+**Scope:** zoned date arithmetic, RFC 5545 recurrence (RRULE / EXDATE / RDATE /
+overrides), iCalendar import/export, localized recurrence text, event layout
+(time-grid overlap packing, month-row bar packing).
+**Source plan:** `specs/ideas-backlog-2026-08-19.md` §1 Tier A item 4;
+maintainer decisions 2026-12-04: **full RRULE**, **display zone + per-event
+zone**, views day / week / work-week / custom N-day / month / year / agenda.
+
+---
+
+## 0. What already exists (verified 2026-12-04)
+
+| Claim | Verified state |
+|---|---|
+| Date math helpers exist in lib | ⚠️ **No.** There is no addDays / startOfWeek / ISO-week / week-start helper anywhere in `lib/`. Only private inline helpers: `calendar.component.ts:263-272` `parseDate`, `:346` `isSameDay`; `calendar-heatmap.component.ts:28-35` UTC `weekdayOf`. |
+| Time-zone handling exists | ⚠️ **No.** The only `timeZone` use is a hard-coded `'UTC'` for time-of-day formatting (`time-picker.component.ts:198`, `time-picker.format.ts:82`). |
+| Recurrence exists | ⚠️ **No.** No rrule/recurrence code anywhere. |
+| Locale data has first day of week | ⚠️ **No.** `lib/i18n/calendar.locales.ts:11-24` holds `monthNames`, short Sunday-first `dayNames`, labels; no week start, no long day names. `ui-calendar` takes `weekStartsOn` as an input (default 0). |
+| `Intl` formatting wrappers | ✅ `lib/i18n/i18n.utils.ts:137` `formatDate`, `:164` `formatRelativeTime`, `:181` `localeDigits`. |
+| Backlog said scheduler needs `time-picker` | ✅ `time-picker` now exists (`ui/time-picker`, `value = model<string|null>` `HH:mm`). The prerequisite `form-controls-small` is satisfied. |
+
+**Conclusion:** every piece of this spec is new. It is pure TypeScript with no
+Angular dependency, which makes it the highest-value thing to test exhaustively
+before any pixels exist.
+
+---
+
+## 1. Product Manager section
+
+### 1.1 Business logic
+
+The scheduler must answer, correctly for any user anywhere:
+
+1. **"What wall-clock time is this instant in zone Z?"** and the reverse,
+   including the hour that does not exist (spring-forward) and the hour that
+   happens twice (fall-back).
+2. **"Which occurrences of this repeating meeting fall in this week?"** —
+   for RFC 5545 rules such as "every 2nd Tuesday", "last weekday of the month",
+   "every 2 weeks on Mon/Wed until June", minus cancelled dates, plus moved
+   occurrences.
+3. **"How do overlapping events sit side by side?"** in a day column, and
+   "which multi-day bars go in which lane of a month row, and how many are
+   hidden behind '+3 more'?"
+4. **"Import this .ics from Outlook/Google; export ours back."**
+5. **"Describe this rule in words"** — "Every 2 weeks on Monday and Wednesday,
+   until 30 June 2027" — localized.
+
+### 1.2 Why the customer wants this
+
+These are the parts every team gets wrong when hand-rolling a calendar: DST
+bugs that move a 9:00 meeting to 10:00 twice a year, recurrence expansions that
+drift, overlapping events drawn on top of each other. Today the workaround is
+`rrule` + `luxon`/`date-fns-tz` + a layout written by hand — three runtime
+dependencies, which this library promises not to need. Shipping these as
+tested, pure functions (usable without the component, e.g. on a Node server to
+compute reminders) is a feature in itself.
+
+### 1.3 Use cases — definition of done
+
+| ID | Use case |
+|---|---|
+| UC-1 | A developer converts an ISO instant to wall-clock parts in any IANA zone (`zonedParts(instant, 'Asia/Jerusalem')`) and back (`fromZoned(parts, zone)`), getting the correct result across both DST transitions of the zone. |
+| UC-2 | A nonexistent local time (02:30 on spring-forward day) resolves forward per RFC 5545 (to 03:30); an ambiguous one (01:30 on fall-back) resolves to the **first** occurrence; both are documented. |
+| UC-3 | `addDays`, `addMonths` (clamping 31 Jan + 1 month → 28/29 Feb), `startOfDay`, `startOfWeek(date, weekStart)` and `isoWeek` are correct in a given zone and preserve wall-clock time across DST ("same time tomorrow" stays 09:00). |
+| UC-4 | `weekStartFor(locale)` returns the locale's first day of week (`en-US` → Sunday, `de` → Monday, `he` → Sunday, `ar-EG` → Saturday) using `Intl.Locale` week info when available and a built-in fallback table otherwise. |
+| UC-5 | `parseRRule` / `formatRRule` round-trip every RFC 5545 RRULE part the library supports (§3.1), and reject malformed rules with a typed error naming the bad part. |
+| UC-6 | `expandRecurrence(event, window, zone)` returns exactly the occurrences RFC 5545 defines for FREQ = DAILY/WEEKLY/MONTHLY/YEARLY with INTERVAL, COUNT, UNTIL, BYDAY (incl. ordinals `2TU`, `-1FR`), BYMONTHDAY (incl. negative), BYMONTH, BYSETPOS, WKST — verified against the RFC's own examples (§4.3.10 / §3.8.5.3). |
+| UC-7 | Occurrences keep their **wall-clock time in the event's zone** across DST (a 09:00 New York weekly meeting is 09:00 NY every week, and shifts in Jerusalem time when the two zones' DST dates differ). |
+| UC-8 | EXDATE removes occurrences; RDATE adds them; an override event (same `seriesId`, `recurrenceId` = original start) replaces the generated occurrence, including when it moves to another day or out of the window. |
+| UC-9 | Splitting a series at an occurrence ("this and following") yields the truncated original (UNTIL set just before) and a new series starting at that occurrence, with COUNT recomputed when the original used COUNT. |
+| UC-10 | Expansion of an unbounded rule over a window is bounded: it never iterates past the window end, and a hard cap (default 5,000 occurrences per call) stops pathological rules with a `truncated` flag. |
+| UC-11 | `describeRRule(rule, locale)` produces a readable sentence in English and Hebrew at minimum, with a locale-dictionary extension point for others. |
+| UC-12 | `parseICS(text)` imports VEVENTs (SUMMARY, DESCRIPTION, LOCATION, DTSTART/DTEND/DURATION with TZID or UTC or floating, all-day DATE values, RRULE, EXDATE, RDATE, RECURRENCE-ID, UID, CATEGORIES, ORGANIZER/ATTENDEE as display data), with line unfolding and escaped text, and reports unsupported components without throwing. |
+| UC-13 | `toICS(events)` exports a valid VCALENDAR that re-imports to identical events (`parseICS(toICS(x))` equals `x`) and that Outlook/Google accept (RFC-conformant folding at 75 octets, CRLF, escaped text). |
+| UC-14 | `layoutDayColumn(events, day, zone)` assigns each timed event a column and column span so that overlapping events never overlap visually and each uses the most width it can (expand right when free). |
+| UC-15 | `layoutMonthWeek(events, weekStart, zone, maxLanes)` assigns multi-day and single-day items to lanes in a week row, splits bars at week boundaries with continuation flags, and reports the hidden count per day ("+N more"). |
+| UC-16 | All functions are pure and Angular-free: they run unchanged in Node (verified by a test file that imports them without TestBed). |
+
+### 1.4 Explicitly out of scope
+
+- Any component, template or styling (next two specs).
+- Shipping a time-zone database. Zones come from the platform's `Intl`
+  (`Intl.supportedValuesOf('timeZone')`); a zone the platform lacks throws a
+  typed error.
+- FREQ = SECONDLY / MINUTELY / HOURLY, BYWEEKNO, BYYEARDAY, BYHOUR/BYMINUTE/
+  BYSECOND (rejected with a typed "unsupported" error, not silently ignored).
+- VTODO, VJOURNAL, VALARM (reminders), VFREEBUSY, iTIP/iMIP (invitations,
+  replies), CalDAV sync.
+- Non-Gregorian calendar systems (Hebrew/Islamic calendars). Display of
+  localized names is fine; recurrence is Gregorian.
+
+---
+
+## 2. QA section — tests are written FIRST
+
+> **The agent must write every test in this section before writing any
+> implementation code.**
+
+Real-shaped inputs: real IANA zones with real DST dates (America/New_York,
+Europe/London, Asia/Jerusalem, Australia/Lord_Howe for its 30-minute shift,
+Pacific/Chatham, Asia/Kolkata for no-DST), the RFC's own RRULE examples, an
+actual Outlook export and an actual Google Calendar export (sanitized,
+committed under `lib/scheduler/__fixtures__/`).
+
+### 2.1 Traceability
+
+| Test ID | Test name | Proves | Type |
+|---|---|---|---|
+| T-1 | `zonedParts/fromZoned round-trip every hour across both DST transitions of 5 zones` | UC-1 | unit |
+| T-2 | `nonexistent time shifts forward, ambiguous time takes the first offset` | UC-2 | unit |
+| T-3 | `addDays keeps 09:00 across DST; addMonths clamps month ends; startOfWeek honours weekStart 0/1/6` | UC-3 | unit |
+| T-4 | `isoWeek matches ISO 8601 for year-boundary dates (2020-12-31 → W53, 2021-01-03 → W53, 2024-12-30 → 2025-W01)` | UC-3 | unit |
+| T-5 | `weekStartFor returns Intl weekInfo when present and the fallback table when absent` (stub `Intl.Locale.prototype.getWeekInfo`) | UC-4 | unit |
+| T-6 | `parseRRule/formatRRule round-trip; malformed and unsupported parts raise RRuleError with the part name` | UC-5 | unit |
+| T-7 | `expandRecurrence matches every RFC 5545 §3.8.5.3 example the library supports` (table-driven; the expected lists are copied from the RFC text, cited in the fixture) | UC-6 | unit |
+| T-8 | `weekly NY 09:00 stays 09:00 NY across March/November; its Jerusalem rendering shifts in the gap weeks` | UC-7 | unit |
+| T-9 | `EXDATE removes, RDATE adds, override replaces and can move out of the window` | UC-8 | unit |
+| T-10 | `splitSeries at occurrence k: UNTIL-based and COUNT-based originals both produce the same union of occurrences as before` | UC-9 | unit |
+| T-11 | `unbounded DAILY over a 1-week window yields 7; a rule matching nothing (FEB 30) terminates and reports truncated=false within the iteration cap` | UC-10 | unit |
+| T-12 | `describeRRule en/he for a representative rule set` (daily, weekdays, every 2 weeks Mon+Wed, monthly 2nd Tue, last day of month, yearly, count, until) | UC-11 | unit |
+| T-13 | `parseICS imports the committed Outlook and Google fixtures` (assert titles, zones, rules, exdates, all-day, override linkage) | UC-12 | unit |
+| T-14 | `parseICS unfolds lines, unescapes \\, \\; \\n, and reports VTODO/VALARM as skipped` | UC-12 | unit |
+| T-15 | `toICS output folds at 75 octets (multi-byte safe), uses CRLF, and parseICS(toICS(x)) deep-equals x` | UC-13 | unit |
+| T-16 | `layoutDayColumn: no two placed rects intersect; free space expands right` (classes: no overlap, chain A–B–C where A∩C=∅, full nest, 20 identical starts, zero-length event) — checked by a rect-intersection invariant, plus exact columns for the small cases | UC-14 | unit |
+| T-17 | `layoutMonthWeek splits bars at week edges with continuation flags and counts hidden items per day` | UC-15 | unit |
+| T-18 | `node-only import: every lib/scheduler module loads and runs in plain vitest node env without Angular` | UC-16 | unit |
+| T-19 | Property test: 300 random rules (fresh seed per run, seed logged) — every occurrence satisfies the rule's BY* filters and lies within [DTSTART, UNTIL]; expansion over [a,c] equals expansion over [a,b] ∪ [b,c] | UC-6, UC-10 | unit |
+
+### 2.2 Edge cases the tests must sample
+
+Leap day DTSTART with YEARLY; BYMONTHDAY=31 in 30-day months (skipped, per
+RFC); BYSETPOS=-1 with BYDAY=MO..FR (last weekday); WKST affecting
+`FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU` (the RFC's own WKST example); UNTIL given
+as DATE vs DATE-TIME vs UTC; all-day events (date-only, zone-less) never shift
+across zones; floating times; events spanning midnight; events spanning a DST
+transition (duration preserved in absolute time); 30-minute-offset zone;
+`Intl.Segmenter`-independent (not needed here); an empty calendar; 10,000
+events in a week for layout performance.
+
+### 2.3 Performance (measured, not asserted by feel)
+
+- `expandRecurrence` of 500 recurring series over a month: < 30 ms p95.
+- `layoutDayColumn` of 200 events in one day: < 5 ms p95.
+- `layoutMonthWeek` of 1,000 events in a 6-week month view: < 20 ms p95.
+- Each as best-of-3 passes with all passes logged (house convention).
+
+### 2.4 Coverage
+
+100% lines and branches for `lib/scheduler/**`.
+
+### 2.5 Mutation check (before Done)
+
+Break one at a time and confirm a red test: resolve ambiguous time to the
+second offset; skip negative BYMONTHDAY; ignore WKST; apply EXDATE by date only
+(ignoring time); let layout use `<` instead of `<=` for touching events (an
+event ending 10:00 and one starting 10:00 must **not** overlap); fold ICS at 75
+characters instead of octets.
+
+---
+
+## 3. Architecture section
+
+### 3.1 Usability — public API
+
+```ts
+import {
+  zonedParts, fromZoned, addDays, addMonths, startOfWeek, isoWeek, weekStartFor,
+  parseRRule, formatRRule, expandRecurrence, splitSeries, describeRRule,
+  parseICS, toICS, layoutDayColumn, layoutMonthWeek,
+  type SchedulerEvent, type Occurrence, type RRule, type ZonedParts,
+} from './lib/scheduler';
+
+const weekStart = weekStartFor('de');                      // 1
+const occ = expandRecurrence(events, { start, end }, 'Europe/Berlin');
+const placed = layoutDayColumn(occ, day, 'Europe/Berlin');  // [{ occurrence, column, columns, span }]
+```
+
+**The event model** — shared by all three scheduler specs, defined here:
+
+```ts
+export interface SchedulerEvent<TMeta = unknown> {
+  id: string;
+  title: string;
+  /** ISO 8601. With an offset or Z = an instant. Date-only (`2027-03-14`) = all-day. */
+  start: string;
+  end: string;                       // exclusive
+  allDay?: boolean;                  // inferred from date-only start when omitted
+  /** IANA zone the event was authored in; recurrence keeps wall-clock time here. Default: the display zone. */
+  timeZone?: string;
+  /** RFC 5545 RRULE value without the `RRULE:` prefix, e.g. `FREQ=WEEKLY;BYDAY=MO,WE`. */
+  rrule?: string;
+  exdates?: string[];
+  rdates?: string[];
+  /** On an override: the series it belongs to and the original start it replaces. */
+  seriesId?: string;
+  recurrenceId?: string;
+  calendarId?: string;
+  color?: string;
+  location?: string;
+  description?: string;
+  organizer?: { name?: string; email?: string };
+  attendees?: { name?: string; email?: string; status?: 'accepted' | 'declined' | 'tentative' | 'needs-action' }[];
+  editable?: boolean;
+  meta?: TMeta;
+}
+
+export interface Occurrence<TMeta = unknown> {
+  event: SchedulerEvent<TMeta>;      // the series or the override
+  start: number;                     // epoch ms
+  end: number;
+  isRecurring: boolean;
+  isOverride: boolean;
+  /** Stable key: `${seriesId}::${originalStartIso}` — survives re-expansion, used for trackBy and edit scope. */
+  key: string;
+}
+```
+
+Supported RRULE parts: `FREQ` (DAILY/WEEKLY/MONTHLY/YEARLY), `INTERVAL`,
+`COUNT`, `UNTIL`, `BYDAY` (with ordinals), `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`,
+`WKST`. Anything else → `RRuleError { part, reason: 'unsupported' }`.
+
+### 3.2 Efficiency
+
+See §2.3 budgets. Expansion is lazy per window (generator internally, array at
+the boundary), starts from DTSTART but jumps whole periods arithmetically when
+the window is far in the future (no iterating 10 years of daily occurrences to
+render next week). `Intl.DateTimeFormat` instances are cached per zone (they
+are the expensive part).
+
+### 3.3 DX
+
+- One import path, `lib/scheduler` (barrel `lib/scheduler/index.ts`).
+- Errors are typed and say what to do: `RRuleError('BYHOUR is not supported;
+  supported parts: FREQ, INTERVAL, …')`, `TimeZoneError('Unknown time zone
+  "Europe/Jeruslem" — Intl.supportedValuesOf("timeZone") lists the valid ones')`.
+- Every exported function has JSDoc with one example.
+
+### 3.4 Implementation options
+
+**Option 1 — `Temporal` API.**
+Pros: the correct, standard model for zoned arithmetic; would delete most of
+`zoned.ts`. Cons: not available in every browser the library supports, and a
+polyfill would be a runtime dependency (forbidden). **The agent must check
+current support at implementation time** (MDN/caniuse) and record the finding
+in the build log; do not assume.
+
+**Option 2 — `Intl.DateTimeFormat#formatToParts` offset resolution over
+epoch-ms numbers.**
+Pros: universal support, zero dependencies; the technique luxon and
+date-fns-tz use; small (~150 lines). Cons: offset lookup costs a formatter call
+(cached per zone, memoized per hour bucket); ambiguous/nonexistent handling is
+on us — covered by T-1/T-2.
+
+**Option 3 — Local `Date` only, zone as display decoration.**
+Pros: trivial. Cons: wrong — fails UC-1/UC-7 and the maintainer's decision.
+Ruled out.
+
+**✅ Chosen: Option 2**, with internals written against a narrow
+`ZoneOffsetProvider` interface (`offsetAt(epochMs, zone)`) so a Temporal-backed
+provider can replace it later without touching callers.
+
+**Layout sub-decision.** Time grid: the classic "sweep and pack into columns,
+then expand right" algorithm (sort by start then longer-first; build overlap
+clusters; greedy first-free column; each event expands across following
+columns that are free for its whole span). Month rows: greedy lane assignment
+sorted by (start, longer-first), ≤ `maxLanes` visible, remainder counted per
+day. Both O(n log n).
+
+### 3.5 Files
+
+```text
+packages/components/lib/scheduler/
+  index.ts             # barrel
+  types.ts             # SchedulerEvent, Occurrence, RRule, ZonedParts, errors
+  zoned.ts             # offsets, zonedParts, fromZoned, add*/startOf*, isoWeek
+  week-start.ts        # weekStartFor + fallback table (CLDR-derived, cited)
+  rrule.ts             # parse/format RRULE
+  recurrence.ts        # expandRecurrence, splitSeries, override merge
+  rrule-describe.ts    # describeRRule + RecurrenceTextLocale (en, he)
+  ics.ts               # parseICS, toICS
+  layout.ts            # layoutDayColumn, layoutMonthWeek
+  __fixtures__/        # outlook.ics, google.ics, rfc5545-examples.ts
+  *.spec.ts            # one per module
+```
+
+`lib/` files are folder-free by convention except shared families; a
+`lib/scheduler/` folder mirrors how `lib/i18n/` and `lib/parsers/` are grouped.
+**Check:** `sync-registry.ts` must pick up `lib/scheduler/*` as `libFiles` of
+the scheduler component — verify with the "files[] covers disk" check from
+`specs/ideas-backlog-index.md` item 6, and note
+`reference_sync-registry-misses-lazy-lib-imports` (static imports only).
+
+### 3.6 Risks
+
+| Risk | Mitigation |
+|---|---|
+| Subtle RRULE semantics (BYSETPOS, WKST, negative indices) | Tests copied from RFC text (T-7) + property test (T-19) |
+| Engine time-zone data differs across browsers/Node versions | Fixtures pick transitions stable for years; tests assert offsets the zone has held since 2010+ only |
+| Infinite loops on impossible rules | Iteration cap independent of occurrence cap; T-11 |
+| ICS from the wild is messy (Windows zone names like "Pacific Standard Time") | Map the Windows→IANA names that Outlook emits (CLDR windowsZones subset, cited) ; unknown TZID → treat as floating + warning in the result |
+| Hebrew `describeRRule` grammar (ordinals, gender) | Locale functions, not string templates, for ordinal phrases; native-speaker review noted in log |
+
+---
+
+## 4. Task table (ordered = implementation order)
+
+| # | Task | Proves | Status | Completed | Score | Retrospective |
+|---|------|--------|--------|-----------|-------|---------------|
+| 1 | Write failing tests T-1…T-5, T-18 (zoned math) and commit fixtures | UC-1…UC-4, UC-16 | ⬜ Not started | — | — | — |
+| 2 | Implement `types.ts`, `zoned.ts`, `week-start.ts`; record Temporal support finding in the log | UC-1…UC-4 | ⬜ Not started | — | — | — |
+| 3 | Write failing tests T-6…T-11, T-19 | UC-5…UC-10 | ⬜ Not started | — | — | — |
+| 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ⬜ Not started | — | — | — |
+| 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ⬜ Not started | — | — | — |
+| 6 | Write T-13…T-15; implement `ics.ts` incl. Windows-zone mapping | UC-12, UC-13 | ⬜ Not started | — | — | — |
+| 7 | Write T-16, T-17 + §2.3 perf tests; implement `layout.ts` | UC-14, UC-15 | ⬜ Not started | — | — | — |
+| 8 | Mutation check (§2.5), barrel + JSDoc examples, log results | all | ⬜ Not started | — | — | — |
+
+## Definition of Done (per task)
+
+A task row may be marked ✅ Done only when **all** of these pass:
+
+1. **Fully tested** — every test named for this task is written and passing.
+2. **Fully covered** — no uncovered lines introduced in the files touched.
+3. **Zero lint errors** — `npm run lint` clean.
+4. **Zero SonarQube issues** — the **full server scan** (`npm run sonar:gate`
+   against `http://localhost:9000` — coverage re-measured unless the tree
+   fingerprint proves it current) run and clean on the changed code. eslint is NOT a substitute. If the token, server, or Docker
+   is unavailable, the task is **blocked, not done** — stop and tell the user.
+5. **Review gate ≥ 91** — invoke the `review-gate` skill and reach a score of
+   at least 91 from a fresh independent reviewer.
+
+Then, and only then, update this spec's task row with:
+
+- **Completed** — the date/time (`date +"%Y-%m-%d %H:%M"`).
+- **Score** — the review-gate score.
+- **Retrospective** — 1–2 sentences: what went well, and what to improve later.
+
+Marking a row Done without all five is a process violation, not a shortcut.
+
+> Wave note: in a parallel wave the agent runs `npm run sonar` while iterating;
+> the lead runs the single `npm run sonar:gate` on the integration branch.
+
+---
+
+## 5. Build log
+
+_(append-only; never delete entries)_

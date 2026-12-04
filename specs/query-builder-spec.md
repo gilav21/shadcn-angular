@@ -1,0 +1,326 @@
+# Query Builder — Spec
+
+> # ✅ NO PREREQUISITES
+>
+> This spec is self-contained and can start immediately. It depends on no other
+> spec in this set (`specs/large-components-index.md`).
+>
+> The earlier ordering constraint "run after `data-table-contracts`"
+> (`specs/ideas-backlog-index.md`) is **satisfied**: every task in
+> `specs/data-table-contracts-spec.md` is ✅ (2026-08-25).
+>
+> ⚠️ It edits `ui/data-table/**`. No other spec in this set touches data-table,
+> but check `gh pr list` for open data-table work before starting.
+> `form-builder-renderer-spec.md` depends on this spec (it reuses the
+> evaluator for show-if rules).
+
+**Status:** not started
+**Scope:** extract the data-table's advanced filter builder into a standalone,
+table-independent `ui-query-builder` + pure `lib/query.ts`; make it typed,
+accessible and exportable; re-point data-table at it.
+**Source plan:** `specs/ideas-backlog-2026-08-19.md` §1 Tier A item 2 (named
+`query-builder-extraction-spec.md` in the old index; this file replaces that
+planned name).
+
+---
+
+## 0. What already exists (verified 2026-12-04)
+
+| Claim | Verified state |
+|---|---|
+| "It already exists inside data-table" | ✅ `ui/data-table/sub/data-table-filter-builder.component.ts` (255 lines), selector `ui-data-table-filter-builder`; fully controlled: `group = input.required<FilterGroup>()` (:141), `columns = input.required<FilterBuilderColumn[]>()` (:148, `{key, header}` — **no type info**), `labels` (:150), `groupChange` output (:157). Recursive (lists itself in `imports`, :73), unbounded depth, rules tracked by `$index` (:88). Not its own registry entry — a file inside `data-table`'s `files[]` (`registry.json:902`). Public through `ui/data-table/index.ts:14`. |
+| Typed value editors / operators per type | ⚠️ **No.** All 12 operators for every column (`OPERATOR_ORDER` :59-62); a single `<input type="text">` value editor (:104-106); typing turns numbers into strings (:171-177). Native `<select>`s, not library components. |
+| Evaluator | ✅ `data-table.utils.ts:804` `matchesCondition(cell, op, value)` and `:819` `evaluateAdvancedFilter(group, getValue)`; operators `FILTER_OPS` (:788-801); coercion: numeric-first `looseEquals`, lower-cased text ops, numbers-only gt/lt, **no date-aware comparison**. Pure; imports only types + `stringifyValue`. |
+| Types | `data-table.types.ts:314-343`: `FilterOperator` (12), `FilterCondition { type:'condition', column, operator, value? }`, `FilterGroup { type:'group', combinator:'and'\|'or', rules }`, `FilterRule`. |
+| Couplings | Toolbar popover `data-table.component.html:384-416`; state `advancedFilter = model<FilterGroup\|null>` (~:1194-1235); view state `DataTableViewState.advancedFilter` (`types.ts:307`, `DATA_TABLE_VIEW_STATE_VERSION = 1`); server contract `DataTableQuery.advancedFilter` (`types.ts:259`), `sameQuery()` compares by reference (:260); locale section `advancedFilter?: FilterBuilderLabels` in all 10 data-table locales (`data-table.locales.ts:46`…) — and `FilterBuilderLabels` also carries two **host-only** labels (`filterButton`, `clearFilters`). |
+| Known bug found during survey | ⚠️ `DataTableExportQuery` / `queryState()` (`types.ts:225-234`, component ~:4337) omit `advancedFilter`, so server-side **export ignores the advanced filter**. Fix in this spec (UC-13). |
+| Accessibility | ⚠️ Gaps: column/operator/value controls have no accessible name (placeholder only, :91-106); AND/OR toggle has no pressed state or group label (:77-82); groups have no `role="group"`/name; "Remove group" doesn't say which; no announcement or focus move on add/remove; selects/input lack `pointer-coarse` heights; toolbar trigger has no name below `sm` (html :392). |
+| Export formats | ⚠️ None (no SQL / Mongo / JSON Logic / URL serialization). |
+| Tests | `data-table-advanced-filter.spec.ts` (27 tests: 6 matchesCondition, 4 evaluate, 7 integration, 10 builder), `data-table.component.browser.spec.ts:309,391,412-416`, `data-table-query.spec.ts:57-167`, `data-table-view-state.spec.ts:163-171`, `data-table.coverage.spec.ts:10,266`; no e2e covers the filter. Demo `data-table-demo.component.html:422`; story `data-table.stories.ts:796-819`. |
+| Packaging | `@gilav21/shadcn-angular-data-table` closure = `resolveDependencies` of data-table + 3 addons (`packages/cli/scripts/stage-package-lib.ts:30-38,79-112`); a new `query-builder` dependency is pulled in automatically, but its **public API** is only exported if re-exported from the data-table barrel or added to `PACKAGE_ROOTS`. |
+
+---
+
+## 1. Product Manager section
+
+### 1.1 Business logic
+
+`ui-query-builder` lets an end user compose a nested boolean query — groups of
+conditions joined by AND/OR, optionally negated — over a list of **typed
+fields** the developer declares. Operators and value editors adapt to the
+field type (text, number, date, boolean, single-select, multi-select). The
+result is a plain JSON tree the developer can:
+
+- evaluate in the browser against objects (`evaluateQuery`),
+- send to a server as-is, or convert to **parameterized SQL**, a **MongoDB**
+  filter, **JSON Logic**, or a compact **URL string** (and parse it back).
+
+`ui-data-table`'s advanced filter becomes a consumer of this component.
+
+### 1.2 Why the customer wants this
+
+Every reporting screen, segment builder, rule engine and "advanced search"
+needs this; today the builder is locked inside data-table, untyped (numbers
+become strings, no date picker), and inaccessible. Outside the table, devs
+reach for `angular2-query-builder` (unmaintained, Angular 9 era) or
+`react-querybuilder` ports, and hand-write SQL/Mongo translation — a classic
+injection-bug source.
+
+### 1.3 Use cases — definition of done
+
+| ID | Use case |
+|---|---|
+| UC-1 | A developer declares `[fields]` (`{ name, label, type, options? }`) and binds `[(query)]`; the user can add conditions and nested groups, switch AND/OR, negate a group (NOT), and remove rules; every edit emits the new immutable tree. |
+| UC-2 | Operators offered depend on the field type (text: equals/notEquals/contains/notContains/startsWith/endsWith/isEmpty/isNotEmpty/in/notIn; number: =, ≠, <, ≤, >, ≥, between, isEmpty…; date: on/before/after/between/isEmpty…; boolean: isTrue/isFalse; select: is/isNot/in/notIn; multiselect: containsAny/containsAll/isEmpty…); changing the field resets an incompatible operator and value. |
+| UC-3 | Value editors are library components matched to type: `ui-input` (text), `ui-number-input` (number), `ui-date-picker` (date), two editors for `between`, `ui-select` (select), `ui-chip-list`/multi-select (in, multiselect), none for valueless operators; values keep their type (a number stays a number; a date is an ISO date string). |
+| UC-4 | `evaluateQuery(query, record, fields)` returns the same answer the current data-table evaluator does for every existing operator on untyped/text data (regression parity), and type-correct answers for numbers and dates (date "on 2027-03-14" matches any time that day in the given zone-less date). |
+| UC-5 | `toSql(query, fields, { dialect: 'postgres' \| 'mysql' \| 'sqlite' \| 'mssql' })` returns `{ sql, params }` with **only placeholders for values** and field names validated against `fields` (quoted per dialect); an unknown field throws; no value is ever interpolated. |
+| UC-6 | `toMongo(query, fields)` returns a MongoDB filter document; `toJsonLogic(query)` returns JSON Logic; `serializeQuery`/`parseQuery` round-trip a query through a compact URL-safe string. |
+| UC-7 | `validateQuery(query, fields)` reports incomplete rules (no field, missing value, between with one bound, unknown field/operator); the component marks them inline and exposes `valid()`. Empty groups are valid and match everything. |
+| UC-8 | `maxDepth` limits nesting (the "Add group" button disappears at the limit); `allowNot`, `allowGroups`, `combinators` restrict the UI. |
+| UC-9 | Every control has an accessible name ("Field for condition 2", "Operator", "Value"); groups are `role="group"` named "Group 1 (match all)"; AND/OR is a labelled toggle with pressed state; add/remove moves focus sensibly and is announced; full keyboard use; touch targets ≥ 44 px. |
+| UC-10 | RTL and all 10 library locales: labels and operator names come from `query-builder.locales.ts`; layout mirrors. |
+| UC-11 | At 320 px each condition stacks (field / operator / value on separate rows) without horizontal overflow. |
+| UC-12 | **Custom mode:** `<ng-template uiQueryValueEditor="rating" let-ctx>` registers a value editor for a custom field type; `<ng-template uiQueryFieldLabel let-field>` customises field rendering; `class` on host. |
+| UC-13 | `ui-data-table` with `enableAdvancedFilter` uses `ui-query-builder`, derives field types from column definitions (`ColumnDef.filterType` or `editType`), keeps its toolbar popover, view state and server query working; **server export now includes the advanced filter**. |
+| UC-14 | Saved data-table view-state tokens and server code written for the old shape keep working: `applyViewState` migrates a version-1 token (`column` → `field`) to the new version; the registry `breaking[]` entry documents the renamed types/selector so `update` shows them. |
+
+### 1.4 Explicitly out of scope
+
+- Drag-and-drop reordering of rules (follow-up; reorder via keyboard
+  move-up/down buttons is in scope only if trivial — it is **not** required).
+- OData, Elasticsearch, GraphQL filter outputs.
+- Server-side execution helpers beyond the pure converters.
+- Natural-language → query (the data-table NL filter stays as it is).
+- Relative dates ("last 7 days") — follow-up; record in the log if requested.
+
+---
+
+## 2. QA section — tests are written FIRST
+
+> **The agent must write every test in this section before writing any
+> implementation code.**
+
+Real-shaped fields: a CRM contacts schema (name text, age number, signupDate
+date, active boolean, country select with 20 options, tags multiselect) and
+real records. Move — do not duplicate — the existing evaluator tests into
+`lib/query.spec.ts`, adapting imports; they are the parity oracle for UC-4.
+
+### 2.1 Traceability
+
+| Test ID | Test name | Proves | Type |
+|---|---|---|---|
+| T-1 | (moved) existing `matchesCondition`/`evaluateAdvancedFilter` cases, now against `evaluateQuery` with untyped fields — unchanged expectations | UC-4 | unit |
+| T-2 | `typed evaluation: number between, date on/before/after incl. timestamps within the day, boolean, in/notIn, multiselect containsAny/All, NOT groups` | UC-4 | unit |
+| T-3 | `operatorsFor(type)` table and field-change reset rules | UC-2 | unit |
+| T-4 | `toSql per dialect: placeholders only, identifiers quoted, unknown field throws, injection strings stay in params` (inputs include `'; DROP TABLE x; --` and a field named `name"; --`) | UC-5 | unit |
+| T-5 | `toMongo and toJsonLogic produce the documented shapes for the CRM query; JSON Logic result agrees with evaluateQuery on 100 records` | UC-6 | unit |
+| T-6 | `parseQuery(serializeQuery(q))` deep-equals q for nested, NOT, between, multiselect, unicode values; malformed strings return a typed error | UC-6 | unit |
+| T-7 | `validateQuery` flags each incomplete-rule class; empty group valid | UC-7 | unit |
+| T-8 | `component: add condition/group, switch combinator, negate, remove — emitted trees are new objects with the expected content` | UC-1, UC-8 | component |
+| T-9 | `typed editors render per type and emit typed values (number stays number, date ISO)` | UC-3 | component |
+| T-10 | `maxDepth / allowNot / allowGroups / combinators restrict the UI` | UC-8 | component |
+| T-11 | `accessible names, group roles, toggle pressed state, focus after add/remove, live announcements` | UC-9 | component |
+| T-12 | `he locale: labels translated and layout mirrored (rects)` | UC-10 | browser |
+| T-13 | `320px stacks without overflow; coarse targets ≥ 44px` | UC-9, UC-11 | browser |
+| T-14 | `custom value editor template for a custom type, custom field label template` | UC-12 | component |
+| T-15 | `data-table integration: toolbar popover uses ui-query-builder; column types derived; filtering, query output, view state still work; export query includes advancedFilter` (update the existing integration/query/view-state/browser tests in place — do not add parallel ones) | UC-13 | component |
+| T-16 | `applyViewState migrates a v1 token with column keys` | UC-14 | unit |
+| T-17 | Storybook: simple, all types, nested + NOT, restricted, custom editor, RTL, mobile — axe clean | all | a11y |
+| T-18 | e2e harness `e2e/harness/query-builder/` (consumer install; build a nested query; see the JSON) + extend `e2e/harness/data-table` with one advanced-filter journey | UC-1, UC-13 | e2e |
+
+### 2.2 Edge cases
+
+Empty query; single condition; depth 5; 200 conditions (render < 50 ms);
+`between` with reversed bounds (normalized or invalid — pick **invalid** with a
+message); select field with zero options; date field values with and without
+time; null/undefined record values for every operator; unicode/RTL values.
+
+### 2.3 Coverage
+
+`lib/query*.ts` 100%; `ui/query-builder/**` ≥ 95% lines; data-table changes
+covered by the updated tests.
+
+### 2.4 Mutation check (before Done)
+
+Interpolate a value into SQL instead of a placeholder; skip field-name
+validation in `toSql`; make NOT apply to the first child only; let `between`
+be exclusive; drop the v1 → v2 migration; leave `advancedFilter` out of the
+export query again; keep the old operator when the field type changes.
+
+---
+
+## 3. Architecture section
+
+### 3.1 Usability — public API
+
+**Simple mode**
+
+```html
+<ui-query-builder [fields]="fields" [(query)]="query" />
+```
+
+```ts
+fields: QueryField[] = [
+  { name: 'name', label: 'Name', type: 'text' },
+  { name: 'age', label: 'Age', type: 'number' },
+  { name: 'signupDate', label: 'Signed up', type: 'date' },
+  { name: 'country', label: 'Country', type: 'select', options: countries },
+];
+query = signal<QueryGroup>(emptyQuery());
+matches = computed(() => contacts().filter(c => evaluateQuery(this.query(), c, this.fields)));
+const { sql, params } = toSql(this.query(), this.fields, { dialect: 'postgres' });
+```
+
+**Custom mode**
+
+```html
+<ui-query-builder [fields]="fields" [(query)]="query" [maxDepth]="2" [allowNot]="false">
+  <ng-template uiQueryValueEditor="rating" let-ctx>
+    <ui-rating [value]="ctx.value" (valueChange)="ctx.setValue($event)" />
+  </ng-template>
+</ui-query-builder>
+```
+
+Types (`lib/query.ts`): `QueryFieldType = 'text' | 'number' | 'date' |
+'boolean' | 'select' | 'multiselect' | (string & {})`, `QueryField`,
+`QueryOperator`, `QueryCondition { type: 'condition'; field; operator; value? }`,
+`QueryGroup { type: 'group'; combinator: 'and' | 'or'; not?: boolean; rules }`,
+`QueryRule`, `QueryIssue`. Functions: `emptyQuery`, `operatorsFor`,
+`evaluateQuery`, `validateQuery`, `toSql`, `toMongo`, `toJsonLogic`,
+`serializeQuery`, `parseQuery`.
+
+Component inputs: `fields`, `query = model<QueryGroup>()`, `maxDepth = 3`,
+`allowNot = true`, `allowGroups = true`, `combinators = ['and', 'or']`,
+`locale`, `class`. Signals: `valid()`, `issues()`.
+
+Data-table: `ColumnDef.filterType?: QueryFieldType` (falls back to
+`editType`, then `'text'`), `ColumnDef.filterOptions?`. `advancedFilter` model
+becomes `QueryGroup | null`. Toolbar labels `filterButton`/`clearFilters` move
+into the data-table locale proper (they are host labels).
+
+### 3.2 Efficiency
+
+Evaluation is O(rules) per record with field lookups pre-indexed once per
+query (`Map<name, QueryField>`); data-table filtering of 100k rows with a
+10-condition query: < 60 ms p95 (measured best-of-3, compare against the
+current evaluator on the same data and record both). Rules tracked by a stable
+generated `id` (not `$index`) so focus survives removals.
+
+### 3.3 DX
+
+- `query` is plain JSON; safe to persist and send.
+- `toSql` errors: `QueryFieldError('Unknown field "emial" — declared fields: name, email, …')`.
+- Dev-mode warning when a condition references a field missing from `fields`
+  (rendered as an invalid rule, not dropped silently).
+- Docs page: "Filter an array", "Send to your API", "Generate SQL safely",
+  "Custom field types".
+
+### 3.4 Implementation options
+
+**Option 1 — Move the file as-is into `ui/query-builder/`, keep types/evaluator
+in data-table, add types later.**
+Pros: smallest diff. Cons: the standalone component would import data-table
+types — the opposite of "table-independent"; typed editors would be bolted on
+later anyway; form-builder (next) could not use the evaluator without pulling
+in data-table.
+
+**Option 2 — Pure `lib/query.ts` (+ `lib/query-export.ts`) as the single
+source of types/evaluation; new typed `ui-query-builder` built from library
+controls; data-table depends on both and drops its copies.**
+Pros: one evaluator for table, form-builder show-if rules and consumers;
+typed and accessible from the start; data-table shrinks. Cons: touches
+data-table's public types (breaking, pre-1.0 — documented via `breaking[]`
+and a view-state migration because tokens are persisted data).
+
+**Option 3 — Keep data-table's builder and write a second, generic one.**
+Pros: zero risk to data-table. Cons: two builders and two evaluators to keep
+consistent — the drift this repo has paid for before. Ruled out.
+
+**✅ Chosen: Option 2.** Per the project's pre-1.0 rule there are no alias
+types left behind for the old names — except the **persisted** view-state
+token, which is data in users' databases and therefore migrated.
+
+### 3.5 Files
+
+```text
+packages/components/lib/query.ts (+ .spec.ts)          # types, operatorsFor, evaluateQuery, validateQuery, (de)serialize
+packages/components/lib/query-export.ts (+ .spec.ts)   # toSql, toMongo, toJsonLogic
+packages/components/ui/query-builder/
+  index.ts
+  query-builder.component.ts / .html / .css
+  query-builder.locales.ts      # 10 locales — seed from data-table's advancedFilter sections
+  query-builder.directives.ts   # uiQueryValueEditor, uiQueryFieldLabel
+  query-builder.component.spec.ts / .browser.spec.ts
+  query-builder.stories.ts
+  sub/query-group.component.ts / .html
+  sub/query-condition.component.ts / .html
+  sub/query-value-editor.component.ts / .html
+packages/components/ui/data-table/   # edits: remove sub/data-table-filter-builder.*, re-point imports,
+                                     # types → lib/query, locales, export query fix, view-state v2 migration
+packages/cli/src/registry/index.ts   # new hand-authored entry 'query-builder' (category: form) — sync-registry
+                                     # does NOT invent entries (see ideas-backlog-index.md item 2)
+packages/components/registry.json    # regenerated; data-table gains dependency query-builder; add breaking[] entry
+packages/cli/scripts/stage-package-lib.ts  # decide: re-export ui-query-builder from the data-table package's
+                                           # public API (recommended) — record decision in the log
+```
+
+Then: `npm run docs:regen` (api-docs, component-docs, llms.txt reference the
+old file), update demo `data-table-demo.component.html:422` and the data-table
+story, add a query-builder demo page.
+
+### 3.6 Risks
+
+| Risk | Mitigation |
+|---|---|
+| Regression in data-table filtering semantics | T-1 parity oracle moved verbatim; perf comparison recorded |
+| Breaking consumers who imported `DataTableFilterBuilderComponent` / `FilterGroup` | `breaking[]` registry entry + release note; pre-1.0 policy |
+| Persisted view tokens break | v1 → v2 migration, T-16 |
+| SQL injection via field names | allow-list against `fields`, dialect quoting, T-4 hostile names |
+| Compiled data-table package changes | **requires a `data-table` package release** after merge — record in the pending-releases memory; CLI publish not required unless the manifest shape changes (`breaking[]` already exists in the shape) |
+| Registry entry missing (sync doesn't invent) | hand-author `registry/index.ts` entry; verify `add query-builder` in e2e |
+
+---
+
+## 4. Task table (ordered = implementation order)
+
+| # | Task | Proves | Status | Completed | Score | Retrospective |
+|---|------|--------|--------|-----------|-------|---------------|
+| 1 | Move evaluator tests to `lib/query.spec.ts` (T-1) and write failing T-2, T-3, T-7 | UC-2, UC-4, UC-7 | ⬜ Not started | — | — | — |
+| 2 | Implement `lib/query.ts` (types, operatorsFor, evaluateQuery, validateQuery) | UC-2, UC-4, UC-7 | ⬜ Not started | — | — | — |
+| 3 | Write failing T-4…T-6; implement `lib/query-export.ts` + (de)serialize | UC-5, UC-6 | ⬜ Not started | — | — | — |
+| 4 | Write failing T-8…T-11, T-14; implement `ui-query-builder` (group/condition/value editor subs, locales, custom templates) | UC-1, UC-3, UC-8, UC-9, UC-12 | ⬜ Not started | — | — | — |
+| 5 | T-12, T-13: RTL, mobile stacking, touch sizes | UC-10, UC-11 | ⬜ Not started | — | — | — |
+| 6 | Re-point data-table (T-15, T-16): delete old sub-builder, types, locales, export-query fix, view-state migration, registry entry + `breaking[]` | UC-13, UC-14 | ⬜ Not started | — | — | — |
+| 7 | Storybook (T-17), demo page, e2e scaffold + data-table journey (T-18), `sync-registry --fix`, `docs:regen`, package public-API decision, mutation check §2.4 | all | ⬜ Not started | — | — | — |
+
+## Definition of Done (per task)
+
+A task row may be marked ✅ Done only when **all** of these pass:
+
+1. **Fully tested** — every test named for this task is written and passing.
+2. **Fully covered** — no uncovered lines introduced in the files touched.
+3. **Zero lint errors** — `npm run lint` clean.
+4. **Zero SonarQube issues** — the **full server scan** (`npm run sonar:gate`
+   against `http://localhost:9000` — coverage re-measured unless the tree
+   fingerprint proves it current) run and clean on the changed code. eslint is NOT a substitute. If the token, server, or Docker
+   is unavailable, the task is **blocked, not done** — stop and tell the user.
+5. **Review gate ≥ 91** — invoke the `review-gate` skill and reach a score of
+   at least 91 from a fresh independent reviewer.
+
+Then, and only then, update this spec's task row with:
+
+- **Completed** — the date/time (`date +"%Y-%m-%d %H:%M"`).
+- **Score** — the review-gate score.
+- **Retrospective** — 1–2 sentences: what went well, and what to improve later.
+
+Marking a row Done without all five is a process violation, not a shortcut.
+
+> Wave note: in a parallel wave the agent runs `npm run sonar` while iterating;
+> the lead runs the single `npm run sonar:gate` on the integration branch.
+
+---
+
+## 5. Build log
+
+_(append-only; never delete entries)_

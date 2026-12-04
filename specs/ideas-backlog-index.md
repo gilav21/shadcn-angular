@@ -418,3 +418,17 @@ have been.
 | `scheduler-spec.md` | ⬜ | ⬜ |
 | `component-changelog-spec.md` | ⬜ | ⬜ |
 | `stackblitz-playground-spec.md` | ✅ 2026-08-21 | ⬜ — replaces a shipped feature that hangs |
+
+## ⚠️ Status update — 2026-12-04
+
+The Progress table above is stale; it was not updated as later work landed.
+Checked against the source on 2026-12-04:
+
+- `form-controls-small` shipped: `time-picker`, `signature-pad`,
+  `currency-input` and `duration-input` all exist under `packages/components/ui/`.
+- `data-table-contracts` is done: every task row in its spec is ✅ (2026-08-25).
+- `stackblitz-playground` shipped in PR #122.
+- `scheduler`, `form-builder`, `query-builder-extraction` and `diff-viewer` are
+  now specced in **`specs/large-components-index.md`**. The query builder keeps
+  its extraction scope, but the spec file is `query-builder-spec.md`. The form
+  builder is split into a renderer spec and a designer spec.

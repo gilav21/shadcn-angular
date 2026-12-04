@@ -1,0 +1,351 @@
+# Scheduler — Interaction & Editing — Spec
+
+> # 🛑 STOP — READ BEFORE ANY WORK
+>
+> **This spec depends on:** `scheduler-time-and-recurrence-lib-spec.md` ·
+> `scheduler-views-spec.md`
+>
+> **Before writing any code, verify each prerequisite is complete** by checking
+> its Completion Log — every task row must show a review score ≥ 91.
+>
+> **If any prerequisite is incomplete: STOP IMMEDIATELY. Do not start. Do not
+> work around it. Do not implement the prerequisite yourself.** Alert the user
+> that this spec is blocked, name the missing prerequisite, and end your turn.
+
+**Status:** not started
+**Scope:** everything that *changes* events in `ui-scheduler`: drag-to-create,
+drag-move, resize, keyboard move/resize, quick-view popover, the full event
+editor (incl. recurrence editor and time zone picker), "this / this and
+following / all" scopes for recurring events, delete, undo, ICS import/export
+actions.
+**Source plan:** maintainer request 2026-12-04 — "an Outlook-like full way to
+display and manage meetings and events".
+
+---
+
+## 0. What already exists (verified 2026-12-04)
+
+| Claim | Verified state |
+|---|---|
+| Mouse + touch drag helpers | ✅ `lib/touch.ts`: `onPointerDrag(onMove, onEnd, start)` (:583-637, follows the grabbing finger), `isDragHeld` (:562), `onLongPress` (:70, 500 ms, cancels after 10 px), `onDoubleTap` (:236), `onContextGesture` (:328). ⚠️ `onPointerDrag` is being changed by the open branch `fix/297-touch-drag-finger` (#297/#306): **build against master after that work merges**, and re-read the signatures then. |
+| Auto-scroll while dragging | ✅ `lib/auto-scroll.ts:112` `startAutoScroll({ edge, maxSpeed })` → `{ update(x, y), stop() }`, finds the scrollable ancestor under the pointer. |
+| Reference drag pattern | ✅ `ui/sortable/sortable.component.ts:822-864`: `isDragHeld` guard → `startAutoScroll()` → `onPointerDrag(move, end, start)`. Follow it. (Kanban uses HTML5 DnD — mouse-only — do **not** copy kanban.) |
+| Editor building blocks | ✅ `ui-dialog` (`open = model`), `ui-sheet` (mobile), `ui-popover`, `ui-input`, `ui-textarea`, `ui-date-picker` (CVA, `date` input + `dateChange`), `ui-time-picker` (`value = model<string|null>` `HH:mm`), `ui-select`, `ui-switch`, `ui-checkbox`, `ui-toggle-group`, `ui-number-input`, `ui-autocomplete` (zone search), `ui-field` + `ui-field-error`, `ui-alert-dialog`, `ui-toast` (with `promise()`), `ui-color-picker`. |
+| Imperative dialog open | ⚠️ No service API; only `ConfirmDirective` (`ui/button/confirm.directive.ts:63-97`) creates a component imperatively. The editor is therefore **declared in the scheduler's template** and opened via its `open` model — no new service. |
+| Undo infrastructure | ⚠️ Not generic. Pattern to copy: `ui/infinite-canvas/addons/node-editor/node-editor.history.ts` (command + inverse, coalescing, limit). |
+
+---
+
+## 1. Product Manager section
+
+### 1.1 Business logic
+
+The scheduler stays **controlled**: it never mutates `events`. Every change is
+emitted as a typed **change request**; the consumer applies it (optimistically
+or after a server call) and passes new `events` back. A helper,
+`applySchedulerChange(events, change)`, applies a request to an array for
+consumers who keep events in memory.
+
+Interactions (Outlook parity):
+
+- **Create:** drag across empty slots (time grid) or days (month / all-day
+  row) → a draft block → release opens the quick-create popover (title + Save /
+  More options). Double-click/double-tap a slot creates a default-length event.
+- **Move:** drag an event to another time/day (snapping to `slotDuration`,
+  15-min default), across the all-day row ↔ timed area, and across days in
+  month view. Hold `Alt` (or a toolbar "copy" toggle on touch) to duplicate.
+- **Resize:** drag the bottom edge (time grid) or the end of a month bar.
+- **Keyboard:** with an event focused, `Alt+↑/↓` moves by a slot,
+  `Alt+←/→` by a day, `Alt+Shift+↑/↓` resizes; `Enter` opens it; `Delete`
+  deletes (with confirm); `N` / `Enter` on an empty slot creates.
+- **Quick view:** clicking an event opens a popover with time, zone, location,
+  recurrence text, organizer/attendees, and Edit / Delete.
+- **Editor:** a dialog (sheet on mobile): title, all-day switch, start
+  date+time, end date+time, time zone, repeat (presets + custom RRULE editor
+  with live `describeRRule` text and "ends never / on date / after N"),
+  calendar, colour, location, description, attendees (display + simple add by
+  email), and custom fields via a projected template.
+- **Recurring edit scope:** changing or deleting an occurrence of a series
+  asks "This event / This and following events / All events" (Outlook
+  wording); the emitted change carries the scope and the lib computes the
+  resulting series edits (override, split, or series update).
+- **Undo:** after a change, a toast offers Undo; `Ctrl/Cmd+Z` inside the
+  scheduler undoes the last change (emits the inverse change request).
+- **ICS:** `exportICS(range?)` method and optional toolbar actions
+  "Import .ics" (emits `importRequest` with parsed events) / "Export".
+- **Permissions:** `readonly`, per-event `editable: false`, and per-calendar
+  `editable` disable the relevant gestures and controls.
+
+### 1.2 Why the customer wants this
+
+Displaying events is half a calendar; the reason teams buy one is the
+direct-manipulation editing and correct recurring-series handling. Getting
+"this and following" right across overrides and EXDATEs is exactly where
+hand-built calendars corrupt data. A controlled, typed change stream fits
+every backend (REST, GraphQL, Firestore) without the library owning state.
+
+### 1.3 Use cases — definition of done
+
+| ID | Use case |
+|---|---|
+| UC-1 | Dragging across empty slots in the week view shows a draft block snapped to `slotDuration`; releasing opens quick-create; Save emits `eventCreate({ event })` with the dragged range in the display zone (event `timeZone` = display zone). |
+| UC-2 | Dragging across days in month view or the all-day row creates an all-day event spanning those days (date-only `start`/exclusive `end`). |
+| UC-3 | Dragging an event to another slot/day emits `eventChange({ before, after, scope })` with start/end moved by the snapped delta, preserving duration; dragging between the all-day row and the timed area converts it (timed default length 1 h). |
+| UC-4 | Resizing an event's end emits `eventChange` with only `end` changed; the event cannot be resized below one slot or before its start. |
+| UC-5 | All drags work with mouse and with touch: touch starts with a long-press (so scrolling still works), follows the finger that started it, auto-scrolls near edges, and a second finger does not end the drag. `Escape` or `touchcancel` cancels and restores. |
+| UC-6 | Keyboard move/resize/create/delete as listed in §1.1, each announced ("Moved Standup to Tuesday 10:00"). |
+| UC-7 | Clicking an event opens a quick-view popover (dialog-sheet on mobile) with localized time range incl. zone, recurrence description, location, organizer/attendees and Edit/Delete actions. |
+| UC-8 | The editor dialog edits every field in §1.1, validates (title required, end after start, valid RRULE, UNTIL after start) with field errors, and Save emits `eventCreate` or `eventChange`; Cancel emits nothing. |
+| UC-9 | The repeat field offers None / Daily / Weekdays / Weekly on <day> / Monthly on <ordinal weekday> / Monthly on day <n> / Yearly / Custom; Custom edits FREQ, INTERVAL, BYDAY, monthly mode, end (never / until / count) and shows the live `describeRRule` sentence. |
+| UC-10 | The time zone field lists `Intl.supportedValuesOf('timeZone')` with search, shows the current offset ("GMT+2 Jerusalem"), and changing it keeps the wall-clock times as typed (Outlook behaviour). |
+| UC-11 | Changing or dragging an occurrence of a recurring series prompts for scope; **This event** emits an override (`seriesId` + `recurrenceId`); **This and following** emits a split (truncated series + new series); **All events** emits a series update that shifts every occurrence by the same delta. Deleting uses the same prompt (EXDATE / truncate / delete series). |
+| UC-12 | `applySchedulerChange(events, change)` applies any emitted change (create, change incl. every scope, delete incl. every scope) to an array, and applying the change then its `inverse` returns the original array (deep-equal). |
+| UC-13 | After any change a toast with Undo appears; Undo or `Ctrl/Cmd+Z` emits the inverse change; history keeps the last 50 changes. |
+| UC-14 | `readonly`, `event.editable === false` and `calendar.editable === false` disable drag, resize, keyboard edit and the Edit/Delete buttons for the affected events, with the quick view still available. |
+| UC-15 | `exportICS()` returns a VCALENDAR of the visible (or given) range's series; the toolbar "Import .ics" opens a file picker, parses with `parseICS`, and emits `importRequest({ events, skipped })` — it does not add events itself. |
+| UC-16 | **Custom mode:** the consumer can replace the editor entirely (`<ng-template uiSchedulerEditor let-draft let-save="save" let-cancel="cancel">`), add fields to the built-in editor (`<ng-template uiSchedulerEditorFields let-draft>`), or turn off built-in UI (`[editor]="false"` → consumer listens to `editRequest` and opens their own). |
+| UC-17 | `eventChange` can be **rejected**: the consumer returns `false` from a `canChange(change)` input function (sync or Promise), and the dragged event snaps back with an announcement; a rejected Promise shows the error via toast. |
+| UC-18 | Everything works in RTL (drag direction mirrors, `Alt+←/→` follows visual direction), at 320 px (editor becomes a full-height sheet), and on touch-only devices (no hover dependency, ≥ 44 px handles; the resize handle is always visible on touch for the focused event). |
+
+### 1.4 Explicitly out of scope
+
+- Sending invitations, RSVP handling, free/busy lookup, room booking,
+  reminders/notifications (consumer concerns; attendees are display + simple
+  add).
+- Rich-text event descriptions (plain text; a consumer can project the RTE via
+  UC-16).
+- Conflict detection beyond `canChange` (the consumer decides).
+- Multi-select / bulk move of events; copy-paste between days (follow-up).
+- Persisting undo history across reloads.
+
+---
+
+## 2. QA section — tests are written FIRST
+
+> **The agent must write every test in this section before writing any
+> implementation code.**
+
+Use the `team-week` fixture from the views spec. Drag tests drive real pointer
+and touch events in the browser leg (`userEvent`/CDP touch), assert emitted
+payload **content** and the resulting rendered position after the test host
+applies the change via `applySchedulerChange`.
+
+### 2.1 Traceability
+
+| Test ID | Test name | Proves | Type |
+|---|---|---|---|
+| T-1 | `drag-create in week view snaps to 30-min slots and Save emits the event in the display zone` | UC-1 | browser |
+| T-2 | `drag-create across month days creates an all-day event with exclusive end` | UC-2 | browser |
+| T-3 | `drag-move by +1 day +90 min keeps duration; all-day ↔ timed conversion` | UC-3 | browser |
+| T-4 | `resize changes only end and clamps to one slot` | UC-4 | browser |
+| T-5 | `touch: long-press starts, finger identity is followed, second finger ignored, edge auto-scroll, touchcancel restores` | UC-5 | browser |
+| T-6 | `Escape mid-drag restores and emits nothing` | UC-5 | browser |
+| T-7 | `keyboard Alt+arrows move/resize, N creates, Delete confirms — each announced` | UC-6 | browser |
+| T-8 | `quick view shows zone-qualified time, describeRRule text, attendees; Edit/Delete present` | UC-7 | component |
+| T-9 | `editor validates required title, end after start, until after start; Save emits create vs change; Cancel emits nothing` | UC-8 | component |
+| T-10 | `repeat presets map to the expected RRULE for a Tuesday 2nd-week start; Custom builds FREQ/INTERVAL/BYDAY/ends and shows the live sentence` | UC-9 | component |
+| T-11 | `time zone search finds "Jerusalem", shows offset, and keeps typed wall-clock times when changed` | UC-10 | component |
+| T-12 | `scope prompt: this → override; following → split; all → series shift — for move and for delete` | UC-11 | component |
+| T-13 | `applySchedulerChange + inverse round-trips every change kind and scope` (table-driven over the fixture, incl. a series that already has overrides and EXDATEs) | UC-12 | unit |
+| T-14 | `undo toast and Ctrl+Z emit the inverse; history capped at 50` | UC-13 | component |
+| T-15 | `readonly / editable:false / calendar editable:false disable gestures and buttons but keep quick view` | UC-14 | component |
+| T-16 | `exportICS round-trips through parseICS; import emits importRequest with parsed + skipped` | UC-15 | component |
+| T-17 | `custom editor template, extra editor fields, and editor=false + editRequest` | UC-16 | component |
+| T-18 | `canChange false (sync) snaps back with announcement; rejected Promise snaps back and toasts` | UC-17 | browser |
+| T-19 | `RTL drag direction and Alt+←/→ follow visual direction; 320px editor is a full sheet; coarse-pointer handle ≥ 44px` | UC-18 | browser |
+| T-20 | Storybook: create, move, resize, recurring scope prompt, editor (all repeat modes), readonly, custom editor — axe clean (dialog + popover open states included) | all | a11y |
+| T-21 | e2e: consumer install; create by drag; move; edit title in dialog; change a recurring occurrence with "This event"; undo | UC-1, UC-3, UC-8, UC-11, UC-13 | e2e |
+
+### 2.2 Edge cases
+
+Drag across a DST transition (wall-clock delta preserved for the event's own
+zone); move an occurrence onto another occurrence of the same series; "this and
+following" on the **first** occurrence (= all) and on the **last**; COUNT-based
+series split; delete the only remaining occurrence; drag ending outside the
+scheduler (cancels); drag while the grid is scrolled; two quick successive
+changes before the consumer echoes `events` (draft stays at the new place until
+the echo or a timeout of 5 s, then reverts with an announcement).
+
+### 2.3 Coverage
+
+New code ≥ 95% lines; `scheduler-changes.ts` (apply/inverse) 100%.
+
+### 2.4 Mutation check (before Done)
+
+Use the display zone for the drag delta of an event in another zone; make
+"all events" also move overrides that were moved individually; drop the
+`touchcancel` restore; emit `eventChange` on Cancel; invert the RTL day delta;
+skip the scope prompt for overrides.
+
+---
+
+## 3. Architecture section
+
+### 3.1 Usability
+
+**Simple mode — in-memory**
+
+```ts
+events = signal<SchedulerEvent[]>(seed);
+onChange(change: SchedulerChange) {
+  this.events.update(list => applySchedulerChange(list, change));
+}
+```
+
+```html
+<ui-scheduler [events]="events()"
+  (eventCreate)="onChange($event)" (eventChange)="onChange($event)" (eventDelete)="onChange($event)" />
+```
+
+**Server-backed with veto**
+
+```html
+<ui-scheduler [events]="events()" [canChange]="saveToServer" (eventChange)="onChange($event)" />
+```
+
+```ts
+saveToServer = (change: SchedulerChange) =>
+  firstValueFrom(this.api.save(change)).then(() => true);
+```
+
+**Custom editor**
+
+```html
+<ui-scheduler [events]="events()">
+  <ng-template uiSchedulerEditorFields let-draft>
+    <ui-field><ui-field-label>Project</ui-field-label>
+      <ui-select [(value)]="draft.meta.projectId" [options]="projects()" />
+    </ui-field>
+  </ng-template>
+</ui-scheduler>
+```
+
+New inputs: `readonly = false`, `editor = true`, `canChange?:
+(c: SchedulerChange) => boolean | Promise<boolean>`, `snapMinutes?` (default
+`slotDuration`), `defaultEventMinutes = 60`, `undo = true`,
+`icsActions = false`. Outputs: `eventCreate`, `eventChange`, `eventDelete`
+(all `SchedulerChange`), `editRequest`, `importRequest`. Methods:
+`exportICS(range?)`, `undo()`, `openEditor(occurrenceOrDraft)`.
+
+```ts
+export type SchedulerScope = 'this' | 'following' | 'all';
+export type SchedulerChange =
+  | { kind: 'create'; event: SchedulerEvent }
+  | { kind: 'update'; before: SchedulerEvent; after: SchedulerEvent; scope?: SchedulerScope; occurrenceKey?: string }
+  | { kind: 'delete'; event: SchedulerEvent; scope?: SchedulerScope; occurrenceKey?: string };
+export function applySchedulerChange(events: SchedulerEvent[], change: SchedulerChange): SchedulerEvent[];
+export function invertSchedulerChange(change: SchedulerChange): SchedulerChange;
+```
+
+The scoped change is **expressed as data** (scope + occurrence key);
+`applySchedulerChange` uses the lib's `splitSeries`/override helpers so the
+consumer's backend can do the same on the server with the same pure code.
+
+### 3.2 Efficiency
+
+Drag feedback updates only the dragged block's CSS variables in an rAF loop
+(no re-layout of other events until drop): < 4 ms per move frame p95 with 500
+events in view (measured, best of 3). The editor dialog is lazily rendered
+(`@if (editorOpen())`).
+
+### 3.3 DX
+
+- One union type, two helpers; every output uses the same `SchedulerChange`.
+- Dev-mode warning when `eventChange` has no listener and `readonly` is false:
+  "ui-scheduler: events can be dragged but nothing listens to (eventChange);
+  set [readonly]=\"true\" or handle the change."
+- Docs: "Saving changes", "Recurring edits explained" (with the three scopes
+  drawn), "Using your own editor".
+
+### 3.4 Implementation options
+
+**Option 1 — Uncontrolled: the scheduler owns an internal copy and emits the
+new array.**
+Pros: zero wiring for demos. Cons: two sources of truth; server rejections and
+concurrent updates are awkward; recurring-scope results hidden inside the
+component.
+
+**Option 2 — Controlled: emit typed change requests; ship pure
+`applySchedulerChange`/`invertSchedulerChange`.**
+Pros: one source of truth, backend-agnostic, undo is just "emit the inverse",
+the same code can run server-side. Cons: one line of wiring for the simplest
+case (shown above).
+
+**✅ Chosen: Option 2.** It is also the only one where undo and `canChange`
+are simple.
+
+**Drag sub-decision:** pointer handling uses `onPointerDrag` + long-press
+start on touch (Option A) vs Pointer Events with `setPointerCapture` (Option B).
+B is cleaner, but the library standardised on `lib/touch.ts` (CLAUDE.md §6,
+resizable/slider/sortable), and #297 is fixing finger identity there — sharing
+that fix is worth more than API elegance. **Chosen: A.**
+
+### 3.5 Files
+
+```text
+packages/components/ui/scheduler/
+  scheduler-changes.ts (+ .spec.ts)      # apply/invert, pure
+  scheduler-drag.ts                      # gesture state machine, no DOM writes outside the dragged block
+  scheduler-history.ts                   # undo stack (pattern: node-editor.history.ts)
+  sub/scheduler-quick-view.component.ts / .html
+  sub/scheduler-editor.component.ts / .html / .css
+  sub/scheduler-recurrence-editor.component.ts / .html
+  sub/scheduler-timezone-select.component.ts / .html
+  sub/scheduler-scope-prompt.component.ts / .html   # uses ui-alert-dialog
+  scheduler.locales.ts                   # extend with editor/scope/undo labels (all 10 locales)
+```
+
+### 3.6 Risks
+
+| Risk | Mitigation |
+|---|---|
+| Touch drag vs scroll conflict | long-press to start, `touch-action: none` only on the dragged block, T-5 |
+| `lib/touch.ts` API changes from #297/#306 | build after merge; re-read signatures (banner note in §0) |
+| Recurring-scope data corruption | pure apply/invert with T-13 round-trip over overrides + EXDATEs |
+| Optimistic echo races | draft hold + 5 s revert (§2.2) |
+| Editor size on mobile | sheet variant + T-19 at 320 px |
+
+---
+
+## 4. Task table (ordered = implementation order)
+
+| # | Task | Proves | Status | Completed | Score | Retrospective |
+|---|------|--------|--------|-----------|-------|---------------|
+| 1 | Write failing T-13; implement `scheduler-changes.ts` (apply/invert, all scopes) | UC-11, UC-12 | ⬜ Not started | — | — | — |
+| 2 | Write failing T-1…T-7, T-18; implement drag state machine: create, move, resize, touch, keyboard, `canChange` | UC-1…UC-6, UC-17 | ⬜ Not started | — | — | — |
+| 3 | Write failing T-8, T-12, T-15; quick view, scope prompt, readonly/editable gating, delete | UC-7, UC-11, UC-14 | ⬜ Not started | — | — | — |
+| 4 | Write failing T-9…T-11; editor dialog, recurrence editor, time zone select | UC-8…UC-10 | ⬜ Not started | — | — | — |
+| 5 | Write failing T-14, T-16, T-17; undo history + toast, ICS import/export actions, custom editor slots | UC-13, UC-15, UC-16 | ⬜ Not started | — | — | — |
+| 6 | T-19 RTL/mobile/touch polish; perf measurement §3.2 | UC-18 | ⬜ Not started | — | — | — |
+| 7 | Storybook (T-20), demo page "Outlook-style team calendar" with copy-paste examples, extend e2e (T-21), `sync-registry --fix`, `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
+
+## Definition of Done (per task)
+
+A task row may be marked ✅ Done only when **all** of these pass:
+
+1. **Fully tested** — every test named for this task is written and passing.
+2. **Fully covered** — no uncovered lines introduced in the files touched.
+3. **Zero lint errors** — `npm run lint` clean.
+4. **Zero SonarQube issues** — the **full server scan** (`npm run sonar:gate`
+   against `http://localhost:9000` — coverage re-measured unless the tree
+   fingerprint proves it current) run and clean on the changed code. eslint is NOT a substitute. If the token, server, or Docker
+   is unavailable, the task is **blocked, not done** — stop and tell the user.
+5. **Review gate ≥ 91** — invoke the `review-gate` skill and reach a score of
+   at least 91 from a fresh independent reviewer.
+
+Then, and only then, update this spec's task row with:
+
+- **Completed** — the date/time (`date +"%Y-%m-%d %H:%M"`).
+- **Score** — the review-gate score.
+- **Retrospective** — 1–2 sentences: what went well, and what to improve later.
+
+Marking a row Done without all five is a process violation, not a shortcut.
+
+> Wave note: in a parallel wave the agent runs `npm run sonar` while iterating;
+> the lead runs the single `npm run sonar:gate` on the integration branch.
+
+---
+
+## 5. Build log
+
+_(append-only; never delete entries)_
