@@ -54,8 +54,12 @@ export function provideUiLocale(locale: Signal<string> | string): Provider {
  * what lets `<ui-rich-text-editor locale="he" uiRteFull>` localize fourteen
  * addon directives from one binding.
  *
- * `viewProviders` also works, and scopes the re-broadcast to the template
- * only, but nothing in the library needs that narrower reach today.
+ * `providers` also reach everything projected into the component, so do not
+ * add this to a component whose projected content is arbitrary consumer
+ * markup (a carousel's slides): a calendar inside a slide would switch to the
+ * carousel's language. Such a component's own parts read its input through
+ * `inheritLocale` instead. `viewProviders` scopes the re-broadcast to the
+ * template only.
  *
  * Neither placement cycles: the component lookup happens lazily inside the
  * `computed` below, not while the parent is still constructing.
@@ -77,6 +81,11 @@ export function provideUiLocale(locale: Signal<string> | string): Provider {
  *
  * Falls through to the upstream `UI_LOCALE_ID` (skipSelf) when the parent's
  * `locale` input is unset / empty.
+ *
+ * Only the locale *code* travels through the token, so a custom dictionary
+ * object on the parent reaches a child as a code it cannot look up. A child
+ * that reads the same dictionary type as its parent therefore also passes the
+ * parent's input through `inheritLocale`, which carries the object itself.
  */
 export function provideComponentLocale<T extends { locale: Signal<unknown> }>(
     forwardCmp: () => Type<T>,

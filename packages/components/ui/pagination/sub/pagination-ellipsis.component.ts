@@ -3,9 +3,11 @@ import {
   ChangeDetectionStrategy,
   input,
   computed,
+  inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { createLocaleSelector, inheritLocale, type LocaleInput } from '../../../lib/i18n';
+import { PaginationComponent } from '../pagination.component';
 import { PAGINATION_LOCALES, type PaginationLocale } from '../pagination.locales';
 
 @Component({
@@ -27,10 +29,14 @@ export class PaginationEllipsisComponent {
   /** Extra classes merged onto the gap marker. It matches a page link's 36×36 box so the row stays evenly spaced, is `aria-hidden`, and carries a localized "more pages" label for screen readers. */
   readonly class = input('');
 
-  /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
+  /** Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`. */
   readonly locale = input<LocaleInput<PaginationLocale>>();
 
-  protected readonly t = createLocaleSelector(this.locale, PAGINATION_LOCALES);
+  private readonly pagination = inject(PaginationComponent, { optional: true });
+  protected readonly t = createLocaleSelector(
+    inheritLocale(this.locale, () => this.pagination?.locale()),
+    PAGINATION_LOCALES,
+  );
 
   readonly classes = computed(() => cn(
     'flex h-9 w-9 items-center justify-center',

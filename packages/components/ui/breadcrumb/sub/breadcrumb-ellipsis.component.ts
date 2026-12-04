@@ -3,9 +3,11 @@ import {
   ChangeDetectionStrategy,
   input,
   computed,
+  inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { createLocaleSelector, inheritLocale, type LocaleInput } from '../../../lib/i18n';
+import { BreadcrumbComponent } from '../breadcrumb.component';
 import { BREADCRUMB_LOCALES, type BreadcrumbLocale } from '../breadcrumb.locales';
 
 @Component({
@@ -31,9 +33,13 @@ export class BreadcrumbEllipsisComponent {
   /** Extra classes merged onto the ellipsis marker. The dots are decorative (`aria-hidden`); a localized "more" label is exposed to screen readers behind them. */
   readonly class = input('');
 
-  /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` (which is broadcast by the parent `<ui-breadcrumb>`). */
+  /** Locale dictionary or registry key. Falls back to the parent `<ui-breadcrumb>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`. */
   readonly locale = input<LocaleInput<BreadcrumbLocale>>();
-  protected readonly t = createLocaleSelector(this.locale, BREADCRUMB_LOCALES);
+  private readonly breadcrumb = inject(BreadcrumbComponent, { optional: true });
+  protected readonly t = createLocaleSelector(
+    inheritLocale(this.locale, () => this.breadcrumb?.locale()),
+    BREADCRUMB_LOCALES,
+  );
 
   readonly classes = computed(() => cn('flex items-center justify-center', this.class()));
 }

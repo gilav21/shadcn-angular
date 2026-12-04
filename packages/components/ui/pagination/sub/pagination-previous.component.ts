@@ -3,9 +3,11 @@ import {
   ChangeDetectionStrategy,
   input,
   computed,
+  inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { createLocaleSelector, inheritLocale, type LocaleInput } from '../../../lib/i18n';
+import { PaginationComponent } from '../pagination.component';
 import { PAGINATION_LOCALES, type PaginationLocale } from '../pagination.locales';
 
 @Component({
@@ -28,10 +30,14 @@ export class PaginationPreviousComponent {
   /** Disables the button — set it on page 1. Nothing computes this for you in template mode, and the component emits no event of its own; bind your own click handler. */
   readonly disabled = input(false);
 
-  /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
+  /** Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`. */
   readonly locale = input<LocaleInput<PaginationLocale>>();
 
-  protected readonly t = createLocaleSelector(this.locale, PAGINATION_LOCALES);
+  private readonly pagination = inject(PaginationComponent, { optional: true });
+  protected readonly t = createLocaleSelector(
+    inheritLocale(this.locale, () => this.pagination?.locale()),
+    PAGINATION_LOCALES,
+  );
 
   readonly classes = computed(() => cn(
     'inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-md text-sm font-medium cursor-pointer',

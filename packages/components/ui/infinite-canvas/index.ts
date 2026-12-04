@@ -7,3 +7,4 @@ export * from './infinite-canvas.pointer';
 export * from './infinite-canvas.spatial-hash';
 export * from './infinite-canvas.transform';
 export * from './infinite-canvas.types';
+export * from './infinite-canvas.locales';

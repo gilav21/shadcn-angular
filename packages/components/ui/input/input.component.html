@@ -53,7 +53,7 @@
         (click)="clearValue()"
         tabindex="-1"
         [class]="clearButtonClasses()"
-        aria-label="Clear"
+        [attr.aria-label]="t().clear"
       >
         <ui-icon name="x" class="size-3.5" />
       </button>

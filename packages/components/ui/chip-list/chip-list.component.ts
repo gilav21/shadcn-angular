@@ -16,6 +16,8 @@ import { readableForeground } from '../../lib/color';
 import { BadgeComponent, type BadgeVariant } from '../badge';
 import { InputComponent } from '../input';
 import { UI_INPUT_GROUP } from '../../lib/input-group.token';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
+import { CHIP_LIST_LOCALES, type ChipListLocale } from './chip-list.locales';
 import { cva, type VariantProps } from 'class-variance-authority';
 
 /** `KeyboardEvent.keyCode` an IME reports while it owns the key. */
@@ -114,6 +116,14 @@ export class ChipListComponent implements ControlValueAccessor {
    * text field.
    */
   separatorKeys = input<string[]>([]);
+  /** Locale dictionary or registry key for the chips' remove-button labels. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<ChipListLocale>>();
+  private readonly t = createLocaleSelector(this.locale, CHIP_LIST_LOCALES);
+
+  /** Accessible name of the remove button for `chip`, from the active locale. */
+  removeChipLabel(chip: string): string {
+    return interpolate(this.t().removeItem, { item: chip });
+  }
 
   /** Emits the trimmed chip text after it has been appended — not emitted for text rejected as a duplicate. */
   chipAdded = output<string>();

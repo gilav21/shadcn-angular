@@ -13,6 +13,8 @@ import {
 } from '@angular/core';
 import { isDragHeld, onPointerDrag, pointOf } from '../../../lib/touch';
 import { cn, isRtl } from '../../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { RESIZABLE_LOCALES, type ResizableLocale } from '../resizable.locales';
 import { ResizablePanelGroupComponent } from '../resizable.component';
 import { ResizablePanelComponent } from './resizable-panel.component';
 
@@ -51,7 +53,7 @@ interface AdjacentPanels {
         [attr.aria-valuenow]="ariaValueNow()"
         [attr.aria-valuemin]="ariaValueMin()"
         [attr.aria-valuemax]="ariaValueMax()"
-        [attr.aria-label]="ariaLabel()"
+        [attr.aria-label]="ariaLabel() ?? t().resizeHandle"
       >
         @if (withHandle()) {
           <div [class]="gripClasses()">
@@ -90,8 +92,11 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   handleSize = input(4);
   /** Removes the divider entirely (it is `@if`-ed out, not just inert), freezing the panels at their current sizes and collapsing the gap between them. */
   disabled = input(false);
-  /** Accessible name for the `separator`. Give each handle a distinct one in a multi-panel group — it is what a screen-reader user hears before the arrow keys resize the pair. */
-  ariaLabel = input('Resize Handle');
+  /** Accessible name for the `separator`. Give each handle a distinct one in a multi-panel group — it is what a screen-reader user hears before the arrow keys resize the pair. Unset, it is the locale's `resizeHandle`. */
+  readonly ariaLabel = input<string>();
+  /** Locale dictionary or registry key for the default name. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<ResizableLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, RESIZABLE_LOCALES);
 
   /**
    * Fires continuously during a drag, and once per arrow-key press, with the two

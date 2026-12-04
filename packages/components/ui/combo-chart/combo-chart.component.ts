@@ -12,6 +12,8 @@ import {
     DestroyRef,
 } from '@angular/core';
 import { cn, isRtl } from '../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { COMBO_CHART_LOCALES, type ComboChartLocale } from './combo-chart.locales';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import {
     ChartSeries,
@@ -21,7 +23,7 @@ import {
 import {
     getChartColor,
     formatChartValueOrGap,
-    getChartSummary,
+    withChartTitle,
     extent,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain, bandScale } from '../../lib/chart-scale';
@@ -116,8 +118,13 @@ export class ComboChartComponent implements AfterViewInit {
      * the percentages are still plotted, but they are not a meaningful share.
      */
     readonly showCumulative = input(false);
-    /** Name given to the {@link showCumulative} line in the legend and its tooltip row. Ignored while `showCumulative` is false. */
-    readonly cumulativeLabel = input('Cumulative');
+    /** Name given to the {@link showCumulative} line in the legend and its tooltip row. Ignored while `showCumulative` is false. Unset, it is the locale's `cumulative`. */
+    readonly cumulativeLabel = input<string>();
+    /** Locale dictionary or registry key for the cumulative line's default name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<ComboChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, COMBO_CHART_LOCALES);
+    /** The cumulative line's name: {@link cumulativeLabel}, else the locale's. */
+    private readonly resolvedCumulativeLabel = computed(() => this.cumulativeLabel() ?? this.t().cumulative);
     /** Corner rounding of each bar rect, in px (SVG `rx`). Use `0` for square corners; keep it small since grouped bars are narrow. */
     readonly barRadius = input(2);
     /** Draw the dashed horizontal gridlines behind the plot, one per primary-axis tick. The secondary axis contributes none. */
@@ -176,7 +183,7 @@ export class ComboChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Combo chart', this.categories().length, this.title()),
+        withChartTitle(this.t().summary(this.categories().length), this.title()),
     );
 
     readonly categories = computed(() => this.barSeries()[0]?.data.map(d => d.name) ?? []);
@@ -302,7 +309,7 @@ export class ComboChartComponent implements AfterViewInit {
         return [
             {
                 key: '__cumulative__',
-                name: this.cumulativeLabel(),
+                name: this.resolvedCumulativeLabel(),
                 color: getChartColor(this.barSeries().length + explicit.length),
                 path: linePath(cumPoints, 'linear'),
             },
@@ -337,7 +344,7 @@ export class ComboChartComponent implements AfterViewInit {
         });
         if (this.showCumulative()) {
             rows.push({
-                label: this.cumulativeLabel(),
+                label: this.resolvedCumulativeLabel(),
                 value: `${(this.cumulativePercents()[i] ?? 0).toFixed(0)}%`,
                 color: getChartColor(this.barSeries().length + this.lineSeries().length),
             });

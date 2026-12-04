@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { openDialogAction, openDialogHandlers, ACTION_PARAMS } from './open-dialog.preset';
 import type { RichTextActionEvent } from '../actions-runtime';
+import { COMMON_LOCALES } from '../../../../../lib/i18n/common.locales';
 
 function clickEvent(params: Record<string, unknown>): RichTextActionEvent {
     const el = document.createElement('span');
@@ -37,6 +38,15 @@ describe('open-dialog preset', () => {
         expect(confirmBtn).toBeTruthy();
         confirmBtn.click();
         expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'T', body: 'B' }));
+    });
+
+    it('labels the dialog in the locale the action event carries', () => {
+        const handlers = openDialogHandlers(TestBed.inject(Injector));
+        handlers['preset.open-dialog']({ ...clickEvent({ title: 'T', body: 'B' }), locale: 'he' });
+        const backdrop = document.querySelector('[data-slot="preset-dialog"] button[aria-label]') as HTMLElement;
+        expect(backdrop.getAttribute('aria-label')).toBe(COMMON_LOCALES['he'].close);
+        const confirmBtn = document.querySelector('[data-testid="preset-dialog-confirm"]') as HTMLElement;
+        expect(confirmBtn.textContent?.trim()).toBe(COMMON_LOCALES['he'].confirm);
     });
 
     it('renders a custom component with params via the ACTION_PARAMS token', () => {

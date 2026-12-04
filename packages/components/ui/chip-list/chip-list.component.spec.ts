@@ -128,6 +128,20 @@ describe('ChipListComponent (standalone unit)', () => {
         fixture.detectChanges();
     });
 
+    it('names each remove button after its chip, in the active locale', () => {
+        component.writeValue(['React', 'Angular']);
+        fixture.detectChanges();
+        const labels = () => Array.from(
+            fixture.nativeElement.querySelectorAll('button[data-slot="chip-remove"]') as NodeListOf<HTMLButtonElement>,
+            (b) => b.getAttribute('aria-label'),
+        );
+        expect(labels()).toEqual(['Remove React', 'Remove Angular']);
+
+        fixture.componentRef.setInput('locale', 'he');
+        fixture.detectChanges();
+        expect(labels()).toEqual(['הסר את React', 'הסר את Angular']);
+    });
+
     // The cap itself is stylesheet-derived, so its size is asserted as rendered layout in the browser spec.
     it('scrolls instead of growing only when maxRows is set', () => {
         expect(component.containerClasses()).not.toContain('overflow-y-auto');

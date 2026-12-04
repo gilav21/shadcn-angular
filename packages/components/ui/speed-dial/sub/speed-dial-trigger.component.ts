@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { hasInteractiveContent } from '../../../lib/a11y';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { SPEED_DIAL_LOCALES, type SpeedDialLocale } from '../speed-dial.locales';
 import { SPEED_DIAL } from '../speed-dial.component';
 
 @Component({
@@ -23,7 +25,7 @@ import { SPEED_DIAL } from '../speed-dial.component';
       (keydown.enter)="onKeydown($event)"
       (keydown.space)="onKeydown($event)"
       [class]="classes()"
-      [attr.aria-label]="wrapsInteractive() ? null : ariaLabel()"
+      [attr.aria-label]="wrapsInteractive() ? null : (ariaLabel() ?? t().toggleSpeedDial)"
       [attr.data-slot]="'speed-dial-trigger'"
       [attr.data-state]="speedDial?.open() ? 'open' : 'closed'"
     >
@@ -44,12 +46,15 @@ export class SpeedDialTriggerComponent {
     readonly class = input('');
     /**
      * Accessible name for the generated `role="button"` wrapper
-     * (default `'Toggle speed dial'`). It is dropped — along with the role and
+     * (unset, the locale's `toggleSpeedDial`). It is dropped — along with the role and
      * tabindex — when the projected content is already an interactive control,
      * since labelling a role-less span is an ARIA violation; in that case label
      * the projected button instead. See {@link wrapsInteractive}.
      */
-    readonly ariaLabel = input('Toggle speed dial');
+    readonly ariaLabel = input<string>();
+    /** Locale dictionary or registry key for the default name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<SpeedDialLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, SPEED_DIAL_LOCALES);
 
     /**
      * See `lib/a11y.ts`. When the projected content is already a control the

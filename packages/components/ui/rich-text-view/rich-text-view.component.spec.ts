@@ -313,7 +313,7 @@ const ACTION_HTML =
                 <ui-rich-text-view [mode]="mode()" [value]="value()" />
             </article>
         } @else if (bound()) {
-            <ui-rich-text-view [mode]="mode()" [value]="value()" [uiRichTextActions]="handlers" />
+            <ui-rich-text-view [mode]="mode()" [value]="value()" locale="he" [uiRichTextActions]="handlers" />
         } @else {
             <ui-rich-text-view [mode]="mode()" [value]="value()" />
         }
@@ -343,7 +343,7 @@ describe('RichTextViewComponent — actions on a page with no editor', () => {
     const actioned = (): HTMLElement =>
         (fixture.nativeElement as HTMLElement).querySelector('[data-action-click]') as HTMLElement;
 
-    it('T-27 keeps data-action-* through sanitization and delivers the click', () => {
+    it('T-27 keeps data-action-* through sanitization and delivers the click, in the view locale', () => {
         fixture.detectChanges();
 
         const el = actioned();
@@ -357,6 +357,7 @@ describe('RichTextViewComponent — actions on a page with no editor', () => {
             actionId: 'open',
             params: { id: 1 },
             trigger: 'click',
+            locale: 'he',
         });
     });
 

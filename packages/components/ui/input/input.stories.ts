@@ -35,6 +35,11 @@ const meta: Meta<InputComponent> = {
         ariaLabelledby: { control: 'text', description: 'Forwarded to the inner `<input>` aria-labelledby.' },
         ariaDescribedby: { control: 'text', description: 'Forwarded to the inner `<input>` aria-describedby.' },
         class: { control: 'text', description: 'Extra classes merged onto the input/container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the clear button\'s accessible name (visible with `clearable` and a value). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         type: 'text',
@@ -56,6 +61,7 @@ const meta: Meta<InputComponent> = {
         ariaLabelledby: undefined,
         ariaDescribedby: undefined,
         class: '',
+        locale: 'en',
     },
 };
 
@@ -69,7 +75,7 @@ const TEMPLATE = `
         [clearable]="clearable" [floating]="floating" [label]="label" [labelClass]="labelClass"
         [prefix]="prefix" [suffix]="suffix" [elementId]="elementId" [name]="name"
         [ariaLabel]="ariaLabel" [ariaLabelledby]="ariaLabelledby" [ariaDescribedby]="ariaDescribedby"
-        [class]="class">
+        [class]="class" [locale]="locale">
     </ui-input>`;
 
 const render: NonNullable<Story['render']> = (args) => ({

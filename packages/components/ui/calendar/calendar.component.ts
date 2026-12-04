@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
-import { CALENDAR_LOCALES, type CalendarLocale } from '../../lib/i18n/calendar.locales';
+import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES, type CalendarLocale } from '../../lib/i18n/calendar.locales';
 import { ButtonComponent } from '../button';
 import {
   SelectComponent,
@@ -140,11 +140,13 @@ export class CalendarComponent {
 
   readonly dayNames = computed(() => this.activeLocale().dayNames);
   readonly monthNames = computed(() => this.activeLocale().monthNames);
-  readonly timeLabel = computed(() => this.activeLocale().timeLabel ?? 'Time');
-  readonly startTimeLabel = computed(() => this.activeLocale().startTimeLabel ?? 'Start time');
-  readonly endTimeLabel = computed(() => this.activeLocale().endTimeLabel ?? 'End time');
-  readonly prevMonthLabel = computed(() => this.activeLocale().prevMonthLabel ?? 'Previous month');
-  readonly nextMonthLabel = computed(() => this.activeLocale().nextMonthLabel ?? 'Next month');
+  readonly timeLabel = computed(() => this.activeLocale().timeLabel ?? CALENDAR_LOCALE_EN.timeLabel);
+  readonly startTimeLabel = computed(() => this.activeLocale().startTimeLabel ?? CALENDAR_LOCALE_EN.startTimeLabel);
+  readonly endTimeLabel = computed(() => this.activeLocale().endTimeLabel ?? CALENDAR_LOCALE_EN.endTimeLabel);
+  readonly prevMonthLabel = computed(() => this.activeLocale().prevMonthLabel ?? CALENDAR_LOCALE_EN.prevMonthLabel);
+  readonly nextMonthLabel = computed(() => this.activeLocale().nextMonthLabel ?? CALENDAR_LOCALE_EN.nextMonthLabel);
+  readonly monthSelectLabel = computed(() => this.activeLocale().monthLabel ?? CALENDAR_LOCALE_EN.monthLabel);
+  readonly yearSelectLabel = computed(() => this.activeLocale().yearLabel ?? CALENDAR_LOCALE_EN.yearLabel);
 
   orderedDayNames = computed(() => {
     const start = this.weekStartsOn();

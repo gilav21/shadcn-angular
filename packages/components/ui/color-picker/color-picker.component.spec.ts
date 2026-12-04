@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { FormsModule } from '@angular/forms';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ColorPickerComponent } from './color-picker.component';
+import { EYEDROPPER_LOCALES } from '../eyedropper';
 import { keyboardStep, readRecents, writeRecents } from './color-picker.utils';
 
 @Component({
@@ -759,6 +760,7 @@ describe('ColorPickerComponent — i18n integration', () => {
         }).compileComponents();
         const fixture = TestBed.createComponent(ColorPickerComponent);
         if (opts.locale) fixture.componentRef.setInput('locale', opts.locale);
+        fixture.componentRef.setInput('enableEyedropper', true);
         (fixture.componentInstance as unknown as { open: { set: (v: boolean) => void } }).open.set(true);
         fixture.detectChanges();
         return fixture;
@@ -782,6 +784,10 @@ describe('ColorPickerComponent — i18n integration', () => {
         expect(t['saturationValue']).toBe('רוויה וערך');
         expect(t['hue']).toBe('גוון');
         expect(t['copyHex']).toBe('העתק hex');
+        // The embedded eyedropper is named in the picker's locale, not the app's.
+        expect(document.querySelector('[data-slot="eyedropper-trigger"]')?.getAttribute('aria-label')).toBe(
+            EYEDROPPER_LOCALES['he'].pickColor,
+        );
     });
 
     it('falls back to UI_LOCALE_ID when no locale input is set', async () => {

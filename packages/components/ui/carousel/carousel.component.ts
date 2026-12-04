@@ -15,6 +15,8 @@ import {
 } from '@angular/core';
 import { cn, isRtl } from '../../lib/utils';
 import { createMutationObserver, createResizeObserver } from '../../lib/observers';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { CAROUSEL_LOCALES, type CarouselLocale } from './carousel.locales';
 
 type CarouselOrientation = 'horizontal' | 'vertical';
 
@@ -23,6 +25,10 @@ export const CAROUSEL = new InjectionToken<CarouselComponent>('CAROUSEL');
 @Component({
     selector: 'ui-carousel',
     changeDetection: ChangeDetectionStrategy.OnPush,
+    // No `provideComponentLocale` here: `providers` reach the projected slides,
+    // so a calendar or table inside a slide would take the carousel's language
+    // instead of the app's. The carousel's own parts read its `locale` through
+    // `inheritLocale` and need no re-broadcast.
     providers: [{ provide: CAROUSEL, useExisting: forwardRef(() => CarouselComponent) }],
     template: `
     <div
@@ -31,7 +37,7 @@ export const CAROUSEL = new InjectionToken<CarouselComponent>('CAROUSEL');
       [attr.data-slot]="'carousel'"
       [attr.data-orientation]="orientation()"
       role="region"
-      aria-roledescription="carousel"
+      [attr.aria-roledescription]="t().carousel"
       (keydown)="onKeydown($event)"
     >
       <ng-content />
@@ -49,6 +55,13 @@ export class CarouselComponent implements AfterContentInit, OnDestroy {
      * detected from the document and the buttons swap behaviour accordingly.
      */
     orientation = input<CarouselOrientation>('horizontal');
+    /**
+     * Locale dictionary or registry key for the region's and slides' role
+     * descriptions and the previous/next labels; every sub-component inherits
+     * it. Falls back to `UI_LOCALE_ID` when not set.
+     */
+    readonly locale = input<LocaleInput<CarouselLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, CAROUSEL_LOCALES);
     private readonly rootEl = inject(ElementRef<HTMLElement>);
     private readonly document = inject(DOCUMENT);
 

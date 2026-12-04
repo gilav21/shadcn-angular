@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { BentoGridComponent, DashboardItem } from './bento-grid.component';
 import { BentoGridItemComponent } from './sub/bento-grid-item.component';
+import { ContextMenuComponent } from '../context-menu';
 
 /** A dashboard widget of the kind consumers pass as `content`, fed through `inputs`. */
 @Component({
@@ -1398,5 +1399,36 @@ describe('BentoGridItemComponent', () => {
         const div = fixture.debugElement.query(By.css('div')).nativeElement as HTMLElement;
         expect(div.style.gridColumn).toBe('span 2');
         expect(div.style.gridRow).toBe('span 3');
+    });
+});
+
+describe('BentoGridComponent — locale', () => {
+    it('names the context menu and the merge bar in its locale', async () => {
+        await TestBed.configureTestingModule({ imports: [BentoGridComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(BentoGridComponent);
+        fixture.componentRef.setInput('locale', 'he');
+        fixture.componentRef.setInput('items', [
+            { id: 'revenue', x: 1, y: 1, cols: 1, rows: 1, content: 'Revenue' },
+            { id: 'churn', x: 2, y: 1, cols: 1, rows: 1, content: 'Churn' },
+        ]);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+
+        (root.querySelector('[aria-label="אפשרויות פריט"]') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        const entries = [...document.querySelectorAll('[data-slot="context-menu-item"]')].map(el => el.textContent?.trim());
+        expect(entries).toEqual(['פיצול אנכי', 'פיצול אופקי', 'מחיקה']);
+
+        const menu = fixture.debugElement.query(By.directive(ContextMenuComponent)).componentInstance as ContextMenuComponent;
+        menu.show(10, 10, { type: 'empty', x: 3, y: 1 });
+        fixture.detectChanges();
+        const addEntries = [...document.querySelectorAll('[data-slot="context-menu-item"]')].map(el => el.textContent?.trim());
+        expect(addEntries).toEqual(['הוספת פריט 1x1', 'הוספת פריט 4x2']);
+
+        fixture.componentInstance.toggleSelection('revenue', true);
+        fixture.componentInstance.toggleSelection('churn', true);
+        fixture.detectChanges();
+        expect([...root.querySelectorAll('button span')].map(el => el.textContent?.trim())).toContain('מיזוג 2 פריטים');
+        fixture.destroy();
     });
 });

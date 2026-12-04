@@ -52,6 +52,8 @@ const containerVariants = cva(
 export type InputVariant = VariantProps<typeof inputVariants>['variant'];
 
 import { UI_INPUT_GROUP } from '../../lib/input-group.token';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { INPUT_LOCALES, type InputLocale } from './input.locales';
 
 let nextInputId = 0;
 
@@ -140,6 +142,9 @@ export class InputComponent implements ControlValueAccessor {
     readonly autofocus = input(false);
     /** Show a clear (✕) button once the field has a value. */
     readonly clearable = input(false);
+    /** Locale dictionary or registry key for the clear button's label. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<InputLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, INPUT_LOCALES);
     /** Float {@link label} above the field on focus/value. Requires `label`; ignored without it. */
     readonly floating = input(false);
     /** Label text. Rendered as a floating label when {@link floating} is set. */

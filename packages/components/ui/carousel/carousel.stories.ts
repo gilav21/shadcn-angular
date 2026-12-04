@@ -8,14 +8,10 @@ import {
 } from './index';
 import { CardComponent, CardContentComponent } from '../card';
 
-// `<ui-carousel>` itself only owns `orientation`/`class`; the `locale` input
-// (drives the previous/next button aria-labels) lives on the projected
-// `<ui-carousel-previous>`/`<ui-carousel-next>` sub-components. It is
-// surfaced here as an explicit argType, and `CarouselStoryProps` merges both
-// so the Controls panel can drive the whole compound component live.
-type CarouselStoryProps = CarouselComponent & {
-    locale: string;
-};
+// `locale` is set once on `<ui-carousel>`: the slides and the previous/next
+// buttons inherit it (a custom dictionary object included), so the story binds
+// it there and nowhere else.
+type CarouselStoryProps = CarouselComponent;
 
 const meta: Meta<CarouselStoryProps> = {
     title: 'UI/Carousel',
@@ -51,7 +47,7 @@ const meta: Meta<CarouselStoryProps> = {
         locale: {
             control: 'select',
             options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
-            description: '`ui-carousel-previous`/`ui-carousel-next` locale key controlling the button aria-labels.',
+            description: 'Locale key for the carousel and slide role descriptions and the previous/next labels. The sub-components inherit it.',
         },
     },
     args: {
@@ -70,8 +66,8 @@ const render: NonNullable<Story['render']> = (args) => ({
     props: { ...args, items: ITEMS },
     template: `
         <div class="w-full max-w-xs mx-auto px-12 pt-20">
-            <ui-carousel [orientation]="orientation" [class]="class">
-                <ui-carousel-previous [locale]="locale" />
+            <ui-carousel [orientation]="orientation" [class]="class" [locale]="locale">
+                <ui-carousel-previous />
                 <ui-carousel-content [class]="orientation === 'vertical' ? 'h-[300px]' : ''">
                     @for (item of items; track item) {
                         <ui-carousel-item>
@@ -85,7 +81,7 @@ const render: NonNullable<Story['render']> = (args) => ({
                         </ui-carousel-item>
                     }
                 </ui-carousel-content>
-                <ui-carousel-next [locale]="locale" />
+                <ui-carousel-next />
             </ui-carousel>
         </div>
     `,
@@ -118,7 +114,7 @@ export const WithImages: Story = {
         },
         template: `
             <div class="w-full max-w-md mx-auto px-12">
-                <ui-carousel [orientation]="orientation" [class]="class">
+                <ui-carousel [orientation]="orientation" [class]="class" [locale]="locale">
                     <ui-carousel-content>
                         @for (image of images; track image; let i = $index) {
                             <ui-carousel-item>
@@ -141,7 +137,7 @@ export const WithoutNavigation: Story = {
         props: { ...args, items: ITEMS },
         template: `
             <div class="w-full max-w-xs mx-auto">
-                <ui-carousel [orientation]="orientation" [class]="class">
+                <ui-carousel [orientation]="orientation" [class]="class" [locale]="locale">
                     <ui-carousel-content>
                         @for (item of items; track item) {
                             <ui-carousel-item>
@@ -166,7 +162,7 @@ export const Rtl: Story = {
         props: { ...args, items: ITEMS },
         template: `
             <div dir="rtl" class="w-full max-w-xs mx-auto px-12 pt-20">
-                <ui-carousel [orientation]="orientation" [class]="class">
+                <ui-carousel [orientation]="orientation" [class]="class" [locale]="locale">
                     <ui-carousel-previous />
                     <ui-carousel-content>
                         @for (item of items; track item) {

@@ -1,5 +1,5 @@
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
-import { AfterViewInit, Component, viewChild } from '@angular/core';
+import { AfterViewInit, Component, input, viewChild } from '@angular/core';
 import {
   SpeedDialComponent,
   SpeedDialTriggerComponent,
@@ -27,7 +27,7 @@ import { TooltipDirective } from '../tooltip';
   template: `
     <div class="h-[400px] w-full relative flex items-center justify-center border rounded-md bg-slate-50">
       <ui-speed-dial #dial type="circle" direction="up" [radius]="80">
-        <ui-speed-dial-mask />
+        <ui-speed-dial-mask [locale]="locale()" />
         <ui-speed-dial-trigger ariaLabel="Toggle actions">
           <ui-button size="icon" class="rounded-full h-12 w-12 shadow-lg" aria-label="Open menu">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
@@ -56,6 +56,7 @@ import { TooltipDirective } from '../tooltip';
   `,
 })
 class SpeedDialMaskDemoComponent implements AfterViewInit {
+  readonly locale = input('en');
   private readonly dial = viewChild.required(SpeedDialComponent);
 
   ngAfterViewInit(): void {
@@ -63,7 +64,12 @@ class SpeedDialMaskDemoComponent implements AfterViewInit {
   }
 }
 
-const meta: Meta<SpeedDialComponent> = {
+// `locale` lives on the `ui-speed-dial-trigger` and `ui-speed-dial-mask`
+// sub-components, not the dial; the meta type adds it so it surfaces in the
+// Controls panel alongside the dial's own inputs.
+type SpeedDialStoryProps = SpeedDialComponent & { locale: string };
+
+const meta: Meta<SpeedDialStoryProps> = {
   title: 'UI/SpeedDial',
   component: SpeedDialComponent,
   tags: ['autodocs'],
@@ -109,6 +115,11 @@ const meta: Meta<SpeedDialComponent> = {
     },
     disabled: { control: 'boolean', description: 'Disables opening/closing the speed dial.' },
     class: { control: 'text', description: 'Extra classes merged onto the dial host, after `relative inline-flex`.' },
+    locale: {
+      control: 'select',
+      options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+      description: '`ui-speed-dial-trigger` / `ui-speed-dial-mask` locale key: the trigger\'s default name ("Toggle speed dial"; an explicit `ariaLabel` wins, and it is dropped when the trigger wraps a button) and the backdrop\'s "Close" name (see MaskBackdrop). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+    },
   },
   args: {
     class: 'absolute top-1/2',
@@ -117,16 +128,17 @@ const meta: Meta<SpeedDialComponent> = {
     radius: 60,
     transitionDelay: 80,
     disabled: false,
+    locale: 'en',
   },
 };
 
 export default meta;
-type Story = StoryObj<SpeedDialComponent>;
+type Story = StoryObj<SpeedDialStoryProps>;
 
 const PLAYGROUND_TEMPLATE = `
   <div class="h-[600px] w-full relative flex items-center justify-center border rounded-md bg-slate-50">
     <ui-speed-dial [type]="type" [direction]="direction" [radius]="radius" [transitionDelay]="transitionDelay" [disabled]="disabled" [class]="class">
-      <ui-speed-dial-trigger ariaLabel="Toggle actions">
+      <ui-speed-dial-trigger ariaLabel="Toggle actions" [locale]="locale">
         <ui-button size="icon" class="rounded-full h-12 w-12 shadow-lg" aria-label="Open menu">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
         </ui-button>
@@ -228,7 +240,8 @@ export const ContextTriggerDirective: Story = {
 
 /** Renders `ui-speed-dial-mask` — the dimmed backdrop shown while the dial is open — by auto-opening on mount. */
 export const MaskBackdrop: Story = {
-  render: () => ({
-    template: `<speed-dial-mask-demo />`,
+  render: (args) => ({
+    props: args,
+    template: `<speed-dial-mask-demo [locale]="locale" />`,
   }),
 };

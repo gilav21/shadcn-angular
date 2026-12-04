@@ -80,7 +80,7 @@ export class RatingComponent implements ControlValueAccessor {
   readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().rating);
   /** Per-star `aria-label`, interpolated from the locale's `rateAriaLabel`. */
   starAriaLabel(starValue: number): string {
-    return interpolate(this.t().rateAriaLabel ?? 'Rate {n} out of {total}', {
+    return interpolate(this.t().rateAriaLabel, {
       n: starValue,
       total: this.resolvedMax(),
     });

@@ -7,15 +7,27 @@ import type { LocaleInput, LocaleMeta } from './i18n.types';
  * to a concrete dictionary.
  *
  * Resolution order:
- * 1. `input` is a non-null object → use it as-is (consumer-supplied custom
- *    locale).
- * 2. `input` is a non-empty string → look up `registry[input]`.
+ * 1. `input` is a non-null object → the consumer-supplied custom locale.
+ * 2. `input` is a non-empty string → look up `registry[input]`, then its
+ *    language subtag (`he-IL` → `he`, `zh-Hant-TW` → `zh`).
  * 3. If step 2 missed (or `input` was `undefined`/`''`) → look up
- *    `registry[globalKey]`.
+ *    `globalKey` the same way.
  * 4. If that also missed → `registry[fallback]` (default `'en'`).
  * 5. If even the fallback is absent the registry is malformed; throw a
  *    descriptive error so the failure mode is loud, not a silent
  *    `undefined` reaching a template.
+ *
+ * A region tag reaches its language because registries are keyed by language
+ * while `UI_LOCALE_ID` and a field's formatting `locale` are usually full
+ * BCP-47 tags: an app on `de-DE` should read the German names, not English.
+ *
+ * Whatever was chosen is laid over `registry[fallback]`, so a key that a
+ * partial dictionary omits (a hand-written custom locale, or one written
+ * before the key existed) reads the English entry. The merge goes one level
+ * into a section that is a plain object (`toolbar`, `advancedFilter`), so a
+ * partial section falls back key by key too. This is the library's one
+ * fallback path: a component does not guard keys with `??`. Arrays (month
+ * names) and anything nested deeper are taken whole.
  *
  * Treating `''` the same as `undefined` means components binding `locale`
  * to a form control / query param that hasn't been set yet still inherit
@@ -27,17 +39,75 @@ export function resolveLocale<T extends LocaleMeta>(
     globalKey: string,
     fallback = 'en',
 ): T {
-    if (input && typeof input === 'object') return input;
-    const explicit =
-        typeof input === 'string' && input.length > 0 ? registry[input] : undefined;
-    const resolved = explicit ?? registry[globalKey] ?? registry[fallback];
+    const base = registry[fallback];
+    if (input && typeof input === 'object') return withFallback(input, base);
+    const explicit = typeof input === 'string' ? lookupLocale(registry, input) : undefined;
+    const resolved = explicit ?? lookupLocale(registry, globalKey) ?? base;
     if (!resolved) {
         throw new Error(
             `[shadcn-angular i18n] Locale registry is missing the "${fallback}" fallback entry. ` +
                 `Every registry must define at least the fallback locale.`,
         );
     }
-    return resolved;
+    return withFallback(resolved, base);
+}
+
+/**
+ * `registry`'s entry for a BCP-47 `tag`: the exact key, else the language
+ * subtag — except a Chinese tag in Traditional script (`zh-Hant`, or the
+ * `TW`/`HK`/`MO` regions that default to it), which must not be read as the
+ * Simplified `zh` entry. Own keys only, so a tag such as `constructor` finds
+ * nothing rather than `Object.prototype`'s member.
+ */
+function lookupLocale<T>(registry: Record<string, T>, tag: string): T | undefined {
+    if (tag.length === 0) return undefined;
+    if (Object.hasOwn(registry, tag)) return registry[tag];
+    const [language, ...subtags] = tag.toLowerCase().split(/[-_]/);
+    if (language === 'zh' && isTraditionalChinese(subtags)) return undefined;
+    return Object.hasOwn(registry, language) ? registry[language] : undefined;
+}
+
+/** CLDR's likely script for these subtags is Hant: `zh-Hant-*`, or `zh-TW`/`-HK`/`-MO` without `Hans`. */
+function isTraditionalChinese(subtags: readonly string[]): boolean {
+    if (subtags.includes('hant')) return true;
+    return !subtags.includes('hans') && subtags.some((subtag) => TRADITIONAL_CHINESE_REGIONS.has(subtag));
+}
+
+const TRADITIONAL_CHINESE_REGIONS = new Set(['tw', 'hk', 'mo']);
+
+const definedEntries = (record: object): [string, unknown][] =>
+    Object.entries(record).filter(([, value]) => value !== undefined);
+
+const isSection = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * `dictionary` with every key it omits — or sets to `undefined`, as an untyped
+ * (JSON-loaded) dictionary can — read from `base`, one level deep into
+ * plain-object sections, except `rtl`: that describes the locale rather than
+ * translating anything, and an omitted `rtl` means "unknown" (a component may
+ * keep the consumer's own direction then), not "the fallback's direction".
+ */
+function withFallback<T extends LocaleMeta>(dictionary: T, base: T | undefined): T {
+    if (base === undefined || dictionary === base) return dictionary;
+    // Each key is read through the object, not taken from its own entries: a
+    // locale written as a class keeps its getters and methods on the prototype.
+    const read = dictionary as unknown as Record<string, unknown>;
+    const merged: Record<string, unknown> = Object.fromEntries(definedEntries(dictionary));
+    for (const [key, inherited] of Object.entries(base)) {
+        merged[key] = mergeKey(read[key], inherited, dictionary);
+    }
+    if (dictionary.rtl === undefined) delete merged['rtl'];
+    return merged as T;
+}
+
+/** One key of {@link withFallback}: `own` if set, filled from `inherited` key by key for a section. */
+function mergeKey(own: unknown, inherited: unknown, owner: object): unknown {
+    if (own === undefined) return inherited;
+    // A method read off its object would lose `this`.
+    if (typeof own === 'function') return own.bind(owner);
+    if (isSection(own) && isSection(inherited)) return { ...inherited, ...Object.fromEntries(definedEntries(own)) };
+    return own;
 }
 
 /**
@@ -68,6 +138,37 @@ export function createLocaleSelector<T extends LocaleMeta>(
     }
     const globalLocale = inject(UI_LOCALE_ID);
     return computed(() => resolveLocale(localeInput(), registry, globalLocale(), fallback));
+}
+
+/**
+ * A sub-component's effective `locale` input: its own when set, otherwise the
+ * parent compound component's.
+ *
+ * `provideComponentLocale` re-broadcasts only the parent's locale *code*
+ * through `UI_LOCALE_ID`, so a custom dictionary object on the parent would
+ * reach a sub-component as a code it cannot look up, and the sub-component
+ * would fall back to the app locale. A sub-component that reads the **same
+ * dictionary type** as its parent passes the parent's input through this
+ * instead. Only for the same dictionary type — a parent's object is
+ * meaningless to a sub-component with a different dictionary.
+ *
+ * ```ts
+ * private readonly carousel = inject(CAROUSEL);
+ * readonly locale = input<LocaleInput<CarouselLocale>>();
+ * protected readonly t = createLocaleSelector(
+ *     inheritLocale(this.locale, () => this.carousel.locale()),
+ *     CAROUSEL_LOCALES,
+ * );
+ * ```
+ */
+export function inheritLocale<T extends LocaleMeta>(
+    own: Signal<LocaleInput<T> | undefined>,
+    parent: () => LocaleInput<T> | undefined,
+): Signal<LocaleInput<T> | undefined> {
+    return computed(() => {
+        const value = own();
+        return value === undefined || value === '' ? parent() : value;
+    });
 }
 
 /**

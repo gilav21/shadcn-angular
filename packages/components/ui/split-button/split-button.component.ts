@@ -16,6 +16,8 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { SPLIT_BUTTON_LOCALES, type SplitButtonLocale } from './split-button.locales';
 import { ButtonVariant, ButtonSize, ButtonComponent } from '../button';
 
 export const SPLIT_BUTTON = new InjectionToken<SplitButtonComponent>('SPLIT_BUTTON');
@@ -82,7 +84,7 @@ export interface SplitButtonItem {
         (keydown)="onDropdownKeydown($event)"
         type="button"
         aria-haspopup="menu"
-        [ariaLabel]="dropdownAriaLabel()"
+        [ariaLabel]="dropdownAriaLabel() ?? t().moreOptions"
         [aria-expanded]="isOpen()"
       >
         <svg 
@@ -186,9 +188,12 @@ export class SplitButtonComponent implements OnDestroy {
     /**
      * Accessible name for the icon-only dropdown half of the split button. It has
      * no text of its own, so without this it reached screen readers unnamed
-     * (axe `button-name`).
+     * (axe `button-name`). Unset, it is the locale's `moreOptions`.
      */
-    readonly dropdownAriaLabel = input('More options');
+    readonly dropdownAriaLabel = input<string>();
+    /** Locale dictionary or registry key for the dropdown half's default name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<SplitButtonLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, SPLIT_BUTTON_LOCALES);
 
     /**
      * Fires on activation of the primary half only — the dropdown toggle never

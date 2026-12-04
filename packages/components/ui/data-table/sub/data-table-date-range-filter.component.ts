@@ -11,7 +11,7 @@ import { cn } from '../../../lib/utils';
 import { CalendarComponent, DateRange } from '../../calendar';
 import { ButtonComponent } from '../../button';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
-import { CALENDAR_LOCALES, type CalendarLocale } from '../../../lib/i18n/calendar.locales';
+import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES, type CalendarLocale } from '../../../lib/i18n/calendar.locales';
 import { toDateOnlyTimestamp } from './data-table-date-utils';
 import { asEditableDate } from '../data-table.utils';
 
@@ -69,7 +69,7 @@ export class DataTableDateRangeFilterComponent {
   readonly isRtl = this.i18n.isRtl;
   /** `'rtl'` when the active locale is RTL, otherwise `null` — bind to `[attr.dir]`. */
   readonly dir = this.i18n.dir;
-  readonly clearLabel = computed(() => this.activeLocale().clearLabel ?? 'Clear');
+  readonly clearLabel = computed(() => this.activeLocale().clearLabel ?? CALENDAR_LOCALE_EN.clearLabel);
 
   constructor() {
     effect(() => {
@@ -132,25 +132,25 @@ function buildDefaultPresets(locale: CalendarLocale): DateRangePreset[] {
 
   return [
     {
-      label: locale.todayLabel ?? 'Today',
+      label: locale.todayLabel ?? CALENDAR_LOCALE_EN.todayLabel,
       range: { start: todayOnly, end: todayOnly },
     },
     {
-      label: locale.last7DaysLabel ?? 'Last 7 days',
+      label: locale.last7DaysLabel ?? CALENDAR_LOCALE_EN.last7DaysLabel,
       range: {
         start: new Date(todayOnly.getFullYear(), todayOnly.getMonth(), todayOnly.getDate() - 6),
         end: todayOnly,
       },
     },
     {
-      label: locale.last30DaysLabel ?? 'Last 30 days',
+      label: locale.last30DaysLabel ?? CALENDAR_LOCALE_EN.last30DaysLabel,
       range: {
         start: new Date(todayOnly.getFullYear(), todayOnly.getMonth(), todayOnly.getDate() - 29),
         end: todayOnly,
       },
     },
     {
-      label: locale.thisMonthLabel ?? 'This month',
+      label: locale.thisMonthLabel ?? CALENDAR_LOCALE_EN.thisMonthLabel,
       range: {
         start: new Date(todayOnly.getFullYear(), todayOnly.getMonth(), 1),
         end: todayOnly,

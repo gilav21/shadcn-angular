@@ -10,7 +10,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { UI_LOCALE_ID } from '../../../../lib/i18n';
+import { UI_LOCALE_ID, resolveLocale } from '../../../../lib/i18n';
 import { isSecondaryTouch } from '../../../../lib/touch';
 import { cn } from '../../../../lib/utils';
 import type { CanvasPoint, CanvasRect, EditorNode, NodeId } from '../node-editor';
@@ -162,7 +162,7 @@ export class NodeEditorGroupsComponent {
   }
 
   protected readonly t = computed(
-    () => NODE_EDITOR_GROUPS_LOCALES[this.localeId()] ?? NODE_EDITOR_GROUPS_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_GROUPS_LOCALES, this.localeId()),
   );
 
   /** Largest first, so a group nested inside another stays visible on top. */

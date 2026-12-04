@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { UI_LOCALE_ID } from '../../../../lib/i18n';
+import { UI_LOCALE_ID, resolveLocale } from '../../../../lib/i18n';
 import { cn } from '../../../../lib/utils';
 import { NODE_EDITOR_SUBGRAPH_LOCALES } from './node-editor-subgraph.locales';
 import type { SubgraphFrame } from './node-editor-subgraph.types';
@@ -29,7 +29,7 @@ export class NodeEditorSubgraphBreadcrumbComponent {
 
   private readonly localeId = inject(UI_LOCALE_ID);
   protected readonly t = computed(
-    () => NODE_EDITOR_SUBGRAPH_LOCALES[this.localeId()] ?? NODE_EDITOR_SUBGRAPH_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_SUBGRAPH_LOCALES, this.localeId()),
   );
 
   protected readonly rootClasses = computed(() =>

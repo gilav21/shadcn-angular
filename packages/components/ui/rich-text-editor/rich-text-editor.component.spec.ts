@@ -1492,7 +1492,7 @@ describe('RichTextEditorComponent', () => {
             for (const key of keys) {
                 fixture.componentRef.setInput('locale', key);
                 fixture.detectChanges();
-                expect(component.resolvedLocale()).toBe(RICH_TEXT_LOCALES[key]);
+                expect(component.resolvedLocale()).toEqual(RICH_TEXT_LOCALES[key]);
                 expect(component.resolvedLocale().toolbar.bold).toBeTruthy();
                 expect(component.resolvedLocale().editor.placeholder).toBeTruthy();
             }

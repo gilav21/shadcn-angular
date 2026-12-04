@@ -4,7 +4,7 @@
   [attr.data-slot]="'time-picker'"
   [attr.data-variant]="variant()"
   [attr.data-locale]="resolvedLocale()"
-  [attr.aria-label]="ariaLabel()"
+  [attr.aria-label]="resolvedAriaLabel()"
   [attr.aria-describedby]="valueTextId"
   [attr.aria-disabled]="isDisabled() || null"
   (focusout)="onFocusOut($event)"

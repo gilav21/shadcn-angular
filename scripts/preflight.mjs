@@ -34,6 +34,7 @@ import { join } from 'node:path';
 const STAGES = [
   { id: 'lint', label: 'ESLint + tsc + Angular template typecheck', command: 'npm run check:all' },
   { id: 'registry', label: 'Registry drift (sync-registry, report mode)', command: 'npm run check:registry' },
+  { id: 'i18n', label: 'No literal accessible names in component templates', command: 'npm run check:i18n' },
   { id: 'completeness', label: 'Story / demo-route / e2e completeness gate', command: 'npm run check:completeness' },
   { id: 'fixture', label: 'Pristine e2e fixture apps (no committed install output)', command: 'npm run check:fixture' },
   // Both test stages run WITH coverage on purpose: the ratchets in vitest.config.ts /
@@ -125,6 +126,7 @@ function impactedStages(base) {
   stages.push(
     { id: 'typecheck', label: 'tsc + Angular template typecheck', command: 'npm run typecheck && npm run typecheck:templates' },
     { id: 'registry', label: 'Registry drift (sync-registry, report mode)', command: 'npm run check:registry' },
+    { id: 'i18n', label: 'No literal accessible names in component templates', command: 'npm run check:i18n' },
     { id: 'completeness', label: 'Story / demo-route / e2e completeness gate', command: 'npm run check:completeness' },
   { id: 'fixture', label: 'Pristine e2e fixture apps (no committed install output)', command: 'npm run check:fixture' },
     // Never scoped away: this suite holds the generated-docs drift detectors

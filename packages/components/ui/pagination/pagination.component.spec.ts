@@ -381,6 +381,33 @@ describe('PaginationComponent — i18n integration', () => {
         expect(more).toContain('עוד עמודים');
     });
 
+    it('names projected sub-components from a custom locale object on the parent', async () => {
+        @Component({
+            standalone: true,
+            imports: [PaginationComponent, PaginationContentComponent, PaginationItemComponent, PaginationPreviousComponent, PaginationNextComponent, PaginationEllipsisComponent],
+            template: `
+                <ui-pagination [locale]="loc">
+                    <ui-pagination-content>
+                        <ui-pagination-item><ui-pagination-previous /></ui-pagination-item>
+                        <ui-pagination-item><ui-pagination-ellipsis /></ui-pagination-item>
+                        <ui-pagination-item><ui-pagination-next /></ui-pagination-item>
+                    </ui-pagination-content>
+                </ui-pagination>
+            `,
+        })
+        class CustomObjectHost {
+            readonly loc = { code: 'xx', previous: 'Zurück', next: 'Weiter', morePages: 'Weitere Seiten', pagination: 'Seiten' };
+        }
+
+        await TestBed.configureTestingModule({ imports: [CustomObjectHost] }).compileComponents();
+        const fixture = TestBed.createComponent(CustomObjectHost);
+        fixture.detectChanges();
+        const text = (slot: string): string => fixture.debugElement.query(By.css(`[data-slot="${slot}"]`)).nativeElement.textContent;
+        expect(text('pagination-previous')).toContain('Zurück');
+        expect(text('pagination-next')).toContain('Weiter');
+        expect(text('pagination-ellipsis')).toContain('Weitere Seiten');
+    });
+
     it('a global provideUiLocale propagates to ALL sub-components without per-instance locale wiring', async () => {
         const { provideUiLocale } = await import('../../lib/i18n');
 

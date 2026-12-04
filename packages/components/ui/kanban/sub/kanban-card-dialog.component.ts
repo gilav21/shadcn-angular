@@ -21,6 +21,7 @@ import {
     DialogTitleComponent,
     DialogFooterComponent,
 } from '../../dialog';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { type KanbanLocale, KANBAN_LOCALES } from '../kanban.locales';
 import { type KanbanCard, type KanbanCardAddEvent } from '../kanban.component';
 
@@ -39,26 +40,26 @@ const LABEL_PRESETS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#
         <ui-dialog [(open)]="dialogOpen">
             <ui-dialog-content [class]="class()">
                 <ui-dialog-header>
-                    <ui-dialog-title>{{ mode() === 'add' ? locale().addCard : locale().editCard }}</ui-dialog-title>
+                    <ui-dialog-title>{{ mode() === 'add' ? t().addCard : t().editCard }}</ui-dialog-title>
                 </ui-dialog-header>
                 <div class="space-y-4" data-slot="kanban-card-dialog-form">
                     <div class="space-y-2">
-                        <ui-label>{{ locale().titleRequired }}</ui-label>
+                        <ui-label>{{ t().titleRequired }}</ui-label>
                         <ui-input
-                            [placeholder]="locale().cardTitlePlaceholder"
+                            [placeholder]="t().cardTitlePlaceholder"
                             [ngModel]="formTitle()"
                             (ngModelChange)="formTitle.set($event)" />
                     </div>
                     <div class="space-y-2">
-                        <ui-label>{{ locale().descriptionLabel }}</ui-label>
+                        <ui-label>{{ t().descriptionLabel }}</ui-label>
                         <ui-textarea
-                            [placeholder]="locale().optionalDescriptionPlaceholder"
+                            [placeholder]="t().optionalDescriptionPlaceholder"
                             [rows]="3"
                             [ngModel]="formDescription()"
                             (ngModelChange)="formDescription.set($event)" />
                     </div>
                     <div class="space-y-2">
-                        <ui-label>{{ locale().priorityLabel }}</ui-label>
+                        <ui-label>{{ t().priorityLabel }}</ui-label>
                         <div class="flex flex-wrap gap-1.5">
                             @for (p of localizedPriorityOptions(); track p.value) {
                                 <button
@@ -72,17 +73,17 @@ const LABEL_PRESETS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#
                     </div>
                     @if (haveLabels()) {
                         <div class="space-y-2">
-                            <ui-label>{{ locale().labelsLabel }}</ui-label>
+                            <ui-label>{{ t().labelsLabel }}</ui-label>
                             <ui-chip-list
                                 [chipColors]="labelColorMap()"
                                 [maxRows]="3"
-                                [placeholder]="locale().labelTextPlaceholder"
+                                [placeholder]="t().labelTextPlaceholder"
                                 [ngModel]="labelChipStrings()"
                                 (chipAdded)="onLabelChipAdded($event)"
                                 (chipRemoved)="onLabelChipRemoved($event)"
                             />
                             <div class="flex gap-1.5 items-center">
-                                <span class="text-xs text-muted-foreground ltr:mr-1 rtl:ml-1">{{ locale().labelsLabel }}:</span>
+                                <span class="text-xs text-muted-foreground ltr:mr-1 rtl:ml-1">{{ t().labelsLabel }}:</span>
                                 @for (color of labelPresets; track color) {
                                     <button
                                         type="button"
@@ -98,18 +99,18 @@ const LABEL_PRESETS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#
                     }
                     @if (haveAssignees()) {
                         <div class="space-y-2">
-                            <ui-label>{{ locale().assigneesLabel }}</ui-label>
+                            <ui-label>{{ t().assigneesLabel }}</ui-label>
                             @if (assigneeOptions().length > 0) {
                                 <ui-autocomplete
                                     [options]="assigneeOptionNames()"
                                     [multiple]="true"
-                                    [placeholder]="locale().assigneePlaceholder"
+                                    [placeholder]="t().assigneePlaceholder"
                                     [ngModel]="assigneeChipStrings()"
                                     (ngModelChange)="onAssigneeSelectionChange($event)"
                                 />
                             } @else {
                                 <ui-chip-list
-                                    [placeholder]="locale().assigneePlaceholder"
+                                    [placeholder]="t().assigneePlaceholder"
                                     [ngModel]="assigneeChipStrings()"
                                     (chipAdded)="onAssigneeChipAdded($event)"
                                     (chipRemoved)="onAssigneeChipRemoved($event)"
@@ -119,9 +120,9 @@ const LABEL_PRESETS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#
                     }
                 </div>
                 <ui-dialog-footer>
-                    <ui-button variant="outline" (clicked)="dialogOpen.set(false)">{{ locale().cancel }}</ui-button>
+                    <ui-button variant="outline" (clicked)="dialogOpen.set(false)">{{ t().cancel }}</ui-button>
                     <ui-button [disabled]="!formTitle().trim()" (clicked)="onSubmit()">
-                        {{ mode() === 'add' ? locale().addCard : locale().saveChanges }}
+                        {{ mode() === 'add' ? t().addCard : t().saveChanges }}
                     </ui-button>
                 </ui-dialog-footer>
             </ui-dialog-content>
@@ -133,7 +134,8 @@ export class KanbanCardDialogComponent {
     /** Extra classes merged onto the dialog panel (`ui-dialog-content`), e.g. a width utility. */
     readonly class = input('');
     /** Locale dictionary for every string in the dialog. The board passes its resolved locale down automatically. */
-    locale = input<KanbanLocale>(KANBAN_LOCALES['en']);
+    readonly locale = input<LocaleInput<KanbanLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, KANBAN_LOCALES);
     /** Shows the label chip editor plus its preset colour swatches. */
     haveLabels = input(true);
     /** Shows the assignee editor. */
@@ -164,7 +166,7 @@ export class KanbanCardDialogComponent {
     readonly labelPresets = LABEL_PRESETS;
 
     localizedPriorityOptions = computed(() => {
-        const l = this.locale();
+        const l = this.t();
         return [
             { label: l.priorityLow, value: 'low' as const },
             { label: l.priorityMedium, value: 'medium' as const },

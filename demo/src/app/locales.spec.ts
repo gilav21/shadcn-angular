@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 /**
- * Every demo dictionary is typed `Record<string, Shape>`, so the compiler
- * accepts a locale that is missing entirely and does not stop a translation
- * left as ''. This pins both, for all dictionaries at once, without mounting
- * a page.
+ * Every dictionary is typed `Record<string, Shape>`, so the compiler accepts a
+ * locale that is missing entirely and does not stop a translation left as ''.
+ * This pins both, for all dictionaries at once, without mounting a page: the
+ * demo's own and the component library's, whose labels reach screen readers
+ * in every locale the library ships.
  */
-const modules = import.meta.glob<Record<string, unknown>>('./**/*.locales.ts', { eager: true });
+const modules = {
+  ...import.meta.glob<Record<string, unknown>>('./**/*.locales.ts', { eager: true }),
+  ...import.meta.glob<Record<string, unknown>>('../../../packages/components/**/*.locales.ts', { eager: true }),
+};
 
 type Dictionary = Record<string, Record<string, unknown>>;
 
@@ -20,9 +24,19 @@ const dictionaries = Object.entries(modules).flatMap(([file, mod]) =>
     .map(([name, dictionary]) => ({ file, name, dictionary })),
 );
 
+/**
+ * Optional keys the data table falls back to English for, translated so far
+ * only in en and he. Listed per dictionary so a new gap still fails; remove a
+ * key once its translations land.
+ */
+const UNTRANSLATED_OPTIONAL_KEYS: Readonly<Record<string, readonly string[]>> = {
+  DATA_TABLE_LOCALES: ['rangeCount', 'rangeSum', 'rangeAvg', 'rangeMin', 'rangeMax', 'rangeChart', 'nlFilterPlaceholder', 'advancedFilter'],
+};
+
 /** `code` and `rtl` describe the locale rather than translate anything, and some dictionaries omit them. */
-function translatable(entry: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'code' && key !== 'rtl'));
+function translatable(entry: Record<string, unknown>, dictionaryName: string): Record<string, unknown> {
+  const skipped = new Set(['code', 'rtl', ...(UNTRANSLATED_OPTIONAL_KEYS[dictionaryName] ?? [])]);
+  return Object.fromEntries(Object.entries(entry).filter(([key]) => !skipped.has(key)));
 }
 
 /** Paths at which `value` is not shaped like `reference`, or is an empty string. */
@@ -54,7 +68,7 @@ function problems(reference: unknown, value: unknown, path: string): string[] {
   return typeof value === typeof reference ? [] : [`${path}: expected ${typeof reference}`];
 }
 
-describe('demo locale dictionaries', () => {
+describe('locale dictionaries (demo and component library)', () => {
   it('finds the dictionaries this check is meant to cover', () => {
     // A moved glob or renamed suffix would otherwise pass with nothing to check.
     expect(dictionaries.length).toBeGreaterThan(100);
@@ -68,7 +82,7 @@ describe('demo locale dictionaries', () => {
   it('keeps every locale entry the same shape as en and free of empty strings', () => {
     const failures = dictionaries.flatMap(({ file, name, dictionary }) =>
       Object.entries(dictionary).flatMap(([code, entry]) =>
-        problems(translatable(dictionary['en']), translatable(entry), `${file} ${name}.${code}`),
+        problems(translatable(dictionary['en'], name), translatable(entry, name), `${file} ${name}.${code}`),
       ),
     );
     expect(failures).toEqual([]);

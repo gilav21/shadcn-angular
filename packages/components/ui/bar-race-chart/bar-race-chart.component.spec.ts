@@ -443,6 +443,7 @@ describe('BarRaceChartComponent — i18n integration', () => {
         const buttons = fixture.nativeElement.querySelectorAll('button');
         expect(buttons[0].getAttribute('aria-label')).toBe('הפעל');
         expect(buttons[1].getAttribute('aria-label')).toBe('איפוס');
+        expect(fixture.nativeElement.querySelector('[aria-valuetext]').getAttribute('aria-valuetext')).toBe('מסגרת 1');
     });
 
     it('falls back to UI_LOCALE_ID when no locale input is set', async () => {

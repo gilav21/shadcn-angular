@@ -33,6 +33,11 @@ const meta: Meta<ChipListComponent> = {
         chipColors: { control: 'object', description: 'Map of chip value to a custom background color, overriding `badgeVariant` for matching chips.' },
         separatorKeys: { control: 'object', description: 'Extra keyboard keys (besides Enter) that commit the current input as a chip.' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for each chip\'s remove-button name ("Remove {item}"). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         placeholder: 'Add item...',
@@ -45,6 +50,7 @@ const meta: Meta<ChipListComponent> = {
         chipColors: {},
         separatorKeys: [],
         class: '',
+        locale: 'en',
     },
 };
 
@@ -64,7 +70,8 @@ const TEMPLATE = `
             [allowDuplicates]="allowDuplicates"
             [chipColors]="chipColors"
             [separatorKeys]="separatorKeys"
-            [class]="class">
+            [class]="class"
+            [locale]="locale">
         </ui-chip-list>
         <p class="mt-2 text-sm text-muted-foreground">Current values: {{ tags | json }}</p>
     </div>`;

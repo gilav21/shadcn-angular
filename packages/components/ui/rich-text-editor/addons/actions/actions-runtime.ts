@@ -12,6 +12,13 @@ export interface RichTextActionEvent {
     domEvent: Event;
     /** Hover: `'start'` on enter, `'end'` on leave. Click: always `'start'`. */
     phase: 'start' | 'end';
+    /**
+     * Locale key the content renders in (`'he'`, `'ja'`), from
+     * {@link BindRichTextActionsOptions.locale}. An overlay a handler opens
+     * uses it so its own labels match the editor's language; `undefined`
+     * when the binding was given none.
+     */
+    locale?: string;
 }
 
 export type RichTextActionHandler = (event: RichTextActionEvent) => void;
@@ -25,6 +32,8 @@ export interface BindRichTextActionsOptions {
     a11yAffordances?: boolean;
     /** Class added to every actioned element (styling hook), or null for none. Default `'rte-action'`. */
     decorateClass?: string | null;
+    /** Locale key delivered on every event as {@link RichTextActionEvent.locale}. `[uiRichTextActions]` sets it from its host's `UI_LOCALE_ID`. */
+    locale?: string;
 }
 
 const CLICK_ATTR = 'data-action-click';
@@ -123,7 +132,7 @@ function emit(
 ): void {
     const id = el.getAttribute(attr);
     if (!id) return;
-    deliver(options, { actionId: id, trigger, params: paramsFor(el, trigger), element: el, domEvent, phase });
+    deliver(options, { actionId: id, trigger, params: paramsFor(el, trigger), element: el, domEvent, phase, locale: options.locale });
 }
 
 function dispatchClick(e: Event, container: HTMLElement, options: BindRichTextActionsOptions): void {

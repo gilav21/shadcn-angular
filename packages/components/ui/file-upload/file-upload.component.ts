@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
-import { FILE_UPLOAD_LOCALES, type FileUploadLocale } from './file-upload.locales';
+import { FILE_UPLOAD_LOCALE_EN, FILE_UPLOAD_LOCALES, type FileUploadLocale } from './file-upload.locales';
 import { ButtonComponent } from '../button';
 import { ProgressComponent } from '../progress';
 import { onPointerDrag, isDragHeld } from '../../lib/touch';
@@ -399,7 +399,7 @@ export class FileUploadComponent {
     } catch {
       this.closeCropPanel();
       this.enqueue(original);
-      this.fileError.emit({ file: original, error: this.t().cropFailed ?? 'Could not crop this image' });
+      this.fileError.emit({ file: original, error: this.t().cropFailed ?? FILE_UPLOAD_LOCALE_EN.cropFailed });
     } finally {
       this._isCropping.set(false);
       this.filesChange.emit(this.files());
@@ -508,7 +508,7 @@ export class FileUploadComponent {
   });
 
   private tooManyFilesMessage(maxFiles: number | null): string {
-    const template = this.t().tooManyFiles ?? 'Maximum of {count} files allowed';
+    const template = this.t().tooManyFiles ?? FILE_UPLOAD_LOCALE_EN.tooManyFiles;
     return interpolate(template, { count: maxFiles ?? 0 });
   }
 

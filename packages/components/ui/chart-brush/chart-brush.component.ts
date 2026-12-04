@@ -13,6 +13,8 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../lib/utils';
 import { pointerToSvg } from '../../lib/chart-interaction';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { CHART_BRUSH_LOCALES, type ChartBrushLocale } from './chart-brush.locales';
 
 export interface BrushSelection {
     start: number;
@@ -64,6 +66,9 @@ export class ChartBrushComponent {
     readonly selection = input<BrushSelection | null>(null);
     /** Extra classes merged onto the SVG, which already carries `block w-full select-none`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the brush and reset-button labels. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<ChartBrushLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, CHART_BRUSH_LOCALES);
 
     /**
      * Fires on every pointer move during a drag (live filtering of the host

@@ -9,6 +9,8 @@ import {
   ElementRef,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { SPINNER_LOCALES, type SpinnerLocale } from './spinner.locales';
 
 type SpinnerSize = 'xs' | 'sm' | 'default' | 'lg' | 'xl' | 'page';
 type SpinnerVariant = 'ring' | 'dots' | 'bars' | 'pulse';
@@ -93,8 +95,13 @@ export class SpinnerComponent implements AfterViewInit {
    * rendered instead.
    */
   readonly variant = input<SpinnerVariant>('ring');
-  /** Accessible name announced by assistive technology (applies to every variant). Set it to say what is loading, or to localize it. */
-  readonly label = input('Loading');
+  /** Accessible name announced by assistive technology (applies to every variant). Set it to say what is loading; unset, it is the locale's `loading`. */
+  readonly label = input<string>();
+  /** Locale dictionary or registry key for the default accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<SpinnerLocale>>();
+  private readonly t = createLocaleSelector(this.locale, SPINNER_LOCALES);
+  /** The accessible name every variant renders: {@link label}, else the locale's. */
+  protected readonly resolvedLabel = computed(() => this.label() ?? this.t().loading);
 
   readonly contentWrapper = viewChild<ElementRef>('contentWrapper');
 

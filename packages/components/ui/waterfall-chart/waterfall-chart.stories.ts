@@ -20,6 +20,11 @@ const meta: Meta<WaterfallChartComponent> = {
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
         title: { control: 'text', description: 'Accessible chart title, also used in the ARIA summary.' },
         dir: { control: 'select', options: ['ltr', 'rtl', 'auto'], description: 'Layout direction; `auto` detects from the DOM.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for each bar\'s accessible name ("{name}: {value} (total {total})"). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         data: [
@@ -42,6 +47,7 @@ const meta: Meta<WaterfallChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 
@@ -62,7 +68,7 @@ const TEMPLATE = `
         [data]="data" [width]="width" [height]="height"
         [showConnectors]="showConnectors" [showValues]="showValues" [showTooltip]="showTooltip"
         [positiveColor]="positiveColor" [negativeColor]="negativeColor" [totalColor]="totalColor"
-        [barRadius]="barRadius" [class]="class" [title]="title" [dir]="dir" />`;
+        [barRadius]="barRadius" [class]="class" [title]="title" [dir]="dir" [locale]="locale" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,
