@@ -25,6 +25,11 @@ const meta: Meta<FunnelChartComponent> = {
             options: ['ltr', 'rtl', 'auto'],
             description: 'Text/layout direction of the chart.',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         width: 440,
@@ -36,6 +41,7 @@ const meta: Meta<FunnelChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 export default meta;
@@ -52,7 +58,7 @@ const TEMPLATE = `
     <ui-funnel-chart
         [data]="data" [width]="width" [height]="height" [percentageMode]="percentageMode"
         [gap]="gap" [showValues]="showValues" [showTooltip]="showTooltip" [class]="class"
-        [title]="title" [dir]="dir"
+        [title]="title" [locale]="locale" [dir]="dir"
     />`;
 
 const render: NonNullable<Story['render']> = (args) => ({

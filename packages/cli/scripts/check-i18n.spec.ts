@@ -231,6 +231,15 @@ describe('findEnglishHelperCalls', () => {
             [6, 'getChartSummary', 'this.kind()'],
             [11, 'getChartSummary', "'Pareto chart'"],
         ]);
+        const renamed = [
+            "import { getChartSummary as summarize } from '../../lib/chart.utils';",
+            "import * as chart from '../../lib/chart.utils';",
+            "export const name = chart.getChartSummary('Funnel chart', 4);",
+        ].join('\n');
+        expect(findEnglishHelperCalls(renamed, FILE).map((v) => [v.line, v.text])).toEqual([
+            [1, 'getChartSummary as summarize'],
+            [3, "'Funnel chart'"],
+        ]);
     });
 });
 

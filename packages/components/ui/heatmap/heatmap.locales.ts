@@ -2,8 +2,8 @@ import type { LocaleMeta } from '../../lib/i18n';
 
 /**
  * Locale dictionary for `<ui-heatmap>`'s accessible name. The English default
- * matches the previously hardcoded label, so consumers who set no locale see no
- * change.
+ * matches the previously hardcoded label, except that a single row or column is
+ * now named in the singular.
  */
 export interface HeatmapLocale extends LocaleMeta {
     /**

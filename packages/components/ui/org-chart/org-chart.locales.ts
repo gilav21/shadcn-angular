@@ -2,7 +2,8 @@ import type { LocaleMeta } from '../../lib/i18n';
 
 /**
  * Locale dictionary for `<ui-org-chart>`'s accessible name. The English wording
- * matches the previously hardcoded label.
+ * matches the previously hardcoded label, except that one member now reads
+ * "1 member". A `title` is joined with ". " as on the other charts, not ": ".
  */
 export interface OrgChartLocale extends LocaleMeta {
     /**

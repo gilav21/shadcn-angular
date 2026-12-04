@@ -479,19 +479,37 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
     return out.sort((a, b) => a.line - b.line);
 }
 
+const ENGLISH_HELPER = 'getChartSummary';
+
 /**
- * Every call of the English `getChartSummary` helper in a component `.ts`
- * file, reported with its first argument. A component builds its summary from
- * its own dictionary and `withChartTitle` instead. Read from the syntax tree,
- * so a comment or string naming the helper is not a call of it.
+ * What `node` shows of the English helper: the first argument of a call to it,
+ * by name or through a namespace, or an import that renames it, after which
+ * its calls could not be told apart from any other function's.
+ */
+function englishHelperUse(node: ts.Node): string | undefined {
+    if (ts.isImportSpecifier(node)) {
+        return node.propertyName?.getText() === ENGLISH_HELPER ? node.getText() : undefined;
+    }
+    if (!ts.isCallExpression(node)) return undefined;
+    const callee = node.expression;
+    const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+    return ts.isIdentifier(name) && name.text === ENGLISH_HELPER ? (node.arguments[0]?.getText() ?? '') : undefined;
+}
+
+/**
+ * Every use of the English `getChartSummary` helper in a component `.ts`
+ * file. A component builds its summary from its own dictionary and
+ * `withChartTitle` instead. Read from the syntax tree, so a comment or string
+ * naming the helper is not a use of it.
  */
 export function findEnglishHelperCalls(source: string, file: string): I18nViolation[] {
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
     const out: I18nViolation[] = [];
     const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'getChartSummary') {
+        const text = englishHelperUse(node);
+        if (text !== undefined) {
             const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-            out.push({ file, line, text: node.arguments[0]?.getText() ?? '', where: 'getChartSummary' });
+            out.push({ file, line, text, where: ENGLISH_HELPER });
         }
         ts.forEachChild(node, visit);
     };

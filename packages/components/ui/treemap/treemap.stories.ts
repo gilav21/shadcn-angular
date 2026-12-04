@@ -60,6 +60,11 @@ const meta: Meta<TreemapComponent> = {
         unit: { control: 'text', description: 'Suffix appended to every value (e.g. " MB").' },
         title: { control: 'text', description: 'Accessible chart title, used in the generated aria-label.' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         nodes: flat,
@@ -75,6 +80,7 @@ const meta: Meta<TreemapComponent> = {
         unit: ' MB',
         title: 'Disk usage by category',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -87,7 +93,7 @@ const TEMPLATE = `
         [groupPadding]="groupPadding" [showLabels]="showLabels"
         [minLabelWidth]="minLabelWidth" [minLabelHeight]="minLabelHeight"
         [showTooltip]="showTooltip" [cellRadius]="cellRadius"
-        [unit]="unit" [title]="title" [class]="class">
+        [unit]="unit" [title]="title" [locale]="locale" [class]="class">
     </ui-treemap>`;
 
 const render: NonNullable<Story['render']> = (args) => ({

@@ -28,6 +28,11 @@ const meta: Meta<BarChartDrilldownComponent> = {
         backButtonText: { control: 'text', description: 'Label for the breadcrumb back button.' },
         title: { control: 'text', description: 'Series name shown at the top level (before any drilldown).' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         dir: 'auto',
@@ -42,6 +47,7 @@ const meta: Meta<BarChartDrilldownComponent> = {
         backButtonText: 'Back',
         title: 'Revenue by Region',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -92,7 +98,7 @@ const TEMPLATE = `
         [showGrid]="showGrid" [showValues]="showValues" [showTooltip]="showTooltip"
         [barRadius]="barRadius" [barGap]="barGap"
         [showBreadcrumb]="showBreadcrumb" [backButtonText]="backButtonText"
-        [title]="title" [class]="class" />`;
+        [title]="title" [locale]="locale" [class]="class" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

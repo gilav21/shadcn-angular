@@ -29,6 +29,11 @@ const meta: Meta<HeatmapComponent> = {
             options: ['auto', 'ltr', 'rtl'],
             description: 'Reading direction for the chart.',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         data,
@@ -43,6 +48,7 @@ const meta: Meta<HeatmapComponent> = {
         class: '',
         title: undefined,
         dir: 'auto' as ChartDirection,
+        locale: 'en',
     },
 };
 
@@ -54,7 +60,7 @@ const TEMPLATE = `
         [data]="data" [width]="width" [maxCellSize]="maxCellSize" [minCellSize]="minCellSize"
         [fromColor]="fromColor" [toColor]="toColor"
         [showValues]="showValues" [showLegend]="showLegend" [showTooltip]="showTooltip"
-        [class]="class" [title]="title" [dir]="dir" />`;
+        [class]="class" [title]="title" [locale]="locale" [dir]="dir" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

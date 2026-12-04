@@ -2,8 +2,7 @@ import type { LocaleMeta } from '../../lib/i18n';
 
 /**
  * Locale dictionary for `<ui-calendar-heatmap>`'s accessible name. The English default
- * matches the previously hardcoded label, so consumers who set no locale see no
- * change.
+ * matches the previously hardcoded label, except that one day now reads "1 day".
  */
 export interface CalendarHeatmapLocale extends LocaleMeta {
     /**

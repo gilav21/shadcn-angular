@@ -26,6 +26,11 @@ const meta: Meta<PieChartDrilldownComponent> = {
         backButtonText: { control: 'text', description: 'Label for the breadcrumb back button.' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
         title: { control: 'text', description: 'Series name shown at the top level (before any drilldown).' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         size: 300,
@@ -38,6 +43,7 @@ const meta: Meta<PieChartDrilldownComponent> = {
         backButtonText: 'Back',
         class: '',
         title: undefined,
+        locale: 'en',
     },
 };
 
@@ -86,7 +92,7 @@ const TEMPLATE = `
         [data]="data" [drilldownSeries]="drilldownSeries" [size]="size" [innerRadius]="innerRadius"
         [showLabels]="showLabels" [showLegend]="showLegend" [legendPosition]="legendPosition"
         [showTooltip]="showTooltip" [showBreadcrumb]="showBreadcrumb" [backButtonText]="backButtonText"
-        [class]="class" [title]="title" />`;
+        [class]="class" [title]="title" [locale]="locale" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,
