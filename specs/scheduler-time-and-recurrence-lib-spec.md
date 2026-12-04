@@ -421,6 +421,13 @@ _(append-only; never delete entries)_
   attached conjunction ו (ו-15 before a numeral). The Hebrew sentences were
   written by the implementing agent and still need a native speaker's review
   (§3.6). A UTC `UNTIL` is shown as its UTC date, since the rule names no zone.
+  The sentence must name the dates the rule produces, so: BY* lists are read
+  as sets; a plain weekday in a month or year is "every Monday"; BYSETPOS is
+  folded into the day phrase only when it picks from one month or one year of
+  plain weekdays, otherwise the set is named and followed by "the first of
+  these"; WKST is said only for a weekly rule with INTERVAL > 1 or BYSETPOS,
+  where it changes the dates. Hebrew names Monday–Friday ("משני עד שישי")
+  rather than "יום חול", which in Israeli usage includes Sunday.
 - **2026-12-04 — DTSTART counts (task 4).** Following RFC 5545 §3.8.5.3,
   DTSTART is always the first occurrence, even off the pattern, and COUNT
   includes it; EXDATE applies after COUNT. BY* lists are treated as sets

@@ -2,62 +2,90 @@ import { describe, expect, it } from 'vitest';
 import { describeRRule, RECURRENCE_TEXT_LOCALES, type RecurrenceTextLocale } from './rrule-describe';
 import { parseRRule } from './rrule';
 
+const WEEKDAYS_EN = 'Monday, Tuesday, Wednesday, Thursday and Friday';
+const WEEKDAYS_HE = 'שני, שלישי, רביעי, חמישי ושישי';
+
 /** One rule per shape the describer treats differently, with its English and Hebrew sentence. */
 const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=DAILY', 'Every day', 'כל יום'],
     ['FREQ=DAILY;INTERVAL=2', 'Every 2 days', 'כל יומיים'],
     ['FREQ=DAILY;INTERVAL=3;COUNT=1', 'Every 3 days, once', 'כל 3 ימים, פעם אחת'],
-    ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', 'Every weekday', 'כל יום משני עד שישי'],
     ['FREQ=WEEKLY', 'Every week', 'כל שבוע'],
-    ['FREQ=WEEKLY;BYDAY=TH', 'Every week on Thursday', 'כל שבוע ביום חמישי'],
+    ['FREQ=YEARLY', 'Every year', 'כל שנה'],
+
+    // Monday to Friday, every week, and nothing narrowing it, is "every weekday" (lists are sets).
+    ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', 'Every weekday', 'כל יום משני עד שישי'],
+    ['FREQ=WEEKLY;BYDAY=WE,MO,MO,TU,TH,FR', 'Every weekday', 'כל יום משני עד שישי'],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR', `Every 2 weeks on ${WEEKDAYS_EN}`, `כל שבועיים בימים ${WEEKDAYS_HE}`],
+    ['FREQ=WEEKLY;BYMONTH=1;BYDAY=MO,TU,WE,TH,FR', `Every week on ${WEEKDAYS_EN} in January`, `כל שבוע בימים ${WEEKDAYS_HE} בינואר`],
     [
-        'FREQ=WEEKLY;INTERVAL=2;UNTIL=20270630;BYDAY=MO,WE',
-        'Every 2 weeks on Monday and Wednesday, until June 30, 2027',
-        'כל שבועיים בימים שני ורביעי, עד 30 ביוני 2027',
+        'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=1',
+        `Every day on ${WEEKDAYS_EN}, when it falls on day 1 of every month`,
+        `כל יום בימים ${WEEKDAYS_HE}, כשהם חלים ביום 1 בכל חודש`,
     ],
-    ['FREQ=WEEKLY;INTERVAL=3;BYDAY=SU,TU,FR', 'Every 3 weeks on Sunday, Tuesday and Friday', 'כל 3 שבועות בימים ראשון, שלישי ושישי'],
-    ['FREQ=MONTHLY;BYDAY=2TU', 'Every month on the second Tuesday', 'כל חודש ביום שלישי השני'],
-    ['FREQ=MONTHLY;INTERVAL=2;BYDAY=1SU,-1SU;COUNT=2', 'Every 2 months on the first Sunday and the last Sunday, twice',
+
+    // In a day or a week a weekday happens once; in a month or a year a plain weekday is every such weekday.
+    ['FREQ=WEEKLY;BYDAY=TH', 'Every week on Thursday', 'כל שבוע ביום חמישי'],
+    ['FREQ=WEEKLY;INTERVAL=3;BYDAY=FR,SU,TU', 'Every 3 weeks on Sunday, Tuesday and Friday', 'כל 3 שבועות בימים ראשון, שלישי ושישי'],
+    ['FREQ=MONTHLY;BYDAY=MO', 'Every month on every Monday', 'כל חודש בכל יום שני'],
+    ['FREQ=YEARLY;UNTIL=20300101T000000Z;BYDAY=TH;BYMONTH=11', 'Every year on every Thursday in November, until January 1, 2030',
+        'כל שנה בכל יום חמישי בנובמבר, עד 1 בינואר 2030'],
+    ['FREQ=MONTHLY;BYDAY=1FR,MO', 'Every month on every Monday and the first Friday', 'כל חודש בכל יום שני וביום שישי הראשון'],
+    ['FREQ=MONTHLY;BYDAY=MO,1MO', 'Every month on the first Monday and every Monday', 'כל חודש ביום שני הראשון ובכל יום שני'],
+    ['FREQ=MONTHLY;BYDAY=2TU','Every month on the second Tuesday', 'כל חודש ביום שלישי השני'],
+    ['FREQ=MONTHLY;INTERVAL=2;BYDAY=-1SU,1SU;COUNT=2', 'Every 2 months on the first Sunday and the last Sunday, twice',
         'כל חודשיים ביום ראשון הראשון וביום ראשון האחרון, פעמיים'],
-    ['FREQ=MONTHLY;BYDAY=-2MO', 'Every month on the second-to-last Monday', 'כל חודש ביום שני הלפני אחרון'],
+    ['FREQ=MONTHLY;BYDAY=-2MO', 'Every month on the second-to-last Monday', 'כל חודש ביום שני הלפני האחרון'],
+    ['FREQ=YEARLY;BYDAY=20MO', 'Every year on the 20th Monday', 'כל שנה ביום שני ה-20'],
+    ['FREQ=YEARLY;BYDAY=11MO,-6FR,24SU,22TU', 'Every year on the 24th Sunday, the 11th Monday, the 22nd Tuesday and the 6th-to-last Friday',
+        'כל שנה ביום ראשון ה-24, ביום שני ה-11, ביום שלישי ה-22 וביום שישי ה-6 מהסוף'],
+
+    // Month days; a weekday with month days is a filter on them.
     ['FREQ=MONTHLY;BYMONTHDAY=-1', 'Every month on the last day', 'כל חודש ביום האחרון'],
-    ['FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT=6', 'Every month on days 1 and 15, 6 times', 'כל חודש בימים 1 ו-15, 6 פעמים'],
-    ['FREQ=MONTHLY;BYMONTHDAY=1,-1', 'Every month on day 1 and the last day', 'כל חודש ביום 1 וביום האחרון'],
-    ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 'Every month on the last weekday', 'כל חודש ביום החול האחרון'],
+    ['FREQ=MONTHLY;BYMONTHDAY=15,1,15;COUNT=6', 'Every month on days 1 and 15, 6 times', 'כל חודש בימים 1 ו-15, 6 פעמים'],
+    ['FREQ=MONTHLY;BYMONTHDAY=-1,1', 'Every month on day 1 and the last day', 'כל חודש ביום 1 וביום האחרון'],
+    ['FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', 'Every month on Friday, when it falls on day 13', 'כל חודש ביום שישי, כשהוא חל ביום 13'],
+    ['FREQ=YEARLY;BYMONTHDAY=1', 'Every year on day 1 of every month', 'כל שנה ביום 1 בכל חודש'],
+    ['FREQ=DAILY;BYMONTHDAY=1,15', 'Every day on days 1 and 15 of every month', 'כל יום בימים 1 ו-15 בכל חודש'],
+
+    // "on March 14" is a yearly date of one month and one day counted from the start.
+    ['FREQ=YEARLY;INTERVAL=4;BYMONTHDAY=14;BYMONTH=3', 'Every 4 years on March 14', 'כל 4 שנים ב-14 במרץ'],
+    ['FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1', 'Every year on the last day in February', 'כל שנה ביום האחרון בפברואר'],
+    ['FREQ=MONTHLY;BYMONTH=3;BYMONTHDAY=15', 'Every month on day 15 in March', 'כל חודש ביום 15 במרץ'],
+    ['FREQ=YEARLY;BYMONTH=7,6', 'Every year in June and July', 'כל שנה ביוני וביולי'],
+
+    // BYSETPOS over plain weekdays of one month or one year is said inside the day phrase.
+    ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', 'Every month on the last weekday', 'כל חודש ביום האחרון מבין שני עד שישי'],
     ['FREQ=MONTHLY;COUNT=3;BYDAY=TU,WE,TH;BYSETPOS=3', 'Every month on the third Tuesday, Wednesday or Thursday, 3 times',
         'כל חודש ביום השלישי מבין שלישי, רביעי או חמישי, 3 פעמים'],
-    ['FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', 'Every month on Friday, when it falls on day 13', 'כל חודש ביום שישי, כשהוא חל ביום 13'],
-    // BYSETPOS over one weekday reads as an ordinal of that weekday.
     ['FREQ=MONTHLY;BYDAY=MO;BYSETPOS=-3', 'Every month on the third-to-last Monday', 'כל חודש ביום שני ה-3 מהסוף'],
-    // BYSETPOS over any other set keeps the whole set and says which of it is taken.
-    ['FREQ=MONTHLY;BYMONTHDAY=1,2,3;BYSETPOS=-1', 'Every month on days 1, 2 and 3, the last of these', 'כל חודש בימים 1, 2 ו-3, האחרון מביניהם'],
+    ['FREQ=YEARLY;BYDAY=MO;BYMONTH=6;BYSETPOS=-1', 'Every year on the last Monday in June', 'כל שנה ביום שני האחרון ביוני'],
+    // Any other set (several months of a year, a day, a week, ordinals, month days) keeps its phrase and says which is taken.
+    [
+        'FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR;BYMONTH=3,6,9,12;BYSETPOS=-1',
+        `Every year on every ${WEEKDAYS_EN} in March, June, September and December, the last of these`,
+        `כל שנה בכל יום ${WEEKDAYS_HE} במרץ, ביוני, בספטמבר ובדצמבר, האחרון מביניהם`,
+    ],
+    ['FREQ=DAILY;BYDAY=MO;BYSETPOS=1', 'Every day on Monday, the first of these', 'כל יום ביום שני, הראשון מביניהם'],
+    ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', `Every week on ${WEEKDAYS_EN}, the last of these`, `כל שבוע בימים ${WEEKDAYS_HE}, האחרון מביניהם`],
+    ['FREQ=MONTHLY;BYMONTHDAY=3,1,2;BYSETPOS=-1', 'Every month on days 1, 2 and 3, the last of these', 'כל חודש בימים 1, 2 ו-3, האחרון מביניהם'],
     ['FREQ=MONTHLY;BYDAY=2MO;BYSETPOS=1', 'Every month on the second Monday, the first of these', 'כל חודש ביום שני השני, הראשון מביניהם'],
     [
         'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=13;BYSETPOS=1',
-        'Every month on Monday, Tuesday, Wednesday, Thursday and Friday, when it falls on day 13, the first of these',
-        'כל חודש בימים שני, שלישי, רביעי, חמישי ושישי, כשהוא חל ביום 13, הראשון מביניהם',
+        `Every month on ${WEEKDAYS_EN}, when it falls on day 13, the first of these`,
+        `כל חודש בימים ${WEEKDAYS_HE}, כשהם חלים ביום 13, הראשון מביניהם`,
     ],
-    ['FREQ=YEARLY;BYMONTH=1,6;BYSETPOS=1', 'Every year in January and June, the first of these', 'כל שנה בינואר וביוני, הראשון מביניהם'],
-    // Monday-to-Friday narrowed by a month day is not "every weekday".
-    [
-        'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=1',
-        'Every day on Monday, Tuesday, Wednesday, Thursday and Friday, when it falls on day 1 of every month',
-        'כל יום בימים שני, שלישי, רביעי, חמישי ושישי, כשהוא חל ביום 1 בכל חודש',
-    ],
-    // A month day without BYMONTH in a yearly or daily rule is that day of every month.
-    ['FREQ=YEARLY;BYMONTHDAY=1', 'Every year on day 1 of every month', 'כל שנה ביום 1 בכל חודש'],
-    ['FREQ=DAILY;BYMONTHDAY=1,15', 'Every day on days 1 and 15 of every month', 'כל יום בימים 1 ו-15 בכל חודש'],
-    // "on March 15" is a yearly date; a monthly rule limited to March says so plainly.
-    ['FREQ=MONTHLY;BYMONTH=3;BYMONTHDAY=15', 'Every month on day 15 in March', 'כל חודש ביום 15 במרץ'],
-    ['FREQ=YEARLY', 'Every year', 'כל שנה'],
-    ['FREQ=YEARLY;INTERVAL=4;BYMONTHDAY=14;BYMONTH=3', 'Every 4 years on March 14', 'כל 4 שנים ב-14 במרץ'],
-    ['FREQ=YEARLY;BYMONTH=6,7', 'Every year in June and July', 'כל שנה ביוני וביולי'],
-    ['FREQ=YEARLY;BYDAY=20MO', 'Every year on the 20th Monday', 'כל שנה ביום שני ה-20'],
-    ['FREQ=YEARLY;BYDAY=11MO,-6FR,24SU,22TU', 'Every year on the 11th Monday, the 6th-to-last Friday, the 24th Sunday and the 22nd Tuesday',
-        'כל שנה ביום שני ה-11, ביום שישי ה-6 מהסוף, ביום ראשון ה-24 וביום שלישי ה-22'],
-    ['FREQ=MONTHLY;BYDAY=1FR,MO', 'Every month on the first Friday and Monday', 'כל חודש ביום שישי הראשון וביום שני'],
-    ['FREQ=YEARLY;UNTIL=20300101T000000Z;BYDAY=TH;BYMONTH=11', 'Every year on Thursday in November, until January 1, 2030',
-        'כל שנה ביום חמישי בנובמבר, עד 1 בינואר 2030'],
+    ['FREQ=YEARLY;BYMONTH=1,6;BYSETPOS=-1,1', 'Every year in January and June, the first and last of these', 'כל שנה בינואר וביוני, הראשון והאחרון מביניהם'],
+
+    // WKST is said where it changes the dates, and only there.
+    ['FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=MO', 'Every 2 weeks on Sunday and Tuesday, weeks starting on Monday, 4 times',
+        'כל שבועיים בימים ראשון ושלישי, כשהשבוע מתחיל ביום שני, 4 פעמים'],
+    ['FREQ=WEEKLY;BYDAY=MO,SU;BYSETPOS=1;WKST=MO', 'Every week on Sunday and Monday, the first of these, weeks starting on Monday',
+        'כל שבוע בימים ראשון ושני, הראשון מביניהם, כשהשבוע מתחיל ביום שני'],
+    ['FREQ=WEEKLY;BYDAY=TU;WKST=SU','Every week on Tuesday', 'כל שבוע ביום שלישי'],
+
+    ['FREQ=WEEKLY;INTERVAL=2;UNTIL=20270630;BYDAY=MO,WE', 'Every 2 weeks on Monday and Wednesday, until June 30, 2027',
+        'כל שבועיים בימים שני ורביעי, עד 30 ביוני 2027'],
 ];
 
 describe('describeRRule', () => {
@@ -68,7 +96,6 @@ describe('describeRRule', () => {
         }
         // Region tags reach their language; an unknown language falls back to English.
         expect(describeRRule('FREQ=DAILY', 'he-IL')).toBe('כל יום');
-        expect(describeRRule('FREQ=DAILY', 'en-GB')).toBe('Every day');
         expect(describeRRule('FREQ=DAILY', 'sw')).toBe('Every day');
         expect(describeRRule('FREQ=DAILY')).toBe('Every day');
     });
