@@ -17,6 +17,7 @@ checked against the source first; each spec's §0 records what was found.
 | Form API | Signal Forms first (structural `value` model, never importing `@angular/forms/signals`), Reactive Forms through CVA + `ValidatorFn` |
 | Diff viewer | Added to the set at the maintainer's request |
 | **Scheduler data model (revision 2, afternoon)** | **The developer's own types**, read and written through an adapter. Named **dimensions** (worker, room, teacher…), **item types** with their own form schemas, **markings**, and a **rules engine** that flags conflicts such as double-booking. It must suit shift rosters, class timetables, bookings and more, not only meetings. |
+| **Overlap thresholds (revision 3)** | Double booking was too narrow. **`concurrency` levels** replace it: each level is a count threshold with its own actions (`mark`, `notify`, `confirm`, `block`), e.g. the 3rd overlap notifies and the 4th is blocked. It absorbs `capacity`. The `[overlap]` shorthand takes `notifyAt`/`blockAt`. The same level shape applies to `maxPerPeriod`, `minGap` and `duration`. |
 | **Grouped views (revision 2)** | ⚠️ Reversed the morning's "no resource view": a **timeline** (row per key) and **group columns** are added |
 | **Integrations (revision 2)** | Analysed in `scheduler-use-cases-and-integrations.md`. A data-source contract with cache, optimism, concurrency and realtime; Google/Graph/ICS adapters; Excel import; recipes; and starter-kit blocks |
 
