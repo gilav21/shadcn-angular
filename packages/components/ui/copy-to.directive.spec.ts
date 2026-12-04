@@ -118,6 +118,10 @@ describe('CopyToDirective', () => {
 		const indicator = document.body.querySelector('.ui-copy-indicator');
 		expect(indicator).toBeTruthy();
 		expect(indicator?.textContent).toBe('Copied!');
+		// It fades in. Not in jsdom, which has no animations at all.
+		if (indicator && 'getAnimations' in indicator) {
+			expect(indicator.getAnimations().map(a => a.effect?.getTiming().duration)).toEqual([150]);
+		}
 	});
 
 	it('should remove indicator after timeout', async () => {

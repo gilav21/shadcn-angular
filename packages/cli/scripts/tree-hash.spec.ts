@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { treeHash } from '../../../scripts/tree-hash.mjs';
-import { git as fixtureGit } from './repo-fixtures.js';
+import { createRepo, git as fixtureGit, gitInitCommit, removeRepo } from './repo-fixtures.js';
 
 /**
  * The fingerprint `npm run coverage` writes and `npm run sonar` checks. Its
@@ -13,9 +13,6 @@ import { git as fixtureGit } from './repo-fixtures.js';
  */
 describe('treeHash', () => {
     let repo: string;
-    // treeHash follows an inherited GIT_DIR on purpose (under the hook that IS
-    // the repo to hash); vitest.setup.cli.ts keeps the hook's GIT_* away from
-    // these fixtures.
     const git = (...args: string[]) => fixtureGit(repo, ...args);
 
     beforeEach(() => {
@@ -35,6 +32,20 @@ describe('treeHash', () => {
 
     it('is stable for an unchanged tree', () => {
         expect(treeHash(repo)).toBe(treeHash(repo));
+    });
+
+    it('hashes the directory it was given, whatever GIT_DIR a hook exported', () => {
+        const expected = treeHash(repo);
+        const other = createRepo('tree-hash-other');
+        gitInitCommit(other);
+        process.env['GIT_DIR'] = join(other, '.git');
+        try {
+            expect(treeHash(repo)).toBe(expected);
+        } finally {
+            // vitest.setup.cli.ts left it unset.
+            delete process.env['GIT_DIR'];
+            removeRepo(other);
+        }
     });
 
     it('changes when a tracked file is edited but not committed', () => {
