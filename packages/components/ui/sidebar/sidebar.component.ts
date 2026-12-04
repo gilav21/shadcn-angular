@@ -12,6 +12,8 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../lib/utils';
 import { SidebarService } from './sidebar.service';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { SIDEBAR_LOCALES, type SidebarLocale } from './sidebar.locales';
 
 export type SidebarVariant = 'sidebar' | 'floating' | 'inset';
 
@@ -38,7 +40,7 @@ function isRendered(el: HTMLElement): boolean {
         class="fixed inset-0 z-40 bg-black/50"
         role="button"
         tabindex="0"
-        aria-label="Close sidebar"
+        [attr.aria-label]="t().closeSidebar"
         (click)="service.close()"
         (keydown.enter)="service.close()"
         (keydown.space)="onOverlayKeydown($event)"
@@ -84,6 +86,9 @@ export class SidebarComponent implements AfterViewInit {
   collapsible = input(true);
   /** What collapsing looks like on desktop: `'icon'` keeps a 60px rail (labels go to `sr-only`, menu buttons show tooltips), `'hidden'` shrinks to zero width with no border. Ignored on mobile, where the sidebar slides out instead. */
   collapseMode = input<'icon' | 'hidden'>('icon');
+  /** Locale dictionary or registry key for the mobile backdrop's label. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<SidebarLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, SIDEBAR_LOCALES);
 
   isMobile = signal(false);
   readonly service = inject(SidebarService);

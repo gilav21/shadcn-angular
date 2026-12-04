@@ -21,7 +21,7 @@
           position="popper"
           (valueChange)="onMonthChange($event)"
         >
-          <ui-select-trigger class="h-7 w-[110px]" ariaLabel="Month">
+          <ui-select-trigger class="h-7 w-[110px]" [ariaLabel]="monthSelectLabel()">
             <ui-select-value [placeholder]="currentMonthName()" [displayValue]="currentMonthName()" />
           </ui-select-trigger>
           <ui-select-content>
@@ -40,7 +40,7 @@
           position="popper"
           (valueChange)="onYearChange($event)"
         >
-          <ui-select-trigger class="h-7 w-[80px]" ariaLabel="Year">
+          <ui-select-trigger class="h-7 w-[80px]" [ariaLabel]="yearSelectLabel()">
             <ui-select-value [placeholder]="currentYear().toString()" />
           </ui-select-trigger>
           <ui-select-content class="max-h-60">

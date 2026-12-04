@@ -7,6 +7,8 @@ import {
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { SidebarService } from '../sidebar.service';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { SIDEBAR_LOCALES, type SidebarLocale } from '../sidebar.locales';
 
 @Component({
   selector: 'ui-sidebar-trigger',
@@ -17,14 +19,13 @@ import { SidebarService } from '../sidebar.service';
       [class]="classes()"
       [attr.data-slot]="'sidebar-trigger'"
       [attr.aria-expanded]="service.isOpen()"
-      aria-label="Toggle sidebar"
+      [attr.aria-label]="t().toggleSidebar"
       (click)="service.toggle()"
     >
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4" aria-hidden="true">
         <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
         <line x1="9" x2="9" y1="3" y2="21"/>
       </svg>
-      <span class="sr-only">Toggle Sidebar</span>
     </button>
   `,
   host: { class: 'contents' },
@@ -32,6 +33,9 @@ import { SidebarService } from '../sidebar.service';
 export class SidebarTriggerComponent {
   /** Extra classes merged onto the toggle button. The button drives {@link SidebarService.toggle}, so it collapses the rail on desktop and opens/closes the drawer on mobile — place it in your page header, outside `ui-sidebar`, or it becomes unreachable once the sidebar is hidden. */
   class = input('');
+  /** Locale dictionary or registry key for the button's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<SidebarLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, SIDEBAR_LOCALES);
   readonly service = inject(SidebarService);
 
   classes = computed(() => cn(

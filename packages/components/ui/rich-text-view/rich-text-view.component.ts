@@ -10,7 +10,7 @@ import {
     viewChild,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, provideComponentLocale, type LocaleInput } from '../../lib/i18n';
 import { highlightCodeBlocks } from '../../lib/code-highlight';
 import {
     RICH_TEXT_LOCALES,
@@ -68,6 +68,9 @@ const VIEW_SIZE_CLASSES: Record<NonNullable<EditorSize>, string> = {
         // keeps `[uiRichTextActions]` working on a wrapper element.
         RichTextSanitizerService,
         RichTextMarkdownService,
+        // Re-broadcasts `locale` so `[uiRichTextActions]` on this element hands
+        // the view's language to the overlays its handlers open.
+        provideComponentLocale(() => RichTextViewComponent),
     ],
 })
 export class RichTextViewComponent {

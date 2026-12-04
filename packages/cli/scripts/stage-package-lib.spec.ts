@@ -89,16 +89,16 @@ describe('stagedFiles (T-2)', () => {
         return out;
     }
 
-    it('rte stages 293 files = union(files) ∪ union(libFiles) ∪ utils.ts', () => {
+    it('rte stages 295 files = union(files) ∪ union(libFiles) ∪ utils.ts', () => {
         const staged = stagedFiles('rte');
         expect(new Set(staged.map((f) => f.dest))).toEqual(expectedDests('rte'));
-        expect(staged).toHaveLength(293);
+        expect(staged).toHaveLength(295);
     });
 
-    it('data-table stages 188 files', () => {
+    it('data-table stages 190 files', () => {
         const staged = stagedFiles('data-table');
         expect(new Set(staged.map((f) => f.dest))).toEqual(expectedDests('data-table'));
-        expect(staged).toHaveLength(188);
+        expect(staged).toHaveLength(190);
     });
 
     // `sync-registry` never puts a `.spec.ts` / `.stories.ts` into `files[]`, so

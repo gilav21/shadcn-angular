@@ -20,40 +20,52 @@ export interface FileUploadLocale extends LocaleMeta {
      * it still type-checks — the component falls back to English.
      */
     tooManyFiles?: string;
-    /**
-     * Copy for the inline crop step. All optional, so a hand-written dictionary
-     * predating cropping still type-checks — the component falls back to
-     * English for any key a locale omits.
-     */
+    // The crop keys are optional, so a hand-written dictionary predating
+    // cropping still type-checks; a key a dictionary omits reads the English
+    // entry, because `resolveLocale` lays every dictionary over it.
+    /** Heading of the inline crop step, and the crop dialog's `aria-label`. */
     cropTitle?: string;
+    /** Crop step's apply button. */
     cropApply?: string;
+    /** Crop step's skip button. */
     cropSkip?: string;
+    /** Crop step's cancel button. */
     cropCancel?: string;
+    /** `aria-label` of the draggable crop region. */
     cropRegion?: string;
+    /** `aria-label` of the crop region's resize handle. */
     cropResizeHandle?: string;
+    /** `fileError` message emitted when cropping fails. */
     cropFailed?: string;
 }
 
+/**
+ * The English dictionary, typed with every key present: what the component
+ * reads where TypeScript needs a `string` for a key the type leaves optional.
+ */
+export const FILE_UPLOAD_LOCALE_EN = {
+    code: 'en',
+    rtl: false,
+    dragDropHere: 'Drag & drop files here',
+    orClickToBrowse: 'or click to browse',
+    maxSize: 'Max size: {size}',
+    addMoreFiles: 'Add more files',
+    removeFile: 'Remove file',
+    uploadFiles: 'Upload files',
+    fileTypeNotAccepted: 'File type not accepted',
+    fileTooLarge: 'File exceeds maximum size of {size}',
+    tooManyFiles: 'Maximum of {count} files allowed',
+    cropTitle: 'Crop image',
+    cropApply: 'Apply',
+    cropSkip: 'Skip',
+    cropCancel: 'Cancel',
+    cropRegion: 'Crop region',
+    cropResizeHandle: 'Resize crop',
+    cropFailed: 'Could not crop this image',
+} satisfies Required<FileUploadLocale>;
+
 export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
-    en: {
-        code: 'en',
-        dragDropHere: 'Drag & drop files here',
-        orClickToBrowse: 'or click to browse',
-        maxSize: 'Max size: {size}',
-        addMoreFiles: 'Add more files',
-        removeFile: 'Remove file',
-        uploadFiles: 'Upload files',
-        fileTypeNotAccepted: 'File type not accepted',
-        fileTooLarge: 'File exceeds maximum size of {size}',
-        tooManyFiles: 'Maximum of {count} files allowed',
-        cropTitle: 'Crop image',
-        cropApply: 'Apply',
-        cropSkip: 'Skip',
-        cropCancel: 'Cancel',
-        cropRegion: 'Crop region',
-        cropResizeHandle: 'Resize crop',
-        cropFailed: 'Could not crop this image',
-    },
+    en: FILE_UPLOAD_LOCALE_EN,
     he: {
         code: 'he',
         rtl: true,

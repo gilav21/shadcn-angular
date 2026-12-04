@@ -32,6 +32,11 @@ const meta: Meta<SplitButtonComponent> = {
         },
         disabled: { control: 'boolean', description: 'Disables both the primary and dropdown-toggle buttons.' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the dropdown toggle\'s accessible name ("More options"; an explicit `dropdownAriaLabel` wins). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         label: 'Save',
@@ -44,6 +49,7 @@ const meta: Meta<SplitButtonComponent> = {
         size: 'default',
         disabled: false,
         class: '',
+        locale: 'en',
     },
 };
 
@@ -53,7 +59,7 @@ type Story = StoryObj<SplitButtonComponent>;
 const TEMPLATE = `
     <ui-split-button
         [label]="label" [items]="items" [variant]="variant"
-        [size]="size" [disabled]="disabled" [class]="class" />`;
+        [size]="size" [disabled]="disabled" [class]="class" [locale]="locale" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

@@ -51,6 +51,14 @@ const meta: Meta<SignaturePadComponent> = {
             options: ['outline', 'underline', 'ghost'],
             description: 'Visual style of the wrapper.',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the surface\'s accessible name and the Clear/Undo button text (`ariaLabel`, `clearLabel`, `undoLabel` win when set). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
+    },
+    args: {
+        locale: 'en',
     },
 };
 

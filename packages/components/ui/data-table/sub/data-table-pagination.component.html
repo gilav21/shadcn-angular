@@ -4,7 +4,7 @@
     <div class="flex items-center space-x-2 sm:space-x-6 lg:space-x-8">
     @if (showPageSizeSelector()) {
     <div class="flex items-center space-x-2">
-      <p class="hidden sm:inline text-sm font-medium">{{ rowsPerPageLabel() }}</p>
+      <p class="hidden sm:inline text-sm font-medium">{{ rowsPerPageLabel() ?? t().rowsPerPageLabel }}</p>
       <ui-select
         [ngModel]="pageSizeString()"
         (ngModelChange)="onPageSizeChange($event)">
@@ -31,7 +31,7 @@
               [disabled]="!canPrevious()"
               (click)="onFirstPage()"
             >
-              <span class="sr-only">Go to first page</span>
+              <span class="sr-only">{{ t().goToFirstPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevrons-right' : 'chevrons-left'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>
@@ -42,13 +42,13 @@
               [disabled]="!canPrevious()"
               (click)="onPreviousPage()"
             >
-              <span class="sr-only">Go to previous page</span>
+              <span class="sr-only">{{ t().goToPreviousPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevron-right' : 'chevron-left'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>
           
           <div class="flex w-auto min-w-[80px] sm:min-w-[100px] items-center justify-center text-sm font-medium">
-            {{ pageLabel() }} {{ currentPage() }} {{ ofLabel() }} {{ totalPages() }}
+            {{ pageLabel() ?? t().pageLabel }} {{ currentPage() }} {{ ofLabel() ?? t().ofLabel }} {{ totalPages() }}
           </div>
 
           <ui-pagination-item>
@@ -58,7 +58,7 @@
               [disabled]="!canNext()"
               (click)="onNextPage()"
             >
-              <span class="sr-only">Go to next page</span>
+              <span class="sr-only">{{ t().goToNextPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevron-left' : 'chevron-right'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>
@@ -69,7 +69,7 @@
               [disabled]="!canNext()"
               (click)="onLastPage()"
             >
-              <span class="sr-only">Go to last page</span>
+              <span class="sr-only">{{ t().goToLastPage }}</span>
               <ui-icon [name]="isRtl() ? 'chevrons-left' : 'chevrons-right'" class="h-4 w-4" />
             </ui-pagination-link>
           </ui-pagination-item>

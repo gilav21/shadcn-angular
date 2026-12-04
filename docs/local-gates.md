@@ -13,9 +13,10 @@ costs ~1 minute, not a full test run:
 |---|----------------|-----------------------------------------------------|
 | 1 | `lint`         | `check:all` — eslint (cached) + tsc (incremental) + Angular template typecheck |
 | 2 | `registry`     | `sync-registry.ts` in report mode — exits 1 on drift |
-| 3 | `completeness` | `check-completeness.ts` — story / demo route / e2e   |
-| 4 | `test-cli`     | CLI unit tests (node). Holds the generated-docs drift detectors, so it is **never scoped away**. Coverage on a full run |
-| 5 | `test`         | component unit tests (headless browser). With coverage on a full run |
+| 3 | `i18n`         | `check-i18n.ts` — fails on a literal `aria-label` / `ariaLabel` / `aria-description` or `sr-only` text in a component template; the few documented opt-outs live in `check-i18n-lib.ts` |
+| 4 | `completeness` | `check-completeness.ts` — story / demo route / e2e   |
+| 5 | `test-cli`     | CLI unit tests (node). Holds the generated-docs drift detectors, so it is **never scoped away**. Coverage on a full run |
+| 6 | `test`         | component unit tests (headless browser). With coverage on a full run |
 
 ESLint and tsc keep their caches under `node_modules/.cache/`, so a full
 `check:all` is ~2 min cold and well under a minute warm (eslint 103s → 3s,
@@ -102,7 +103,7 @@ manually with `npx simple-git-hooks`.
 | pre-push   | `preflight --since <merge-base>`, then `a11y-staged --since` — details below | scoped **~1–2 min** · tripwired **~4 min** |
 
 The scoped pre-push runs: eslint on the changed files, tsc + Angular template
-typecheck, registry, completeness, **`test-cli`** (always), the component tests
+typecheck, registry, i18n, completeness, **`test-cli`** (always), the component tests
 related to the diff, then axe over the touched components' stories. When the
 diff touches shared `lib/`, the CLI, tooling or the manifests (`TRIPWIRES` in
 `preflight.mjs`) scoping is given up and the full, uninstrumented gate runs.

@@ -12,7 +12,7 @@
     [items]="sizedNodes()"
     [edges]="canvasEdges()"
     [showGrid]="showGrid()"
-    [ariaLabel]="ariaLabel()"
+    [ariaLabel]="resolvedAriaLabel()"
     class="h-full w-full"
     (viewportChange)="viewportChange.emit($event)"
   >
@@ -104,7 +104,7 @@
   -->
   <div class="sr-only" [attr.data-slot]="'node-editor-a11y-tree'">
     @if (tree) {
-      <h3>{{ ariaLabel() }} structure</h3>
+      <h3>{{ treeHeading() }}</h3>
       <ul>
         @for (node of tree; track node.id) {
           <li>
@@ -113,11 +113,11 @@
               <ul>
                 @for (port of node.ports; track port.id) {
                   <li>
-                    {{ port.label }}, {{ port.direction === 'out' ? 'output' : 'input' }},
+                    {{ port.label }}, {{ port.direction === 'out' ? t().directionOutput : t().directionInput }},
                     @if (port.links.length === 0) {
-                      not connected
+                      {{ t().stateNotConnected }}
                     } @else {
-                      connected to
+                      {{ t().connectedTo }}
                       <ul>
                         @for (link of port.links; track link) {
                           <li>{{ link }}</li>

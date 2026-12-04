@@ -53,6 +53,11 @@ const meta: Meta<BentoGridComponent> = {
             description: 'Which resize handles render on each item while editable (corner grips, edge bars, or both).',
         },
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the editable items\' "Item options" button and drag grip names (an explicit `dragHandleLabel` wins for the grip). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         cols: 4,
@@ -65,6 +70,7 @@ const meta: Meta<BentoGridComponent> = {
         editable: false,
         resizeHandleType: 'both',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -85,7 +91,7 @@ const TEMPLATE = `
         <ui-bento-grid
             [items]="items" [cols]="cols" [rowHeight]="rowHeight" [columnWidth]="columnWidth"
             [gap]="gap" [showBorders]="showBorders" [borderRadius]="borderRadius" [itemPadding]="itemPadding"
-            [editable]="editable" [resizeHandleType]="resizeHandleType" [class]="class">
+            [editable]="editable" [resizeHandleType]="resizeHandleType" [class]="class" [locale]="locale">
         </ui-bento-grid>
     </div>`;
 

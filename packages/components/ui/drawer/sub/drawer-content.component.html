@@ -10,7 +10,7 @@
       type="button"
       class="fixed inset-0 bg-black/50 animate-in fade-in-0"
       [attr.data-slot]="'drawer-overlay'"
-      aria-label="Close"
+      [attr.aria-label]="t().close"
       (click)="onOverlayClick()"
     ></button>
     <!-- Content -->

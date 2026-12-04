@@ -14,10 +14,12 @@ import {
 import { cn, isRtl } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { WaterfallBar, ChartClickEvent, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, getChartSummary, extent } from '../../lib/chart.utils';
+import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
 import { linearScale, niceDomain, bandScale } from '../../lib/chart-scale';
 import { nearestPointX, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
+import { WATERFALL_CHART_LOCALES, type WaterfallChartLocale } from './waterfall-chart.locales';
 
 interface PlacedBar {
     name: string;
@@ -98,6 +100,14 @@ export class WaterfallChartComponent implements AfterViewInit {
     readonly barRadius = input(2);
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for each bar's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<WaterfallChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, WATERFALL_CHART_LOCALES);
+
+    /** Accessible name of `bar`, from the active locale. */
+    barLabel(bar: PlacedBar): string {
+        return interpolate(this.t().barLabel, { name: bar.name, value: bar.value, total: bar.toLevel });
+    }
     /** Human-readable chart name, used only to prefix the accessible summary on the container. */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -135,7 +145,7 @@ export class WaterfallChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Waterfall chart', this.data().length, this.title()),
+        withChartTitle(this.t().summary(this.data().length), this.title()),
     );
 
     private readonly levels = computed(() => {

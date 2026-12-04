@@ -21,25 +21,37 @@ export interface CalendarLocale extends LocaleMeta {
     last7DaysLabel?: string;
     last30DaysLabel?: string;
     thisMonthLabel?: string;
+    /** Accessible name of the month dropdown (`showMonthSelect`). */
+    monthLabel?: string;
+    /** Accessible name of the year dropdown (`showYearSelect`). */
+    yearLabel?: string;
 }
 
+/**
+ * The English dictionary, typed with every label present: what a component
+ * falls back to when a partial custom locale omits one.
+ */
+export const CALENDAR_LOCALE_EN = {
+    code: 'en',
+    monthNames: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    dayNames: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+    timeLabel: 'Time',
+    startTimeLabel: 'Start time',
+    endTimeLabel: 'End time',
+    prevMonthLabel: 'Previous month',
+    nextMonthLabel: 'Next month',
+    rtl: false,
+    todayLabel: 'Today',
+    clearLabel: 'Clear',
+    last7DaysLabel: 'Last 7 days',
+    last30DaysLabel: 'Last 30 days',
+    thisMonthLabel: 'This month',
+    monthLabel: 'Month',
+    yearLabel: 'Year',
+} satisfies Required<CalendarLocale>;
+
 export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
-    en: {
-        code: 'en',
-        monthNames: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-        dayNames: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
-        timeLabel: 'Time',
-        startTimeLabel: 'Start time',
-        endTimeLabel: 'End time',
-        prevMonthLabel: 'Previous month',
-        nextMonthLabel: 'Next month',
-        rtl: false,
-        todayLabel: 'Today',
-        clearLabel: 'Clear',
-        last7DaysLabel: 'Last 7 days',
-        last30DaysLabel: 'Last 30 days',
-        thisMonthLabel: 'This month',
-    },
+    en: CALENDAR_LOCALE_EN,
     he: {
         code: 'he',
         rtl: true,
@@ -55,6 +67,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: '7 ימים אחרונים',
         last30DaysLabel: '30 ימים אחרונים',
         thisMonthLabel: 'החודש הנוכחי',
+        monthLabel: 'חודש',
+        yearLabel: 'שנה',
     },
     ar: {
         code: 'ar',
@@ -71,6 +85,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: 'آخر 7 أيام',
         last30DaysLabel: 'آخر 30 يومًا',
         thisMonthLabel: 'هذا الشهر',
+        monthLabel: 'الشهر',
+        yearLabel: 'السنة',
     },
     de: {
         code: 'de',
@@ -87,6 +103,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: 'Letzte 7 Tage',
         last30DaysLabel: 'Letzte 30 Tage',
         thisMonthLabel: 'Dieser Monat',
+        monthLabel: 'Monat',
+        yearLabel: 'Jahr',
     },
     fr: {
         code: 'fr',
@@ -103,6 +121,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: '7 derniers jours',
         last30DaysLabel: '30 derniers jours',
         thisMonthLabel: 'Ce mois-ci',
+        monthLabel: 'Mois',
+        yearLabel: 'Année',
     },
     es: {
         code: 'es',
@@ -119,6 +139,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: 'Últimos 7 días',
         last30DaysLabel: 'Últimos 30 días',
         thisMonthLabel: 'Este mes',
+        monthLabel: 'Mes',
+        yearLabel: 'Año',
     },
     ja: {
         code: 'ja',
@@ -135,6 +157,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: '過去7日間',
         last30DaysLabel: '過去30日間',
         thisMonthLabel: '今月',
+        monthLabel: '月',
+        yearLabel: '年',
     },
     zh: {
         code: 'zh',
@@ -151,6 +175,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: '最近7天',
         last30DaysLabel: '最近30天',
         thisMonthLabel: '本月',
+        monthLabel: '月份',
+        yearLabel: '年份',
     },
     ru: {
         code: 'ru',
@@ -167,6 +193,8 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: 'Последние 7 дней',
         last30DaysLabel: 'Последние 30 дней',
         thisMonthLabel: 'Этот месяц',
+        monthLabel: 'Месяц',
+        yearLabel: 'Год',
     },
     pt: {
         code: 'pt',
@@ -183,5 +211,7 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         last7DaysLabel: 'Últimos 7 dias',
         last30DaysLabel: 'Últimos 30 dias',
         thisMonthLabel: 'Este mês',
+        monthLabel: 'Mês',
+        yearLabel: 'Ano',
     },
 };

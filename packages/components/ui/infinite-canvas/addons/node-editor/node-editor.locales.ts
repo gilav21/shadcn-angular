@@ -62,6 +62,12 @@ export interface NodeEditorLocale extends LocaleMeta {
 
   problemCycle: string;
   problemRequiredInput: string;
+  /** Accessible name of the editor when the consumer sets no `ariaLabel`. */
+  editorLabel: string;
+  /** Heading of the screen-reader graph outline. Interpolates `{label}` (the editor's accessible name). */
+  treeHeading: string;
+  /** Precedes the list of ports a port is wired to, in the screen-reader graph outline. */
+  connectedTo: string;
 }
 
 export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
@@ -99,6 +105,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} expects {inputType}, but {output} is {outputType}',
     problemCycle: '“{title}” is part of a loop, so it cannot run.',
     problemRequiredInput: '“{title}” needs “{port}” connected.',
+    editorLabel: 'Node editor',
+    treeHeading: '{label} structure',
+    connectedTo: 'connected to',
   },
   he: {
     code: 'he',
@@ -135,6 +144,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} מצפה ל-{inputType}, אבל {output} הוא {outputType}',
     problemCycle: '„{title}” נמצא בתוך מעגל ולכן אינו יכול לרוץ.',
     problemRequiredInput: '„{title}” דורש חיבור אל „{port}”.',
+    editorLabel: 'עורך צמתים',
+    treeHeading: 'מבנה {label}',
+    connectedTo: 'מחובר אל',
   },
   ar: {
     code: 'ar',
@@ -171,6 +183,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} يتوقع {inputType}، لكن {output} من نوع {outputType}',
     problemCycle: '«{title}» جزء من حلقة، لذا لا يمكن تشغيله.',
     problemRequiredInput: '«{title}» يحتاج إلى توصيل «{port}».',
+    editorLabel: 'محرر العُقد',
+    treeHeading: 'بنية {label}',
+    connectedTo: 'متصل بـ',
   },
   de: {
     code: 'de',
@@ -206,6 +221,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} erwartet {inputType}, aber {output} ist {outputType}',
     problemCycle: '„{title}“ liegt in einem Zyklus und kann daher nicht laufen.',
     problemRequiredInput: '„{title}“ benötigt eine Verbindung an „{port}“.',
+    editorLabel: 'Knoteneditor',
+    treeHeading: 'Struktur von {label}',
+    connectedTo: 'verbunden mit',
   },
   fr: {
     code: 'fr',
@@ -241,6 +259,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} attend {inputType}, mais {output} est {outputType}',
     problemCycle: '« {title} » fait partie d’une boucle et ne peut donc pas s’exécuter.',
     problemRequiredInput: '« {title} » a besoin que « {port} » soit connecté.',
+    editorLabel: 'Éditeur de nœuds',
+    treeHeading: 'Structure de {label}',
+    connectedTo: 'connecté à',
   },
   es: {
     code: 'es',
@@ -276,6 +297,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} espera {inputType}, pero {output} es {outputType}',
     problemCycle: '«{title}» forma parte de un ciclo, así que no puede ejecutarse.',
     problemRequiredInput: '«{title}» necesita que «{port}» esté conectado.',
+    editorLabel: 'Editor de nodos',
+    treeHeading: 'Estructura de {label}',
+    connectedTo: 'conectado a',
   },
   ja: {
     code: 'ja',
@@ -311,6 +335,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} は {inputType} を受け取りますが、{output} は {outputType} です',
     problemCycle: '「{title}」は循環の一部なので実行できません。',
     problemRequiredInput: '「{title}」には「{port}」の接続が必要です。',
+    editorLabel: 'ノードエディター',
+    treeHeading: '{label} の構造',
+    connectedTo: '接続先',
   },
   zh: {
     code: 'zh',
@@ -346,6 +373,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} 需要 {inputType}，但 {output} 是 {outputType}',
     problemCycle: '“{title}”位于循环中，因此无法运行。',
     problemRequiredInput: '“{title}”需要连接“{port}”。',
+    editorLabel: '节点编辑器',
+    treeHeading: '{label} 结构',
+    connectedTo: '连接到',
   },
   ru: {
     code: 'ru',
@@ -381,6 +411,9 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} ожидает {inputType}, но {output} — это {outputType}',
     problemCycle: '«{title}» находится в цикле и поэтому не может выполниться.',
     problemRequiredInput: '«{title}» требует подключения «{port}».',
+    editorLabel: 'Редактор узлов',
+    treeHeading: 'Структура: {label}',
+    connectedTo: 'подключено к',
   },
   pt: {
     code: 'pt',
@@ -416,5 +449,8 @@ export const NODE_EDITOR_LOCALES: Record<string, NodeEditorLocale> = {
     typeMismatchDetail: '{input} espera {inputType}, mas {output} é {outputType}',
     problemCycle: '«{title}» faz parte de um ciclo, por isso não pode ser executado.',
     problemRequiredInput: '«{title}» precisa que «{port}» esteja ligado.',
+    editorLabel: 'Editor de nós',
+    treeHeading: 'Estrutura de {label}',
+    connectedTo: 'conectado a',
   },
 };

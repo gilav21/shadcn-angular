@@ -18,7 +18,7 @@ import {
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { COLOR_PICKER_LOCALES, type ColorPickerLocale } from './color-picker.locales';
 import { onPointerDrag } from '../../lib/touch';
 import {
@@ -144,6 +144,15 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     private readonly i18n = createLocaleBindings(this.locale, COLOR_PICKER_LOCALES);
     protected readonly t = this.i18n.t;
     protected readonly dir = this.i18n.dir;
+
+    /** Fills a swatch label template from the active locale with the swatch's colour. */
+    protected colorLabel(template: string, color: string): string {
+        return interpolate(template, { color });
+    }
+    /** `aria-valuetext` of the saturation/value area, from the active locale. */
+    protected readonly areaValueText = computed(() =>
+        interpolate(this.t().areaValueText, { saturation: this.saturation(), value: this.hsvValue() }),
+    );
     /** Adds the "pick from image" control. The chosen file is decoded locally — nothing is uploaded — and its dominant colours land in the extracted-palette row, with the first one selected immediately. */
     readonly enableImagePick = input(false);
     /** Quantisation strategy used by {@link enableImagePick}. `'median-cut'` gives evenly spread colours; the alternatives trade fidelity for speed on large images. */

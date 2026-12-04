@@ -50,7 +50,7 @@
         class="cursor-pointer transition-[fill-opacity]"
         tabindex="0"
         role="button"
-        [attr.aria-label]="bar.name + ': ' + bar.value + ' (total ' + bar.toLevel + ')'"
+        [attr.aria-label]="barLabel(bar)"
         (click)="onBarClick(i)"
         (keydown.enter)="onBarClick(i)"
       />

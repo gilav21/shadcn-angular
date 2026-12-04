@@ -17,6 +17,7 @@ import {
 import { InputComponent } from '../../input';
 import { ButtonComponent } from '../../button';
 import { LabelComponent } from '../../label';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { type KanbanLocale, KANBAN_LOCALES } from '../kanban.locales';
 import { type KanbanColumn, type KanbanColumnDialogMode } from '../kanban.component';
 
@@ -37,26 +38,26 @@ import { type KanbanColumn, type KanbanColumnDialogMode } from '../kanban.compon
                 <div class="space-y-4" data-slot="kanban-column-dialog-form">
                     @if (showNameField()) {
                         <div class="space-y-2">
-                            <ui-label>{{ locale().columnNameLabel }}</ui-label>
+                            <ui-label>{{ t().columnNameLabel }}</ui-label>
                             <ui-input
-                                [placeholder]="locale().columnNamePlaceholder"
+                                [placeholder]="t().columnNamePlaceholder"
                                 [ngModel]="formName()"
                                 (ngModelChange)="formName.set($event)" />
                         </div>
                     }
                     @if (showWipField()) {
                         <div class="space-y-2">
-                            <ui-label>{{ locale().wipLimitLabel }}</ui-label>
+                            <ui-label>{{ t().wipLimitLabel }}</ui-label>
                             <ui-input
                                 type="number"
-                                [placeholder]="locale().noLimitPlaceholder"
+                                [placeholder]="t().noLimitPlaceholder"
                                 [ngModel]="formWip()"
                                 (ngModelChange)="formWip.set($event)" />
                         </div>
                     }
                 </div>
                 <ui-dialog-footer>
-                    <ui-button variant="outline" (clicked)="dialogOpen.set(false)">{{ locale().cancel }}</ui-button>
+                    <ui-button variant="outline" (clicked)="dialogOpen.set(false)">{{ t().cancel }}</ui-button>
                     <ui-button [disabled]="!canSubmit()" (clicked)="onSubmit()">{{ submitLabel() }}</ui-button>
                 </ui-dialog-footer>
             </ui-dialog-content>
@@ -68,7 +69,8 @@ export class KanbanColumnDialogComponent {
     /** Extra classes merged onto the dialog panel (`ui-dialog-content`), e.g. a width utility. */
     readonly class = input('');
     /** Translated strings for the title, field labels, placeholders and the submit button, all of which vary with the mode set by {@link openAddColumn} / {@link openRenameColumn} / {@link openSetWip}. */
-    locale = input<KanbanLocale>(KANBAN_LOCALES['en']);
+    readonly locale = input<LocaleInput<KanbanLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, KANBAN_LOCALES);
 
     /**
      * Emits the form values when the user submits, tagged with the `mode` the
@@ -94,7 +96,7 @@ export class KanbanColumnDialogComponent {
 
     dialogTitle = computed(() => {
         const m = this.mode();
-        const l = this.locale();
+        const l = this.t();
         if (m === 'add-column') return l.addColumn;
         if (m === 'rename-column') return l.renameColumn;
         return l.setWipLimit;
@@ -102,7 +104,7 @@ export class KanbanColumnDialogComponent {
 
     submitLabel = computed(() => {
         const m = this.mode();
-        const l = this.locale();
+        const l = this.t();
         if (m === 'add-column') return l.addColumn;
         if (m === 'rename-column') return l.rename;
         return l.setLimit;

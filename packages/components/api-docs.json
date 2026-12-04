@@ -1153,8 +1153,7 @@
         {
           "name": "dragHandleLabel",
           "type": "string",
-          "description": "Accessible name of the touch drag grip each editable widget shows.",
-          "default": "'Drag to reorder'"
+          "description": "Accessible name of the touch drag grip each editable widget shows. Unset, it is the locale's `dragToReorder`."
         },
         {
           "name": "editable",
@@ -1179,6 +1178,11 @@
           "type": "DashboardItem[]",
           "description": "The widgets to lay out. **The grid never mutates this array** — every drag, resize, merge, split, add and delete emits the next array through {@link itemsChange} and the consumer must store it and feed it back here. Coordinates are 1-based CSS-grid line numbers, not zero-based indices.",
           "default": "[]"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<BentoGridLocale>",
+          "description": "Locale dictionary or registry key for the item-options and drag-handle labels, the context menu and the merge bar. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "resizeHandleType",
@@ -1465,7 +1469,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<BreadcrumbLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` (which is broadcast by the parent `<ui-breadcrumb>`)."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-breadcrumb>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2568,6 +2572,11 @@
           "default": "''"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<CarouselLocale>",
+          "description": "Locale dictionary or registry key for the region's and slides' role descriptions and the previous/next labels; every sub-component inherits it. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "orientation",
           "type": "CarouselOrientation",
           "description": "Scroll axis. Also decides which arrow keys page the carousel and where the previous/next buttons are placed (sides when horizontal, above and below — rotated — when vertical). The horizontal form is RTL-aware: direction is detected from the document and the buttons swap behaviour accordingly.",
@@ -2608,6 +2617,11 @@
           "type": "string",
           "description": "Extra classes merged onto the slide. It is `basis-full` — one slide per view — so override the basis to show several at once (e.g. `basis-1/2 lg:basis-1/3`). The `ps-4`/`pt-4` gutter pairs with the track's negative margin, so keep it when restyling.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<CarouselLocale>",
+          "description": "Locale dictionary or registry key for the slide's role description. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2630,7 +2644,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CarouselLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2653,7 +2667,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CarouselLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the carousel's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -2678,6 +2692,11 @@
           "type": "number",
           "description": "Rendered height of the brush strip, in px, used for both the `height` attribute and the viewBox, so it is a literal size and does not scale with the container. It also fixes the hit height of the track and of the two drag handles.",
           "default": "40"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ChartBrushLocale>",
+          "description": "Locale dictionary or registry key for the brush and reset-button labels. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "selection",
@@ -2869,10 +2888,14 @@
           "default": "false"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<ChatLocale>",
+          "description": "Locale dictionary or registry key for the send button's label and the default placeholder. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "placeholder",
           "type": "string",
-          "description": "Placeholder text in the textarea. Not localized by the component — pass a translated string.",
-          "default": "'Type a message...'"
+          "description": "Placeholder text in the textarea, and its accessible name. Defaults to the active {@link locale}'s \"Type a message...\"."
         }
       ],
       "outputs": [
@@ -3024,6 +3047,11 @@
           "type": "boolean",
           "description": "Disables the whole control: the field is inert, the per-chip remove buttons are removed from the DOM entirely (not just hidden), and {@link focusInput} becomes a no-op. A reactive `control.disable()` disables the control too — both sources are OR-ed together by {@link isDisabled}.",
           "default": "false"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ChipListLocale>",
+          "description": "Locale dictionary or registry key for the chips' remove-button labels. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "maxRows",
@@ -3466,8 +3494,7 @@
         {
           "name": "cumulativeLabel",
           "type": "string",
-          "description": "Name given to the {@link showCumulative} line in the legend and its tooltip row. Ignored while `showCumulative` is false.",
-          "default": "'Cumulative'"
+          "description": "Name given to the {@link showCumulative} line in the legend and its tooltip row. Ignored while `showCumulative` is false. Unset, it is the locale's `cumulative`."
         },
         {
           "name": "dir",
@@ -3486,6 +3513,11 @@
           "type": "ChartSeries[]",
           "description": "Overlaid lines read against the **secondary** axis, whose scale is independent of the bars — that is the point of a combo chart, and the reason a line can sit above a taller bar. Points are placed at the category band centres by array position, so `data` must align with {@link barSeries}[0]. Palette colours continue after the bar series so lines never collide with bar colours. The secondary axis is drawn without tick labels, so put its unit in {@link cumulativeLabel} or the series name.",
           "default": "[]"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ComboChartLocale>",
+          "description": "Locale dictionary or registry key for the cumulative line's default name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showCumulative",
@@ -4434,8 +4466,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the field.",
-          "default": "'Amount'"
+          "description": "Accessible name for the field. Unset, it is the locale's `amount`."
         },
         {
           "name": "class",
@@ -5809,16 +5840,19 @@
           "default": "''"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<DataTableLocale>",
+          "description": "Locale dictionary or registry key for the page buttons' `sr-only` names. `<ui-data-table>` passes its own resolved locale; falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "ofLabel",
           "type": "string",
-          "description": "The word between current page and total pages in \"Page X of Y\".",
-          "default": "'of'"
+          "description": "The word between current page and total pages in \"Page X of Y\". Unset, it comes from {@link locale}."
         },
         {
           "name": "pageLabel",
           "type": "string",
-          "description": "Prefix of the \"Page X of Y\" indicator.",
-          "default": "'Page'"
+          "description": "Prefix of the \"Page X of Y\" indicator. Unset, it comes from {@link locale}."
         },
         {
           "name": "pageSizeOptions",
@@ -5829,8 +5863,7 @@
         {
           "name": "rowsPerPageLabel",
           "type": "string",
-          "description": "Label beside the page-size select; hidden below the `sm` breakpoint.",
-          "default": "'Rows per page'"
+          "description": "Label beside the page-size select; hidden below the `sm` breakpoint. Unset, it comes from {@link locale}."
         },
         {
           "name": "showPageSizeSelector",
@@ -6286,6 +6319,11 @@
           "description": "Simple-mode sub-heading. Only rendered when {@link title} is also set."
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<CommonLocale>",
+          "description": "Locale dictionary or registry key for the backdrop's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "title",
           "type": "string",
           "description": "Simple mode: renders a `ui-drawer-header`/`ui-drawer-title` above the projected content. Leave unset and project your own header instead; {@link description} is only rendered when this is set."
@@ -6612,8 +6650,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the group of segments.",
-          "default": "'Duration'"
+          "description": "Accessible name for the group of segments. Unset, it is the locale's `duration`."
         },
         {
           "name": "class",
@@ -8331,8 +8368,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the overview.",
-          "default": "'Graph overview'"
+          "description": "Accessible name for the overview. Unset, it is the locale's `overview`."
         },
         {
           "name": "class",
@@ -8598,8 +8634,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the canvas.",
-          "default": "'Node editor'"
+          "description": "Accessible name for the canvas. Unset, it is the locale's `editorLabel`."
         },
         {
           "name": "class",
@@ -8961,8 +8996,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the canvas region.",
-          "default": "'Canvas'"
+          "description": "Accessible name for the canvas region. Unset, it is the locale's `canvas`."
         },
         {
           "name": "class",
@@ -8993,6 +9027,11 @@
           "type": "readonly T[]",
           "description": "Every item on the plane. May be very large — only items intersecting the viewport plus {@link overscan} are ever instantiated in the DOM, so the element count is bounded by viewport area, not by this array's length.",
           "default": "[]"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<InfiniteCanvasLocale>",
+          "description": "Locale dictionary or registry key for the region's name and role description. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "maxZoom",
@@ -9381,6 +9420,11 @@
           "default": "false"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<InputLocale>",
+          "description": "Locale dictionary or registry key for the clear button's label. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "name",
           "type": "string | undefined",
           "description": "Forwarded to the inner <input>'s name (for form submission)."
@@ -9622,9 +9666,8 @@
         },
         {
           "name": "locale",
-          "type": "KanbanLocale",
-          "description": "Locale dictionary for every string in the dialog. The board passes its resolved locale down automatically.",
-          "default": "KANBAN_LOCALES['en']"
+          "type": "LocaleInput<KanbanLocale>",
+          "description": "Locale dictionary for every string in the dialog. The board passes its resolved locale down automatically."
         }
       ],
       "outputs": [
@@ -9681,9 +9724,8 @@
         },
         {
           "name": "locale",
-          "type": "KanbanLocale",
-          "description": "Translated strings for the title, field labels, placeholders and the submit button, all of which vary with the mode set by {@link openAddColumn} / {@link openRenameColumn} / {@link openSetWip}.",
-          "default": "KANBAN_LOCALES['en']"
+          "type": "LocaleInput<KanbanLocale>",
+          "description": "Translated strings for the title, field labels, placeholders and the submit button, all of which vary with the mode set by {@link openAddColumn} / {@link openRenameColumn} / {@link openSetWip}."
         }
       ],
       "outputs": [
@@ -9741,9 +9783,8 @@
         },
         {
           "name": "locale",
-          "type": "KanbanLocale",
-          "description": "Locale dictionary for the empty-state text. The board passes its own resolved locale down; set it only on a hand-placed `<ui-kanban-column>` outside a `<ui-kanban>`.",
-          "default": "KANBAN_LOCALES['en']"
+          "type": "LocaleInput<KanbanLocale>",
+          "description": "Locale dictionary or registry key for the empty-state text and the button labels. The board passes its own resolved locale down; a hand-placed `<ui-kanban-column>` inherits the board's `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         },
         {
           "name": "swimlaneId",
@@ -9787,9 +9828,8 @@
         },
         {
           "name": "locale",
-          "type": "KanbanLocale",
-          "description": "Translated strings for the title, the three description variants and the move/delete options. Set by `<ui-kanban>` from its own `locale`; only override when using the dialog standalone.",
-          "default": "KANBAN_LOCALES['en']"
+          "type": "LocaleInput<KanbanLocale>",
+          "description": "Translated strings for the title, the three description variants and the move/delete options. Set by `<ui-kanban>` from its own `locale`; only override when using the dialog standalone."
         }
       ],
       "outputs": [
@@ -11101,7 +11141,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -11184,7 +11224,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -11213,7 +11253,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key. Falls back to the parent `<ui-pagination>`'s `locale` (a custom dictionary object included), then `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -11969,8 +12009,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the `separator`. Give each handle a distinct one in a multi-panel group — it is what a screen-reader user hears before the arrow keys resize the pair.",
-          "default": "'Resize Handle'"
+          "description": "Accessible name for the `separator`. Give each handle a distinct one in a multi-panel group — it is what a screen-reader user hears before the arrow keys resize the pair. Unset, it is the locale's `resizeHandle`."
         },
         {
           "name": "class",
@@ -11989,6 +12028,11 @@
           "type": "number",
           "description": "Thickness of the divider in px, along the group's axis. Doubles as the hit area, so anything under ~24 is hard to grab on touch; the grip pill does not enlarge it.",
           "default": "4"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ResizableLocale>",
+          "description": "Locale dictionary or registry key for the default name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "withHandle",
@@ -12161,7 +12205,7 @@
         {
           "name": "confirmLabel",
           "type": "string",
-          "description": "Label of the confirm button; falls back to `'OK'` when empty. The Close button's label is fixed.",
+          "description": "Label of the confirm button; falls back to the locale's `confirm` when empty. The Close button's label comes from {@link locale} too.",
           "default": "''"
         },
         {
@@ -12180,6 +12224,11 @@
           "type": "\"ltr\" | \"rtl\"",
           "description": "Text direction, so RTL content aligns correctly in the detached top layer.",
           "default": "'ltr'"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<CommonLocale>",
+          "description": "Locale dictionary or registry key for the Close and default confirm buttons and the backdrop label. {@link openDialogHandlers} sets it from the action event's `locale`; unset falls back to the root `UI_LOCALE_ID`."
         },
         {
           "name": "title",
@@ -14907,6 +14956,11 @@
           "default": "true"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<SidebarLocale>",
+          "description": "Locale dictionary or registry key for the mobile backdrop's label. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "side",
           "type": "\"left\" | \"right\"",
           "description": "Which edge the sidebar sits on. Also decides which way it slides off-screen on mobile. Note the border is always drawn with the logical `border-e`, so in RTL a `side=\"right\"` sidebar draws its border on the outer edge.",
@@ -15507,6 +15561,11 @@
           "default": "''"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<SidebarLocale>",
+          "description": "Locale dictionary or registry key for the default name. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "side",
           "type": "\"left\" | \"right\"",
           "description": "Which edge the rail hugs — mirrors the sidebar's own `side`, defaulting to the common left-hand sidebar.",
@@ -15547,6 +15606,11 @@
           "type": "string",
           "description": "Extra classes merged onto the toggle button. The button drives {@link SidebarService.toggle}, so it collapses the rail on desktop and opens/closes the drawer on mobile — place it in your page header, outside `ui-sidebar`, or it becomes unreachable once the sidebar is hidden.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<SidebarLocale>",
+          "description": "Locale dictionary or registry key for the button's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         }
       ],
       "outputs": [],
@@ -15563,8 +15627,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the drawing surface. Note that naming it does not make it operable — see the accessibility note on this component.",
-          "default": "'Signature'"
+          "description": "Accessible name for the drawing surface. Note that naming it does not make it operable — see the accessibility note on this component. Unset, it is the locale's `signature`."
         },
         {
           "name": "class",
@@ -15575,8 +15638,7 @@
         {
           "name": "clearLabel",
           "type": "string",
-          "description": "Text of the Clear button.",
-          "default": "'Clear'"
+          "description": "Text of the Clear button. Unset, it is the locale's `clear`."
         },
         {
           "name": "disabled",
@@ -15597,6 +15659,11 @@
           "default": "false"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<SignaturePadLocale>",
+          "description": "Locale dictionary or registry key for the default name and button texts. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "penColor",
           "type": "string",
           "description": "Ink colour. Any CSS colour; defaults to the current text colour.",
@@ -15611,8 +15678,7 @@
         {
           "name": "undoLabel",
           "type": "string",
-          "description": "Text of the Undo button.",
-          "default": "'Undo'"
+          "description": "Text of the Undo button. Unset, it is the locale's `undo`."
         },
         {
           "name": "value",
@@ -15787,14 +15853,13 @@
         {
           "name": "ariaItemLabel",
           "type": "(item: T, index: number) => string",
-          "description": "Builds the spoken name of an item for the \"picked up\" announcement — override it to say something meaningful (e.g. `(task) => task.title`) instead of the default `item 1`, `item 2`, …",
-          "default": "(...[, i]) => `item ${i + 1}`"
+          "description": "Builds the spoken name of an item for the \"picked up\" announcement — override it to say something meaningful (e.g. `(task) => task.title`) instead of the default `item 1`, `item 2`, … in the active {@link locale}.",
+          "default": "(...[, i]) => this.currentLocale().item(i + 1)"
         },
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Human-readable name for the list. Note it is not currently rendered onto the container — per-item announcements come from {@link ariaItemLabel}, and cross-list announcements name the peer by its {@link listId}.",
-          "default": "'list'"
+          "description": "Human-readable name for the list. Note it is not currently rendered onto the container — per-item announcements come from {@link ariaItemLabel}, and cross-list announcements name the peer by its {@link listId}."
         },
         {
           "name": "autoScroll",
@@ -16085,7 +16150,14 @@
       "selector": "speed-dial-mask-demo",
       "description": "",
       "projectsContent": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "locale",
+          "type": "string",
+          "description": "",
+          "default": "'en'"
+        }
+      ],
       "outputs": [],
       "methods": []
     },
@@ -16156,6 +16228,11 @@
           "type": "string",
           "description": "Extra classes for the backdrop, merged after the defaults (`fixed inset-0 z-40 bg-background/80 backdrop-blur-sm` plus a fade-in) — use it to change the scrim colour/blur or drop it to a lower `z-` layer. The element only exists while the parent speed dial is open.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<CommonLocale>",
+          "description": "Locale dictionary or registry key for the backdrop's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         }
       ],
       "outputs": [],
@@ -16195,14 +16272,18 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the generated `role=\"button\"` wrapper (default `'Toggle speed dial'`). It is dropped — along with the role and tabindex — when the projected content is already an interactive control, since labelling a role-less span is an ARIA violation; in that case label the projected button instead. See {@link wrapsInteractive}.",
-          "default": "'Toggle speed dial'"
+          "description": "Accessible name for the generated `role=\"button\"` wrapper (unset, the locale's `toggleSpeedDial`). It is dropped — along with the role and tabindex — when the projected content is already an interactive control, since labelling a role-less span is an ARIA violation; in that case label the projected button instead. See {@link wrapsInteractive}."
         },
         {
           "name": "class",
           "type": "string",
           "description": "Extra classes for the trigger wrapper, merged after the defaults — which include a `rotate-45` applied while the speed dial is open (the usual \"+ turns into ×\" effect). Add `[class]=\"'rotate-0'\"` to opt out of the rotation.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<SpeedDialLocale>",
+          "description": "Locale dictionary or registry key for the default name. Falls back to `UI_LOCALE_ID` when not set."
         }
       ],
       "outputs": [],
@@ -16231,8 +16312,12 @@
         {
           "name": "label",
           "type": "string",
-          "description": "Accessible name announced by assistive technology (applies to every variant). Set it to say what is loading, or to localize it.",
-          "default": "'Loading'"
+          "description": "Accessible name announced by assistive technology (applies to every variant). Set it to say what is loading; unset, it is the locale's `loading`."
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<SpinnerLocale>",
+          "description": "Locale dictionary or registry key for the default accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "size",
@@ -16297,8 +16382,7 @@
         {
           "name": "dropdownAriaLabel",
           "type": "string",
-          "description": "Accessible name for the icon-only dropdown half of the split button. It has no text of its own, so without this it reached screen readers unnamed (axe `button-name`).",
-          "default": "'More options'"
+          "description": "Accessible name for the icon-only dropdown half of the split button. It has no text of its own, so without this it reached screen readers unnamed (axe `button-name`). Unset, it is the locale's `moreOptions`."
         },
         {
           "name": "items",
@@ -16311,6 +16395,11 @@
           "type": "string",
           "description": "Text of the primary (left) half. Setting it selects simple mode: any projected `ui-split-button-primary` is dropped from the template while this is non-empty, so the two are alternatives, not additive. Leave it at `''` to project your own primary content instead.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<SplitButtonLocale>",
+          "description": "Locale dictionary or registry key for the dropdown half's default name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "size",
@@ -17345,8 +17434,7 @@
         {
           "name": "ariaLabel",
           "type": "string",
-          "description": "Accessible name for the group of segments.",
-          "default": "'Time'"
+          "description": "Accessible name for the group of segments. Unset, it is the locale's `time`."
         },
         {
           "name": "class",
@@ -18718,6 +18806,11 @@
           "type": "number",
           "description": "Rendered height in px — unlike {@link width} this is set on the SVG directly and never measured, so the chart gets shorter only if you change it. 12px is reserved at the top and 28px at the bottom for the category labels, leaving the rest for the value scale.",
           "default": "320"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<WaterfallChartLocale>",
+          "description": "Locale dictionary or registry key for each bar's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "negativeColor",

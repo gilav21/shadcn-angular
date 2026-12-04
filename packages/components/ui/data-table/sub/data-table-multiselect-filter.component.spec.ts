@@ -100,7 +100,7 @@ describe('DataTableMultiselectFilterComponent', () => {
     expect((badge.nativeElement as HTMLElement).textContent?.trim()).toBe('2');
   });
 
-  it('falls back to English literals when the active locale omits the labels', () => {
+  it('falls back to the English dictionary when the active locale omits the labels', () => {
     const sparseLocale = { code: 'xx' } as unknown as DataTableLocale;
     fixture.componentRef.setInput('locale', sparseLocale);
     fixture.detectChanges();
@@ -108,7 +108,7 @@ describe('DataTableMultiselectFilterComponent', () => {
     expect(component.resolvedPlaceholder()).toBe('Search...');
     expect(component.selectAllLabel()).toBe('Select all');
     expect(component.clearAllLabel()).toBe('Clear');
-    expect(component.noResultsLabel()).toBe('No results.');
+    expect(component.noResultsLabel()).toBe('No results found.');
   });
 
   it('should restore pre-selected values from input', async () => {

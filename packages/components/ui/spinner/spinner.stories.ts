@@ -30,19 +30,25 @@ const meta: Meta<SpinnerComponent> = {
             description: 'Overrides `size` with an exact pixel size (applies to the `ring` variant\'s inline style).',
         },
         class: { control: 'text', description: 'Extra classes merged onto the rendered indicator.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the spinner\'s sr-only loading text (an explicit `label` wins). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         size: 'default',
         variant: 'ring',
         customSize: null,
         class: '',
+        locale: 'en',
     },
 };
 
 export default meta;
 type Story = StoryObj<SpinnerComponent>;
 
-const TEMPLATE = `<ui-spinner [size]="size" [variant]="variant" [customSize]="customSize" [class]="class" />`;
+const TEMPLATE = `<ui-spinner [size]="size" [variant]="variant" [customSize]="customSize" [class]="class" [locale]="locale" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

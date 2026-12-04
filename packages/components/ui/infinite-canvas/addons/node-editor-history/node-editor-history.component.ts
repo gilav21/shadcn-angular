@@ -7,7 +7,7 @@ import {
   model,
   output,
 } from '@angular/core';
-import { UI_LOCALE_ID } from '../../../../lib/i18n';
+import { UI_LOCALE_ID, resolveLocale } from '../../../../lib/i18n';
 import { cn } from '../../../../lib/utils';
 import type { NodeId } from '../node-editor';
 import { NODE_EDITOR_HISTORY_LOCALES } from './node-editor-history.locales';
@@ -79,7 +79,7 @@ export class NodeEditorHistoryComponent {
 
   private readonly localeId = inject(UI_LOCALE_ID);
   protected readonly t = computed(
-    () => NODE_EDITOR_HISTORY_LOCALES[this.localeId()] ?? NODE_EDITOR_HISTORY_LOCALES['en'],
+    () => resolveLocale(undefined, NODE_EDITOR_HISTORY_LOCALES, this.localeId()),
   );
 
   protected readonly selected = computed(

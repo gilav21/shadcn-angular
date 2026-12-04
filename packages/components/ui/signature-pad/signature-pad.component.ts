@@ -18,6 +18,8 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { SIGNATURE_PAD_LOCALES, type SignaturePadLocale } from './signature-pad.locales';
 import { isSecondaryTouch } from '../../lib/touch';
 import { ButtonComponent } from '../button';
 import {
@@ -108,12 +110,15 @@ export class SignaturePadComponent implements ControlValueAccessor {
   readonly height = input<number>(180);
   /** OR-ed with the state a reactive form pushes via `setDisabledState`. */
   readonly disabled = input<boolean>(false);
-  /** Accessible name for the drawing surface. Note that naming it does not make it operable — see the accessibility note on this component. */
-  readonly ariaLabel = input<string>('Signature');
-  /** Text of the Clear button. */
-  readonly clearLabel = input<string>('Clear');
-  /** Text of the Undo button. */
-  readonly undoLabel = input<string>('Undo');
+  /** Accessible name for the drawing surface. Note that naming it does not make it operable — see the accessibility note on this component. Unset, it is the locale's `signature`. */
+  readonly ariaLabel = input<string>();
+  /** Text of the Clear button. Unset, it is the locale's `clear`. */
+  readonly clearLabel = input<string>();
+  /** Text of the Undo button. Unset, it is the locale's `undo`. */
+  readonly undoLabel = input<string>();
+  /** Locale dictionary or registry key for the default name and button texts. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<SignaturePadLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, SIGNATURE_PAD_LOCALES);
   /** Hides the built-in Clear and Undo buttons for a custom toolbar. */
   readonly hideControls = input<boolean>(false);
   /** Extra classes merged onto the wrapper. */

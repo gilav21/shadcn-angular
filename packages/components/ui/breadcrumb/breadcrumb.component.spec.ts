@@ -291,11 +291,7 @@ describe('BreadcrumbComponent — i18n integration', () => {
         expect(srOnly.textContent.trim()).toBe('XX_MORE');
     });
 
-    it('parent custom-locale object does NOT auto-propagate to child sub-components (string codes do, full objects do not)', async () => {
-        // Documents the inherent limitation of provideComponentLocale: it
-        // re-broadcasts the parent's locale code (a BCP-47 string), so
-        // children look up THEIR OWN registry. A custom-object parent with
-        // a code that's not in the child's registry falls back to English.
+    it('a custom locale object on the parent names the projected ellipsis too', async () => {
         @Component({
             standalone: true,
             imports: [BreadcrumbComponent, BreadcrumbEllipsisComponent],
@@ -309,9 +305,7 @@ describe('BreadcrumbComponent — i18n integration', () => {
         fixture.detectChanges();
         const nav = fixture.nativeElement.querySelector('[data-slot="breadcrumb"]');
         expect(nav.getAttribute('aria-label')).toBe('XX_NAV');
-        // Child sees code='xx' broadcast but BREADCRUMB_LOCALES['xx'] doesn't
-        // exist, so it falls back to English. This is the documented contract.
         const srOnly = fixture.nativeElement.querySelector('[data-slot="breadcrumb-ellipsis"] .sr-only');
-        expect(srOnly.textContent.trim()).toBe('More');
+        expect(srOnly.textContent.trim()).toBe('XX_MORE');
     });
 });

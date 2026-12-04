@@ -2,7 +2,7 @@
   [class]="wrapperClasses()"
   [attr.data-slot]="'duration-input'"
   [attr.data-variant]="variant()"
-  [attr.aria-label]="ariaLabel()"
+  [attr.aria-label]="resolvedAriaLabel()"
   [attr.aria-describedby]="valueTextId"
   [attr.aria-disabled]="isDisabled() || null"
   (focusout)="onBlur()"

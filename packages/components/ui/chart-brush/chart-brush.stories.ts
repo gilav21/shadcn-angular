@@ -32,12 +32,18 @@ const meta: Meta<ChartBrushComponent> = {
             description: 'Controlled selection `{ start, end }` in pixels, or `null` for no selection.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the SVG host.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the brush\'s accessible name and the Reset button\'s text and label. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         width: 400,
         height: 40,
         selection: null,
         class: '',
+        locale: 'en',
     },
 };
 
@@ -60,6 +66,7 @@ const render: NonNullable<Story['render']> = (args) => ({
                 [height]="height"
                 [selection]="selection"
                 [class]="class"
+                [locale]="locale"
                 (selectionChange)="onSelectionChange($event)"
             />
         </div>

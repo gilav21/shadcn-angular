@@ -16,6 +16,8 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { createResizeObserver } from '../../lib/observers';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { INFINITE_CANVAS_LOCALES, type InfiniteCanvasLocale } from './infinite-canvas.locales';
 import {
   InfiniteCanvasItemDirective,
   type CanvasItemContext,
@@ -160,8 +162,11 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
   readonly showGrid = input(true);
   /** World-space spacing of the dot grid. */
   readonly gridSize = input(24);
-  /** Accessible name for the canvas region. */
-  readonly ariaLabel = input('Canvas');
+  /** Accessible name for the canvas region. Unset, it is the locale's `canvas`. */
+  readonly ariaLabel = input<string>();
+  /** Locale dictionary or registry key for the region's name and role description. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<InfiniteCanvasLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, INFINITE_CANVAS_LOCALES);
   /** Screen-pixel gap left around the content by {@link fitView}. */
   readonly fitPadding = input(DEFAULT_FIT_PADDING);
 

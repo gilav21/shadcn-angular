@@ -5,13 +5,14 @@ import {
     ResizableHandleComponent,
 } from './index';
 
-// `withHandle` and `disabled` live on `ui-resizable-handle`, not the panel
-// group — the meta type intersects the group's inputs with them so both
+// `withHandle`, `disabled` and `locale` live on `ui-resizable-handle`, not the
+// panel group — the meta type intersects the group's inputs with them so both
 // surface together in the Controls panel / auto props table.
 type ResizableStoryProps = ResizablePanelGroupComponent & {
     withHandle: boolean;
     handleDisabled: boolean;
     handleSize: number;
+    locale: string;
 };
 
 // Every input is exposed as an interactive control (argTypes) with a sensible
@@ -40,6 +41,11 @@ const meta: Meta<ResizableStoryProps> = {
         withHandle: { control: 'boolean', description: '(ui-resizable-handle) Shows the visible grip icon on the handle.' },
         handleDisabled: { control: 'boolean', description: '(ui-resizable-handle) Hides and disables the handle, locking the panel sizes.' },
         handleSize: { control: 'number', description: '(ui-resizable-handle) Thickness of the drag handle, in pixels.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: '(ui-resizable-handle) Locale key for the separator\'s default accessible name (an explicit `ariaLabel` wins). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         direction: 'horizontal',
@@ -47,12 +53,15 @@ const meta: Meta<ResizableStoryProps> = {
         withHandle: false,
         handleDisabled: false,
         handleSize: 4,
+        locale: 'en',
     },
 };
 
 export default meta;
 type Story = StoryObj<ResizableStoryProps>;
 
+// The lone handle has no `ariaLabel`: an explicit one would override the
+// locale dictionary and leave the `locale` control with nothing to change.
 const TEMPLATE = `
     <ui-resizable-panel-group
         [direction]="direction"
@@ -63,7 +72,7 @@ const TEMPLATE = `
                 <span class="font-semibold">One</span>
             </div>
         </ui-resizable-panel>
-        <ui-resizable-handle ariaLabel="Resize horizontal panel" [withHandle]="withHandle" [disabled]="handleDisabled" [handleSize]="handleSize" />
+        <ui-resizable-handle [withHandle]="withHandle" [disabled]="handleDisabled" [handleSize]="handleSize" [locale]="locale" />
         <ui-resizable-panel [defaultSize]="50">
             <div class="flex h-full items-center justify-center p-6">
                 <span class="font-semibold">Two</span>

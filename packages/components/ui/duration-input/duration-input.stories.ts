@@ -30,6 +30,11 @@ const meta: Meta<DurationInputComponent> = {
             description: 'Units to show, largest first. The largest absorbs everything above it.',
         },
         disabled: { control: 'boolean', description: 'Disables every segment.' },
+        locale: {
+            control: 'select',
+            options: ['en-US', 'de-DE', 'fr-FR', 'he-IL', 'ja-JP'],
+            description: 'BCP-47 tag the value is spoken in ("1 hour", "2 Stunden"). Formats the value only: the field\'s default accessible name follows the app-wide `UI_LOCALE_ID`. Falls back to `UI_LOCALE_ID` when unset.',
+        },
         ariaLabel: { control: 'text', description: 'Accessible name for the group.' },
         class: { control: 'text', description: 'Extra classes merged onto the wrapper.' },
         variant: {
@@ -42,6 +47,7 @@ const meta: Meta<DurationInputComponent> = {
         value: 5400,
         units: ['hours', 'minutes'],
         disabled: false,
+        locale: 'en-US',
         ariaLabel: 'Duration',
         variant: 'outline',
         class: '',

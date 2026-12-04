@@ -31,7 +31,7 @@ import {
     ContextMenuSubContentComponent,
 } from '../context-menu';
 import { ShortcutBindingService, ShortcutComponentHandle } from '../../lib/shortcut-binding.service';
-import { type KanbanLocale, KANBAN_LOCALES } from './kanban.locales';
+import { type KanbanLocale, KANBAN_LOCALE_EN, KANBAN_LOCALES } from './kanban.locales';
 import { onContextGesture, type ContextGesture } from '../../lib/touch';
 import { createLocaleBindings, provideComponentLocale, type LocaleInput } from '../../lib/i18n';
 import { KanbanColumnComponent } from './sub/kanban-column.component';
@@ -230,7 +230,7 @@ export const KANBAN = new InjectionToken<KanbanComponent>('KANBAN');
                         <button
                             class="absolute end-1 top-1 inline-flex items-center justify-center rounded-md p-1 pointer-coarse:end-0 pointer-coarse:top-0 pointer-coarse:size-11 text-foreground/50 opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                             (click)="dismissDeleteToast()"
-                            aria-label="Close"
+                            [attr.aria-label]="resolvedLocale().close"
                         >
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -573,7 +573,7 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
     private swimlaneLabelFor(id: string): string {
         const custom = this.swimlaneLabel();
         if (custom !== null) return custom(id);
-        return id === '' ? this.resolvedLocale().unassigned ?? 'Unassigned' : id;
+        return id === '' ? this.resolvedLocale().unassigned ?? KANBAN_LOCALE_EN.unassigned : id;
     }
 
     private readonly _collapsedSwimlanes = signal<ReadonlySet<string>>(new Set());

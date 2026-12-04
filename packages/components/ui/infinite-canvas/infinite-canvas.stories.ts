@@ -56,6 +56,11 @@ const meta: Meta<InfiniteCanvasComponent<DemoNode>> = {
     gridSize: { control: 'number', description: 'World-space spacing of the grid dots.' },
     ariaLabel: { control: 'text', description: 'Accessible name for the canvas region.' },
     fitPadding: { control: 'number', description: 'Screen-pixel gap left around the content by fitView().' },
+    locale: {
+      control: 'select',
+      options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+      description: 'Locale key for the canvas\'s role description and default accessible name (an explicit `ariaLabel` wins for the name). Unset, it follows the app-wide `UI_LOCALE_ID`.',
+    },
   },
   args: {
     items: SMALL,
@@ -68,6 +73,7 @@ const meta: Meta<InfiniteCanvasComponent<DemoNode>> = {
     gridSize: 24,
     ariaLabel: 'Diagram canvas',
     fitPadding: 48,
+    locale: 'en',
   },
 };
 
@@ -100,6 +106,7 @@ const CANVAS = (extra = '') => `
       [gridSize]="gridSize"
       [ariaLabel]="ariaLabel"
       [fitPadding]="fitPadding"
+      [locale]="locale"
       ${extra}
     >
       ${NODE_TEMPLATE}
@@ -180,6 +187,7 @@ export const ImperativeApi: Story = {
             [items]="items"
             [edges]="edges"
             [ariaLabel]="ariaLabel"
+            [locale]="locale"
           >
             ${NODE_TEMPLATE}
           </ui-infinite-canvas>

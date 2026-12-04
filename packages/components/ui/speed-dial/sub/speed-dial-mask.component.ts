@@ -6,6 +6,8 @@ import {
     inject,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { SPEED_DIAL } from '../speed-dial.component';
 
 @Component({
@@ -17,7 +19,7 @@ import { SPEED_DIAL } from '../speed-dial.component';
         [class]="classes()"
         tabindex="0"
         role="button"
-        [attr.aria-label]="'Close'"
+        [attr.aria-label]="t().close"
         (click)="onClick()"
         (keydown.enter)="onClick()"
         (keydown.space)="onClick()"
@@ -36,6 +38,9 @@ export class SpeedDialMaskComponent {
      * The element only exists while the parent speed dial is open.
      */
     class = input('');
+    /** Locale dictionary or registry key for the backdrop's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<CommonLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, COMMON_LOCALES);
 
     classes = computed(() =>
         cn(

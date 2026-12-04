@@ -644,9 +644,16 @@
     "files": [
       "chat/chat.component.html",
       "chat/chat.component.ts",
+      "chat/chat.locales.ts",
       "chat/index.ts",
       "chat/sub/chat-input.component.ts",
       "chat/sub/chat-list.component.ts"
+    ],
+    "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "dependencies": [
       "avatar",
@@ -823,6 +830,7 @@
       "duration-input/duration-input.component.html",
       "duration-input/duration-input.component.ts",
       "duration-input/duration-input.format.ts",
+      "duration-input/duration-input.locales.ts",
       "duration-input/index.ts"
     ],
     "libFiles": [
@@ -852,6 +860,7 @@
       "currency-input/currency-input.component.html",
       "currency-input/currency-input.component.ts",
       "currency-input/currency-input.format.ts",
+      "currency-input/currency-input.locales.ts",
       "currency-input/index.ts"
     ],
     "libFiles": [
@@ -1298,12 +1307,17 @@
       "infinite-canvas/infinite-canvas.edge-renderer.ts",
       "infinite-canvas/infinite-canvas.item-layer.ts",
       "infinite-canvas/infinite-canvas.item-pool.ts",
+      "infinite-canvas/infinite-canvas.locales.ts",
       "infinite-canvas/infinite-canvas.pointer.ts",
       "infinite-canvas/infinite-canvas.spatial-hash.ts",
       "infinite-canvas/infinite-canvas.transform.ts",
       "infinite-canvas/infinite-canvas.types.ts"
     ],
     "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "addons": [
@@ -1353,6 +1367,11 @@
     ],
     "libFiles": [
       "a11y.ts",
+      "i18n/common.locales.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -1613,9 +1632,14 @@
       "input/index.ts",
       "input/input.component.css",
       "input/input.component.html",
-      "input/input.component.ts"
+      "input/input.component.ts",
+      "input/input.locales.ts"
     ],
     "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "input-group.token.ts"
     ],
     "dependencies": [
@@ -2080,8 +2104,15 @@
       "resizable/index.ts",
       "resizable/resizable.component.html",
       "resizable/resizable.component.ts",
+      "resizable/resizable.locales.ts",
       "resizable/sub/resizable-handle.component.ts",
       "resizable/sub/resizable-panel.component.ts"
+    ],
+    "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "resizable/resizable.component.spec.ts"
@@ -2221,6 +2252,7 @@
     "files": [
       "sidebar/index.ts",
       "sidebar/sidebar.component.ts",
+      "sidebar/sidebar.locales.ts",
       "sidebar/sidebar.service.ts",
       "sidebar/sub/sidebar-content.component.ts",
       "sidebar/sub/sidebar-footer.component.ts",
@@ -2245,6 +2277,12 @@
       "sidebar/sub/sidebar-rail.component.ts",
       "sidebar/sub/sidebar-separator.component.ts",
       "sidebar/sub/sidebar-trigger.component.ts"
+    ],
+    "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "dependencies": [
       "scroll-area",
@@ -2318,8 +2356,15 @@
       "spinner/index.ts",
       "spinner/spinner.component.html",
       "spinner/spinner.component.ts",
+      "spinner/spinner.locales.ts",
       "spinner/sub/page-spinner.component.html",
       "spinner/sub/page-spinner.component.ts"
+    ],
+    "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "spinner/spinner.component.spec.ts"
@@ -2643,6 +2688,7 @@
     "files": [
       "speed-dial/index.ts",
       "speed-dial/speed-dial.component.ts",
+      "speed-dial/speed-dial.locales.ts",
       "speed-dial/sub/speed-dial-context-trigger.component.ts",
       "speed-dial/sub/speed-dial-context-trigger.directive.ts",
       "speed-dial/sub/speed-dial-item.component.ts",
@@ -2651,7 +2697,12 @@
       "speed-dial/sub/speed-dial-trigger.component.ts"
     ],
     "libFiles": [
-      "a11y.ts"
+      "a11y.ts",
+      "i18n/common.locales.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "speed-dial/speed-dial.component.spec.ts",
@@ -2673,10 +2724,15 @@
       "chip-list/chip-list.component.css",
       "chip-list/chip-list.component.html",
       "chip-list/chip-list.component.ts",
+      "chip-list/chip-list.locales.ts",
       "chip-list/index.ts"
     ],
     "libFiles": [
       "color.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "input-group.token.ts"
     ],
     "dependencies": [
@@ -3327,11 +3383,16 @@
       "bento-grid/bento-grid.component.css",
       "bento-grid/bento-grid.component.html",
       "bento-grid/bento-grid.component.ts",
+      "bento-grid/bento-grid.locales.ts",
       "bento-grid/index.ts",
       "bento-grid/sub/bento-grid-item.component.html",
       "bento-grid/sub/bento-grid-item.component.ts"
     ],
     "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "touch.ts"
     ]
   },
@@ -3445,11 +3506,16 @@
     "files": [
       "split-button/index.ts",
       "split-button/split-button.component.ts",
+      "split-button/split-button.locales.ts",
       "split-button/sub/split-button-item.component.ts",
       "split-button/sub/split-button-menu.component.ts",
       "split-button/sub/split-button-primary.component.ts"
     ],
     "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "overlay-stack.service.ts"
     ],
     "dependencies": [
@@ -4509,10 +4575,15 @@
     "files": [
       "chart-brush/chart-brush.component.html",
       "chart-brush/chart-brush.component.ts",
+      "chart-brush/chart-brush.locales.ts",
       "chart-brush/index.ts"
     ],
     "libFiles": [
-      "chart-interaction.ts"
+      "chart-interaction.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "chart-brush/chart-brush.component.spec.ts",
@@ -4600,6 +4671,7 @@
     "files": [
       "combo-chart/combo-chart.component.html",
       "combo-chart/combo-chart.component.ts",
+      "combo-chart/combo-chart.locales.ts",
       "combo-chart/index.ts"
     ],
     "libFiles": [
@@ -4609,6 +4681,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4986,7 +5062,8 @@
     "files": [
       "waterfall-chart/index.ts",
       "waterfall-chart/waterfall-chart.component.html",
-      "waterfall-chart/waterfall-chart.component.ts"
+      "waterfall-chart/waterfall-chart.component.ts",
+      "waterfall-chart/waterfall-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
@@ -4994,6 +5071,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -5039,6 +5120,7 @@
     ],
     "libFiles": [
       "addon-slots.ts",
+      "i18n/common.locales.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -6427,7 +6509,8 @@
       "time-picker/time-picker.component.css",
       "time-picker/time-picker.component.html",
       "time-picker/time-picker.component.ts",
-      "time-picker/time-picker.format.ts"
+      "time-picker/time-picker.format.ts",
+      "time-picker/time-picker.locales.ts"
     ],
     "libFiles": [
       "i18n/i18n.token.ts",
@@ -6456,9 +6539,14 @@
       "signature-pad/signature-pad.component.css",
       "signature-pad/signature-pad.component.html",
       "signature-pad/signature-pad.component.ts",
+      "signature-pad/signature-pad.locales.ts",
       "signature-pad/signature-pad.strokes.ts"
     ],
     "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "touch.ts"
     ],
     "dependencies": [
