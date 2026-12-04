@@ -4,7 +4,8 @@
  *
  * Shared by `<ui-query-builder>`, the data-table's advanced filter, and any
  * consumer that filters records or ships a query to a server. Deliberately no
- * imports: it runs unchanged in the browser and in Node.
+ * imports: it runs unchanged in the browser and in Node (20+, which has
+ * `globalThis.crypto` for rule ids).
  */
 
 /** The built-in field types; any other string names a custom type with its own value editor. */
@@ -231,7 +232,7 @@ function asText(value: unknown): string {
 }
 
 /** A day, alone or followed by a time: `2027-03-14`, `2027-03-14T22:41Z`, `2027-03-14 22:41`. */
-const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/;
+const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ]\d{2}:\d{2})/;
 
 /** Whether year-month-day is a day the calendar has (no 2027-02-30). */
 function isCalendarDay(year: number, month: number, day: number): boolean {
@@ -263,8 +264,8 @@ export function toQueryDay(value: unknown): string | null {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Blank as the legacy evaluator saw it: by its text, so an untyped `[]` cell is the text `"[]"`, not empty. */
 function isBlank(value: unknown): boolean {
-    if (Array.isArray(value)) return value.length === 0;
     return asText(value).trim() === '';
 }
 
@@ -383,8 +384,10 @@ function cellOptions(cell: unknown): readonly unknown[] {
 
 const holds = (cell: unknown, wanted: unknown): boolean => cellOptions(cell).some((c) => sameOption(c, wanted));
 
+/** A multiselect cell is empty when it holds no option: `null`, `''` or `[]`. */
 const MULTISELECT_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
-    ...EMPTINESS,
+    isEmpty: (cell) => cellOptions(cell).length === 0,
+    isNotEmpty: (cell) => cellOptions(cell).length > 0,
     containsAny: (cell, value) => asList(value).some((v) => holds(cell, v)),
     // An empty list is an unfinished rule, and `every` over nothing is vacuously true: it would match every record.
     containsAll: (cell, value) => {
@@ -488,9 +491,24 @@ function isMissing(value: unknown): boolean {
     return Array.isArray(value) && value.length === 0;
 }
 
-/** Number and date fields read their values for every comparison; any other type only for an ordered operator. */
+/**
+ * Which conditions the evaluator reads as a number or a day: every ordered
+ * operator, and equality on a number or date field. Any other operator — a
+ * text operator a field's `operators` override adds to a date, say — takes
+ * its value as text, so validation must not read it either.
+ */
 const ORDERED_TYPES: ReadonlySet<QueryFieldType> = new Set(['number', 'date']);
 const ORDERED_OPERATORS: ReadonlySet<QueryOperator> = new Set(['gt', 'gte', 'lt', 'lte', 'between']);
+const EQUALITY_OPERATORS: ReadonlySet<QueryOperator> = new Set(['equals', 'notEquals']);
+
+function readsValue(type: QueryFieldType, operator: QueryOperator): boolean {
+    return ORDERED_OPERATORS.has(operator) || (ORDERED_TYPES.has(type) && EQUALITY_OPERATORS.has(operator));
+}
+
+/** A query value is data — a string, number or boolean — never an object that a converter could run as logic. */
+function isScalar(value: unknown): boolean {
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
 
 function rangeKey(type: QueryFieldType, value: unknown): Comparable | null {
     return type === 'date' ? toQueryDay(value) : toQueryNumber(value);
@@ -505,7 +523,7 @@ type IssueBody = Pick<QueryIssue, 'code' | 'message'>;
  * compared by order as a number.
  */
 function unreadable(field: QueryField, operator: QueryOperator, values: readonly unknown[]): IssueBody | null {
-    if (!ORDERED_TYPES.has(field.type) && !ORDERED_OPERATORS.has(operator)) return null;
+    if (!readsValue(field.type, operator)) return null;
     return values.some((v) => rangeKey(field.type, v) === null)
         ? { code: 'invalidValue', message: `"${field.label}" needs a valid ${field.type === 'date' ? 'date' : 'number'}` }
         : null;
@@ -529,7 +547,11 @@ function valueIssue(condition: QueryCondition, field: QueryField): IssueBody | n
     if (kind === 'range') return rangeIssue(condition.value, field);
     const wrongShape = (kind === 'list') !== Array.isArray(condition.value);
     if (wrongShape || isMissing(condition.value)) return { code: 'missingValue', message: `"${field.label}" needs a value` };
-    return kind === 'single' ? unreadable(field, condition.operator, [condition.value]) : null;
+    // A list is held to the single-value standard item by item: `in ['']` is as unfinished as `equals ''`.
+    const values: readonly unknown[] = kind === 'list' ? asList(condition.value) : [condition.value];
+    if (values.some(isMissing)) return { code: 'missingValue', message: `"${field.label}" needs a value` };
+    if (!values.every(isScalar)) return { code: 'invalidValue', message: `"${field.label}" needs a text, number or true/false value` };
+    return unreadable(field, condition.operator, values);
 }
 
 function conditionIssue(condition: QueryCondition, fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>): IssueBody | null {

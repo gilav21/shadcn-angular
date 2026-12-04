@@ -97,6 +97,9 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         expect(match('x', 'isNotEmpty', undefined)).toBe(true);
         expect(match(null, 'isEmpty', undefined)).toBe(true);
         expect(match('x', 'isEmpty', undefined)).toBe(false);
+        // The legacy evaluator read an untyped cell as text, and `[]` is the text "[]".
+        expect(match([], 'isEmpty', undefined)).toBe(false);
+        expect(match([], 'isNotEmpty', undefined)).toBe(true);
         expect(match('  ', 'isNotEmpty', undefined)).toBe(false);
     });
 
@@ -154,6 +157,11 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T23:30:00Z' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T00:30:00+05:00' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: GRACE.signupDate.getTime() }, day)).toBe(true);
+        // An instant is read in the local calendar: either one of these falls on another UTC day unless the zone is UTC.
+        for (const instant of [new Date(2027, 2, 13, 0, 30), new Date(2027, 2, 13, 23, 30)]) {
+            expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: instant }, day)).toBe(true);
+        }
+        expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14 garbage' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: 'soon' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: '2027-02-30' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14junk' }, day)).toBe(false);
@@ -337,6 +345,22 @@ describe('validateQuery', () => {
         expect(validateQuery(query, withScore)[11].id).toBe('r9');
         expect(validateQuery(query, withScore)[1].message).toBe('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags, score');
         expect(validateQuery(group('and', [cond('score', 'between', ['b', 'a'])]), withScore)[0].message).toBe('"Score" needs a valid number');
+
+        // List items meet the single-value standard; values are data, never objects; only a read operator reads.
+        const looseDate: QueryField = { name: 'd', label: 'D', type: 'date', operators: ['contains', 'equals'] };
+        const codes = (rule: QueryCondition) => validateQuery(group('and', [rule]), [...FIELDS, looseDate]).map((issue) => issue.code);
+        expect([
+            codes(cond('name', 'in', ['ada', ''])),
+            codes(cond('country', 'notIn', [null])),
+            codes(cond('country', 'equals', { $ne: null })),
+            codes(cond('name', 'in', [{ var: 'secret' }])),
+            codes(cond('d', 'contains', '2027')),
+            codes(cond('d', 'equals', '2027')),
+            codes(cond('d', 'equals', '2027-03-14 garbage')),
+            codes(cond('d', 'equals', '2027-03-14 08:30')),
+            codes(cond('name', 'in', ['ada', 4, true])),
+        ]).toEqual([['missingValue'], ['missingValue'], ['invalidValue'], ['invalidValue'], [], ['invalidValue'], ['invalidValue'], [], []]);
+        expect(evaluateQuery(group('and', [cond('d', 'contains', '2027')]), { d: '2027-03-14' }, [looseDate])).toBe(true);
         expect(validateQuery(emptyQuery(), FIELDS)).toEqual([]);
     });
 });

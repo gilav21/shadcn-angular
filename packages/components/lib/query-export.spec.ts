@@ -33,16 +33,16 @@ const CRM_QUERY = group('and', [
 describe('toSql', () => {
     it('emits placeholders for every value and quotes identifiers per dialect', () => {
         expect(toSql(CRM_QUERY, FIELDS, { dialect: 'postgres' })).toEqual({
-            sql: `(("name" IS NOT NULL AND LOWER("name") LIKE LOWER($1) ESCAPE '!')`
+            sql: `(("name" IS NOT NULL AND LOWER(CAST("name" AS TEXT)) LIKE LOWER($1) ESCAPE '!')`
                 + ` AND ("age" IS NOT NULL AND "age" BETWEEN $2 AND $3)`
                 + ` AND NOT (("country" IS NOT NULL AND "country" IN ($4, $5)) OR ("signupDate" IS NOT NULL AND "signupDate" >= $6)))`,
             params: ['%Ada%', 18, 65, 'GB', 'IL', '2027-03-15'],
         });
         const expected: Record<SqlDialect, string> = {
-            postgres: `(("age" IS NOT NULL AND "age" > $1) OR ("name" IS NULL OR NOT (LOWER("name") = LOWER($2))))`,
-            sqlite: `(("age" IS NOT NULL AND "age" > ?) OR ("name" IS NULL OR NOT (LOWER("name") = LOWER(?))))`,
-            mysql: '((`age` IS NOT NULL AND `age` > ?) OR (`name` IS NULL OR NOT (LOWER(`name`) = LOWER(?))))',
-            mssql: '(([age] IS NOT NULL AND [age] > @p1) OR ([name] IS NULL OR NOT (LOWER([name]) = LOWER(@p2))))',
+            postgres: `(("age" IS NOT NULL AND "age" > $1) OR ("name" IS NULL OR NOT (LOWER(CAST("name" AS TEXT)) = LOWER($2))))`,
+            sqlite: `(("age" IS NOT NULL AND "age" > ?) OR ("name" IS NULL OR NOT (LOWER(CAST("name" AS TEXT)) = LOWER(?))))`,
+            mysql: '((`age` IS NOT NULL AND `age` > ?) OR (`name` IS NULL OR NOT (LOWER(CAST(`name` AS CHAR)) = LOWER(?))))',
+            mssql: '(([age] IS NOT NULL AND [age] > @p1) OR ([name] IS NULL OR NOT (LOWER(CAST([name] AS NVARCHAR(MAX))) = LOWER(@p2))))',
         };
         const query = group('or', [cond('age', 'gt', 40), cond('name', 'notEquals', 'Ada')]);
         for (const dialect of Object.keys(expected) as SqlDialect[]) {
@@ -55,15 +55,15 @@ describe('toSql', () => {
         const drop = `'; DROP TABLE x; --`;
         const query = group('and', [cond('name"; --', 'equals', drop), cond('a`]b', 'startsWith', '50%_off!')]);
         expect(toSql(query, hostile, { dialect: 'postgres' })).toEqual({
-            sql: `(("name""; --" IS NOT NULL AND LOWER("name""; --") = LOWER($1)) AND ("a\`]b" IS NOT NULL AND LOWER("a\`]b") LIKE LOWER($2) ESCAPE '!'))`,
+            sql: `(("name""; --" IS NOT NULL AND LOWER(CAST("name""; --" AS TEXT)) = LOWER($1)) AND ("a\`]b" IS NOT NULL AND LOWER(CAST("a\`]b" AS TEXT)) LIKE LOWER($2) ESCAPE '!'))`,
             params: [drop, '50!%!_off!!%'],
         });
         expect(toSql(query, hostile, { dialect: 'mysql' })).toEqual({
-            sql: "((`name\"; --` IS NOT NULL AND LOWER(`name\"; --`) = LOWER(?)) AND (`a``]b` IS NOT NULL AND LOWER(`a``]b`) LIKE LOWER(?) ESCAPE '!'))",
+            sql: "((`name\"; --` IS NOT NULL AND LOWER(CAST(`name\"; --` AS CHAR)) = LOWER(?)) AND (`a``]b` IS NOT NULL AND LOWER(CAST(`a``]b` AS CHAR)) LIKE LOWER(?) ESCAPE '!'))",
             params: [drop, '50!%!_off!!%'],
         });
         expect(toSql(query, hostile, { dialect: 'mssql' })).toEqual({
-            sql: `(([name"; --] IS NOT NULL AND LOWER([name"; --]) = LOWER(@p1)) AND ([a\`]]b] IS NOT NULL AND LOWER([a\`]]b]) LIKE LOWER(@p2) ESCAPE '!'))`,
+            sql: `(([name"; --] IS NOT NULL AND LOWER(CAST([name"; --] AS NVARCHAR(MAX))) = LOWER(@p1)) AND ([a\`]]b] IS NOT NULL AND LOWER(CAST([a\`]]b] AS NVARCHAR(MAX))) LIKE LOWER(@p2) ESCAPE '!'))`,
             params: [drop, '50!%!_off!!%'],
         });
         expect(toSql(group('and', [cond('a', 'startsWith', 'x[y')]), [{ name: 'a', label: 'A', type: 'text' }], { dialect: 'mssql' }).params).toEqual(['x![y%']);
@@ -79,12 +79,12 @@ describe('toSql', () => {
 
     it('translates every operator of every type; negative operators keep empty cells as the evaluator does', () => {
         const sql = (rule: QueryCondition, dialect: SqlDialect = 'postgres') => toSql(group('and', [rule]), FIELDS, { dialect });
-        expect(sql(cond('name', 'notContains', 'x'))).toEqual({ sql: `(("name" IS NULL OR NOT (LOWER("name") LIKE LOWER($1) ESCAPE '!')))`, params: ['%x%'] });
+        expect(sql(cond('name', 'notContains', 'x'))).toEqual({ sql: `(("name" IS NULL OR NOT (LOWER(CAST("name" AS TEXT)) LIKE LOWER($1) ESCAPE '!')))`, params: ['%x%'] });
         expect(sql(cond('name', 'endsWith', 'x')).params).toEqual(['%x']);
-        expect(sql(cond('name', 'in', ['a', 'b']))).toEqual({ sql: `(("name" IS NOT NULL AND LOWER("name") IN (LOWER($1), LOWER($2))))`, params: ['a', 'b'] });
-        expect(sql(cond('name', 'notIn', ['a'])).sql).toBe(`(("name" IS NULL OR NOT (LOWER("name") IN (LOWER($1)))))`);
-        expect(sql(cond('name', 'isEmpty')).sql).toBe(`(("name" IS NULL OR TRIM("name") = ''))`);
-        expect(sql(cond('name', 'isNotEmpty')).sql).toBe(`(NOT ("name" IS NULL OR TRIM("name") = ''))`);
+        expect(sql(cond('name', 'in', ['a', 'b']))).toEqual({ sql: `(("name" IS NOT NULL AND LOWER(CAST("name" AS TEXT)) IN (LOWER($1), LOWER($2))))`, params: ['a', 'b'] });
+        expect(sql(cond('name', 'notIn', ['a'])).sql).toBe(`(("name" IS NULL OR NOT (LOWER(CAST("name" AS TEXT)) IN (LOWER($1)))))`);
+        expect(sql(cond('name', 'isEmpty')).sql).toBe(`(("name" IS NULL OR TRIM(CAST("name" AS TEXT)) = ''))`);
+        expect(sql(cond('name', 'isNotEmpty')).sql).toBe(`(NOT ("name" IS NULL OR TRIM(CAST("name" AS TEXT)) = ''))`);
         expect(sql(cond('age', 'equals', '41'))).toEqual({ sql: `(("age" IS NOT NULL AND "age" = $1))`, params: [41] });
         expect(sql(cond('age', 'lte', 3)).sql).toBe(`(("age" IS NOT NULL AND "age" <= $1))`);
         expect(sql(cond('age', 'gte', 3)).sql).toBe(`(("age" IS NOT NULL AND "age" >= $1))`);
@@ -96,8 +96,8 @@ describe('toSql', () => {
         expect(sql(cond('signupDate', 'lte', '2027-02-28'))).toEqual({ sql: `(("signupDate" IS NOT NULL AND "signupDate" < $1))`, params: ['2027-03-01'] });
         expect(sql(cond('signupDate', 'gte', '2027-03-14')).sql).toBe(`(("signupDate" IS NOT NULL AND "signupDate" >= $1))`);
         expect(sql(cond('signupDate', 'between', ['2027-03-01', '2027-03-31'])).params).toEqual(['2027-03-01', '2027-04-01']);
-        expect(sql(cond('active', 'isTrue'))).toEqual({ sql: `(("active" IS NOT NULL AND "active" = $1))`, params: [true] });
-        expect(sql(cond('active', 'isFalse')).params).toEqual([false]);
+        expect(sql(cond('active', 'isTrue'))).toEqual({ sql: `(("active" IS NOT NULL AND "active" = TRUE))`, params: [] });
+        expect(sql(cond('active', 'isFalse'), 'sqlite')).toEqual({ sql: `(("active" IS NOT NULL AND "active" = 0))`, params: [] });
         expect(sql(cond('country', 'equals', 'US'))).toEqual({ sql: `(("country" IS NOT NULL AND "country" = $1))`, params: ['US'] });
         expect(sql(cond('country', 'notEquals', 'US')).sql).toBe(`(("country" IS NULL OR NOT ("country" = $1)))`);
         expect(sql(cond('country', 'isEmpty')).sql).toBe(`(("country" IS NULL OR TRIM(CAST("country" AS TEXT)) = ''))`);
@@ -181,7 +181,8 @@ describe('toMongo', () => {
         expect(mongo(cond('active', 'isTrue'))).toEqual({ $and: [{ active: true }] });
         expect(mongo(cond('active', 'isFalse'))).toEqual({ $and: [{ active: false }] });
         expect(mongo(cond('country', 'equals', 'US'))).toEqual({ $and: [{ country: { $eq: 'US' } }] });
-        expect(mongo(cond('country', 'equals', { $ne: null }))).toEqual({ $and: [{ country: { $eq: { $ne: null } } }] });
+        // An operator-shaped value is refused before it reaches the filter; `$eq` would still keep it data.
+        expect(() => mongo(cond('country', 'equals', { $ne: null }))).toThrow(QueryExportError);
         expect(mongo(cond('country', 'in', ['US']))).toEqual({ $and: [{ country: { $in: ['US'] } }] });
         expect(mongo(cond('country', 'notEquals', 'US'))).toEqual({ $and: [{ country: { $ne: 'US' } }] });
         expect(mongo(cond('country', 'notIn', ['US']))).toEqual({ $and: [{ country: { $nin: ['US'] } }] });
@@ -239,6 +240,8 @@ const LOGIC_OPS: Record<string, (v: unknown[], data: Record<string, unknown>) =>
     '==': ([a, b]) => looseEquals(a, b),
     '===': ([a, b]) => a === b,
     '!=': ([a, b]) => !looseEquals(a, b),
+    '!==': ([a, b]) => a !== b,
+    cat: (v) => v.map((x) => (x == null ? '' : String(x))).join(''),
     '<': (v) => (v.length === 3 ? lt(v[0], v[1]) && lt(v[1], v[2]) : lt(v[0], v[1])),
     '<=': (v) => (v.length === 3 ? lte(v[0], v[1]) && lte(v[1], v[2]) : lte(v[0], v[1])),
     '>': ([a, b]) => gt(a, b),
@@ -276,11 +279,14 @@ function crmRecords(count: number): Record<string, unknown>[] {
         age: next() < 0.1 ? null : Math.floor(next() * 90),
         signupDate: next() < 0.1 ? null : `2027-03-${String(1 + Math.floor(next() * 28)).padStart(2, '0')}T${String(Math.floor(next() * 24)).padStart(2, '0')}:15:00`,
         active: pick([true, false, null]),
-        // Off-case option values ('us', 'VIP') must not match 'US' / 'vip' in any converter.
+        // Off-case option values ('us', 'VIP') must not match 'US' / 'vip' (in SQL that depends on the collation).
         country: next() < 0.1 ? null : pick([...COUNTRIES.map((c) => c.value), 'us', 'gb']),
         tags: next() < 0.1 ? null : [...TAGS, 'VIP'].filter(() => next() < 0.4),
         // Undeclared, so untyped: numeric text must compare as a number ('7' < '30'), not as text.
         score: pick(['41', '7', 7, 'abc', null, 30, '300', '8.5']),
+        // A custom type over numbers, and a text field over a numeric column: JavaScript's '' == 0 must not leak in.
+        stars: pick([0, 4, '4', '', null, 5]),
+        ref: pick([41, '41', 0, '', null, 'abc', 140]),
     }));
 }
 
@@ -291,7 +297,7 @@ describe('toJsonLogic', () => {
         const day = { substr: [{ var: 'signupDate' }, 0, 10] };
         expect(toJsonLogic(CRM_QUERY, FIELDS)).toEqual({
             and: [
-                { in: ['Ada', name] },
+                { and: [{ '!=': [name, null] }, { in: ['Ada', { cat: [name] }] }] },
                 { and: [{ '!=': [age, null] }, { '<=': [18, age, 65] }] },
                 { '!': { or: [
                     { in: [{ var: 'country' }, ['GB', 'IL']] },
@@ -326,11 +332,19 @@ describe('toJsonLogic', () => {
             group('or', [cond('tags', 'containsAll', ['vip'])]),
             group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
             group('and', [cond('score', 'lte', '8.5')]),
+            group('or', [cond('stars', 'equals', 0)]),
+            group('or', [cond('stars', 'isEmpty')]),
+            group('and', [cond('stars', 'notEquals', 4)]),
+            group('or', [cond('ref', 'contains', '4')]),
+            group('or', [cond('ref', 'equals', '41'), cond('ref', 'startsWith', '14')]),
+            group('or', [cond('ref', 'equals', 0)]),
+            group('and', [cond('ref', 'isNotEmpty'), cond('ref', 'notContains', 'b')]),
         ];
+        const fields: QueryField[] = [...FIELDS, { name: 'stars', label: 'Stars', type: 'rating' }, { name: 'ref', label: 'Ref', type: 'text' }];
         const records = crmRecords(100);
         for (const query of queries) {
-            const logic = toJsonLogic(query, FIELDS);
-            const expected = records.map((r) => evaluateQuery(query, r, FIELDS));
+            const logic = toJsonLogic(query, fields);
+            const expected = records.map((r) => evaluateQuery(query, r, fields));
             expect(records.map((r) => truthy(applyLogic(logic, r))), JSON.stringify(query)).toEqual(expected);
             expect(expected.some(Boolean) && !expected.every(Boolean), `discriminating: ${JSON.stringify(query)}`).toBe(true);
         }
@@ -347,12 +361,17 @@ describe('toJsonLogic', () => {
             { and: [{ '!=': [{ var: 'v' }, null] }, { '<=': [{ var: 'v' }, 1] }] },
         ] });
         expect(() => toJsonLogic(group('and', [cond('age', 'between', [65, 18])]), FIELDS)).toThrow(QueryExportError);
-        // Undeclared rules are not validated: a malformed value converts to what the evaluator does with it.
-        const malformed = group('and', [cond('v', 'in', 'x'), cond('v', 'between', 5), cond('v', 'containsAny', ['x'])]);
-        expect(toJsonLogic(malformed)).toEqual({ and: [
-            { in: [{ var: 'v' }, []] },
-            { and: [{ '!=': [{ var: 'v' }, null] }, { '<=': [null, { var: 'v' }, null] }] },
-            true,
-        ] });
+        // Undeclared rules are not validated: a malformed or unreadable value still converts to what the evaluator does with it.
+        const malformed = [cond('v', 'in', 'x'), cond('v', 'between', 5), cond('v', 'gt', 'abc'), cond('v', 'lte', ''), cond('v', 'containsAny', ['x']), cond('v', 'notIn', 'x')];
+        for (const rule of malformed) {
+            for (const v of [0, 7, -3, 'x', '', null]) {
+                const query = group('and', [rule]);
+                expect(truthy(applyLogic(toJsonLogic(query), { v })), `${JSON.stringify(rule)} on ${JSON.stringify(v)}`).toBe(evaluateQuery(query, { v }, []));
+            }
+        }
+        // An object value would run as logic ({ var } reads another field): refused, declared field or not.
+        expect(() => toJsonLogic(group('and', [cond('v', 'equals', { var: 'secret' })]))).toThrow(QueryExportError);
+        expect(() => toJsonLogic(group('and', [cond('v', 'in', ['a', { var: 'secret' }])]))).toThrow(QueryExportError);
+        expect(() => toJsonLogic(group('and', [cond('name', 'equals', { var: 'secret' })]), FIELDS)).toThrow(QueryExportError);
     });
 });
