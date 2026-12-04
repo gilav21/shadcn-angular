@@ -61,8 +61,10 @@ interface Plan {
  * RFC 5545 fills a rule with no BYDAY/BYMONTHDAY from DTSTART: a YEARLY rule
  * repeats DTSTART's month and day, a MONTHLY one its day, a WEEKLY one its
  * weekday. Making that explicit lets one filter serve every frequency.
+ *
+ * @example withStartDefaults(parseRRule('FREQ=YEARLY'), zonedParts('2027-06-15T09:00:00Z', 'UTC')) // { freq: 'YEARLY', byMonth: [6], byMonthDay: [15] }
  */
-function withDefaults(rule: RRule, first: ZonedParts): RRule {
+export function withStartDefaults(rule: RRule, first: ZonedParts): RRule {
     if (rule.byDay || rule.byMonthDay) return rule;
     switch (rule.freq) {
         case 'YEARLY':
@@ -124,7 +126,7 @@ function planOf(source: RecurrenceSource, rrule: string, range: TimeWindow): Pla
     assertTimeZone(zone);
     const first = zonedParts(source.start, zone);
     const parsed = parseRRule(rrule);
-    const rule = withDefaults(parsed, first);
+    const rule = withStartDefaults(parsed, first);
     const interval = rule.interval ?? 1;
     const anchor = anchorOf(rule, first);
     const stop = Math.min(range.end, MAX_INSTANT, untilInstant(rule.until, zone) + 1);

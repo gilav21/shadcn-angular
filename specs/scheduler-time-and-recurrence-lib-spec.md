@@ -420,19 +420,24 @@ _(append-only; never delete entries)_
   שבועיים, חודשיים, שנתיים), masculine ordinals agreeing with יום, and the
   attached conjunction ו (ו-15 before a numeral). The Hebrew sentences were
   written by the implementing agent and still need a native speaker's review
-  (§3.6). A DATE-TIME `UNTIL` needs the series to become a date: given
-  `describeRRule(rule, locale, { start, timeZone })` it reads as the date of
-  the last occurrence that fits (the day before, when that day's occurrence
-  starts after the UNTIL time; this is what `splitSeries` produces). Without
-  the series it is said with its time ("until December 31, 2029 at 23:00
-  UTC"). That optional third argument is an addition to UC-11's signature.
-  The sentence must name the dates the rule produces, so: BY* lists are read
-  as sets; a plain weekday in a month or year is "every Monday"; BYSETPOS is
-  folded into the day phrase only when it picks from one month or one year of
-  plain weekdays, otherwise the set is named and followed by "the first of
-  these"; WKST is said only for a weekly rule with INTERVAL > 1 or BYSETPOS,
-  where it changes the dates. Hebrew names Monday–Friday ("משני עד שישי")
-  rather than "יום חול", which in Israeli usage includes Sunday.
+  (§3.6). **Addition to UC-11's signature:** an optional third argument,
+  the series (`{ start, timeZone }`). With it, a DATE-TIME `UNTIL` reads as
+  the date of the last occurrence (that day's occurrence resolved through
+  DST gaps and folds as expansion resolves it, the day before when it starts
+  after UNTIL, never before DTSTART), and the day or weekday a rule takes
+  from DTSTART is named (`withStartDefaults`, shared with expansion).
+  Without it, UNTIL is said with its time ("until December 31, 2029 at 23:00
+  UTC") and DTSTART-derived days go unsaid. The sentence must name the dates
+  the rule produces, so: BY* lists are read as sets; a plain weekday in a
+  month or year is "every Monday", and so is a plain weekday filtered by
+  month days in a yearly rule over several months; BYSETPOS is folded into
+  the day phrase only when it picks from one month or one year of plain
+  weekdays, otherwise the set is named and followed by "the first of these
+  each month" (the period scoped); WKST is said where it decides which days
+  form a week (several weekdays every N weeks, or BYSETPOS). A rule that can
+  produce no date (`BYMONTH=4;BYMONTHDAY=31`) is still described as written.
+  Hebrew names Monday–Friday ("משני עד שישי") rather than "יום חול", which in
+  Israeli usage includes Sunday.
 - **2026-12-04 — DTSTART counts (task 4).** Following RFC 5545 §3.8.5.3,
   DTSTART is always the first occurrence, even off the pattern, and COUNT
   includes it; EXDATE applies after COUNT. BY* lists are treated as sets

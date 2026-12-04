@@ -1,6 +1,7 @@
+import { withStartDefaults } from './recurrence';
 import { parseRRule } from './rrule';
 import type { ByDay, Frequency, InstantInput, RRule, RRuleUntil, Weekday } from './types';
-import { zonedParts } from './zoned';
+import { fromZoned, toEpoch, zonedParts } from './zoned';
 
 /** A calendar date, for the UNTIL phrase. */
 export interface TextDate {
@@ -54,8 +55,8 @@ export interface RecurrenceTextLocale {
     onMonthDays(days: number[]): string;
     /** BYSETPOS over plain weekdays in one month or year: "on the last weekday", "on the third Tuesday, Wednesday or Thursday". */
     onSetPositions(positions: number[], days: Weekday[]): string;
-    /** BYSETPOS over any other set, after the set's own phrase; the set is per period: "the last of these". */
-    ofThese(positions: number[]): string;
+    /** BYSETPOS over any other set, after the set's own phrase; the set is one period: "the last of these each month". */
+    ofThese(positions: number[], freq: Frequency): string;
     /** Month days in a daily or yearly rule without BYMONTH: "of every month". */
     everyMonth: string;
     /** BYDAY and BYMONTHDAY together; `dayCount` is how many weekdays `dayPhrase` names: "on Friday, when it falls on day 13". */
@@ -128,9 +129,9 @@ const EN: RecurrenceTextLocale = {
         const which = enAnd(positions.map(enOrdinal));
         return isMondayToFriday(days) ? `on the ${which} weekday` : `on the ${which} ${enOr(days.map(day => EN_DAYS[day]))}`;
     },
-    ofThese: positions => `the ${enAnd(positions.map(enOrdinal))} of these`,
+    ofThese: (positions, freq) => `the ${enAnd(positions.map(enOrdinal))} of these each ${EN_UNITS[freq]}`,
     everyMonth: 'of every month',
-    fallsOn: (dayPhrase, ...[, monthDays]) => `${dayPhrase}, when it falls on ${enMonthDays(monthDays)}`,
+    fallsOn: (dayPhrase, dayCount, monthDays) => `${dayPhrase}, ${dayCount > 1 ? 'when they fall' : 'when it falls'} on ${enMonthDays(monthDays)}`,
     yearlyOn: (month, day) => `on ${EN_MONTHS[month - 1]} ${day}`,
     inMonths: months => `in ${enAnd(months.map(month => EN_MONTHS[month - 1]))}`,
     weekStartsOn: day => `weeks starting on ${EN_DAYS[day]}`,
@@ -189,7 +190,7 @@ const HE: RecurrenceTextLocale = {
         const among = isMondayToFriday(days) ? 'שני עד שישי' : heAnd(days.map(day => HE_DAYS[day]));
         return `ביום ${heAnd(positions.map(heOrdinal))} מבין הימים ${among}`;
     },
-    ofThese: positions => `${heAnd(positions.map(heOrdinal))} מביניהם`,
+    ofThese: (positions, freq) => `${heAnd(positions.map(heOrdinal))} מביניהם בכל ${HE_UNITS[freq][0]}`,
     everyMonth: 'בכל חודש',
     fallsOn: (dayPhrase, dayCount, monthDays) => `${dayPhrase}, ${dayCount > 1 ? 'כשהם חלים' : 'כשהוא חל'} ${heMonthDays(monthDays)}`,
     yearlyOn: (month, day) => `ב-${day} ב${HE_MONTHS[month - 1]}`,
@@ -211,22 +212,30 @@ function localeFor(locale: string | RecurrenceTextLocale): RecurrenceTextLocale 
     return RECURRENCE_TEXT_LOCALES[locale.split('-')[0].toLowerCase()] ?? EN;
 }
 
+const dateOf = ({ year, month, day }: TextDate): TextDate => ({ year, month, day });
+
 /**
  * The UNTIL phrase. A DATE is the last date. A DATE-TIME is resolved, given the
- * series, to the last date an occurrence fits before it: its date in the
- * series' zone, or the day before when that day's occurrence would start after
- * it. Without the series the instant is said as it is, time and all.
+ * series, to the date of the last occurrence it allows: the UNTIL date in the
+ * series' zone when that day's occurrence (resolved through DST gaps and folds
+ * as expansion does) starts at or before it, else the day before; never before
+ * DTSTART, which always occurs. Without the series the instant is said with its time.
  */
 function untilPhrase(until: RRuleUntil, text: RecurrenceTextLocale, series: DescribedSeries | undefined): string {
-    if (until.kind === 'date') return text.until(until);
-    const local = until.kind === 'local'
-        ? { ...until, millisecond: 0 }
-        : zonedParts(until.epoch, series?.timeZone ?? 'UTC');
-    if (!series) return text.until(local, { hour: local.hour, minute: local.minute, second: local.second, utc: until.kind === 'utc' });
-    const first = zonedParts(series.start, series.timeZone);
-    const timeOfDay = ({ hour, minute, second, millisecond }: typeof first): number => ((hour * 60 + minute) * 60 + second) * 1000 + millisecond;
-    if (timeOfDay(local) >= timeOfDay(first)) return text.until(local);
-    const previous = new Date(Date.UTC(local.year, local.month - 1, local.day - 1));
+    if (until.kind === 'date') return text.until(dateOf(until));
+    if (!series) {
+        const local = until.kind === 'local' ? until : zonedParts(until.epoch, 'UTC');
+        return text.until(dateOf(local), { hour: local.hour, minute: local.minute, second: local.second, utc: until.kind === 'utc' });
+    }
+    const zone = series.timeZone;
+    const start = toEpoch(series.start);
+    const limit = until.kind === 'utc' ? until.epoch : fromZoned(until, zone);
+    if (limit < start) return text.until(dateOf(zonedParts(start, zone)));
+    const first = zonedParts(start, zone);
+    const day = zonedParts(limit, zone);
+    const occurrence = fromZoned({ ...first, year: day.year, month: day.month, day: day.day }, zone);
+    if (occurrence <= limit) return text.until(dateOf(day));
+    const previous = new Date(Date.UTC(day.year, day.month - 1, day.day - 1));
     return text.until({ year: previous.getUTCFullYear(), month: previous.getUTCMonth() + 1, day: previous.getUTCDate() });
 }
 
@@ -270,10 +279,19 @@ function setPositionPhrase(rule: RRule, text: RecurrenceTextLocale): string | un
 function dayPhrase(rule: RRule, text: RecurrenceTextLocale): string {
     const { byDay, byMonthDay } = rule;
     if (!byDay) return byMonthDay ? text.onMonthDays(byMonthDay) : '';
-    // In a month or year a plain weekday is every such weekday; as a filter on month days, or in a day or week, it is one.
-    const days = isLongPeriod(rule.freq) && (!byMonthDay || !isPlain(byDay)) ? text.onNthWeekdays(byDay) : text.onWeekdays(weekdaysOf(byDay));
+    const days = isLongPeriod(rule.freq) && (!byMonthDay || !isPlain(byDay) || spansMonths(rule))
+        ? text.onNthWeekdays(byDay)
+        : text.onWeekdays(weekdaysOf(byDay));
     return byMonthDay ? text.fallsOn(days, byDay.length, byMonthDay) : days;
 }
+
+/**
+ * A yearly rule over more than one month (no BYMONTH, or several): a plain
+ * weekday filtered by month days then matches in each month, so it is "every
+ * Friday, when it falls on day 13", not one Friday a year. In a month, or a
+ * year of one month, day 13 happens once and the weekday filters that day.
+ */
+const spansMonths = (rule: RRule): boolean => rule.freq === 'YEARLY' && rule.byMonth?.length !== 1;
 
 /** A daily or weekly rule on exactly Monday to Friday and nothing else. */
 function isEveryWeekday(rule: RRule): boolean {
@@ -285,13 +303,16 @@ function isEveryWeekday(rule: RRule): boolean {
 /** The month phrase: BYMONTH, or "of every month" for month days a daily or yearly rule would otherwise leave unanchored. */
 function monthPhrase(rule: RRule, text: RecurrenceTextLocale): string {
     if (rule.byMonth) return text.inMonths(rule.byMonth);
-    // With BYDAY the month days only filter the weekdays, and "of every month" would make a yearly ordinal read as monthly.
-    return rule.byMonthDay && !rule.byDay && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
+    // Beside a weekday ordinal ("the first Monday" of the year) "of every month" would make the ordinal read as monthly.
+    const ordinals = rule.byDay !== undefined && !isPlain(rule.byDay);
+    return rule.byMonthDay && !ordinals && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
 }
 
 /**
- * WKST changes the dates only where a week's days are grouped: a weekly rule
- * skipping weeks with more than one weekday, or picking from a week (BYSETPOS).
+ * WKST is said where it decides which days are grouped into one week: a
+ * weekly rule skipping weeks with more than one weekday, or picking from a
+ * week (BYSETPOS). A single weekday every N weeks can also land in another
+ * week, but "every 2 weeks on Sunday" stays true either way.
  */
 const weekStartMatters = (rule: RRule): boolean =>
     rule.freq === 'WEEKLY' && (((rule.interval ?? 1) > 1 && (rule.byDay?.length ?? 0) > 1) || !!rule.bySetPos);
@@ -306,23 +327,26 @@ function pattern(rule: RRule, text: RecurrenceTextLocale): string {
     }
     const picked = setPositionPhrase(rule, text);
     const sentence = [base, picked ?? dayPhrase(rule, text), monthPhrase(rule, text)].filter(Boolean).join(' ');
-    return rule.bySetPos && picked === undefined ? `${sentence}, ${text.ofThese(rule.bySetPos)}` : sentence;
+    return rule.bySetPos && picked === undefined ? `${sentence}, ${text.ofThese(rule.bySetPos, rule.freq)}` : sentence;
 }
 
 /**
  * A readable sentence for an RRULE, in English or Hebrew built in, or any
  * language through a `RecurrenceTextLocale`. A locale string resolves by its
  * language (`he-IL` → `he`), then English. BY* lists are read as sets. WKST is
- * said only where it changes the dates. Pass the `series` (DTSTART and zone)
- * so that a DATE-TIME UNTIL reads as the last date the series can occur on;
- * without it, the UNTIL instant is said with its time.
+ * said where it decides which days form a week. Pass the `series` (DTSTART
+ * and zone) to name what DTSTART implies (the day of a monthly rule, the
+ * weekday of a weekly one) and to read a DATE-TIME UNTIL as the date of the
+ * last occurrence; without it, those days go unsaid and the UNTIL instant is
+ * said with its time.
  *
  * @example describeRRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270630') // 'Every 2 weeks on Monday and Wednesday, until June 30, 2027'
  * @example describeRRule('FREQ=DAILY;UNTIL=20270630T125959Z', 'en', { start: '2027-06-01T09:00:00-04:00', timeZone: 'America/New_York' }) // 'Every day, until June 29, 2027'
  * @throws RRuleError when given a malformed rule string.
  */
 export function describeRRule(rule: RRule | string, locale: string | RecurrenceTextLocale = 'en', series?: DescribedSeries): string {
-    const parsed = normalized(typeof rule === 'string' ? parseRRule(rule) : rule);
+    const given = typeof rule === 'string' ? parseRRule(rule) : rule;
+    const parsed = normalized(series ? withStartDefaults(given, zonedParts(series.start, series.timeZone)) : given);
     const text = localeFor(locale);
     const phrases = [pattern(parsed, text)];
     if (parsed.wkst !== undefined && weekStartMatters(parsed)) phrases.push(text.weekStartsOn(parsed.wkst));

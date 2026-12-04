@@ -28,8 +28,8 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=WEEKLY;BYMONTH=1;BYDAY=MO,TU,WE,TH,FR', `Every week on ${WEEKDAYS_EN} in January`, `כל שבוע בימים ${WEEKDAYS_HE} בינואר`],
     [
         'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=1',
-        `Every day on ${WEEKDAYS_EN}, when it falls on day 1`,
-        `כל יום בימים ${WEEKDAYS_HE}, כשהם חלים ביום 1`,
+        `Every day on ${WEEKDAYS_EN}, when they fall on day 1 of every month`,
+        `כל יום בימים ${WEEKDAYS_HE}, כשהם חלים ביום 1 בכל חודש`,
     ],
 
     // In a day or a week a weekday happens once; in a month or a year a plain weekday is every such weekday.
@@ -58,6 +58,8 @@ const RULES: [rule: string, en: string, he: string][] = [
     // With weekdays the month days only filter them; a yearly ordinal stays yearly.
     ['FREQ=YEARLY;BYDAY=1MO;BYMONTHDAY=7,1,2,3,4,5,6', 'Every year on the first Monday, when it falls on days 1, 2, 3, 4, 5, 6 and 7',
         'כל שנה ביום שני הראשון, כשהוא חל בימים 1, 2, 3, 4, 5, 6 ו-7'],
+    ['FREQ=YEARLY;BYDAY=FR;BYMONTHDAY=13', 'Every year on every Friday, when it falls on day 13 of every month', 'כל שנה בכל יום שישי, כשהוא חל ביום 13 בכל חודש'],
+    ['FREQ=YEARLY;BYDAY=FR;BYMONTH=3;BYMONTHDAY=13', 'Every year on Friday, when it falls on day 13 in March', 'כל שנה ביום שישי, כשהוא חל ביום 13 במרץ'],
     ['FREQ=YEARLY;BYMONTHDAY=1', 'Every year on day 1 of every month', 'כל שנה ביום 1 בכל חודש'],
     ['FREQ=DAILY;BYMONTHDAY=1,15', 'Every day on days 1 and 15 of every month', 'כל יום בימים 1 ו-15 בכל חודש'],
 
@@ -76,25 +78,26 @@ const RULES: [rule: string, en: string, he: string][] = [
     // Any other set (several months of a year, a day, a week, ordinals, month days) keeps its phrase and says which is taken.
     [
         'FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR;BYMONTH=3,6,9,12;BYSETPOS=-1',
-        `Every year on every ${WEEKDAYS_EN} in March, June, September and December, the last of these`,
-        `כל שנה בכל יום ${WEEKDAYS_HE} במרץ, ביוני, בספטמבר ובדצמבר, האחרון מביניהם`,
+        `Every year on every ${WEEKDAYS_EN} in March, June, September and December, the last of these each year`,
+        `כל שנה בכל יום ${WEEKDAYS_HE} במרץ, ביוני, בספטמבר ובדצמבר, האחרון מביניהם בכל שנה`,
     ],
-    ['FREQ=DAILY;BYDAY=MO;BYSETPOS=1', 'Every day on Monday, the first of these', 'כל יום ביום שני, הראשון מביניהם'],
-    ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', `Every week on ${WEEKDAYS_EN}, the last of these`, `כל שבוע בימים ${WEEKDAYS_HE}, האחרון מביניהם`],
-    ['FREQ=MONTHLY;BYMONTHDAY=3,1,2;BYSETPOS=-1', 'Every month on days 1, 2 and 3, the last of these', 'כל חודש בימים 1, 2 ו-3, האחרון מביניהם'],
-    ['FREQ=MONTHLY;BYDAY=2MO;BYSETPOS=1', 'Every month on the second Monday, the first of these', 'כל חודש ביום שני השני, הראשון מביניהם'],
+    ['FREQ=DAILY;BYDAY=MO;BYSETPOS=1', 'Every day on Monday, the first of these each day', 'כל יום ביום שני, הראשון מביניהם בכל יום'],
+    ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', `Every week on ${WEEKDAYS_EN}, the last of these each week`, `כל שבוע בימים ${WEEKDAYS_HE}, האחרון מביניהם בכל שבוע`],
+    ['FREQ=MONTHLY;BYMONTHDAY=3,1,2;BYSETPOS=-1', 'Every month on days 1, 2 and 3, the last of these each month', 'כל חודש בימים 1, 2 ו-3, האחרון מביניהם בכל חודש'],
+    ['FREQ=MONTHLY;BYMONTH=6,1;BYSETPOS=1', 'Every month in January and June, the first of these each month', 'כל חודש בינואר וביוני, הראשון מביניהם בכל חודש'],
+    ['FREQ=MONTHLY;BYDAY=2MO;BYSETPOS=1', 'Every month on the second Monday, the first of these each month', 'כל חודש ביום שני השני, הראשון מביניהם בכל חודש'],
     [
         'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYMONTHDAY=13;BYSETPOS=1',
-        `Every month on ${WEEKDAYS_EN}, when it falls on day 13, the first of these`,
-        `כל חודש בימים ${WEEKDAYS_HE}, כשהם חלים ביום 13, הראשון מביניהם`,
+        `Every month on ${WEEKDAYS_EN}, when they fall on day 13, the first of these each month`,
+        `כל חודש בימים ${WEEKDAYS_HE}, כשהם חלים ביום 13, הראשון מביניהם בכל חודש`,
     ],
-    ['FREQ=YEARLY;BYMONTH=1,6;BYSETPOS=-1,1', 'Every year in January and June, the first and last of these', 'כל שנה בינואר וביוני, הראשון והאחרון מביניהם'],
+    ['FREQ=YEARLY;BYMONTH=1,6;BYSETPOS=-1,1', 'Every year in January and June, the first and last of these each year', 'כל שנה בינואר וביוני, הראשון והאחרון מביניהם בכל שנה'],
 
     // WKST is said where it changes the dates, and only there.
     ['FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=MO', 'Every 2 weeks on Sunday and Tuesday, weeks starting on Monday, 4 times',
         'כל שבועיים בימים ראשון ושלישי, כשהשבוע מתחיל ביום שני, 4 פעמים'],
-    ['FREQ=WEEKLY;BYDAY=MO,SU;BYSETPOS=1;WKST=MO', 'Every week on Sunday and Monday, the first of these, weeks starting on Monday',
-        'כל שבוע בימים ראשון ושני, הראשון מביניהם, כשהשבוע מתחיל ביום שני'],
+    ['FREQ=WEEKLY;BYDAY=MO,SU;BYSETPOS=1;WKST=MO', 'Every week on Sunday and Monday, the first of these each week, weeks starting on Monday',
+        'כל שבוע בימים ראשון ושני, הראשון מביניהם בכל שבוע, כשהשבוע מתחיל ביום שני'],
     ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;WKST=SU', 'Every 2 weeks on Monday', 'כל שבועיים ביום שני'],
     ['FREQ=WEEKLY;BYDAY=TU;WKST=SU', 'Every week on Tuesday', 'כל שבוע ביום שלישי'],
 
@@ -117,13 +120,19 @@ describe('describeRRule', () => {
 
     it('with the series, a DATE-TIME UNTIL reads as the date of the last occurrence', () => {
         const NY = 'America/New_York';
-        // Daily series split by splitSeries (UNTIL one second before the split), an UNTIL that is itself an
-        // occurrence, and a local UNTIL before the occurrence time.
         const cases: [start: string, rrule: string, en: string][] = [
+            // Split by splitSeries (UNTIL one second before the split): UTC date on and after the local date.
             ['2027-06-01T09:00:00-04:00', splitSeries(daily('2027-06-01T09:00:00-04:00'), Date.parse('2027-06-30T09:00:00-04:00'), 'b').original.rrule ?? '', 'June 29, 2027'],
             ['2027-06-01T21:00:00-04:00', splitSeries(daily('2027-06-01T21:00:00-04:00'), Date.parse('2027-06-30T21:00:00-04:00'), 'b').original.rrule ?? '', 'June 29, 2027'],
+            // UNTIL exactly an occurrence, and a local UNTIL before the occurrence time.
             ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T140000Z', 'January 10, 2027'],
             ['2027-01-04T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270110T080000', 'January 9, 2027'],
+            // DST: on 14 March 02:30 falls in the gap and occurs at 03:30, after a 03:00 UNTIL; on 7 November
+            // 01:30 occurs in its first (daylight) pass, before the second 01:00 (06:00Z).
+            ['2027-03-01T02:30:00-05:00', 'FREQ=DAILY;UNTIL=20270314T030000', 'March 13, 2027'],
+            ['2027-11-01T01:30:00-04:00', 'FREQ=DAILY;UNTIL=20271107T060000Z', 'November 7, 2027'],
+            // An UNTIL before DTSTART leaves DTSTART, which always occurs.
+            ['2027-03-01T09:00:00-05:00', 'FREQ=DAILY;UNTIL=20270101T000000Z', 'March 1, 2027'],
         ];
         for (const [start, rrule, until] of cases) {
             const series = { start, timeZone: NY };
@@ -134,6 +143,21 @@ describe('describeRRule', () => {
             expect(new Date(Date.UTC(last.year, last.month - 1, last.day)).toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' })).toBe(until);
         }
         expect(describeRRule(cases[1][1], 'he', { start: cases[1][0], timeZone: NY })).toBe('כל יום, עד 29 ביוני 2027');
+    });
+
+    it('with the series, names the day or weekday a rule takes from DTSTART', () => {
+        // Tuesday 15 June 2027, 09:00 in New York.
+        const series = { start: '2027-06-15T09:00:00-04:00', timeZone: 'America/New_York' };
+        const cases: [rule: string, en: string][] = [
+            ['FREQ=WEEKLY;INTERVAL=2', 'Every 2 weeks on Tuesday'],
+            ['FREQ=MONTHLY;BYMONTH=6,1', 'Every month on day 15 in January and June'],
+            ['FREQ=YEARLY', 'Every year on June 15'],
+            ['FREQ=YEARLY;BYMONTH=7,6', 'Every year on day 15 in June and July'],
+            // A rule that names its days keeps them.
+            ['FREQ=MONTHLY;BYDAY=-1FR', 'Every month on the last Friday'],
+        ];
+        for (const [rule, en] of cases) expect(describeRRule(rule, 'en', series), rule).toBe(en);
+        expect(describeRRule('FREQ=YEARLY', 'he', series)).toBe('כל שנה ב-15 ביוני');
     });
 
     it('takes a custom locale dictionary, overriding only what it needs', () => {
