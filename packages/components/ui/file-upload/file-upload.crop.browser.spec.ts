@@ -82,6 +82,34 @@ describe('FileUploadComponent — inline crop', () => {
         fixture.detectChanges();
     }
 
+    it('a touch drag moves the crop box by the grabbing finger, not one already resting', async () => {
+        upload.addFiles([await pngFile()]);
+        fixture.detectChanges();
+        seedNatural(400, 400);
+        upload.setCropRect({ x: 0, y: 0, width: 100, height: 100 });
+        fixture.detectChanges();
+
+        const frame = document.createElement('div');
+        frame.style.width = '200px';
+        frame.style.height = '200px';
+        document.body.appendChild(frame);
+        const resting = { identifier: 1, clientX: 300, clientY: 300 };
+        const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 10 });
+        const touch = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
+
+        upload.startCropMove(touch('touchstart', [resting, finger(10)], [finger(10)]), frame);
+        const second = { identifier: 9, clientX: 150, clientY: 10 };
+        upload.startCropMove(touch('touchstart', [resting, finger(10), second], [second]), frame);
+        globalThis.dispatchEvent(touch('touchmove', [resting, finger(60)], [finger(60)]));
+        fixture.detectChanges();
+
+        // The frame shows 400 source pixels across 200 CSS pixels.
+        expect(fixture.nativeElement.querySelector('[data-slot="file-upload-crop-box"]').style.left).toBe('25%');
+        globalThis.dispatchEvent(touch('touchend', [], [finger(60)]));
+        frame.remove();
+    });
+
     it('holds an image back and opens the panel instead of queueing it', async () => {
         upload.addFiles([await pngFile()]);
         fixture.detectChanges();

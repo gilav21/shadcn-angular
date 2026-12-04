@@ -162,11 +162,15 @@ function restoreDomStubs(): void {
     else delete win.matchMedia;
 }
 
+/** A finger already on the screen, so it is first in `touches` and never the one that grabs. */
+const RESTING_FINGER = { identifier: 1, clientX: 300, clientY: 300 };
+
 /** Build a touch-like event carrying a `touches` array jsdom otherwise lacks. */
-function makeTouchEvent(type: string, clientX: number, clientY: number): TouchEvent {
+function makeTouchEvent(type: string, clientX: number, clientY: number, others: object[] = []): TouchEvent {
     const evt = new Event(type, { bubbles: true, cancelable: true });
-    const point = { clientX, clientY };
-    Object.assign(evt, { touches: [point], changedTouches: [point] });
+    const point = { identifier: 7, clientX, clientY };
+    const lifted = type === 'touchend';
+    Object.assign(evt, { touches: lifted ? others : [...others, point], changedTouches: [point] });
     return evt as unknown as TouchEvent;
 }
 
@@ -1197,9 +1201,11 @@ describe('SortableComponent — coverage completion', () => {
         globalThis.dispatchEvent(new MouseEvent('mouseup', { clientX: 3, clientY: 3 }));
         expect(sortable.dragSource()).toBeNull();
 
-        handle.dispatchEvent(makeTouchEvent('touchstart', 4, 4));
+        handle.dispatchEvent(makeTouchEvent('touchstart', 4, 4, [RESTING_FINGER]));
         expect(sortable.dragSource()).toBe(0);
-        globalThis.dispatchEvent(makeTouchEvent('touchend', 4, 4));
+        globalThis.dispatchEvent(makeTouchEvent('touchmove', 4, 24, [RESTING_FINGER]));
+        expect(sortable.dragDelta()).toEqual({ x: 0, y: 20 });
+        globalThis.dispatchEvent(makeTouchEvent('touchend', 4, 24, [RESTING_FINGER]));
         expect(sortable.dragSource()).toBeNull();
 
         document.body.removeChild(f.nativeElement);
@@ -1212,10 +1218,17 @@ describe('SortableComponent — coverage completion', () => {
         const sortable = firstSortable<TestRow>(f);
         const items: NodeListOf<HTMLElement> = f.nativeElement.querySelectorAll('[data-slot="sortable-item"]');
 
-        items[0].dispatchEvent(makeTouchEvent('touchstart', 5, 5));
+        items[0].dispatchEvent(makeTouchEvent('touchstart', 5, 5, [RESTING_FINGER]));
         expect(sortable.dragSource()).toBe(0);
-        globalThis.dispatchEvent(makeTouchEvent('touchmove', 5, 115));
-        globalThis.dispatchEvent(makeTouchEvent('touchend', 5, 115));
+        // A second finger on another row while the first holds one.
+        items[1].dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), {
+            touches: [{ identifier: 7, clientX: 5, clientY: 5 }, { identifier: 9, clientX: 5, clientY: 60 }],
+            changedTouches: [{ identifier: 9, clientX: 5, clientY: 60 }],
+        }));
+        expect(sortable.dragSource()).toBe(0);
+        globalThis.dispatchEvent(makeTouchEvent('touchmove', 5, 115, [RESTING_FINGER]));
+        expect(sortable.dragDelta()).toEqual({ x: 0, y: 110 });
+        globalThis.dispatchEvent(makeTouchEvent('touchend', 5, 115, [RESTING_FINGER]));
         f.detectChanges();
 
         expect(sortable.dragSource()).toBeNull();

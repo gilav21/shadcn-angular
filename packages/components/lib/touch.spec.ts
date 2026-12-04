@@ -534,6 +534,71 @@ describe('onPointerDrag', () => {
     });
 });
 
+describe('onPointerDrag started by a pointer', () => {
+    /** A resting thumb (id 1, first in `touches`) and the finger that grabs (id 7). */
+    const resting = { identifier: 1, clientX: 5, clientY: 500 };
+    const grabbing = (clientX: number) => ({ identifier: 7, clientX, clientY: 40 });
+
+    const move = vi.fn<MoveCallback>();
+    const end = vi.fn<EndCallback>();
+    let dispose: () => void;
+
+    beforeEach(() => {
+        move.mockReset();
+        end.mockReset();
+    });
+
+    afterEach(() => {
+        dispose();
+    });
+
+    const moved = (): number[] => move.mock.calls.map(([x]) => x);
+
+    it('follows the grabbing finger alone, whatever other fingers and the mouse do', () => {
+        const start = touchEvent('touchstart', [resting, grabbing(100)], [grabbing(100)]);
+        dispose = onPointerDrag(move, end, start);
+
+        globalThis.dispatchEvent(touchEvent('touchmove', [resting, grabbing(120)], [grabbing(120)]));
+        globalThis.dispatchEvent(touchEvent('touchmove', [resting, grabbing(120)], [resting]));
+        globalThis.dispatchEvent(touchEvent('touchend', [grabbing(120)], [resting]));
+        globalThis.dispatchEvent(touchEvent('touchcancel', [grabbing(120)], [resting]));
+        globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 900 }));
+        globalThis.dispatchEvent(new MouseEvent('mouseup'));
+        globalThis.dispatchEvent(touchEvent('touchmove', [grabbing(130)], [grabbing(130)]));
+
+        expect([moved(), end.mock.calls.length]).toEqual([[120, 130], 0]);
+
+        globalThis.dispatchEvent(touchEvent('touchend', [], [grabbing(130)]));
+        globalThis.dispatchEvent(touchEvent('touchmove', [grabbing(140)], [grabbing(140)]));
+
+        expect([moved(), end.mock.calls.length]).toEqual([[120, 130], 1]);
+    });
+
+    it('ends when its finger is gone and no touchend for it ever arrived', () => {
+        dispose = onPointerDrag(move, end, touchEvent('touchstart', [grabbing(100)], [grabbing(100)]));
+        const other = { identifier: 9, clientX: 300, clientY: 40 };
+
+        globalThis.dispatchEvent(touchEvent('touchmove', [other], [other]));
+        globalThis.dispatchEvent(touchEvent('touchmove', [grabbing(130)], [grabbing(130)]));
+
+        expect([moved(), end.mock.calls.length]).toEqual([[], 1]);
+    });
+
+    it('ignores fingers while the mouse is the one dragging', () => {
+        dispose = onPointerDrag(move, end, new MouseEvent('mousedown'));
+
+        globalThis.dispatchEvent(touchEvent('touchmove', [resting], [resting]));
+        globalThis.dispatchEvent(touchEvent('touchend', [], [resting]));
+        globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 60 }));
+
+        expect([moved(), end.mock.calls.length]).toEqual([[60], 0]);
+
+        globalThis.dispatchEvent(new MouseEvent('mouseup'));
+
+        expect(end).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('pointOf', () => {
     it('reads the point of a mouse event and of the first finger of a touch event', () => {
         const click = new MouseEvent('contextmenu', { clientX: 12, clientY: 34 });

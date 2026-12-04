@@ -12,7 +12,7 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 
 /** The axis a scrollbar thumb drags along. */
 export type ScrollAxis = 'vertical' | 'horizontal';
@@ -50,8 +50,6 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private resizeObserver?: ResizeObserver;
   private dragCleanup?: () => void;
-  /** The identifier of the finger dragging a thumb; undefined when no touch drag is registered. */
-  private dragTouchId?: number;
 
   rootClasses = computed(() => cn('relative overflow-hidden', this.class()));
 
@@ -188,12 +186,12 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     // A second finger must not end the first finger's drag. A registered drag
     // whose finger is no longer down is stale (its touchend never reached window,
     // e.g. the thumb under it was removed) and must not block the grab.
-    if (fromTouch && this.isDragFingerDown(event.touches)) return;
+    if (isDragHeld(this.dragCleanup, event)) return;
     if (!fromTouch && event.button !== 0) return;
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;
 
-    const { clientX: startX, clientY: startY } = this.getPointerCoords(event);
+    const { x: startX, y: startY } = pointOf(event);
     const startScrollTop = viewport.scrollTop;
     const startScrollLeft = viewport.scrollLeft;
     // The thumb percentages come from metrics sampled on scroll and resize; content
@@ -206,16 +204,11 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     // A drag whose mouseup never reached window (released over an iframe, or
     // swallowed by a context menu) is still registered: drop it, never the grab.
     this.dragCleanup?.();
-    this.dragTouchId = fromTouch ? (event.changedTouches[0] ?? event.touches[0])?.identifier : undefined;
     this.dragCleanup = onPointerDrag(
       (clientX, clientY, moveEvent) => {
-        // A move of the other input kind (a brushed touchpad mid touch drag, a
-        // finger mid mouse drag) is not this drag's pointer: it neither moves nor ends it.
-        const moveIsTouch = 'touches' in moveEvent;
-        if (moveIsTouch !== fromTouch) return;
         // No button held during a mouse drag means the mouseup was lost (released
         // outside the window).
-        if (!moveIsTouch && moveEvent.buttons === 0) {
+        if ('buttons' in moveEvent && moveEvent.buttons === 0) {
           this.dragCleanup?.();
           this.dragCleanup = undefined;
           return;
@@ -228,14 +221,9 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
       },
       () => {
         this.dragCleanup = undefined;
-        this.dragTouchId = undefined;
       },
+      event,
     );
-  }
-
-  private isDragFingerDown(touches: TouchList): boolean {
-    return this.dragTouchId !== undefined &&
-      Array.from(touches).some((touch) => touch.identifier === this.dragTouchId);
   }
 
   /**
@@ -278,14 +266,6 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
       ? track.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
       : track.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
     return contentLength * visualScale;
-  }
-
-  private getPointerCoords(event: MouseEvent | TouchEvent): { readonly clientX: number; readonly clientY: number } {
-    if ('touches' in event && event.touches.length > 0) {
-      return { clientX: event.touches[0].clientX, clientY: event.touches[0].clientY };
-    }
-    const mouseEvent = event as MouseEvent;
-    return { clientX: mouseEvent.clientX, clientY: mouseEvent.clientY };
   }
 
   /**

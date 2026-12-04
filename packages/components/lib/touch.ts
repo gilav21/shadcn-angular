@@ -6,10 +6,14 @@
  *
  * ### The rule every gesture here obeys
  *
- * **More than one finger means pan and zoom, and nothing else.** Not a press,
- * not a tap, not a drag — whatever a first finger had begun is given up the
- * moment a second arrives, and no gesture may start while more than one finger
- * is down.
+ * **A second finger changes what a gesture means.** For a press or a tap, more
+ * than one finger means pan and zoom and nothing else: whatever a first finger
+ * had begun is given up the moment a second arrives, and none may start while
+ * more than one finger is down.
+ *
+ * A drag of a control is the exception: it belongs to the one finger that
+ * started it, whatever else is on the screen ({@link onPointerDrag}), and a
+ * second finger on the same control is refused ({@link isDragHeld}).
  *
  * It reads as an obvious thing to remember and it is not, because a browser
  * will not tell you a gesture has changed meaning. It re-fires `touchstart`
@@ -21,16 +25,13 @@
  *   suppress a context menu, they guaranteed one.
  * - `onDoubleTap` counted any two `touchend` events in 300ms, including a
  *   finger lifting out of a pinch.
+ * - `onPointerDrag` followed `touches[0]` and ended on any finger lifting, so a
+ *   resting thumb hijacked a slider and a second tap dropped it.
  *
- * So when adding a gesture here, or a surface that owns a drag: check the
- * finger count on every event, not only the first. `touches.length` on a
- * `touchend` counts the fingers still down; for pointer events the same
- * question is {@link isSecondaryTouch}.
- *
- * `onPointerDrag` is the one helper below that does NOT yet enforce this — it
- * keeps following `touches[0]` through a pinch. It is used by sliders and
- * pickers rather than by a pannable canvas, where the answer may legitimately
- * differ, so it is left as it is deliberately rather than by omission.
+ * So when adding a gesture here: check the finger count on every event, not
+ * only the first, or for a drag, which finger the event is about.
+ * `touches.length` on a `touchend` counts the fingers still down; for pointer
+ * events the same question is {@link isSecondaryTouch}.
  */
 
 /** Detect if the device has a coarse pointer (touch screen) */
@@ -306,12 +307,13 @@ function isTouchContextMenu(event: MouseEvent, touchedRecently: boolean): boolea
 }
 
 /**
- * Where a mouse event or a touch event happened, in viewport coordinates. For
- * reading the `event` a context-menu directive hands back, which is the
- * `contextmenu` of a right-click or the `touchstart` of a long-press.
+ * Where a mouse event or a touch event happened, in viewport coordinates: for a
+ * touch, the finger the event is about (the one that landed, moved or left), not
+ * one that was already resting. For reading the `event` a context-menu directive
+ * hands back, and the press that starts a drag.
  */
 export function pointOf(event: MouseEvent | TouchEvent): { readonly x: number; readonly y: number } {
-    const source = 'touches' in event ? (event.touches[0] ?? event.changedTouches[0]) : event;
+    const source = 'touches' in event ? (event.changedTouches?.[0] ?? event.touches[0]) : event;
     return { x: source?.clientX ?? 0, y: source?.clientY ?? 0 };
 }
 
@@ -550,45 +552,86 @@ export function dismissOnOutsideTouch(host: Element, onDismiss: () => void): () 
     return cleanup;
 }
 
+/** The finger each touch drag follows, keyed by the cleanup `onPointerDrag` returned for it. */
+const dragFingers = new WeakMap<() => void, number>();
+
+/**
+ * Whether the finger of the drag behind `cleanup` is still down as `press` arrives. A control being
+ * dragged must ignore such a press: another drag would take it from the finger that holds it.
+ */
+export function isDragHeld(cleanup: (() => void) | null | undefined, press: MouseEvent | TouchEvent): boolean {
+    const finger = cleanup ? dragFingers.get(cleanup) : undefined;
+    if (finger === undefined || !('touches' in press)) return false;
+    const isFinger = (touch: Touch): boolean => touch.identifier === finger;
+    // A finger that is only now landing was not holding anything: browsers reuse identifiers.
+    return Array.from(press.touches).some(isFinger) && !Array.from(press.changedTouches ?? []).some(isFinger);
+}
+
 /**
  * Unified pointer tracking — handles both mouse and touch move/up events
  * for drag operations. Attaches to `window` so the pointer can leave
  * the element during a drag.
+ *
+ * Pass the `mousedown` or `touchstart` that began the drag as `start` and the
+ * drag follows that pointer alone: a mouse drag ignores fingers, and a touch
+ * drag follows the finger that grabbed, ignoring the mouse and every other
+ * finger. It ends when that finger leaves the screen. Without `start`, any
+ * pointer moves it and the first release ends it.
  *
  * @returns A cleanup function to remove all listeners.
  */
 export function onPointerDrag(
     onMove: (clientX: number, clientY: number, event: MouseEvent | TouchEvent) => void,
     onEnd: (event: MouseEvent | TouchEvent) => void,
+    start?: MouseEvent | TouchEvent,
 ): () => void {
+    const byTouch = start !== undefined && 'touches' in start;
+    const byMouse = start !== undefined && !byTouch;
+    const finger = byTouch ? (start.changedTouches?.[0] ?? start.touches[0])?.identifier : undefined;
+    const findFinger = (touches: TouchList): Touch | undefined =>
+        finger === undefined ? touches[0] : Array.from(touches).find(touch => touch.identifier === finger);
+
+    const end = (event: MouseEvent | TouchEvent): void => {
+        cleanup();
+        onEnd(event);
+    };
     const handleMouseMove = (e: MouseEvent): void => onMove(e.clientX, e.clientY, e);
     const handleTouchMove = (e: TouchEvent): void => {
-        if (e.touches.length > 0) {
-            onMove(e.touches[0].clientX, e.touches[0].clientY, e);
+        const touch = findFinger(e.touches);
+        if (!touch) {
+            // Its `touchend` can miss `window` (the touched element was removed): `touches` still tells.
+            if (finger !== undefined) end(e);
+            return;
         }
-    };
-    const handleMouseUp = (e: MouseEvent): void => {
-        cleanup();
-        onEnd(e);
+        // Another finger's move is not this drag's: callers cancel the moves they are given.
+        if (finger !== undefined && e.changedTouches?.length && !findFinger(e.changedTouches)) return;
+        onMove(touch.clientX, touch.clientY, e);
     };
     const handleTouchEnd = (e: TouchEvent): void => {
-        cleanup();
-        onEnd(e);
+        if (finger !== undefined && findFinger(e.touches)) return;
+        end(e);
     };
 
-    globalThis.window?.addEventListener('mousemove', handleMouseMove);
-    globalThis.window?.addEventListener('mouseup', handleMouseUp);
-    globalThis.window?.addEventListener('touchmove', handleTouchMove, { passive: false });
-    globalThis.window?.addEventListener('touchend', handleTouchEnd);
-    globalThis.window?.addEventListener('touchcancel', handleTouchEnd);
+    if (!byTouch) {
+        globalThis.window?.addEventListener('mousemove', handleMouseMove);
+        globalThis.window?.addEventListener('mouseup', end);
+    }
+    if (!byMouse) {
+        globalThis.window?.addEventListener('touchmove', handleTouchMove, { passive: false });
+        globalThis.window?.addEventListener('touchend', handleTouchEnd);
+        globalThis.window?.addEventListener('touchcancel', handleTouchEnd);
+    }
 
     const cleanup = (): void => {
         globalThis.window?.removeEventListener('mousemove', handleMouseMove);
-        globalThis.window?.removeEventListener('mouseup', handleMouseUp);
+        globalThis.window?.removeEventListener('mouseup', end);
         globalThis.window?.removeEventListener('touchmove', handleTouchMove);
         globalThis.window?.removeEventListener('touchend', handleTouchEnd);
         globalThis.window?.removeEventListener('touchcancel', handleTouchEnd);
+        // A drag that is over holds nothing, even if another finger is later given its identifier.
+        dragFingers.delete(cleanup);
     };
+    if (finger !== undefined) dragFingers.set(cleanup, finger);
 
     return cleanup;
 }

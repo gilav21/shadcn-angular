@@ -97,11 +97,23 @@ describe('ComparisonSliderComponent — pointer & resize interactions', () => {
         expect(component.position()).toBe(50);
     });
 
-    it('sets position from the first touch on touchstart', () => {
-        const event = new Event('touchstart', { bubbles: true, cancelable: true });
-        Object.defineProperty(event, 'touches', { value: [{ clientX: 100, clientY: 0 }] });
-        root.dispatchEvent(event);
+    it('a touch drag follows the grabbing finger, not one already resting', () => {
+        const resting = { identifier: 1, clientX: 300, clientY: 0 };
+        const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 0 });
+        const touch = (type: string, touches: object[], changedTouches: object[]): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches });
+
+        root.dispatchEvent(touch('touchstart', [resting, finger(100)], [finger(100)]));
         expect(component.position()).toBe(25);
+
+        const second = { identifier: 9, clientX: 360, clientY: 0 };
+        root.dispatchEvent(touch('touchstart', [resting, finger(100), second], [second]));
+        expect(component.position()).toBe(25);
+
+        globalThis.dispatchEvent(touch('touchend', [finger(100)], [resting]));
+        globalThis.dispatchEvent(touch('touchmove', [finger(200)], [finger(200)]));
+        expect(component.position()).toBe(50);
+        globalThis.dispatchEvent(touch('touchend', [], [finger(200)]));
     });
 
     it('ignores touchstart with no active touches', () => {

@@ -2009,7 +2009,7 @@ export class DataTableComponent<T>
       // A hold on what is already selected belongs to its context menu (its directive reads the same
       // selection at touchstart); starting a fresh range here would erase what the menu is about.
       if (this.isCellSelected(cell.rowIndex, cell.columnKey)) return;
-      this.startRangeDrag(cell, false);
+      this.startRangeDrag(cell, false, event);
     });
   }
 
@@ -4488,10 +4488,14 @@ export class DataTableComponent<T>
     const cell = this.cellFromElement(target);
     if (!cell) return;
     event.preventDefault();
-    this.startRangeDrag(cell, event.shiftKey);
+    this.startRangeDrag(cell, event.shiftKey, event);
   }
 
-  private startRangeDrag(cell: { rowIndex: number; columnKey: string }, extend: boolean): void {
+  private startRangeDrag(
+    cell: { rowIndex: number; columnKey: string },
+    extend: boolean,
+    start: MouseEvent | TouchEvent,
+  ): void {
     this._document.getSelection()?.removeAllRanges();
     const focused = this.focusedCell();
     const anchor = extend && focused ? focused : cell;
@@ -4510,6 +4514,7 @@ export class DataTableComponent<T>
         this.onRangeDragMove(x, y);
       },
       () => this.onRangeDragEnd(),
+      start,
     );
   }
 

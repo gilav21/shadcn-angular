@@ -13,7 +13,7 @@ import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i
 import { FILE_UPLOAD_LOCALE_EN, FILE_UPLOAD_LOCALES, type FileUploadLocale } from './file-upload.locales';
 import { ButtonComponent } from '../button';
 import { ProgressComponent } from '../progress';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, isDragHeld } from '../../lib/touch';
 import type { CropRect, CropResult } from './file-upload.types';
 import {
   clampCropRect,
@@ -24,10 +24,10 @@ import {
   isImageFile,
 } from './file-upload.utils';
 
-/** First pointer position of a mouse or touch event, or `null` for a touch that carries none. */
+/** Where a mouse press or the finger that just landed is, or `null` for a touch that carries none. */
 function pointerPosition(event: MouseEvent | TouchEvent): { x: number; y: number } | null {
   if ('touches' in event) {
-    const touch = event.touches[0];
+    const touch = event.changedTouches?.[0] ?? event.touches[0];
     return touch ? { x: touch.clientX, y: touch.clientY } : null;
   }
   return { x: event.clientX, y: event.clientY };
@@ -465,6 +465,7 @@ export class FileUploadComponent {
     if (!start) return;
     event.preventDefault();
     event.stopPropagation();
+    if (isDragHeld(this.cropDragCleanup, event)) return;
 
     const origin = this._cropRect();
     const box = frame.getBoundingClientRect();
@@ -474,6 +475,7 @@ export class FileUploadComponent {
     this.cropDragCleanup = onPointerDrag(
       (clientX, clientY) => update(clientX - start.x, clientY - start.y, origin, scale),
       () => { this.cropDragCleanup = null; },
+      event,
     );
   }
 

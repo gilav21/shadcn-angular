@@ -20,7 +20,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/f
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { COLOR_PICKER_LOCALES, type ColorPickerLocale } from './color-picker.locales';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import {
     parseColor,
     formatHex,
@@ -416,14 +416,15 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         // user drags in the saturation area — otherwise dragging over a page that already
         // has a selection (e.g. an editor) grows it and the picker's caller applies to it.
         event.preventDefault();
-        this.startAreaDrag(event.clientX, event.clientY);
+        this.startAreaDrag(event);
     }
 
-    /** Touch counterpart of {@link onAreaMouseDown}; tracks the first finger and cancels the default so the page does not scroll under the drag. */
+    /** Touch counterpart of {@link onAreaMouseDown}; tracks the grabbing finger and cancels the default so the page does not scroll under the drag. */
     onAreaTouchStart(event: TouchEvent): void {
         if (this.isDisabled() || event.touches.length === 0) return;
         event.preventDefault();
-        this.startAreaDrag(event.touches[0].clientX, event.touches[0].clientY);
+        if (isDragHeld(this.dragCleanup, event)) return;
+        this.startAreaDrag(event);
     }
 
     /**
@@ -453,9 +454,11 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         if (this.copyTimer) clearTimeout(this.copyTimer);
     }
 
-    private startAreaDrag(clientX: number, clientY: number): void {
+    private startAreaDrag(event: MouseEvent | TouchEvent): void {
+        const { x, y } = pointOf(event);
         this.isDragging = true;
-        this.updateFromAreaPosition(clientX, clientY);
+        this.updateFromAreaPosition(x, y);
+        this.dragCleanup?.();
         this.dragCleanup = onPointerDrag(
             (moveX, moveY) => {
                 if (this.isDragging) this.updateFromAreaPosition(moveX, moveY);
@@ -464,6 +467,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
                 this.isDragging = false;
                 this.dragCleanup = null;
             },
+            event,
         );
     }
 

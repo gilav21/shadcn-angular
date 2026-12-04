@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import { UI_LOCALE_ID, formatNumber } from '../../lib/i18n';
 import { snapToStep, stepFrom, type StepGrid } from '../../lib/numeric-step';
 
@@ -41,8 +42,8 @@ const PAGE_STEPS = 10;
 })
 export class SliderComponent implements OnInit, ControlValueAccessor {
     private readonly el = inject(ElementRef);
-    /** Listeners of the drag in progress; aborting removes every one of them at once. */
-    private drag: AbortController | null = null;
+    /** Removes the listeners of the drag in progress. */
+    private dragCleanup: (() => void) | null = null;
     /** Set by the first {@link writeValue}, so a form's value wins over {@link defaultValue} whichever runs first. */
     private written = false;
     private onChange: (value: number) => void = () => { };
@@ -145,7 +146,7 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
 
     constructor() {
         // A slider destroyed mid-drag (navigating away with the button held)
-        // would otherwise keep its document listeners writing into a dead view.
+        // would otherwise keep its window listeners writing into a dead view.
         inject(DestroyRef).onDestroy(() => this.cancelDrag());
     }
 
@@ -180,13 +181,13 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
         )
     );
 
-    /** Jumps the value to the clicked position, begins a document-level drag and focuses the hidden range input so the keyboard keeps working. */
+    /** Jumps the value to the clicked position, begins a window-level drag and focuses the hidden range input so the keyboard keeps working. */
     onTrackMouseDown(event: MouseEvent): void {
         if (this.isDisabled()) return;
 
         event.preventDefault();
         this.updateValueFromEvent(event);
-        this.startDragging();
+        this.startDragging(event);
 
         const rangeInput = this.el.nativeElement.querySelector('input[type="range"]');
         rangeInput?.focus();
@@ -198,30 +199,23 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
 
         event.preventDefault();
         event.stopPropagation();
-        this.startDragging();
+        this.startDragging(event);
     }
 
     /**
-     * Touch counterpart of {@link onTrackMouseDown}: seeks to the first touch
-     * point and tracks `touchmove` on the document until `touchend` or
-     * `touchcancel` (an incoming call, an OS gesture).
+     * Touch counterpart of {@link onTrackMouseDown}: seeks to the finger that
+     * touched and follows it until it leaves the screen or the touch is
+     * cancelled (an incoming call, an OS gesture).
      */
     onTouchStart(event: TouchEvent): void {
         if (this.isDisabled()) return;
 
         event.preventDefault();
+        if (isDragHeld(this.dragCleanup, event)) return;
         if (event.touches.length > 0) {
-            this.updateValueFromTouch(event.touches[0]);
+            this.updateValueFromPosition(pointOf(event).x);
         }
-
-        const dragSignal = this.beginDrag();
-        document.addEventListener('touchmove', (e: TouchEvent) => {
-            if (e.touches.length > 0) {
-                this.updateValueFromTouch(e.touches[0]);
-            }
-        }, { signal: dragSignal, passive: false });
-        document.addEventListener('touchend', () => this.endDrag(), { signal: dragSignal });
-        document.addEventListener('touchcancel', () => this.cancelDrag(), { signal: dragSignal });
+        this.startDragging(event);
     }
 
     /**
@@ -235,12 +229,6 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
         if (this.isDisabled()) return;
         const rangeInput = event.target as HTMLInputElement;
         this.commit(snapToStep(rangeInput.valueAsNumber, this.grid()));
-    }
-
-    private beginDrag(): AbortSignal {
-        this.cancelDrag();
-        this.drag = new AbortController();
-        return this.drag.signal;
     }
 
     /** Marks the form control touched when the user leaves the hidden range input. */
@@ -270,8 +258,8 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
     }
 
     private cancelDrag(): void {
-        this.drag?.abort();
-        this.drag = null;
+        this.dragCleanup?.();
+        this.dragCleanup = null;
     }
 
     private endDrag(): void {
@@ -279,10 +267,16 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
         this.onTouched();
     }
 
-    private startDragging(): void {
-        const dragSignal = this.beginDrag();
-        document.addEventListener('mousemove', (e: MouseEvent) => this.updateValueFromEvent(e), { signal: dragSignal });
-        document.addEventListener('mouseup', () => this.endDrag(), { signal: dragSignal });
+    private startDragging(start: MouseEvent | TouchEvent): void {
+        this.cancelDrag();
+        this.dragCleanup = onPointerDrag(
+            clientX => this.updateValueFromPosition(clientX),
+            event => {
+                if (event.type === 'touchcancel') this.cancelDrag();
+                else this.endDrag();
+            },
+            start,
+        );
     }
 
     /**
@@ -343,10 +337,6 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
 
     private updateValueFromEvent(event: MouseEvent): void {
         this.updateValueFromPosition(event.clientX);
-    }
-
-    private updateValueFromTouch(touch: Touch): void {
-        this.updateValueFromPosition(touch.clientX);
     }
 
     private updateValueFromPosition(clientX: number): void {
