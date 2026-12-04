@@ -1,0 +1,55 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { weekStartFor } from './week-start';
+
+type WeekInfoMember = 'getWeekInfo' | 'weekInfo';
+const MEMBERS: readonly WeekInfoMember[] = ['getWeekInfo', 'weekInfo'];
+const proto = Intl.Locale.prototype as object;
+const saved = MEMBERS.map(key => ({ key, descriptor: Object.getOwnPropertyDescriptor(proto, key) }));
+
+/** Replaces (or, with `undefined`, removes) a member of `Intl.Locale.prototype` for one test. */
+function stubLocaleMember(key: WeekInfoMember, descriptor: PropertyDescriptor | undefined): void {
+    Reflect.deleteProperty(proto, key);
+    if (descriptor) Object.defineProperty(proto, key, { ...descriptor, configurable: true });
+}
+
+/**
+ * Week data keyed by the receiver's language, so an implementation that asks
+ * the wrong locale (a default, the machine's) gets the wrong answer.
+ */
+function weekInfoFor(firstDays: Record<string, number>): (this: Intl.Locale) => { firstDay: number } {
+    return function (this: Intl.Locale) {
+        return { firstDay: firstDays[this.language] ?? 3 };
+    };
+}
+
+describe('weekStartFor', () => {
+    afterEach(() => {
+        for (const { key, descriptor } of saved) stubLocaleMember(key, descriptor);
+    });
+
+    it('returns Intl weekInfo when present and the fallback table when absent', () => {
+        // Intl's ISO numbering (1 = Monday … 7 = Sunday) maps to 0-6, Sunday = 0.
+        // Each locale is asked once, and its table value differs from the stub's.
+        stubLocaleMember('weekInfo', undefined);
+        stubLocaleMember('getWeekInfo', { value: weekInfoFor({ pt: 1, fr: 7 }) });
+        expect(weekStartFor('pt-BR')).toBe(1);
+        expect(weekStartFor('fr')).toBe(0);
+
+        // Engines that shipped the older accessor property instead of the method.
+        stubLocaleMember('getWeekInfo', undefined);
+        stubLocaleMember('weekInfo', { get: weekInfoFor({ it: 6 }) });
+        expect(weekStartFor('it')).toBe(6);
+
+        // No week data at all: the CLDR-derived table, by the likely region.
+        stubLocaleMember('weekInfo', undefined);
+        expect(weekStartFor('en-US')).toBe(0);
+        expect(weekStartFor('de')).toBe(1);
+        expect(weekStartFor('he')).toBe(0);
+        expect(weekStartFor('ar-EG')).toBe(6);
+        expect(weekStartFor('dv-MV')).toBe(5);
+        // A region the table does not list takes CLDR's world default, Monday.
+        expect(weekStartFor('en-001')).toBe(1);
+        // A locale with no likely region at all ("no linguistic content") too.
+        expect(weekStartFor('zxx')).toBe(1);
+    });
+});
