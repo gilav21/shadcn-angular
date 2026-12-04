@@ -7,7 +7,7 @@ import {
     inject,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale } from '../../lib/media';
 
 @Component({
     selector: 'ui-flip-text',
@@ -27,9 +27,9 @@ export class FlipTextComponent {
      * extensions) are torn apart — stick to BMP text.
      */
     text = input('');
-    /** Stagger between consecutive characters in milliseconds; character *n* starts at `n * delay`. Applied as each span's `animation-delay`. */
+    /** Stagger between consecutive characters in milliseconds; character *n* starts at `n * delay`. Applied as each span's `animation-delay`. Multiplied by `--motion`. */
     delay = input(50);
-    /** Duration of a single character's flip, in milliseconds. Independent of {@link delay}, which only controls the offset between characters. */
+    /** Duration of a single character's flip, in milliseconds. Independent of {@link delay}, which only controls the offset between characters. Multiplied by `--motion`. */
     duration = input(500);
 
     classes = computed(() => cn('inline-flex', this.class()));
@@ -47,16 +47,17 @@ export class FlipTextComponent {
     /**
      * Replays the flip on demand. The CSS animation only runs once on insert, so
      * this cancels any running animations and re-drives the same keyframes
-     * imperatively via the Web Animations API. Honours `prefers-reduced-motion`
-     * exactly as the CSS path does: under that preference the characters are
-     * simply left visible and nothing animates. Where the Web Animations API
+     * imperatively via the Web Animations API. Honours `--motion` exactly as the
+     * CSS path does: durations and delays scale with it, and at `0` (which
+     * reduced motion sets) the characters are simply left visible and nothing
+     * animates. Where the Web Animations API
      * does not exist (SSR, jsdom) the characters are likewise left visible
      * rather than hidden with nothing to reveal them.
      */
     playAnimation(): void {
         const host = this.el.nativeElement as HTMLElement;
         const chars = host.querySelectorAll<HTMLElement>('.animate-flip-in');
-        const reducedMotion = prefersReducedMotion();
+        const scale = motionScale();
         const webAnimations = typeof host.animate === 'function';
         chars.forEach((el, i) => {
             if (!webAnimations) {
@@ -64,7 +65,7 @@ export class FlipTextComponent {
                 return;
             }
             el.getAnimations().forEach(a => a.cancel());
-            if (reducedMotion) {
+            if (scale === 0) {
                 el.style.opacity = '1';
                 return;
             }
@@ -75,8 +76,8 @@ export class FlipTextComponent {
                     { opacity: 1, transform: 'rotateX(0deg)', filter: 'blur(0)' },
                 ],
                 {
-                    duration: this.duration(),
-                    delay: i * this.delay(),
+                    duration: this.duration() * scale,
+                    delay: i * this.delay() * scale,
                     easing: 'cubic-bezier(0.2, 0.6, 0.35, 1)',
                     fill: 'forwards',
                 }

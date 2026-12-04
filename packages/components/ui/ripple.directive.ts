@@ -6,7 +6,7 @@ import {
     input,
     Renderer2,
 } from '@angular/core';
-import { prefersReducedMotion } from '../lib/media';
+import { motionScale } from '../lib/media';
 
 @Directive({
     selector: '[uiRipple]',
@@ -22,7 +22,7 @@ export class UiRippleDirective implements OnDestroy {
 
     /** Ripple colour. Defaults to a translucent tint of the current text colour, so it works on any background. */
     uiRippleColor = input('color-mix(in srgb, currentColor 35%, transparent)');
-    /** How long one ripple takes to finish, in milliseconds. */
+    /** How long one ripple takes to finish, in milliseconds. Multiplied by `--motion`. */
     uiRippleDuration = input(600);
     /** Stops the host from rippling. */
     uiRippleDisabled = input(false);
@@ -30,7 +30,9 @@ export class UiRippleDirective implements OnDestroy {
     private activeRipples: HTMLSpanElement[] = [];
 
     onRipple(event: MouseEvent): void {
-        if (this.uiRippleDisabled() || prefersReducedMotion()) return;
+        if (this.uiRippleDisabled()) return;
+        const scale = motionScale();
+        if (scale === 0) return;
 
         const host = this.el.nativeElement as HTMLElement;
         const rect = host.getBoundingClientRect();
@@ -58,7 +60,7 @@ export class UiRippleDirective implements OnDestroy {
                 { transform: 'scale(1)', opacity: '0' },
             ],
             {
-                duration: this.uiRippleDuration(),
+                duration: this.uiRippleDuration() * scale,
                 easing: 'cubic-bezier(0.2, 0.6, 0.35, 1)',
                 fill: 'forwards',
             }

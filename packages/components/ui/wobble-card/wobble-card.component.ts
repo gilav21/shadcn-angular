@@ -43,6 +43,13 @@ export class WobbleCardComponent {
     private readonly rotateX = signal(0);
     private readonly rotateY = signal(0);
 
+    /**
+     * The reduced-motion answer for the current hover, read on its first move
+     * and dropped on leave: the read is a computed-style lookup, too costly per
+     * mousemove. `null` until the pointer moves over the card.
+     */
+    private reducedMotion: boolean | null = null;
+
     classes = computed(() => cn(
         'relative block overflow-hidden rounded-xl transition-transform duration-200 ease-out',
         this.class()
@@ -58,7 +65,8 @@ export class WobbleCardComponent {
      * never fires on touch-only devices, where the card simply stays flat.
      */
     onMouseMove(event: MouseEvent): void {
-        if (prefersReducedMotion()) return;
+        this.reducedMotion ??= prefersReducedMotion();
+        if (this.reducedMotion) return;
 
         const el = this.el.nativeElement as HTMLElement;
         const rect = el.getBoundingClientRect();
@@ -75,6 +83,7 @@ export class WobbleCardComponent {
 
     /** Host `mouseleave` handler — returns the card to flat, easing back over the host's 200ms transition rather than snapping. */
     onMouseLeave(): void {
+        this.reducedMotion = null;
         this.rotateX.set(0);
         this.rotateY.set(0);
     }

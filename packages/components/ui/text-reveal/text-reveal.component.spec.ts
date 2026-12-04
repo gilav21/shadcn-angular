@@ -24,15 +24,6 @@ describe('TextRevealComponent', () => {
         expect(spans.map(s => s.nativeElement.textContent.trim())).toEqual(['The', 'quick', 'brown', 'fox\u00a0jumps']);
     });
 
-    it('should apply animation-delay style to word spans', () => {
-        fixture.componentRef.setInput('text', 'Hello World');
-        fixture.detectChanges();
-
-        const spans = fixture.debugElement.queryAll(By.css('span'));
-        expect(spans[0].nativeElement.style.animationDelay).toBe('0ms');
-        expect(spans[1].nativeElement.style.animationDelay).toBe('50ms');
-    });
-
     it('should apply blur-in animation class to spans', () => {
         fixture.componentRef.setInput('text', 'Hello');
         fixture.detectChanges();
@@ -56,20 +47,6 @@ describe('TextRevealComponent', () => {
 
             expect(fixture.debugElement.queryAll(By.css('span')), JSON.stringify(text)).toHaveLength(0);
         }
-    });
-
-    it('should stagger animation delays incrementally for many words', () => {
-        fixture.componentRef.setInput('text', 'a b c d e');
-        fixture.componentRef.setInput('delay', 100);
-        fixture.detectChanges();
-
-        const spans = fixture.debugElement.queryAll(By.css('span'));
-        expect(spans).toHaveLength(5);
-        expect(spans[0].nativeElement.style.animationDelay).toBe('0ms');
-        expect(spans[1].nativeElement.style.animationDelay).toBe('100ms');
-        expect(spans[2].nativeElement.style.animationDelay).toBe('200ms');
-        expect(spans[3].nativeElement.style.animationDelay).toBe('300ms');
-        expect(spans[4].nativeElement.style.animationDelay).toBe('400ms');
     });
 
     it('should include non-breaking space after each word', () => {

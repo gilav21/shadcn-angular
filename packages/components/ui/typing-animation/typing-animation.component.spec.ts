@@ -4,20 +4,15 @@ import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TypingAnimationComponent } from './typing-animation.component';
 
-type MatchMediaFn = (query: string) => { matches: boolean };
-
 let reducedMotion = false;
-let originalMatchMedia: MatchMediaFn | undefined;
 
-function installMatchMedia(): void {
-    const win = globalThis.window as unknown as { matchMedia?: MatchMediaFn };
-    originalMatchMedia = win.matchMedia;
-    win.matchMedia = () => ({ matches: reducedMotion });
+/** Reduced motion as the stylesheet expresses it: OS `reduce` sets `--motion: 0` on the root. */
+function applyMotion(): void {
+    if (reducedMotion) document.documentElement.style.setProperty('--motion', '0');
 }
 
-function restoreMatchMedia(): void {
-    const win = globalThis.window as unknown as { matchMedia?: MatchMediaFn };
-    win.matchMedia = originalMatchMedia;
+function clearMotion(): void {
+    document.documentElement.style.removeProperty('--motion');
 }
 
 function getComp(fixture: ComponentFixture<unknown>): TypingAnimationComponent {
@@ -60,7 +55,7 @@ describe('TypingAnimationComponent', () => {
 
     beforeEach(async () => {
         reducedMotion = false;
-        installMatchMedia();
+        applyMotion();
         vi.useFakeTimers();
 
         await TestBed.configureTestingModule({
@@ -76,7 +71,7 @@ describe('TypingAnimationComponent', () => {
         fixture.destroy();
         vi.clearAllTimers();
         vi.useRealTimers();
-        restoreMatchMedia();
+        clearMotion();
     });
 
     it('should type additional characters after each typeSpeed interval', () => {
@@ -195,7 +190,7 @@ describe('TypingAnimationComponent completion (no loop)', () => {
 
     beforeEach(async () => {
         reducedMotion = false;
-        installMatchMedia();
+        applyMotion();
         vi.useFakeTimers();
 
         await TestBed.configureTestingModule({
@@ -213,7 +208,7 @@ describe('TypingAnimationComponent completion (no loop)', () => {
         fixture.destroy();
         vi.clearAllTimers();
         vi.useRealTimers();
-        restoreMatchMedia();
+        clearMotion();
     });
 
     it('should emit complete once the last string is fully typed', () => {
@@ -238,7 +233,7 @@ describe('TypingAnimationComponent reduced motion', () => {
 
     beforeEach(async () => {
         reducedMotion = true;
-        installMatchMedia();
+        applyMotion();
         vi.useFakeTimers();
 
         await TestBed.configureTestingModule({
@@ -253,7 +248,7 @@ describe('TypingAnimationComponent reduced motion', () => {
         fixture.destroy();
         vi.clearAllTimers();
         vi.useRealTimers();
-        restoreMatchMedia();
+        clearMotion();
     });
 
     it('should jump straight to the first full string', () => {
@@ -275,7 +270,7 @@ describe('TypingAnimationComponent with empty strings', () => {
     let fixture: ComponentFixture<EmptyStringsHostComponent>;
 
     beforeEach(async () => {
-        installMatchMedia();
+        applyMotion();
         await TestBed.configureTestingModule({
             imports: [EmptyStringsHostComponent],
         }).compileComponents();
@@ -286,7 +281,7 @@ describe('TypingAnimationComponent with empty strings', () => {
 
     afterEach(() => {
         fixture.destroy();
-        restoreMatchMedia();
+        clearMotion();
     });
 
     it('should have empty display text when strings array is empty', () => {

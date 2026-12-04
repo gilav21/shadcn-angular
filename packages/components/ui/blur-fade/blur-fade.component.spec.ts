@@ -65,19 +65,11 @@ class FakeIntersectionObserver {
 describe('BlurFadeComponent', () => {
     let animateSpy: ReturnType<typeof vi.spyOn>;
     let savedAnimate: typeof HTMLElement.prototype.animate | undefined;
-    let reducedMotion = false;
 
     beforeEach(() => {
-        reducedMotion = false;
         FakeIntersectionObserver.instances.length = 0;
 
         vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
-        vi.stubGlobal('matchMedia', (query: string) => ({
-            matches: query.includes('reduce') ? reducedMotion : false,
-            media: query,
-            addEventListener: vi.fn(),
-            removeEventListener: vi.fn(),
-        }));
 
         savedAnimate = HTMLElement.prototype.animate;
         HTMLElement.prototype.animate = function stubAnimate(): Animation {
@@ -90,6 +82,7 @@ describe('BlurFadeComponent', () => {
     });
 
     afterEach(() => {
+        document.documentElement.style.removeProperty('--motion');
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
         if (savedAnimate) {
@@ -161,9 +154,9 @@ describe('BlurFadeComponent', () => {
         });
     });
 
-    describe('when prefers-reduced-motion is set', () => {
+    describe('at --motion 0 (which reduced motion sets)', () => {
         it('should skip the animation and force opacity to 1', async () => {
-            reducedMotion = true;
+            document.documentElement.style.setProperty('--motion', '0');
 
             await TestBed.configureTestingModule({
                 imports: [TestHostComponent],
@@ -254,8 +247,9 @@ describe('BlurFadeComponent', () => {
             }
         });
 
-        it('should pass delay and duration to the animation options', async () => {
+        it('should pass delay and duration, scaled by --motion, to the animation options', async () => {
             TestBed.resetTestingModule();
+            document.documentElement.style.setProperty('--motion', '1.5');
 
             @Component({
                 template: `<ui-blur-fade [inView]="false" [direction]="'up'" [delay]="200" [duration]="800" />`,
@@ -272,7 +266,7 @@ describe('BlurFadeComponent', () => {
 
             expect(animateSpy).toHaveBeenCalledWith(
                 expect.any(Array),
-                expect.objectContaining({ delay: 200, duration: 800 })
+                expect.objectContaining({ delay: 300, duration: 1200 })
             );
         });
     });

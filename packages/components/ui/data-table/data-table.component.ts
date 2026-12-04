@@ -23,6 +23,7 @@ import { CommonModule, DOCUMENT } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { cn, isRtl, stringifyValue } from "../../lib/utils";
 import { onPointerDrag, onLongPress, onDoubleTap } from "../../lib/touch";
+import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
 import { DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
@@ -764,7 +765,7 @@ export class DataTableComponent<T>
    * with the default id function the table warns and skips flashing.
    */
   readonly enableCellFlash = input(false);
-  /** Milliseconds a changed cell stays highlighted. See {@link enableCellFlash}. */
+  /** Milliseconds a changed cell stays highlighted, multiplied by `--motion` (the full value at `0`). See {@link enableCellFlash}. */
   readonly cellFlashDuration = input(500);
   /**
    * Enables Excel-style rectangular cell-range selection by dragging across
@@ -1813,10 +1814,10 @@ export class DataTableComponent<T>
     const flash = this.flashingCells().get(`${rowId}:${columnKey}`);
     if (!flash) return "";
     if (flash === "up")
-      return "animate-[flash-up_0.5s_ease-out] bg-green-500/20";
+      return "animate-[flash-up_calc(0.5s_*_var(--motion,1))_ease-out] bg-green-500/20";
     if (flash === "down")
-      return "animate-[flash-down_0.5s_ease-out] bg-red-500/20";
-    return "animate-[flash-changed_0.5s_ease-out] bg-yellow-500/20";
+      return "animate-[flash-down_calc(0.5s_*_var(--motion,1))_ease-out] bg-red-500/20";
+    return "animate-[flash-changed_calc(0.5s_*_var(--motion,1))_ease-out] bg-yellow-500/20";
   }
 
   private diffCellValues(
@@ -1892,9 +1893,13 @@ export class DataTableComponent<T>
 
       if (flashes.size > 0) {
         this.flashingCells.set(flashes);
+        // Scaled by --motion like every other timed effect, so a flash animation
+        // on the class is not cut short at 1.5. At 0 the full window holds: the
+        // tint alone still says which cells changed, and it does not move.
+        const scale = motionScale();
         const timer = setTimeout(() => {
           this.flashingCells.set(new Map());
-        }, duration);
+        }, scale === 0 ? duration : duration * scale);
         this.flashTimers.push(timer);
       }
     });

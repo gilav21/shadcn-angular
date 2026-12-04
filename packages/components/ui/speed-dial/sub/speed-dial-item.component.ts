@@ -12,6 +12,11 @@ import { cn } from '../../../lib/utils';
 import { SPEED_DIAL, SpeedDialType, SpeedDialDirection } from '../speed-dial.component';
 import { SPEED_DIAL_MENU } from './speed-dial-menu.component';
 
+/** A CSS time of `ms` milliseconds, scaled by the `--motion` token like every library duration. */
+function motionTime(ms: number): string {
+    return `calc(${ms}ms * var(--motion, 1))`;
+}
+
 @Component({
     selector: 'ui-speed-dial-item',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -88,7 +93,7 @@ export class SpeedDialItemComponent implements OnInit, OnDestroy {
         const closeIdx = totalItems - 1 - idx;
         const delay = isOpen ? idx * transitionDelay : closeIdx * transitionDelay;
         const easing = isOpen ? 'cubic-bezier(0.34, 1.56, 0.64, 1)' : 'cubic-bezier(0.4, 0, 0.2, 1)';
-        const duration = isOpen ? '300ms' : '200ms';
+        const duration = motionTime(isOpen ? 300 : 200);
         return { type, direction, radius, idx, totalItems, isOpen, duration, easing, delay };
     }
 
@@ -96,7 +101,7 @@ export class SpeedDialItemComponent implements OnInit, OnDestroy {
         const repositioning = this.speedDial?.isRepositioning();
         return {
             'transition': repositioning ? 'none' : `all ${duration} ${easing}`,
-            'transition-delay': repositioning ? '0ms' : `${delay}ms`,
+            'transition-delay': repositioning ? '0ms' : motionTime(delay),
         };
     }
 
@@ -117,7 +122,7 @@ export class SpeedDialItemComponent implements OnInit, OnDestroy {
         return {
             'transform': transform,
             'transition': `transform ${duration} ${easing}, opacity ${duration} ${easing}, scale ${duration} ${easing}`,
-            'transition-delay': `${delay}ms`,
+            'transition-delay': motionTime(delay),
             ...baseCircular,
         };
     }

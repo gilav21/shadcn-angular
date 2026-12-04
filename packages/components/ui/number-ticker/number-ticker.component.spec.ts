@@ -10,18 +10,23 @@ interface FakeAnimation {
     onfinish: (() => void) | null;
     finish: () => void;
     cancel: () => void;
+    duration?: number | CSSNumericValue | string;
 }
 
 let rafQueue: RafCb[] = [];
 let rafById = new Map<number, RafCb>();
 let rafIdSeq = 0;
 let cancelledIds: number[] = [];
-let reducedMotion = false;
 let animations: FakeAnimation[] = [];
 let originalAnimate: unknown;
 
+/** Reduced motion as the stylesheet expresses it: OS `reduce` sets `--motion: 0` on the root. */
+function setReducedMotion(): void {
+    document.documentElement.style.setProperty('--motion', '0');
+}
+
 /**
- * matchMedia plus a recording `Element.prototype.animate`, and deliberately
+ * A recording `Element.prototype.animate`, and deliberately
  * NOT the frame globals.
  *
  * A suite that only needs to observe the animations a component creates should
@@ -33,27 +38,16 @@ let originalAnimate: unknown;
  * gives up, and the suite reports zero animations.
  */
 function installAnimateStubs(): void {
-    reducedMotion = false;
     animations = [];
-
-    vi.stubGlobal('matchMedia', (query: string) => ({
-        matches: reducedMotion,
-        media: query,
-        onchange: null,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        dispatchEvent: () => false,
-    }));
 
     const proto = Element.prototype as unknown as { animate?: unknown };
     originalAnimate = proto.animate;
-    proto.animate = function (): FakeAnimation {
+    proto.animate = function (...[, options]: [unknown, KeyframeAnimationOptions | undefined]): FakeAnimation {
         const anim: FakeAnimation = {
             onfinish: null,
             finish: () => undefined,
             cancel: () => undefined,
+            duration: options?.duration,
         };
         animations.push(anim);
         return anim;
@@ -115,6 +109,7 @@ function installStubs(): void {
 
 function restoreStubs(): void {
     vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty('--motion');
     const proto = Element.prototype as unknown as { animate?: unknown };
     if (originalAnimate === undefined) {
         delete proto.animate;
@@ -170,7 +165,8 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         return fixture;
     }
 
-    it('counts up to the target across eased frames', async () => {
+    it('counts up to the target across eased frames, rolling digits at the --motion read when the count began', async () => {
+        document.documentElement.style.setProperty('--motion', '1.5');
         const fixture = await makeTicker({ value: 100, duration: 1 });
         const cmp = fixture.componentInstance;
 
@@ -178,10 +174,15 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         flushFrame(0);
         expect(cmp.displayValue()).toBe('0');
 
+        // A change mid-count reaches the next count, not this one's digits.
+        document.documentElement.style.setProperty('--motion', '0');
         flushFrame(500);
+        fixture.detectChanges();
         const mid = Number(cmp.displayValue());
         expect(mid).toBeGreaterThan(0);
         expect(mid).toBeLessThan(100);
+        expect(animations.length).toBeGreaterThan(0);
+        expect(animations.map(anim => anim.duration)).toEqual(animations.map(() => 450));
 
         flushFrame(1000);
         expect(cmp.displayValue()).toBe('100');
@@ -258,8 +259,8 @@ describe('NumberTickerComponent — animation (deterministic frames)', () => {
         expect(cmp.displayValue()).toBe('20');
     });
 
-    it('jumps straight to the target when reduced motion is preferred', async () => {
-        reducedMotion = true;
+    it('jumps straight to the target at --motion 0 (which reduced motion sets)', async () => {
+        setReducedMotion();
         const fixture = await makeTicker({ value: 1234, duration: 1 });
         const cmp = fixture.componentInstance;
 
@@ -448,7 +449,7 @@ describe('NumberTickerComponent — i18n integration', () => {
     });
 
     async function setup(opts: { locale?: string; providerLocale?: string } = {}): Promise<ComponentFixture<NumberTickerComponent>> {
-        reducedMotion = true;
+        setReducedMotion();
         const { provideUiLocale } = await import('../../lib/i18n');
         await TestBed.configureTestingModule({
             imports: [NumberTickerComponent],

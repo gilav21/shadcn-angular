@@ -386,11 +386,11 @@
       "lines": 1
     },
     "bar-race-chart/bar-race-chart.component.browser.spec.ts": {
-      "bytes": 1540,
-      "lines": 37
+      "bytes": 2611,
+      "lines": 59
     },
     "bar-race-chart/bar-race-chart.component.html": {
-      "bytes": 4071,
+      "bytes": 4065,
       "lines": 106
     },
     "bar-race-chart/bar-race-chart.component.spec.ts": {
@@ -398,8 +398,8 @@
       "lines": 613
     },
     "bar-race-chart/bar-race-chart.component.ts": {
-      "bytes": 15454,
-      "lines": 423
+      "bytes": 15886,
+      "lines": 431
     },
     "bar-race-chart/bar-race-chart.locales.ts": {
       "bytes": 1604,
@@ -458,12 +458,12 @@
       "lines": 1
     },
     "blur-fade/blur-fade.component.spec.ts": {
-      "bytes": 14448,
-      "lines": 383
+      "bytes": 14347,
+      "lines": 377
     },
     "blur-fade/blur-fade.component.ts": {
-      "bytes": 4842,
-      "lines": 138
+      "bytes": 4981,
+      "lines": 139
     },
     "blur-fade/blur-fade.stories.ts": {
       "bytes": 7413,
@@ -1318,8 +1318,8 @@
       "lines": 326
     },
     "confetti.directive.spec.ts": {
-      "bytes": 12487,
-      "lines": 391
+      "bytes": 12717,
+      "lines": 398
     },
     "confetti.directive.ts": {
       "bytes": 11452,
@@ -1422,7 +1422,7 @@
       "lines": 157
     },
     "copy-to.directive.ts": {
-      "bytes": 3591,
+      "bytes": 3616,
       "lines": 110
     },
     "copy-to.stories.ts": {
@@ -1646,12 +1646,12 @@
       "lines": 1533
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 327458,
-      "lines": 7244
+      "bytes": 327989,
+      "lines": 7253
     },
     "data-table/data-table.component.ts": {
-      "bytes": 255177,
-      "lines": 6815
+      "bytes": 255655,
+      "lines": 6820
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 20044,
@@ -1914,12 +1914,12 @@
       "lines": 6
     },
     "dock/sub/dock-item.component.spec.ts": {
-      "bytes": 4558,
-      "lines": 138
+      "bytes": 4990,
+      "lines": 145
     },
     "dock/sub/dock-item.component.ts": {
-      "bytes": 2364,
-      "lines": 63
+      "bytes": 2520,
+      "lines": 65
     },
     "dock/sub/dock-label.component.browser.spec.ts": {
       "bytes": 1541,
@@ -2230,8 +2230,8 @@
       "lines": 369
     },
     "field-mapper/field-mapper.component.css": {
-      "bytes": 3925,
-      "lines": 158
+      "bytes": 3973,
+      "lines": 159
     },
     "field-mapper/field-mapper.component.html": {
       "bytes": 12563,
@@ -2421,21 +2421,25 @@
       "bytes": 41,
       "lines": 1
     },
+    "flip-text/flip-text.component.browser.spec.ts": {
+      "bytes": 1443,
+      "lines": 30
+    },
     "flip-text/flip-text.component.css": {
       "bytes": 485,
       "lines": 26
     },
     "flip-text/flip-text.component.html": {
-      "bytes": 342,
+      "bytes": 402,
       "lines": 9
     },
     "flip-text/flip-text.component.spec.ts": {
-      "bytes": 7233,
-      "lines": 184
+      "bytes": 6143,
+      "lines": 158
     },
     "flip-text/flip-text.component.ts": {
-      "bytes": 3426,
-      "lines": 86
+      "bytes": 3512,
+      "lines": 87
     },
     "flip-text/flip-text.stories.ts": {
       "bytes": 3117,
@@ -2498,8 +2502,8 @@
       "lines": 1
     },
     "gradient-text/gradient-text.component.spec.ts": {
-      "bytes": 7096,
-      "lines": 171
+      "bytes": 6021,
+      "lines": 143
     },
     "gradient-text/gradient-text.component.ts": {
       "bytes": 3206,
@@ -2942,8 +2946,8 @@
       "lines": 495
     },
     "infinite-canvas/addons/node-editor/node-editor.component.css": {
-      "bytes": 2020,
-      "lines": 57
+      "bytes": 2206,
+      "lines": 58
     },
     "infinite-canvas/addons/node-editor/node-editor.component.html": {
       "bytes": 4675,
@@ -2954,8 +2958,8 @@
       "lines": 1038
     },
     "infinite-canvas/addons/node-editor/node-editor.component.ts": {
-      "bytes": 95346,
-      "lines": 2516
+      "bytes": 97094,
+      "lines": 2552
     },
     "infinite-canvas/addons/node-editor/node-editor.direction.spec.ts": {
       "bytes": 4324,
@@ -2982,8 +2986,8 @@
       "lines": 286
     },
     "infinite-canvas/addons/node-editor/node-editor.integration.spec.ts": {
-      "bytes": 18821,
-      "lines": 489
+      "bytes": 21199,
+      "lines": 542
     },
     "infinite-canvas/addons/node-editor/node-editor.layout.spec.ts": {
       "bytes": 10659,
@@ -3462,12 +3466,12 @@
       "lines": 118
     },
     "magnetic.directive.spec.ts": {
-      "bytes": 4946,
-      "lines": 133
+      "bytes": 4744,
+      "lines": 127
     },
     "magnetic.directive.ts": {
-      "bytes": 2404,
-      "lines": 71
+      "bytes": 2828,
+      "lines": 80
     },
     "magnetic.stories.ts": {
       "bytes": 5468,
@@ -3486,12 +3490,12 @@
       "lines": 14
     },
     "marquee/marquee.component.spec.ts": {
-      "bytes": 9674,
-      "lines": 299
+      "bytes": 9146,
+      "lines": 279
     },
     "marquee/marquee.component.ts": {
-      "bytes": 5012,
-      "lines": 141
+      "bytes": 5112,
+      "lines": 143
     },
     "marquee/marquee.stories.ts": {
       "bytes": 9041,
@@ -3598,8 +3602,8 @@
       "lines": 1
     },
     "meteors/meteors.component.spec.ts": {
-      "bytes": 15561,
-      "lines": 424
+      "bytes": 15163,
+      "lines": 414
     },
     "meteors/meteors.component.ts": {
       "bytes": 9256,
@@ -3622,11 +3626,11 @@
       "lines": 13
     },
     "morphing-text/morphing-text.component.spec.ts": {
-      "bytes": 5394,
-      "lines": 166
+      "bytes": 4961,
+      "lines": 150
     },
     "morphing-text/morphing-text.component.ts": {
-      "bytes": 2694,
+      "bytes": 2719,
       "lines": 78
     },
     "morphing-text/morphing-text.stories.ts": {
@@ -3750,16 +3754,16 @@
       "lines": 2
     },
     "number-ticker/number-ticker.component.html": {
-      "bytes": 176,
+      "bytes": 204,
       "lines": 5
     },
     "number-ticker/number-ticker.component.spec.ts": {
-      "bytes": 17861,
-      "lines": 474
+      "bytes": 18321,
+      "lines": 475
     },
     "number-ticker/number-ticker.component.ts": {
-      "bytes": 5642,
-      "lines": 148
+      "bytes": 5966,
+      "lines": 156
     },
     "number-ticker/number-ticker.stories.ts": {
       "bytes": 3198,
@@ -3770,28 +3774,28 @@
       "lines": 10
     },
     "number-ticker/sub/number-ticker-digit.component.ts": {
-      "bytes": 3705,
-      "lines": 108
+      "bytes": 4116,
+      "lines": 116
     },
     "orbit/index.ts": {
       "bytes": 35,
       "lines": 1
     },
     "orbit/orbit.component.browser.spec.ts": {
-      "bytes": 2606,
-      "lines": 60
+      "bytes": 2436,
+      "lines": 57
     },
     "orbit/orbit.component.html": {
       "bytes": 80,
       "lines": 3
     },
     "orbit/orbit.component.spec.ts": {
-      "bytes": 7213,
-      "lines": 210
+      "bytes": 6332,
+      "lines": 186
     },
     "orbit/orbit.component.ts": {
-      "bytes": 2869,
-      "lines": 80
+      "bytes": 2980,
+      "lines": 81
     },
     "orbit/orbit.stories.ts": {
       "bytes": 5234,
@@ -3982,8 +3986,8 @@
       "lines": 1
     },
     "particles/particles.component.spec.ts": {
-      "bytes": 16962,
-      "lines": 459
+      "bytes": 16275,
+      "lines": 435
     },
     "particles/particles.component.ts": {
       "bytes": 10317,
@@ -5190,12 +5194,12 @@
       "lines": 201
     },
     "ripple.directive.spec.ts": {
-      "bytes": 8449,
-      "lines": 226
+      "bytes": 7707,
+      "lines": 208
     },
     "ripple.directive.ts": {
-      "bytes": 2980,
-      "lines": 76
+      "bytes": 3049,
+      "lines": 78
     },
     "ripple.stories.ts": {
       "bytes": 6430,
@@ -5430,8 +5434,8 @@
       "lines": 5
     },
     "shine-border/shine-border.component.spec.ts": {
-      "bytes": 6412,
-      "lines": 162
+      "bytes": 6023,
+      "lines": 148
     },
     "shine-border/shine-border.component.ts": {
       "bytes": 3300,
@@ -5626,7 +5630,7 @@
       "lines": 1
     },
     "skeleton/skeleton.component.css": {
-      "bytes": 608,
+      "bytes": 633,
       "lines": 25
     },
     "skeleton/skeleton.component.spec.ts": {
@@ -5682,12 +5686,12 @@
       "lines": 70
     },
     "sortable/sortable.component.spec.ts": {
-      "bytes": 75330,
-      "lines": 1612
+      "bytes": 75925,
+      "lines": 1620
     },
     "sortable/sortable.component.ts": {
-      "bytes": 49558,
-      "lines": 1184
+      "bytes": 50557,
+      "lines": 1200
     },
     "sortable/sortable.locales.ts": {
       "bytes": 5073,
@@ -5714,8 +5718,8 @@
       "lines": 14
     },
     "sortable/sub/sortable-item.component.ts": {
-      "bytes": 5035,
-      "lines": 115
+      "bytes": 4986,
+      "lines": 114
     },
     "sortable/sub/sortable-placeholder.directive.ts": {
       "bytes": 1018,
@@ -5730,7 +5734,7 @@
       "lines": 14
     },
     "sparkles/sparkles.component.css": {
-      "bytes": 255,
+      "bytes": 280,
       "lines": 14
     },
     "sparkles/sparkles.component.html": {
@@ -5774,7 +5778,7 @@
       "lines": 254
     },
     "speed-dial/speed-dial.coverage.spec.ts": {
-      "bytes": 17087,
+      "bytes": 17112,
       "lines": 441
     },
     "speed-dial/speed-dial.stories.ts": {
@@ -5790,8 +5794,8 @@
       "lines": 66
     },
     "speed-dial/sub/speed-dial-item.component.ts": {
-      "bytes": 6803,
-      "lines": 177
+      "bytes": 7009,
+      "lines": 182
     },
     "speed-dial/sub/speed-dial-mask.component.ts": {
       "bytes": 1897,
@@ -5810,20 +5814,20 @@
       "lines": 2
     },
     "spinner/spinner.component.browser.spec.ts": {
-      "bytes": 2478,
-      "lines": 44
+      "bytes": 3829,
+      "lines": 69
     },
     "spinner/spinner.component.html": {
-      "bytes": 1621,
-      "lines": 44
+      "bytes": 1495,
+      "lines": 45
     },
     "spinner/spinner.component.spec.ts": {
-      "bytes": 5872,
-      "lines": 145
+      "bytes": 5410,
+      "lines": 138
     },
     "spinner/spinner.component.ts": {
-      "bytes": 4071,
-      "lines": 137
+      "bytes": 4787,
+      "lines": 147
     },
     "spinner/spinner.stories.ts": {
       "bytes": 5756,
@@ -5910,12 +5914,12 @@
       "lines": 1
     },
     "stagger-children/stagger-children.component.spec.ts": {
-      "bytes": 14786,
-      "lines": 434
+      "bytes": 14743,
+      "lines": 430
     },
     "stagger-children/stagger-children.component.ts": {
-      "bytes": 5880,
-      "lines": 159
+      "bytes": 6086,
+      "lines": 161
     },
     "stagger-children/stagger-children.stories.ts": {
       "bytes": 10012,
@@ -6018,8 +6022,8 @@
       "lines": 4
     },
     "streaming-text/streaming-text.component.spec.ts": {
-      "bytes": 6688,
-      "lines": 201
+      "bytes": 5995,
+      "lines": 175
     },
     "streaming-text/streaming-text.component.ts": {
       "bytes": 3294,
@@ -6178,23 +6182,23 @@
       "lines": 1
     },
     "text-reveal/text-reveal.component.browser.spec.ts": {
-      "bytes": 1184,
-      "lines": 24
+      "bytes": 2234,
+      "lines": 47
     },
     "text-reveal/text-reveal.component.css": {
-      "bytes": 395,
+      "bytes": 420,
       "lines": 22
     },
     "text-reveal/text-reveal.component.html": {
-      "bytes": 356,
+      "bytes": 386,
       "lines": 11
     },
     "text-reveal/text-reveal.component.spec.ts": {
-      "bytes": 3441,
-      "lines": 82
+      "bytes": 2337,
+      "lines": 59
     },
     "text-reveal/text-reveal.component.ts": {
-      "bytes": 1674,
+      "bytes": 1699,
       "lines": 37
     },
     "text-reveal/text-reveal.stories.ts": {
@@ -6474,7 +6478,7 @@
       "lines": 1187
     },
     "tour/tour.component.ts": {
-      "bytes": 36753,
+      "bytes": 36778,
       "lines": 977
     },
     "tour/tour.features.spec.ts": {
@@ -6630,7 +6634,7 @@
       "lines": 1
     },
     "typing-animation/typing-animation.component.css": {
-      "bytes": 248,
+      "bytes": 273,
       "lines": 14
     },
     "typing-animation/typing-animation.component.html": {
@@ -6638,8 +6642,8 @@
       "lines": 8
     },
     "typing-animation/typing-animation.component.spec.ts": {
-      "bytes": 9513,
-      "lines": 295
+      "bytes": 9289,
+      "lines": 290
     },
     "typing-animation/typing-animation.component.ts": {
       "bytes": 6535,
@@ -6722,12 +6726,12 @@
       "lines": 1
     },
     "wobble-card/wobble-card.component.spec.ts": {
-      "bytes": 5576,
-      "lines": 147
+      "bytes": 5190,
+      "lines": 136
     },
     "wobble-card/wobble-card.component.ts": {
-      "bytes": 2845,
-      "lines": 81
+      "bytes": 3222,
+      "lines": 90
     },
     "wobble-card/wobble-card.stories.ts": {
       "bytes": 5568,
@@ -6746,8 +6750,8 @@
       "lines": 8
     },
     "word-rotate/word-rotate.component.spec.ts": {
-      "bytes": 4902,
-      "lines": 136
+      "bytes": 4478,
+      "lines": 123
     },
     "word-rotate/word-rotate.component.ts": {
       "bytes": 2628,
@@ -6896,12 +6900,12 @@
       "lines": 65
     },
     "flip.spec.ts": {
-      "bytes": 5861,
-      "lines": 187
+      "bytes": 5667,
+      "lines": 178
     },
     "flip.ts": {
-      "bytes": 4032,
-      "lines": 123
+      "bytes": 4026,
+      "lines": 122
     },
     "grapheme.ts": {
       "bytes": 2422,
@@ -6940,8 +6944,8 @@
       "lines": 18
     },
     "media.ts": {
-      "bytes": 562,
-      "lines": 14
+      "bytes": 2241,
+      "lines": 49
     },
     "menu-activation.spec.ts": {
       "bytes": 3101,
@@ -7324,16 +7328,16 @@
       "lines": 163
     },
     "touch.spec.ts": {
-      "bytes": 36378,
-      "lines": 938
+      "bytes": 38222,
+      "lines": 975
     },
     "touch.ts": {
       "bytes": 23633,
       "lines": 594
     },
     "utils.ts": {
-      "bytes": 2463,
-      "lines": 69
+      "bytes": 3283,
+      "lines": 82
     }
   },
   "blocks": {

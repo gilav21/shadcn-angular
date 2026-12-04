@@ -1,5 +1,5 @@
 .animate-ping-slow {
-  animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation: ping calc(1.5s * var(--motion, 1)) cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 @keyframes ping {
    75%, 100% {

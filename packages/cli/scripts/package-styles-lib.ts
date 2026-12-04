@@ -142,9 +142,10 @@ export function renderStylesInput({ template, preflight, tags }: StylesInputPart
         templateBase = (layer.nodes ?? []).map((node) => node.toString()).join('\n');
         layer.remove();
     });
-    tokens.each((node) => {
-        if (node.type === 'rule' && node.selector in ZERO_SPECIFICITY) {
-            node.selector = ZERO_SPECIFICITY[node.selector];
+    // walkRules, not each: the reduced-motion `:root` sits inside an @media.
+    tokens.walkRules((rule) => {
+        if (rule.selector in ZERO_SPECIFICITY) {
+            rule.selector = ZERO_SPECIFICITY[rule.selector];
         }
     });
 

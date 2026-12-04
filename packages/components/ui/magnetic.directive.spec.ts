@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { UiMagneticDirective } from './magnetic.directive';
 
 @Component({
@@ -31,25 +31,15 @@ describe('UiMagneticDirective', () => {
         ({ left: 0, top: 0, right: 100, bottom: 50, width: 100, height: 50, x: 0, y: 0, toJSON() {} }) as DOMRect;
 
     let originalRect: PropertyDescriptor | undefined;
-    let originalMatchMedia: typeof globalThis.matchMedia | undefined;
-    let reducedMotion: boolean;
 
     const getDirective = (): UiMagneticDirective =>
         fixture.debugElement.query(By.directive(UiMagneticDirective)).injector.get(UiMagneticDirective);
 
     beforeEach(async () => {
-        reducedMotion = false;
         originalRect = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
         Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
             configurable: true,
             value: rectStub,
-        });
-
-        originalMatchMedia = globalThis.window.matchMedia;
-        Object.defineProperty(globalThis.window, 'matchMedia', {
-            configurable: true,
-            writable: true,
-            value: vi.fn(() => ({ matches: reducedMotion }) as unknown as MediaQueryList),
         });
 
         await TestBed.configureTestingModule({
@@ -67,11 +57,7 @@ describe('UiMagneticDirective', () => {
         if (originalRect) {
             Object.defineProperty(Element.prototype, 'getBoundingClientRect', originalRect);
         }
-        Object.defineProperty(globalThis.window, 'matchMedia', {
-            configurable: true,
-            writable: true,
-            value: originalMatchMedia,
-        });
+        document.documentElement.style.removeProperty('--motion');
     });
 
     it('should calculate pull based on strength input', () => {
@@ -108,11 +94,19 @@ describe('UiMagneticDirective', () => {
         expect(directive.transform()).toBe('translate(0px, 0px)');
     });
 
-    it('should not move when reduced motion is preferred', () => {
-        reducedMotion = true;
+    it('does not move at --motion 0, read once per hover rather than per move', () => {
         const directive = getDirective();
+        const root = document.documentElement.style;
+        const move = (clientX: number) =>
+            magnetEl.dispatchEvent(new MouseEvent('mousemove', { clientX, clientY: 25, bubbles: true }));
 
-        magnetEl.dispatchEvent(new MouseEvent('mousemove', { clientX: 60, clientY: 25, bubbles: true }));
+        move(60);
+        root.setProperty('--motion', '0');
+        move(70);
+        expect(directive.transform()).toBe('translate(6px, 0px)');
+
+        magnetEl.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+        move(60);
         expect(directive.transform()).toBe('translate(0px, 0px)');
     });
 

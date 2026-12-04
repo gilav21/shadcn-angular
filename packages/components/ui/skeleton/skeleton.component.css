@@ -2,7 +2,7 @@
   background: #f6f7f8;
   background: linear-gradient(to right, #f6f7f8 8%, #edeef1 18%, #f6f7f8 33%);
   background-size: 800px 104px;
-  animation: shimmer 2s linear infinite forwards;
+  animation: shimmer calc(2s * var(--motion, 1)) linear infinite forwards;
 }
 .dark .animate-shimmer {
     background: #1e293b;

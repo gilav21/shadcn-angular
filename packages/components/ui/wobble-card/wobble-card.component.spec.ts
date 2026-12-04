@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { WobbleCardComponent } from './wobble-card.component';
 
 @Component({
@@ -27,19 +27,8 @@ const RECT = { top: 0, left: 0, right: 200, bottom: 200, width: 200, height: 200
 describe('WobbleCardComponent', () => {
     let fixture: ComponentFixture<TestHostComponent>;
     let host: TestHostComponent;
-    let reducedMotion = false;
-    const originalMatchMedia = (globalThis.window as unknown as { matchMedia?: unknown }).matchMedia;
 
     beforeEach(async () => {
-        reducedMotion = false;
-        Object.defineProperty(globalThis.window, 'matchMedia', {
-            configurable: true,
-            value: vi.fn((query: string) => ({
-                matches: query.includes('reduced-motion') && reducedMotion,
-                media: query,
-            })),
-        });
-
         await TestBed.configureTestingModule({
             imports: [TestHostComponent],
         }).compileComponents();
@@ -57,14 +46,7 @@ describe('WobbleCardComponent', () => {
     });
 
     afterEach(() => {
-        if (originalMatchMedia === undefined) {
-            delete (globalThis.window as unknown as { matchMedia?: unknown }).matchMedia;
-        } else {
-            Object.defineProperty(globalThis.window, 'matchMedia', {
-                configurable: true,
-                value: originalMatchMedia,
-            });
-        }
+        document.documentElement.style.removeProperty('--motion');
     });
 
     function comp(): WobbleCardComponent {
@@ -111,10 +93,17 @@ describe('WobbleCardComponent', () => {
         expect((comp().styles() as TransformStyle).transform).toContain('rotateY(15deg)');
     });
 
-    it('should not apply rotation when reduced motion is preferred', () => {
-        reducedMotion = true;
+    it('does not rotate at --motion 0, read once per hover rather than per move', () => {
+        const move = (clientX: number) =>
+            nativeEl().dispatchEvent(new MouseEvent('mousemove', { clientX, clientY: 30, bubbles: true }));
 
-        nativeEl().dispatchEvent(new MouseEvent('mousemove', { clientX: 150, clientY: 30, bubbles: true }));
+        move(150);
+        document.documentElement.style.setProperty('--motion', '0');
+        move(160);
+        expect((comp().styles() as TransformStyle).transform).toContain('rotateY(9deg)');
+
+        nativeEl().dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+        move(150);
         fixture.detectChanges();
 
         const transform = (comp().styles() as TransformStyle).transform;

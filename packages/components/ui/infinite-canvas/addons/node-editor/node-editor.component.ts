@@ -20,6 +20,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { UI_LOCALE_ID, interpolate } from '../../../../lib/i18n';
+import { motionScale } from '../../../../lib/media';
 import { acquireAriaLive } from '../../../../lib/sortable-aria-live';
 import { isSecondaryTouch, onDoubleTap } from '../../../../lib/touch';
 import { cn } from '../../../../lib/utils';
@@ -161,6 +162,17 @@ const DRAG_THRESHOLD_PX = 3;
 const RECENTLY_RAN_MS = 900;
 
 /**
+ * The highlight window for a run at motion `scale`: {@link RECENTLY_RAN_MS}
+ * scaled, so `data-ran` lasts exactly as long as the `node-editor-ran`
+ * animation it drives. At 0 the full window holds: the host is marked
+ * `data-still-highlight` and the stylesheet shows a still outline instead of
+ * the animation, which still has to say which node ran.
+ */
+function recentlyRanWindow(scale: number): number {
+  return scale === 0 ? RECENTLY_RAN_MS : RECENTLY_RAN_MS * scale;
+}
+
+/**
  * How long a slice waits for a frame that may never come.
  *
  * A backgrounded tab runs no animation frames, so the drain's yield needs a
@@ -288,6 +300,7 @@ function capturePointer(event: PointerEvent): void {
     '(pointercancel)': 'onPointerCancel()',
     '(focusin)': 'onNodeFocus($event)',
     '(dblclick)': 'onDoubleClick($event)',
+    '[attr.data-still-highlight]': "stillHighlight() ? 'true' : null",
   },
 })
 export class NodeEditorComponent {
@@ -535,7 +548,14 @@ export class NodeEditorComponent {
      */
     this.runtime.yieldTo = () => this.frameOrTimeout();
 
-    this.runtime.onRunStarted = event => this.runStarted.emit(event);
+    this.runtime.onRunStarted = event => {
+      // Read once per run, not per node: it is a computed-style lookup and a
+      // run can settle thousands of nodes.
+      const scale = motionScale();
+      this.recentlyRanMs = recentlyRanWindow(scale);
+      this.stillHighlight.set(scale === 0);
+      this.runStarted.emit(event);
+    };
     this.runtime.onNodeSettled = event => {
       this.markRecentlyRan(event.nodeId);
       this.nodeSettled.emit(event);
@@ -597,6 +617,12 @@ export class NodeEditorComponent {
   private readonly recentlyRanUntil = new Map<NodeId, number>();
   private readonly recentlyRanVersion = signal(0);
   private recentSweep: ReturnType<typeof setTimeout> | null = null;
+  /** When the armed {@link recentSweep} fires; `Infinity` while none is armed. */
+  private recentSweepAt = Number.POSITIVE_INFINITY;
+  /** The highlight window for the current run, from {@link recentlyRanWindow} when the run starts. */
+  private recentlyRanMs = RECENTLY_RAN_MS;
+  /** Whether the current run's motion scale is 0, so its highlight is a still outline. */
+  protected readonly stillHighlight = signal(false);
 
   protected recentlyRan(nodeId: NodeId): boolean {
     this.recentlyRanVersion();
@@ -606,8 +632,15 @@ export class NodeEditorComponent {
   private markRecentlyRan(nodeId: NodeId): void {
     // Restarted rather than stacked, so a node that runs twice in quick
     // succession stays lit for the full window after the SECOND run.
-    this.recentlyRanUntil.set(nodeId, Date.now() + RECENTLY_RAN_MS);
+    const until = Date.now() + this.recentlyRanMs;
+    this.recentlyRanUntil.set(nodeId, until);
     this.recentlyRanVersion.update(version => version + 1);
+    // A run under a smaller --motion can set a deadline before the armed sweep;
+    // waiting for that sweep would leave the node lit past its window.
+    if (this.recentSweep !== null && until < this.recentSweepAt) {
+      clearTimeout(this.recentSweep);
+      this.recentSweep = null;
+    }
     this.scheduleRecentSweep();
   }
 
@@ -630,8 +663,11 @@ export class NodeEditorComponent {
 
   private scheduleRecentSweep(): void {
     if (this.recentSweep !== null || this.recentlyRanUntil.size === 0) return;
+    const delay = this.nextSweepDelay();
+    this.recentSweepAt = Date.now() + delay;
     this.recentSweep = setTimeout(() => {
       this.recentSweep = null;
+      this.recentSweepAt = Number.POSITIVE_INFINITY;
       const now = Date.now();
       let expired = false;
       for (const [nodeId, until] of this.recentlyRanUntil) {
@@ -642,7 +678,7 @@ export class NodeEditorComponent {
       }
       if (expired) this.recentlyRanVersion.update(version => version + 1);
       this.scheduleRecentSweep();
-    }, this.nextSweepDelay());
+    }, delay);
   }
 
   /** Definitions keyed by id — the lookup everything else uses. */

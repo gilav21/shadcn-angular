@@ -35,3 +35,25 @@ describe('BarRaceChart direction (real browser)', () => {
         expect(chart.isRtl()).toBe(expected);
     });
 });
+
+describe('BarRaceChart transition (real browser)', () => {
+    it('scales the bar transition by --motion but never past the step period', async () => {
+        await TestBed.configureTestingModule({ imports: [BarRaceChartComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(BarRaceChartComponent);
+        fixture.componentRef.setInput('frames', [[{ name: 'A', value: 1 }, { name: 'B', value: 2 }]]);
+        fixture.componentRef.setInput('animationDuration', 400);
+        fixture.detectChanges();
+
+        const bar = (fixture.nativeElement as HTMLElement).querySelector('rect.transition-all')!;
+        const root = document.documentElement.style;
+        const durationAt = (motion: string): string => {
+            root.setProperty('--motion', motion);
+            return getComputedStyle(bar).transitionDuration;
+        };
+        try {
+            expect([durationAt('0.5'), durationAt('1.5'), durationAt('0')]).toEqual(['0.2s', '0.4s', '0s']);
+        } finally {
+            root.removeProperty('--motion');
+        }
+    });
+});

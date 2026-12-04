@@ -56,13 +56,19 @@ let fakeCtx: FakeCtx;
 let rafCallbacks: FrameRequestCallback[];
 let cancelSpy: ReturnType<typeof vi.fn>;
 let resizeCallback: ((entries: unknown[]) => void) | null;
-let matchMediaMatches: boolean;
+
+/**
+ * Reduced motion as the stylesheet expresses it: OS `reduce` sets `--motion: 0`
+ * on the root, and the directive reads that token.
+ */
+function setMotion(value: string): void {
+    document.documentElement.style.setProperty('--motion', value);
+}
 
 function installStubs(): void {
     fakeCtx = createFakeCtx();
     rafCallbacks = [];
     resizeCallback = null;
-    matchMediaMatches = false;
     cancelSpy = vi.fn();
 
     HTMLCanvasElement.prototype.getContext = function (
@@ -86,7 +92,7 @@ function installStubs(): void {
     globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
 
     globalThis.matchMedia = (() => ({
-        matches: matchMediaMatches,
+        matches: false,
         media: '',
         onchange: null,
         addListener: () => {},
@@ -108,6 +114,7 @@ function installStubs(): void {
 }
 
 function restoreStubs(): void {
+    document.documentElement.style.removeProperty('--motion');
     vi.restoreAllMocks();
     globalThis.ResizeObserver = NATIVE_RESIZE_OBSERVER;
     globalThis.matchMedia = NATIVE_MATCH_MEDIA;
@@ -267,8 +274,8 @@ describe('UiConfettiDirective', () => {
         expect(rafCallbacks).toHaveLength(queued);
     });
 
-    it('should skip firing when reduced motion is preferred', () => {
-        matchMediaMatches = true;
+    it('should skip firing at --motion 0 (which reduced motion sets)', () => {
+        setMotion('0');
         const queued = rafCallbacks.length;
 
         getDirective(fixture).fire();
@@ -279,7 +286,7 @@ describe('UiConfettiDirective', () => {
     });
 
     it('should still fire under reduced motion when disableForReducedMotion is false', () => {
-        matchMediaMatches = true;
+        setMotion('0');
         const directive = createWithOptions({ disableForReducedMotion: false, particleCount: 7 });
 
         directive.fire();

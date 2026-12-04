@@ -74,19 +74,26 @@ describe('DockItemComponent', () => {
     });
 
     describe('bounce animation ends', () => {
-        it('should remove animate-bounce class after 750ms', () => {
+        it('removes animate-bounce after 750ms scaled by --motion, as the bounce itself is', () => {
             vi.useFakeTimers();
+            document.documentElement.style.setProperty('--motion', '1.5');
+            try {
+                host.dockItem.startBounce();
+                fixture.detectChanges();
 
-            host.dockItem.startBounce();
-            fixture.detectChanges();
+                const el = fixture.debugElement.query(By.directive(DockItemComponent));
+                expect(el.nativeElement.className).toContain('animate-bounce');
 
-            const el = fixture.debugElement.query(By.directive(DockItemComponent));
-            expect(el.nativeElement.className).toContain('animate-bounce');
+                vi.advanceTimersByTime(1000);
+                fixture.detectChanges();
+                expect(el.nativeElement.className).toContain('animate-bounce');
 
-            vi.advanceTimersByTime(750);
-            fixture.detectChanges();
-
-            expect(el.nativeElement.className).not.toContain('animate-bounce');
+                vi.advanceTimersByTime(125);
+                fixture.detectChanges();
+                expect(el.nativeElement.className).not.toContain('animate-bounce');
+            } finally {
+                document.documentElement.style.removeProperty('--motion');
+            }
         });
 
         it('should still have animate-bounce before 750ms elapses', () => {
