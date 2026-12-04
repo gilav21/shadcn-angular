@@ -137,7 +137,7 @@ every backend (REST, GraphQL, Firestore) without the library owning state.
 | UC-21 | **(rev 2) Per-type editor templates:** `<ng-template uiSchedulerEditor="exam" …>` replaces the editor for one type; a type with no `form` gets only the time fields. The `event` type's form reproduces §1.1's fields, so the Outlook experience is just the default schema. |
 | UC-22 | **(rev 2) Availability-aware dimension picker:** the `scheduler:dimension` field (e.g. "Worker") lists the dimension's keys. Each option shows what choosing it would cause, computed with `previewChange`: "Free", "Double-booked 10:00–14:00", "Would exceed 40 h". Options are sorted free first; error options stay selectable unless `blockOn` forbids it. |
 | UC-23 | **(rev 2) Live conflict preview while dragging/resizing:** the ghost shows the would-be severity (ring + icon) and a tooltip with the messages ("Dana would be double-booked"); key-level violations that would appear or disappear (coverage) flash in their range. Budget: preview ≤ 4 ms per frame together with drag rendering. |
-| UC-24 | **(rev 2) Enforcement policy:** `blockOn: 'error' \| 'warning' \| 'never'` (default `'never'`: allowed, then marked) refuses a drop or save that would add violations at or above that severity, snapping back with an announcement. `confirmOn` (default `'never'`) asks "This change adds 2 warnings: … Save anyway?" first. Emitted changes carry `violationsAdded`/`violationsRemoved` so a backend can log overrides. |
+| UC-24 | **(rev 2) Enforcement policy:** `blockOn: 'error' \| 'warning' \| 'never'` (default `'never'`: allowed, then marked) refuses a drop or save that would add violations at or above that severity, snapping back with an announcement. `confirmOn` (default `'never'`) asks "This change adds 2 warnings: … Save anyway?" first. Emitted changes carry `violationsAdded`/`violationsRemoved` so a backend can log overrides. `doubleBooking: { worker: 'block' }` (model spec UC-27) enforces **its own** rule regardless of `blockOn`; `'mark'` never blocks. With no rules configured, no preview, picker annotation or refusal ever appears, so the default is a plain calendar. |
 | UC-25 | **(rev 2, G-6) Bulk editing:** multi-select with Ctrl/Cmd+click, Shift+click, lasso drag in empty space, or a "Select" mode toggle on touch. Then move/resize-by-delta, reassign a dimension ("Assign to…"), delete, or duplicate the selection as one `batch` change. "Copy range…" (e.g. last week → this week) uses `copyRange`, with a preview of the conflicts it would create before applying. Undo treats the batch as one step. |
 | UC-18 | Everything works in RTL (drag direction mirrors, `Alt+←/→` follows visual direction), at 320 px (editor becomes a full-height sheet), and on touch-only devices (no hover dependency, ≥ 44 px handles; the resize handle is always visible on touch for the focused event). |
 
@@ -195,6 +195,7 @@ applies the change via `applySchedulerChange`.
 | T-25 | (rev 2) `worker picker annotations match previewChange for each candidate on the roster fixture; free first` | UC-22 | component |
 | T-26 | (rev 2) `drag ghost shows would-be error over a double booking and clears when moved away; coverage gap flashes` | UC-23 | browser |
 | T-27 | (rev 2) `blockOn error refuses the drop; confirmOn warning prompts; payload carries violationsAdded/Removed` | UC-24 | browser |
+| T-29 | `default: dragging onto an overlapping time just moves it (no preview, no prompt); doubleBooking worker 'block' refuses a double-booking drop even with blockOn 'never'; 'mark' allows and marks` | UC-24 | browser |
 | T-28 | (rev 2) `multi-select (mouse, keyboard, lasso, touch select mode) → batch move/assign/delete/duplicate; copy last week previews conflicts then applies; one undo restores all` | UC-25 | browser |
 | T-21 | e2e: consumer install; create by drag; move; edit title in dialog; change a recurring occurrence with "This event"; undo | UC-1, UC-3, UC-8, UC-11, UC-13 | e2e |
 
@@ -361,6 +362,7 @@ packages/components/ui/scheduler/
 | 6 | T-19 RTL/mobile/touch polish; perf measurement §3.2 | UC-18 | ⬜ Not started | — | — | — |
 | 6a | (rev 2) Write failing T-22…T-24; type-driven create and form-renderer editor with the scheduler field types (rework task 4's editor onto this if task 4 is done) | UC-19…UC-21 | ⬜ Not started | — | — | — |
 | 6b | (rev 2) Write failing T-25…T-27; availability-aware dimension picker, live conflict preview, `blockOn`/`confirmOn` | UC-22…UC-24 | ⬜ Not started | — | — | — |
+| 6b+ | Write failing T-29; per-rule enforcement from the `doubleBooking` shorthand | UC-24 | ⬜ Not started | — | — | — |
 | 6c | (rev 2) Write failing T-28; multi-select, batch operations, copy range | UC-25 | ⬜ Not started | — | — | — |
 | 7 | Storybook (T-20, plus roster editing with conflicts), demo page "Outlook-style team calendar" with copy-paste examples, extend e2e (T-21), `sync-registry --fix`, `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
 

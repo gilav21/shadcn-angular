@@ -80,7 +80,7 @@ their flagship.
 | UC-1 | `view="timeline" groupBy="worker" [groups]="workers"` renders one row per worker with their shifts placed by time in the display zone; the row header shows label and optional avatar; `<ng-template uiSchedulerGroupHeader let-group>` customises it. |
 | UC-2 | `timelineUnit: 'hour' \| 'day' \| 'week' \| 'month'` with `timelineSpan` (e.g. 1 day of hours, 2 weeks of days, 12 months of weeks) controls axis density; navigation moves by the span; zoom in/out buttons and Ctrl+wheel/pinch change the unit. |
 | UC-3 | Day-granularity bookings (hotel nights) can render from check-in to check-out time (`timelineSnap: 'day'` with `dayBoundary: '14:00'`), so a 3-night stay spans three cells. |
-| UC-4 | Overlapping items of one key stack into lanes (row height grows); with `noOverlap` on that dimension the stacked items also carry the violation marking. |
+| UC-4 | Overlapping items of one key stack into lanes (row height grows); with `noDoubleBooking` on that dimension the stacked items also carry the violation marking. |
 | UC-5 | **Hierarchy:** groups with `parentId` render as collapsible sections (Department → Worker), with an aggregate row per parent showing summed load (count/hours) per column; collapse state is a model. |
 | UC-6 | **Scale:** 500 rows × 4 weeks of days with 10,000 items scrolls at ≥ 55 fps on the reference machine (best-of-3 frame p95 < 12 ms) with ≤ 60 rendered rows (vertical virtualization) and only visible items per row. |
 | UC-7 | **Key-level violations** (coverage gaps) render as bands in the affected key's row with the message on hover/focus/tap; activating one opens quick-create prefilled for that key and range. |

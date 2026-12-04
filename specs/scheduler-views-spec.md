@@ -128,6 +128,7 @@ and whose source they own.
 | UC-29 | **Status and custom classes:** `[itemClass]="(occ, violations) => string"` and `[slotClass]="(slot) => string"` let the developer style any status (draft, pending, cancelled, no-show) or any slot (lunch, overtime) without a fixed status enum. |
 | UC-30 | **Named time slots (G-8):** `[timeSlots]="[{ label: 'P1', start: '08:00', end: '08:45' }, …]"` replaces uniform hour rows in time-grid views with the developer's periods: labelled gutter, breaks between periods rendered as gaps, slot activation and snapping by period. |
 | UC-31 | **Dimension filter and colour:** `[filter]="{ worker: ['w-3'] }"` shows only items of those keys (e.g. "my schedule"). `colorBy="ward"` colours items by a dimension key's group colour instead of the item type. The calendars list (UC-13) can list the keys of any dimension (`[sideList]="'ward'"`), with visibility toggles. |
+| UC-32 | **Normal calendar by default; easy opt-in (maintainer decision 2026-12-04).** With no `[rules]` / `[doubleBooking]` the scheduler looks and behaves like Outlook or Google Calendar: overlapping events side by side, no conflict markings, no conflicts panel badge, no blocking. Turning on double-booking is one input: `[doubleBooking]="{ worker: 'block', room: 'mark' }"` (model spec UC-27). **`[blocks]`** is shorthand for `block` markings (`[{ start, end, label?, dimension?, keys? }]` → closed hours, holidays, one worker's vacation), so developers never build `SchedulerMarking` objects for the common case. |
 
 ### 1.4 Explicitly out of scope
 
@@ -190,6 +191,7 @@ geometry in the browser leg, never class strings.
 | T-30 | `itemClass/slotClass applied` and `school periods: gutter labels, break gaps, slotClick returns the period range` | UC-29, UC-30 | component |
 | T-31 | `filter by worker; colorBy ward; side list of a dimension toggles visibility` | UC-31 | component |
 | T-32 | `perf with rules: roster month (2,000 items, 6 rules) first render < 250 ms p95` | UC-26 | browser, measured |
+| T-33 | `default render of the roster fixture shows overlapping shifts side by side with no markings, badge or blocked slots; [doubleBooking] turns markings on; [blocks] renders hatched bands and refuses slotClick` | UC-32 | browser |
 
 ### 2.2 Edge cases the tests must sample
 
@@ -384,6 +386,7 @@ panel), `ui-tooltip` — barrel imports only.
 | 7a | (revision 2) Write failing T-25, T-26; generic `ui-scheduler<T>` with adapter and item types (do this **inside tasks 2–3** if they are not started yet; the store must be generic from its first line) | UC-24, UC-25 | ⬜ Not started | — | — | — |
 | 7b | (revision 2) Write failing T-27…T-29, T-32; violation markings, conflicts panel, markings rendering | UC-26…UC-28 | ⬜ Not started | — | — | — |
 | 7c | (revision 2) Write failing T-30, T-31; itemClass/slotClass, named time slots, dimension filter/colour/side list | UC-29…UC-31 | ⬜ Not started | — | — | — |
+| 7d | Write failing T-33; default-off behaviour, `[doubleBooking]` and `[blocks]` inputs | UC-32 | ⬜ Not started | — | — | — |
 | 8 | Storybook (T-23, plus roster and timetable fixtures with violations), demo page with copy-paste examples, e2e scaffold + extend (T-24), `sync-registry --fix` (verify lib/scheduler in `libFiles`), `docs:regen`, mutation check §2.4 | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)

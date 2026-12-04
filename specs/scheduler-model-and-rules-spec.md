@@ -81,7 +81,7 @@ const adapter = defineSchedulerAdapter<Shift>({
 });
 ```
 
-Then they add rules (`noOverlap({ dimension: 'worker' })`,
+Then they add rules (`noDoubleBooking({ dimension: 'worker' })`,
 `minGap({ dimension: 'worker', minutes: 11 * 60 })`,
 `maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60 })`),
 item types with forms ("a shift has a role, a site and a break length"),
@@ -116,7 +116,9 @@ the bones of a scheduling product.
 | UC-8 | **Recurrence is optional capability:** when the adapter maps `recurrence: { rrule, exdates?, rdates?, seriesId?, recurrenceId? }`, items expand to occurrences with the time library; when it does not, items are single occurrences and no recurring-scope UI is ever shown. |
 | UC-9 | `toOccurrences(items, adapter, range, zone, markings?)` returns typed `Occurrence<T>` objects (`item: T`, `start`, `end`, `type`, `dimensions`, `key`, `isRecurring`, `isOverride`) for the range, applying overrides, EXDATEs and **skip markings**. |
 | UC-10 | **Markings:** `SchedulerMarking { id, start, end, allDay?, rrule?, effect: 'shade' \| 'block' \| 'skip', label?, className?, dimension?, keys?, types? }` — `shade` is visual only; `block` makes any item touching it a violation of the built-in `respectBlocks` rule; `skip` removes recurring occurrences that start inside it (holiday cancels classes) and reports them as `skippedOccurrences`. Scoping by `dimension` + `keys` limits a marking to e.g. one worker's vacation; `types` to some item types. |
-| UC-11 | **Built-in rules** (factories, each with an `id`, `severity` default, localized default message and a message override): `noOverlap({ dimension })` (same key, overlapping time — double booking), `capacity({ dimension, max })` (at most N at once per key, `max` may be a function of the key), `minGap({ dimension, minutes })` (rest between consecutive items of a key), `maxMinutesPerPeriod({ dimension, period: 'day' \| 'week' \| 'month', max })`, `duration({ min?, max? })`, `withinWindows({ dimension?, windows: (key, range) => Interval[] })` (availability / opening hours), `requireDimension({ dimension })` (unassigned shift), `respectBlocks()`. All accept `types` and `when(item)` filters and `severity`. |
+| UC-11 | **Built-in rules** (factories, each with an `id`, `severity` default, localized default message and a message override): `noDoubleBooking({ dimension })` (same key, overlapping time — double booking), `capacity({ dimension, max })` (at most N at once per key, `max` may be a function of the key), `minGap({ dimension, minutes })` (rest between consecutive items of a key), `maxMinutesPerPeriod({ dimension, period: 'day' \| 'week' \| 'month', max })`, `duration({ min?, max? })`, `withinWindows({ dimension?, windows: (key, range) => Interval[] })` (availability / opening hours), `requireDimension({ dimension })` (unassigned shift), `respectBlocks()`. All accept `types` and `when(item)` filters and `severity`. ⚠️ Renamed 2026-12-04 at the maintainer's request: `noOverlap` → `noDoubleBooking`, so it reads the way people say it. There is no alias (pre-1.0). |
+| UC-26 | **Default = a normal calendar (maintainer decision 2026-12-04).** With no `rules` and no `doubleBooking`, nothing is ever a violation. Overlapping items sit side by side, nothing is marked or blocked, and the rules engine does not run at all (zero cost). Every rule is opt-in. |
+| UC-27 | **One-line double-booking opt-in:** `doubleBooking: { worker: 'block', room: 'block', person: 'mark' }` per dimension. `'mark'` = a `noDoubleBooking` rule with severity `warning`: allowed and marked. `'block'` = severity `error` **and** enforced: the scheduler refuses the change, as in the editing spec's `blockOn`, but only for that rule, so other rules keep their own policy. `doubleBookingRules(config)` returns the equivalent rules, for `validateSchedule` on a server. The shorthand and explicit `rules` combine, so a developer can start with the shorthand and add custom rules later without rewriting anything. |
 | UC-12 | **Custom rules:** `{ id, severity, label, lookaround?, check(ctx) }` where `ctx` gives the occurrences in the evaluation range, `ctx.byKey(dimension)` (sorted per key), `ctx.get(item, field)`, `ctx.dimensionKeys(item, dim)`, and `ctx.violation(...)` helpers; a rule that throws is reported as a rule error (dev-mode console + one `error` violation naming the rule), never crashing the scheduler. |
 | UC-13 | `evaluateRules(occurrences, rules, options)` returns `{ violations, byOccurrence }`; every violation names the rule, severity, message, all involved occurrence keys, and (for dimension rules) the dimension key and the conflicting time range. Each occurrence's violations are reachable in O(1). |
 | UC-14 | `previewChange(state, change)` returns the violations a proposed change would **add** and **remove**, cheap enough to run on every drag frame (budget §3.2), so the UI can show a red ghost before the user drops. |
@@ -186,7 +188,7 @@ each with its **own** item type (never `SchedulerEvent`):
 | T-8 | `toOccurrences: timetable expands weekly lectures, skips holidays (reported as skipped), applies overrides; roster without recurrence yields one occurrence per item` | UC-8, UC-9, UC-10 | unit |
 | T-9 | `markings: shade has no effect on rules; block triggers respectBlocks; scoping by dimension keys and types` | UC-10 | unit |
 | T-10 | `built-in rules on the roster find exactly: the double booking, the 8h rest gap, the 46h week, the unassigned shift — with correct keys, ranges and messages` | UC-11, UC-13 | unit |
-| T-11 | `capacity with function max on the timetable; noOverlap on an array dimension (co-teaching counts for both teachers)` | UC-11, UC-5 | unit |
+| T-11 | `capacity with function max on the timetable; noDoubleBooking on an array dimension (co-teaching counts for both teachers)` | UC-11, UC-5 | unit |
 | T-12 | `withinWindows on the clinic flags appointments outside a doctor's hours; duration min/max` | UC-11 | unit |
 | T-13 | `edge classes for every interval rule: touching (end == start) is not an overlap; 1 ms overlap is; zero-length items; items crossing midnight and DST` | UC-11 | unit |
 | T-14 | `custom rule receives ctx helpers; a throwing rule becomes one error violation and does not stop other rules` | UC-12 | unit |
@@ -203,6 +205,8 @@ each with its **own** item type (never `SchedulerEvent`):
 | T-25 | `minGap with a pair function: travel time between sites; symmetric and asymmetric functions` | UC-23 | unit |
 | T-26 | `findFreeSlots: 3 attendees 'all' mode, clinic providers 'any' mode, respects windows, blocks, step, DST day` | UC-24 | unit |
 | T-27 | `batch apply/invert round-trips; copyRange copies a roster week across a DST change keeping 07:00 shifts at 07:00` | UC-25 | unit |
+| T-28 | `no rules → zero violations for the roster fixture (which contains a double booking)` | UC-26 | unit |
+| T-29 | `doubleBooking { worker: 'block', room: 'mark' } → error noDoubleBooking for workers and warning for rooms; doubleBookingRules(config) gives identical violations in validateSchedule; shorthand + explicit rules combine` | UC-27 | unit |
 
 ### 2.2 Edge cases
 
@@ -262,7 +266,7 @@ export const shiftTypes: SchedulerItemType<Shift>[] = [{
 }];
 
 export const shiftRules = [
-  noOverlap({ dimension: 'worker', severity: 'error' }),
+  noDoubleBooking({ dimension: 'worker', severity: 'error' }),
   minGap({ dimension: 'worker', minutes: 11 * 60, severity: 'warning' }),
   maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60, severity: 'warning' }),
   requireDimension({ dimension: 'worker', severity: 'info' }),
@@ -401,6 +405,7 @@ packages/components/lib/scheduler/
 | 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⬜ Not started | — | — | — |
 | 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⬜ Not started | — | — | — |
 | 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⬜ Not started | — | — | — |
+| 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ⬜ Not started | — | — | — |
 | 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)
