@@ -1,0 +1,204 @@
+import { parseRRule } from './rrule';
+import type { ByDay, Frequency, RRule, RRuleUntil, Weekday } from './types';
+
+/** A calendar date, for the UNTIL phrase. */
+export interface TextDate {
+    year: number;
+    /** 1-12. */
+    month: number;
+    day: number;
+}
+
+/**
+ * The phrases `describeRRule` assembles a sentence from. Each is a function,
+ * not a template, so a language can inflect (Hebrew duals, ordinal agreement,
+ * attached conjunctions). Spread an existing locale to override a few phrases.
+ */
+export interface RecurrenceTextLocale {
+    /** "Every 2 weeks". */
+    every(freq: Frequency, interval: number): string;
+    /** The whole base phrase for a Monday-to-Friday daily/weekly rule: "Every weekday". */
+    everyWeekday: string;
+    /** "on Monday and Wednesday". */
+    onWeekdays(days: Weekday[]): string;
+    /** "on the second Tuesday", for BYDAY with ordinals (an entry may lack one). */
+    onNthWeekdays(days: ByDay[]): string;
+    /** "on days 1 and 15", "on the last day" (negative = from the month's end). */
+    onMonthDays(days: number[]): string;
+    /** BYSETPOS over BYDAY: "on the last weekday", "on the third Tuesday, Wednesday or Thursday". */
+    onSetPositions(positions: number[], days: Weekday[]): string;
+    /** BYDAY and BYMONTHDAY together: "on Friday, when it falls on day 13". */
+    fallsOn(dayPhrase: string, monthDays: number[]): string;
+    /** One month and one day of a yearly rule: "on March 14". */
+    yearlyOn(month: number, day: number): string;
+    /** "in June and July". */
+    inMonths(months: number[]): string;
+    /** "6 times". */
+    times(count: number): string;
+    /** "until June 30, 2027". */
+    until(date: TextDate): string;
+}
+
+const MONDAY_TO_FRIDAY: readonly Weekday[] = [1, 2, 3, 4, 5];
+
+const isMondayToFriday = (days: readonly Weekday[]): boolean =>
+    days.length === MONDAY_TO_FRIDAY.length && MONDAY_TO_FRIDAY.every(day => days.includes(day));
+
+/** "a, b and c" with the language's last-item conjunction. */
+function joinList(items: string[], last: (item: string) => string): string {
+    if (items.length < 2) return items.join('');
+    return `${items.slice(0, -1).join(', ')}${last(String(items.at(-1)))}`;
+}
+
+const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const EN_UNITS: Record<Frequency, string> = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' };
+const EN_ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'];
+
+const enAnd = (items: string[]): string => joinList(items, item => ` and ${item}`);
+const enOr = (items: string[]): string => joinList(items, item => ` or ${item}`);
+
+/** 1 → first … 5 → fifth, 20 → 20th; -1 → last, -2 → second-to-last. */
+function enOrdinal(n: number): string {
+    if (n === -1) return 'last';
+    if (n < 0) return `${enOrdinal(-n)}-to-last`;
+    if (n <= EN_ORDINALS.length) return EN_ORDINALS[n - 1];
+    const teen = n % 100 >= 11 && n % 100 <= 13;
+    const suffix = teen || n % 10 > 3 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10];
+    return `${n}${suffix}`;
+}
+
+const enNthDay = ({ weekday, ordinal }: ByDay): string =>
+    (ordinal === undefined ? EN_DAYS[weekday] : `the ${enOrdinal(ordinal)} ${EN_DAYS[weekday]}`);
+
+const enMonthDays = (days: number[]): string => (days.length > 1 && days.every(day => day > 0)
+    ? `days ${enAnd(days.map(String))}`
+    : enAnd(days.map(day => (day > 0 ? `day ${day}` : `the ${enOrdinal(day)} day`))));
+
+const EN: RecurrenceTextLocale = {
+    every: (freq, interval) => (interval === 1 ? `Every ${EN_UNITS[freq]}` : `Every ${interval} ${EN_UNITS[freq]}s`),
+    everyWeekday: 'Every weekday',
+    onWeekdays: days => `on ${enAnd(days.map(day => EN_DAYS[day]))}`,
+    onNthWeekdays: days => 'on ' + enAnd(days.map(enNthDay)),
+    onMonthDays: days => `on ${enMonthDays(days)}`,
+    onSetPositions: (positions, days) => {
+        const which = enAnd(positions.map(enOrdinal));
+        return isMondayToFriday(days) ? `on the ${which} weekday` : `on the ${which} ${enOr(days.map(day => EN_DAYS[day]))}`;
+    },
+    fallsOn: (dayPhrase, monthDays) => `${dayPhrase}, when it falls on ${enMonthDays(monthDays)}`,
+    yearlyOn: (month, day) => `on ${EN_MONTHS[month - 1]} ${day}`,
+    inMonths: months => `in ${enAnd(months.map(month => EN_MONTHS[month - 1]))}`,
+    times: count => ({ 1: 'once', 2: 'twice' })[count] ?? `${count} times`,
+    until: ({ year, month, day }) => `until ${EN_MONTHS[month - 1]} ${day}, ${year}`,
+};
+
+const HE_DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+/** Singular, dual and plural: Hebrew has a dual for these units (יומיים, שבועיים, חודשיים, שנתיים). */
+const HE_UNITS: Record<Frequency, [string, string, string]> = {
+    DAILY: ['יום', 'יומיים', 'ימים'],
+    WEEKLY: ['שבוע', 'שבועיים', 'שבועות'],
+    MONTHLY: ['חודש', 'חודשיים', 'חודשים'],
+    YEARLY: ['שנה', 'שנתיים', 'שנים'],
+};
+/** Masculine ordinals, agreeing with יום. */
+const HE_ORDINALS = ['הראשון', 'השני', 'השלישי', 'הרביעי', 'החמישי'];
+
+/** "ו" attaches to the word; before a numeral it takes a hyphen ("1 ו-15"). */
+const heAnd = (items: string[]): string => joinList(items, item => (/^\d/.test(item) ? ` ו-${item}` : ` ו${item}`));
+const heOr = (items: string[]): string => joinList(items, item => ` או ${item}`);
+
+function heOrdinal(n: number): string {
+    if (n === -1) return 'האחרון';
+    if (n === -2) return 'הלפני אחרון';
+    if (n < 0) return `ה-${-n} מהסוף`;
+    return HE_ORDINALS[n - 1] ?? `ה-${n}`;
+}
+
+const heMonthDays = (days: number[]): string => (days.length > 1 && days.every(day => day > 0)
+    ? `בימים ${heAnd(days.map(String))}`
+    : heAnd(days.map(day => (day > 0 ? `ביום ${day}` : `ביום ${heOrdinal(day)}`))));
+
+const HE: RecurrenceTextLocale = {
+    every: (freq, interval) => {
+        const [one, two, many] = HE_UNITS[freq];
+        if (interval === 1) return `כל ${one}`;
+        return interval === 2 ? `כל ${two}` : `כל ${interval} ${many}`;
+    },
+    everyWeekday: 'כל יום משני עד שישי',
+    onWeekdays: days => (days.length === 1 ? `ביום ${HE_DAYS[days[0]]}` : `בימים ${heAnd(days.map(day => HE_DAYS[day]))}`),
+    onNthWeekdays: days => heAnd(days.map(({ weekday, ordinal }) =>
+        (ordinal === undefined ? `ביום ${HE_DAYS[weekday]}` : `ביום ${HE_DAYS[weekday]} ${heOrdinal(ordinal)}`))),
+    onMonthDays: heMonthDays,
+    onSetPositions: (positions, days) => {
+        const which = heAnd(positions.map(heOrdinal));
+        return isMondayToFriday(days) ? `ביום החול ${which}` : `ביום ${which} מבין ${heOr(days.map(day => HE_DAYS[day]))}`;
+    },
+    fallsOn: (dayPhrase, monthDays) => `${dayPhrase}, כשהוא חל ${heMonthDays(monthDays)}`,
+    yearlyOn: (month, day) => `ב-${day} ב${HE_MONTHS[month - 1]}`,
+    inMonths: months => heAnd(months.map(month => `ב${HE_MONTHS[month - 1]}`)),
+    times: count => ({ 1: 'פעם אחת', 2: 'פעמיים' })[count] ?? `${count} פעמים`,
+    until: ({ year, month, day }) => `עד ${day} ב${HE_MONTHS[month - 1]} ${year}`,
+};
+
+/** Built-in dictionaries, keyed by language. */
+export const RECURRENCE_TEXT_LOCALES: Readonly<Record<string, RecurrenceTextLocale>> = { en: EN, he: HE };
+
+function localeFor(locale: string | RecurrenceTextLocale): RecurrenceTextLocale {
+    if (typeof locale !== 'string') return locale;
+    const language = locale.split('-')[0].toLowerCase();
+    return RECURRENCE_TEXT_LOCALES[locale] ?? RECURRENCE_TEXT_LOCALES[language] ?? EN;
+}
+
+/** UNTIL as a calendar date; a UTC DATE-TIME is shown as its UTC date (the rule names no zone). */
+function untilDate(until: RRuleUntil): TextDate {
+    if (until.kind !== 'utc') return { year: until.year, month: until.month, day: until.day };
+    const date = new Date(until.epoch);
+    return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+}
+
+/** The BYDAY / BYMONTHDAY / BYSETPOS phrase, or '' when the rule has none. */
+function dayPhrase(rule: RRule, text: RecurrenceTextLocale): string {
+    const { byDay, byMonthDay, bySetPos } = rule;
+    if (byDay && bySetPos) return text.onSetPositions(bySetPos, byDay.map(({ weekday }) => weekday));
+    if (!byDay) return byMonthDay ? text.onMonthDays(byMonthDay) : '';
+    const days = byDay.some(({ ordinal }) => ordinal !== undefined)
+        ? text.onNthWeekdays(byDay)
+        : text.onWeekdays(byDay.map(({ weekday }) => weekday));
+    return byMonthDay ? text.fallsOn(days, byMonthDay) : days;
+}
+
+/** A daily or weekly rule on exactly Monday to Friday and nothing else. */
+function isEveryWeekday(rule: RRule): boolean {
+    const { byDay } = rule;
+    if (!byDay || byDay.some(({ ordinal }) => ordinal !== undefined)) return false;
+    const shape = (rule.freq === 'DAILY' || rule.freq === 'WEEKLY') && (rule.interval ?? 1) === 1 && !rule.byMonth && !rule.bySetPos;
+    return shape && isMondayToFriday(byDay.map(({ weekday }) => weekday));
+}
+
+/** The base, day and month phrases of a rule. */
+function patternPhrases(rule: RRule, text: RecurrenceTextLocale): string[] {
+    if (isEveryWeekday(rule)) return [text.everyWeekday];
+    const base = text.every(rule.freq, rule.interval ?? 1);
+    const { byMonth, byMonthDay } = rule;
+    if (byMonth?.length === 1 && byMonthDay?.length === 1 && !rule.byDay && byMonthDay[0] > 0) {
+        return [base, text.yearlyOn(byMonth[0], byMonthDay[0])];
+    }
+    return [base, dayPhrase(rule, text), byMonth ? text.inMonths(byMonth) : ''];
+}
+
+/**
+ * A readable sentence for an RRULE, in English or Hebrew built in, or any
+ * language through a `RecurrenceTextLocale`. A locale string resolves by exact
+ * tag, then language (`he-IL` → `he`), then English.
+ *
+ * @example describeRRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270630') // 'Every 2 weeks on Monday and Wednesday, until June 30, 2027'
+ * @throws RRuleError when given a malformed rule string.
+ */
+export function describeRRule(rule: RRule | string, locale: string | RecurrenceTextLocale = 'en'): string {
+    const parsed = typeof rule === 'string' ? parseRRule(rule) : rule;
+    const text = localeFor(locale);
+    const sentence = patternPhrases(parsed, text).filter(Boolean).join(' ');
+    if (parsed.count !== undefined) return `${sentence}, ${text.times(parsed.count)}`;
+    return parsed.until ? `${sentence}, ${text.until(untilDate(parsed.until))}` : sentence;
+}

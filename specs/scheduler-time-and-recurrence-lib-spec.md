@@ -415,3 +415,14 @@ _(append-only; never delete entries)_
   spec's scope. The test therefore proves Angular-freedom statically (sibling
   imports only, no browser globals) and in the default browser run; the plain
   Node smoke check is the `npx tsx` command in `node-only.spec.ts`.
+- **2026-12-04 — describeRRule (task 5).** Phrases are locale *functions*
+  (`RecurrenceTextLocale`), so Hebrew can inflect: dual units (יומיים,
+  שבועיים, חודשיים, שנתיים), masculine ordinals agreeing with יום, and the
+  attached conjunction ו (ו-15 before a numeral). The Hebrew sentences were
+  written by the implementing agent and still need a native speaker's review
+  (§3.6). A UTC `UNTIL` is shown as its UTC date, since the rule names no zone.
+- **2026-12-04 — DTSTART counts (task 4).** Following RFC 5545 §3.8.5.3,
+  DTSTART is always the first occurrence, even off the pattern, and COUNT
+  includes it; EXDATE applies after COUNT. BY* lists are treated as sets
+  (order and repeats ignored) — review round 1 found a YEARLY walk that
+  depended on BYMONTH order.
