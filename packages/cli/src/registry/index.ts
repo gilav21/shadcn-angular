@@ -369,7 +369,7 @@ export const registry = defineRegistry({
     description: 'Right-click (or long-press) menu with items, submenus, and keyboard shortcuts.',
     tags: ['context-menu', 'right-click', 'menu', 'dropdown', 'actions'],
     files: ['context-menu/context-menu.component.ts', 'context-menu/index.ts', 'context-menu/sub/context-menu-content.component.ts', 'context-menu/sub/context-menu-item.component.ts', 'context-menu/sub/context-menu-label.component.ts', 'context-menu/sub/context-menu-separator.component.ts', 'context-menu/sub/context-menu-shortcut.component.ts', 'context-menu/sub/context-menu-sub-content.component.ts', 'context-menu/sub/context-menu-sub-trigger.component.ts', 'context-menu/sub/context-menu-sub.component.ts', 'context-menu/sub/context-menu-trigger.component.ts', 'context-menu/sub/context-menu-trigger.directive.ts'],
-    libFiles: ['menu-activation.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
+    libFiles: ['menu-activation.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
     testFiles: ['context-menu/context-menu.component.spec.ts', 'context-menu/context-menu.coverage.spec.ts', 'context-menu/sub/context-menu-sub-content.component.spec.ts'],
     breaking: [
       { kind: 'type', from: 'data: signal<StoredSuggestion>', to: 'data: signal<unknown>', note: 'The context-menu `data` signal is now typed `unknown`; cast or narrow it at the read site (e.g. `$any(contextMenu.data())` or a type guard).', codemod: 'none' },

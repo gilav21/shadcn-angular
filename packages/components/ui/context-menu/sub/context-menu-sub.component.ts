@@ -36,23 +36,34 @@ export class ContextMenuSubComponent implements OnDestroy {
     isOpen = signal(false);
     private timeoutId: ReturnType<typeof setTimeout> | undefined;
     private readonly contextMenu = inject(CONTEXT_MENU, { optional: true });
+    private readonly unregister: (() => void) | undefined;
 
     constructor() {
+        this.unregister = this.contextMenu?.registerFlyout(this);
         // The flyout is portalled to <body>, so closing the root menu (an item
         // click, Escape, an outside click) does not tear it down with the root.
         effect(() => {
             if (this.contextMenu && !this.contextMenu.open()) {
-                untracked(() => {
-                    clearTimeout(this.timeoutId);
-                    this.isOpen.set(false);
-                });
+                untracked(() => this.dismiss());
             }
         });
     }
 
     /** Cancels a close still pending from {@link leave}, so a sub destroyed inside the grace period leaves no timer behind. */
     ngOnDestroy(): void {
+        this.unregister?.();
         clearTimeout(this.timeoutId);
+    }
+
+    /** Closes the flyout at once, dropping any pending close. {@link leave} is the version with a grace period. */
+    dismiss(): void {
+        clearTimeout(this.timeoutId);
+        this.isOpen.set(false);
+    }
+
+    /** Places the open flyout beside its trigger again, after the panel the trigger is in has moved. */
+    follow(): void {
+        if (this.isOpen()) this.content?.calculatePosition();
     }
 
     private trigger: ContextMenuSubTriggerComponent | null = null;

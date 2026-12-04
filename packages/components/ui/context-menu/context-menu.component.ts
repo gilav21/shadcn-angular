@@ -32,6 +32,14 @@ export interface ContextMenuItem {
     click?: (item: ContextMenuItem) => void;
 }
 
+/** What the menu needs of its sub-menus, whose flyouts are portalled apart from the panel they hang off. */
+export interface ContextMenuFlyout {
+    /** Closes at once. */
+    dismiss(): void;
+    /** Places an open flyout beside its trigger again. */
+    follow(): void;
+}
+
 export const CONTEXT_MENU = new InjectionToken<ContextMenuComponent>('CONTEXT_MENU');
 
 @Component({
@@ -112,6 +120,7 @@ export class ContextMenuComponent implements OnDestroy {
     open = signal(false);
     position = signal({ x: 0, y: 0 });
     data = signal<unknown>(undefined);
+    private readonly flyouts = new Set<ContextMenuFlyout>();
 
     private readonly clickListener = (event: MouseEvent): void => {
         const target = event.target as HTMLElement;
@@ -140,17 +149,32 @@ export class ContextMenuComponent implements OnDestroy {
     /**
      * Opens the menu with its top-left corner at viewport coordinates
      * (`x`, `y`) — pass `clientX`/`clientY`, not page coordinates, since the
-     * content is `position: fixed`. The content clamps itself 8px inside the
-     * viewport on the next-but-one animation frame if it would overflow.
-     * Calling this while already open just repositions it. `data` is stashed
+     * content is `position: fixed`. The content is clamped 8px inside the
+     * viewport before it is painted, and again whenever its size changes.
+     * Calling this while already open repositions it and closes any open
+     * sub-menu. `data` is stashed
      * on the `data` signal for the duration, so a shared menu can read which
      * row was right-clicked. Closed again by {@link close}, an outside click,
      * Escape, a scroll anywhere on the page, or selecting an item.
      */
     show(x: number, y: number, data?: unknown): void {
+        // Here and not in an effect, so that a sub-menu opened after this call stays open.
+        this.flyouts.forEach(flyout => flyout.dismiss());
         this.position.set({ x, y });
         this.data.set(data);
         this.open.set(true);
+    }
+
+    /** Called by each `<ui-context-menu-sub>` of this menu; returns the function that unregisters it. */
+    registerFlyout(flyout: ContextMenuFlyout): () => void {
+        this.flyouts.add(flyout);
+        return () => this.flyouts.delete(flyout);
+    }
+
+    /** Keeps the open flyouts beside their triggers; a panel calls it after it has moved. */
+    followFlyouts(): void {
+        // In registration order, a parent before its nested subs, so each follows a trigger already in place.
+        this.flyouts.forEach(flyout => flyout.follow());
     }
 
     /**

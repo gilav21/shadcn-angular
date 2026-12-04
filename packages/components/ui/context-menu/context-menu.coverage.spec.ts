@@ -36,6 +36,14 @@ function makeRect(width: number, height: number, left = 0, top = 0): DOMRect {
     } as DOMRect;
 }
 
+/** Gives a panel a layout size, which is what placement measures. */
+function stubLayoutSize(panel: HTMLElement, width: number, height: number): void {
+    Object.defineProperties(panel, {
+        offsetWidth: { configurable: true, value: width },
+        offsetHeight: { configurable: true, value: height },
+    });
+}
+
 function menuInstance(fixture: ComponentFixture<unknown>): ContextMenuComponent {
     return fixture.debugElement.query(By.directive(ContextMenuComponent)).componentInstance;
 }
@@ -161,7 +169,7 @@ describe('ContextMenuContentComponent viewport clamping', () => {
 
     function stubContentRect(width: number, height: number): void {
         const el = document.querySelector<HTMLElement>('[data-slot="context-menu-content"]')!;
-        el.getBoundingClientRect = () => makeRect(width, height);
+        stubLayoutSize(el, width, height);
     }
 
     it('clamps to the right/bottom edges when the menu overflows', () => {
@@ -452,7 +460,7 @@ describe('ContextMenuSubContentComponent positioning', () => {
 
     function stubRects(trigger: DOMRect, content: DOMRect): void {
         fixture.nativeElement.querySelector('[data-slot="context-menu-sub-trigger"]').getBoundingClientRect = () => trigger;
-        document.querySelector<HTMLElement>('[data-slot="context-menu-sub-content"]')!.getBoundingClientRect = () => content;
+        stubLayoutSize(document.querySelector<HTMLElement>('[data-slot="context-menu-sub-content"]')!, content.width, content.height);
     }
 
     function calc(content: ContextMenuSubContentComponent): void {

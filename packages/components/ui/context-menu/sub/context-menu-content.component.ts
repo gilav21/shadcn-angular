@@ -9,12 +9,14 @@ import {
     OnDestroy,
     ViewChild,
     effect,
+    untracked,
     TemplateRef,
     ViewContainerRef,
     EmbeddedViewRef,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
+import { createResizeObserver } from '../../../lib/observers';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
 import { CONTEXT_MENU } from '../context-menu.component';
 
@@ -75,23 +77,30 @@ export class ContextMenuContentComponent implements OnDestroy {
     private embeddedViewRef: EmbeddedViewRef<unknown> | null = null;
     private portalHost: HTMLElement | null = null;
     private returnFocusTo: HTMLElement | null = null;
+    private sizeObserver: ResizeObserver | null = null;
 
     adjustedPosition = signal({ x: 0, y: 0 });
 
     constructor() {
+        // Only `open` and `position` may re-run this. Rendering and placing read the panel's own signals, which
+        // placing also writes: tracked here, an open menu would place itself again without end.
         effect(() => {
             if (this.contextMenu?.open()) {
-                const pos = this.contextMenu.position();
-                this.adjustedPosition.set({ x: pos.x, y: pos.y });
-                this.showContent();
-                requestAnimationFrame(() => {
-                    requestAnimationFrame(() => {
-                        this.calculatePosition();
-                    });
-                });
+                const position = this.contextMenu.position();
+                untracked(() => this.openAt(position));
             } else {
-                this.hideContent();
+                untracked(() => this.hideContent());
             }
+        });
+    }
+
+    private openAt({ x, y }: { x: number; y: number }): void {
+        this.adjustedPosition.set({ x, y });
+        this.showContent();
+        // Placed before it can be painted: a panel that moves frames later can be tapped where it no longer is.
+        this.calculatePosition();
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => this.focusInitial());
         });
     }
 
@@ -113,6 +122,17 @@ export class ContextMenuContentComponent implements OnDestroy {
         this.embeddedViewRef.rootNodes.forEach((node: Node) => {
             this.portalHost?.appendChild(node);
         });
+        this.watchSize();
+    }
+
+    /** Places the panel again, before the next paint, whenever its size changes: entries can render or arrive after it opens. */
+    private watchSize(): void {
+        const panel = this.panel();
+        this.sizeObserver = createResizeObserver(() => {
+            this.calculatePosition();
+            this.contextMenu?.followFlyouts();
+        });
+        if (panel) this.sizeObserver?.observe(panel);
     }
 
     /**
@@ -129,6 +149,8 @@ export class ContextMenuContentComponent implements OnDestroy {
 
     private teardown(): void {
         this.returnFocusTo = null;
+        this.sizeObserver?.disconnect();
+        this.sizeObserver = null;
         this.embeddedViewRef?.destroy();
         this.embeddedViewRef = null;
         this.portalHost?.remove();
@@ -157,7 +179,9 @@ export class ContextMenuContentComponent implements OnDestroy {
     }
 
     /** Opening a menu moves focus to its first enabled item, or to the panel when every item is disabled. */
-    private focusInitial(panel: HTMLElement): void {
+    private focusInitial(): void {
+        const panel = this.panel();
+        if (!panel) return;
         // This runs two frames after opening. A flyout is portalled outside the panel, so a user who already
         // arrowed into one is inside the menu too; stealing their focus would send their next key to the root.
         const active = this.activeElement();
@@ -197,13 +221,16 @@ export class ContextMenuContentComponent implements OnDestroy {
         items[index]?.focus();
     }
 
-    private calculatePosition(): void {
-        if (!this.portalHost) return;
+    private panel(): HTMLElement | null {
+        return this.portalHost?.querySelector<HTMLElement>('[data-slot="context-menu-content"]') ?? null;
+    }
 
-        const content = this.portalHost.querySelector<HTMLElement>('[data-slot="context-menu-content"]');
+    private calculatePosition(): void {
+        const content = this.panel();
         if (!content) return;
 
-        const rect = content.getBoundingClientRect();
+        // The layout size: a bounding rect would include a scaling enter animation.
+        const { offsetWidth: width, offsetHeight: height } = content;
         const viewportWidth = this.document.defaultView?.innerWidth ?? 0;
         const viewportHeight = this.document.defaultView?.innerHeight ?? 0;
         const pos = this.contextMenu?.position() ?? { x: 0, y: 0 };
@@ -211,15 +238,15 @@ export class ContextMenuContentComponent implements OnDestroy {
         let x = pos.x;
         let y = pos.y;
 
-        if (x + rect.width > viewportWidth) {
-            x = viewportWidth - rect.width - 8;
+        if (x + width > viewportWidth) {
+            x = viewportWidth - width - 8;
         }
         if (x < 8) {
             x = 8;
         }
 
-        if (y + rect.height > viewportHeight) {
-            y = viewportHeight - rect.height - 8;
+        if (y + height > viewportHeight) {
+            y = viewportHeight - height - 8;
         }
         if (y < 8) {
             y = 8;
@@ -228,11 +255,11 @@ export class ContextMenuContentComponent implements OnDestroy {
         this.adjustedPosition.set({ x, y });
         // The signal write alone never re-renders this relocated view: the clamp never reached the panel.
         this.embeddedViewRef?.detectChanges();
-        this.focusInitial(content);
     }
 
     classes = computed(() => cn(
-        'min-w-[8rem] outline-none focus-visible:ring-1 focus-visible:ring-ring max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
+        // `w-max`: shrink-to-fit would size the panel by the room beside it, so its width would depend on where it is.
+        'w-max min-w-[8rem] outline-none focus-visible:ring-1 focus-visible:ring-ring max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
         'animate-in fade-in-0 zoom-in-95',
         this.class()
     ));
