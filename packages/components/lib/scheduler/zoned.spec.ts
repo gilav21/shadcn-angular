@@ -3,6 +3,7 @@ import { TimeZoneError } from './types';
 import {
     addDays,
     addMonths,
+    assertTimeZone,
     fromZoned,
     isoWeek,
     startOfDay,
@@ -79,6 +80,8 @@ describe('zonedParts / fromZoned', () => {
 
     it('rejects an unknown zone with a TimeZoneError that names it', () => {
         expect(() => zonedParts(0, 'Europe/Jeruslem')).toThrow(TimeZoneError);
+        expect(() => assertTimeZone('Europe/Jeruslem')).toThrow(TimeZoneError);
+        expect(() => assertTimeZone('Pacific/Chatham')).not.toThrow();
         expect(() => fromZoned({ year: 2026, month: 1, day: 1 }, 'Europe/Jeruslem'))
             .toThrow('Unknown time zone "Europe/Jeruslem"');
     });
