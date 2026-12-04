@@ -2,7 +2,7 @@
   @for (word of words(); track $index) {
     <span
       class="inline-block transition-all duration-500 will-change-[transform,opacity,filter]"
-      [style.animation-delay]="$index * delay() + 'ms'"
+      [style.animation-delay]="'calc(' + $index * delay() + 'ms * var(--motion, 1))'"
       [class]="'opacity-0 animate-blur-in'"
     >
       {{ word }}&nbsp;

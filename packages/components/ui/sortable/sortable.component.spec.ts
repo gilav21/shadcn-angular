@@ -369,8 +369,12 @@ describe('SortableComponent', () => {
         const items: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('[data-slot="sortable-item"]');
 
         items[2].dispatchEvent(new MouseEvent('mousedown', { clientX: 5, clientY: 95, bubbles: true }));
+        // The lift's reduced-motion answer is read once per drag, not per move (a computed-style
+        // lookup on every pointer move): a token change mid-drag waits for the next drag.
+        document.documentElement.style.setProperty('--motion', '0');
         globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 5, clientY: 10 }));
         fixture.detectChanges();
+        document.documentElement.style.removeProperty('--motion');
 
         const ghost: HTMLElement | null = fixture.nativeElement.querySelector('[data-slot="sortable-ghost"]');
         expect(ghost).not.toBeNull();
@@ -509,7 +513,11 @@ describe('SortableComponent', () => {
         expect(reorderedItems[2].className).toContain('pos-last');
     });
 
-    it('adds the landEffect class transiently to the landed item after a keyboard reorder', () => {
+    // Scaled by --motion, except at 0, where the class still needs its whole window to be seen.
+    it.each([
+        { motion: '1.5', stillOnAt: 800, goneAt: 1100 },
+        { motion: '0', stillOnAt: 650, goneAt: 750 },
+    ])('at --motion $motion the landEffect class stays on the landed item until $goneAt ms after a keyboard reorder', ({ motion, stillOnAt, goneAt }) => {
         vi.useFakeTimers();
         @Component({
             selector: 'app-land-host',
@@ -539,21 +547,25 @@ describe('SortableComponent', () => {
         f.detectChanges();
 
         const sortable = f.debugElement.query(el => el.componentInstance instanceof SortableComponent).componentInstance as SortableComponent<TestRow>;
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
-        f.detectChanges();
-        vi.advanceTimersByTime(10);
-        f.detectChanges();
+        const landed = (): HTMLElement | null => f.nativeElement.querySelectorAll('[data-slot="sortable-item"]')[1];
+        document.documentElement.style.setProperty('--motion', motion);
+        try {
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+            f.detectChanges();
+            vi.advanceTimersByTime(10);
+            f.detectChanges();
+            expect(landed()?.className).toContain('land-test-class');
 
-        const landed: HTMLElement | null = f.nativeElement.querySelectorAll('[data-slot="sortable-item"]')[1];
-        expect(landed?.className).toContain('land-test-class');
+            vi.advanceTimersByTime(stillOnAt);
+            expect(landed()?.className).toContain('land-test-class');
 
-        vi.advanceTimersByTime(800);
-        f.detectChanges();
-        const after: HTMLElement | null = f.nativeElement.querySelectorAll('[data-slot="sortable-item"]')[1];
-        expect(after?.className).not.toContain('land-test-class');
-
-        document.body.removeChild(f.nativeElement);
+            vi.advanceTimersByTime(goneAt - stillOnAt);
+            expect(landed()?.className).not.toContain('land-test-class');
+        } finally {
+            document.documentElement.style.removeProperty('--motion');
+            document.body.removeChild(f.nativeElement);
+        }
     });
 
     it('landEffect returning null does not add any class', () => {
@@ -1227,7 +1239,7 @@ describe('SortableComponent — coverage completion', () => {
         expect(sortable.dragSource()).toBeNull();
     });
 
-    it('built-in land effect is skipped when prefers-reduced-motion is set', () => {
+    it('built-in land effect is skipped at --motion 0 (which reduced motion sets)', () => {
         vi.useFakeTimers();
         @Component({
             selector: 'app-reduced-host',
@@ -1245,33 +1257,29 @@ describe('SortableComponent — coverage completion', () => {
             readonly rows = signal<TestRow[]>([{ id: 1, name: 'A' }, { id: 2, name: 'B' }]);
             readonly pulseFn = (): string => SORTABLE_LAND_EFFECTS.pulse;
         }
-        const win = globalThis.window as unknown as { matchMedia: (q: string) => unknown };
-        const stubbed = win.matchMedia;
-        win.matchMedia = (query: string) => ({
-            matches: true, media: query, onchange: null,
-            addEventListener(): void {}, removeEventListener(): void {},
-            addListener(): void {}, removeListener(): void {},
-            dispatchEvent(): boolean { return false; },
-        });
+        document.documentElement.style.setProperty('--motion', '0');
         const f = TestBed.createComponent(ReducedHost);
         document.body.appendChild(f.nativeElement);
         f.detectChanges();
         const animateSpy = vi.spyOn(HTMLElement.prototype, 'animate');
-        const sortable = firstSortable<TestRow>(f);
+        try {
+            const sortable = firstSortable<TestRow>(f);
 
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
-        sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
-        f.detectChanges();
-        vi.advanceTimersByTime(20);
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: ' ' }));
+            sortable.handleItemKeyDown(0, new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+            f.detectChanges();
+            vi.advanceTimersByTime(20);
 
-        const additive = animateSpy.mock.calls.some(args => {
-            const opts = args[1] as KeyframeAnimationOptions | null | undefined;
-            return typeof opts === 'object' && opts?.composite === 'add';
-        });
-        expect(additive).toBe(false);
-        animateSpy.mockRestore();
-        win.matchMedia = stubbed;
-        document.body.removeChild(f.nativeElement);
+            const additive = animateSpy.mock.calls.some(args => {
+                const opts = args[1] as KeyframeAnimationOptions | null | undefined;
+                return typeof opts === 'object' && opts?.composite === 'add';
+            });
+            expect(additive).toBe(false);
+        } finally {
+            animateSpy.mockRestore();
+            document.documentElement.style.removeProperty('--motion');
+            document.body.removeChild(f.nativeElement);
+        }
     });
 
     it('moves its registration to the new group when [group] changes, and drops it on an empty group', () => {

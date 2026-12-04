@@ -71,6 +71,70 @@ Spec files installed by `add --include-tests` are **not** prefix-rewritten
 yet. Under a custom prefix, specs that query elements by their `ui-` tag
 will fail in your project.
 
+### Motion and reduced motion
+
+`--motion` multiplies every animation and transition duration the
+components declare: Tailwind's `transition*` / `duration-*` / `delay-*` /
+`animate-{ping,pulse,bounce}` utilities, the components' own CSS and
+inline styles, and the durations and delays of the Web Animations the
+components start in script. Animations driven frame by frame or by timers
+(typing, counting, rotating words, canvas effects) stop at a `--motion` of
+`0` but keep their own speed at other levels. Set it with
+`init --motion <0|1|2>` or `set-motion <0|1|2>` (`0` none, `1` default,
+`2` expressive = 1.5x). Set it on `:root` only: the stylesheet multiplies
+by the value each element inherits, but script reads the root's.
+
+Loading indicators are the exception: `animate-spin`, the `ui-spinner`
+component and the rich text editor's upload shimmer keep their normal speed at every level, including `0`, because a
+spinner that stops no longer tells the user that work is pending (WCAG 2.3.3
+treats progress indicators as essential motion).
+Skeleton placeholders (`ui-skeleton`, `animate-pulse`) are not: they stop
+pulsing at `0`, and the grey placeholder alone still marks where content will
+appear. The bar race chart's bars follow `--motion` up to `1` but never slow
+past it: each transition must finish before the next frame arrives.
+
+When the operating system asks for reduced motion, `--motion` drops to `0`
+regardless of the level you set. Setting `--motion` in a later rule or an
+inline style re-enables CSS motion only: the components' script-driven
+animations still read the OS setting and stay off.
+
+Projects initialised before this mapping existed must add it to the
+stylesheet `init` wrote (`tailwind.css`) by hand: re-running `init` replaces
+that whole file, custom tokens included. Add:
+
+```css
+/* after the :root { … } block, outside any @layer */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0;
+  }
+}
+
+/* inside the existing @theme inline { … } block */
+@theme inline {
+  --default-transition-duration: calc(150ms * var(--motion, 1));
+  --transition-duration-75: calc(75ms * var(--motion, 1));
+  --transition-duration-100: calc(100ms * var(--motion, 1));
+  --transition-duration-150: calc(150ms * var(--motion, 1));
+  --transition-duration-200: calc(200ms * var(--motion, 1));
+  --transition-duration-300: calc(300ms * var(--motion, 1));
+  --transition-duration-500: calc(500ms * var(--motion, 1));
+  --transition-duration-700: calc(700ms * var(--motion, 1));
+  --transition-duration-1000: calc(1000ms * var(--motion, 1));
+  --transition-delay-75: calc(75ms * var(--motion, 1));
+  --transition-delay-100: calc(100ms * var(--motion, 1));
+  --transition-delay-150: calc(150ms * var(--motion, 1));
+  --transition-delay-200: calc(200ms * var(--motion, 1));
+  --transition-delay-300: calc(300ms * var(--motion, 1));
+  --transition-delay-500: calc(500ms * var(--motion, 1));
+  --transition-delay-700: calc(700ms * var(--motion, 1));
+  --transition-delay-1000: calc(1000ms * var(--motion, 1));
+  --animate-ping: ping calc(1s * var(--motion, 1)) cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-pulse: pulse calc(2s * var(--motion, 1)) cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-bounce: bounce calc(1s * var(--motion, 1)) infinite;
+}
+```
+
 ## Usage
 
 Use the `add` command to add components to your project:

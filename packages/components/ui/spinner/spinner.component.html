@@ -21,22 +21,23 @@
     </output>
   } @else if (variant() === 'dots') {
     <output class="flex items-center gap-1" [attr.aria-label]="resolvedLabel()" [attr.data-slot]="'spinner'">
-      <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce [animation-delay:-0.3s]')"></div>
-      <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce [animation-delay:-0.15s]')"></div>
-      <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce')"></div>
+      @for (timing of dotTimings; track $index) {
+        <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce')" [style]="timing"></div>
+      }
     </output>
   } @else if (variant() === 'bars') {
     <output class="flex items-center gap-0.5" [attr.aria-label]="resolvedLabel()" [attr.data-slot]="'spinner'">
-      @for (delay of barDelays; track delay) {
+      @for (timing of barTimings; track $index) {
         <div
           [class]="cn(barClass(), 'bg-current rounded-sm animate-pulse')"
-          [style.animation-delay]="delay"
+          [style]="timing"
         ></div>
       }
     </output>
   } @else if (variant() === 'pulse') {
     <output
       [class]="cn(pulseClass(), 'block rounded-full bg-current animate-pulse')"
+      [style]="pulseTiming"
       [attr.aria-label]="resolvedLabel()"
       [attr.data-slot]="'spinner'"
     ></output>

@@ -72,13 +72,6 @@ describe('SpinnerComponent', () => {
             expect(bars).toHaveLength(5);
         });
 
-        it('should apply staggered animation delays to bars', () => {
-            const container = fixture.debugElement.query(By.css('[data-slot="spinner"]'));
-            const bars = container.queryAll(By.css('div'));
-            expect(bars[0].nativeElement.style.animationDelay).toBe('0s');
-            expect(bars[1].nativeElement.style.animationDelay).toBe('0.1s');
-            expect(bars[4].nativeElement.style.animationDelay).toBe('0.4s');
-        });
     });
 
     describe('pulse variant', () => {

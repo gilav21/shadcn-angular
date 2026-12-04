@@ -254,7 +254,7 @@ describe('SpeedDialItem circular positioning', () => {
         expect(transformOf(0)).toContain('translate(80px');
         expect(transformOf(1)).toContain('translate(-80px');
         const staggered = getItems(fixture)[1].positionStyle() as Record<string, string>;
-        expect(staggered['transition-delay']).toBe('80ms');
+        expect(staggered['transition-delay']).toBe('calc(80ms * var(--motion, 1))');
         expect(staggered['left']).toBe('50%');
 
         sd.isRepositioning.set(true);

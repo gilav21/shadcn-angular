@@ -17,7 +17,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale, prefersReducedMotion } from '../../lib/media';
 import { onPointerDrag } from '../../lib/touch';
 import { createFlip, type FlipHandle } from '../../lib/flip';
 import { startAutoScroll, type AutoScrollController } from '../../lib/auto-scroll';
@@ -64,10 +64,10 @@ export type {
 };
 
 /**
- * Pre-made land-effect class names that consumers can plug into the
- * `[landEffect]` input (added in T4.2). Each value is a CSS class
- * defined in `sortable-item.component.css` with a matching one-shot
- * `@keyframes` animation that respects `prefers-reduced-motion`.
+ * Pre-made land-effect names that consumers can plug into the
+ * `[landEffect]` input (added in T4.2). Each one plays a one-shot Web
+ * Animations effect whose duration is scaled by `--motion`, and none plays
+ * at `--motion: 0` (which the OS reduced-motion setting implies).
  *
  * Consumers may use these names directly OR pass their own class.
  *
@@ -244,9 +244,10 @@ const BUILT_IN_LAND_EFFECTS: Record<string, BuiltInLandEffect> = {
 };
 
 function playBuiltInLandEffect(el: HTMLElement, effect: BuiltInLandEffect): void {
-    if (prefersReducedMotion()) return;
+    const scale = motionScale();
+    if (scale === 0) return;
     el.animate(effect.keyframes, {
-        duration: effect.duration,
+        duration: effect.duration * scale,
         easing: effect.easing,
         composite: 'add',
         fill: 'none',
@@ -266,7 +267,7 @@ function playBuiltInLandEffect(el: HTMLElement, effect: BuiltInLandEffect): void
             to   { transform: scaleY(1);   opacity: 1; }
         }
         .ui-sortable-ghost-fade {
-            animation: ui-sortable-ghost-fade-in 110ms ease-out;
+            animation: ui-sortable-ghost-fade-in calc(110ms * var(--motion, 1)) ease-out;
             transform-origin: top;
         }
         @media (prefers-reduced-motion: reduce) {
@@ -370,8 +371,10 @@ export class SortableComponent<T> {
      * Chooses a one-shot "landed" animation per successful reorder. Return a
      * key of {@link SORTABLE_LAND_EFFECTS} to play a built-in Web Animations
      * effect, any other class name to have that class added and removed ~700ms
-     * later, or `null` (the default) for no effect. Built-ins are skipped
-     * under `prefers-reduced-motion`. Not fired for a keyboard Escape revert.
+     * later (scaled by `--motion`, but the full 700ms at `0`), or `null`
+     * (the default) for no effect. Built-ins are scaled by `--motion` and
+     * skipped at `0`, which the OS reduced-motion setting implies. Not fired
+     * for a keyboard Escape revert.
      */
     readonly landEffect = input<SortableLandEffectFn<T>>(() => null);
     /**
@@ -469,6 +472,7 @@ export class SortableComponent<T> {
     private readonly _hoverPeer = signal<SortableRegistryEntry | null>(null);
     private readonly _hoverPeerTarget = signal<number | null>(null);
     private readonly _rejectReason = signal<string | null>(null);
+    private readonly _dragReducedMotion = signal(false);
     private readonly _foreignHover = signal<{ readonly item: T; readonly fromListId: string } | null>(null);
 
     readonly dragSource = this._dragSource.asReadonly();
@@ -480,6 +484,12 @@ export class SortableComponent<T> {
     readonly hoverPeerTarget = this._hoverPeerTarget.asReadonly();
     readonly rejectReason = this._rejectReason.asReadonly();
     readonly foreignHover = this._foreignHover.asReadonly();
+    /**
+     * Whether motion is suppressed for the current drag. Read once in
+     * {@link startDrag}: the dragged row restyles on every pointer move, and
+     * the reduced-motion read is a computed-style lookup.
+     */
+    readonly dragReducedMotion = this._dragReducedMotion.asReadonly();
 
     private dragCleanup: (() => void) | null = null;
     private draggedEl: HTMLElement | null = null;
@@ -759,7 +769,12 @@ export class SortableComponent<T> {
             const builtIn: BuiltInLandEffect | undefined = BUILT_IN_LAND_EFFECTS[cls];
             if (builtIn === undefined) {
                 el.classList.add(cls);
-                setTimeout(() => el.classList.remove(cls), SortableComponent.LAND_EFFECT_MS);
+                // Scaled like the class's own animation, so --motion 1.5 does not cut it short.
+                // At 0 a class whose reduced-motion fallback is a static highlight still
+                // needs its whole window to be seen; removing it at once would hide it.
+                const scale = motionScale();
+                const removeAfterMs = SortableComponent.LAND_EFFECT_MS * (scale === 0 ? 1 : scale);
+                setTimeout(() => el.classList.remove(cls), removeAfterMs);
             } else {
                 playBuiltInLandEffect(el, builtIn);
             }
@@ -807,6 +822,7 @@ export class SortableComponent<T> {
         this.dragCleanup?.();
         this.captureRects();
         this.draggedEl = this.collectItemElements()[fromIndex] ?? null;
+        this._dragReducedMotion.set(prefersReducedMotion());
         this._dragSource.set(fromIndex);
         this._dragTarget.set(fromIndex);
         this._dragDelta.set({ x: 0, y: 0 });

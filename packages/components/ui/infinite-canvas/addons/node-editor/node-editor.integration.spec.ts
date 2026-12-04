@@ -361,6 +361,59 @@ describe('the highlight on a node that just ran', () => {
 
         expect(lit()).toBe(0);
     });
+
+    it("puts a light out at its own run's deadline when that is sooner than a light already burning", async () => {
+        const lit = (): number => ctx.root.querySelectorAll('[data-ran="true"]').length;
+        // The initial run's light, and the sweep it armed, must be gone first.
+        await vi.advanceTimersByTimeAsync(1000);
+        await ctx.settle();
+        try {
+            document.documentElement.style.setProperty('--motion', '1.5');
+            await ctx.type('hi');
+            await vi.advanceTimersByTimeAsync(100);
+            // The same nodes run again under a window of 900 ms, not 1350 ms.
+            document.documentElement.style.setProperty('--motion', '1');
+            await ctx.type('hey');
+
+            await vi.advanceTimersByTimeAsync(1000);
+            await ctx.settle();
+            expect(lit()).toBe(0);
+        } finally {
+            document.documentElement.style.removeProperty('--motion');
+        }
+    });
+
+    /*
+     * The window ends the `node-editor-ran` animation, which lasts 900 ms x
+     * --motion. At 0 it keeps the full window: the animation gives way to a
+     * still outline that must still say which node ran, so either way a lit
+     * node shows an outline.
+     */
+    it.each([
+        { motion: '1.5', window: 1350 },
+        { motion: '0', window: 900 },
+    ])('keeps the light for the window of the --motion $motion read when the run started', async ({ motion, window }) => {
+        // The initial run's light, and the sweep it armed, must be gone first:
+        // that sweep would otherwise put out this run's light on its schedule.
+        await vi.advanceTimersByTimeAsync(1000);
+        await ctx.settle();
+        document.documentElement.style.setProperty('--motion', motion);
+        try {
+            await ctx.type('hi');
+            const lit = (): number => ctx.root.querySelectorAll('[data-ran="true"]').length;
+
+            await vi.advanceTimersByTimeAsync(window - 150);
+            await ctx.settle();
+            expect(lit()).toBeGreaterThan(0);
+            expect(getComputedStyle(ctx.root.querySelector('[data-ran="true"]')!).outlineStyle).toBe('solid');
+
+            await vi.advanceTimersByTimeAsync(200);
+            await ctx.settle();
+            expect(lit()).toBe(0);
+        } finally {
+            document.documentElement.style.removeProperty('--motion');
+        }
+    });
 });
 
 describe('the drain lets the browser breathe', () => {

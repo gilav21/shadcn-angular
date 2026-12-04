@@ -10,9 +10,10 @@
  *
  * Elements not present in both measurements are skipped.
  * Elements that moved less than 1px are skipped.
- * When prefers-reduced-motion is set, play() is a no-op — no animations run
- * and elements remain at their post-mutation positions, giving the same
- * observable end state as a 0ms animation.
+ * The duration is multiplied by the `--motion` token (see `motionScale()` in
+ * ./media). At `--motion: 0` (or reduced motion) play() is a no-op — no
+ * animations run and elements remain at their post-mutation positions, giving
+ * the same observable end state as a 0ms animation.
  *
  * Element identity is matched by reference, so the same DOM node must be
  * returned by the elements() callback before and after the mutation.
@@ -20,13 +21,15 @@
  * change identity) need a stable track function for FLIP to work.
  */
 
+import { motionScale } from './media';
+
 export interface FlipHandle {
     /** Snapshot current rects of every element. Call before the mutation. */
     measure(): void;
 
     /**
      * Diff against the snapshot, apply inverse transforms, then animate
-     * back to identity over `durationMs`. Resolves when all animations
+     * back to identity over `durationMs` scaled by `--motion`. Resolves when all animations
      * have finished (or immediately when reduced-motion is set).
      */
     play(durationMs: number): Promise<void>;
@@ -41,10 +44,6 @@ export interface FlipHandle {
 interface Snapshot {
     readonly element: HTMLElement;
     readonly rect: DOMRect;
-}
-
-function prefersReducedMotion(): boolean {
-    return globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
 function snapshot(elements: HTMLElement[]): Snapshot[] {
@@ -98,7 +97,7 @@ export function createFlip(elements: () => HTMLElement[]): FlipHandle {
             snap = null;
             if (previousSnap === null) return;
 
-            const duration = prefersReducedMotion() ? 0 : Math.max(0, durationMs);
+            const duration = Math.max(0, durationMs) * motionScale();
             if (duration === 0) return;
 
             const animations: Animation[] = [];

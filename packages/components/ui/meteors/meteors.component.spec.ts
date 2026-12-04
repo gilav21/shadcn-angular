@@ -69,9 +69,7 @@ describe('MeteorsComponent', () => {
     let fixture: ComponentFixture<TestHostComponent>;
     let rafSpy: ReturnType<typeof vi.spyOn>;
     let resizeCallbacks: ResizeObserverCallback[];
-    let originalMatchMedia: typeof globalThis.window.matchMedia | undefined;
     let originalResizeObserver: typeof globalThis.ResizeObserver | undefined;
-    let reducedMotion = false;
 
     function internals(comp: MeteorsComponent): MeteorsInternals {
         return comp as unknown as MeteorsInternals;
@@ -93,13 +91,7 @@ describe('MeteorsComponent', () => {
     }
 
     beforeEach(async () => {
-        reducedMotion = false;
         resizeCallbacks = [];
-
-        originalMatchMedia = globalThis.window.matchMedia;
-        globalThis.window.matchMedia = (vi.fn().mockImplementation(
-            () => ({ matches: reducedMotion }) as unknown as MediaQueryList,
-        ) as unknown) as typeof globalThis.window.matchMedia;
 
         originalResizeObserver = globalThis.ResizeObserver;
         globalThis.ResizeObserver = class {
@@ -146,9 +138,7 @@ describe('MeteorsComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
-        if (originalMatchMedia) {
-            globalThis.window.matchMedia = originalMatchMedia;
-        }
+        document.documentElement.style.removeProperty('--motion');
         if (originalResizeObserver) {
             globalThis.ResizeObserver = originalResizeObserver;
         }
@@ -194,12 +184,12 @@ describe('MeteorsComponent', () => {
     });
 
     describe('reduced motion', () => {
-        it('should not create a canvas when reduced motion is preferred', () => {
+        it('should not create a canvas at --motion 0 (which reduced motion sets)', () => {
             const getContextSpy = HTMLCanvasElement.prototype.getContext as ReturnType<
                 typeof vi.fn
             >;
             getContextSpy.mockClear?.();
-            reducedMotion = true;
+            document.documentElement.style.setProperty('--motion', '0');
             createFixture();
             expect(getHostEl().querySelector('canvas')).toBeFalsy();
             expect(getContextSpy).not.toHaveBeenCalled();

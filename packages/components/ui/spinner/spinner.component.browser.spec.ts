@@ -32,6 +32,31 @@ describe('Spinner layout (real browser)', () => {
         expect(getComputedStyle(svg).animationName).not.toBe('none');
     });
 
+    it('keeps every variant moving at its normal speed and stagger at --motion 0', async () => {
+        await TestBed.configureTestingModule({ imports: [SpinnerComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(SpinnerComponent);
+        const timings = (variant: string, part: string): string[][] => {
+            fixture.componentRef.setInput('variant', variant);
+            fixture.detectChanges();
+            return [...(fixture.nativeElement as HTMLElement).querySelectorAll(part)].map(el => {
+                const style = getComputedStyle(el);
+                return [style.animationDuration, style.animationDelay];
+            });
+        };
+        const root = document.documentElement.style;
+        root.setProperty('--motion', '0');
+        try {
+            expect(timings('ring', 'svg')).toEqual([['1s', '0s']]);
+            expect(timings('dots', '[data-slot="spinner"] > div'))
+                .toEqual([['1s', '-0.3s'], ['1s', '-0.15s'], ['1s', '0s']]);
+            expect(timings('bars', '[data-slot="spinner"] > div'))
+                .toEqual([['2s', '0s'], ['2s', '0.1s'], ['2s', '0.2s'], ['2s', '0.3s'], ['2s', '0.4s']]);
+            expect(timings('pulse', '[data-slot="spinner"]')).toEqual([['2s', '0s']]);
+        } finally {
+            root.removeProperty('--motion');
+        }
+    });
+
     it('covers the whole viewport with the page overlay', async () => {
         await TestBed.configureTestingModule({ imports: [PageSpinnerComponent] }).compileComponents();
         const fixture = TestBed.createComponent(PageSpinnerComponent);

@@ -2,8 +2,8 @@
     @for (char of characters(); track $index) {
         <span
             class="inline-block animate-flip-in"
-            [style.animationDelay]="$index * delay() + 'ms'"
-            [style.animationDuration]="duration() + 'ms'"
+            [style.animationDelay]="'calc(' + $index * delay() + 'ms * var(--motion, 1))'"
+            [style.animationDuration]="'calc(' + duration() + 'ms * var(--motion, 1))'"
         >{{ displayChar(char) }}</span>
     }
 </span>

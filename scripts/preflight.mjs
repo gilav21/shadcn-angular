@@ -55,7 +55,7 @@ const STAGES = [
 const TRIPWIRES = [
   /^packages\/components\/lib\//,
   /^packages\/cli\//,
-  /^vitest\.config/,
+  /^vitest\./,
   /^tsconfig/,
   /^eslint\.config\.mjs$/,
   /^package(-lock)?\.json$/,

@@ -10,6 +10,7 @@ import {
     signal,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { motionScale } from '../../../lib/media';
 
 const DIGIT = /^\d$/;
 
@@ -27,6 +28,13 @@ export class NumberTickerDigitComponent {
      * state without animating.
      */
     readonly digit = input.required<string>();
+    /**
+     * The `--motion` scale the roll's duration is multiplied by. The parent
+     * ticker reads it once per count and passes it in, so a frame that changes
+     * every digit does not force a style lookup per digit. Unset, the digit
+     * reads it itself on each roll.
+     */
+    readonly motion = input<number>();
     /** Extra classes for the single-character cell, after its fixed `1em` x `0.6em` box. */
     readonly class = input('');
 
@@ -89,7 +97,7 @@ export class NumberTickerDigitComponent {
                 { transform: 'translateY(-50%)' }
             ],
             {
-                duration: 300,
+                duration: 300 * (this.motion() ?? motionScale()),
                 easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
                 fill: 'forwards'
             }

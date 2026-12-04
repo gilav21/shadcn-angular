@@ -56,7 +56,7 @@
             [attr.rx]="barRadius()"
             [attr.fill]="bar.color"
             class="transition-all ease-out"
-            [style.transition-duration.ms]="animationDuration()"
+            [style.transition-duration]="transitionDuration()"
           />
         <text
             [attr.x]="isRtl() ? chartArea().right + 12 : chartArea().left - 12"
@@ -64,7 +64,7 @@
             [attr.text-anchor]="isRtl() ? 'start' : 'end'"
             dominant-baseline="middle"
             class="text-sm fill-foreground font-medium transition-all ease-out"
-            [style.transition-duration.ms]="animationDuration()"
+            [style.transition-duration]="transitionDuration()"
           >
             {{ bar.name }}
           </text>
@@ -74,7 +74,7 @@
             [attr.text-anchor]="bar.labelAnchor"
             dominant-baseline="middle"
             class="text-sm fill-muted-foreground stroke-background stroke-2 [paint-order:stroke] transition-all ease-out"
-            [style.transition-duration.ms]="animationDuration()"
+            [style.transition-duration]="transitionDuration()"
           >
             {{ formatValue(bar.value) }}
           </text>

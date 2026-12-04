@@ -82,7 +82,7 @@ export class CopyToDirective implements OnDestroy {
 		this.renderer.setStyle(el, 'pointer-events', 'none');
 		this.renderer.setStyle(el, 'z-index', '9999');
 		this.renderer.setStyle(el, 'white-space', 'nowrap');
-		this.renderer.setStyle(el, 'animation', 'fadeIn 0.15s ease-in');
+		this.renderer.setStyle(el, 'animation', 'fadeIn calc(0.15s * var(--motion, 1)) ease-in');
 		const text = this.renderer.createText(this.t().copied);
 		this.renderer.appendChild(el, text);
 		this.renderer.appendChild(document.body, el);

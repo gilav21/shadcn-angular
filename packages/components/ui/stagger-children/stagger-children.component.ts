@@ -10,7 +10,7 @@ import {
     NgZone,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { prefersReducedMotion } from '../../lib/media';
+import { motionScale, prefersReducedMotion } from '../../lib/media';
 import { createIntersectionObserver } from '../../lib/observers';
 
 @Component({
@@ -32,9 +32,9 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
      * collapse the whole group into a single animated item.
      */
     class = input('');
-    /** Milliseconds to wait, after the group scrolls into view, before the first child starts. Later children add {@link staggerDelay} on top of this. */
+    /** Milliseconds to wait, after the group scrolls into view, before the first child starts. Later children add {@link staggerDelay} on top of this. Multiplied by `--motion`. */
     delay = input(0);
-    /** Duration of each individual child's fade/slide/deblur, in milliseconds. Independent of the stagger — the overall reveal lasts `delay + n * staggerDelay + duration`. */
+    /** Duration of each individual child's fade/slide/deblur, in milliseconds. Independent of the stagger — the overall reveal lasts `delay + n * staggerDelay + duration`. Multiplied by `--motion`. */
     duration = input(400);
     /**
      * Direction the children travel *towards*: `'up'` starts them 20px low and
@@ -42,7 +42,7 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
      * Fixed 20px offset, not RTL-aware.
      */
     direction = input<'up' | 'down' | 'left' | 'right'>('up');
-    /** Milliseconds added between consecutive children, producing the cascade. Set to 0 to reveal every child at once. */
+    /** Milliseconds added between consecutive children, producing the cascade. Set to 0 to reveal every child at once. Multiplied by `--motion`. */
     staggerDelay = input(80);
 
     classes = computed(() => cn('block', this.class()));
@@ -86,9 +86,10 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
      * Replays the cascade on demand: hides the children again, cancels any
      * in-flight animations and restarts from the top. The automatic run is
      * one-shot (its IntersectionObserver disconnects after firing), so this is
-     * how you re-trigger it — e.g. after the child list changes. Honours
-     * `prefers-reduced-motion` exactly as the automatic run does: under that
-     * preference every child is revealed at once and nothing animates.
+     * how you re-trigger it — e.g. after the child list changes. Follows
+     * `--motion` exactly as the automatic run does: its times are multiplied by
+     * it, and at `0` (which the OS reduced-motion setting implies) every child
+     * is revealed at once and nothing animates.
      */
     playAnimation(): void {
         this.animations.forEach(a => a.cancel());
@@ -128,10 +129,11 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
     private animateChildren(): void {
         const children = (this.el.nativeElement as HTMLElement).children;
         const translate = this.getTranslate();
+        const scale = motionScale();
 
         for (let i = 0; i < children.length; i++) {
             const child = children[i] as HTMLElement;
-            const totalDelay = this.delay() + i * this.staggerDelay();
+            const totalDelay = (this.delay() + i * this.staggerDelay()) * scale;
 
             const anim = child.animate(
                 [
@@ -147,7 +149,7 @@ export class StaggerChildrenComponent implements AfterViewInit, OnDestroy {
                     },
                 ],
                 {
-                    duration: this.duration(),
+                    duration: this.duration() * scale,
                     delay: totalDelay,
                     easing: 'cubic-bezier(0.2, 0.6, 0.35, 1)',
                     fill: 'forwards',

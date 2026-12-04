@@ -108,7 +108,17 @@ export class SpinnerComponent implements AfterViewInit {
   private readonly _hasCustomContent = signal(false);
   readonly hasCustomContent = this._hasCustomContent.asReadonly();
 
-  readonly barDelays = ['0s', '0.1s', '0.2s', '0.3s', '0.4s'];
+  /*
+   * The dots', bars' and pulse's timing, inline so it beats the `--motion`
+   * scaling of `animate-bounce` / `animate-pulse`. A spinner is a loading
+   * indicator: it keeps its normal speed at every `--motion` level, reduced
+   * motion included, because one that stops no longer says work is pending
+   * (WCAG 2.3.3 treats progress indicators as essential). The ring's
+   * `animate-spin` is left unscaled by the stylesheet for the same reason.
+   */
+  readonly dotTimings = ['-0.3s', '-0.15s', '0s'].map(delay => ({ 'animation-duration': '1s', 'animation-delay': delay }));
+  readonly barTimings = ['0s', '0.1s', '0.2s', '0.3s', '0.4s'].map(delay => ({ 'animation-duration': '2s', 'animation-delay': delay }));
+  readonly pulseTiming = { 'animation-duration': '2s' };
 
   protected readonly cn = cn;
 

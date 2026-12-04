@@ -1,5 +1,5 @@
 .cursor-blink {
-    animation: cursor-blink 0.8s step-end infinite;
+    animation: cursor-blink calc(0.8s * var(--motion, 1)) step-end infinite;
 }
 
 @keyframes cursor-blink {

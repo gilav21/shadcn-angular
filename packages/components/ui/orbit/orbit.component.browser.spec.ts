@@ -1,11 +1,11 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { OrbitComponent } from './orbit.component';
 
 /**
- * Browser-only orbit geometry: computed style and rendered rects. Reduced
- * motion is reported so no rotation moves the item while it is measured.
+ * Browser-only orbit geometry: computed style and rendered rects. `--motion`
+ * is 0 so no rotation moves the item while it is measured.
  */
 @Component({
     template: `
@@ -19,14 +19,11 @@ class StageHost {}
 
 describe('OrbitComponent layout (browser)', () => {
     afterEach(() => {
-        vi.restoreAllMocks();
+        document.documentElement.style.removeProperty('--motion');
     });
 
     function render(): { stage: HTMLElement; ring: HTMLElement; item: HTMLElement } {
-        const real = globalThis.matchMedia.bind(globalThis);
-        vi.spyOn(globalThis, 'matchMedia').mockImplementation((query: string) =>
-            query === '(prefers-reduced-motion: reduce)' ? { ...real(query), matches: true } : real(query),
-        );
+        document.documentElement.style.setProperty('--motion', '0');
         const fixture = TestBed.createComponent(StageHost);
         fixture.detectChanges();
         const el = fixture.nativeElement as HTMLElement;

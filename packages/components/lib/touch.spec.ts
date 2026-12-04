@@ -10,7 +10,8 @@ import {
     pointOf,
     type ContextGesture,
 } from './touch';
-import { prefersReducedMotion } from './media';
+import { motionScale, prefersReducedMotion } from './media';
+import { prefersReducedMotion as utilsPrefersReducedMotion } from './utils';
 
 type TouchCallback = (event: TouchEvent) => void;
 type MoveCallback = (clientX: number, clientY: number, event: MouseEvent | TouchEvent) => void;
@@ -82,6 +83,42 @@ describe('isTouchDevice / hasHover', () => {
     it('reports no hover when the query does not match', () => {
         stubMatchMedia(() => false);
         expect(hasHover()).toBe(false);
+    });
+});
+
+describe('motionScale / prefersReducedMotion', () => {
+    let own: PropertyDescriptor | undefined;
+    beforeEach(() => {
+        own = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+    });
+    afterEach(() => {
+        if (own) Object.defineProperty(globalThis, 'matchMedia', own);
+        else Reflect.deleteProperty(globalThis, 'matchMedia');
+        document.documentElement.style.removeProperty('--motion');
+    });
+
+    it('the OS reduced-motion setting always gives 0; otherwise a set --motion token scales and an unset one gives 1', () => {
+        const root = document.documentElement.style;
+        // The suite's stylesheet sets --motion: 1; `initial` unsets it, as a stylesheet without the token would.
+        const cases: Array<[os: boolean, motion: string | null, scale: number]> = [
+            [false, null, 1],
+            [false, '1.5', 1.5],
+            [false, '0', 0],
+            // A stylesheet from an older `init` sets the token but never maps the OS setting onto it.
+            [true, '1', 0],
+            [false, 'initial', 1],
+            [true, 'initial', 0],
+        ];
+        for (const [os, motion, scale] of cases) {
+            stubMatchMedia(q => os && q.includes('prefers-reduced-motion: reduce'));
+            if (motion === null) root.removeProperty('--motion');
+            else root.setProperty('--motion', motion);
+            const label = JSON.stringify({ os, motion });
+            expect(motionScale(), label).toBe(scale);
+            expect(prefersReducedMotion(), label).toBe(scale === 0);
+            // The copy in lib/utils.ts (what `init` writes for every consumer) must answer the same.
+            expect(utilsPrefersReducedMotion(), label).toBe(scale === 0);
+        }
     });
 });
 

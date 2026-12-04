@@ -117,6 +117,14 @@ export class BarRaceChartComponent implements OnDestroy, AfterViewInit {
    * Changing it mid-playback takes effect on the next scheduled step.
    */
   animationDuration = input(500);
+  /**
+   * The bars' and labels' CSS transition: {@link animationDuration} scaled by
+   * `--motion`, capped at the step period. The step timer is data pacing and
+   * does not scale (at 0 it would spin), so a tween longer than one step would
+   * still be moving when the next frame retargets it.
+   */
+  protected readonly transitionDuration = computed(() =>
+    `calc(${this.animationDuration()}ms * min(var(--motion, 1), 1))`);
   /** Start playing on init, without waiting for a {@link play} call or a click on the toolbar button. Read once, shortly after construction. */
   autoPlay = input(false);
   /**

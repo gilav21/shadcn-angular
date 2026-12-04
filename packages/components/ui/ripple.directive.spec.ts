@@ -27,7 +27,6 @@ describe('UiRippleDirective', () => {
     let button: HTMLButtonElement;
 
     let originalAnimate: PropertyDescriptor | undefined;
-    let originalMatchMedia: PropertyDescriptor | undefined;
 
     beforeEach(async () => {
         // jsdom does not implement the Web Animations API — provide a stub so
@@ -37,15 +36,6 @@ describe('UiRippleDirective', () => {
             configurable: true,
             writable: true,
             value: (): MockAnimation => ({ onfinish: null }),
-        });
-
-        // jsdom does not implement matchMedia — default to "no reduced motion".
-        originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
-        Object.defineProperty(globalThis, 'matchMedia', {
-            configurable: true,
-            writable: true,
-            value: (query: string): MediaQueryList =>
-                ({ matches: false, media: query } as unknown as MediaQueryList),
         });
 
         await TestBed.configureTestingModule({
@@ -73,11 +63,7 @@ describe('UiRippleDirective', () => {
             delete (HTMLElement.prototype as { animate?: unknown }).animate;
         }
 
-        if (originalMatchMedia) {
-            Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia);
-        } else {
-            delete (globalThis as { matchMedia?: unknown }).matchMedia;
-        }
+        document.documentElement.style.removeProperty('--motion');
     });
 
     it('should clear position and overflow styles when disabled', () => {
@@ -160,13 +146,8 @@ describe('UiRippleDirective', () => {
         expect(animateSpy).not.toHaveBeenCalled();
     });
 
-    it('should not create a ripple when the user prefers reduced motion', () => {
-        Object.defineProperty(globalThis, 'matchMedia', {
-            configurable: true,
-            writable: true,
-            value: (query: string): MediaQueryList =>
-                ({ matches: true, media: query } as unknown as MediaQueryList),
-        });
+    it('should not create a ripple at --motion 0 (which reduced motion sets)', () => {
+        document.documentElement.style.setProperty('--motion', '0');
 
         const animateSpy = vi.spyOn(HTMLElement.prototype, 'animate');
         clickAt(button, 50, 25);
@@ -190,8 +171,9 @@ describe('UiRippleDirective', () => {
         expect(ripple.style.backgroundColor).toBe('rgba(0, 0, 255, 0.5)');
     });
 
-    it('should pass custom duration to the animate call', () => {
+    it('should pass custom duration, scaled by --motion, to the animate call', () => {
         host.duration.set(300);
+        document.documentElement.style.setProperty('--motion', '1.5');
         fixture.detectChanges();
 
         const mockAnimation: MockAnimation = { onfinish: null };
@@ -204,7 +186,7 @@ describe('UiRippleDirective', () => {
 
         expect(animateSpy).toHaveBeenCalledWith(
             expect.any(Array),
-            expect.objectContaining({ duration: 300 })
+            expect.objectContaining({ duration: 450 })
         );
     });
 

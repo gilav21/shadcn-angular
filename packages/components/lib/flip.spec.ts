@@ -8,7 +8,6 @@ interface AnimateCall {
 }
 
 let animateCalls: AnimateCall[] = [];
-let reduceMotion = false;
 
 class FakeAnimation {
     readonly finished: Promise<void> = Promise.resolve();
@@ -45,19 +44,6 @@ function installAnimateStub(): void {
     });
 }
 
-function installMatchMediaStub(): void {
-    replaceOwn(globalThis, 'matchMedia', (query: string): MediaQueryList => ({
-        matches: query.includes('reduce') && reduceMotion,
-        media: query,
-        onchange: null,
-        addListener: () => undefined,
-        removeListener: () => undefined,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined,
-        dispatchEvent: () => false,
-    }));
-}
-
 function makeItem(rects: DOMRect[]): HTMLElement {
     const el = document.createElement('div');
     let i = 0;
@@ -72,15 +58,14 @@ function rect(x: number, y: number, w = 100, h = 30): DOMRect {
 describe('createFlip', () => {
     beforeEach(() => {
         animateCalls = [];
-        reduceMotion = false;
         installAnimateStub();
-        installMatchMediaStub();
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
         for (const restore of restoreStubs) restore();
         restoreStubs = [];
+        document.documentElement.style.removeProperty('--motion');
     });
 
     it('animates elements that moved between measure and play', async () => {
@@ -121,15 +106,21 @@ describe('createFlip', () => {
         expect(animateCalls[0].element).toBe(a);
     });
 
-    it('forces 0ms duration under prefers-reduced-motion (no animations run)', async () => {
-        reduceMotion = true;
-        const a = makeItem([rect(0, 0), rect(0, 100)]);
-        const flip = createFlip(() => [a]);
+    it('scales the duration by --motion, and runs nothing at --motion 0', async () => {
+        const durations: number[] = [];
+        for (const motion of ['1.5', '0']) {
+            document.documentElement.style.setProperty('--motion', motion);
+            animateCalls = [];
+            const a = makeItem([rect(0, 0), rect(0, 100)]);
+            const flip = createFlip(() => [a]);
 
-        flip.measure();
-        await flip.play(200);
+            flip.measure();
+            await flip.play(200);
 
-        expect(animateCalls).toHaveLength(0);
+            durations.push(...animateCalls.map(call => Number(call.options.duration)));
+        }
+
+        expect(durations).toEqual([300]);
     });
 
     it('play() without measure() is a no-op', async () => {

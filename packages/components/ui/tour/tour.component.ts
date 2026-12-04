@@ -956,7 +956,7 @@ export class TourComponent {
         targetEl.style.outline = '2px solid var(--ring, #0ea5e9)';
         targetEl.style.outlineOffset = '4px';
         targetEl.style.borderRadius = '6px';
-        targetEl.style.transition = 'outline 0.15s ease';
+        targetEl.style.transition = 'outline calc(0.15s * var(--motion, 1)) ease';
     }
 
     private clearCurrentHighlight(): void {
