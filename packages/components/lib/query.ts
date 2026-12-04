@@ -1,0 +1,515 @@
+/**
+ * A typed, framework-free boolean query: groups of conditions joined by
+ * AND / OR, optionally negated, over fields the developer declares.
+ *
+ * Shared by `<ui-query-builder>`, the data-table's advanced filter, and any
+ * consumer that filters records or ships a query to a server. Deliberately no
+ * imports: it runs unchanged in the browser and in Node.
+ */
+
+/** The built-in field types; any other string names a custom type with its own value editor. */
+export type QueryFieldType = 'text' | 'number' | 'date' | 'boolean' | 'select' | 'multiselect' | (string & {});
+
+export type QueryOperator =
+    | 'equals'
+    | 'notEquals'
+    | 'contains'
+    | 'notContains'
+    | 'startsWith'
+    | 'endsWith'
+    | 'gt'
+    | 'gte'
+    | 'lt'
+    | 'lte'
+    | 'between'
+    | 'in'
+    | 'notIn'
+    | 'isEmpty'
+    | 'isNotEmpty'
+    | 'isTrue'
+    | 'isFalse'
+    | 'containsAny'
+    | 'containsAll';
+
+export type QueryCombinator = 'and' | 'or';
+
+/** One choice of a `select` / `multiselect` field. */
+export interface QueryFieldOption {
+    readonly value: string | number;
+    readonly label: string;
+}
+
+/** A field the user may build conditions on. */
+export interface QueryField {
+    /** The record key, and the column name `toSql` / `toMongo` emit. */
+    readonly name: string;
+    /** What the user sees in the field picker. */
+    readonly label: string;
+    readonly type: QueryFieldType;
+    /** Choices of a `select` / `multiselect` field. */
+    readonly options?: readonly QueryFieldOption[];
+    /** Overrides {@link operatorsFor} for this field — the way to give a custom type richer operators. */
+    readonly operators?: readonly QueryOperator[];
+}
+
+/** A leaf: `field operator value`. */
+export interface QueryCondition {
+    readonly type: 'condition';
+    /** Stable identity for the builder's `@for` tracking; ignored by evaluation and every export. */
+    readonly id?: string;
+    readonly field: string;
+    readonly operator: QueryOperator;
+    /**
+     * Typed by {@link valueKind}: nothing for `isEmpty`, `isTrue`…; a `[from, to]`
+     * pair for `between`; an array for `in`, `notIn`, `containsAny`,
+     * `containsAll`; otherwise a single value — a number for `number` fields,
+     * a `YYYY-MM-DD` string for `date` fields.
+     */
+    readonly value?: unknown;
+}
+
+/** AND / OR over its rules; `not` negates the whole group. */
+export interface QueryGroup {
+    readonly type: 'group';
+    readonly id?: string;
+    readonly combinator: QueryCombinator;
+    readonly not?: boolean;
+    readonly rules: readonly QueryRule[];
+}
+
+export type QueryRule = QueryCondition | QueryGroup;
+
+/** What shape of value an operator takes. */
+export type QueryValueKind = 'none' | 'single' | 'range' | 'list';
+
+export type QueryIssueCode =
+    | 'missingField'
+    | 'unknownField'
+    | 'unknownOperator'
+    | 'operatorNotAllowed'
+    | 'missingValue'
+    | 'incompleteRange'
+    | 'reversedRange';
+
+/** One incomplete or invalid rule, located by its index path from the root group. */
+export interface QueryIssue {
+    readonly path: readonly number[];
+    readonly id?: string;
+    readonly code: QueryIssueCode;
+    /** An English explanation for logs and developers; the builder shows its own localized text. */
+    readonly message: string;
+}
+
+function unknownFieldMessage(field: string, fields: readonly QueryField[]): string {
+    return `Unknown field "${field}" — declared fields: ${fields.map((f) => f.name).join(', ')}`;
+}
+
+const OPERATORS_BY_TYPE: Readonly<Record<string, readonly QueryOperator[]>> = {
+    text: ['contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
+    number: ['equals', 'notEquals', 'lt', 'lte', 'gt', 'gte', 'between', 'isEmpty', 'isNotEmpty'],
+    date: ['equals', 'notEquals', 'lt', 'lte', 'gt', 'gte', 'between', 'isEmpty', 'isNotEmpty'],
+    boolean: ['isTrue', 'isFalse'],
+    select: ['equals', 'notEquals', 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
+    multiselect: ['containsAny', 'containsAll', 'isEmpty', 'isNotEmpty'],
+};
+
+const CUSTOM_TYPE_OPERATORS: readonly QueryOperator[] = ['equals', 'notEquals', 'isEmpty', 'isNotEmpty'];
+
+const VALUE_KIND: Readonly<Record<QueryOperator, QueryValueKind>> = {
+    equals: 'single', notEquals: 'single', contains: 'single', notContains: 'single',
+    startsWith: 'single', endsWith: 'single', gt: 'single', gte: 'single', lt: 'single', lte: 'single',
+    between: 'range', in: 'list', notIn: 'list', containsAny: 'list', containsAll: 'list',
+    isEmpty: 'none', isNotEmpty: 'none', isTrue: 'none', isFalse: 'none',
+};
+
+/** True for every operator this module knows. */
+export function isQueryOperator(operator: string): operator is QueryOperator {
+    return Object.hasOwn(VALUE_KIND, operator);
+}
+
+/** The operators offered for a field type, in menu order. A custom type gets equality and emptiness. */
+export function operatorsFor(type: QueryFieldType): readonly QueryOperator[] {
+    return OPERATORS_BY_TYPE[type] ?? CUSTOM_TYPE_OPERATORS;
+}
+
+/** The operators offered for one field: its own `operators`, else its type's. */
+export function fieldOperators(field: QueryField): readonly QueryOperator[] {
+    return field.operators ?? operatorsFor(field.type);
+}
+
+/** The value shape `operator` takes. */
+export function valueKind(operator: QueryOperator): QueryValueKind {
+    return VALUE_KIND[operator];
+}
+
+/** The empty value for an operator: what a fresh condition or a shape change starts from. */
+export function emptyValueFor(operator: QueryOperator): unknown {
+    switch (valueKind(operator)) {
+        case 'range':
+            return [null, null];
+        case 'list':
+            return [];
+        case 'single':
+            return null;
+        default:
+            return undefined;
+    }
+}
+
+/** A new root: an AND group with no rules, which matches everything. */
+export function emptyQuery(): QueryGroup {
+    return { type: 'group', combinator: 'and', rules: [] };
+}
+
+/**
+ * A short random id for a new rule. `crypto.getRandomValues` rather than
+ * `randomUUID`, which only exists in secure contexts; a counter would repeat
+ * ids across page loads, and persisted queries carry their ids.
+ */
+export function createRuleId(): string {
+    const [a, b] = globalThis.crypto.getRandomValues(new Uint32Array(2));
+    return `q${a.toString(36)}${b.toString(36)}`;
+}
+
+/** A fresh condition on `field`, with its first operator and that operator's empty value. */
+export function createCondition(field?: QueryField): QueryCondition {
+    const operator = field ? fieldOperators(field)[0] : 'equals';
+    return { type: 'condition', id: createRuleId(), field: field?.name ?? '', operator, value: emptyValueFor(operator) };
+}
+
+/** A fresh empty AND group. */
+export function createGroup(): QueryGroup {
+    return { type: 'group', id: createRuleId(), combinator: 'and', rules: [] };
+}
+
+/**
+ * Moves a condition to another field. The operator survives when the new
+ * field offers it; otherwise the field's first operator is taken. The value
+ * survives only when both fields share a type and the operator is unchanged —
+ * a value typed for another type (text "ada" under a number field) is never
+ * carried over. `fields` locates the condition's current field; an undeclared
+ * one counts as a different type.
+ */
+export function changeConditionField(condition: QueryCondition, field: QueryField, fields: readonly QueryField[]): QueryCondition {
+    const operators = fieldOperators(field);
+    const operator = operators.includes(condition.operator) ? condition.operator : operators[0];
+    const previous = fields.find((f) => f.name === condition.field);
+    const keepValue = previous?.type === field.type && operator === condition.operator && offersValue(field, condition.value);
+    return { ...condition, field: field.name, operator, value: keepValue ? condition.value : emptyValueFor(operator) };
+}
+
+/** A field with options can only hold values among them: `country = 'US'` does not survive a move to a field without `'US'`. */
+function offersValue(field: QueryField, value: unknown): boolean {
+    const { options } = field;
+    if (!options || value == null) return true;
+    const values = Array.isArray(value) ? value : [value];
+    return values.every((v) => options.some((o) => o.value === v));
+}
+
+/** Changes the operator, keeping the value when its shape still fits and resetting it otherwise. */
+export function changeConditionOperator(condition: QueryCondition, operator: QueryOperator): QueryCondition {
+    const kept = valueKind(operator) !== 'none' && valueKind(operator) === valueKind(condition.operator);
+    return { ...condition, operator, value: kept ? condition.value : emptyValueFor(operator) };
+}
+
+// ── Coercion ──
+
+/** A number, or `null` when the value holds none: `Number()` alone turns `''`, `null` and `false` into 0. */
+export function toQueryNumber(value: unknown): number | null {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value !== 'string' || value.trim() === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
+/** Text for matching; a Date as its ISO text — `JSON.stringify` would quote it and `startsWith` could never match. */
+function asText(value: unknown): string {
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString();
+    if (value == null) return '';
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/;
+
+function pad(n: number): string {
+    return String(n).padStart(2, '0');
+}
+
+/**
+ * The calendar day a value names, as `YYYY-MM-DD`, or `null`.
+ *
+ * A string that starts with a date names the day as written — `2027-03-14`,
+ * `2027-03-14T22:41`, `2027-03-14T22:41Z` are all the 14th — so a server's ISO
+ * text and the exporters' `substr` comparisons agree. A `Date` or an epoch
+ * number names an instant, read in the local calendar.
+ */
+export function toQueryDay(value: unknown): string | null {
+    if (typeof value === 'string') {
+        const m = DAY_PREFIX.exec(value.trim());
+        return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+    }
+    let date: Date | null = null;
+    if (value instanceof Date) date = value;
+    else if (typeof value === 'number' && Number.isFinite(value)) date = new Date(value);
+    if (!date || Number.isNaN(date.getTime())) return null;
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function isBlank(value: unknown): boolean {
+    if (Array.isArray(value)) return value.length === 0;
+    return asText(value).trim() === '';
+}
+
+function asList(value: unknown): readonly unknown[] {
+    return Array.isArray(value) ? value : [];
+}
+
+function asPair(value: unknown): readonly [unknown, unknown] {
+    return Array.isArray(value) ? [value[0], value[1]] : [null, null];
+}
+
+// ── Matchers ──
+
+type Matcher = (cell: unknown, value: unknown) => boolean;
+type Comparable = string | number;
+
+/** A comparison over values reduced by `read`; a value it cannot read never matches. */
+function ordered(read: (v: unknown) => Comparable | null, test: (a: Comparable, b: Comparable) => boolean): Matcher {
+    return (cell, value) => {
+        const a = read(cell);
+        const b = read(value);
+        return a !== null && b !== null && test(a, b);
+    };
+}
+
+function between(read: (v: unknown) => Comparable | null): Matcher {
+    return (cell, value) => {
+        const [from, to] = asPair(value);
+        const a = read(cell);
+        const lo = read(from);
+        const hi = read(to);
+        return a !== null && lo !== null && hi !== null && a >= lo && a <= hi;
+    };
+}
+
+/** The comparison operators over one reading of the value — shared by numbers and days. */
+function comparisons(read: (v: unknown) => Comparable | null): Partial<Record<QueryOperator, Matcher>> {
+    const equals = ordered(read, (a, b) => a === b);
+    return {
+        equals,
+        notEquals: (cell, value) => !equals(cell, value),
+        gt: ordered(read, (a, b) => a > b),
+        gte: ordered(read, (a, b) => a >= b),
+        lt: ordered(read, (a, b) => a < b),
+        lte: ordered(read, (a, b) => a <= b),
+        between: between(read),
+    };
+}
+
+const lower = (v: unknown): string => asText(v).toLowerCase();
+
+/** Numeric-first equality, then case-insensitive text: the data-table's long-standing semantics. */
+function looseEquals(cell: unknown, value: unknown): boolean {
+    const a = toQueryNumber(cell);
+    const b = toQueryNumber(value);
+    if (a !== null && b !== null) return a === b;
+    return lower(cell) === lower(value);
+}
+
+const EMPTINESS: Partial<Record<QueryOperator, Matcher>> = {
+    isEmpty: (cell) => isBlank(cell),
+    isNotEmpty: (cell) => !isBlank(cell),
+};
+
+/**
+ * Text, and any condition whose field is undeclared: the data-table's
+ * evaluator, operator for operator — the parity oracle in `query.spec.ts`.
+ */
+const TEXT_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
+    ...EMPTINESS,
+    equals: looseEquals,
+    notEquals: (cell, value) => !looseEquals(cell, value),
+    contains: (cell, value) => lower(cell).includes(lower(value)),
+    notContains: (cell, value) => !lower(cell).includes(lower(value)),
+    startsWith: (cell, value) => lower(cell).startsWith(lower(value)),
+    endsWith: (cell, value) => lower(cell).endsWith(lower(value)),
+    gt: ordered(toQueryNumber, (a, b) => a > b),
+    gte: ordered(toQueryNumber, (a, b) => a >= b),
+    lt: ordered(toQueryNumber, (a, b) => a < b),
+    lte: ordered(toQueryNumber, (a, b) => a <= b),
+    between: between(toQueryNumber),
+    in: (cell, value) => asList(value).some((v) => looseEquals(cell, v)),
+    notIn: (cell, value) => !asList(value).some((v) => looseEquals(cell, v)),
+};
+
+const sameText = (a: unknown, b: unknown): boolean => asText(a) === asText(b);
+const inList = (cell: unknown, value: unknown): boolean => !isBlank(cell) && asList(value).some((v) => looseEquals(cell, v));
+
+/**
+ * Select and custom types compare like the legacy text equality (numeric-first,
+ * case-insensitive), so a saved data-table filter `equals 'us'` keeps matching
+ * `'US'` once its column is typed `select`; a blank cell equals nothing.
+ */
+const SELECT_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
+    ...EMPTINESS,
+    equals: (cell, value) => !isBlank(cell) && looseEquals(cell, value),
+    notEquals: (cell, value) => isBlank(cell) || !looseEquals(cell, value),
+    in: inList,
+    notIn: (cell, value) => !inList(cell, value),
+};
+
+const MULTISELECT_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
+    ...EMPTINESS,
+    containsAny: (cell, value) => asList(value).some((v) => asList(cell).some((c) => sameText(c, v))),
+    containsAll: (cell, value) => asList(value).every((v) => asList(cell).some((c) => sameText(c, v))),
+};
+
+const BOOLEAN_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
+    ...EMPTINESS,
+    isTrue: (cell) => cell === true,
+    isFalse: (cell) => cell === false,
+};
+
+const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Matcher>>>> = {
+    text: TEXT_MATCHERS,
+    number: { ...EMPTINESS, ...comparisons(toQueryNumber) },
+    date: { ...EMPTINESS, ...comparisons(toQueryDay) },
+    boolean: BOOLEAN_MATCHERS,
+    select: SELECT_MATCHERS,
+    multiselect: MULTISELECT_MATCHERS,
+};
+
+/** A custom type compares as a select does. */
+function matcherFor(type: QueryFieldType | undefined, operator: QueryOperator): Matcher | undefined {
+    if (type === undefined) return TEXT_MATCHERS[operator];
+    const table = MATCHERS_BY_TYPE[type] ?? SELECT_MATCHERS;
+    return table[operator] ?? TEXT_MATCHERS[operator];
+}
+
+// ── Evaluation ──
+
+/** How to read a field's value from a record. Default: `record[field]`. */
+export type QueryValueGetter<R> = (record: R, field: string) => unknown;
+
+export interface QueryEvaluateOptions<R> {
+    readonly getValue?: QueryValueGetter<R>;
+}
+
+function readProperty(record: unknown, field: string): unknown {
+    return (record as Record<string, unknown>)[field];
+}
+
+function compileRule<R>(rule: QueryRule, types: ReadonlyMap<string, QueryFieldType>, get: QueryValueGetter<R>): (record: R) => boolean {
+    if (rule.type === 'group') return compileGroup(rule, types, get);
+    const matcher = matcherFor(types.get(rule.field), rule.operator);
+    if (!matcher) return () => true;
+    const { field, value } = rule;
+    return (record) => matcher(get(record, field), value);
+}
+
+/**
+ * An empty group matches everything, negated or not: "no conditions" is no
+ * filter, never "filter out every record".
+ */
+function compileGroup<R>(group: QueryGroup, types: ReadonlyMap<string, QueryFieldType>, get: QueryValueGetter<R>): (record: R) => boolean {
+    if (group.rules.length === 0) return () => true;
+    const tests = group.rules.map((rule) => compileRule(rule, types, get));
+    const combined = group.combinator === 'or'
+        ? (record: R) => tests.some((test) => test(record))
+        : (record: R) => tests.every((test) => test(record));
+    return group.not ? (record) => !combined(record) : combined;
+}
+
+/**
+ * Compiles a query into a predicate: fields are indexed and matchers resolved
+ * once, so filtering many records costs one walk of the rules per record.
+ * A condition on an undeclared field keeps the untyped (text) semantics.
+ */
+export function compileQuery<R = Record<string, unknown>>(
+    query: QueryGroup,
+    fields: readonly QueryField[],
+    options: QueryEvaluateOptions<R> = {},
+): (record: R) => boolean {
+    const types = new Map(fields.map((f) => [f.name, f.type] as const));
+    return compileGroup(query, types, options.getValue ?? readProperty);
+}
+
+/** Whether `record` satisfies `query`. For many records, {@link compileQuery} once and reuse it. */
+export function evaluateQuery<R = Record<string, unknown>>(
+    query: QueryGroup,
+    record: R,
+    fields: readonly QueryField[],
+    options: QueryEvaluateOptions<R> = {},
+): boolean {
+    return compileQuery(query, fields, options)(record);
+}
+
+/** Every leaf condition in the tree, depth-first. */
+export function countConditions(group: QueryGroup | null | undefined): number {
+    if (!group) return 0;
+    return group.rules.reduce((sum, rule) => sum + (rule.type === 'group' ? countConditions(rule) : 1), 0);
+}
+
+// ── Validation ──
+
+function isMissing(value: unknown): boolean {
+    if (value === null || value === undefined) return true;
+    if (typeof value === 'number') return Number.isNaN(value);
+    if (typeof value === 'string') return value.trim() === '';
+    return Array.isArray(value) && value.length === 0;
+}
+
+function rangeKey(type: QueryFieldType, value: unknown): Comparable | null {
+    return type === 'date' ? toQueryDay(value) : toQueryNumber(value);
+}
+
+function valueIssue(condition: QueryCondition, field: QueryField): Pick<QueryIssue, 'code' | 'message'> | null {
+    const kind = valueKind(condition.operator);
+    if (kind === 'none') return null;
+    if (kind !== 'range') {
+        const wrongShape = (kind === 'list') !== Array.isArray(condition.value);
+        return wrongShape || isMissing(condition.value) ? { code: 'missingValue', message: `"${field.label}" needs a value` } : null;
+    }
+    const [from, to] = asPair(condition.value);
+    if (isMissing(from) || isMissing(to)) {
+        return { code: 'incompleteRange', message: `"${field.label}" needs both bounds` };
+    }
+    const lo = rangeKey(field.type, from);
+    const hi = rangeKey(field.type, to);
+    return lo !== null && hi !== null && lo > hi ? { code: 'reversedRange', message: `"${field.label}": the first bound is after the second` } : null;
+}
+
+function conditionIssue(condition: QueryCondition, fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>): Pick<QueryIssue, 'code' | 'message'> | null {
+    if (!condition.field) return { code: 'missingField', message: 'Choose a field' };
+    const field = index.get(condition.field);
+    if (!field) return { code: 'unknownField', message: unknownFieldMessage(condition.field, fields) };
+    if (!isQueryOperator(condition.operator)) {
+        return { code: 'unknownOperator', message: `Unknown operator "${condition.operator}"` };
+    }
+    if (!fieldOperators(field).includes(condition.operator)) {
+        return { code: 'operatorNotAllowed', message: `"${field.label}" does not support "${condition.operator}"` };
+    }
+    return valueIssue(condition, field);
+}
+
+function collectIssues(group: QueryGroup, path: readonly number[], fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>, out: QueryIssue[]): void {
+    group.rules.forEach((rule, i) => {
+        const here = [...path, i];
+        if (rule.type === 'group') {
+            collectIssues(rule, here, fields, index, out);
+            return;
+        }
+        const issue = conditionIssue(rule, fields, index);
+        if (issue) out.push({ path: here, ...(rule.id ? { id: rule.id } : {}), ...issue });
+    });
+}
+
+/**
+ * Every incomplete or invalid condition, at most one per condition, in tree
+ * order. Empty groups are valid: they match everything.
+ */
+export function validateQuery(query: QueryGroup, fields: readonly QueryField[]): QueryIssue[] {
+    const out: QueryIssue[] = [];
+    collectIssues(query, [], fields, new Map(fields.map((f) => [f.name, f])), out);
+    return out;
+}
