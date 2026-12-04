@@ -66,7 +66,7 @@ describe('ResizableComponent', () => {
         expect(panels[1].nativeElement.style.flexBasis).toBe('70%');
     });
 
-    it('should resize horizontal panels on touch drag', () => {
+    it('should resize horizontal panels on touch drag, whatever a second finger does', () => {
         const group = fixture.debugElement.query(By.css('[data-slot="resizable-panel-group"]')).nativeElement;
         mockLayout(group, 1000);
 
@@ -76,21 +76,20 @@ describe('ResizableComponent', () => {
 
         const handle = fixture.debugElement.query(By.directive(ResizableHandleComponent));
         const handleEl = handle.query(By.css('[data-slot="resizable-handle"]'));
+        const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 0 });
+        const other = { identifier: 9, clientX: 20, clientY: 300 };
+        const touch = (type: string, touches: object[], changedTouches: object[]): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches });
 
-        handleEl.triggerEventHandler('touchstart', {
-            preventDefault: () => { },
-            touches: [{ clientX: 500, clientY: 0 }]
-        });
-
-        const move = new Event('touchmove', { bubbles: true, cancelable: true });
-        (move as unknown as { touches: { clientX: number; clientY: number }[] }).touches = [{ clientX: 600, clientY: 0 }];
-        document.dispatchEvent(move);
+        handleEl.triggerEventHandler('touchstart', { preventDefault: () => { }, touches: [finger(500)] });
+        document.dispatchEvent(touch('touchend', [finger(500)], [other]));
+        document.dispatchEvent(touch('touchmove', [other, finger(600)], [finger(600)]));
         fixture.detectChanges();
 
         expect(panels[0].nativeElement.style.flexBasis).toBe('60%');
         expect(panels[1].nativeElement.style.flexBasis).toBe('40%');
 
-        document.dispatchEvent(new Event('touchend', { bubbles: true }));
+        document.dispatchEvent(touch('touchend', [], [finger(600)]));
     });
 
     it('should ignore multi-touch start', () => {
@@ -137,14 +136,14 @@ describe('ResizableComponent', () => {
         });
 
         // Move to 600px (delta +100px -> +10%)
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 600, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 600, clientY: 0 }));
         fixture.detectChanges();
 
         // Panel A should grow to 60%, Panel B shrink to 40%
         expect(panels[0].nativeElement.style.flexBasis).toBe('60%');
         expect(panels[1].nativeElement.style.flexBasis).toBe('40%');
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('re-orients the handle when the group direction changes after init', async () => {
@@ -191,14 +190,14 @@ describe('ResizableComponent', () => {
         });
 
         // Move to 600px (delta +100px -> +10%)
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0, clientY: 600 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 0, clientY: 600 }));
         fixture.detectChanges();
 
         // Panel A should grow to 60%, Panel B shrink to 40%
         expect(panels[0].nativeElement.style.flexBasis).toBe('60%');
         expect(panels[1].nativeElement.style.flexBasis).toBe('40%');
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 });
 
@@ -263,8 +262,8 @@ describe('Resizable drag guards', () => {
 
         fixture.debugElement.query(By.css('[data-slot="resizable-handle"]'))
             .triggerEventHandler('mousedown', { preventDefault: () => { }, clientX: 500, clientY: 0 });
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 600, clientY: 0 }));
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 600, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         fixture.detectChanges();
 
         expect(panel.style.flexBasis).toBe('60%');
@@ -377,26 +376,26 @@ describe('Resizable panel limits and state', () => {
         const fixture = await setupLimitsFixture();
         const panels = startHorizontalDrag(fixture);
 
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 450, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 450, clientY: 0 }));
         fixture.detectChanges();
         expect(panels[0].nativeElement.style.flexBasis).toBe('45%');
 
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 350, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 350, clientY: 0 }));
         fixture.detectChanges();
         expect(panels[0].nativeElement.style.flexBasis).toBe('45%');
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('refuses a drag that would take a panel past its own maxSize', async () => {
         const fixture = await setupLimitsFixture();
         const panels = startHorizontalDrag(fixture);
 
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 750, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 750, clientY: 0 }));
         fixture.detectChanges();
         expect(panels[0].nativeElement.style.flexBasis).toBe('50%');
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('routes a drag through the panels so size and sizeChange stay in step', async () => {
@@ -408,14 +407,14 @@ describe('Resizable panel limits and state', () => {
         const emitted: number[] = [];
         panelA.sizeChange.subscribe((v: number) => emitted.push(v));
 
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 600, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 600, clientY: 0 }));
         fixture.detectChanges();
 
         expect(panelA.size()).toBe(60);
         expect(panelB.size()).toBe(40);
         expect(emitted).toEqual([60]);
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('resizes with the arrow keys along the group axis', async () => {

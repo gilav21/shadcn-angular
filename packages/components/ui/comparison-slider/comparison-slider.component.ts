@@ -14,7 +14,7 @@ import {
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COMPARISON_SLIDER_LOCALES, type ComparisonSliderLocale } from './comparison-slider.locales';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, pointOf } from '../../lib/touch';
 import { createResizeObserver } from '../../lib/observers';
 
 export type ComparisonSliderOrientation = 'horizontal' | 'vertical';
@@ -134,19 +134,18 @@ export class ComparisonSliderComponent implements AfterViewInit {
 
     /** Mouse handler on the whole track: jumps the divider to the click point, then follows the pointer until release — so a click anywhere is also the start of a drag. */
     onTrackMouseDown(event: MouseEvent): void {
-        this.startDrag(event.clientX, event.clientY);
+        this.startDrag(event);
     }
 
     /**
-     * Touch equivalent of {@link onTrackMouseDown}, tracking the first touch
-     * point. The default is prevented so dragging the divider does not scroll the
+     * Touch equivalent of {@link onTrackMouseDown}, tracking the finger that
+     * touched the track. The default is prevented so dragging the divider does not scroll the
      * page; additional simultaneous touches are ignored.
      */
     onTrackTouchStart(event: TouchEvent): void {
         if (event.touches.length === 0) return;
         event.preventDefault();
-        const touch = event.touches[0];
-        this.startDrag(touch.clientX, touch.clientY);
+        this.startDrag(event);
     }
 
     /**
@@ -189,12 +188,14 @@ export class ComparisonSliderComponent implements AfterViewInit {
         }
     }
 
-    private startDrag(clientX: number, clientY: number): void {
+    private startDrag(event: MouseEvent | TouchEvent): void {
+        const { x: clientX, y: clientY } = pointOf(event);
         this.dragCleanup?.();
         this.position.set(this.positionFromPointer(clientX, clientY));
         this.dragCleanup = onPointerDrag(
             (x, y) => this.position.set(this.positionFromPointer(x, y)),
-            () => { this.dragCleanup = null; }
+            () => { this.dragCleanup = null; },
+            event
         );
     }
 

@@ -306,12 +306,13 @@ function isTouchContextMenu(event: MouseEvent, touchedRecently: boolean): boolea
 }
 
 /**
- * Where a mouse event or a touch event happened, in viewport coordinates. For
- * reading the `event` a context-menu directive hands back, which is the
- * `contextmenu` of a right-click or the `touchstart` of a long-press.
+ * Where a mouse event or a touch event happened, in viewport coordinates: for a
+ * touch, the finger the event is about (the one that landed, moved or left), not
+ * one that was already resting. For reading the `event` a context-menu directive
+ * hands back, and the press that starts a drag.
  */
 export function pointOf(event: MouseEvent | TouchEvent): { readonly x: number; readonly y: number } {
-    const source = 'touches' in event ? (event.touches[0] ?? event.changedTouches[0]) : event;
+    const source = 'touches' in event ? (event.changedTouches?.[0] ?? event.touches[0]) : event;
     return { x: source?.clientX ?? 0, y: source?.clientY ?? 0 };
 }
 
@@ -555,36 +556,54 @@ export function dismissOnOutsideTouch(host: Element, onDismiss: () => void): () 
  * for drag operations. Attaches to `window` so the pointer can leave
  * the element during a drag.
  *
+ * Pass the `mousedown` or `touchstart` that began the drag as `start` and the
+ * drag follows that pointer alone: a mouse drag ignores fingers, and a touch
+ * drag follows the finger that grabbed, ignoring the mouse and every other
+ * finger. It ends when that finger leaves the screen. Without `start`, any
+ * pointer moves it and the first release ends it.
+ *
  * @returns A cleanup function to remove all listeners.
  */
 export function onPointerDrag(
     onMove: (clientX: number, clientY: number, event: MouseEvent | TouchEvent) => void,
     onEnd: (event: MouseEvent | TouchEvent) => void,
+    start?: MouseEvent | TouchEvent,
 ): () => void {
+    const byTouch = start !== undefined && 'touches' in start;
+    const byMouse = start !== undefined && !byTouch;
+    const finger = byTouch ? (start.changedTouches?.[0] ?? start.touches[0])?.identifier : undefined;
+    const findFinger = (touches: TouchList): Touch | undefined =>
+        finger === undefined ? touches[0] : Array.from(touches).find(touch => touch.identifier === finger);
+
+    const end = (event: MouseEvent | TouchEvent): void => {
+        cleanup();
+        onEnd(event);
+    };
     const handleMouseMove = (e: MouseEvent): void => onMove(e.clientX, e.clientY, e);
     const handleTouchMove = (e: TouchEvent): void => {
-        if (e.touches.length > 0) {
-            onMove(e.touches[0].clientX, e.touches[0].clientY, e);
-        }
-    };
-    const handleMouseUp = (e: MouseEvent): void => {
-        cleanup();
-        onEnd(e);
+        const touch = findFinger(e.touches);
+        if (touch) onMove(touch.clientX, touch.clientY, e);
+        // Its `touchend` can miss `window` (the touched element was removed): `touches` still tells.
+        else if (finger !== undefined) end(e);
     };
     const handleTouchEnd = (e: TouchEvent): void => {
-        cleanup();
-        onEnd(e);
+        if (finger !== undefined && findFinger(e.touches)) return;
+        end(e);
     };
 
-    globalThis.window?.addEventListener('mousemove', handleMouseMove);
-    globalThis.window?.addEventListener('mouseup', handleMouseUp);
-    globalThis.window?.addEventListener('touchmove', handleTouchMove, { passive: false });
-    globalThis.window?.addEventListener('touchend', handleTouchEnd);
-    globalThis.window?.addEventListener('touchcancel', handleTouchEnd);
+    if (!byTouch) {
+        globalThis.window?.addEventListener('mousemove', handleMouseMove);
+        globalThis.window?.addEventListener('mouseup', end);
+    }
+    if (!byMouse) {
+        globalThis.window?.addEventListener('touchmove', handleTouchMove, { passive: false });
+        globalThis.window?.addEventListener('touchend', handleTouchEnd);
+        globalThis.window?.addEventListener('touchcancel', handleTouchEnd);
+    }
 
     const cleanup = (): void => {
         globalThis.window?.removeEventListener('mousemove', handleMouseMove);
-        globalThis.window?.removeEventListener('mouseup', handleMouseUp);
+        globalThis.window?.removeEventListener('mouseup', end);
         globalThis.window?.removeEventListener('touchmove', handleTouchMove);
         globalThis.window?.removeEventListener('touchend', handleTouchEnd);
         globalThis.window?.removeEventListener('touchcancel', handleTouchEnd);

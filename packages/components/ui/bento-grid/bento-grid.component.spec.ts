@@ -60,11 +60,15 @@ class BentoGridTestHostComponent {
     }
 }
 
-type TouchPoint = { clientX: number; clientY: number };
+type TouchPoint = { identifier?: number; clientX: number; clientY: number };
 
-function makeTouchEvent(type: string, points: TouchPoint[], target?: EventTarget): TouchEvent {
+/** A finger already on the screen, so it is first in `touches` and never the one that grabs. */
+const RESTING_FINGER: TouchPoint = { identifier: 1, clientX: 5, clientY: 400 };
+
+function makeTouchEvent(type: string, points: TouchPoint[], target?: EventTarget, changed = points.slice(-1)): TouchEvent {
     const ev = new Event(type, { bubbles: true }) as unknown as TouchEvent;
     Object.defineProperty(ev, 'touches', { value: points, configurable: true });
+    Object.defineProperty(ev, 'changedTouches', { value: changed, configurable: true });
     if (target) {
         Object.defineProperty(ev, 'target', { value: target, configurable: true });
     }
@@ -875,13 +879,22 @@ describe('BentoGridComponent', () => {
             remove.mockRestore();
         });
 
-        it('onResizeStart works with a touch event', () => {
+        it('a touch resize follows the grabbing finger, not one already resting', () => {
             const grid = getGrid();
             const itemEl = fixture.debugElement.query(By.css('.bento-item')).nativeElement as HTMLElement;
-            const ev = makeTouchEvent('touchstart', [{ clientX: 90, clientY: 90 }], itemEl);
-            grid.onResizeStart(ev, component.items()[0], 'se');
-            expect(grid.resizingItemId()).toBe('1');
-            globalThis.window.dispatchEvent(new MouseEvent('mouseup'));
+            const containerEl = fixture.debugElement.query(By.css('.grid')).nativeElement as HTMLElement;
+            component.gap.set('0px');
+            fixture.detectChanges();
+            mockRect(itemEl, 100, 120);
+            mockRect(containerEl, 400, 480);
+            const finger = (clientX: number): TouchPoint => ({ identifier: 7, clientX, clientY: 90 });
+
+            grid.onResizeStart(
+                makeTouchEvent('touchstart', [RESTING_FINGER, finger(90)], itemEl), component.items()[0], 'se');
+            globalThis.window.dispatchEvent(makeTouchEvent('touchmove', [RESTING_FINGER, finger(190)]));
+
+            expect(grid.resizePreview()?.cols).toBe(component.items()[0].cols + 1);
+            globalThis.window.dispatchEvent(makeTouchEvent('touchend', [RESTING_FINGER]));
         });
     });
 
@@ -921,15 +934,16 @@ describe('BentoGridComponent', () => {
             const containerEl = fixture.debugElement.query(By.css('.grid')).nativeElement as HTMLElement;
             mockRect(itemEl, 100, 120);
             mockRect(containerEl, 400, 480);
-            const ev = makeTouchEvent('touchstart', [{ clientX: 5, clientY: 5 }], handleEl());
+            const finger = (clientX: number): TouchPoint => ({ identifier: 7, clientX, clientY: 5 });
+            const ev = makeTouchEvent('touchstart', [RESTING_FINGER, finger(5)], handleEl());
             grid.onTouchDragStart(ev, component.items()[0]);
             expect(grid.draggedItemId()).toBe('1');
 
             // Grabbed 5px into the card, so x 395 puts the card's left edge in column 4.
-            globalThis.window.dispatchEvent(makeTouchEvent('touchmove', [{ clientX: 395, clientY: 5 }]));
+            globalThis.window.dispatchEvent(makeTouchEvent('touchmove', [RESTING_FINGER, finger(395)]));
             expect(grid.dropPreview()).toEqual({ x: 4, y: 1, cols: 1, rows: 1 });
 
-            globalThis.window.dispatchEvent(makeTouchEvent('touchend', []));
+            globalThis.window.dispatchEvent(makeTouchEvent('touchend', [RESTING_FINGER], undefined, [finger(395)]));
             expect(component.lastItemsChange).toEqual([{ id: '1', x: 4, y: 1, cols: 1, rows: 1, content: 'TouchDrag' }]);
             expect(grid.draggedItemId()).toBeNull();
             expect(grid.dropPreview()).toBeNull();

@@ -449,18 +449,22 @@ describe('ColorPickerComponent', () => {
             expect(picker.saturation()).toBe(before);
         });
 
-        it('onAreaTouchStart updates color from the first touch', async () => {
+        it('a touch drag picks under the grabbing finger, not one already resting', async () => {
             const picker = await openAndGetPicker(fixture);
             stubAreaRect(picker);
-            const ev = new Event('touchstart', { cancelable: true }) as unknown as TouchEvent;
-            Object.defineProperty(ev, 'touches', { value: [{ clientX: 200, clientY: 0 }] });
+            const resting = { identifier: 1, clientX: 0, clientY: 100 };
+            const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 0 });
+            const touch = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+                Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
             picker.hue.set(0);
-            picker.onAreaTouchStart(ev);
-            fixture.detectChanges();
-            expect(picker.saturation()).toBe(100);
-            expect(picker.hsvValue()).toBe(100);
+
+            picker.onAreaTouchStart(touch('touchstart', [resting, finger(200)], [finger(200)]));
             expect(picker.currentColor()).toBe('#ff0000');
-            document.dispatchEvent(new Event('touchend'));
+
+            globalThis.dispatchEvent(touch('touchend', [finger(200)], [resting]));
+            globalThis.dispatchEvent(touch('touchmove', [finger(100)], [finger(100)]));
+            expect(picker.saturation()).toBe(50);
+            globalThis.dispatchEvent(touch('touchend', [], [finger(100)]));
         });
     });
 

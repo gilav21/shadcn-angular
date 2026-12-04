@@ -24,10 +24,10 @@ import {
   isImageFile,
 } from './file-upload.utils';
 
-/** First pointer position of a mouse or touch event, or `null` for a touch that carries none. */
+/** Where a mouse press or the finger that just landed is, or `null` for a touch that carries none. */
 function pointerPosition(event: MouseEvent | TouchEvent): { x: number; y: number } | null {
   if ('touches' in event) {
-    const touch = event.touches[0];
+    const touch = event.changedTouches?.[0] ?? event.touches[0];
     return touch ? { x: touch.clientX, y: touch.clientY } : null;
   }
   return { x: event.clientX, y: event.clientY };
@@ -474,6 +474,7 @@ export class FileUploadComponent {
     this.cropDragCleanup = onPointerDrag(
       (clientX, clientY) => update(clientX - start.x, clientY - start.y, origin, scale),
       () => { this.cropDragCleanup = null; },
+      event,
     );
   }
 

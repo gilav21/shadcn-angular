@@ -819,6 +819,7 @@ export const registry = defineRegistry({
     description: 'Split panes the user can resize by dragging handles, with touch support.',
     tags: ['resizable', 'split', 'panes', 'panels', 'drag'],
     files: ['resizable/index.ts', 'resizable/resizable.component.html', 'resizable/resizable.component.ts', 'resizable/sub/resizable-handle.component.ts', 'resizable/sub/resizable-panel.component.ts'],
+    libFiles: ['touch.ts'],
     testFiles: ['resizable/resizable.component.spec.ts'],
   },
   'scroll-area': {
@@ -880,7 +881,7 @@ export const registry = defineRegistry({
     description: 'Draggable slider for selecting a value or range from a numeric scale.',
     tags: ['slider', 'range', 'track', 'thumb', 'input'],
     files: ['slider/index.ts', 'slider/slider.component.css', 'slider/slider.component.html', 'slider/slider.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'numeric-step.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'numeric-step.ts', 'touch.ts'],
     testFiles: ['slider/slider.component.spec.ts'],
   },
   spinner: {

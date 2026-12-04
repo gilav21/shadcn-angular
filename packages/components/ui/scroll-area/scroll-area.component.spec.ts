@@ -95,6 +95,13 @@ describe('ScrollAreaComponent', () => {
     globalThis.window.dispatchEvent(move);
   };
 
+  /** The last finger leaves: none remain down. */
+  const dispatchTouchEnd = (): void => {
+    const end = new Event('touchend');
+    Object.defineProperty(end, 'touches', { value: [] });
+    globalThis.window.dispatchEvent(end);
+  };
+
   beforeEach(async () => {
     originalResizeObserver = globalThis.ResizeObserver;
     resizeCallbacks = [];
@@ -299,7 +306,7 @@ describe('ScrollAreaComponent', () => {
 
       expect(viewport.scrollTop).toBe(250);
     } finally {
-      globalThis.window.dispatchEvent(new Event('touchend'));
+      dispatchTouchEnd();
     }
   });
 
@@ -340,7 +347,7 @@ describe('ScrollAreaComponent', () => {
       staleDragFirst: false,
       // A thumb resting on the screen edge is the first touch; the grab is the second.
       grab: touchStart([{ identifier: 1, clientX: 300, clientY: 300 }, { identifier: 2, clientX: 5, clientY: 5 }]),
-      move: [{ identifier: 1, clientX: 300, clientY: 325 }, { identifier: 2, clientX: 5, clientY: 30 }],
+      move: [{ identifier: 1, clientX: 300, clientY: 300 }, { identifier: 2, clientX: 5, clientY: 30 }],
     },
     {
       name: 'a touch drag whose touchend never reached the window',
@@ -359,12 +366,12 @@ describe('ScrollAreaComponent', () => {
         scrollArea.onThumbDragStart(touchStart([{ identifier: 1, clientX: 5, clientY: 50 }]), 'vertical');
       }
       scrollArea.onThumbDragStart(grab, 'vertical');
-      // Every finger travels 25px, so this holds whichever finger the drag follows.
+      // Only the grabbing finger travels.
       dispatchTouchMove(move);
 
       expect(viewport.scrollTop).toBe(250);
     } finally {
-      globalThis.window.dispatchEvent(new Event('touchend'));
+      dispatchTouchEnd();
     }
   });
 
@@ -397,7 +404,7 @@ describe('ScrollAreaComponent', () => {
       moveDrag(30);
       expect(viewport.scrollTop).toBe(250);
     } finally {
-      globalThis.window.dispatchEvent(new Event('touchend'));
+      dispatchTouchEnd();
       globalThis.window.dispatchEvent(new MouseEvent('mouseup'));
     }
   });

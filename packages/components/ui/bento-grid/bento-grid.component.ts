@@ -23,7 +23,7 @@ import {
     ContextMenuItemComponent,
 } from '../context-menu';
 import { UiComponentOutletDirective } from '../component-outlet.directive';
-import { onLongPress, onPointerDrag } from '../../lib/touch';
+import { onLongPress, onPointerDrag, pointOf } from '../../lib/touch';
 
 
 
@@ -933,9 +933,8 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
     }
 
     /**
-     * Begins a resize from a grip. Works with both mouse and touch — it reads the
-     * first touch point and then tracks the pointer through the shared
-     * `onPointerDrag` helper, so no separate touch handler is needed. Directions
+     * Begins a resize from a grip. Works with both mouse and touch — it tracks the
+     * pointer or finger that grabbed through the shared `onPointerDrag` helper, so no separate touch handler is needed. Directions
      * are mirrored automatically in RTL. While dragging only a preview moves;
      * {@link itemsChange} is emitted once on release, after shrinking any
      * neighbours the new rectangle swallowed. Widgets cannot go below 1×1.
@@ -946,8 +945,7 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         event.preventDefault();
         event.stopPropagation();
 
-        const startClientX = event instanceof MouseEvent ? event.clientX : event.touches[0].clientX;
-        const startClientY = event instanceof MouseEvent ? event.clientY : event.touches[0].clientY;
+        const { x: startClientX, y: startClientY } = pointOf(event);
 
         const element = (event.target as HTMLElement).closest<HTMLElement>('.bento-item');
         if (!element) return;
@@ -980,9 +978,11 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         };
         this.resizePreview.set({ id: item.id, cols: item.cols, rows: item.rows, x: item.x, y: item.y });
 
+        this.resizeDragCleanup?.();
         this.resizeDragCleanup = onPointerDrag(
             (clientX, clientY) => this.handleResizeMove(clientX, clientY),
-            () => this.handleResizeEnd()
+            () => this.handleResizeEnd(),
+            event
         );
     }
 
@@ -1037,20 +1037,22 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         // Only the grip drags: a touchstart on the body must stay a native scroll gesture.
         if (!(event.target as Element | null)?.closest('[data-slot="bento-drag-handle"]')) return;
 
-        const touch = event.touches[0];
+        const { x, y } = pointOf(event);
         const element = (event.target as HTMLElement).closest<HTMLElement>('.bento-item');
         const rect = element?.getBoundingClientRect() ?? { left: 0, top: 0 };
 
         this.dragOffset.set({
-            x: touch.clientX - rect.left,
-            y: touch.clientY - rect.top
+            x: x - rect.left,
+            y: y - rect.top
         });
 
         this.draggedItemId.set(item.id);
 
+        this.touchDragCleanup?.();
         this.touchDragCleanup = onPointerDrag(
             (clientX, clientY) => this.handleTouchDragMove(clientX, clientY, item),
-            () => this.handleTouchDragEnd()
+            () => this.handleTouchDragEnd(),
+            event
         );
     }
 

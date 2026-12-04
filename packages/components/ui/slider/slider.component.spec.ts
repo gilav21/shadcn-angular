@@ -222,7 +222,7 @@ describe('Slider pointer dragging', () => {
         expect(component.value()).toBeGreaterThanOrEqual(45);
         expect(component.value()).toBeLessThanOrEqual(55);
         // Clean up the document-level listeners
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('updates value as the mouse moves while dragging', () => {
@@ -232,13 +232,13 @@ describe('Slider pointer dragging', () => {
         fixture.detectChanges();
         expect(component.value()).toBe(0);
 
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: rect.right }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: rect.right }));
         fixture.detectChanges();
         expect(component.value()).toBe(100);
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         // After mouseup, further moves do nothing
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: rect.left }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: rect.left }));
         fixture.detectChanges();
         expect(component.value()).toBe(100);
     });
@@ -249,7 +249,7 @@ describe('Slider pointer dragging', () => {
         t.dispatchEvent(new MouseEvent('mousedown', { clientX: rect.right + 500, bubbles: true }));
         fixture.detectChanges();
         expect(component.value()).toBe(100);
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('thumb mousedown starts dragging without jumping the value', () => {
@@ -261,18 +261,21 @@ describe('Slider pointer dragging', () => {
         thumb.dispatchEvent(new MouseEvent('mousedown', { clientX: rect.right, bubbles: true }));
         fixture.detectChanges();
         expect(component.value()).toBe(40);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: rect.right }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: rect.right }));
         fixture.detectChanges();
         expect(component.value()).toBe(100);
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
-    it('touchstart sets value and touchmove updates it', () => {
+    it('a touch drag follows the grabbing finger, not one already resting', () => {
         const t = track();
         const rect = t.getBoundingClientRect();
+        const resting = { identifier: 1, clientX: rect.left + rect.width / 2, clientY: 300 };
         const mkTouch = (type: string, clientX: number): TouchEvent => {
+            const finger = { identifier: 7, clientX, clientY: 0 };
             const ev = new Event(type, { bubbles: true, cancelable: true }) as unknown as TouchEvent;
-            Object.defineProperty(ev, 'touches', { value: [{ clientX, clientY: 0 }] });
+            Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [resting] : [resting, finger] });
+            Object.defineProperty(ev, 'changedTouches', { value: [finger] });
             return ev;
         };
         t.dispatchEvent(mkTouch('touchstart', rect.left));
@@ -282,8 +285,11 @@ describe('Slider pointer dragging', () => {
         document.dispatchEvent(mkTouch('touchmove', rect.right));
         fixture.detectChanges();
         expect(component.value()).toBe(100);
+        document.dispatchEvent(mkTouch('touchend', rect.right));
+        document.dispatchEvent(mkTouch('touchmove', rect.left));
+        expect(component.value()).toBe(100);
 
-        document.dispatchEvent(new Event('touchend'));
+        document.dispatchEvent(new Event('touchend', { bubbles: true }));
     });
 
     it('ignores pointer interactions when disabled', () => {
@@ -317,7 +323,7 @@ describe('Slider pointer dragging', () => {
             t.dispatchEvent(new MouseEvent('mousedown', { clientX: rect.left, bubbles: true }));
             fixture.detectChanges();
             expect(component.value()).toBe(100);
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             fixture.nativeElement.removeAttribute('dir');
         } finally {
             globalThis.getComputedStyle = originalGetComputedStyle;
@@ -524,7 +530,7 @@ describe('SliderComponent — the grid and every way in', () => {
             const clientX = rect.left + fraction * rect.width;
             if (by === 'mouse') {
                 track.dispatchEvent(new MouseEvent('mousedown', { clientX, bubbles: true, cancelable: true }));
-                document.dispatchEvent(new MouseEvent('mouseup'));
+                document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             } else {
                 track.dispatchEvent(touch('touchstart', clientX));
                 document.dispatchEvent(touch('touchend', clientX));
@@ -602,7 +608,7 @@ describe('SliderComponent — the grid and every way in', () => {
         mouseBox.track.dispatchEvent(new MouseEvent('mousedown', { clientX: quarter(mouseBox.rect), bubbles: true, cancelable: true }));
         const beforeDestroy = destroyed.fixture.componentInstance.value();
         destroyed.fixture.destroy();
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: mouseBox.rect.right }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: mouseBox.rect.right }));
 
         const cancelled = mount({ min: 0, max: 100 });
         const touchBox = trackBox(cancelled.fixture);
@@ -659,7 +665,7 @@ describe('SliderComponent — the grid and every way in', () => {
             const middle = rect.left + rect.width / 2;
             if (by === 'mouse') {
                 track.dispatchEvent(new MouseEvent('mousedown', { clientX: middle, bubbles: true, cancelable: true }));
-                if (pointer === 'released') document.dispatchEvent(new MouseEvent('mouseup'));
+                if (pointer === 'released') document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             } else {
                 track.dispatchEvent(touch('touchstart', middle));
                 if (pointer === 'released') document.dispatchEvent(touch('touchend', 0));
@@ -686,13 +692,13 @@ describe('SliderComponent — the grid and every way in', () => {
         const { track, rect } = trackBox(fixture);
         press(fixture, 'ArrowRight');
         track.dispatchEvent(new MouseEvent('mousedown', { clientX: rect.right, bubbles: true, cancelable: true }));
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         track.dispatchEvent(touch('touchstart', rect.right));
         document.dispatchEvent(touch('touchend', 0));
         const thumb: HTMLElement = fixture.nativeElement.querySelector('[data-slot="slider-thumb"]');
         thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: rect.right }));
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: rect.right }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         range(fixture).value = '80';
         range(fixture).dispatchEvent(new Event('input', { bubbles: true }));
         fixture.detectChanges();

@@ -1597,23 +1597,32 @@ describe('DataTableComponent', () => {
         expect(component.cellRange()).toBeNull();
     });
 
-    it('drives a touch-based range drag via onPointerDrag', () => {
+    it('drives a touch-based range drag from the held finger, not one already resting', () => {
         fixture.componentRef.setInput('enableCellRangeSelection', true);
         fixture.detectChanges();
 
         const targetCell = cellEl(2, 'name');
+        const startCell = cellEl(0, 'id');
         const doc = document as Document & { elementFromPoint?: (x: number, y: number) => Element | null };
-        doc.elementFromPoint = () => targetCell;
+        doc.elementFromPoint = (x: number) => (x === 10 ? startCell : targetCell);
 
-        cellEl(0, 'id').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-        const rect = targetCell.getBoundingClientRect();
-        const touchMove = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
-            touches: [{ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }],
-        }) as unknown as TouchEvent;
-        globalThis.dispatchEvent(touchMove);
+        const resting = { identifier: 1, clientX: 5, clientY: 500 };
+        const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 10 });
+        const touch = (type: string, touches: object[], changedTouches: object[]): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches });
+
+        vi.useFakeTimers();
+        try {
+            component.scrollContainerRef()!.nativeElement.dispatchEvent(touch('touchstart', [finger(10)], [finger(10)]));
+            vi.advanceTimersByTime(500);
+        } finally {
+            vi.useRealTimers();
+        }
+        globalThis.dispatchEvent(touch('touchend', [finger(10)], [resting]));
+        globalThis.dispatchEvent(touch('touchmove', [resting, finger(40)], [finger(40)]));
 
         expect(component.cellRange()).toEqual({ startRow: 0, startCol: 'id', endRow: 2, endCol: 'name' });
-        globalThis.dispatchEvent(new MouseEvent('mouseup'));
+        globalThis.dispatchEvent(touch('touchend', [], [finger(40)]));
     });
 
     it('starts a range drag on long-press when cell range selection is enabled', () => {

@@ -11,6 +11,7 @@ import {
   AfterViewInit,
   OnDestroy,
 } from '@angular/core';
+import { onPointerDrag, pointOf } from '../../../lib/touch';
 import { cn, isRtl } from '../../../lib/utils';
 import { ResizablePanelGroupComponent } from '../resizable.component';
 import { ResizablePanelComponent } from './resizable-panel.component';
@@ -188,7 +189,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   onTouchStart(event: TouchEvent): void {
     if (event.touches.length === 1) {
       event.preventDefault();
-      this.startDrag(event.touches[0].clientX, event.touches[0].clientY, true);
+      this.startDrag(event);
     }
   }
 
@@ -203,7 +204,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
    */
   onMouseDown(event: MouseEvent): void {
     event.preventDefault();
-    this.startDrag(event.clientX, event.clientY, false);
+    this.startDrag(event);
   }
 
   /**
@@ -334,33 +335,23 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     };
   }
 
-  private attachListeners(isTouch: boolean, isHorizontal: boolean, onMove: (x: number, y: number) => void): void {
-    const onMouseMove = (e: MouseEvent): void => onMove(e.clientX, e.clientY);
-    const onTouchMove = (e: TouchEvent): void => {
-      if (e.touches.length === 1) { e.preventDefault(); onMove(e.touches[0].clientX, e.touches[0].clientY); }
-    };
-    const onEnd = (): void => { this.cleanupListeners(); };
+  private attachListeners(start: MouseEvent | TouchEvent, isHorizontal: boolean, onMove: (x: number, y: number) => void): void {
     const doc = this.document;
     doc.body.style.cursor = isHorizontal ? 'col-resize' : 'row-resize';
     doc.body.style.userSelect = 'none';
-    if (isTouch) {
-      doc.addEventListener('touchmove', onTouchMove, { passive: false });
-      doc.addEventListener('touchend', onEnd);
-      this.listeners.push(
-        () => doc.removeEventListener('touchmove', onTouchMove),
-        () => doc.removeEventListener('touchend', onEnd)
-      );
-    } else {
-      doc.addEventListener('mousemove', onMouseMove);
-      doc.addEventListener('mouseup', onEnd);
-      this.listeners.push(
-        () => doc.removeEventListener('mousemove', onMouseMove),
-        () => doc.removeEventListener('mouseup', onEnd)
-      );
-    }
+    this.listeners.push(onPointerDrag(
+      (clientX, clientY, event) => {
+        if ('touches' in event) event.preventDefault();
+        onMove(clientX, clientY);
+      },
+      () => this.cleanupListeners(),
+      start,
+    ));
   }
 
-  private startDrag(startX: number, startY: number, isTouch: boolean): void {
+  private startDrag(start: MouseEvent | TouchEvent): void {
+    const { x: startX, y: startY } = pointOf(start);
+    this.cleanupListeners();
     this.isDragging.set(true);
     const handleEl = this.el.nativeElement as HTMLElement;
     const groupEl = handleEl.closest<HTMLElement>('[data-slot="resizable-panel-group"]');
@@ -379,6 +370,6 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const onMove = this.buildMoveHandler(
       { isHorizontal, rtl: this.isOwnDirectionRtl(), containerSize, startX, startY },
       beforeEl, afterEl, startSizeBefore, startSizeAfter);
-    this.attachListeners(isTouch, isHorizontal, onMove);
+    this.attachListeners(start, isHorizontal, onMove);
   }
 }

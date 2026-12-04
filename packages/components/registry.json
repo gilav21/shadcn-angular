@@ -2083,6 +2083,9 @@
       "resizable/sub/resizable-handle.component.ts",
       "resizable/sub/resizable-panel.component.ts"
     ],
+    "libFiles": [
+      "touch.ts"
+    ],
     "testFiles": [
       "resizable/resizable.component.spec.ts"
     ]
@@ -2297,7 +2300,8 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "numeric-step.ts"
+      "numeric-step.ts",
+      "touch.ts"
     ],
     "testFiles": [
       "slider/slider.component.spec.ts"

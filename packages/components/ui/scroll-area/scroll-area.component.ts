@@ -12,7 +12,7 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, pointOf } from '../../lib/touch';
 
 /** The axis a scrollbar thumb drags along. */
 export type ScrollAxis = 'vertical' | 'horizontal';
@@ -193,7 +193,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     const viewport = this.viewportRef?.nativeElement;
     if (!viewport) return;
 
-    const { clientX: startX, clientY: startY } = this.getPointerCoords(event);
+    const { x: startX, y: startY } = pointOf(event);
     const startScrollTop = viewport.scrollTop;
     const startScrollLeft = viewport.scrollLeft;
     // The thumb percentages come from metrics sampled on scroll and resize; content
@@ -209,13 +209,9 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     this.dragTouchId = fromTouch ? (event.changedTouches[0] ?? event.touches[0])?.identifier : undefined;
     this.dragCleanup = onPointerDrag(
       (clientX, clientY, moveEvent) => {
-        // A move of the other input kind (a brushed touchpad mid touch drag, a
-        // finger mid mouse drag) is not this drag's pointer: it neither moves nor ends it.
-        const moveIsTouch = 'touches' in moveEvent;
-        if (moveIsTouch !== fromTouch) return;
         // No button held during a mouse drag means the mouseup was lost (released
         // outside the window).
-        if (!moveIsTouch && moveEvent.buttons === 0) {
+        if ('buttons' in moveEvent && moveEvent.buttons === 0) {
           this.dragCleanup?.();
           this.dragCleanup = undefined;
           return;
@@ -230,6 +226,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
         this.dragCleanup = undefined;
         this.dragTouchId = undefined;
       },
+      event,
     );
   }
 
@@ -278,14 +275,6 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
       ? track.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
       : track.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
     return contentLength * visualScale;
-  }
-
-  private getPointerCoords(event: MouseEvent | TouchEvent): { readonly clientX: number; readonly clientY: number } {
-    if ('touches' in event && event.touches.length > 0) {
-      return { clientX: event.touches[0].clientX, clientY: event.touches[0].clientY };
-    }
-    const mouseEvent = event as MouseEvent;
-    return { clientX: mouseEvent.clientX, clientY: mouseEvent.clientY };
   }
 
   /**
