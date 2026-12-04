@@ -1,0 +1,305 @@
+import { describe, expect, it } from 'vitest';
+import { RFC5545_EXAMPLES, rfcDates } from './__fixtures__/rfc5545-examples';
+import { expandRecurrence, splitSeries } from './recurrence';
+import { parseRRule } from './rrule';
+import type { ExpandedOccurrence, RecurrenceOverride, RecurrenceSource, RRule, TimeWindow, ZonedParts } from './types';
+import { fromZoned, zonedParts } from './zoned';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const NY = 'America/New_York';
+const JERUSALEM = 'Asia/Jerusalem';
+
+/** A wall time `YYYY-MM-DDTHH:mm` (or a date) in `zone`, as epoch ms. */
+function at(local: string, zone: string): number {
+    const [date, time = '00:00'] = local.split('T');
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = time.split(':').map(Number);
+    return fromZoned({ year, month, day, hour, minute }, zone);
+}
+
+function series(rrule: string | undefined, start: number, extra: Partial<RecurrenceSource> = {}): RecurrenceSource {
+    return { seriesId: 'S', start, end: start + HOUR, allDay: false, timeZone: NY, rrule, ...extra };
+}
+
+const starts = (occurrences: ExpandedOccurrence[]): number[] => occurrences.map(occurrence => occurrence.start);
+
+describe('expandRecurrence', () => {
+    it.each(RFC5545_EXAMPLES)('matches RFC 5545 §3.8.5.3: $title', ({ dtstart, rrule, exdates, expected, open }) => {
+        const start = at(dtstart, NY);
+        const [, time] = dtstart.split('T');
+        const [hour, minute] = time.split(':').map(Number);
+        const dates = rfcDates(expected);
+        const expectedStarts = dates.map(date => fromZoned({ ...date, hour, minute }, NY));
+        const last = dates.at(-1);
+        // An open (unbounded) example is checked over the span the RFC lists;
+        // a bounded one over decades, to prove it really ends.
+        const window: TimeWindow = {
+            start,
+            end: open && last ? fromZoned({ ...last, day: last.day + 1 }, NY) : at('2030-01-01', NY),
+        };
+        const result = expandRecurrence([series(rrule, start, { exdates: exdates?.map(local => at(local, NY)) })], [], window);
+        expect(starts(result.occurrences)).toEqual(expectedStarts);
+        expect(result.truncated).toBe(false);
+    });
+
+    it('samples the edge classes: leap-day YEARLY, UNTIL as DATE / local / UTC, DTSTART off the pattern, no rule', () => {
+        const decade: TimeWindow = { start: at('2024-01-01', NY), end: at('2034-01-01', NY) };
+        // A 29 February DTSTART recurs only in leap years (invalid dates are skipped, never moved).
+        const leap = expandRecurrence([series('FREQ=YEARLY', at('2024-02-29T09:00', NY))], [], decade);
+        expect(starts(leap.occurrences)).toEqual(['2024-02-29', '2028-02-29', '2032-02-29'].map(date => at(`${date}T09:00`, NY)));
+
+        // UNTIL=<DATE> includes that whole day; a local DATE-TIME is read in the series' zone; UTC is an instant.
+        const daily = (until: string): number[] => starts(expandRecurrence(
+            [series(`FREQ=DAILY;UNTIL=${until}`, at('2026-06-01T09:00', NY))], [], decade).occurrences);
+        expect(daily('20260603').at(-1)).toBe(at('2026-06-03T09:00', NY));
+        expect(daily('20260603T090000').at(-1)).toBe(at('2026-06-03T09:00', NY));
+        expect(daily('20260603T085959').at(-1)).toBe(at('2026-06-02T09:00', NY));
+        expect(daily('20260603T130000Z').at(-1)).toBe(at('2026-06-03T09:00', NY));
+        expect(daily('20260603T125959Z').at(-1)).toBe(at('2026-06-02T09:00', NY));
+
+        // DTSTART always counts as the first occurrence (RFC 5545 §3.8.5.3), even off the pattern.
+        const offPattern = expandRecurrence([series('FREQ=WEEKLY;COUNT=3;BYDAY=MO', at('2026-06-03T09:00', NY))], [], decade);
+        expect(starts(offPattern.occurrences)).toEqual(['2026-06-03', '2026-06-08', '2026-06-15'].map(date => at(`${date}T09:00`, NY)));
+
+        // No rule: the single occurrence, plus any RDATE.
+        const single = expandRecurrence([series(undefined, at('2026-06-03T09:00', NY), { rdates: [at('2026-07-01T10:00', NY)] })], [], decade);
+        expect(single.occurrences).toEqual([
+            { seriesId: 'S', originalStart: at('2026-06-03T09:00', NY), start: at('2026-06-03T09:00', NY), end: at('2026-06-03T10:00', NY) },
+            { seriesId: 'S', originalStart: at('2026-07-01T10:00', NY), start: at('2026-07-01T10:00', NY), end: at('2026-07-01T11:00', NY) },
+        ]);
+    });
+
+    it('weekly NY 09:00 stays 09:00 NY across March/November; its Jerusalem rendering shifts in the gap weeks', () => {
+        const result = expandRecurrence(
+            [series('FREQ=WEEKLY', at('2026-03-02T09:00', NY))], [], { start: at('2026-03-01', NY), end: at('2026-11-10', NY) });
+        const rows = result.occurrences.map(({ start }) => {
+            const local = zonedParts(start, NY);
+            return { date: `${local.month}/${local.day}`, ny: local.hour, jerusalem: zonedParts(start, JERUSALEM).hour };
+        });
+        expect(rows.every(row => row.ny === 9)).toBe(true);
+        // New York springs forward on 8 March, Israel on 27 March; Israel falls
+        // back on 25 October, New York on 1 November. Between, the gap is 6 hours.
+        const gapWeeks = rows.filter(row => row.jerusalem === 15).map(row => row.date);
+        expect(gapWeeks).toEqual(['3/9', '3/16', '3/23', '10/26']);
+        expect(rows.filter(row => row.jerusalem === 16)).toHaveLength(rows.length - 4);
+
+        // An event spanning a DST change keeps its duration in absolute time.
+        const overnight = expandRecurrence(
+            [series('FREQ=DAILY;COUNT=3', at('2026-03-07T00:30', NY), { end: at('2026-03-07T04:30', NY) })], [],
+            { start: at('2026-03-01', NY), end: at('2026-03-20', NY) });
+        expect(overnight.occurrences.map(({ start, end }) => (end - start) / HOUR)).toEqual([4, 4, 4]);
+
+        // An all-day series is zone-less: UTC midnights, whatever zone it names.
+        const allDay = expandRecurrence([{
+            seriesId: 'A', start: Date.UTC(2026, 2, 6), end: Date.UTC(2026, 2, 7), allDay: true, timeZone: 'Pacific/Chatham', rrule: 'FREQ=WEEKLY;COUNT=3',
+        }], [], { start: Date.UTC(2026, 2, 1), end: Date.UTC(2026, 4, 1) });
+        expect(starts(allDay.occurrences)).toEqual([Date.UTC(2026, 2, 6), Date.UTC(2026, 2, 13), Date.UTC(2026, 2, 20)]);
+    });
+
+    it('EXDATE removes, RDATE adds, override replaces and can move out of the window', () => {
+        const local = (text: string): number => at(text, JERUSALEM);
+        const week: TimeWindow = { start: local('2026-06-07'), end: local('2026-06-14') };
+        const source = series('FREQ=DAILY', local('2026-06-01T10:00'), {
+            timeZone: JERUSALEM,
+            // Tuesday's occurrence is cancelled; Wednesday's EXDATE names the right day but the wrong time.
+            exdates: [local('2026-06-09T10:00'), local('2026-06-10T11:00')],
+            // A Saturday extra, and one that coincides with a generated occurrence.
+            rdates: [local('2026-06-13T15:00'), local('2026-06-08T10:00')],
+        });
+        const override = (recurrenceId: string, start: string, ref: string, seriesId = 'S'): RecurrenceOverride =>
+            ({ seriesId, recurrenceId: local(recurrenceId), start: local(start), end: local(start) + HOUR, ref });
+        const overrides = [
+            override('2026-06-11T10:00', '2026-06-11T14:00', 'thursday later'),
+            override('2026-06-12T10:00', '2026-07-03T10:00', 'friday moved out'),
+            override('2026-06-05T10:00', '2026-06-13T08:00', 'last friday moved in'),
+            override('2026-06-07T10:00', '2026-06-07T12:00', 'another series', 'OTHER'),
+        ];
+        const result = expandRecurrence([source], overrides, week);
+        const occurrence = (original: string, start: string, ref?: string, seriesId = 'S'): ExpandedOccurrence => ({
+            seriesId, originalStart: local(original), start: local(start), end: local(start) + HOUR, ...(ref ? { override: ref } : {}),
+        });
+        expect(result.occurrences).toEqual([
+            occurrence('2026-06-07T10:00', '2026-06-07T10:00'),
+            occurrence('2026-06-07T10:00', '2026-06-07T12:00', 'another series', 'OTHER'),
+            occurrence('2026-06-08T10:00', '2026-06-08T10:00'),
+            occurrence('2026-06-10T10:00', '2026-06-10T10:00'),
+            occurrence('2026-06-11T10:00', '2026-06-11T14:00', 'thursday later'),
+            occurrence('2026-06-05T10:00', '2026-06-13T08:00', 'last friday moved in'),
+            occurrence('2026-06-13T10:00', '2026-06-13T10:00'),
+            occurrence('2026-06-13T15:00', '2026-06-13T15:00'),
+        ]);
+    });
+
+    it('unbounded DAILY over a 1-week window yields 7; impossible rules terminate; the caps report truncated', () => {
+        const week: TimeWindow = { start: at('2426-06-07', NY), end: at('2426-06-14', NY) };
+        // Four centuries of daily periods before the window: expansion jumps to
+        // it instead of walking them (which would also trip the iteration cap).
+        const far = expandRecurrence([series('FREQ=DAILY', at('2026-01-01T09:00', NY))], [], week);
+        expect(starts(far.occurrences)).toEqual(Array.from({ length: 7 }, (...[, day]) => at(`2426-06-${String(7 + day).padStart(2, '0')}T09:00`, NY)));
+        expect(far.truncated).toBe(false);
+
+        // 30 February never happens: no occurrences, and it terminates.
+        const century: TimeWindow = { start: at('2026-01-01', NY), end: at('2126-01-01', NY) };
+        const february30 = expandRecurrence([series('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30', at('2026-01-01T09:00', NY))], [], century);
+        expect(february30).toEqual({ occurrences: [], truncated: false });
+        // The same pattern walked day by day over four centuries runs into the
+        // iteration cap, independent of the occurrence cap, and says so.
+        const daily30 = expandRecurrence([series('FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', at('2026-01-01T09:00', NY))], [],
+            { start: century.start, end: at('2426-01-01', NY) });
+        expect(daily30).toEqual({ occurrences: [], truncated: true });
+
+        // The occurrence cap (default 5,000) keeps the earliest occurrences across all series.
+        const many = expandRecurrence([series('FREQ=DAILY', at('2026-01-01T09:00', NY))], [], century);
+        expect(many.occurrences).toHaveLength(5000);
+        expect(many.truncated).toBe(true);
+        const capped = expandRecurrence(
+            [series('FREQ=DAILY', at('2026-01-01T09:00', NY)), series('FREQ=DAILY', at('2026-01-01T08:00', NY), { seriesId: 'T' })],
+            [], century, { maxOccurrences: 3 });
+        expect(capped.occurrences.map(({ seriesId, start }) => [seriesId, start])).toEqual([
+            ['T', at('2026-01-01T08:00', NY)], ['S', at('2026-01-01T09:00', NY)], ['T', at('2026-01-02T08:00', NY)],
+        ]);
+        expect(capped.truncated).toBe(true);
+
+        // An occurrence still running at the window's start is in it (23:00-01:00 across midnight).
+        const late = expandRecurrence([series('FREQ=DAILY', at('2026-06-01T23:00', NY), { end: at('2026-06-02T01:00', NY) })], [],
+            { start: at('2026-06-05', NY), end: at('2026-06-06', NY) });
+        expect(starts(late.occurrences)).toEqual([at('2026-06-04T23:00', NY), at('2026-06-05T23:00', NY)]);
+    });
+});
+
+describe('splitSeries', () => {
+    const window: TimeWindow = { start: at('2026-01-01', NY), end: at('2028-01-01', NY) };
+
+    it('at occurrence k: UNTIL-based and COUNT-based originals both produce the same union of occurrences as before', () => {
+        const cases = [
+            { rrule: 'FREQ=WEEKLY;UNTIL=20261231T000000Z;BYDAY=MO,WE', start: '2026-06-01T09:00', split: '2026-09-02T09:00' },
+            { rrule: 'FREQ=DAILY;COUNT=10', start: '2026-06-01T09:00', split: '2026-06-04T09:00', counts: [3, 7] },
+            { rrule: 'FREQ=MONTHLY;BYDAY=-1FR', start: '2026-06-26T09:00', split: '2027-01-29T09:00' },
+        ];
+        for (const { rrule, start, split, counts } of cases) {
+            const source = series(rrule, at(start, NY), { exdates: [at('2026-06-03T09:00', NY), at('2026-09-07T09:00', NY)] });
+            const before = expandRecurrence([source], [], window).occurrences;
+            const { original, following } = splitSeries(source, at(split, NY), 'S2');
+            const originalStarts = starts(expandRecurrence([original], [], window).occurrences);
+            const followingStarts = starts(expandRecurrence([following], [], window).occurrences);
+
+            expect([...originalStarts, ...followingStarts], rrule).toEqual(starts(before));
+            expect(Math.max(...originalStarts), rrule).toBeLessThan(at(split, NY));
+            expect(followingStarts[0], rrule).toBe(at(split, NY));
+            expect(following, rrule).toMatchObject({ seriesId: 'S2', start: at(split, NY), end: at(split, NY) + HOUR });
+            // Each half keeps only its own EXDATEs.
+            expect([...(original.exdates ?? []), ...(following.exdates ?? [])], rrule).toEqual(source.exdates);
+            if (counts) {
+                expect([parseRRule(original.rrule ?? '').count, parseRRule(following.rrule ?? '').count], rrule).toEqual(counts);
+            }
+        }
+    });
+
+    it('splits an all-day series with a DATE UNTIL, and refuses a non-occurrence or the first occurrence', () => {
+        const allDay: RecurrenceSource = {
+            seriesId: 'A', start: Date.UTC(2026, 5, 1), end: Date.UTC(2026, 5, 2), allDay: true, timeZone: NY, rrule: 'FREQ=WEEKLY',
+        };
+        const { original, following } = splitSeries(allDay, Date.UTC(2026, 5, 22), 'A2');
+        expect(original.rrule).toBe('FREQ=WEEKLY;UNTIL=20260621');
+        expect(following).toMatchObject({ start: Date.UTC(2026, 5, 22), end: Date.UTC(2026, 5, 23), rrule: 'FREQ=WEEKLY' });
+
+        expect(() => splitSeries(allDay, Date.UTC(2026, 5, 23), 'A2')).toThrow(RangeError);
+        expect(() => splitSeries(allDay, allDay.start, 'A2')).toThrow(RangeError);
+        expect(() => splitSeries({ ...allDay, rrule: undefined }, Date.UTC(2026, 5, 8), 'A2')).toThrow(RangeError);
+    });
+});
+
+/** Deterministic PRNG (mulberry32), so a failing seed replays exactly. */
+function random(seed: number): () => number {
+    let state = seed;
+    return () => {
+        state = (state + 0x6d_2b_79_f5) | 0;
+        let value = Math.imul(state ^ (state >>> 15), 1 | state);
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+        return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
+    };
+}
+
+const PROPERTY_ZONES = [NY, JERUSALEM, 'Europe/London', 'Australia/Lord_Howe', 'Pacific/Chatham', 'Asia/Kolkata'];
+const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+/** A random supported rule and DTSTART, drawn from `next`. */
+function randomSeries(next: () => number): RecurrenceSource {
+    const int = (min: number, max: number): number => min + Math.floor(next() * (max - min + 1));
+    const pick = <T>(items: readonly T[]): T => items[int(0, items.length - 1)];
+    const some = (min: number, max: number): number[] =>
+        [...new Set(Array.from({ length: int(1, 3) }, () => int(min, max)))].sort((a, b) => a - b);
+    const freq = pick(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const);
+    const timeZone = pick(PROPERTY_ZONES);
+    const start = fromZoned({ year: int(2020, 2030), month: int(1, 12), day: int(1, 28), hour: int(0, 23), minute: pick([0, 15, 30, 45]) }, timeZone);
+    const parts = [`FREQ=${freq}`, `INTERVAL=${int(1, 3)}`];
+    const end = pick(['count', 'until', 'none']);
+    if (end === 'count') parts.push(`COUNT=${int(1, 20)}`);
+    if (end === 'until') parts.push(`UNTIL=${new Date(start + int(1, 1000) * DAY).toISOString().replaceAll(/[-:]|\.\d{3}/g, '')}`);
+    const ordinals = freq === 'MONTHLY' || freq === 'YEARLY';
+    const byDay = some(0, 6).map(day => (ordinals && next() < 0.5 ? String(pick([1, 2, 3, -1, -2])) : '') + DAY_CODES[day]);
+    const by = [
+        next() < 0.4 ? `BYDAY=${byDay.join(',')}` : '',
+        freq !== 'WEEKLY' && next() < 0.3 ? `BYMONTHDAY=${some(1, 31).map(day => (next() < 0.3 ? -day : day)).join(',')}` : '',
+        next() < 0.3 ? `BYMONTH=${some(1, 12).join(',')}` : '',
+    ].filter(Boolean);
+    if (by.length > 0 && next() < 0.3) by.push(`BYSETPOS=${pick([1, 2, -1, -2])}`);
+    const rrule = [...parts, ...by, `WKST=${pick(DAY_CODES)}`].join(';');
+    return { seriesId: 'P', start, end: start + HOUR, allDay: false, timeZone, rrule };
+}
+
+/** Whether a local date matches one BYDAY entry, ordinals counted in its month or year as RFC 5545 defines. */
+function matchesByDay(rule: RRule, local: ZonedParts): boolean {
+    const date = Date.UTC(local.year, local.month - 1, local.day);
+    const inMonth = rule.freq === 'MONTHLY' || (rule.freq === 'YEARLY' && rule.byMonth !== undefined);
+    const first = inMonth ? Date.UTC(local.year, local.month - 1, 1) : Date.UTC(local.year, 0, 1);
+    const last = inMonth ? Date.UTC(local.year, local.month, 0) : Date.UTC(local.year, 11, 31);
+    const fromStart = Math.floor((date - first) / (7 * DAY)) + 1;
+    const fromEnd = -(Math.floor((last - date) / (7 * DAY)) + 1);
+    const weekday = new Date(date).getUTCDay();
+    return (rule.byDay ?? []).some(entry =>
+        entry.weekday === weekday && (entry.ordinal === undefined || entry.ordinal === fromStart || entry.ordinal === fromEnd));
+}
+
+/** The BY* filters and the DTSTART wall time an occurrence other than DTSTART must satisfy. */
+function satisfiesRule(source: RecurrenceSource, rule: RRule, occurrence: number): boolean {
+    const local = zonedParts(occurrence, source.timeZone);
+    const first = zonedParts(source.start, source.timeZone);
+    const monthLength = new Date(Date.UTC(local.year, local.month, 0)).getUTCDate();
+    // Same wall time as DTSTART, or the instant it moves to when that time does not exist that day.
+    const wallTime = occurrence === fromZoned({ ...local, hour: first.hour, minute: first.minute, second: 0, millisecond: 0 }, source.timeZone);
+    const month = rule.byMonth?.includes(local.month) ?? true;
+    const monthDay = rule.byMonthDay?.some(day => day === local.day || monthLength + 1 + day === local.day) ?? true;
+    const weekday = rule.byDay === undefined || matchesByDay(rule, local);
+    return wallTime && month && monthDay && weekday;
+}
+
+describe('expandRecurrence properties', () => {
+    // The seed is in the test name, so every run logs it and a failure replays exactly.
+    const seed = Date.now() % 1_000_000_007;
+
+    it(`300 random rules: every occurrence satisfies the BY* filters within [DTSTART, UNTIL]; windows split cleanly (seed ${seed})`, () => {
+        const next = random(seed);
+        const int = (min: number, max: number): number => min + Math.floor(next() * (max - min + 1));
+        for (let index = 0; index < 300; index++) {
+            const source = randomSeries(next);
+            const rule = parseRRule(source.rrule ?? '');
+            const label = `seed ${seed}, rule ${index}: ${source.rrule} from ${new Date(source.start).toISOString()} in ${source.timeZone}`;
+            const a = source.start - int(0, 60) * DAY;
+            const c = a + int(30, 1500) * DAY;
+            const b = int(a, c);
+            const whole = expandRecurrence([source], [], { start: a, end: c }).occurrences;
+            const left = expandRecurrence([source], [], { start: a, end: b }).occurrences;
+            const right = expandRecurrence([source], [], { start: b, end: c }).occurrences;
+            const union = [...new Map([...left, ...right].map(occurrence => [occurrence.originalStart, occurrence])).values()];
+            expect(union, label).toEqual(whole);
+            expect(whole.length, label).toBeLessThanOrEqual(rule.count ?? Infinity);
+            const until = rule.until?.kind === 'utc' ? rule.until.epoch : Infinity;
+            const outside = whole.filter(({ start }) => start < source.start || start > until);
+            expect(outside, label).toEqual([]);
+            const broken = whole.filter(({ start }) => start !== source.start && !satisfiesRule(source, rule, start));
+            expect(broken, label).toEqual([]);
+        }
+    });
+});

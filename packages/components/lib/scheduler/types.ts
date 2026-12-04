@@ -51,3 +51,117 @@ export class TimeZoneError extends Error {
         this.name = 'TimeZoneError';
     }
 }
+
+/** Recurrence frequencies the library expands (RFC 5545 §3.3.10). */
+export type Frequency = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+
+/** One `BYDAY` entry: a weekday, with an ordinal (`2TU` → 2, `-1FR` → -1) when given. */
+export interface ByDay {
+    weekday: Weekday;
+    ordinal?: number;
+}
+
+/**
+ * The `UNTIL` bound, in the form the rule wrote it: a DATE (inclusive of that
+ * whole day), a UTC DATE-TIME (`…Z`), or a local DATE-TIME read in the
+ * series' zone.
+ */
+export type RRuleUntil =
+    | { kind: 'date'; year: number; month: number; day: number }
+    | { kind: 'utc'; epoch: number }
+    | { kind: 'local'; year: number; month: number; day: number; hour: number; minute: number; second: number };
+
+/**
+ * A parsed RFC 5545 RRULE. Only the parts the rule wrote are present, so
+ * `parseRRule(formatRRule(rule))` deep-equals `rule`.
+ */
+export interface RRule {
+    freq: Frequency;
+    interval?: number;
+    count?: number;
+    until?: RRuleUntil;
+    byDay?: ByDay[];
+    byMonthDay?: number[];
+    byMonth?: number[];
+    bySetPos?: number[];
+    /** Week start for `WEEKLY` periods; RFC default Monday. */
+    wkst?: Weekday;
+}
+
+/** Why a rule was rejected. */
+export type RRuleErrorReason = 'invalid' | 'unsupported' | 'missing';
+
+/** The RRULE parts the library supports, in the order `formatRRule` writes them. */
+export const SUPPORTED_RRULE_PARTS = ['FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYDAY', 'BYMONTHDAY', 'BYMONTH', 'BYSETPOS', 'WKST'] as const;
+
+/** Thrown for a malformed or unsupported RRULE; `part` names the offending part. */
+export class RRuleError extends Error {
+    constructor(readonly part: string, readonly reason: RRuleErrorReason, detail: string) {
+        super(reason === 'unsupported'
+            ? `${part} is not supported; supported parts: ${SUPPORTED_RRULE_PARTS.join(', ')}`
+            : `${part}: ${detail}`);
+        this.name = 'RRuleError';
+    }
+}
+
+/**
+ * What the recurrence engine reads from a series: neutral data, never the
+ * developer's own type (the model spec's adapter produces it).
+ *
+ * Timed series keep their wall-clock time in `timeZone`. An all-day series
+ * (`allDay: true`) is zone-less: `start`/`end` are UTC midnights of its dates
+ * and it is expanded in UTC, so it never shifts between zones.
+ */
+export interface RecurrenceSource {
+    /** Identifies the series; overrides point back at it. */
+    seriesId: string;
+    /** First occurrence (DTSTART), epoch ms. */
+    start: number;
+    /** End of the first occurrence, epoch ms, exclusive. Every occurrence keeps `end - start`. */
+    end: number;
+    allDay: boolean;
+    /** IANA zone the wall-clock rule is evaluated in (ignored when `allDay`). */
+    timeZone: string;
+    /** RFC 5545 RRULE value, without the `RRULE:` prefix. */
+    rrule?: string;
+    /** Original starts removed from the series (EXDATE), epoch ms. */
+    exdates?: number[];
+    /** Extra starts added to the series (RDATE), epoch ms. */
+    rdates?: number[];
+}
+
+/** A moved or edited single occurrence (RECURRENCE-ID). */
+export interface RecurrenceOverride {
+    seriesId: string;
+    /** The original start of the occurrence it replaces, epoch ms. */
+    recurrenceId: number;
+    start: number;
+    end: number;
+    /** The caller's own object, handed back on the occurrence. */
+    ref: unknown;
+}
+
+/** One expanded occurrence. */
+export interface ExpandedOccurrence {
+    seriesId: string;
+    /** Start the rule generated (the override's `recurrenceId` when overridden). */
+    originalStart: number;
+    start: number;
+    end: number;
+    /** The override's `ref`, when an override replaced this occurrence. */
+    override?: unknown;
+}
+
+/** A half-open time range `[start, end)`, epoch ms. */
+export interface TimeWindow {
+    start: number;
+    end: number;
+}
+
+/** Result of `expandRecurrence`. */
+export interface ExpansionResult {
+    /** Occurrences overlapping the window, sorted by start, then series. */
+    occurrences: ExpandedOccurrence[];
+    /** True when a cap stopped the expansion: the list is incomplete. */
+    truncated: boolean;
+}
