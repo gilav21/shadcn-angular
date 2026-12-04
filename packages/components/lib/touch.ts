@@ -598,9 +598,14 @@ export function onPointerDrag(
     const handleMouseMove = (e: MouseEvent): void => onMove(e.clientX, e.clientY, e);
     const handleTouchMove = (e: TouchEvent): void => {
         const touch = findFinger(e.touches);
-        if (touch) onMove(touch.clientX, touch.clientY, e);
-        // Its `touchend` can miss `window` (the touched element was removed): `touches` still tells.
-        else if (finger !== undefined) end(e);
+        if (!touch) {
+            // Its `touchend` can miss `window` (the touched element was removed): `touches` still tells.
+            if (finger !== undefined) end(e);
+            return;
+        }
+        // Another finger's move is not this drag's: callers cancel the moves they are given.
+        if (finger !== undefined && e.changedTouches?.length && !findFinger(e.changedTouches)) return;
+        onMove(touch.clientX, touch.clientY, e);
     };
     const handleTouchEnd = (e: TouchEvent): void => {
         if (finger !== undefined && findFinger(e.touches)) return;

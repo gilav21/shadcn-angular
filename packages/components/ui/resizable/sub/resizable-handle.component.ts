@@ -186,13 +186,13 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Begins a resize from one finger on the handle, cancelling the default so the page does not
-   * scroll under the drag. Fingers resting elsewhere do not matter; two landing on the handle are a
-   * pinch and start nothing, and a second one while a finger already drags it is ignored.
+   * scroll under the drag. Fingers resting elsewhere do not matter; two landing together on the bar
+   * are a pinch and start nothing, and while a finger drags any handle of the group a second is ignored.
    */
   onTouchStart(event: TouchEvent): void {
     if (event.targetTouches.length !== 1) return;
     event.preventDefault();
-    if (isDragHeld(this.dragCleanup, event)) return;
+    if (isDragHeld(this.group?.heldDrag, event)) return;
     this.startDrag(event);
   }
 
@@ -350,6 +350,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
       () => this.cleanupListeners(),
       start,
     );
+    if (this.group) this.group.heldDrag = this.dragCleanup;
   }
 
   private startDrag(start: MouseEvent | TouchEvent): void {

@@ -4246,20 +4246,20 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 24511,
-      "lines": 549
+      "bytes": 26399,
+      "lines": 588
     },
     "resizable/resizable.component.ts": {
-      "bytes": 1045,
-      "lines": 31
+      "bytes": 1190,
+      "lines": 34
     },
     "resizable/resizable.stories.ts": {
       "bytes": 5909,
       "lines": 147
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 14467,
-      "lines": 378
+      "bytes": 14546,
+      "lines": 379
     },
     "resizable/sub/resizable-panel.component.ts": {
       "bytes": 4843,
@@ -7328,12 +7328,12 @@
       "lines": 163
     },
     "touch.spec.ts": {
-      "bytes": 40980,
-      "lines": 1039
+      "bytes": 41076,
+      "lines": 1040
     },
     "touch.ts": {
-      "bytes": 25805,
-      "lines": 630
+      "bytes": 26046,
+      "lines": 635
     },
     "utils.ts": {
       "bytes": 3283,

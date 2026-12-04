@@ -559,6 +559,7 @@ describe('onPointerDrag started by a pointer', () => {
         dispose = onPointerDrag(move, end, start);
 
         globalThis.dispatchEvent(touchEvent('touchmove', [resting, grabbing(120)], [grabbing(120)]));
+        globalThis.dispatchEvent(touchEvent('touchmove', [resting, grabbing(120)], [resting]));
         globalThis.dispatchEvent(touchEvent('touchend', [grabbing(120)], [resting]));
         globalThis.dispatchEvent(touchEvent('touchcancel', [grabbing(120)], [resting]));
         globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 900 }));

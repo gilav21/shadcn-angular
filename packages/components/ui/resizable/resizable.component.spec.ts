@@ -239,7 +239,46 @@ class NoPanelsHostComponent { }
 })
 class PlainNeighbourHostComponent { }
 
+@Component({
+    template: `
+    <ui-resizable-panel-group>
+      <ui-resizable-panel [defaultSize]="30">A</ui-resizable-panel>
+      <ui-resizable-handle></ui-resizable-handle>
+      <ui-resizable-panel [defaultSize]="40">B</ui-resizable-panel>
+      <ui-resizable-handle></ui-resizable-handle>
+      <ui-resizable-panel [defaultSize]="30">C</ui-resizable-panel>
+    </ui-resizable-panel-group>
+  `,
+    imports: [ResizablePanelGroupComponent, ResizablePanelComponent, ResizableHandleComponent]
+})
+class ThreePanelHostComponent { }
+
 describe('Resizable drag guards', () => {
+    it('takes one finger at a time across the handles of a group, which share panels', () => {
+        const fixture = TestBed.createComponent(ThreePanelHostComponent);
+        fixture.detectChanges();
+        const [first, second] = fixture.debugElement.queryAll(By.directive(ResizableHandleComponent));
+        const held = { identifier: 1, clientX: 100, clientY: 0 };
+        const other = { identifier: 2, clientX: 700, clientY: 0 };
+        const land = (handle: typeof first, touches: object[], finger: object): void => {
+            handle.query(By.css('[data-slot="resizable-handle"]')).triggerEventHandler('touchstart', {
+                preventDefault: () => { }, touches, targetTouches: [finger], changedTouches: [finger],
+            });
+        };
+        let secondResized = 0;
+        second.componentInstance.resized.subscribe(() => secondResized++);
+
+        land(first, [held], held);
+        land(second, [held, other], other);
+        const moved = { ...other, clientX: 720 };
+        document.dispatchEvent(Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
+            touches: [held, moved], changedTouches: [moved],
+        }));
+
+        expect(secondResized).toBe(0);
+        document.dispatchEvent(Object.assign(new Event('touchend', { bubbles: true }), { touches: [], changedTouches: [] }));
+    });
+
     const triggerDrag = (fixture: ComponentFixture<unknown>) => {
         const handleEl = fixture.debugElement.query(By.css('[data-slot="resizable-handle"]'));
         handleEl.triggerEventHandler('mousedown', {
