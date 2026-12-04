@@ -598,7 +598,7 @@ describe('DataTableComponent - a changed cell is visibly flashed', () => {
 
         const rendered = COLUMNS.map((column, index) => {
             const style = getComputedStyle(cell(column));
-            const timing = [style.animationName.endsWith('ui-cell-flash'), style.animationDuration];
+            const timing = [style.animationName.endsWith('cell-flash'), style.animationDuration];
             // What is left without the animation, as at --motion 0: the tint, over an untouched background.
             cell(column).getAnimations().forEach(animation => animation.cancel());
             return [column, ...timing, style.boxShadow.includes('inset'), style.backgroundColor === backgrounds[index]];
@@ -617,7 +617,7 @@ describe('DataTableComponent - a changed cell is visibly flashed', () => {
         await change(12);
 
         const style = getComputedStyle(cell('price'));
-        expect(style.animationName).toMatch(/ui-cell-flash-again$/);
+        expect(style.animationName).toMatch(/cell-flash-again$/);
         expect(cell('price').getAnimations()).toHaveLength(1);
         expect(style.boxShadow).toContain('0px 0px 0px 2px inset');
         expect(style.boxShadow.split('inset')).toHaveLength(3);

@@ -1658,15 +1658,15 @@
       "lines": 190
     },
     "data-table/data-table.cell-content.ts": {
-      "bytes": 3888,
-      "lines": 94
+      "bytes": 4225,
+      "lines": 101
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 31429,
+      "bytes": 31423,
       "lines": 626
     },
     "data-table/data-table.component.css": {
-      "bytes": 6244,
+      "bytes": 6225,
       "lines": 170
     },
     "data-table/data-table.component.html": {
@@ -1674,11 +1674,11 @@
       "lines": 1542
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 335569,
-      "lines": 7424
+      "bytes": 335995,
+      "lines": 7429
     },
     "data-table/data-table.component.ts": {
-      "bytes": 257493,
+      "bytes": 257715,
       "lines": 6867
     },
     "data-table/data-table.coverage.spec.ts": {

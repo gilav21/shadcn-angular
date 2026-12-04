@@ -28,7 +28,7 @@ import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
-import { isSameCellContent, toCellContent } from "./data-table.cell-content";
+import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
 import {
   DataTableAddonHost,
   AddonSlotRegistry,
@@ -769,6 +769,11 @@ export class DataTableComponent<T>
    * Briefly highlights cells whose value changed between two {@link data}
    * emissions — for live/streaming feeds. Requires a stable {@link getRowId};
    * with the default id function the table warns and skips flashing.
+   *
+   * A cell is unchanged if it holds the same primitive (a Date or a wrapper
+   * counts by its `valueOf`), or a plain object, array, Set or Map of equal
+   * content. Any other object is equal only to itself, so a column holding new
+   * class instances on every fetch needs an `accessorFn` returning what it shows.
    */
   readonly enableCellFlash = input(false);
   /** Milliseconds a changed cell stays highlighted, multiplied by `--motion` (the full value at `0`). See {@link enableCellFlash}. */
@@ -1811,7 +1816,7 @@ export class DataTableComponent<T>
     return this.data().filter((row) => !!selection[getId(row)]);
   });
 
-  private readonly previousCellValues = new Map<string, Map<string, unknown>>();
+  private previousCellValues = new Map<string, Map<string, unknown>>();
   readonly flashingCells = signal<Map<string, CellFlashState>>(new Map());
   /** The latest change of each flashing cell; only that change's timer may end its flash. */
   private readonly flashBatches = new Map<string, number>();
@@ -1831,46 +1836,38 @@ export class DataTableComponent<T>
   }
 
   private diffCellValues(
-    rows: T[], columns: ColumnDef<T>[], getId: (row: T) => string
+    next: Map<string, Map<string, unknown>>, columns: ColumnDef<T>[]
   ): Map<string, CellFlashDirection> {
-    const prev = this.previousCellValues;
     const flashes = new Map<string, CellFlashDirection>();
 
-    for (const row of rows) {
-      const rowId = getId(row);
-      const prevRow = prev.get(rowId);
-      if (!prevRow) continue;
-      this.diffRowCells(row, rowId, columns, prevRow, flashes);
+    for (const [rowId, after] of next) {
+      const before = this.previousCellValues.get(rowId);
+      if (before) this.diffRowCells(rowId, columns, before, after, flashes);
     }
     return flashes;
   }
 
   private diffRowCells(
-    row: T, rowId: string, columns: ColumnDef<T>[],
-    prevRow: Map<string, unknown>, flashes: Map<string, CellFlashDirection>
+    rowId: string, columns: ColumnDef<T>[], before: Map<string, unknown>,
+    after: Map<string, unknown>, flashes: Map<string, CellFlashDirection>
   ): void {
     for (const col of columns) {
-      if (col.enableCellFlash === false) continue;
       const key = String(col.accessorKey);
-      // A column just added has nothing to have changed from.
-      if (key.startsWith('_') || !prevRow.has(key)) continue;
+      // Not there before: a column just added, or one of the table's own `_` columns.
+      if (col.enableCellFlash === false || !before.has(key)) continue;
 
-      const oldVal = prevRow.get(key);
-      const newVal = toCellContent(this.getCellValue(row, col.accessorKey, col));
+      const oldVal = before.get(key);
+      const newVal = after.get(key);
       if (isSameCellContent(oldVal, newVal)) continue;
 
-      const cellKey = `${rowId}:${key}`;
-      flashes.set(cellKey, this.classifyChange(oldVal, newVal));
+      flashes.set(`${rowId}:${key}`, this.classifyChange(oldVal, newVal));
     }
   }
 
   private classifyChange(oldVal: unknown, newVal: unknown): CellFlashDirection {
-    const oldNum = Number(oldVal);
-    const newNum = Number(newVal);
-    if (Number.isFinite(oldNum) && Number.isFinite(newNum)) {
-      return newNum > oldNum ? 'up' : 'down';
-    }
-    return 'changed';
+    const delta = toCellNumber(newVal) - toCellNumber(oldVal);
+    if (delta > 0) return 'up';
+    return delta < 0 ? 'down' : 'changed';
   }
 
   /** The rows cell flash watches: with sub-rows, the whole tree, expanded or not. */
@@ -1880,18 +1877,20 @@ export class DataTableComponent<T>
     return rows.flatMap((row) => [row, ...this.cellFlashRows(getChildren(row) ?? [])]);
   }
 
-  private snapshotCellValues(rows: T[], columns: ColumnDef<T>[], getId: (row: T) => string): void {
-    this.previousCellValues.clear();
+  private snapshotCellValues(
+    rows: T[], columns: ColumnDef<T>[], getId: (row: T) => string
+  ): Map<string, Map<string, unknown>> {
+    const snapshot = new Map<string, Map<string, unknown>>();
     for (const row of rows) {
-      const rowId = getId(row);
       const rowMap = new Map<string, unknown>();
       for (const col of columns) {
         const key = String(col.accessorKey);
         if (key.startsWith('_')) continue;
         rowMap.set(key, toCellContent(this.getCellValue(row, col.accessorKey, col)));
       }
-      this.previousCellValues.set(rowId, rowMap);
+      snapshot.set(getId(row), rowMap);
     }
+    return snapshot;
   }
 
   private setupCellFlashEffect(): void {
@@ -1908,8 +1907,9 @@ export class DataTableComponent<T>
       const columns = this.columns();
       const duration = this.cellFlashDuration();
 
-      const flashes = this.diffCellValues(rows, columns, getId);
-      this.snapshotCellValues(rows, columns, getId);
+      const snapshot = this.snapshotCellValues(rows, columns, getId);
+      const flashes = this.diffCellValues(snapshot, columns);
+      this.previousCellValues = snapshot;
 
       if (flashes.size > 0) this.startFlash(flashes, duration);
     });

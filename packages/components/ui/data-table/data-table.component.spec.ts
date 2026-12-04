@@ -4708,12 +4708,17 @@ describe('DataTableComponent - Cell flash', () => {
         expect(flashOf('2', 'score')).toBe('down');
     });
 
-    it('flashes "changed" for non-numeric value changes', () => {
+    it('flashes "changed" unless one number became a bigger or a smaller one', () => {
         const next = structuredClone(NUM_DATA);
         next[0] = { ...next[0], name: 'Alicia' };
+        // Cleared, blanked, and rewritten as the same number in another type.
+        next[1] = { ...next[1], score: null as unknown as number };
+        next[2] = { ...next[2], score: '' as unknown as number };
+        next[3] = { ...next[3], score: '20.0' as unknown as number };
         component.data.set(next);
         fixture.detectChanges();
-        expect(flashOf('1', 'name')).toBe('changed');
+        expect([flashOf('1', 'name'), flashOf('2', 'score'), flashOf('3', 'score'), flashOf('4', 'score')])
+            .toEqual(['changed', 'changed', 'changed', 'changed']);
     });
 
     it('does not flash the cells that did not change', () => {

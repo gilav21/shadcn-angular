@@ -31,6 +31,13 @@ export function isSameCellContent(before: unknown, after: unknown): boolean {
     return before === after || Object.is(before, after);
 }
 
+/** The number a snapshot holds, or `NaN`: `null`, a blank and a boolean are no numbers. */
+export function toCellNumber(value: unknown): number {
+    const numeric = typeof value === 'number' || typeof value === 'bigint'
+        || (typeof value === 'string' && value.trim() !== '');
+    return numeric ? Number(value) : Number.NaN;
+}
+
 function isReference(value: unknown): value is object {
     return value !== null && (typeof value === 'object' || typeof value === 'function');
 }
