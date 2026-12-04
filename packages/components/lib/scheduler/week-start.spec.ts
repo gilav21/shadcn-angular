@@ -47,9 +47,25 @@ describe('weekStartFor', () => {
         expect(weekStartFor('he')).toBe(0);
         expect(weekStartFor('ar-EG')).toBe(6);
         expect(weekStartFor('dv-MV')).toBe(5);
+        // CLDR 48 moved these to Monday; an older table would say Saturday and Sunday.
+        expect(weekStartFor('ar-AE')).toBe(1);
+        expect(weekStartFor('zh-CN')).toBe(1);
         // A region the table does not list takes CLDR's world default, Monday.
         expect(weekStartFor('en-001')).toBe(1);
         // A locale with no likely region at all ("no linguistic content") too.
         expect(weekStartFor('zxx')).toBe(1);
+    });
+
+    it('the fallback table agrees with the engine\'s own CLDR week data for every region', () => {
+        const engine = new Intl.Locale('und-US') as Intl.Locale & { getWeekInfo?: () => { firstDay: number } };
+        expect(typeof engine.getWeekInfo, 'this check needs an engine with week data').toBe('function');
+        const names = new Intl.DisplayNames('en', { type: 'region' });
+        const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        const regions = [...letters].flatMap(first => [...letters].map(second => first + second))
+            .filter(region => names.of(region) !== region && new Intl.Locale(`und-${region}`).maximize().region === region);
+        const fromEngine = regions.map(region => [region, weekStartFor(`und-${region}`)]);
+
+        for (const { key } of saved) stubLocaleMember(key, undefined);
+        expect(regions.map(region => [region, weekStartFor(`und-${region}`)])).toEqual(fromEngine);
     });
 });

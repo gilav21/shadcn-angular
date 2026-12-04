@@ -161,7 +161,11 @@ export function addDays(instant: InstantInput, days: number, zone: string): numb
     return fromZoned({ ...parts, day: parts.day + days }, zone);
 }
 
-/** Days in a Gregorian month (`month` 1-12). */
+/**
+ * Days in a Gregorian month (`month` 1-12).
+ *
+ * @example daysInMonth(2024, 2) // 29
+ */
 export function daysInMonth(year: number, month: number): number {
     return new Date(utcOf(year, month + 1, 0)).getUTCDate();
 }
@@ -191,7 +195,11 @@ export function startOfDay(instant: InstantInput, zone: string): number {
     return fromZoned({ year, month, day }, zone);
 }
 
-/** Day of week of a Gregorian date, 0 = Sunday. */
+/**
+ * Day of week of a Gregorian date, 0 = Sunday.
+ *
+ * @example weekdayOf(2026, 12, 4) // 5 (Friday)
+ */
 export function weekdayOf(year: number, month: number, day: number): Weekday {
     return new Date(utcOf(year, month, day)).getUTCDay() as Weekday;
 }

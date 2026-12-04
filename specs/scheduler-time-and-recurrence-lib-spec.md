@@ -395,3 +395,23 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+- **2026-12-04 — Temporal support (task 2).** Checked caniuse / MDN
+  (`caniuse.com/temporal`, `caniuse.com/mdn-javascript_builtins_temporal`) and
+  the Chrome 144 release notes: Temporal ships in Firefox 139+ and Chrome/Edge
+  144+, but **no stable Safari** (desktop or iOS 26.x) has it, and Node 25.5
+  (`typeof Temporal === 'undefined'`) does not either. A polyfill would be a
+  runtime dependency, so **Option 2 stands**: `Intl.DateTimeFormat`
+  offsets behind `ZoneOffsetProvider` (`INTL_ZONE_OFFSETS`), so a
+  Temporal-backed provider can replace it later.
+- **2026-12-04 — week-start fallback table (task 2).** The table is CLDR 48
+  as shipped in ICU 78.2. CLDR changed regions over time (AE and CN are now
+  Monday; IS is Sunday), so a test compares the table with the engine's own
+  `getWeekInfo()` for every region; it fails when an engine ships newer CLDR
+  data, which is the signal to refresh the table.
+- **2026-12-04 — UC-16 / T-18 deviation.** T-18 asks for "plain vitest node
+  env", but the repo's single Vitest config always loads `packages/test-setup.ts`,
+  which touches `Element.prototype`, and changing that config is outside this
+  spec's scope. The test therefore proves Angular-freedom statically (sibling
+  imports only, no browser globals) and in the default browser run; the plain
+  Node smoke check is the `npx tsx` command in `node-only.spec.ts`.

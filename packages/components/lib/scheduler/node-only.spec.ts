@@ -2,10 +2,15 @@
  * UC-16: the scheduler library is pure and Angular-free, so a Node server can
  * compute reminders or validate a schedule with the same code.
  *
- * The default suite runs this in the browser like everything else. It also
- * runs unchanged in plain Node, which is the real proof:
+ * The default suite runs in the browser, where Angular and the DOM exist, so
+ * running there proves nothing by itself. The proof is static: every module may
+ * import only its siblings and may touch no browser global, which this test
+ * checks on the source text, so nothing can reach Angular or the DOM.
  *
- *     npx vitest --run --browser.enabled=false --environment=node packages/components/lib/scheduler/node-only.spec.ts
+ * The repo's Vitest config always loads a browser setup file, so the Node smoke
+ * check runs without Vitest (prints 9):
+ *
+ *     npx tsx -e "const s = require('./packages/components/lib/scheduler/index.ts'); console.log(s.zonedParts(s.addDays('2026-03-07T14:00:00Z', 1, 'America/New_York'), 'America/New_York').hour)"
  */
 import { describe, expect, it } from 'vitest';
 

@@ -9,14 +9,16 @@ interface WeekInfo {
 type LocaleWithWeekInfo = Intl.Locale & { getWeekInfo?: () => WeekInfo; weekInfo?: WeekInfo };
 
 /**
- * Regions whose week does not start on Monday, from CLDR 46
- * `supplemental/supplementalData.xml` `<weekData><firstDay>`. Every region not
- * listed takes CLDR's world (`001`) default, Monday.
+ * Regions whose week does not start on Monday, from CLDR 48
+ * `supplemental/supplementalData.xml` `<weekData><firstDay>`, checked region by
+ * region against ICU 78.2's `Intl.Locale#getWeekInfo()` (Node 25). Deprecated
+ * region codes (BU, RH, YD) are left out: `maximize()` never yields them. Every
+ * region not listed takes CLDR's world (`001`) default, Monday.
  */
 const FIRST_DAY_BY_REGION: Readonly<Record<string, Weekday>> = Object.fromEntries([
     ...['MV'].map(region => [region, 5]),
-    ...'AE AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY'.split(' ').map(region => [region, 6]),
-    ...('AG AS BD BR BS BT BW BZ CA CN CO DM DO ET GT GU HK HN ID IL IN JM JP KE KH KR LA MH MM MO MT MX MZ '
+    ...'AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY'.split(' ').map(region => [region, 6]),
+    ...('AG AS BD BR BS BT BW BZ CA CO DM DO ET GT GU HK HN ID IL IN IS JM JP KE KH KR LA MH MM MO MT MX MZ '
         + 'NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW').split(' ').map(region => [region, 0]),
 ]);
 
