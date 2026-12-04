@@ -451,3 +451,33 @@ _(append-only; never delete entries)_
   halves still yield exactly the original occurrences. Also: splitting past the
   100,000-period iteration limit throws a RangeError naming the limit, and a
   window may be unbounded (`±Infinity`).
+- **2026-12-04 — ICS (task 6).** Decisions the spec left open:
+  - *`SchedulerEvent` gained `categories`* (UC-12 imports CATEGORIES; §3.1 had no field).
+  - *Date forms:* all-day is `YYYY-MM-DD`, zoned is local time with its offset
+    plus `timeZone`, UTC ends in `Z`, floating has no offset and no zone.
+  - *Overrides* get the id `${UID}::${recurrenceId}` and `seriesId` = UID.
+  - *TZID* resolves as IANA, then Windows (the full CLDR `windowsZones` territory-001
+    list with current IANA names, plus three retired names, in `windows-zones.ts`),
+    then floating with a warning. VTIMEZONE blocks in the input are not read: the
+    zone's own rules apply.
+  - *DURATION:* days and weeks are nominal (same wall time); an all-day event's time
+    part rounds up to whole days.
+  - *Malformed input:* an END that closes nothing open, and an unclosed VEVENT, are
+    reported as warnings; a date or time outside the calendar throws a RangeError.
+  - *Export of a DST fold:* a zoned instant in the repeated hour of a fall-back night
+    has no TZID wall time, since a reader takes the first pass. Such an end is written
+    as an exact `DURATION:PTnS`, so the event round-trips. Such a start is written in
+    UTC: the instant is kept, the `timeZone` is lost.
+  - *VTIMEZONE* is built from Intl's transitions, sampled from the year before the
+    first event to ten years after the last. A change that follows a one-month yearly
+    rule (nth weekday, last weekday, or a weekday in a 7-day window of month days, e.g.
+    Jerusalem's `BYDAY=FR;BYMONTHDAY=23..29`) through that last year is written as one
+    open-ended RRULE, so it stays right for recurring events after the horizon. Earlier
+    changes are written as they happened.
+  - *Horizon limit:* zones whose change no such rule names (Casablanca follows Ramadan;
+    Cairo's autumn change can fall in November) are exact only to the horizon. After
+    it, the last offset holds. A test checks the written offsets against Intl's to 2060
+    for New York, Jerusalem, Santiago, St John's, Sydney and London, and to the horizon
+    for Cairo and Casablanca.
+  - *Fixtures* are hand-written to the published Outlook and Google formats: no real
+    exports were provided.

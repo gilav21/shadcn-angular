@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import google from './__fixtures__/google.ics?raw';
 import outlook from './__fixtures__/outlook.ics?raw';
-import { parseICS, toICS, WINDOWS_TIME_ZONES } from './ics';
+import { parseICS, toICS } from './ics';
+import { expandRecurrence } from './recurrence';
 import type { SchedulerEvent } from './types';
+import { WINDOWS_TIME_ZONES } from './windows-zones';
 import { assertTimeZone, zoneOffset } from './zoned';
 
 /** The fixtures are stored with LF; real exports use CRLF. */
@@ -111,6 +113,44 @@ const GOOGLE_EVENTS: SchedulerEvent[] = [
     },
 ];
 
+const MINUTE = 60_000;
+
+/** `+0530` → 330. */
+const offsetMinutes = (value: string): number => Number(`${value[0]}1`) * (Number(value.slice(1, 3)) * 60 + Number(value.slice(3, 5)));
+
+/**
+ * Every onset a VTIMEZONE's observances name before `end`, with the offset it
+ * starts, in order: each DTSTART (local time in TZOFFSETFROM) expanded by its
+ * RRULE as a wall-clock rule.
+ */
+function onsets(text: string, zone: string, end: number): { epoch: number; to: number }[] {
+    const vtimezone = new RegExp(`BEGIN:VTIMEZONE\\r\\nTZID:${zone}\\r\\n([\\s\\S]*?)END:VTIMEZONE`).exec(text)?.[1] ?? '';
+    return [...vtimezone.matchAll(/BEGIN:(STANDARD|DAYLIGHT)\r\n([\s\S]*?)END:\1/g)].flatMap(([, , body]) => {
+        const property = (name: string): string | undefined => new RegExp(`^${name}:([^\\r]+)`, 'm').exec(body)?.[1];
+        const [from, to] = [offsetMinutes(property('TZOFFSETFROM') ?? ''), offsetMinutes(property('TZOFFSETTO') ?? '')];
+        const [year, month, day, hour, minute] = (/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/.exec(property('DTSTART') ?? '') ?? []).slice(1).map(Number);
+        const wall = Date.UTC(year, month - 1, day, hour, minute);
+        const rrule = property('RRULE');
+        const walls = rrule === undefined
+            ? [wall]
+            : expandRecurrence([{ seriesId: 'o', start: wall, end: wall, allDay: false, timeZone: 'UTC', rrule }], [], { start: wall, end }).occurrences.map(({ start }) => start);
+        return walls.map(local => ({ epoch: local - from * MINUTE, to }));
+    }).sort((a, b) => a.epoch - b.epoch);
+}
+
+/**
+ * The instants, from the first onset to `end`, where the VTIMEZONE's offset is
+ * not the zone's own: a sample at noon UTC every day, and 30 minutes either
+ * side of every onset, so a change on the wrong day or at the wrong hour shows.
+ */
+function disagreements(text: string, zone: string, end: number): string[] {
+    const list = onsets(text, zone, end);
+    const offsetAt = (instant: number): number | undefined => list.filter(({ epoch }) => epoch <= instant).at(-1)?.to;
+    const samples = list.flatMap(({ epoch }) => [epoch - 30 * MINUTE, epoch + 30 * MINUTE]).filter(instant => instant >= list[0].epoch);
+    for (let day = Math.ceil(list[0].epoch / 86_400_000) * 86_400_000 + 720 * MINUTE; day < end; day += 86_400_000) samples.push(day);
+    return samples.filter(instant => offsetAt(instant) !== zoneOffset(instant, zone)).map(instant => new Date(instant).toISOString());
+}
+
 /** A UTF-8 octet count, as RFC 5545 §3.1 measures line length. */
 const octets = (line: string): number => new TextEncoder().encode(line).length;
 
@@ -161,6 +201,8 @@ describe('parseICS', () => {
         expect(event(['DTSTART;TZID=America/New_York:20260307T090000', 'DURATION:P1DT2H']).end).toBe('2026-03-08T11:00:00-04:00');
         expect(event(['DTSTART;VALUE=DATE:20260227', 'DURATION:P1W']).end).toBe('2026-03-06');
         expect(event(['DTSTART;VALUE=DATE:20260228']).end).toBe('2026-03-01');
+        // An all-day event lasts whole days: a time part rounds up.
+        expect(event(['DTSTART;VALUE=DATE:20260228', 'DURATION:P1DT1H']).end).toBe('2026-03-02');
         expect(event(['DTSTART:20260310T150000Z', 'DURATION:PT1H30M15S']).end).toBe('2026-03-10T16:30:15Z');
     });
 
@@ -168,12 +210,14 @@ describe('parseICS', () => {
         const text = [
             'END:VEVENT',
             'BEGIN:VCALENDAR',
-            'BEGIN:VEVENT', 'UID:hourly', 'SUMMARY:Ping', 'DTSTART:20260601T080000Z', 'DURATION:-PT15M', 'RRULE:FREQ=HOURLY',
+            // A stray END inside an event does not close it; an X- property is only an unknown property.
+            'BEGIN:VEVENT', 'UID:hourly', 'SUMMARY:Ping', 'END:VALARM', 'X-SKIPPED:7', 'DTSTART:20260601T080000Z', 'DURATION:-PT15M', 'RRULE:FREQ=HOURLY',
             'RDATE;VALUE=PERIOD:20260602T080000Z/PT1H', 'ORGANIZER;CN=Front desk:', 'ATTENDEE:mailto:guest@example.com', 'END:VEVENT',
             'BEGIN:VEVENT', 'SUMMARY:No id', 'DTSTART:20260601T080000Z', 'END:VEVENT',
             'BEGIN:VEVENT', 'UID:no-start', 'END:VEVENT',
             'BEGIN:VTODO', 'BEGIN:VALARM', 'TRIGGER:-PT5M', 'END:VALARM', 'END:VTODO',
             'END:VCALENDAR',
+            'BEGIN:VEVENT', 'UID:cut-off', 'DTSTART:20260601T080000Z',
         ].join('\r\n');
         expect(parseICS(text)).toEqual({
             events: [{
@@ -183,14 +227,19 @@ describe('parseICS', () => {
             // A component inside a skipped one goes with it; a skipped component without a UID has none.
             skipped: [{ component: 'VTODO' }],
             warnings: [
+                'END:VEVENT without a matching BEGIN was ignored',
+                'END:VALARM without a matching BEGIN was ignored',
                 'RRULE "FREQ=HOURLY" of event hourly was dropped: FREQ is not supported; supported parts: FREQ, INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS, WKST',
                 'RDATE;VALUE=PERIOD of event hourly is not supported and was skipped',
                 'A VEVENT without UID was skipped',
                 'A VEVENT without DTSTART was skipped',
+                'A VEVENT without END:VEVENT was not imported',
             ],
         });
         const event = (line: string): string => ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', line, 'END:VEVENT', 'END:VCALENDAR'].join('\n');
-        expect(() => parseICS(event('DTSTART:2026-06-01'))).toThrow(RangeError);
+        for (const value of ['2026-06-01', ';VALUE=DATE:20260230', '20260601T240000Z', '20261301T080000', '20260601T086000Z']) {
+            expect(() => parseICS(event(`DTSTART${value.startsWith(';') ? '' : ':'}${value}`)), value).toThrow(RangeError);
+        }
         for (const duration of ['P', 'PT', 'P1H', 'PT1D', '1D']) {
             expect(() => parseICS(event(`DTSTART:20260601T080000Z\nDURATION:${duration}`)), duration).toThrow(RangeError);
         }
@@ -198,7 +247,15 @@ describe('parseICS', () => {
 
     it('maps the Windows time zones Outlook emits to valid IANA zones', () => {
         for (const zone of Object.values(WINDOWS_TIME_ZONES)) expect(() => assertTimeZone(zone)).not.toThrow();
-        expect(WINDOWS_TIME_ZONES['Pacific Standard Time']).toBe('America/Los_Angeles');
+        expect(Object.keys(WINDOWS_TIME_ZONES).length).toBeGreaterThan(135);
+        // Current IANA names, not CLDR's deprecated aliases; retired Windows names still map.
+        expect([
+            'Pacific Standard Time', 'Israel Standard Time', 'India Standard Time', 'FLE Standard Time',
+            'Greenland Standard Time', 'Myanmar Standard Time', 'AUS Eastern Standard Time', 'Mexico Standard Time', 'UTC',
+        ].map(name => WINDOWS_TIME_ZONES[name])).toEqual([
+            'America/Los_Angeles', 'Asia/Jerusalem', 'Asia/Kolkata', 'Europe/Kyiv',
+            'America/Nuuk', 'Asia/Yangon', 'Australia/Sydney', 'America/Mexico_City', 'Etc/UTC',
+        ]);
     });
 });
 
@@ -218,7 +275,13 @@ describe('toICS', () => {
     };
 
     it('toICS output folds at 75 octets (multi-byte safe), uses CRLF, and parseICS(toICS(x)) deep-equals x', () => {
-        const events = [...parseICS(outlook).events, ...parseICS(google).events, multibyte];
+        // Ends in the repeated hour of the fall-back night, at 01:15 EST: no TZID wall time names that instant.
+        const [fallBack] = parseICS(['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:fb', 'SUMMARY:Late shift',
+            'DTSTART;TZID=America/New_York:20261101T004500', 'DURATION:PT90M', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')).events;
+        expect(fallBack.end).toBe('2026-11-01T01:15:00-05:00');
+        // A negative duration (the parser accepts one) round-trips too.
+        const reversed = { ...fallBack, id: 'fb-reversed', start: '2026-11-01T03:00:00-05:00' };
+        const events = [...parseICS(outlook).events, ...parseICS(google).events, multibyte, fallBack, reversed];
         const text = toICS(events, { now });
 
         expect(text.endsWith('\r\n')).toBe(true);
@@ -237,35 +300,61 @@ describe('toICS', () => {
     it('toICS writes an instant without a zone in UTC, drops people without an email, and rejects dates in no known form', () => {
         const loose: SchedulerEvent = {
             id: 'loose', title: 'Loose', start: '2026-06-01T09:00+02:00', end: '2026-06-01T09:30:15.250+02:00',
+            description: 'Mac\rline ends', categories: [],
             organizer: { name: 'Nobody' }, attendees: [{ name: 'No mail' }, { email: 'a@example.com' }],
         };
+        expect(toICS([loose], { now })).not.toContain('CATEGORIES');
         expect(parseICS(toICS([loose], { now })).events).toEqual([{
-            id: 'loose', title: 'Loose', start: '2026-06-01T07:00:00Z', end: '2026-06-01T07:30:15Z', attendees: [{ email: 'a@example.com' }],
+            id: 'loose', title: 'Loose', start: '2026-06-01T07:00:00Z', end: '2026-06-01T07:30:15Z', description: 'Mac\nline ends',
+            attendees: [{ email: 'a@example.com' }],
         }]);
+        // An instant in the repeated hour is kept: written in UTC, it loses only its zone.
+        const repeated: SchedulerEvent = {
+            id: 'r', title: 'R', start: '2026-11-01T01:30:00-05:00', end: '2026-11-01T02:30:00-05:00', timeZone: 'America/New_York',
+        };
+        const [back] = parseICS(toICS([repeated], { now })).events;
+        expect([back.start, Date.parse(back.end)]).toEqual(['2026-11-01T06:30:00Z', Date.parse(repeated.end)]);
+        expect(() => toICS([{ ...loose, start: '2026-02-30' }])).toThrow(RangeError);
         // DTSTAMP defaults to now.
         expect(toICS([loose])).toMatch(/^DTSTAMP:\d{8}T\d{6}Z\r$/m);
         expect(() => toICS([{ ...loose, start: 'June 1' }])).toThrow(RangeError);
         expect(() => toICS([{ ...loose, start: '2026-06-01T9am' }])).toThrow(RangeError);
     });
 
-    it('toICS writes one VTIMEZONE per zone, whose observances agree with the zone', () => {
-        const text = toICS([...parseICS(google).events, multibyte], { now });
+    it('toICS writes one VTIMEZONE per zone, whose observances give the zone\'s own offset at every instant', () => {
+        const at = (timeZone: string, start: string): SchedulerEvent => ({ id: `${timeZone}@${start}`, title: timeZone, start, end: start, timeZone });
+        // Events in the 2000s put the zones' past inside the sampled years: rules that ended (New York 2002-2006),
+        // a new rule in the same month (Jerusalem 2013), a new change time (St John's 2011), and years without
+        // daylight time (Santiago 2015, Cairo 2011-2022).
+        const text = toICS([
+            at('America/New_York', '2003-06-01T09:00:00-04:00'), at('America/New_York', '2026-06-01T09:00:00-04:00'),
+            at('Asia/Jerusalem', '2006-06-01T09:00:00+03:00'), at('Asia/Jerusalem', '2026-06-01T09:00:00+03:00'),
+            at('America/Santiago', '2010-06-01T09:00:00-04:00'), at('America/Santiago', '2026-06-01T09:00:00-04:00'),
+            at('America/St_Johns', '2005-06-01T09:00:00-02:30'), at('America/St_Johns', '2026-06-01T09:00:00-02:30'),
+            at('Australia/Sydney', '2026-06-01T09:00:00+10:00'), at('Europe/London', '2026-06-01T09:00:00+01:00'),
+            at('Africa/Cairo', '2005-06-01T09:00:00+03:00'), at('Africa/Cairo', '2026-06-01T09:00:00+03:00'),
+            at('Africa/Casablanca', '2026-06-01T09:00:00+01:00'),
+        ], { now });
         const zones = [...text.matchAll(/^BEGIN:VTIMEZONE\r\nTZID:([^\r]+)$/gm)].map(match => match[1]);
-        expect(zones).toEqual(['America/New_York', 'Asia/Jerusalem']);
-        // New York: daylight from the second Sunday in March, standard from the first Sunday in November,
-        // from the year before the earliest event so that every event falls after an observance starts.
-        expect(text).toContain([
-            'BEGIN:DAYLIGHT', 'DTSTART:20250309T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU', 'TZOFFSETFROM:-0500', 'TZOFFSETTO:-0400', 'END:DAYLIGHT',
-        ].join('\r\n'));
-        expect(text).toContain([
-            'BEGIN:STANDARD', 'DTSTART:20251102T020000', 'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0500', 'END:STANDARD',
-        ].join('\r\n'));
-        // Jerusalem starts daylight time on the Friday before the last Sunday of March: no yearly
-        // BYDAY rule says that, so its 2026 transitions are written as they are.
-        expect(text).toContain([
-            'BEGIN:DAYLIGHT', 'DTSTART:20260327T020000', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0300', 'END:DAYLIGHT',
-        ].join('\r\n'));
-        expect(zoneOffset(Date.parse('2026-03-27T00:30:00Z'), 'Asia/Jerusalem')).toBe(180);
+        expect(zones).toEqual([
+            'America/New_York', 'Asia/Jerusalem', 'America/Santiago', 'America/St_Johns', 'Australia/Sydney', 'Europe/London', 'Africa/Cairo', 'Africa/Casablanca',
+        ]);
+
+        // A rule that holds through the last sampled year is written once and keeps going, so these zones
+        // are right to 2060; changes before it are written out as they happened.
+        const end = Date.UTC(2061, 0, 1);
+        for (const zone of zones.slice(0, -2)) expect(disagreements(text, zone, end), zone).toEqual([]);
+        expect(text).toContain('DTSTART:20061029T020000\r\nTZOFFSETFROM:-0400');
+        // The three kinds of yearly rule: the nth weekday, the last one, and a weekday in a window of month days.
+        expect(text).toContain('RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=1SU');
+        expect(text).toContain('RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU');
+        expect(text).toContain('RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=FR;BYMONTHDAY=23,24,25,26,27,28,29');
+        // Casablanca follows Ramadan and Cairo's autumn change (the day after October's last Thursday) can fall
+        // in November: no one-month yearly rule names them, so their changes are written out to ten years after
+        // the last event.
+        const casablanca = text.slice(text.indexOf('TZID:Africa/Casablanca'));
+        expect(casablanca.slice(0, casablanca.indexOf('END:VTIMEZONE'))).not.toContain('RRULE');
+        for (const zone of zones.slice(-2)) expect(disagreements(text, zone, Date.UTC(2037, 0, 1)), zone).toEqual([]);
 
         // A zone without transitions still gets one STANDARD observance; UTC and floating events need none.
         const tokyo = toICS([{ id: 't', title: 'T', start: '2026-06-01T09:00:00+09:00', end: '2026-06-01T10:00:00+09:00', timeZone: 'Asia/Tokyo' }], { now });

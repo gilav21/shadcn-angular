@@ -1,5 +1,6 @@
 import { formatRRule, parseRRule, WEEKDAY_CODES } from './rrule';
-import { RRuleError, type AttendeeStatus, type EventPerson, type ICSImport, type SchedulerEvent, type SkippedComponent } from './types';
+import type { AttendeeStatus, EventPerson, ICSImport, RRuleError, SchedulerEvent, SkippedComponent } from './types';
+import { WINDOWS_TIME_ZONES } from './windows-zones';
 import { addDays, assertTimeZone, daysInMonth, fromZoned, weekdayOf, zoneOffset, zonedParts } from './zoned';
 
 const SECOND = 1000;
@@ -7,76 +8,13 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/**
- * Windows time zone names, as Outlook and Exchange write them in TZID, to IANA
- * zones. From CLDR `windowsZones.xml` (territory 001, the "golden" zone of each
- * Windows name); where CLDR keeps a deprecated alias the current IANA name is
- * used (Asia/Calcutta → Asia/Kolkata).
- *
- * @example WINDOWS_TIME_ZONES['Israel Standard Time'] // 'Asia/Jerusalem'
- */
-export const WINDOWS_TIME_ZONES: Readonly<Record<string, string>> = {
-    'Dateline Standard Time': 'Etc/GMT+12',
-    'UTC-11': 'Etc/GMT+11',
-    'Hawaiian Standard Time': 'Pacific/Honolulu',
-    'Alaskan Standard Time': 'America/Anchorage',
-    'Pacific Standard Time': 'America/Los_Angeles',
-    'US Mountain Standard Time': 'America/Phoenix',
-    'Mountain Standard Time': 'America/Denver',
-    'Central America Standard Time': 'America/Guatemala',
-    'Central Standard Time': 'America/Chicago',
-    'Central Standard Time (Mexico)': 'America/Mexico_City',
-    'Canada Central Standard Time': 'America/Regina',
-    'SA Pacific Standard Time': 'America/Bogota',
-    'Eastern Standard Time': 'America/New_York',
-    'US Eastern Standard Time': 'America/Indiana/Indianapolis',
-    'Atlantic Standard Time': 'America/Halifax',
-    'Newfoundland Standard Time': 'America/St_Johns',
-    'E. South America Standard Time': 'America/Sao_Paulo',
-    'SA Eastern Standard Time': 'America/Cayenne',
-    'Argentina Standard Time': 'America/Argentina/Buenos_Aires',
-    'UTC-02': 'Etc/GMT+2',
-    'Azores Standard Time': 'Atlantic/Azores',
-    UTC: 'Etc/UTC',
-    'GMT Standard Time': 'Europe/London',
-    'Greenwich Standard Time': 'Atlantic/Reykjavik',
-    'W. Europe Standard Time': 'Europe/Berlin',
-    'Central Europe Standard Time': 'Europe/Budapest',
-    'Romance Standard Time': 'Europe/Paris',
-    'Central European Standard Time': 'Europe/Warsaw',
-    'W. Central Africa Standard Time': 'Africa/Lagos',
-    'GTB Standard Time': 'Europe/Bucharest',
-    'E. Europe Standard Time': 'Europe/Chisinau',
-    'Egypt Standard Time': 'Africa/Cairo',
-    'FLE Standard Time': 'Europe/Kiev',
-    'Israel Standard Time': 'Asia/Jerusalem',
-    'South Africa Standard Time': 'Africa/Johannesburg',
-    'Turkey Standard Time': 'Europe/Istanbul',
-    'Jordan Standard Time': 'Asia/Amman',
-    'Arabic Standard Time': 'Asia/Baghdad',
-    'Arab Standard Time': 'Asia/Riyadh',
-    'Russian Standard Time': 'Europe/Moscow',
-    'E. Africa Standard Time': 'Africa/Nairobi',
-    'Iran Standard Time': 'Asia/Tehran',
-    'Arabian Standard Time': 'Asia/Dubai',
-    'Pakistan Standard Time': 'Asia/Karachi',
-    'India Standard Time': 'Asia/Kolkata',
-    'Nepal Standard Time': 'Asia/Kathmandu',
-    'Bangladesh Standard Time': 'Asia/Dhaka',
-    'SE Asia Standard Time': 'Asia/Bangkok',
-    'China Standard Time': 'Asia/Shanghai',
-    'Singapore Standard Time': 'Asia/Singapore',
-    'Taipei Standard Time': 'Asia/Taipei',
-    'Tokyo Standard Time': 'Asia/Tokyo',
-    'Korea Standard Time': 'Asia/Seoul',
-    'Cen. Australia Standard Time': 'Australia/Adelaide',
-    'E. Australia Standard Time': 'Australia/Brisbane',
-    'AUS Eastern Standard Time': 'Australia/Sydney',
-    'W. Australia Standard Time': 'Australia/Perth',
-    'Lord Howe Standard Time': 'Australia/Lord_Howe',
-    'New Zealand Standard Time': 'Pacific/Auckland',
-    'UTC+12': 'Etc/GMT-12',
-};
+/** The wall time `fields` names as if it were UTC, or a RangeError when it is no calendar date and time of day. */
+function wallEpoch(fields: number[], value: string): number {
+    const [year, month, day, hour = 0, minute = 0, second = 0] = fields;
+    const valid = month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month) && hour <= 23 && minute <= 59 && second <= 59;
+    if (!valid) throw new RangeError(`"${value}" is not a calendar date and time of day`);
+    return Date.UTC(year, month - 1, day, hour, minute, second);
+}
 
 // ─── Date values ────────────────────────────────────────────────────────────
 
@@ -126,11 +64,30 @@ function basicOf(stamp: Stamp): string {
     return stamp.kind === 'date' ? date : `${date}T${pad(hour)}${pad(minute)}${pad(second)}`;
 }
 
-/** A stamp as a property's parameters and value: `;VALUE=DATE:20261225`, `;TZID=Asia/Jerusalem:20261102T090000`, `:20260310T150000Z`. */
+/**
+ * Whether a zoned instant can be written as TZID wall time: a reader resolves
+ * a repeated wall time to its first pass (RFC 5545 §3.3.5), so an instant in
+ * the second pass of a fall-back hour cannot be.
+ */
+function isWallTimeExact(stamp: Stamp & { kind: 'zoned' }): boolean {
+    const [year, month, day, hour, minute, second] = wallFields(stamp);
+    return fromZoned({ year, month, day, hour, minute, second }, stamp.zone) === Math.floor(stamp.epoch / SECOND) * SECOND;
+}
+
+/**
+ * A stamp as a property's parameters and value: `;VALUE=DATE:20261225`,
+ * `;TZID=Asia/Jerusalem:20261102T090000`, `:20260310T150000Z`. A zoned instant
+ * no wall time names is written in UTC, which keeps the instant.
+ */
 function icsDate(stamp: Stamp): string {
     if (stamp.kind === 'date') return `;VALUE=DATE:${basicOf(stamp)}`;
-    if (stamp.kind === 'zoned') return `;TZID=${stamp.zone}:${basicOf(stamp)}`;
-    return `:${basicOf(stamp)}${stamp.kind === 'utc' ? 'Z' : ''}`;
+    if (stamp.kind === 'zoned' && isWallTimeExact(stamp)) return `;TZID=${stamp.zone}:${basicOf(stamp)}`;
+    return stamp.kind === 'floating' ? `:${basicOf(stamp)}` : `:${basicOf({ kind: 'utc', epoch: stamp.epoch })}Z`;
+}
+
+/** An exact DURATION (`PT5400S`), for an end no wall time names. */
+function exactDuration(milliseconds: number): string {
+    return `${milliseconds < 0 ? '-' : ''}PT${Math.abs(Math.round(milliseconds / SECOND))}S`;
 }
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(.+))?$/;
@@ -141,12 +98,13 @@ function stampOfIso(iso: string, zone: string | undefined, allDay: boolean): Sta
     const date = ISO_DATE.exec(iso);
     const time = date?.[4] === undefined ? undefined : ISO_TIME.exec(date[4]);
     if (!date || (date[4] !== undefined && !time)) throw new RangeError(`"${iso}" is not an ISO 8601 date or date-time`);
-    const [year, month, day] = [1, 2, 3].map(index => Number(date[index]));
-    const midnight = Date.UTC(year, month - 1, day);
-    if (allDay || !time) return { kind: 'date', epoch: midnight };
-    const wall = midnight + Number(time[1]) * HOUR + Number(time[2]) * MINUTE + Number(time[3] ?? 0) * SECOND;
-    if (time[4] === undefined) return { kind: 'floating', epoch: wall };
-    const instant = time[4] === 'Z' ? wall : Date.parse(`${iso.slice(0, 10)}T${pad(Number(time[1]))}:${time[2]}:${pad(Number(time[3] ?? 0))}${time[4]}`);
+    const fields = [date[1], date[2], date[3], time?.[1], time?.[2], time?.[3]].filter(field => field !== undefined).map(Number);
+    const wall = wallEpoch(fields, iso);
+    if (allDay || !time) return { kind: 'date', epoch: Math.floor(wall / DAY) * DAY };
+    const offset = time[4] ?? '';
+    if (!offset) return { kind: 'floating', epoch: wall };
+    const minutesEast = offset === 'Z' ? 0 : Number(`${offset[0]}1`) * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6)));
+    const instant = wall - minutesEast * MINUTE;
     return zone === undefined ? { kind: 'utc', epoch: instant } : { kind: 'zoned', epoch: instant, zone };
 }
 
@@ -253,11 +211,9 @@ class EventReader {
     private stamp(line: ContentLine, value: string): Stamp {
         const match = /^(\d{4})(\d{2})(\d{2})(?:T(\d{6}Z?))?$/.exec(value);
         if (!match) throw new RangeError(`${line.name} "${value}" is not an iCalendar DATE or DATE-TIME`);
-        const [year, month, day] = [1, 2, 3].map(index => Number(match[index]));
         const time = match[4] ?? '';
-        const midnight = Date.UTC(year, month - 1, day);
-        if (time === '' || line.params.get('VALUE') === 'DATE') return { kind: 'date', epoch: midnight };
-        const wall = midnight + Number(time.slice(0, 2)) * HOUR + Number(time.slice(2, 4)) * MINUTE + Number(time.slice(4, 6)) * SECOND;
+        const wall = wallEpoch([match[1], match[2], match[3], time.slice(0, 2), time.slice(2, 4), time.slice(4, 6)].map(Number), value);
+        if (time === '' || line.params.get('VALUE') === 'DATE') return { kind: 'date', epoch: Math.floor(wall / DAY) * DAY };
         if (time.endsWith('Z')) return { kind: 'utc', epoch: wall };
         const tzid = line.params.get('TZID');
         const zone = tzid === undefined ? undefined : resolveZone(tzid);
@@ -386,14 +342,21 @@ function addDuration(start: Stamp, duration: string): Stamp {
     const wholeDays = sign * (weeks * 7 + days);
     const exact = sign * (hours * HOUR + minutes * MINUTE + seconds * SECOND);
     if (start.kind === 'zoned') return { ...start, epoch: addDays(start.epoch, wholeDays, start.zone) + exact };
+    // An all-day event lasts whole days, so a time part rounds up to the next one.
+    if (start.kind === 'date') return { ...start, epoch: start.epoch + (wholeDays + Math.sign(exact) * Math.ceil(Math.abs(exact) / DAY)) * DAY };
     return { ...start, epoch: start.epoch + wholeDays * DAY + exact };
 }
 
-/** A component `parseICS` is reading: the VEVENT's lines, or a skipped component's UID. */
+/**
+ * A component `parseICS` is reading: its lines, the skipped component it
+ * belongs to, and (for a VEVENT) the skipped components nested in it, which
+ * take the event's UID when it ends.
+ */
 interface Frame {
     component: string;
     lines: ContentLine[];
     skipped?: SkippedComponent;
+    pending?: SkippedComponent[];
 }
 
 /** Components that are part of the calendar's structure, not skipped content. */
@@ -423,9 +386,14 @@ export function parseICS(text: string): ICSImport {
     for (const line of unfold(text).map(parseContentLine)) {
         const top = stack.at(-1);
         if (line.name === 'BEGIN') stack.push(begin(line.value.toUpperCase(), top, result));
-        else if (line.name === 'END') end(stack.pop(), stack.at(-1), result);
-        else top?.lines.push(line);
+        else if (line.name !== 'END') top?.lines.push(line);
+        // An END that closes nothing open is ignored, so it cannot close an outer component early.
+        else if (top?.component === line.value.toUpperCase()) {
+            stack.pop();
+            end(top, stack.at(-1), result);
+        } else result.warnings.push(`END:${line.value} without a matching BEGIN was ignored`);
     }
+    if (stack.some(frame => frame.component === 'VEVENT' && !frame.skipped)) result.warnings.push('A VEVENT without END:VEVENT was not imported');
     return result;
 }
 
@@ -438,18 +406,21 @@ function begin(component: string, parent: Frame | undefined, result: ICSImport):
     return { component, lines: [], skipped };
 }
 
-function end(frame: Frame | undefined, parent: Frame | undefined, result: ICSImport): void {
-    if (!frame) return;
+function end(frame: Frame, parent: Frame | undefined, result: ICSImport): void {
     if (frame.skipped) {
         const uid = frame.lines.find(line => line.name === 'UID')?.value;
         if (uid !== undefined && frame.skipped.component === frame.component) frame.skipped.uid = uid;
         // A VALARM has no UID of its own: it takes its event's, read when the event ends.
-        else if (parent?.component === 'VEVENT') parent.lines.push({ name: 'X-SKIPPED', params: new Map(), value: String(result.skipped.indexOf(frame.skipped)) });
+        else if (parent?.component === 'VEVENT') {
+            parent.pending ??= [];
+            parent.pending.push(frame.skipped);
+        }
         return;
     }
     if (frame.component !== 'VEVENT') return;
     const reader = new EventReader(frame.lines, result.warnings);
-    for (const line of frame.lines.filter(({ name }) => name === 'X-SKIPPED')) result.skipped[Number(line.value)].uid = reader.uid;
+    const uid = reader.uid;
+    if (uid !== undefined) for (const skipped of frame.pending ?? []) skipped.uid = uid;
     const event = reader.read();
     if (event) result.events.push(event);
 }
@@ -457,7 +428,7 @@ function end(frame: Frame | undefined, parent: Frame | undefined, result: ICSImp
 // ─── Export ─────────────────────────────────────────────────────────────────
 
 const escapeText = (value: string): string =>
-    value.replaceAll('\r\n', '\n').replace(/[\\;,\n]/g, char => (char === '\n' ? '\\n' : `\\${char}`));
+    value.replace(/\r\n?/g, '\n').replace(/[\\;,\n]/g, char => (char === '\n' ? '\\n' : `\\${char}`));
 
 /** A parameter value, quoted when it holds `:` `;` or `,` (a double quote cannot appear in one, so it becomes `'`). */
 function paramValue(value: string): string {
@@ -496,6 +467,16 @@ function personLine(name: string, person: EventPerson, status?: AttendeeStatus):
     return `${name}${cn}${partstat}:mailto:${person.email}`;
 }
 
+/**
+ * DTEND, or an exact DURATION when the end is a zoned instant no wall time
+ * names: a UTC DTEND would not be in DTSTART's zone, which RFC 5545 requires
+ * of a TZID DTSTART.
+ */
+function endLine(start: Stamp, end: Stamp): string {
+    if (end.kind === 'zoned' && !isWallTimeExact(end)) return `DURATION:${exactDuration(end.epoch - start.epoch)}`;
+    return `DTEND${icsDate(end)}`;
+}
+
 /** The VEVENT lines of one event. */
 function eventLines(event: SchedulerEvent, stamp: string): string[] {
     const allDay = event.allDay ?? !event.start.includes('T');
@@ -507,7 +488,7 @@ function eventLines(event: SchedulerEvent, stamp: string): string[] {
         `UID:${event.seriesId ?? event.id}`,
         `DTSTAMP:${stamp}`,
         `DTSTART${icsDate(date(event.start))}`,
-        `DTEND${icsDate(date(event.end))}`,
+        endLine(date(event.start), date(event.end)),
         event.recurrenceId === undefined ? undefined : `RECURRENCE-ID${icsDate(date(event.recurrenceId))}`,
         `SUMMARY:${escapeText(event.title)}`,
         text('DESCRIPTION', event.description),
@@ -515,7 +496,7 @@ function eventLines(event: SchedulerEvent, stamp: string): string[] {
         event.rrule && `RRULE:${formatRRule(parseRRule(event.rrule))}`,
         ...(event.exdates ?? []).map(iso => `EXDATE${icsDate(date(iso))}`),
         ...(event.rdates ?? []).map(iso => `RDATE${icsDate(date(iso))}`),
-        event.categories && `CATEGORIES:${event.categories.map(escapeText).join(',')}`,
+        event.categories?.length ? `CATEGORIES:${event.categories.map(escapeText).join(',')}` : undefined,
         event.color && `COLOR:${event.color}`,
         event.organizer && personLine('ORGANIZER', event.organizer),
         ...(event.attendees ?? []).map(({ status, ...person }) => personLine('ATTENDEE', person, status)),
@@ -552,13 +533,21 @@ function transitions(zone: string, from: number, to: number): Transition[] {
     return found;
 }
 
-/** A transition's local start (wall time in the offset it ends) and the BYDAY ordinals that name its day. */
-function describeTransition({ epoch, from }: Transition): { local: number; month: number; weekday: number; ordinals: number[]; time: number } {
-    const local = epoch + from * MINUTE;
+/** A transition's local start (wall time in the offset it ends) and the calendar fields of that wall time. */
+interface LocalTransition extends Transition {
+    local: number;
+    year: number;
+    month: number;
+    day: number;
+    weekday: number;
+    /** Milliseconds after local midnight. */
+    time: number;
+}
+
+function localTransition(transition: Transition): LocalTransition {
+    const local = transition.epoch + transition.from * MINUTE;
     const [year, month, day] = utcFields(local);
-    const ordinals = [Math.ceil(day / 7)];
-    if (day + 7 > daysInMonth(year, month)) ordinals.push(-1);
-    return { local, month, weekday: weekdayOf(year, month, day), ordinals, time: local - Date.UTC(year, month - 1, day) };
+    return { ...transition, local, year, month, day, weekday: weekdayOf(year, month, day), time: local - Date.UTC(year, month - 1, day) };
 }
 
 function observance({ from, to }: Transition, local: number, rrule?: string): string[] {
@@ -570,39 +559,79 @@ function observance({ from, to }: Transition, local: number, rrule?: string): st
 }
 
 /**
- * Observances for a group of same-kind transitions, one per year: a single
- * yearly RRULE when one BYDAY ordinal names every year's day, else each
- * transition written as it is.
+ * The BYDAY rule naming every transition's day, all on one weekday in one
+ * month: the nth weekday, the last one, or the weekday in a 7-day window of
+ * month days (`BYDAY=FR;BYMONTHDAY=23,…,29`, "the Friday before the last
+ * Sunday"), the window ending on the latest day seen. A rule is inferred from
+ * the sampled years, so a run of a few years can name a narrower rule than the
+ * zone's; every sampled year is still right.
  */
-function groupObservances(group: Transition[], years: number): { first: number; lines: string[] }[] {
-    const described = group.map(describeTransition);
-    const [head] = described;
-    const regular = group.length === years && described.every(({ weekday, time }) => weekday === head.weekday && time === head.time);
-    const ordinal = head.ordinals.find(candidate => described.every(({ ordinals }) => ordinals.includes(candidate)));
-    if (regular && ordinal !== undefined) {
-        const rrule = `RRULE:FREQ=YEARLY;BYMONTH=${head.month};BYDAY=${ordinal}${WEEKDAY_CODES[head.weekday]}`;
-        return [{ first: group[0].epoch, lines: observance(group[0], head.local, rrule) }];
-    }
-    return group.map((transition, index) => ({ first: transition.epoch, lines: observance(transition, described[index].local) }));
+function yearlyRule(run: readonly LocalTransition[]): string | undefined {
+    const [{ month, weekday }] = run;
+    const days = run.map(({ day }) => day);
+    const code = WEEKDAY_CODES[weekday];
+    const nth = Math.ceil(days[0] / 7);
+    if (days.every(day => Math.ceil(day / 7) === nth)) return `BYDAY=${nth}${code}`;
+    if (run.every(({ year, day }) => day + 7 > daysInMonth(year, month))) return `BYDAY=-1${code}`;
+    // Past the nth-weekday test some day is after the 7th, so the window starts on day 2 or later.
+    const first = Math.max(...days) - 6;
+    if (Math.min(...days) < first) return undefined;
+    return `BYDAY=${code};BYMONTHDAY=${Array.from({ length: 7 }, (...[, index]) => first + index).join(',')}`;
 }
 
-/** How many years after the latest event the VTIMEZONE checks a yearly rule over, or writes irregular transitions for. */
+/** The shortest run a yearly rule is inferred from. */
+const MIN_RULE_YEARS = 3;
+
+/**
+ * Observances for a group of transitions with one month and one offset change:
+ * the longest run of consecutive years reaching `lastYear` that share a weekday,
+ * a time and a yearly rule becomes one open-ended RRULE observance (the zone's
+ * current rule, valid past the range); every transition before it is written
+ * as it is.
+ */
+function groupObservances(group: readonly Transition[], lastYear: number): { first: number; lines: string[] }[] {
+    const local = group.map(localTransition);
+    let start = local.length;
+    let rule: string | undefined;
+    const continues = (index: number): boolean => {
+        const [current, next] = [local[index], local[index + 1]];
+        if (index === local.length - 1) return current.year === lastYear;
+        return next.year === current.year + 1 && next.weekday === current.weekday && next.time === current.time;
+    };
+    // A window rule needs all 7 days, so a longer run can have a rule a shorter one lacks.
+    for (let index = local.length - 1; index >= 0 && continues(index); index--) {
+        const candidate = yearlyRule(local.slice(index));
+        if (candidate) [start, rule] = [index, candidate];
+    }
+    const explicit = (index: number): { first: number; lines: string[] } => ({ first: local[index].epoch, lines: observance(local[index], local[index].local) });
+    if (rule === undefined || local.length - start < MIN_RULE_YEARS) return local.map((...[, index]) => explicit(index));
+    const head = local[start];
+    const ruled = { first: head.epoch, lines: observance(head, head.local, `RRULE:FREQ=YEARLY;BYMONTH=${head.month};${rule}`) };
+    return [...local.slice(0, start).map((...[, index]) => explicit(index)), ruled];
+}
+
+/** How many years after the latest event the VTIMEZONE samples the zone over. */
 const ZONE_YEARS_AHEAD = 10;
 
 /**
  * A VTIMEZONE for `zone` built from its Intl transitions, from the year before
  * `fromYear` (so every event falls after an observance starts) to
- * `ZONE_YEARS_AHEAD` years after `toYear`.
+ * `ZONE_YEARS_AHEAD` years after `toYear`. A change that follows a yearly rule
+ * through that last year is written as an open-ended RRULE, so recurring events
+ * stay right after it. A change no one-month yearly rule names (Africa/Casablanca
+ * moves with Ramadan; Africa/Cairo's autumn change, the day after October's
+ * last Thursday, can fall in November) is written out to that year, and the
+ * last offset holds after it.
  */
 function vtimezone(zone: string, fromYear: number, toYear: number): string[] {
     const [first, last] = [fromYear - 1, toYear + ZONE_YEARS_AHEAD];
     const found = transitions(zone, Date.UTC(first, 0, 1), Date.UTC(last + 1, 0, 1));
     const groups = new Map<string, Transition[]>();
     for (const transition of found) {
-        const key = `${describeTransition(transition).month}/${transition.from}/${transition.to}`;
+        const key = `${localTransition(transition).month}/${transition.from}/${transition.to}`;
         groups.set(key, [...(groups.get(key) ?? []), transition]);
     }
-    const observances = [...groups.values()].flatMap(group => groupObservances(group, last - first + 1)).sort((a, b) => a.first - b.first);
+    const observances = [...groups.values()].flatMap(group => groupObservances(group, last)).sort((a, b) => a.first - b.first);
     if (observances.length === 0) {
         const offset = zoneOffset(Date.UTC(fromYear, 0, 1), zone);
         observances.push({ first: 0, lines: observance({ epoch: 0, from: offset, to: offset }, 0) });

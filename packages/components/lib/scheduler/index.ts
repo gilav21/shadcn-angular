@@ -6,3 +6,4 @@ export * from './rrule';
 export * from './recurrence';
 export * from './rrule-describe';
 export * from './ics';
+export * from './windows-zones';
