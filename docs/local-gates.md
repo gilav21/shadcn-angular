@@ -13,7 +13,7 @@ costs ~1 minute, not a full test run:
 |---|----------------|-----------------------------------------------------|
 | 1 | `lint`         | `check:all` — eslint (cached) + tsc (incremental) + Angular template typecheck |
 | 2 | `registry`     | `sync-registry.ts` in report mode — exits 1 on drift |
-| 3 | `i18n`         | `check-i18n.ts` — fails on a literal `aria-label` / `ariaLabel` / `aria-description` or `sr-only` text in a component template; the few documented opt-outs live in `check-i18n-lib.ts` |
+| 3 | `i18n`         | `check-i18n.ts` — fails on a literal `aria-label` / `ariaLabel` / `aria-description` or `sr-only` text in a component template, or a component calling the English `getChartSummary` helper; the few documented opt-outs live in `check-i18n-lib.ts` |
 | 4 | `completeness` | `check-completeness.ts` — story / demo route / e2e   |
 | 5 | `test-cli`     | CLI unit tests (node). Holds the generated-docs drift detectors, so it is **never scoped away**. Coverage on a full run |
 | 6 | `test`         | component unit tests (headless browser). With coverage on a full run |

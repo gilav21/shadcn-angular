@@ -347,6 +347,11 @@ export function getPointAriaLabel(
     return label;
 }
 
+/**
+ * An English chart summary, for your own charts in an English-only app. The
+ * library's charts do not use it: they name themselves from their locale
+ * dictionary through {@link withChartTitle}.
+ */
 export function getChartSummary(
     chartType: string,
     dataPointCount: number,
@@ -356,9 +361,8 @@ export function getChartSummary(
 }
 
 /**
- * A chart's accessible name: its `title`, when set, before `summary`. A chart
- * with a locale dictionary passes its own translated summary sentence here
- * instead of calling the English {@link getChartSummary}.
+ * A chart's accessible name: its `title`, when set, before `summary`, the
+ * sentence its locale dictionary translates.
  */
 export function withChartTitle(summary: string, title?: string): string {
     return title ? `${title}. ${summary}` : summary;

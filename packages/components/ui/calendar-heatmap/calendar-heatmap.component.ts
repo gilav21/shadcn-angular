@@ -8,9 +8,11 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { CalendarDay, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, extent } from '../../lib/chart.utils';
+import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
 import { sequentialColorScale } from '../../lib/chart-color-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { CALENDAR_HEATMAP_LOCALES, type CalendarHeatmapLocale } from './calendar-heatmap.locales';
 
 interface PlacedDay {
     x: number;
@@ -87,6 +89,9 @@ export class CalendarHeatmapComponent {
     readonly showTooltip = input(true);
     /** Extra classes merged onto the container, which already carries `relative w-fit max-w-full mr-auto`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<CalendarHeatmapLocale>>();
+    private readonly t = createLocaleSelector(this.locale, CALENDAR_HEATMAP_LOCALES);
     /** Human-readable chart name; used only to prefix the group's accessible summary ({@link ariaLabel}). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -184,10 +189,9 @@ export class CalendarHeatmapComponent {
 
     readonly hoverTitle = computed(() => this._hover()?.date);
 
-    readonly ariaLabel = computed(() => {
-        const base = this.title() ? `${this.title()}. ` : '';
-        return `${base}Calendar heatmap with ${this.data().length} days.`;
-    });
+    readonly ariaLabel = computed(() =>
+        withChartTitle(this.t().summary(this.data().length), this.title()),
+    );
 
     /**
      * Sets the active day and emits {@link dayHover}. `x`/`y` are the tooltip

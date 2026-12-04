@@ -1,11 +1,15 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+    findEnglishHelperCalls,
     findInlineTemplateLiterals,
     findInputDefaultLiterals,
     findTemplateLiterals,
     withoutAllowed,
 } from './check-i18n-lib.js';
-import { rootFromArgs } from './check-i18n.js';
+import { checkI18n, rootFromArgs } from './check-i18n.js';
 
 const FILE = 'packages/components/ui/example/example.component.html';
 
@@ -203,6 +207,45 @@ describe('findInputDefaultLiterals', () => {
             [5, 'sortAriaLabel initializer', ', not sorted.'],
             [11, 'ariaLabel fallback', 'Select'],
         ]);
+    });
+});
+
+describe('findEnglishHelperCalls', () => {
+    it('flags every call of getChartSummary, whatever it is passed, but not the import or a comment naming it', () => {
+        const source = [
+            "import { getChartSummary, withChartTitle } from '../../lib/chart.utils';",
+            "/** Not getChartSummary('Doc', 1), which is English. */",
+            'export class ExampleComponent {',
+            "    readonly ariaLabel = computed(() => getChartSummary('Waterfall chart', this.data().length));",
+            '    readonly summary = computed(() =>',
+            '        getChartSummary(',
+            '            this.kind(),',
+            '            this.data().length));',
+            "    // getChartSummary('Line chart', 2)",
+            '    readonly name = computed(() => withChartTitle(this.t().summary(2), this.title()));',
+            '}',
+        ].join('\n');
+        expect(findEnglishHelperCalls(source, FILE).map((v) => [v.line, v.where, v.text])).toEqual([
+            [4, 'getChartSummary', "'Waterfall chart'"],
+            [6, 'getChartSummary', 'this.kind()'],
+        ]);
+    });
+});
+
+describe('checkI18n', () => {
+    it('fails a component whose summary comes from the English helper', () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'check-i18n-'));
+        const dir = path.join(root, 'packages/components/ui/pareto-chart');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+            path.join(dir, 'pareto-chart.component.ts'),
+            "export class ParetoChartComponent {\n    readonly ariaLabel = computed(() => getChartSummary('Pareto chart', 3));\n}\n",
+        );
+        try {
+            expect(checkI18n(root).map((v) => [v.line, v.where, v.text])).toEqual([[2, 'getChartSummary', "'Pareto chart'"]]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });
 

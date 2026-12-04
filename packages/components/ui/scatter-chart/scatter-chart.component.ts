@@ -22,13 +22,15 @@ import {
 import {
     getChartColor,
     formatChartValue,
-    getChartSummary,
+    withChartTitle,
     extent,
 } from '../../lib/chart.utils';
 import { linearScale, niceDomain } from '../../lib/chart-scale';
 import { nearestPoint2D, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
 import { ChartLegendComponent, ChartLegendItem } from '../chart-legend';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { SCATTER_CHART_LOCALES, type ScatterChartLocale } from './scatter-chart.locales';
 
 interface PlottedPoint {
     cx: number;
@@ -102,6 +104,9 @@ export class ScatterChartComponent implements AfterViewInit {
     readonly yAxisLabel = input('');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<ScatterChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, SCATTER_CHART_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary. */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -141,7 +146,7 @@ export class ScatterChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Scatter chart', this.series().length, this.title()),
+        withChartTitle(this.t().summary(this.series().length), this.title()),
     );
 
     private seriesKey(s: XYSeries): string {

@@ -35,11 +35,15 @@
  * of its expression however many lines it spans, a ternary's branches and
  * backtick literals included.
  *
+ * And one call: `getChartSummary`, the shared helper that composes an English
+ * sentence around whatever it is given, so any use of it by a component is a
+ * literal name, literal argument or not.
+ *
  * Known limits, each a literal the gate cannot tell from a key without
- * following code it does not parse: a literal passed to a helper that renders
- * it (`getChartSummary('Waterfall chart', n)`), and one built in a member whose
- * name says nothing about labels (`summary = computed(() => \`${n} nodes\`)`)
- * and reaches an `aria-label` through a binding.
+ * following code it does not parse: a literal passed to any other helper that
+ * renders it, and one built in a member whose name says nothing about labels
+ * (`summary = computed(() => \`${n} nodes\`)`) and reaches an `aria-label`
+ * through a binding.
  *
  * Text counts as a literal when it holds a letter (`\p{L}`), so punctuation
  * joining bound values (`a + ': ' + b`) passes while any word fails.
@@ -82,36 +86,6 @@ export const I18N_ALLOWLIST: readonly I18nAllowance[] = [
         text: 'Ctrl/Cmd + Shift + H',
         reason: 'A keyboard-shortcut tooltip in key notation, written the way the toolbar writes every shortcut (`Ctrl+B`, `Ctrl+Shift+Z`). Localizing key names is one change for all of them, not this one alone.',
     },
-];
-
-const CHART_GAP =
-    'A chart summary in a component with no locale dictionary yet. It belongs to one pass over every chart summary, with the charts that build theirs through getChartSummary, which this gate cannot see.';
-const COLUMN_HEADER_GAP =
-    'data-table-column-header reads no dictionary; its sort state needs DATA_TABLE_LOCALES keys and the table locale passed down.';
-
-/**
- * Accessible names that ARE language and are still English, found when the
- * gate learned to read label initializers. Unlike {@link I18N_ALLOWLIST} these
- * are not exceptions but open work: remove an entry when its component is
- * localized, never add one.
- */
-export const I18N_KNOWN_GAPS: readonly I18nAllowance[] = [
-    ...['Column chart', 'Bar chart'].map((text) => ({ file: 'packages/components/ui/bar-chart/bar-chart.component.ts', text, reason: CHART_GAP })),
-    ...['(target )', 'Bullet chart. .'].map((text) => ({ file: 'packages/components/ui/bullet-chart/bullet-chart.component.ts', text, reason: CHART_GAP })),
-    { file: 'packages/components/ui/calendar-heatmap/calendar-heatmap.component.ts', text: 'Calendar heatmap with days.', reason: CHART_GAP },
-    { file: 'packages/components/ui/gauge-chart/gauge-chart.component.ts', text: 'Gauge. of .', reason: CHART_GAP },
-    { file: 'packages/components/ui/heatmap/heatmap.component.ts', text: 'Heatmap with rows and columns.', reason: CHART_GAP },
-    ...[': Organization chart with members', 'Organization chart with members'].map((text) => ({
-        file: 'packages/components/ui/org-chart/org-chart.component.ts',
-        text,
-        reason: CHART_GAP,
-    })),
-    ...[
-        ', sort priority',
-        ', sorted ascending . Activate to sort descending.',
-        ', sorted descending . Activate to remove sort.',
-        ', not sorted. Activate to sort ascending.',
-    ].map((text) => ({ file: 'packages/components/ui/data-table/sub/data-table-column-header.component.ts', text, reason: COLUMN_HEADER_GAP })),
 ];
 
 const LETTER = /\p{L}/u;
@@ -504,10 +478,32 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
     return out.sort((a, b) => a.line - b.line);
 }
 
-/** Drop the violations the allowlist and the known gaps document. */
+/** A call of `getChartSummary`, up to the parenthesis its arguments open at. */
+const ENGLISH_HELPER_CALL = /\bgetChartSummary\s*\(/g;
+
+/** A line that is already inside a comment where the match sits on it. */
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
+
+/**
+ * Every call of the English `getChartSummary` helper in a component `.ts`
+ * file, reported with its first argument. A component builds its summary from
+ * its own dictionary and `withChartTitle` instead.
+ */
+export function findEnglishHelperCalls(source: string, file: string): I18nViolation[] {
+    const out: I18nViolation[] = [];
+    for (const m of source.matchAll(ENGLISH_HELPER_CALL)) {
+        const lineStart = source.lastIndexOf('\n', m.index) + 1;
+        if (COMMENT_LINE.test(source.slice(lineStart, m.index))) continue;
+        const text = expressionRest(source, m.index + m[0].length).trim();
+        out.push({ file, line: lineAt(source, m.index), text, where: 'getChartSummary' });
+    }
+    return out;
+}
+
+/** Drop the violations the allowlist documents. */
 export function withoutAllowed(
     violations: readonly I18nViolation[],
-    allowlist: readonly I18nAllowance[] = [...I18N_ALLOWLIST, ...I18N_KNOWN_GAPS],
+    allowlist: readonly I18nAllowance[] = I18N_ALLOWLIST,
 ): I18nViolation[] {
     return violations.filter((v) => !allowlist.some((a) => a.file === v.file && a.text === v.text));
 }

@@ -12,8 +12,10 @@ import {
 import { cn } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { ChartDataPoint, ChartClickEvent, ChartDirection } from '../../lib/chart.types';
-import { getChartColor, formatChartValue, formatPercentage, getChartSummary, extent, positiveOrZero } from '../../lib/chart.utils';
+import { getChartColor, formatChartValue, formatPercentage, withChartTitle, extent, positiveOrZero } from '../../lib/chart.utils';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { FUNNEL_CHART_LOCALES, type FunnelChartLocale } from './funnel-chart.locales';
 
 type PercentageMode = 'first' | 'previous';
 
@@ -105,6 +107,9 @@ export class FunnelChartComponent {
     readonly showTooltip = input(true);
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<FunnelChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, FUNNEL_CHART_LOCALES);
     /** Human-readable chart name, used only to prefix the group's accessible summary (see {@link ariaLabel}). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -133,7 +138,7 @@ export class FunnelChartComponent {
     readonly viewBox = computed(() => `0 0 ${this.svgWidth()} ${this.height()}`);
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Funnel chart', this.data().length, this.title()),
+        withChartTitle(this.t().summary(this.data().length), this.title()),
     );
 
     /** The largest positive value, or 0 when no stage is positive. */

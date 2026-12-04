@@ -479,6 +479,11 @@
               "default": "300"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<AreaChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "series",
               "type": "ChartSeries[]",
               "description": "One filled area per series. Points are matched across series **by position**, not by name: the x axis categories are taken from the *first* series' `data[].name`, so every series should carry the same number of points in the same order. Each entry's `color` overrides the palette colour picked from the series index; `id` (falling back to `name`) is the key used by the legend and {@link toggleSeries}, so give series an `id` to toggle same-named series separately (they are always drawn separately). Two categories may share a name: points are positioned by index. Array order is paint order — and when {@link stacked} is on, stack order: the first series sits at the bottom. The y domain is nice-rounded over zero and the *visible* series, so negative values are drawn below a visible zero line and an overlapping area fills to that line. In a stacked area, positives and negatives accumulate in array order; `'percent'` mode scales a category by its absolute total (`|v| / Σ|v|`). A missing value (`NaN`, `null`, `undefined` or infinite) is a gap in an overlapping area and counts as 0 in a stacked one.",
@@ -985,6 +990,11 @@
               "default": "300"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<BarChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "orientation",
               "type": "ChartOrientation",
               "description": "`'vertical'` (default) grows bars upward from the category axis; `'horizontal'` grows them sideways with categories stacked down the side. Also switches the aria description between \"Column chart\" and \"Bar chart\".",
@@ -1118,6 +1128,11 @@
               "default": "300"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<BarChartDrilldownLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "showBreadcrumb",
               "type": "boolean",
               "description": "Render the breadcrumb row — the {@link backButtonText} button plus the current series name. It only appears while drilled down; hiding it leaves {@link onDrillUp} as the only way back, so wire your own control if you turn it off.",
@@ -1144,7 +1159,7 @@
             {
               "name": "title",
               "type": "string | undefined",
-              "description": "Human-readable chart name. Used to prefix the SVG's accessible summary and, at the top level, as the breadcrumb caption — it falls back to `'Overview'` when unset. See {@link currentSeriesName}."
+              "description": "Human-readable chart name. Used to prefix the SVG's accessible summary and, at the top level, as the breadcrumb caption — it falls back to the locale's `overview` when unset. See {@link currentSeriesName}."
             },
             {
               "name": "width",
@@ -1572,6 +1587,11 @@
               "default": "300"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<BoxplotLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "orientation",
               "type": "ChartOrientation",
               "description": "`'vertical'` (default) runs the category axis across the width and the value axis up the height; `'horizontal'` transposes both, which reads better for long category labels.",
@@ -1843,6 +1863,11 @@
               "default": "340"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<BubbleChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "maxRadius",
               "type": "number",
               "description": "Radius in px given to the largest `z`. Radii interpolate by the square root of the normalized `z`, so bubble *area* — not diameter — is proportional to magnitude, which is what readers judge. Bubbles are not de-overlapped, so a wide {@link minRadius}–`maxRadius` span on clustered points will occlude; the plot area does not grow to accommodate it.",
@@ -1951,6 +1976,11 @@
               "type": "string",
               "description": "Name of the metric, shown beside the chart and folded into the accessible label.",
               "default": "''"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<BulletChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "min",
@@ -2446,6 +2476,11 @@
               "type": "string",
               "description": "Colour of the lowest value in {@link valueDomain}. Any CSS colour `parseColor` accepts (hex, `rgb()`, `hsl()`, `oklch()`, a basic named colour) — {@link sequentialColorScale} interpolates its H/S/L channels along the shorter hue arc. `var(--…)` and other unresolved values cannot be interpolated: the nearer endpoint is shown instead.",
               "default": "'hsl(214, 95%, 92%)'"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<CalendarHeatmapLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "showLegend",
@@ -3953,6 +3988,11 @@
               "type": "number",
               "description": "Design height of the SVG coordinate system, in px. Combined with the measured width it fixes the `aspect-ratio`, so the chart keeps its proportions while scaling — height is never measured from the DOM.",
               "default": "300"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<ColumnRangeChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "showGrid",
@@ -5881,6 +5921,11 @@
               "type": "boolean",
               "description": "When false the header renders plain text instead of a button — no sort affordance, no keyboard target, and {@link sort} never fires.",
               "default": "true"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<DataTableLocale>",
+              "description": "Locale dictionary or registry key for {@link sortAriaLabel}. `<ui-data-table>` passes its own resolved locale; falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "sortIndex",
@@ -8353,6 +8398,11 @@
               "default": "300"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<FunnelChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "percentageMode",
               "type": "PercentageMode",
               "description": "What each stage's printed percentage is measured against. `'first'` (default) compares every stage to the top of the funnel — overall retention. `'previous'` compares it to the stage directly above — step-by-step conversion, which isolates where the drop-off happens. Either way the first stage is 100%, and a zero reference yields 0% instead of a division blow-up. Affects the in-chart labels, the tooltip's \"Share\" row, and the per-stage aria-labels — never the geometry, which always scales off the largest value.",
@@ -8431,6 +8481,11 @@
               "type": "string",
               "description": "Caption under the readout, describing what is being measured. Also folded into the gauge's accessible label.",
               "default": "''"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<GaugeChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "max",
@@ -8590,6 +8645,11 @@
               "default": "'hsl(214, 95%, 93%)'"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<HeatmapLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "maxCellSize",
               "type": "number",
               "description": "Upper bound on a cell's square edge, in px. Cells never stretch past it, so a small grid in a wide container stays compact and start-aligned instead of filling the box. Pair with {@link minCellSize}.",
@@ -8715,6 +8775,11 @@
               "type": "number",
               "description": "Height of the SVG in px, applied literally. The bottom 28px are reserved for the value-axis labels.",
               "default": "300"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<HistogramLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "showGrid",
@@ -10964,6 +11029,11 @@
               "default": "300"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<LineChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "series",
               "type": "ChartSeries[]",
               "description": "One poly-line per series. Points are matched across series **by position**, not by name: the x axis categories are taken from the *first* series' `data[].name`, so every series should carry the same number of points in the same order. Each entry's `color` overrides the palette colour picked from the series index; `id` (falling back to `name`) is the key used by the legend and {@link toggleSeries}, so give series an `id` to toggle same-named series separately (they are always drawn separately). Two categories may share a name: points are positioned by index. The y domain is nice-rounded over the *visible* series and always includes 0, so hiding a series via the legend rescales the axis. A missing value (`NaN`, `null`, `undefined` or infinite) is a gap: the line breaks there and no marker is drawn for it.",
@@ -11987,6 +12057,11 @@
               "default": "'curved'"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<OrgChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "nodeHeight",
               "type": "number",
               "description": "Card height in px (default 80). Long titles are not measured, so raise it if text clips.",
@@ -12677,6 +12752,11 @@
               "default": "'right'"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<PieChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "showLabels",
               "type": "boolean",
               "description": "Print each slice's percentage at its centroid. Slices below 5% are skipped regardless, since the text would not fit inside the wedge — use the legend or {@link showTooltip} to surface those.",
@@ -12780,6 +12860,11 @@
               "default": "'right'"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<PieChartDrilldownLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "showBreadcrumb",
               "type": "boolean",
               "description": "Show the back button + current series name above the chart while drilled in; it is absent at the top level either way. Turn it off only if you render your own navigation — with no breadcrumb there is no in-component way back, and the consumer must call {@link onDrillUp} itself.",
@@ -12812,7 +12897,7 @@
             {
               "name": "title",
               "type": "string | undefined",
-              "description": "Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to `'Overview'`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}."
+              "description": "Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to the locale's `overview`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}."
             }
           ],
           "outputs": [
@@ -13087,6 +13172,11 @@
               "type": "number",
               "description": "Number of concentric background rings, evenly spaced from the centre out to the full radius. The outermost ring sits at {@link maxValue}; the rings are decoration only and carry no printed tick values.",
               "default": "4"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<RadarChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "maxValueInput",
@@ -15806,6 +15896,11 @@
               "default": "320"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<ScatterChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "pointRadius",
               "type": "number",
               "description": "Radius of each point circle, in px of user space. The hovered/focused point is drawn 2px larger.",
@@ -18267,6 +18362,11 @@
               "default": "300"
             },
             {
+              "name": "locale",
+              "type": "LocaleInput<StackedBarChartLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
               "name": "series",
               "type": "ChartSeries[]",
               "description": "One stack layer per series, stacked bottom-to-top in array order, and one legend swatch per series. Each series' `data` is matched to {@link categories} **by index, not by `name`** — `data[i]` is the segment in category `i`, and a missing or short entry contributes 0. The optional `color` overrides the palette colour picked from the series index; `id` (or `name` as fallback) is the legend's track key — give series an `id` to toggle same-named series separately. Stacks diverge from zero: positive segments stack upward in array order and negative ones downward, so a stack can extend on both sides of the baseline. In `'percent'` mode a segment's share is `|v| / Σ|v|` of its category, sign kept.",
@@ -20439,6 +20539,11 @@
               "type": "number",
               "description": "Height of the SVG in px, applied literally. Unlike the cartesian charts there is no axis gutter — the plot fills the box.",
               "default": "320"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<TreemapLocale>",
+              "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
             },
             {
               "name": "minLabelHeight",

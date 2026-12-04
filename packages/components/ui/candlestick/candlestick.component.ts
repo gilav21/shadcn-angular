@@ -13,9 +13,11 @@ import {
 import { cn, isRtl } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { ChartClickEvent, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, getChartSummary, extent } from '../../lib/chart.utils';
+import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
 import { bandScale, linearScale, niceDomain, niceTimeTicks, timeScale } from '../../lib/chart-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
+import { CANDLESTICK_LOCALES } from './candlestick.locales';
 import { CandlestickAxisMode, OhlcPoint } from './candlestick.types';
 import { formatPeriod, isRising, normalizeOhlc, ohlcExtent, toTimestamp } from './candlestick.utils';
 
@@ -115,6 +117,13 @@ export class CandlestickComponent implements AfterViewInit {
     readonly locale = input('en-US');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    private readonly appLocale = inject(UI_LOCALE_ID);
+    /**
+     * The accessible name's dictionary, in the app language (`UI_LOCALE_ID`), not
+     * the formatting `locale`: dates formatted `de-DE` in an English app are still
+     * a chart named in English.
+     */
+    private readonly t = computed(() => resolveLocale(undefined, CANDLESTICK_LOCALES, this.appLocale()));
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Candlestick chart with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -164,7 +173,7 @@ export class CandlestickComponent implements AfterViewInit {
     readonly isEmpty = computed(() => this.usable().length === 0);
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Candlestick chart', this.usable().length, this.title()),
+        withChartTitle(this.t().summary(this.usable().length), this.title()),
     );
 
     protected readonly area = computed(() => {

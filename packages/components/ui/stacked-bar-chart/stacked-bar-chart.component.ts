@@ -22,9 +22,11 @@ import {
   getChartColor,
   formatChartValue,
   formatPercentage,
-  getChartSummary,
+  withChartTitle,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain } from '../../lib/chart-scale';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { STACKED_BAR_CHART_LOCALES, type StackedBarChartLocale } from './stacked-bar-chart.locales';
 
 interface StackedBar {
   categoryIndex: number;
@@ -153,6 +155,9 @@ export class StackedBarChartComponent implements AfterViewInit {
   barGap = input(12);
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
+  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  locale = input<LocaleInput<StackedBarChartLocale>>();
+  private readonly t = createLocaleSelector(this.locale, STACKED_BAR_CHART_LOCALES);
   /** Human-readable chart name, used only to prefix the SVG's accessible summary. */
   title = input<string | undefined>(undefined);
 
@@ -295,7 +300,7 @@ export class StackedBarChartComponent implements AfterViewInit {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Stacked column chart', this.categories().length, this.title())
+    withChartTitle(this.t().summary(this.categories().length), this.title())
   );
 
   containerClasses = computed(() => cn('relative block w-full', this.class()));

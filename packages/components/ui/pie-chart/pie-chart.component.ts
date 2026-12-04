@@ -21,9 +21,11 @@ import {
   positiveOrZero,
   formatChartValue,
   formatPercentage,
-  getChartSummary,
+  withChartTitle,
   getPointAriaLabel,
 } from '../../lib/chart.utils';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { PIE_CHART_LOCALES, type PieChartLocale } from './pie-chart.locales';
 
 @Component({
   selector: 'ui-pie-chart',
@@ -91,6 +93,9 @@ export class PieChartComponent {
   animated = input(true);
   /** Extra classes merged onto the chart container, which already carries `relative inline-flex gap-4 items-center max-w-full` plus the {@link legendPosition} direction classes. */
   class = input('');
+  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  locale = input<LocaleInput<PieChartLocale>>();
+  private readonly t = createLocaleSelector(this.locale, PIE_CHART_LOCALES);
   /** Human-readable chart name, used only to prefix the SVG's accessible summary. */
   title = input<string | undefined>(undefined);
 
@@ -160,7 +165,7 @@ export class PieChartComponent {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Pie chart', this.data().length, this.title())
+    withChartTitle(this.t().summary(this.data().length), this.title())
   );
 
   containerClasses = computed(() => {

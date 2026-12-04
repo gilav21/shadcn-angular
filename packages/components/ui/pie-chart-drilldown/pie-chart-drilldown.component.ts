@@ -23,9 +23,11 @@ import {
   positiveOrZero,
   formatChartValue,
   formatPercentage,
-  getChartSummary,
+  withChartTitle,
   getPointAriaLabel,
 } from '../../lib/chart.utils';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { PIE_CHART_DRILLDOWN_LOCALES, type PieChartDrilldownLocale } from './pie-chart-drilldown.locales';
 
 @Component({
   selector: 'ui-pie-chart-drilldown',
@@ -107,7 +109,10 @@ export class PieChartDrilldownComponent {
   backButtonText = input('Back');
   /** Extra classes merged onto the outer container, which already carries `relative inline-block max-w-full`. The inner chart/legend flex row is not affected. */
   class = input('');
-  /** Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to `'Overview'`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}. */
+  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  locale = input<LocaleInput<PieChartDrilldownLocale>>();
+  private readonly t = createLocaleSelector(this.locale, PIE_CHART_DRILLDOWN_LOCALES);
+  /** Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to the locale's `overview`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}. */
   title = input<string | undefined>(undefined);
 
   /** Emitted after the chart has switched to a child series, with the target `seriesId` and the parent point that was clicked. Navigation is internal — this notifies, it does not have to be handled. */
@@ -144,7 +149,7 @@ export class PieChartDrilldownComponent {
     if (drilldownId) {
       return this.drilldownSeries().find(s => s.id === drilldownId)?.name ?? '';
     }
-    return this.title() ?? 'Overview';
+    return this.title() ?? this.t().overview;
   });
 
   /** The sum of the displayed series' positive values, which is what every share is measured against. */
@@ -200,7 +205,7 @@ export class PieChartDrilldownComponent {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Pie chart with drilldown', this.currentData().length, this.currentSeriesName())
+    withChartTitle(this.t().summary(this.currentData().length), this.currentSeriesName())
   );
 
   containerClasses = computed(() => cn('relative inline-block max-w-full', this.class()));

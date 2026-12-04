@@ -24,10 +24,12 @@ import {
 import {
   getChartColor,
   formatChartValue,
-  getChartSummary,
+  withChartTitle,
   getPointAriaLabel,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain } from '../../lib/chart-scale';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { BAR_CHART_DRILLDOWN_LOCALES, type BarChartDrilldownLocale } from './bar-chart-drilldown.locales';
 
 @Component({
   selector: 'ui-bar-chart-drilldown',
@@ -132,10 +134,13 @@ export class BarChartDrilldownComponent implements AfterViewInit {
   backButtonText = input('Back');
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
+  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  locale = input<LocaleInput<BarChartDrilldownLocale>>();
+  private readonly t = createLocaleSelector(this.locale, BAR_CHART_DRILLDOWN_LOCALES);
   /**
    * Human-readable chart name. Used to prefix the SVG's accessible summary and,
-   * at the top level, as the breadcrumb caption — it falls back to `'Overview'`
-   * when unset. See {@link currentSeriesName}.
+   * at the top level, as the breadcrumb caption — it falls back to the locale's
+   * `overview` when unset. See {@link currentSeriesName}.
    */
   title = input<string | undefined>(undefined);
 
@@ -179,7 +184,7 @@ export class BarChartDrilldownComponent implements AfterViewInit {
     if (drilldownId) {
       return this.drilldownSeries().find(s => s.id === drilldownId)?.name ?? '';
     }
-    return this.title() ?? 'Overview';
+    return this.title() ?? this.t().overview;
   });
 
   padding = computed(() => ({
@@ -269,7 +274,7 @@ export class BarChartDrilldownComponent implements AfterViewInit {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Column chart with drilldown', this.currentData().length, this.currentSeriesName())
+    withChartTitle(this.t().summary(this.currentData().length), this.currentSeriesName())
   );
 
   containerClasses = computed(() => cn('relative block w-full', this.class()));

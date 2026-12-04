@@ -3158,12 +3158,17 @@
     "files": [
       "pie-chart/index.ts",
       "pie-chart/pie-chart.component.html",
-      "pie-chart/pie-chart.component.ts"
+      "pie-chart/pie-chart.component.ts",
+      "pie-chart/pie-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "pie-chart/pie-chart.component.spec.ts"
@@ -3183,12 +3188,17 @@
     "files": [
       "pie-chart-drilldown/index.ts",
       "pie-chart-drilldown/pie-chart-drilldown.component.html",
-      "pie-chart-drilldown/pie-chart-drilldown.component.ts"
+      "pie-chart-drilldown/pie-chart-drilldown.component.ts",
+      "pie-chart-drilldown/pie-chart-drilldown.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "pie-chart-drilldown/pie-chart-drilldown.component.spec.ts"
@@ -3208,6 +3218,7 @@
     "files": [
       "bar-chart/bar-chart.component.html",
       "bar-chart/bar-chart.component.ts",
+      "bar-chart/bar-chart.locales.ts",
       "bar-chart/index.ts"
     ],
     "libFiles": [
@@ -3216,6 +3227,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3236,6 +3251,7 @@
     "files": [
       "bar-chart-drilldown/bar-chart-drilldown.component.html",
       "bar-chart-drilldown/bar-chart-drilldown.component.ts",
+      "bar-chart-drilldown/bar-chart-drilldown.locales.ts",
       "bar-chart-drilldown/index.ts"
     ],
     "libFiles": [
@@ -3244,6 +3260,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3264,7 +3284,8 @@
     "files": [
       "stacked-bar-chart/index.ts",
       "stacked-bar-chart/stacked-bar-chart.component.html",
-      "stacked-bar-chart/stacked-bar-chart.component.ts"
+      "stacked-bar-chart/stacked-bar-chart.component.ts",
+      "stacked-bar-chart/stacked-bar-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
@@ -3272,6 +3293,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3292,6 +3317,7 @@
     "files": [
       "column-range-chart/column-range-chart.component.html",
       "column-range-chart/column-range-chart.component.ts",
+      "column-range-chart/column-range-chart.locales.ts",
       "column-range-chart/index.ts"
     ],
     "libFiles": [
@@ -3300,6 +3326,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3352,12 +3382,17 @@
     "files": [
       "org-chart/index.ts",
       "org-chart/org-chart.component.html",
-      "org-chart/org-chart.component.ts"
+      "org-chart/org-chart.component.ts",
+      "org-chart/org-chart.locales.ts"
     ],
     "libFiles": [
       "chart.types.ts",
       "chart.utils.ts",
-      "color.ts"
+      "color.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "org-chart/org-chart.component.spec.ts"
@@ -4606,7 +4641,8 @@
     "files": [
       "line-chart/index.ts",
       "line-chart/line-chart.component.html",
-      "line-chart/line-chart.component.ts"
+      "line-chart/line-chart.component.ts",
+      "line-chart/line-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
@@ -4615,6 +4651,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4639,6 +4679,7 @@
     "files": [
       "area-chart/area-chart.component.html",
       "area-chart/area-chart.component.ts",
+      "area-chart/area-chart.locales.ts",
       "area-chart/index.ts"
     ],
     "libFiles": [
@@ -4648,6 +4689,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4711,7 +4756,8 @@
     "files": [
       "scatter-chart/index.ts",
       "scatter-chart/scatter-chart.component.html",
-      "scatter-chart/scatter-chart.component.ts"
+      "scatter-chart/scatter-chart.component.ts",
+      "scatter-chart/scatter-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
@@ -4719,6 +4765,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4743,6 +4793,7 @@
     "files": [
       "bubble-chart/bubble-chart.component.html",
       "bubble-chart/bubble-chart.component.ts",
+      "bubble-chart/bubble-chart.locales.ts",
       "bubble-chart/index.ts"
     ],
     "libFiles": [
@@ -4751,6 +4802,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4775,11 +4830,16 @@
     "files": [
       "gauge-chart/gauge-chart.component.html",
       "gauge-chart/gauge-chart.component.ts",
+      "gauge-chart/gauge-chart.locales.ts",
       "gauge-chart/index.ts"
     ],
     "libFiles": [
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "gauge-chart/gauge-chart.component.spec.ts"
@@ -4799,6 +4859,7 @@
     "files": [
       "bullet-chart/bullet-chart.component.html",
       "bullet-chart/bullet-chart.component.ts",
+      "bullet-chart/bullet-chart.locales.ts",
       "bullet-chart/index.ts"
     ],
     "libFiles": [
@@ -4806,6 +4867,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -4826,6 +4891,7 @@
     "files": [
       "histogram/histogram.component.html",
       "histogram/histogram.component.ts",
+      "histogram/histogram.locales.ts",
       "histogram/histogram.types.ts",
       "histogram/histogram.utils.ts",
       "histogram/index.ts"
@@ -4835,6 +4901,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4856,6 +4926,7 @@
     "files": [
       "boxplot/boxplot.component.html",
       "boxplot/boxplot.component.ts",
+      "boxplot/boxplot.locales.ts",
       "boxplot/boxplot.types.ts",
       "boxplot/boxplot.utils.ts",
       "boxplot/index.ts"
@@ -4865,6 +4936,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4885,6 +4960,7 @@
     "files": [
       "candlestick/candlestick.component.html",
       "candlestick/candlestick.component.ts",
+      "candlestick/candlestick.locales.ts",
       "candlestick/candlestick.types.ts",
       "candlestick/candlestick.utils.ts",
       "candlestick/index.ts"
@@ -4894,6 +4970,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4915,6 +4995,7 @@
       "treemap/index.ts",
       "treemap/treemap.component.html",
       "treemap/treemap.component.ts",
+      "treemap/treemap.locales.ts",
       "treemap/treemap.types.ts",
       "treemap/treemap.utils.ts"
     ],
@@ -4922,6 +5003,10 @@
       "chart-responsive.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4942,12 +5027,17 @@
     "files": [
       "radar-chart/index.ts",
       "radar-chart/radar-chart.component.html",
-      "radar-chart/radar-chart.component.ts"
+      "radar-chart/radar-chart.component.ts",
+      "radar-chart/radar-chart.locales.ts"
     ],
     "libFiles": [
       "chart-polar.ts",
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "dependencies": [
       "chart-legend",
@@ -4971,6 +5061,7 @@
     "files": [
       "heatmap/heatmap.component.html",
       "heatmap/heatmap.component.ts",
+      "heatmap/heatmap.locales.ts",
       "heatmap/index.ts"
     ],
     "libFiles": [
@@ -4980,6 +5071,10 @@
       "chart.types.ts",
       "chart.utils.ts",
       "color.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -5003,6 +5098,7 @@
     "files": [
       "calendar-heatmap/calendar-heatmap.component.html",
       "calendar-heatmap/calendar-heatmap.component.ts",
+      "calendar-heatmap/calendar-heatmap.locales.ts",
       "calendar-heatmap/index.ts"
     ],
     "libFiles": [
@@ -5012,6 +5108,10 @@
       "chart.types.ts",
       "chart.utils.ts",
       "color.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -5035,12 +5135,17 @@
     "files": [
       "funnel-chart/funnel-chart.component.html",
       "funnel-chart/funnel-chart.component.ts",
+      "funnel-chart/funnel-chart.locales.ts",
       "funnel-chart/index.ts"
     ],
     "libFiles": [
       "chart-responsive.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [

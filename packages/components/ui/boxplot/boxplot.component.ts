@@ -16,11 +16,13 @@ import { ChartClickEvent, ChartDirection, ChartOrientation } from '../../lib/cha
 import {
     getChartColor,
     formatChartValue,
-    getChartSummary,
+    withChartTitle,
     extent,
 } from '../../lib/chart.utils';
 import { bandScale, linearScale, niceDomain } from '../../lib/chart-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { BOXPLOT_LOCALES, type BoxplotLocale } from './boxplot.locales';
 import { BoxplotGroup, BoxplotStats } from './boxplot.types';
 import { resolveGroupStats } from './boxplot.utils';
 
@@ -132,6 +134,9 @@ export class BoxplotComponent implements AfterViewInit {
     readonly unit = input('');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<BoxplotLocale>>();
+    private readonly t = createLocaleSelector(this.locale, BOXPLOT_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Box plot with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -181,7 +186,7 @@ export class BoxplotComponent implements AfterViewInit {
     readonly isEmpty = computed(() => this.resolved().length === 0);
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Box plot', this.resolved().length, this.title()),
+        withChartTitle(this.t().summary(this.resolved().length), this.title()),
     );
 
     protected readonly area = computed(() => {

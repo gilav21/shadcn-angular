@@ -17,10 +17,12 @@ import { RangeDataPoint, ChartClickEvent, ChartDirection } from '../../lib/chart
 import {
   getChartColor,
   formatChartValue,
-  getChartSummary,
+  withChartTitle,
   extent,
 } from '../../lib/chart.utils';
 import { linearScale, niceDomain } from '../../lib/chart-scale';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { COLUMN_RANGE_CHART_LOCALES, type ColumnRangeChartLocale } from './column-range-chart.locales';
 
 interface RangeBar {
   index: number;
@@ -123,6 +125,9 @@ export class ColumnRangeChartComponent implements AfterViewInit {
   barGap = input(12);
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
+  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  locale = input<LocaleInput<ColumnRangeChartLocale>>();
+  private readonly t = createLocaleSelector(this.locale, COLUMN_RANGE_CHART_LOCALES);
   /** Human-readable chart name, used only to prefix the SVG's accessible summary (see {@link chartAriaLabel}). */
   title = input<string | undefined>(undefined);
   /**
@@ -238,7 +243,7 @@ export class ColumnRangeChartComponent implements AfterViewInit {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Column range chart', this.data().length, this.title())
+    withChartTitle(this.t().summary(this.data().length), this.title())
   );
 
   containerClasses = computed(() => cn('relative block w-full', this.class()));

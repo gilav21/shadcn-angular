@@ -4,27 +4,46 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { interpolate, provideUiLocale } from '../lib/i18n';
 import { CALENDAR_LOCALES } from '../lib/i18n/calendar.locales';
 import { COMMON_LOCALES } from '../lib/i18n/common.locales';
+import { AREA_CHART_LOCALES, AreaChartComponent } from './area-chart';
+import { BAR_CHART_LOCALES, BarChartComponent } from './bar-chart';
+import { BAR_CHART_DRILLDOWN_LOCALES, BarChartDrilldownComponent } from './bar-chart-drilldown';
 import { BAR_RACE_CHART_LOCALES, BarRaceChartComponent } from './bar-race-chart';
 import { BENTO_GRID_LOCALES, BentoGridComponent } from './bento-grid';
+import { BOXPLOT_LOCALES, BoxplotComponent } from './boxplot';
+import { BUBBLE_CHART_LOCALES, BubbleChartComponent } from './bubble-chart';
+import { BULLET_CHART_LOCALES, BulletChartComponent } from './bullet-chart';
 import { CalendarComponent } from './calendar';
+import { CALENDAR_HEATMAP_LOCALES, CalendarHeatmapComponent } from './calendar-heatmap';
+import { CANDLESTICK_LOCALES, CandlestickComponent } from './candlestick';
 import { CAROUSEL_LOCALES, CarouselComponent, CarouselContentComponent, CarouselItemComponent } from './carousel';
 import { CHART_BRUSH_LOCALES, ChartBrushComponent } from './chart-brush';
 import { CHAT_LOCALES, ChatInputComponent } from './chat';
 import { COLOR_PICKER_LOCALES, ColorPickerComponent } from './color-picker';
+import { COLUMN_RANGE_CHART_LOCALES, ColumnRangeChartComponent } from './column-range-chart';
 import { COMBO_CHART_LOCALES, ComboChartComponent } from './combo-chart';
 import { CURRENCY_INPUT_LOCALES, CurrencyInputComponent } from './currency-input';
-import { DATA_TABLE_LOCALES, DataTablePaginationComponent } from './data-table';
+import { DATA_TABLE_LOCALES, DataTableColumnHeaderComponent, DataTablePaginationComponent } from './data-table';
 import { DURATION_INPUT_LOCALES, DurationInputComponent } from './duration-input';
+import { FUNNEL_CHART_LOCALES, FunnelChartComponent } from './funnel-chart';
+import { GAUGE_CHART_LOCALES, GaugeChartComponent } from './gauge-chart';
+import { HEATMAP_LOCALES, HeatmapComponent } from './heatmap';
+import { HISTOGRAM_LOCALES, HistogramComponent } from './histogram';
 import { INFINITE_CANVAS_LOCALES, InfiniteCanvasComponent } from './infinite-canvas';
 import { NODE_EDITOR_MINIMAP_LOCALES, NodeEditorMinimapComponent } from './infinite-canvas/addons/node-editor-minimap';
 import { INPUT_LOCALES, InputComponent } from './input';
 import { KANBAN_LOCALES, KanbanColumnComponent } from './kanban';
+import { LINE_CHART_LOCALES, LineChartComponent } from './line-chart';
+import { ORG_CHART_LOCALES, OrgChartComponent } from './org-chart';
+import { PIE_CHART_LOCALES, PieChartComponent } from './pie-chart';
+import { PIE_CHART_DRILLDOWN_LOCALES, PieChartDrilldownComponent } from './pie-chart-drilldown';
+import { RADAR_CHART_LOCALES, RadarChartComponent } from './radar-chart';
 import {
     RESIZABLE_LOCALES,
     ResizableHandleComponent,
     ResizablePanelComponent,
     ResizablePanelGroupComponent,
 } from './resizable';
+import { SCATTER_CHART_LOCALES, ScatterChartComponent } from './scatter-chart';
 import { SelectTriggerComponent } from './select';
 import { SIDEBAR_LOCALES, SidebarRailComponent, SidebarService } from './sidebar';
 import { SIGNATURE_PAD_LOCALES, SignaturePadComponent } from './signature-pad';
@@ -32,7 +51,9 @@ import { SORTABLE_LOCALES, SortableItemComponent } from './sortable';
 import { SPEED_DIAL_LOCALES, SpeedDialComponent, SpeedDialTriggerComponent } from './speed-dial';
 import { SPINNER_LOCALES, SpinnerComponent } from './spinner';
 import { SPLIT_BUTTON_LOCALES, SplitButtonComponent } from './split-button';
+import { STACKED_BAR_CHART_LOCALES, StackedBarChartComponent } from './stacked-bar-chart';
 import { TIME_PICKER_LOCALES, TimePickerComponent } from './time-picker';
+import { TREEMAP_LOCALES, TreemapComponent } from './treemap';
 import { WATERFALL_CHART_LOCALES, WaterfallChartComponent } from './waterfall-chart';
 
 /**
@@ -60,6 +81,17 @@ const attr = (root: HTMLElement, selector: string, name: string): string | null 
     root.querySelector(selector)?.getAttribute(name);
 const text = (root: HTMLElement, selector: string): string | undefined =>
     root.querySelector(selector)?.textContent?.trim();
+
+/** A chart's accessible name: on its `data-slot` element, or on the first named role inside it. */
+const chartName = (root: HTMLElement, slot: string): string | null | undefined => {
+    const host = root.querySelector(`[data-slot="${slot}"]`);
+    return (host?.matches('[aria-label]') ? host : host?.querySelector('[role="group"][aria-label]'))?.getAttribute('aria-label');
+};
+const monthly = [
+    { name: 'Jan', value: 120 },
+    { name: 'Feb', value: 90 },
+    { name: 'Mar', value: 150 },
+];
 
 const ROWS: Row[] = [
     {
@@ -269,6 +301,192 @@ const ROWS: Row[] = [
         read: (r) => [attr(r, 'button[aria-label]', 'aria-label')],
         expected: [INPUT_LOCALES['he'].clear],
     },
+    {
+        name: 'area-chart',
+        template: '<ui-area-chart title="Signups" [series]="series" />',
+        imports: [AreaChartComponent],
+        props: { series: [{ name: 'Revenue', data: monthly }] },
+        read: (r) => [chartName(r, 'area-chart')],
+        expected: [`Signups. ${AREA_CHART_LOCALES['he'].summary(3)}`],
+    },
+    {
+        name: 'bar-chart vertical',
+        template: '<ui-bar-chart [data]="data" />',
+        imports: [BarChartComponent],
+        props: { data: monthly },
+        read: (r) => [chartName(r, 'bar-chart')],
+        expected: [BAR_CHART_LOCALES['he'].columnSummary(3)],
+    },
+    {
+        name: 'bar-chart horizontal',
+        template: '<ui-bar-chart orientation="horizontal" [data]="data" />',
+        imports: [BarChartComponent],
+        props: { data: monthly },
+        read: (r) => [chartName(r, 'bar-chart')],
+        expected: [BAR_CHART_LOCALES['he'].barSummary(3)],
+    },
+    {
+        name: 'bar-chart-drilldown',
+        template: '<ui-bar-chart-drilldown [data]="data" />',
+        imports: [BarChartDrilldownComponent],
+        props: { data: [{ name: 'Fruit', value: 60, drilldown: 'fruit' }, { name: 'Dairy', value: 40 }] },
+        read: (r) => [chartName(r, 'bar-chart-drilldown')],
+        expected: [`${BAR_CHART_DRILLDOWN_LOCALES['he'].overview}. ${BAR_CHART_DRILLDOWN_LOCALES['he'].summary(2)}`],
+    },
+    {
+        name: 'boxplot',
+        template: '<ui-boxplot [groups]="groups" />',
+        imports: [BoxplotComponent],
+        props: { groups: [{ label: 'EU', values: [3, 5, 8, 13] }, { label: 'US', values: [2, 4, 9] }] },
+        read: (r) => [chartName(r, 'boxplot')],
+        expected: [BOXPLOT_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'bubble-chart',
+        template: '<ui-bubble-chart [series]="series" />',
+        imports: [BubbleChartComponent],
+        props: { series: [{ name: 'Trial', points: [{ x: 1, y: 2, z: 3 }] }, { name: 'Paid', points: [{ x: 3, y: 5, z: 8 }] }] },
+        read: (r) => [chartName(r, 'bubble-chart')],
+        expected: [BUBBLE_CHART_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'bullet-chart',
+        template: '<ui-bullet-chart label="Revenue" unit="%" [value]="80" [target]="90" />',
+        imports: [BulletChartComponent],
+        read: (r) => [chartName(r, 'bullet-chart')],
+        expected: [BULLET_CHART_LOCALES['he'].summary(`Revenue: 80%${interpolate(BULLET_CHART_LOCALES['he'].target, { target: '90%' })}`)],
+    },
+    {
+        name: 'calendar-heatmap',
+        template: '<ui-calendar-heatmap [data]="data" />',
+        imports: [CalendarHeatmapComponent],
+        props: { data: [{ date: '2026-03-02', value: 4 }, { date: '2026-03-03', value: 7 }] },
+        read: (r) => [chartName(r, 'calendar-heatmap')],
+        expected: [CALENDAR_HEATMAP_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'candlestick, named in the app language whatever its date locale',
+        template: '<ui-candlestick locale="de-DE" [points]="points" />',
+        imports: [CandlestickComponent],
+        props: { points: [{ date: 'Mon', open: 10, high: 14, low: 9, close: 12 }] },
+        read: (r) => [chartName(r, 'candlestick')],
+        expected: [CANDLESTICK_LOCALES['he'].summary(1)],
+    },
+    {
+        name: 'column-range-chart',
+        template: '<ui-column-range-chart [data]="data" />',
+        imports: [ColumnRangeChartComponent],
+        props: { data: [{ name: 'Jan', low: -3, high: 6 }, { name: 'Feb', low: -1, high: 9 }] },
+        read: (r) => [chartName(r, 'column-range-chart')],
+        expected: [COLUMN_RANGE_CHART_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'funnel-chart',
+        template: '<ui-funnel-chart [data]="data" />',
+        imports: [FunnelChartComponent],
+        props: { data: monthly },
+        read: (r) => [chartName(r, 'funnel-chart')],
+        expected: [FUNNEL_CHART_LOCALES['he'].summary(3)],
+    },
+    {
+        name: 'gauge-chart',
+        template: '<ui-gauge-chart label="Disk" unit="%" [value]="64" />',
+        imports: [GaugeChartComponent],
+        read: (r) => [chartName(r, 'gauge-chart')],
+        expected: [GAUGE_CHART_LOCALES['he'].summary('Disk: 64%', '100%')],
+    },
+    {
+        name: 'heatmap',
+        template: '<ui-heatmap [data]="data" />',
+        imports: [HeatmapComponent],
+        props: { data: [{ row: 'Mon', col: '09:00', value: 3 }, { row: 'Mon', col: '10:00', value: 5 }, { row: 'Mon', col: '11:00', value: 2 }] },
+        read: (r) => [chartName(r, 'heatmap')],
+        expected: [HEATMAP_LOCALES['he'].summary(1, 3)],
+    },
+    {
+        name: 'histogram',
+        template: '<ui-histogram [values]="values" [bins]="4" />',
+        imports: [HistogramComponent],
+        props: { values: [1, 2, 2, 3, 5, 8, 13] },
+        read: (r) => [chartName(r, 'histogram')],
+        expected: [HISTOGRAM_LOCALES['he'].summary(4)],
+    },
+    {
+        name: 'line-chart',
+        template: '<ui-line-chart [series]="series" />',
+        imports: [LineChartComponent],
+        props: { series: [{ name: 'Revenue', data: monthly }] },
+        read: (r) => [chartName(r, 'line-chart')],
+        expected: [LINE_CHART_LOCALES['he'].summary(3)],
+    },
+    {
+        name: 'org-chart',
+        template: '<ui-org-chart title="Leadership" [data]="data" />',
+        imports: [OrgChartComponent],
+        props: { data: [{ id: 'ceo', name: 'Dana' }, { id: 'cto', name: 'Noa', parentId: 'ceo' }] },
+        read: (r) => [chartName(r, 'org-chart')],
+        expected: [`Leadership. ${ORG_CHART_LOCALES['he'].summary(2)}`],
+    },
+    {
+        name: 'pie-chart',
+        template: '<ui-pie-chart [data]="data" />',
+        imports: [PieChartComponent],
+        props: { data: monthly },
+        read: (r) => [chartName(r, 'pie-chart')],
+        expected: [PIE_CHART_LOCALES['he'].summary(3)],
+    },
+    {
+        name: 'pie-chart-drilldown',
+        template: '<ui-pie-chart-drilldown [data]="data" />',
+        imports: [PieChartDrilldownComponent],
+        props: { data: [{ name: 'Fruit', value: 60, drilldown: 'fruit' }, { name: 'Dairy', value: 40 }] },
+        read: (r) => [chartName(r, 'pie-chart-drilldown')],
+        expected: [`${PIE_CHART_DRILLDOWN_LOCALES['he'].overview}. ${PIE_CHART_DRILLDOWN_LOCALES['he'].summary(2)}`],
+    },
+    {
+        name: 'radar-chart',
+        template: '<ui-radar-chart [series]="series" />',
+        imports: [RadarChartComponent],
+        props: { series: [{ name: 'Revenue', data: monthly }] },
+        read: (r) => [chartName(r, 'radar-chart')],
+        expected: [RADAR_CHART_LOCALES['he'].summary(3)],
+    },
+    {
+        name: 'scatter-chart',
+        template: '<ui-scatter-chart [series]="series" />',
+        imports: [ScatterChartComponent],
+        props: { series: [{ name: 'Trial', points: [{ x: 1, y: 2 }] }, { name: 'Paid', points: [{ x: 3, y: 5 }] }] },
+        read: (r) => [chartName(r, 'scatter-chart')],
+        expected: [SCATTER_CHART_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'stacked-bar-chart',
+        template: '<ui-stacked-bar-chart [categories]="categories" [series]="series" />',
+        imports: [StackedBarChartComponent],
+        props: { categories: ['Jan', 'Feb', 'Mar'], series: [{ name: 'Revenue', data: monthly }] },
+        read: (r) => [chartName(r, 'stacked-bar-chart')],
+        expected: [STACKED_BAR_CHART_LOCALES['he'].summary(3)],
+    },
+    {
+        name: 'treemap',
+        template: '<ui-treemap [nodes]="nodes" />',
+        imports: [TreemapComponent],
+        props: { nodes: [{ label: 'src', value: 40 }, { label: 'docs', value: 12 }] },
+        read: (r) => [chartName(r, 'treemap')],
+        expected: [TREEMAP_LOCALES['he'].summary(2)],
+    },
+    {
+        name: 'data-table-column-header in a multi-sort',
+        template: '<ui-data-table-column-header title="Name" direction="asc" [sortIndex]="1" />',
+        imports: [DataTableColumnHeaderComponent],
+        read: (r) => [attr(r, 'button', 'aria-label')],
+        expected: [
+            interpolate(DATA_TABLE_LOCALES['he'].sortedAscendingAriaLabel, {
+                column: 'Name',
+                priority: interpolate(DATA_TABLE_LOCALES['he'].sortPriorityAriaPart, { priority: 2 }),
+            }),
+        ],
+    },
 ];
 
 describe('default accessible names follow the app locale', () => {
@@ -284,5 +502,36 @@ describe('default accessible names follow the app locale', () => {
         Object.assign(fixture.componentInstance as object, row.props ?? {});
         fixture.detectChanges();
         expect(row.read(fixture.nativeElement as HTMLElement)).toEqual(row.expected);
+    });
+});
+
+describe('English chart summaries', () => {
+    it('name a count of one in the singular', () => {
+        const counted = [
+            AREA_CHART_LOCALES,
+            BAR_CHART_DRILLDOWN_LOCALES,
+            BOXPLOT_LOCALES,
+            BUBBLE_CHART_LOCALES,
+            CALENDAR_HEATMAP_LOCALES,
+            CANDLESTICK_LOCALES,
+            COLUMN_RANGE_CHART_LOCALES,
+            FUNNEL_CHART_LOCALES,
+            HISTOGRAM_LOCALES,
+            LINE_CHART_LOCALES,
+            ORG_CHART_LOCALES,
+            PIE_CHART_LOCALES,
+            PIE_CHART_DRILLDOWN_LOCALES,
+            RADAR_CHART_LOCALES,
+            SCATTER_CHART_LOCALES,
+            STACKED_BAR_CHART_LOCALES,
+            TREEMAP_LOCALES,
+        ].map((locales) => locales['en'].summary(1));
+        const summaries = [
+            ...counted,
+            BAR_CHART_LOCALES['en'].columnSummary(1),
+            BAR_CHART_LOCALES['en'].barSummary(1),
+            HEATMAP_LOCALES['en'].summary(1, 1),
+        ];
+        expect(summaries.filter((s) => !/ 1 (data point|day|member|row and 1 column)(\.|$)/.test(s))).toEqual([]);
     });
 });
