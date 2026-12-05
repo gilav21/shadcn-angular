@@ -116,8 +116,12 @@ class SqlContext {
     constructor(readonly rules: SqlDialectRules) {}
 
     bind(value: unknown): string {
-        this.params.push(value);
+        this.params.push(typeof value === 'boolean' ? this.rules.booleanParam(value) : value);
         return this.rules.placeholder(this.params.length);
+    }
+
+    bindDay(ymd: string): string {
+        return this.bind(this.rules.dayParam(ymd));
     }
 
     bindAll(values: readonly unknown[], wrap: (placeholder: string) => string = (p) => p): string {
@@ -135,6 +139,10 @@ interface SqlDialectRules {
     /** Boolean constants: SQLite and SQL Server have no boolean type, and SQLite drivers refuse to bind a JS boolean. */
     readonly trueLiteral: string;
     readonly falseLiteral: string;
+    /** A boolean value as a parameter the dialect's drivers bind. */
+    booleanParam(value: boolean): boolean | number;
+    /** A `YYYY-MM-DD` day as a parameter every date column type of the dialect reads the same way. */
+    dayParam(ymd: string): string;
     containsAny(col: string, ctx: SqlContext, values: readonly unknown[]): string;
     containsAll(col: string, ctx: SqlContext, values: readonly unknown[]): string;
     emptyList(col: string): string;
@@ -160,6 +168,8 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         textType: 'TEXT',
         trueLiteral: 'TRUE',
         falseLiteral: 'FALSE',
+        booleanParam: (value) => value,
+        dayParam: (ymd) => ymd,
         containsAny: (col, ctx, values) => `${col} && ${ctx.bind(values)}`,
         containsAll: (col, ctx, values) => `${col} @> ${ctx.bind(values)}`,
         emptyList: (col) => `cardinality(${col}) = 0`,
@@ -171,6 +181,8 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         textType: 'CHAR',
         trueLiteral: 'TRUE',
         falseLiteral: 'FALSE',
+        booleanParam: (value) => value,
+        dayParam: (ymd) => ymd,
         containsAny: (col, ctx, values) => `JSON_OVERLAPS(${col}, ${ctx.bind(JSON.stringify(values))})`,
         containsAll: (col, ctx, values) => `JSON_CONTAINS(${col}, ${ctx.bind(JSON.stringify(values))})`,
         emptyList: (col) => `JSON_LENGTH(${col}) = 0`,
@@ -182,6 +194,8 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         textType: 'TEXT',
         trueLiteral: '1',
         falseLiteral: '0',
+        booleanParam: Number,
+        dayParam: (ymd) => ymd,
         ...jsonTableRules((col) => `json_each(${col})`, 'value'),
         emptyList: (col) => `json_array_length(${col}) = 0`,
     },
@@ -192,6 +206,9 @@ const DIALECTS: Readonly<Record<SqlDialect, SqlDialectRules>> = {
         textType: 'NVARCHAR(MAX)',
         trueLiteral: '1',
         falseLiteral: '0',
+        booleanParam: Number,
+        // `YYYY-MM-DD` against a `datetime` column follows the session's DATEFORMAT (British reads it Y-D-M); `YYYYMMDD` never does.
+        dayParam: (ymd) => ymd.replaceAll('-', ''),
         ...jsonTableRules((col) => `OPENJSON(${col})`, '[value]'),
         emptyList: (col) => `NOT EXISTS (SELECT 1 FROM OPENJSON(${col}))`,
     },
@@ -228,14 +245,14 @@ const SQL_NUMBER: Partial<Record<QueryOperator, SqlComparison>> = {
 
 /** A day against a date or timestamp column: half-open ranges of whole days, so any time within the day matches. */
 const SQL_DATE: Partial<Record<QueryOperator, SqlComparison>> = {
-    equals: (col, value, ctx) => `${col} >= ${ctx.bind(day(value))} AND ${col} < ${ctx.bind(nextDay(day(value)))}`,
-    lt: (col, value, ctx) => `${col} < ${ctx.bind(day(value))}`,
-    lte: (col, value, ctx) => `${col} < ${ctx.bind(nextDay(day(value)))}`,
-    gt: (col, value, ctx) => `${col} >= ${ctx.bind(nextDay(day(value)))}`,
-    gte: (col, value, ctx) => `${col} >= ${ctx.bind(day(value))}`,
+    equals: (col, value, ctx) => `${col} >= ${ctx.bindDay(day(value))} AND ${col} < ${ctx.bindDay(nextDay(day(value)))}`,
+    lt: (col, value, ctx) => `${col} < ${ctx.bindDay(day(value))}`,
+    lte: (col, value, ctx) => `${col} < ${ctx.bindDay(nextDay(day(value)))}`,
+    gt: (col, value, ctx) => `${col} >= ${ctx.bindDay(nextDay(day(value)))}`,
+    gte: (col, value, ctx) => `${col} >= ${ctx.bindDay(day(value))}`,
     between: (col, value, ctx) => {
         const [from, to] = pair(value);
-        return `${col} >= ${ctx.bind(day(from))} AND ${col} < ${ctx.bind(nextDay(day(to)))}`;
+        return `${col} >= ${ctx.bindDay(day(from))} AND ${col} < ${ctx.bindDay(nextDay(day(to)))}`;
     },
 };
 
@@ -346,7 +363,10 @@ function textRegex(prefix: string, suffix: string): (value: unknown) => { $regex
     return (value) => ({ $regex: prefix + escapeRegex(value) + suffix, $options: 'i' });
 }
 
-const textEquals = textRegex('^', '$');
+/** The end of the text: PCRE's `$` also matches before a final newline, so `'x\n'` would equal `'x'`. */
+const END = String.raw`(?![\s\S])`;
+
+const textEquals = textRegex('^', END);
 
 /** One case-insensitive exact match per value, as the other text operators match: `$regex` strings, one shape throughout. */
 function textAnyOf(name: string, value: unknown): MongoFilter[] {
@@ -360,7 +380,7 @@ const MONGO_TEXT: Partial<Record<QueryOperator, MongoComparison>> = {
     contains: textContains,
     notContains: (value) => ({ $not: textContains(value) }),
     startsWith: textRegex('^', ''),
-    endsWith: textRegex('', '$'),
+    endsWith: textRegex('', END),
 };
 
 const MONGO_NUMBER: Partial<Record<QueryOperator, MongoComparison>> = {
@@ -458,8 +478,10 @@ function groupMongo(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * Unlike the evaluator, text equality compares text, so `'1.0'` does not
  * equal `'1'`; select `$eq` / `$in` and multiselect `$in` / `$all` compare
  * by BSON type, so `4` does not match `'4'`; a select cell that is only
- * spaces is not empty; and a BSON date is read as a UTC day, where the
- * evaluator reads a `Date` in the local calendar.
+ * spaces is not empty; a BSON date is read as a UTC day, where the
+ * evaluator reads a `Date` in the local calendar; and `$regex` matches only
+ * string cells, so a number stored under a text field never satisfies a
+ * positive text operator and always satisfies a negative one.
  */
 export function toMongo(query: QueryGroup, fields: readonly QueryField[]): MongoFilter {
     return groupMongo(query, exportableFields(query, fields, false));
@@ -487,19 +509,25 @@ function literal(value: unknown): JsonLogic {
     return data;
 }
 
-function scalar(value: unknown): string | number | boolean | null {
+/** No null arrives here: validation refuses it on a declared field, and an undeclared one reads it as ''. */
+function scalar(value: unknown): string | number | boolean {
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
-    if (value == null) return null;
     throw new QueryExportError('JSON Logic values must be text, numbers or true/false: an object would run as logic');
 }
 
 /** A value the evaluator cannot read never matches; JSON Logic would read `null` as 0. */
 const matchNone = (): JsonLogic => false;
 
-function logicOrdered(read: (v: unknown) => string | number | null, view: (cell: JsonLogic) => JsonLogic): Partial<Record<QueryOperator, LogicComparison>> {
+type LogicGuard = (cell: JsonLogic, rule: JsonLogic) => JsonLogic;
+
+function logicOrdered(
+    read: (v: unknown) => string | number | null,
+    view: (cell: JsonLogic) => JsonLogic,
+    guard: LogicGuard = present,
+): Partial<Record<QueryOperator, LogicComparison>> {
     const compare = (op: string): LogicComparison => (cell, value) => {
         const wanted = read(value);
-        return wanted === null ? matchNone() : present(cell, { [op]: [view(cell), literal(wanted)] });
+        return wanted === null ? matchNone() : guard(cell, { [op]: [view(cell), literal(wanted)] });
     };
     return {
         equals: compare('=='),
@@ -509,32 +537,64 @@ function logicOrdered(read: (v: unknown) => string | number | null, view: (cell:
         lte: compare('<='),
         between: (cell, value) => {
             const [lo, hi] = pair(value).map(read);
-            return lo === null || hi === null ? matchNone() : present(cell, { '<=': [literal(lo), view(cell), literal(hi)] });
+            return lo === null || hi === null ? matchNone() : guard(cell, { '<=': [literal(lo), view(cell), literal(hi)] });
         },
     };
 }
 
+/**
+ * A date cell is compared by its first ten characters, so it must look like a
+ * day first: `'n/a' > '2027-03-05'` as text. The shape is checked, not the
+ * calendar — JSON Logic has no pattern match.
+ */
+const dayShaped: LogicGuard = (cell, rule) => {
+    const shape: JsonLogic[] = [
+        { '!=': [cell, null] },
+        { '==': [{ substr: [cell, 4, 1] }, '-'] },
+        { '==': [{ substr: [cell, 7, 1] }, '-'] },
+        { '<=': ['0000', { substr: [cell, 0, 4] }, '9999'] },
+    ];
+    return { and: [...shape, rule] };
+};
+
 /** `===` for the blank text: `0 == ''` in JavaScript, and a 0 cell is not empty. */
 const blankText = (cell: JsonLogic): JsonLogic => ({ or: [{ '==': [cell, null] }, { '===': [cell, ''] }] });
-const isNull = (cell: JsonLogic): JsonLogic => ({ '==': [cell, null] });
 /** Numeric text equals its number, as in the evaluator; a blank cell equals nothing, though `'' == 0` in JavaScript. */
 const filled = (cell: JsonLogic, rule: JsonLogic): JsonLogic => ({ and: [{ '!==': [cell, ''] }, rule] });
+/** A number comparison needs a cell that is neither null nor '': JavaScript reads '' as 0, so '' < 10. */
+const numeric: LogicGuard = (cell, rule) => present(cell, filled(cell, rule));
 const looseEquals: LogicComparison = (cell, value) => filled(cell, { '==': [cell, literal(value)] });
 const inList: LogicComparison = (cell, value) => ({ in: [cell, literal(list(value))] });
 
+/**
+ * The evaluator reads a null value as the text '' and a blank value equals
+ * every blank cell, null or '', where JSON Logic tells the two apart. Only an
+ * undeclared (unvalidated) field can carry a blank value.
+ */
+const blankAsText = (value: unknown): unknown => (Array.isArray(value) ? value.map(blankAsText) : (value ?? ''));
+const logicTextEquals: LogicComparison = (cell, value) => (value === '' ? blankText(cell) : looseEquals(cell, value));
+/** Every text, the blank one of a null cell too, contains, starts and ends with ''. */
+const anyNeedle = (compare: LogicComparison): LogicComparison => (cell, value) => (value === '' ? matchAll() : compare(cell, value));
+const textIn: LogicComparison = (cell, value) => {
+    const values = list(value);
+    const rule = inList(cell, values.filter((v) => v !== ''));
+    return values.includes('') ? { or: [blankText(cell), rule] } : rule;
+};
+
 const LOGIC_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperator, LogicComparison>>>> = {
     text: {
-        ...logicOrdered(toQueryNumber, (cell) => cell),
-        equals: looseEquals,
+        ...logicOrdered(toQueryNumber, (cell) => cell, numeric),
+        equals: logicTextEquals,
         // `cat` reads a number cell as text, as the evaluator does; `in` over a number would find nothing.
-        contains: (cell, value) => present(cell, { in: [literal(value), { cat: [cell] }] }),
-        startsWith: (cell, value) => present(cell, { '==': [{ substr: [cell, 0, String(value).length] }, literal(value)] }),
-        endsWith: (cell, value) => present(cell, { '==': [{ substr: [cell, -String(value).length] }, literal(value)] }),
-        in: inList,
+        contains: anyNeedle((cell, value) => present(cell, { in: [literal(value), { cat: [cell] }] })),
+        // The value as text: a number value would equal a blank prefix loosely ('' == 0).
+        startsWith: anyNeedle((cell, value) => present(cell, { '==': [{ substr: [cell, 0, String(value).length] }, String(value)] })),
+        endsWith: anyNeedle((cell, value) => present(cell, { '==': [{ substr: [cell, -String(value).length] }, String(value)] })),
+        in: textIn,
         isEmpty: blankText,
     },
-    number: { ...logicOrdered(toQueryNumber, (cell) => cell), isEmpty: isNull },
-    date: { ...logicOrdered(day, (cell) => ({ substr: [cell, 0, 10] })), isEmpty: isNull },
+    number: { ...logicOrdered(toQueryNumber, (cell) => cell, numeric), isEmpty: blankText },
+    date: { ...logicOrdered(day, (cell) => ({ substr: [cell, 0, 10] }), dayShaped), isEmpty: blankText },
     boolean: {
         isTrue: (cell) => ({ '===': [cell, true] }),
         isFalse: (cell) => ({ '===': [cell, false] }),
@@ -552,13 +612,14 @@ const LOGIC_NEGATION: Partial<Record<QueryOperator, QueryOperator>> = { ...NEGAT
 function conditionLogic(condition: QueryCondition, field: QueryField | undefined): JsonLogic {
     const { operator } = condition;
     const positive = LOGIC_NEGATION[operator] ?? operator;
-    const compare = LOGIC_COMPARISONS[field ? kindOf(field.type) : 'text'][positive];
+    const kind = field ? kindOf(field.type) : 'text';
+    const compare = LOGIC_COMPARISONS[kind][positive];
     if (!compare) {
         // An undeclared field keeps the evaluator's rule: an operator it cannot apply matches everything.
         if (!field) return matchAll();
         throw untranslatable(field, operator, 'JSON Logic');
     }
-    const rule = compare({ var: condition.field }, condition.value);
+    const rule = compare({ var: condition.field }, kind === 'text' ? blankAsText(condition.value) : condition.value);
     return positive === operator ? rule : negate(rule);
 }
 
@@ -576,8 +637,11 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * compares case-sensitively. It coerces as JavaScript does: an untyped ordered
  * comparison (`v > 30`) and equality read a whitespace-only or `false` cell
  * as 0, where the evaluator reads no number; whitespace-only text is not
- * empty; and `in`, `containsAny` and `containsAll` compare strictly, so `4`
- * is not in `['4']`. A value must be text, a number or a boolean (an object
+ * empty; text equality compares two strings as text (`'1.0'` is not `'1'`);
+ * `in`, `containsAny` and `containsAll` compare strictly, so `4` is not in
+ * `['4']`; a multiselect cell must be an array (the evaluator also takes a
+ * single value as a list of one); and a date cell is checked for a
+ * `YYYY-MM-DD` shape, not for a real day. A value must be text, a number or a boolean (an object
  * would run as logic: {@link QueryExportError}). A field missing from `fields` is untyped (text);
  * with no `fields` at all, every field is. An empty group is `true`.
  */

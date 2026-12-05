@@ -248,6 +248,9 @@ describe('operatorsFor and field / operator changes', () => {
         expect(sorted(operatorsFor('select'))).toEqual(['equals', 'in', 'isEmpty', 'isNotEmpty', 'notEquals', 'notIn']);
         expect(sorted(operatorsFor('multiselect'))).toEqual(['containsAll', 'containsAny', 'isEmpty', 'isNotEmpty']);
         expect(sorted(operatorsFor('rating'))).toEqual(['equals', 'isEmpty', 'isNotEmpty', 'notEquals']);
+        // A custom type named like an Object.prototype key is still a custom type, offered and evaluated as one.
+        expect(operatorsFor('constructor')).toEqual(operatorsFor('rating'));
+        expect(evaluateQuery(group('and', [cond('x', 'equals', 'A')]), { x: 'a' }, [{ name: 'x', label: 'X', type: 'toString' }])).toBe(false);
     });
 
     it('a field change keeps a compatible operator but drops the value of a different type, and resets an incompatible operator', () => {
@@ -359,7 +362,8 @@ describe('validateQuery', () => {
             codes(cond('d', 'equals', '2027-03-14 garbage')),
             codes(cond('d', 'equals', '2027-03-14 08:30')),
             codes(cond('name', 'in', ['ada', 4, true])),
-        ]).toEqual([['missingValue'], ['missingValue'], ['invalidValue'], ['invalidValue'], [], ['invalidValue'], ['invalidValue'], [], []]);
+            codes(cond('signupDate', 'between', [new Date(2027, 0, 1), '2027-02-01'])),
+        ]).toEqual([['missingValue'], ['missingValue'], ['invalidValue'], ['invalidValue'], [], ['invalidValue'], ['invalidValue'], [], [], ['invalidValue']]);
         expect(evaluateQuery(group('and', [cond('d', 'contains', '2027')]), { d: '2027-03-14' }, [looseDate])).toBe(true);
         expect(validateQuery(emptyQuery(), FIELDS)).toEqual([]);
     });

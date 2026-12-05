@@ -131,7 +131,8 @@ export function isQueryOperator(operator: string): operator is QueryOperator {
 
 /** The operators offered for a field type, in menu order. A custom type gets equality and emptiness. */
 export function operatorsFor(type: QueryFieldType): readonly QueryOperator[] {
-    return OPERATORS_BY_TYPE[type] ?? CUSTOM_TYPE_OPERATORS;
+    // `hasOwn`: a custom type may be named like an Object.prototype key ('constructor').
+    return Object.hasOwn(OPERATORS_BY_TYPE, type) ? OPERATORS_BY_TYPE[type] : CUSTOM_TYPE_OPERATORS;
 }
 
 /** The operators offered for one field: its own `operators`, else its type's. */
@@ -414,7 +415,7 @@ const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Ma
 /** A custom type compares as a select does. */
 function matcherFor(type: QueryFieldType | undefined, operator: QueryOperator): Matcher | undefined {
     if (type === undefined) return TEXT_MATCHERS[operator];
-    const table = MATCHERS_BY_TYPE[type] ?? SELECT_MATCHERS;
+    const table = Object.hasOwn(MATCHERS_BY_TYPE, type) ? MATCHERS_BY_TYPE[type] : SELECT_MATCHERS;
     return table[operator] ?? TEXT_MATCHERS[operator];
 }
 
@@ -529,11 +530,17 @@ function unreadable(field: QueryField, operator: QueryOperator, values: readonly
         : null;
 }
 
+/** A query is plain JSON: a `Date` or any other object is not a value, in a range bound or anywhere else. */
+function notData(field: QueryField): IssueBody {
+    return { code: 'invalidValue', message: `"${field.label}" needs a text, number or true/false value` };
+}
+
 function rangeIssue(value: unknown, field: QueryField): IssueBody | null {
     const [from, to] = asPair(value);
     if (isMissing(from) || isMissing(to)) {
         return { code: 'incompleteRange', message: `"${field.label}" needs both bounds` };
     }
+    if (!isScalar(from) || !isScalar(to)) return notData(field);
     const invalid = unreadable(field, 'between', [from, to]);
     if (invalid) return invalid;
     const lo = rangeKey(field.type, from);
@@ -550,7 +557,7 @@ function valueIssue(condition: QueryCondition, field: QueryField): IssueBody | n
     // A list is held to the single-value standard item by item: `in ['']` is as unfinished as `equals ''`.
     const values: readonly unknown[] = kind === 'list' ? asList(condition.value) : [condition.value];
     if (values.some(isMissing)) return { code: 'missingValue', message: `"${field.label}" needs a value` };
-    if (!values.every(isScalar)) return { code: 'invalidValue', message: `"${field.label}" needs a text, number or true/false value` };
+    if (!values.every(isScalar)) return notData(field);
     return unreadable(field, condition.operator, values);
 }
 

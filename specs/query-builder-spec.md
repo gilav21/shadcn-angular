@@ -286,8 +286,8 @@ story, add a query-builder demo page.
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Move evaluator tests to `lib/query.spec.ts` (T-1) and write failing T-2, T-3, T-7 | UC-2, UC-4, UC-7 | ⬜ Not started | — | — | — |
-| 2 | Implement `lib/query.ts` (types, operatorsFor, evaluateQuery, validateQuery) | UC-2, UC-4, UC-7 | ⬜ Not started | — | — | — |
+| 1 | Move evaluator tests to `lib/query.spec.ts` (T-1) and write failing T-2, T-3, T-7 | UC-2, UC-4, UC-7 | ✅ Done | 2026-12-04 22:32 | 92 | Moving the legacy tests verbatim gave a real parity oracle. Writing the typed classes before the code would have surfaced the emptiness-by-type rule earlier. |
+| 2 | Implement `lib/query.ts` (types, operatorsFor, evaluateQuery, validateQuery) | UC-2, UC-4, UC-7 | ✅ Done | 2026-12-04 22:32 | 92 | One rule per semantic (validation reads values as evaluation does) kept the three layers aligned. Took two review rounds to state those rules; state them up front next time. |
 | 3 | Write failing T-4…T-6; implement `lib/query-export.ts` + (de)serialize | UC-5, UC-6 | ⬜ Not started | — | — | — |
 | 4 | Write failing T-8…T-11, T-14; implement `ui-query-builder` (group/condition/value editor subs, locales, custom templates) | UC-1, UC-3, UC-8, UC-9, UC-12 | ⬜ Not started | — | — | — |
 | 5 | T-12, T-13: RTL, mobile stacking, touch sizes | UC-10, UC-11 | ⬜ Not started | — | — | — |
@@ -324,3 +324,22 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+### 2026-12-04 — Tasks 1–3 (wave 0, agent `wave0/query-builder`)
+
+- **Sonar (DoD 4):** deferred to the lead's wave gate, as the wave instructions direct; no sonar command was run here.
+- **T-1 moved, originals kept until Task 6.** The parity tests live in `lib/query.spec.ts`; the copies in `ui/data-table/data-table-advanced-filter.spec.ts` are deleted in Task 6, together with the legacy evaluator they test.
+- **Decided semantics (one rule each, so evaluator, validation and exporters agree):**
+  - *Validation reads values exactly as evaluation does.* Every ordered operator, on any type, and equality on number/date read the value as a number or a day; any other operator takes it as text. A day is a real calendar day, alone or followed by a time (`2027-03-14`, `2027-03-14T22:41Z`, `2027-03-14 08:30`).
+  - *Values are data.* A value, list item or range bound is text, a number or a boolean; an object (`{ var: … }`, `{ $ne: … }`, a `Date`) is `invalidValue`. A list is validated item by item like a single value.
+  - *Option values compare exactly* (numeric-first, never case-folded) for select, multiselect and custom types, as SQL `=` and Mongo `$eq` do. A scalar multiselect cell is a list of one.
+  - *Emptiness is by type.* An untyped `[]` cell is the text `"[]"` (legacy parity); a multiselect cell is empty when it holds no option.
+  - *Dates:* an ISO string's day is read as written; a `Date` or epoch is read in the local calendar.
+- **Deviations from the spec text:**
+  - One directive per file (`query-value-editor.directive.ts`, `query-field-label.directive.ts`) instead of a shared `query-builder.directives.ts` — the project's one-class-per-file rule.
+  - `toJsonLogic(query, fields = [])` takes optional fields: without them every field is untyped.
+  - T-6 round-trips the query *shape*: serialization drops rule `id`s and `not: false`, which the builder re-assigns (`ensureRuleIds`), so a builder query deep-equals its round trip only after ids are stripped.
+  - No `ngTemplateContextGuard` on the template directives: it would need an `eslint.config.mjs` exemption (the `_ctx` naming rule), outside this spec's scope.
+  - Registry `testFiles` left out: only components listed in `portable-tests.json` keep them.
+- **Exporter limits, documented in each converter's JSDoc:** SQL `LOWER` follows the collation (SQLite folds ASCII only; MySQL/SQL Server default collations are case- and trailing-space-insensitive), `TRIM` strips spaces only, text equality compares text (`'1.0'` ≠ `'1'`), `timestamptz` days follow the session time zone. Mongo `$regex` matches string cells only and BSON dates are UTC days. JSON Logic has no case folding, coerces as JavaScript (whitespace-only text), compares `in`/`containsAny`/`containsAll` strictly, needs array multiselect cells, and checks a date cell's shape, not its calendar.
+- **Verification beyond the spec tests:** the SQL output was executed against `node:sqlite` out of band (80 queries × 300 rows, all agreeing with `evaluateQuery`); the spec tests run in Chromium, which has no SQL engine. Mutation check of the fixes: 28 mutants, all killed except one equivalent mutant (dropping the day check in `isCalendarDay` — any two-digit day overflow also moves the month).
