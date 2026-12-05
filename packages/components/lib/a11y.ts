@@ -16,6 +16,9 @@
  * modes.
  */
 
+/** An editing host; `contenteditable="false"` is an island inside one, not a field. */
+const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
+
 /**
  * Elements that are focusable / expose a widget role, and therefore already
  * provide the interaction semantics a trigger wrapper would otherwise add.
@@ -47,7 +50,7 @@ export const TEXT_ENTRY_SELECTOR = [
     `input:not(${UNTYPED_INPUTS})`,
     'textarea',
     'select',
-    '[contenteditable]:not([contenteditable="false"])',
+    EDITABLE_SELECTOR,
 ].join(',');
 
 /**
@@ -65,7 +68,7 @@ const CONTROL_SELECTOR = [
     'label',
     'audio[controls]',
     'video[controls]',
-    '[contenteditable]:not([contenteditable="false"])',
+    EDITABLE_SELECTOR,
     '[tabindex]:not([tabindex="-1"])',
     '[role="button"]',
     '[role="link"]',
@@ -131,7 +134,7 @@ const TABBABLE_CANDIDATES = [
     'textarea',
     'summary',
     '[tabindex]',
-    '[contenteditable]:not([contenteditable="false"])',
+    EDITABLE_SELECTOR,
     'audio[controls]',
     'video[controls]',
 ].join(',');

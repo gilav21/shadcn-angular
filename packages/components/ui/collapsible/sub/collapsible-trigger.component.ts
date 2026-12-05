@@ -124,8 +124,9 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
 
     /**
      * Toggles the enclosing `<ui-collapsible>`. The trigger's click (except one inside a
-     * projected text field), Enter and Space already call it; does nothing when the trigger is used outside a collapsible. Respects the parent's
-     * `disabled` input, since it delegates to its `toggle()`.
+     * projected text field), Enter and Space already call it. Does nothing when the trigger is
+     * used outside a collapsible, and respects the parent's `disabled` input, since it delegates
+     * to its `toggle()`.
      */
     onClick(): void {
         this.collapsible?.toggle();

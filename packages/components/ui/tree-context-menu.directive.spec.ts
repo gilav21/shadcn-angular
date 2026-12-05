@@ -254,6 +254,13 @@ describe('TreeContextMenuDirective', () => {
     // A right click on the tree's own blank area is not the menu key: it names no node.
     tree.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }));
     expect(comp.events).toHaveLength(1);
+
+    // Nor does the menu key once the active node is hidden by its collapsed parent.
+    await userEvent.keyboard('{Home}{ArrowDown}');
+    await userEvent.click(item('src').querySelector('button') as HTMLElement);
+    fixture.detectChanges();
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}');
+    expect(comp.events).toHaveLength(1);
   });
 
   it('is a no-op when right-clicking outside any tree item', () => {
