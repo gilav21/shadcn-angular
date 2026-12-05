@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
+import { UI_LOCALE_ID } from '../../lib/i18n';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -331,6 +332,61 @@ describe('DatePickerComponent CVA registration through forms', () => {
 
     expect(picker.internalValue()).toBe(d);
     expect(range.rangeValue().start).toBe(d);
+  });
+});
+
+describe('date pickers inside a form and a localized app', () => {
+  const day = new Date(2024, 2, 9);
+
+  async function render() {
+    await TestBed.configureTestingModule({
+      imports: [FormHost],
+      providers: [{ provide: UI_LOCALE_ID, useValue: signal('de') }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(FormHost);
+    fixture.detectChanges();
+    const triggers = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    return { fixture, host: fixture.componentInstance, triggers };
+  }
+
+  it('disables both triggers with their form controls', async () => {
+    const { fixture, host, triggers } = await render();
+
+    host.dateCtrl.disable();
+    host.rangeCtrl.disable();
+    fixture.detectChanges();
+    expect(triggers().map((button) => button.disabled)).toEqual([true, true]);
+
+    host.dateCtrl.enable();
+    host.rangeCtrl.enable();
+    fixture.detectChanges();
+    expect(triggers().map((button) => button.disabled)).toEqual([false, false]);
+  });
+
+  it.each([0, 1])('closes an open popup when its form control is disabled (picker %i)', async (index) => {
+    const { fixture, host, triggers } = await render();
+    const calendar = () => (fixture.nativeElement as HTMLElement).querySelector('ui-calendar');
+
+    triggers()[index].click();
+    fixture.detectChanges();
+    expect(calendar()).not.toBeNull();
+
+    [host.dateCtrl, host.rangeCtrl][index].disable();
+    fixture.detectChanges();
+    expect(calendar()).toBeNull();
+  });
+
+  it("names the month in the app's UI locale when none is given", async () => {
+    const { fixture, host, triggers } = await render();
+
+    host.dateCtrl.setValue(day);
+    host.rangeCtrl.setValue({ start: day, end: day });
+    fixture.detectChanges();
+
+    for (const button of triggers()) {
+      expect(button.textContent).toContain('März');
+    }
   });
 });
 

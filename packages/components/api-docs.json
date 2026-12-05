@@ -5916,14 +5916,13 @@
         {
           "name": "disabled",
           "type": "boolean",
-          "description": "Disables the trigger button and makes {@link toggleOpen} a no-op. Driven only by this input — {@link setDisabledState} ignores `control.disable()`.",
+          "description": "Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}.",
           "default": "false"
         },
         {
           "name": "locale",
           "type": "string",
-          "description": "BCP 47 tag passed to the calendar and to `toLocaleDateString` for the trigger label — it selects month/day names and field order, not a timezone.",
-          "default": "'en'"
+          "description": "BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`."
         },
         {
           "name": "placeholder",
@@ -5964,14 +5963,13 @@
         {
           "name": "disabled",
           "type": "boolean",
-          "description": "Disables the trigger and makes {@link toggleOpen} a no-op. Driven only by this input — {@link setDisabledState} ignores `control.disable()`.",
+          "description": "Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}.",
           "default": "false"
         },
         {
           "name": "locale",
           "type": "string",
-          "description": "BCP 47 tag passed to the calendar and to `toLocaleDateString` for both trigger labels — it selects month/day names and field order, not a timezone.",
-          "default": "'en'"
+          "description": "BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`."
         },
         {
           "name": "placeholder",
@@ -17369,7 +17367,7 @@
         {
           "name": "disabled",
           "type": "boolean",
-          "description": "Disables the native `<textarea>`. This input is the only source of the disabled state — {@link setDisabledState} is deliberately a no-op.",
+          "description": "Disables the native `<textarea>`. OR-ed with the state a form pushes through {@link setDisabledState}.",
           "default": "false"
         },
         {

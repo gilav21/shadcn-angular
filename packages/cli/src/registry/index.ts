@@ -381,7 +381,7 @@ export const registry = defineRegistry({
     description: 'Popover date and date-range picker combining an input trigger with a calendar.',
     tags: ['date-picker', 'date', 'calendar', 'range', 'datepicker'],
     files: ['date-picker/date-picker.component.css', 'date-picker/date-picker.component.html', 'date-picker/date-picker.component.ts', 'date-picker/index.ts', 'date-picker/sub/date-range-picker.component.css', 'date-picker/sub/date-range-picker.component.html', 'date-picker/sub/date-range-picker.component.ts'],
-    libFiles: ['overlay-stack.service.ts', 'top-layer.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'overlay-stack.service.ts', 'top-layer.ts'],
     dependencies: ['calendar'],
     testFiles: ['date-picker/date-picker.component.spec.ts', 'date-picker/date-picker.coverage.spec.ts'],
   },

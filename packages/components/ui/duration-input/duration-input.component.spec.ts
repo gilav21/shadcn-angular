@@ -354,3 +354,23 @@ describe('DurationInputComponent', () => {
         });
     });
 });
+
+describe('DurationInputComponent rejected characters', () => {
+    it('leaves no character in a segment that its value does not hold', () => {
+        const fixture = TestBed.createComponent(DurationInputComponent);
+        fixture.detectChanges();
+        const minutes = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[data-unit="minutes"]')!;
+        const type = (text: string): void => {
+            minutes.value = text;
+            minutes.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+        };
+
+        type('a');
+        expect([minutes.value, fixture.componentInstance.value()]).toEqual(['', null]);
+
+        type('30');
+        type('30a');
+        expect([minutes.value, fixture.componentInstance.value()]).toEqual(['30', 1800]);
+    });
+});

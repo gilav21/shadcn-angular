@@ -1856,7 +1856,7 @@ Popover date and date-range picker combining an input trigger with a calendar.
 - Category: form
 - Depends on: `calendar`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `locale: string = 'en'`, `placeholder: string = 'Pick a date'`, `showTime: boolean = false`
+- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `locale: string`, `placeholder: string = 'Pick a date'`, `showTime: boolean = false`
 - Outputs: `dateChange: Date | null`
 
 ```html

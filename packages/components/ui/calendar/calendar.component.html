@@ -17,7 +17,7 @@
     <div class="flex items-center gap-1 font-medium text-sm">
       @if (showMonthSelect()) {
         <ui-select
-          [defaultValue]="currentMonth().toString()"
+          [value]="currentMonth().toString()"
           position="popper"
           (valueChange)="onMonthChange($event)"
         >
@@ -36,7 +36,7 @@
 
       @if (showYearSelect()) {
         <ui-select
-          [defaultValue]="currentYear().toString()"
+          [value]="currentYear().toString()"
           position="popper"
           (valueChange)="onYearChange($event)"
         >

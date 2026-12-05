@@ -15,6 +15,7 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn, getClippingRect } from '../../lib/utils';
+import { UI_LOCALE_ID } from '../../lib/i18n';
 import { anchorToTopLayer, type TopLayerAlign, type TopLayerHandle } from '../../lib/top-layer';
 import { CalendarComponent } from '../calendar';
 export { DateRangePickerComponent } from './sub/date-range-picker.component';
@@ -120,8 +121,10 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   readonly class = input('');
   /** Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one. */
   readonly placeholder = input('Pick a date');
-  /** Disables the trigger button and makes {@link toggleOpen} a no-op. Driven only by this input — {@link setDisabledState} ignores `control.disable()`. */
+  /** Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}. */
   readonly disabled = input(false);
+  private readonly formDisabled = signal(false);
+  protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
   /**
    * Adds the calendar's time-of-day selector and includes 2-digit hours and
    * minutes in the trigger label. Also changes dismissal: with time on, picking
@@ -129,8 +132,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
    * on selection (see {@link onDateSelect}).
    */
   readonly showTime = input(false);
-  /** BCP 47 tag passed to the calendar and to `toLocaleDateString` for the trigger label — it selects month/day names and field order, not a timezone. */
-  readonly locale = input('en');
+  /** BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`. */
+  readonly locale = input<string>();
+  private readonly globalLocale = inject(UI_LOCALE_ID);
   /**
    * Initial/externally-set date, for `[(date)]` two-way binding with
    * {@link dateChange}. Pushing `null` clears the selection back to the
@@ -231,7 +235,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
 
   /** Opens or closes the calendar popup (the trigger's click handler); ignored while {@link disabled}. Opening re-runs the flip/shift positioning against the viewport. */
   toggleOpen(): void {
-    if (!this.disabled()) {
+    if (!this.isDisabled()) {
       this.isOpen.update(v => !v);
     }
   }
@@ -281,7 +285,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
       day: 'numeric',
       ...(this.showTime() ? { hour: '2-digit', minute: '2-digit' } : {})
     };
-    return date.toLocaleDateString(this.locale(), options);
+    return date.toLocaleDateString(this.locale() ?? this.globalLocale(), options);
   }
 
   /** `ControlValueAccessor`: sets the displayed date. Unlike the {@link date} input this *does* accept `null`, which clears the selection back to the {@link placeholder}. */
@@ -299,9 +303,10 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.onTouched = fn;
   }
 
-  /** `ControlValueAccessor` no-op — bind the {@link disabled} input instead; `control.disable()` alone will not disable the trigger. */
-  setDisabledState(): void {
-    // Disabled state is managed via the disabled input binding
+  /** `ControlValueAccessor`: `control.disable()` disables the trigger and closes an open popup. */
+  setDisabledState(isDisabled: boolean): void {
+    this.formDisabled.set(isDisabled);
+    if (isDisabled) this.isOpen.set(false);
   }
 }
 
