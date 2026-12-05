@@ -22,13 +22,15 @@ import {
 import {
     getChartColor,
     formatChartValueOrGap,
-    getChartSummary,
+    withChartTitle,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain } from '../../lib/chart-scale';
 import { linePath, areaPath, bandAreaPath, stackSeries, CurveType } from '../../lib/chart-path';
 import { nearestPointX, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
 import { ChartLegendComponent, ChartLegendItem } from '../chart-legend';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { AREA_CHART_LOCALES, type AreaChartLocale } from './area-chart.locales';
 
 interface AreaPath {
     key: string;
@@ -134,6 +136,9 @@ export class AreaChartComponent implements AfterViewInit {
     readonly showCrosshair = input(true);
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<AreaChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, AREA_CHART_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Area chart with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -168,7 +173,7 @@ export class AreaChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Area chart', this.categories().length, this.title()),
+        withChartTitle(this.t().summary(this.categories().length), this.title()),
     );
 
     readonly categories = computed(() => this.series()[0]?.data.map(d => d.name) ?? []);

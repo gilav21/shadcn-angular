@@ -563,7 +563,7 @@ Area chart with optional stacking (absolute or percent), smoothing curves, cross
 - Category: charts
 - Depends on: `chart-legend`, `chart-tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `curve: CurveType = 'linear'`, `dir: ChartDirection = 'auto'`, `fillOpacity: number = 0.25`, `height: number = 300`, `series: ChartSeries[]` (required), `showCrosshair: boolean = true`, `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `stacked: boolean = false`, `stackingMode: StackingMode = 'absolute'`, `title: string | undefined`, `width: number = 500`
+- Inputs: `class: string = ''`, `curve: CurveType = 'linear'`, `dir: ChartDirection = 'auto'`, `fillOpacity: number = 0.25`, `height: number = 300`, `locale: LocaleInput<AreaChartLocale>`, `series: ChartSeries[]` (required), `showCrosshair: boolean = true`, `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `stacked: boolean = false`, `stackingMode: StackingMode = 'absolute'`, `title: string | undefined`, `width: number = 500`
 - Outputs: `pointHover: ChartClickEvent | null`
 
 ```html
@@ -580,7 +580,7 @@ Bar chart comparing categorical values with horizontal or vertical bars.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `barGap: number = 8`, `barRadius: number = 4`, `class: string = ''`, `data: ChartDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `height: number = 300`, `orientation: ChartOrientation = 'vertical'`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 500`, `xAxisLabel: string = ''`, `yAxisLabel: string = ''`
+- Inputs: `barGap: number = 8`, `barRadius: number = 4`, `class: string = ''`, `data: ChartDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `height: number = 300`, `locale: LocaleInput<BarChartLocale>`, `orientation: ChartOrientation = 'vertical'`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 500`, `xAxisLabel: string = ''`, `yAxisLabel: string = ''`
 - Outputs: `barClick: ChartClickEvent`, `barHover: ChartClickEvent | null`
 
 ```html
@@ -597,7 +597,7 @@ Interactive bar chart whose bars drill down into nested detail charts.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `backButtonText: string = 'Back'`, `barGap: number = 8`, `barRadius: number = 4`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `drilldownSeries: DrilldownSeries[] = []`, `height: number = 300`, `showBreadcrumb: boolean = true`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 500`
+- Inputs: `backButtonText: string`, `barGap: number = 8`, `barRadius: number = 4`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `drilldownSeries: DrilldownSeries[] = []`, `height: number = 300`, `locale: LocaleInput<BarChartDrilldownLocale>`, `showBreadcrumb: boolean = true`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 500`
 - Outputs: `barClick: ChartClickEvent<DrilldownDataPoint>`, `barHover: ChartClickEvent<DrilldownDataPoint> | null`, `drilldown: DrilldownEvent`, `drillup: void`
 
 ```html
@@ -631,7 +631,7 @@ Quartile summary per group: box, median, 1.5xIQR whiskers and outlier points, fr
 - Category: charts
 - Depends on: `chart-tooltip`
 - npm dependencies: none
-- Inputs: `boxRadius: number = 2`, `class: string = ''`, `dir: ChartDirection = 'auto'`, `groups: BoxplotGroup[]` (required), `height: number = 300`, `orientation: ChartOrientation = 'vertical'`, `showGrid: boolean = true`, `showOutliers: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `unit: string = ''`, `width: number = 500`
+- Inputs: `boxRadius: number = 2`, `class: string = ''`, `dir: ChartDirection = 'auto'`, `groups: BoxplotGroup[]` (required), `height: number = 300`, `locale: LocaleInput<BoxplotLocale>`, `orientation: ChartOrientation = 'vertical'`, `showGrid: boolean = true`, `showOutliers: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `unit: string = ''`, `width: number = 500`
 - Outputs: `groupClick: ChartClickEvent<BoxplotGroup>`, `groupHover: ChartClickEvent<BoxplotGroup> | null`
 
 ```html
@@ -648,7 +648,7 @@ Scatter plot with a third dimension encoded as area-proportional bubble size.
 - Category: charts
 - Depends on: `chart-legend`, `chart-tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 340`, `maxRadius: number = 28`, `minRadius: number = 6`, `series: XYZSeries[]` (required), `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 540`
+- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 340`, `locale: LocaleInput<BubbleChartLocale>`, `maxRadius: number = 28`, `minRadius: number = 6`, `series: XYZSeries[]` (required), `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 540`
 - Outputs: `pointClick: ChartClickEvent<XYZDataPoint>`
 
 ```html
@@ -665,7 +665,7 @@ Compact linear KPI bar with qualitative range bands and a target marker.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `color: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 40`, `label: string = ''`, `min: number = 0`, `ranges: number[] = []`, `target: number | undefined`, `title: string | undefined`, `unit: string = ''`, `value: number` (required), `width: number = 360`
+- Inputs: `class: string = ''`, `color: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 40`, `label: string = ''`, `locale: LocaleInput<BulletChartLocale>`, `min: number = 0`, `ranges: number[] = []`, `target: number | undefined`, `title: string | undefined`, `unit: string = ''`, `value: number` (required), `width: number = 360`
 
 ```html
 <ui-bullet-chart [value]="0" />
@@ -681,7 +681,7 @@ GitHub-style contribution calendar: days as cells colored by value, with tooltip
 - Category: charts
 - Depends on: `chart-tooltip`
 - npm dependencies: none
-- Inputs: `cellSize: number = 13`, `class: string = ''`, `data: CalendarDay[]` (required), `dir: ChartDirection = 'auto'`, `emptyColor: string = 'hsl(220, 13%, 91%)'`, `fromColor: string = 'hsl(214, 95%, 92%)'`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `toColor: string = 'hsl(221, 83%, 38%)'`
+- Inputs: `cellSize: number = 13`, `class: string = ''`, `data: CalendarDay[]` (required), `dir: ChartDirection = 'auto'`, `emptyColor: string = 'hsl(220, 13%, 91%)'`, `fromColor: string = 'hsl(214, 95%, 92%)'`, `locale: LocaleInput<CalendarHeatmapLocale>`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `toColor: string = 'hsl(221, 83%, 38%)'`
 - Outputs: `dayHover: CalendarDay | null`
 
 ```html
@@ -765,7 +765,7 @@ Column chart plotting a low-to-high range per category as floating bars.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `barGap: number = 12`, `barRadius: number = 4`, `class: string = ''`, `data: RangeDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `height: number = 300`, `showGrid: boolean = true`, `showRangeLabels: boolean = true`, `title: string | undefined`, `unit: string = ''`, `width: number = 500`
+- Inputs: `barGap: number = 12`, `barRadius: number = 4`, `class: string = ''`, `data: RangeDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `height: number = 300`, `locale: LocaleInput<ColumnRangeChartLocale>`, `showGrid: boolean = true`, `showRangeLabels: boolean = true`, `title: string | undefined`, `unit: string = ''`, `width: number = 500`
 - Outputs: `barClick: ChartClickEvent<RangeDataPoint>`
 
 ```html
@@ -799,7 +799,7 @@ Dialog that visualizes a data table's selected range as a bar, pie, or stacked b
 - Category: charts
 - Depends on: `bar-chart`, `button`, `dialog`, `pie-chart`, `stacked-bar-chart`
 - npm dependencies: none
-- Inputs: `chartType: RangeChartType = 'bar'`, `class: string = ''`, `open: boolean = false`, `payload: RangeChartData | null = null`, `title: string = 'Chart'`
+- Inputs: `chartType: RangeChartType = 'bar'`, `class: string = ''`, `locale: LocaleInput<DataTableRangeChartLocale>`, `open: boolean = false`, `payload: RangeChartData | null = null`, `title: string`
 - Outputs: `chartType: RangeChartType`, `open: boolean`
 
 ```html
@@ -816,7 +816,7 @@ Conversion funnel of narrowing stages with per-stage percentages and tooltips.
 - Category: charts
 - Depends on: `chart-tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `data: ChartDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `gap: number = 2`, `height: number = 300`, `percentageMode: PercentageMode = 'first'`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 440`
+- Inputs: `class: string = ''`, `data: ChartDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `gap: number = 2`, `height: number = 300`, `locale: LocaleInput<FunnelChartLocale>`, `percentageMode: PercentageMode = 'first'`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 440`
 - Outputs: `stageClick: ChartClickEvent`
 
 ```html
@@ -833,7 +833,7 @@ Radial gauge for a single KPI with colored threshold zones and a semicircular va
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `label: string = ''`, `max: number = 100`, `min: number = 0`, `showValue: boolean = true`, `size: number = 220`, `thickness: number = 0.2`, `thresholds: GaugeThreshold[] = []`, `title: string | undefined`, `unit: string = ''`, `value: number` (required)
+- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `label: string = ''`, `locale: LocaleInput<GaugeChartLocale>`, `max: number = 100`, `min: number = 0`, `showValue: boolean = true`, `size: number = 220`, `thickness: number = 0.2`, `thresholds: GaugeThreshold[] = []`, `title: string | undefined`, `unit: string = ''`, `value: number` (required)
 
 ```html
 <ui-gauge-chart [value]="0" />
@@ -849,7 +849,7 @@ Grid heatmap with a sequential color scale, cell tooltips, and a gradient legend
 - Category: charts
 - Depends on: `chart-tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `data: HeatmapCell[]` (required), `dir: ChartDirection = 'auto'`, `fromColor: string = 'hsl(214, 95%, 93%)'`, `maxCellSize: number = 52`, `minCellSize: number = 18`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = false`, `title: string | undefined`, `toColor: string = 'hsl(221, 83%, 40%)'`, `width: number = 480`
+- Inputs: `class: string = ''`, `data: HeatmapCell[]` (required), `dir: ChartDirection = 'auto'`, `fromColor: string = 'hsl(214, 95%, 93%)'`, `locale: LocaleInput<HeatmapLocale>`, `maxCellSize: number = 52`, `minCellSize: number = 18`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = false`, `title: string | undefined`, `toColor: string = 'hsl(221, 83%, 40%)'`, `width: number = 480`
 - Outputs: `cellHover: HeatmapCell | null`
 
 ```html
@@ -866,7 +866,7 @@ Distribution of a raw numeric sample, auto-binned with the Sturges rule, or with
 - Category: charts
 - Depends on: `chart-tooltip`
 - npm dependencies: none
-- Inputs: `barGap: number = 2`, `barRadius: number = 2`, `binCount: number | undefined`, `binEdges: number[] | undefined`, `class: string = ''`, `color: string | undefined`, `dir: ChartDirection = 'auto'`, `height: number = 300`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `unit: string = ''`, `values: number[]` (required), `width: number = 500`
+- Inputs: `barGap: number = 2`, `barRadius: number = 2`, `binCount: number | undefined`, `binEdges: number[] | undefined`, `class: string = ''`, `color: string | undefined`, `dir: ChartDirection = 'auto'`, `height: number = 300`, `locale: LocaleInput<HistogramLocale>`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `unit: string = ''`, `values: number[]` (required), `width: number = 500`
 - Outputs: `binClick: ChartClickEvent<HistogramBin>`, `binHover: ChartClickEvent<HistogramBin> | null`
 
 ```html
@@ -883,7 +883,7 @@ Multi-series line chart with crosshair, hover tooltip, smoothing curves, and a c
 - Category: charts
 - Depends on: `chart-legend`, `chart-tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `curve: CurveType = 'linear'`, `dir: ChartDirection = 'auto'`, `height: number = 300`, `series: ChartSeries[]` (required), `showCrosshair: boolean = true`, `showGrid: boolean = true`, `showLegend: boolean = true`, `showPoints: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 500`
+- Inputs: `class: string = ''`, `curve: CurveType = 'linear'`, `dir: ChartDirection = 'auto'`, `height: number = 300`, `locale: LocaleInput<LineChartLocale>`, `series: ChartSeries[]` (required), `showCrosshair: boolean = true`, `showGrid: boolean = true`, `showLegend: boolean = true`, `showPoints: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 500`
 - Outputs: `pointClick: ChartClickEvent`, `pointHover: ChartClickEvent | null`
 
 ```html
@@ -900,7 +900,7 @@ Organizational chart rendering hierarchical node relationships as a tree.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `class: string = ''`, `data: OrgNode[]` (required), `layout: OrgLayoutDirection = 'vertical'`, `lineType: OrgLineType = 'curved'`, `nodeHeight: number = 80`, `nodePaddingX: number = 40`, `nodePaddingY: number = 60`, `nodeWidth: number = 180`, `showImages: boolean = true`, `title: string | undefined`
+- Inputs: `class: string = ''`, `data: OrgNode[]` (required), `layout: OrgLayoutDirection = 'vertical'`, `lineType: OrgLineType = 'curved'`, `locale: LocaleInput<OrgChartLocale>`, `nodeHeight: number = 80`, `nodePaddingX: number = 40`, `nodePaddingY: number = 60`, `nodeWidth: number = 180`, `showImages: boolean = true`, `title: string | undefined`
 - Outputs: `nodeClick: { node: OrgNode; event?: MouseEvent }`, `nodeHover: OrgNode | null`
 
 ```html
@@ -917,7 +917,7 @@ Pie/donut chart for showing parts of a whole as proportional slices.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `animated: boolean = true`, `class: string = ''`, `data: ChartDataPoint[]` (required), `innerRadius: number = 0`, `legendPosition: LegendPosition = 'right'`, `showLabels: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `size: number = 300`, `title: string | undefined`
+- Inputs: `animated: boolean = true`, `class: string = ''`, `data: ChartDataPoint[]` (required), `innerRadius: number = 0`, `legendPosition: LegendPosition = 'right'`, `locale: LocaleInput<PieChartLocale>`, `showLabels: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `size: number = 300`, `title: string | undefined`
 - Outputs: `sliceClick: ChartClickEvent`, `sliceHover: ChartClickEvent | null`
 
 ```html
@@ -934,7 +934,7 @@ Interactive pie chart whose slices drill down into nested sub-charts.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `backButtonText: string = 'Back'`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `drilldownSeries: DrilldownSeries[] = []`, `innerRadius: number = 0`, `legendPosition: LegendPosition = 'right'`, `showBreadcrumb: boolean = true`, `showLabels: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `size: number = 300`, `title: string | undefined`
+- Inputs: `backButtonText: string`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `drilldownSeries: DrilldownSeries[] = []`, `innerRadius: number = 0`, `legendPosition: LegendPosition = 'right'`, `locale: LocaleInput<PieChartDrilldownLocale>`, `showBreadcrumb: boolean = true`, `showLabels: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `size: number = 300`, `title: string | undefined`
 - Outputs: `drilldown: DrilldownEvent`, `drillup: void`, `sliceClick: ChartClickEvent<DrilldownDataPoint>`, `sliceHover: ChartClickEvent<DrilldownDataPoint> | null`
 
 ```html
@@ -951,7 +951,7 @@ Radar (spider) chart comparing multiple series across shared axes, with an inter
 - Category: charts
 - Depends on: `chart-legend`, `chart-tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `fillOpacity: number = 0.2`, `levels: number = 4`, `maxValueInput: number | undefined`, `series: ChartSeries[]` (required), `showLegend: boolean = true`, `size: number = 320`, `title: string | undefined`
+- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `fillOpacity: number = 0.2`, `levels: number = 4`, `locale: LocaleInput<RadarChartLocale>`, `maxValueInput: number | undefined`, `series: ChartSeries[]` (required), `showLegend: boolean = true`, `size: number = 320`, `title: string | undefined`
 
 ```html
 <ui-radar-chart [series]="[]" />
@@ -967,7 +967,7 @@ Scatter plot over continuous x/y axes with nearest-point hover tooltip and an in
 - Category: charts
 - Depends on: `chart-legend`, `chart-tooltip`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 320`, `pointRadius: number = 5`, `series: XYSeries[]` (required), `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 520`, `xAxisLabel: string = ''`, `yAxisLabel: string = ''`
+- Inputs: `class: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 320`, `locale: LocaleInput<ScatterChartLocale>`, `pointRadius: number = 5`, `series: XYSeries[]` (required), `showGrid: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `width: number = 520`, `xAxisLabel: string = ''`, `yAxisLabel: string = ''`
 - Outputs: `pointClick: ChartClickEvent<XYDataPoint>`
 
 ```html
@@ -984,7 +984,7 @@ Bar chart that stacks multiple series within each bar to show composition.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `barGap: number = 12`, `barRadius: number = 4`, `categories: string[]` (required), `class: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 300`, `series: ChartSeries[]` (required), `showGrid: boolean = true`, `showLegend: boolean = true`, `showTotal: boolean = false`, `stacking: StackingMode = 'absolute'`, `title: string | undefined`, `width: number = 500`
+- Inputs: `barGap: number = 12`, `barRadius: number = 4`, `categories: string[]` (required), `class: string = ''`, `dir: ChartDirection = 'auto'`, `height: number = 300`, `locale: LocaleInput<StackedBarChartLocale>`, `series: ChartSeries[]` (required), `showGrid: boolean = true`, `showLegend: boolean = true`, `showTotal: boolean = false`, `stacking: StackingMode = 'absolute'`, `title: string | undefined`, `width: number = 500`
 - Outputs: `segmentClick: { series: string; category: string; value: number }`
 
 ```html
@@ -1001,7 +1001,7 @@ Hierarchical part-to-whole as nested area, squarified so rectangles stay near sq
 - Category: charts
 - Depends on: `chart-tooltip`
 - npm dependencies: none
-- Inputs: `cellRadius: number = 2`, `class: string = ''`, `dir: ChartDirection = 'auto'`, `groupPadding: unknown = GROUP_INSET`, `height: number = 320`, `minLabelHeight: unknown = MIN_LABEL_HEIGHT`, `minLabelWidth: unknown = MIN_LABEL_WIDTH`, `nodes: TreemapNode[]` (required), `showLabels: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `unit: string = ''`, `width: number = 500`
+- Inputs: `cellRadius: number = 2`, `class: string = ''`, `dir: ChartDirection = 'auto'`, `groupPadding: unknown = GROUP_INSET`, `height: number = 320`, `locale: LocaleInput<TreemapLocale>`, `minLabelHeight: unknown = MIN_LABEL_HEIGHT`, `minLabelWidth: unknown = MIN_LABEL_WIDTH`, `nodes: TreemapNode[]` (required), `showLabels: boolean = true`, `showTooltip: boolean = true`, `title: string | undefined`, `unit: string = ''`, `width: number = 500`
 - Outputs: `nodeClick: ChartClickEvent<TreemapNode>`, `nodeHover: ChartClickEvent<TreemapNode> | null`
 
 ```html

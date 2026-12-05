@@ -23,6 +23,11 @@ const meta: Meta<DataTableColumnHeaderComponent> = {
         enableSorting: { control: 'boolean', description: 'Whether clicking the header toggles sorting.' },
         sortIndex: { control: 'number', description: 'Position of this column in a multi-column sort (or `null`).' },
         class: { control: 'text', description: 'Extra classes merged onto the header container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the sort button\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         title: 'Name',
@@ -31,6 +36,7 @@ const meta: Meta<DataTableColumnHeaderComponent> = {
         enableSorting: true,
         sortIndex: null,
         class: '',
+        locale: 'en',
     },
 };
 
@@ -49,6 +55,7 @@ export const Default: Story = {
             <div class="p-4">
                 <ui-data-table-column-header
                     [title]="title"
+                    [locale]="locale"
                     [column]="column"
                     [direction]="direction"
                     [enableSorting]="enableSorting"

@@ -22,13 +22,15 @@ import {
 import {
     getChartColor,
     formatChartValue,
-    getChartSummary,
+    withChartTitle,
     extent,
 } from '../../lib/chart.utils';
 import { linearScale, niceDomain, sizeScale } from '../../lib/chart-scale';
 import { nearestPoint2D, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
 import { ChartLegendComponent, ChartLegendItem } from '../chart-legend';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { BUBBLE_CHART_LOCALES, type BubbleChartLocale } from './bubble-chart.locales';
 
 interface Bubble {
     cx: number;
@@ -104,6 +106,9 @@ export class BubbleChartComponent implements AfterViewInit {
     readonly showLegend = input(true);
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<BubbleChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, BUBBLE_CHART_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary. */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -143,7 +148,7 @@ export class BubbleChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Bubble chart', this.series().length, this.title()),
+        withChartTitle(this.t().summary(this.series().flatMap(s => s.points).length), this.title()),
     );
 
     private seriesKey(s: XYZSeries): string {

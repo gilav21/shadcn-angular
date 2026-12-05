@@ -22,9 +22,11 @@ import {
   getChartColor,
   formatChartValue,
   formatPercentage,
-  getChartSummary,
+  withChartTitle,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain } from '../../lib/chart-scale';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
+import { STACKED_BAR_CHART_LOCALES, type StackedBarChartLocale } from './stacked-bar-chart.locales';
 
 interface StackedBar {
   categoryIndex: number;
@@ -153,6 +155,9 @@ export class StackedBarChartComponent implements AfterViewInit {
   barGap = input(12);
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
+  /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<StackedBarChartLocale>>();
+  private readonly t = createLocaleSelector(this.locale, STACKED_BAR_CHART_LOCALES);
   /** Human-readable chart name, used only to prefix the SVG's accessible summary. */
   title = input<string | undefined>(undefined);
 
@@ -295,7 +300,7 @@ export class StackedBarChartComponent implements AfterViewInit {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Stacked column chart', this.categories().length, this.title())
+    withChartTitle(this.t().summary(this.categories().length), this.title())
   );
 
   containerClasses = computed(() => cn('relative block w-full', this.class()));
@@ -379,13 +384,17 @@ export class StackedBarChartComponent implements AfterViewInit {
   }
 
   /**
-   * Accessible name for a segment's focusable group — "&lt;series&gt; in
-   * &lt;category&gt;: &lt;value&gt;" — so screen-reader users can walk the stack
+   * Accessible name for a segment's focusable group, from the locale's
+   * `segmentLabel`, so screen-reader users can walk the stack
    * layer by layer. Always reports the raw value, in full (non-compact)
    * notation, even in percent mode.
    */
   getSegmentAriaLabel(segment: StackedSegment, bar: StackedBar): string {
-    return `${segment.seriesName} in ${bar.category}: ${formatChartValue(segment.value)}`;
+    return interpolate(this.t().segmentLabel, {
+      series: segment.seriesName,
+      category: bar.category,
+      value: formatChartValue(segment.value),
+    });
   }
 
   /** Formats a raw value for the tooltip and the {@link showTotal} caption using compact notation (`1.2K`, `3.4M`), keeping decimals. */

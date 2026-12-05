@@ -13,6 +13,8 @@ export interface RichTextImageResizerLabels {
     readonly center: string;
     readonly floatRight: string;
     readonly deleteImage: string;
+    /** Accessible name of each resize handle. */
+    readonly resizeHandles: Readonly<Record<ResizeHandle, string>>;
 }
 
 const DEFAULT_RESIZER_LABELS: RichTextImageResizerLabels = {
@@ -21,6 +23,16 @@ const DEFAULT_RESIZER_LABELS: RichTextImageResizerLabels = {
     center: 'Center',
     floatRight: 'Float right',
     deleteImage: 'Delete image',
+    resizeHandles: {
+        nw: 'Resize from top left',
+        ne: 'Resize from top right',
+        sw: 'Resize from bottom left',
+        se: 'Resize from bottom right',
+        n: 'Resize from top',
+        s: 'Resize from bottom',
+        w: 'Resize from left',
+        e: 'Resize from right',
+    },
 };
 
 /** Resize handle position — four corners plus four edges (single-axis). */
@@ -65,18 +77,6 @@ function pointFromEvent(event: MouseEvent | TouchEvent): { clientX: number; clie
 }
 
 const DELETE_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>`;
-
-/** Spoken names for the eight drag handles. */
-const RESIZE_HANDLE_LABELS: Readonly<Record<string, string>> = {
-    nw: 'Resize from top left',
-    ne: 'Resize from top right',
-    sw: 'Resize from bottom left',
-    se: 'Resize from bottom right',
-    n: 'Resize from top',
-    s: 'Resize from bottom',
-    w: 'Resize from left',
-    e: 'Resize from right',
-};
 
 /** Pixels one arrow-key press changes the image by, and with Shift held. */
 const KEYBOARD_RESIZE_STEP = 10;
@@ -401,7 +401,7 @@ export class RichTextImageResizerComponent implements OnDestroy {
      * than left as "nw" so it is pronounceable.
      */
     handleLabel(handle: ResizeHandle): string {
-        return RESIZE_HANDLE_LABELS[handle];
+        return this.labels().resizeHandles[handle];
     }
 
     /**
