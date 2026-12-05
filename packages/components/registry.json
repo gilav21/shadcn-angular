@@ -564,6 +564,7 @@
       "actions"
     ],
     "files": [
+      "context-menu/context-menu-panel.utils.ts",
       "context-menu/context-menu.component.ts",
       "context-menu/index.ts",
       "context-menu/sub/context-menu-content.component.ts",
@@ -579,6 +580,7 @@
     ],
     "libFiles": [
       "menu-activation.ts",
+      "observers.ts",
       "overlay-stack.service.ts",
       "theme-presets.ts",
       "touch.ts"
