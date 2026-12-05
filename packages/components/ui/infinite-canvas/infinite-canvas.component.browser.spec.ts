@@ -9,7 +9,9 @@ import { InfiniteCanvasComponent } from './infinite-canvas.component';
     template: `
         <div [attr.contenteditable]="embedded() ? true : null">
         <div [attr.contenteditable]="embedded() ? false : null" style="width: 400px; height: 300px">
-            <ui-infinite-canvas><button type="button" (click)="clicks.set(clicks() + 1)">Run</button></ui-infinite-canvas>
+            <ui-infinite-canvas>
+                <div data-slot="canvas-item"><button type="button" (click)="clicks.set(clicks() + 1)">Run</button></div>
+            </ui-infinite-canvas>
         </div>
         </div>
     `,
@@ -22,13 +24,29 @@ class Host {
 
 /** Only a real browser turns Space on a button into a click, and drops it when the keydown is prevented. */
 describe('InfiniteCanvasComponent keys from its content (browser)', () => {
-    it('leaves Space to a button inside the canvas', async () => {
+    it('leaves Space to a button reached by keyboard inside the canvas', async () => {
         const fixture = TestBed.createComponent(Host);
         await fixture.whenStable();
 
-        (fixture.nativeElement as HTMLElement).querySelector('button')!.focus();
+        (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="infinite-canvas"]')!.focus();
+        await userEvent.tab();
         await userEvent.keyboard(' ');
 
+        expect(fixture.componentInstance.clicks()).toBe(1);
+    });
+
+    it('arms space-to-pan, not a second press, after the button was clicked with the pointer', async () => {
+        const fixture = TestBed.createComponent(Host);
+        await fixture.whenStable();
+        const element = fixture.nativeElement as HTMLElement;
+        const canvas = element.querySelector<HTMLElement>('[data-slot="infinite-canvas"]')!;
+
+        await userEvent.click(element.querySelector('button')!);
+        await userEvent.keyboard('{ >}');
+        await fixture.whenStable();
+
+        expect(canvas.dataset['panReady']).toBe('true');
+        await userEvent.keyboard('{/ }');
         expect(fixture.componentInstance.clicks()).toBe(1);
     });
 

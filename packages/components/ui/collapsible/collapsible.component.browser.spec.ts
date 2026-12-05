@@ -30,6 +30,9 @@ class Host {}
         <ui-collapsible>
             <ui-collapsible-trigger><input aria-label="Search" /></ui-collapsible-trigger>
         </ui-collapsible>
+        <ui-collapsible>
+            <ui-collapsible-trigger><div contenteditable="true" aria-label="Title"></div></ui-collapsible-trigger>
+        </ui-collapsible>
     `,
 })
 class TextFieldHost {}
@@ -50,16 +53,23 @@ describe('CollapsibleTriggerComponent keyboard activation (browser)', () => {
         }
     });
 
-    it('leaves typing in a projected text field alone', async () => {
+    it('leaves typing in a projected editable control alone', async () => {
         const fixture = TestBed.createComponent(TextFieldHost);
         await fixture.whenStable();
-        const field = (fixture.nativeElement as HTMLElement).querySelector('input')!;
+        const element = fixture.nativeElement as HTMLElement;
+        const field = element.querySelector('input')!;
+        const title = element.querySelector<HTMLElement>('[contenteditable]')!;
 
         field.focus();
+        await userEvent.keyboard('a b');
+        title.focus();
         await userEvent.keyboard('a b');
         await fixture.whenStable();
 
         expect(field.value).toBe('a b');
-        expect(field.closest<HTMLElement>('[data-slot="collapsible-trigger"]')!.dataset['state']).toBe('closed');
+        expect(title.textContent).toBe('a b');
+        for (const trigger of element.querySelectorAll<HTMLElement>('[data-slot="collapsible-trigger"]')) {
+            expect(trigger.dataset['state']).toBe('closed');
+        }
     });
 });

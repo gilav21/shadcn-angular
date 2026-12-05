@@ -509,12 +509,20 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     this.scheduleSettle();
   }
 
+  /** The element a pointer press left focused. Its Space still pans: the user did not navigate to it. */
+  private pointerFocused: EventTarget | null = null;
+
+  /** `:focus-visible` is read as focus arrives, before any later key press can switch it on. */
+  protected onFocusIn(event: FocusEvent): void {
+    this.pointerFocused = (event.target as Element).matches(':focus-visible') ? null : event.target;
+  }
+
   onKeyDown(event: KeyboardEvent): void {
     if (event.key === ' ') {
-      // A control inside the canvas keeps its own Space: preventing it would swallow the click or the character.
+      // A control reached by keyboard, or taking text, keeps its Space: preventing it would swallow the click or the character.
       const control = (event.target as Element).closest(SPACE_CONTROLS);
       // Only a control inside the canvas counts: the canvas itself may sit in an editable host.
-      if (control && (event.currentTarget as Element | null)?.contains(control)) return;
+      if (control && control !== this.pointerFocused && (event.currentTarget as Element | null)?.contains(control)) return;
       this.setSpace(true);
       event.preventDefault();
       return;

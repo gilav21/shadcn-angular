@@ -22,7 +22,7 @@ const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], 
 function browserUsesKey(target: HTMLElement, key: string): boolean {
     if (target.matches('a[href]')) return key === 'Enter';
     if (target.matches('input[type="checkbox"], input[type="radio"]')) return key === ' ';
-    return target.matches('button, input, select, textarea, summary');
+    return target.matches('button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false"])');
 }
 
 @Component({

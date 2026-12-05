@@ -88,6 +88,8 @@ ui-button's native activation, once from the redundant `(keydown)`). Raw-element
 cases (e.g. the drawer backdrop above) are still fixed with a native `<button>`,
 not suppressed — this exemption is scoped to the `ui-button` and
 `ui-pagination-link` primitives, both of which render a native `<button>`.
+The one other case is the data-table group row noted in its table entry below,
+whose native `<button>` sits inside the clickable element.
 
 | File | Instances |
 | --- | --- |
