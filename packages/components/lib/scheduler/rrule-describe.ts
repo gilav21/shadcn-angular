@@ -117,9 +117,10 @@ function enOrdinal(n: number): string {
 const enNthDay = ({ weekday, ordinal }: ByDay): string =>
     (ordinal === undefined ? `every ${EN_DAYS[weekday]}` : `the ${enOrdinal(ordinal)} ${EN_DAYS[weekday]}`);
 
-const enMonthDays = (days: number[]): string => (days.length > 1 && days.every(day => day > 0)
-    ? `days ${enAnd(days.map(String))}`
-    : enAnd(days.map(day => (day > 0 ? `day ${day}` : `the ${enOrdinal(day)} day`))));
+/** Month days joined by "and" (the days a rule takes) or "or" (the days a weekday may fall on). */
+const enMonthDays = (days: number[], join = enAnd): string => (days.length > 1 && days.every(day => day > 0)
+    ? `days ${join(days.map(String))}`
+    : join(days.map(day => (day > 0 ? `day ${day}` : `the ${enOrdinal(day)} day`))));
 
 const EN: RecurrenceTextLocale = {
     every: (freq, interval) => (interval === 1 ? `Every ${EN_UNITS[freq]}` : `Every ${interval} ${EN_UNITS[freq]}s`),
@@ -135,7 +136,7 @@ const EN: RecurrenceTextLocale = {
     },
     ofThese: (positions, freq) => `the ${enAnd(positions.map(enOrdinal))} of these each ${EN_UNITS[freq]}`,
     everyMonth: 'of every month',
-    fallsOn: (dayPhrase, dayCount, monthDays) => `${dayPhrase}, ${dayCount > 1 ? 'when they fall' : 'when it falls'} on ${enMonthDays(monthDays)}`,
+    fallsOn: (dayPhrase, dayCount, monthDays) => `${dayPhrase}, ${dayCount > 1 ? 'when they fall' : 'when it falls'} on ${enMonthDays(monthDays, enOr)}`,
     yearlyOn: (month, day) => `on ${EN_MONTHS[month - 1]} ${day}`,
     inMonths: months => `in ${enAnd(months.map(month => EN_MONTHS[month - 1]))}`,
     weekStartsOn: day => `weeks starting on ${EN_DAYS[day]}`,
@@ -169,9 +170,12 @@ function heOrdinal(n: number): string {
     return HE_ORDINALS[n - 1] ?? `ה-${n}`;
 }
 
-const heMonthDays = (days: number[]): string => (days.length > 1 && days.every(day => day > 0)
-    ? `בימים ${heAnd(days.map(String))}`
-    : heAnd(days.map(day => (day > 0 ? `ביום ${day}` : `ביום ${heOrdinal(day)}`))));
+const heOr = (items: string[]): string => joinList(items, item => ` או ${item}`);
+
+/** Month days joined by "ו" (the days a rule takes) or "או" (the days a weekday may fall on). */
+const heMonthDays = (days: number[], join = heAnd): string => (days.length > 1 && days.every(day => day > 0)
+    ? `בימים ${join(days.map(String))}`
+    : join(days.map(day => (day > 0 ? `ביום ${day}` : `ביום ${heOrdinal(day)}`))));
 
 const heNthDay = ({ weekday, ordinal }: ByDay): string =>
     (ordinal === undefined ? `בכל יום ${HE_DAYS[weekday]}` : `ביום ${HE_DAYS[weekday]} ${heOrdinal(ordinal)}`);
@@ -197,7 +201,7 @@ const HE: RecurrenceTextLocale = {
     // A pronoun heads the relative clause "שלפני האחרון", which has no noun of its own here.
     ofThese: (positions, freq) => `${heAnd(positions.map(n => (n === -2 ? 'זה שלפני האחרון' : heOrdinal(n))))} מביניהם בכל ${HE_UNITS[freq][0]}`,
     everyMonth: 'בכל חודש',
-    fallsOn: (dayPhrase, dayCount, monthDays) => `${dayPhrase}, ${dayCount > 1 ? 'כשהם חלים' : 'כשהוא חל'} ${heMonthDays(monthDays)}`,
+    fallsOn: (dayPhrase, dayCount, monthDays) => `${dayPhrase}, ${dayCount > 1 ? 'כשהם חלים' : 'כשהוא חל'} ${heMonthDays(monthDays, heOr)}`,
     yearlyOn: (month, day) => `ב-${day} ב${HE_MONTHS[month - 1]}`,
     inMonths: months => heAnd(months.map(month => `ב${HE_MONTHS[month - 1]}`)),
     weekStartsOn: day => `כשהשבוע מתחיל ביום ${HE_DAYS[day]}`,

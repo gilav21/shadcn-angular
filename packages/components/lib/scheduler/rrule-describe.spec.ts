@@ -24,6 +24,8 @@ const RULES: [rule: string, en: string, he: string][] = [
     // Monday to Friday, every week, and nothing narrowing it, is "every weekday" (lists are sets).
     ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', 'Every weekday', 'כל יום משני עד שישי'],
     ['FREQ=WEEKLY;BYDAY=WE,MO,MO,TU,TH,FR', 'Every weekday', 'כל יום משני עד שישי'],
+    // Any other five days, such as the Israeli Sunday-Thursday week, are named.
+    ['FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH', 'Every week on Sunday, Monday, Tuesday, Wednesday and Thursday', 'כל שבוע בימים ראשון, שני, שלישי, רביעי וחמישי'],
     ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR', `Every 2 weeks on ${WEEKDAYS_EN}`, `כל שבועיים בימים ${WEEKDAYS_HE}`],
     ['FREQ=WEEKLY;BYMONTH=1;BYDAY=MO,TU,WE,TH,FR', `Every week on ${WEEKDAYS_EN} in January`, `כל שבוע בימים ${WEEKDAYS_HE} בינואר`],
     [
@@ -57,8 +59,10 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=MONTHLY;BYMONTHDAY=-1,1', 'Every month on day 1 and the last day', 'כל חודש ביום 1 וביום האחרון'],
     ['FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', 'Every month on Friday, when it falls on day 13', 'כל חודש ביום שישי, כשהוא חל ביום 13'],
     // With weekdays the month days only filter them; a yearly ordinal stays yearly.
-    ['FREQ=YEARLY;BYDAY=1MO;BYMONTHDAY=7,1,2,3,4,5,6', 'Every year on the first Monday, when it falls on days 1, 2, 3, 4, 5, 6 and 7',
-        'כל שנה ביום שני הראשון, כשהוא חל בימים 1, 2, 3, 4, 5, 6 ו-7'],
+    ['FREQ=YEARLY;BYDAY=1MO;BYMONTHDAY=7,1,2,3,4,5,6', 'Every year on the first Monday, when it falls on days 1, 2, 3, 4, 5, 6 or 7',
+        'כל שנה ביום שני הראשון, כשהוא חל בימים 1, 2, 3, 4, 5, 6 או 7'],
+    // The month days a weekday may fall on are alternatives.
+    ['FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13,-1', 'Every month on Friday, when it falls on day 13 or the last day', 'כל חודש ביום שישי, כשהוא חל ביום 13 או ביום האחרון'],
     ['FREQ=YEARLY;BYDAY=FR;BYMONTHDAY=13', 'Every year on every Friday, when it falls on day 13 of every month', 'כל שנה בכל יום שישי, כשהוא חל ביום 13 בכל חודש'],
     ['FREQ=YEARLY;BYDAY=FR;BYMONTH=3;BYMONTHDAY=13', 'Every year on Friday, when it falls on day 13 in March', 'כל שנה ביום שישי, כשהוא חל ביום 13 במרץ'],
     // One plain weekday among ordinals matches in every month, so the month days still say which month.

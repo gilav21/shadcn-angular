@@ -103,10 +103,19 @@ function stampOfIso(iso: string, zone: string | undefined, allDay: boolean): Sta
     const wall = wallEpoch(fields, iso);
     if (allDay || !time) return { kind: 'date', epoch: Math.floor(wall / DAY) * DAY };
     const offset = time[4] ?? '';
-    if (!offset) return { kind: 'floating', epoch: wall };
+    return offset ? instantStamp(wall, offset, zone) : { kind: 'floating', epoch: wall };
+}
+
+/**
+ * An instant keeps its own form: Z stays UTC, and an offset the zone does not
+ * hold then (a flight's arrival zone) is written in UTC, which keeps the
+ * instant; only the zone's own offset becomes TZID wall time.
+ */
+function instantStamp(wall: number, offset: string, zone: string | undefined): Stamp {
     const minutesEast = offset === 'Z' ? 0 : Number(`${offset[0]}1`) * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6)));
     const instant = wall - minutesEast * MINUTE;
-    return zone === undefined ? { kind: 'utc', epoch: instant } : { kind: 'zoned', epoch: instant, zone };
+    const inZone = zone !== undefined && offset !== 'Z' && zoneOffset(instant, zone) === minutesEast;
+    return inZone ? { kind: 'zoned', epoch: instant, zone } : { kind: 'utc', epoch: instant };
 }
 
 // ─── Content lines ──────────────────────────────────────────────────────────
@@ -388,7 +397,8 @@ const STRUCTURAL = new Set(['VCALENDAR', 'VEVENT', 'VTIMEZONE', 'STANDARD', 'DAY
 export function parseICS(text: string): ICSImport {
     const result: ICSImport = { events: [], skipped: [], warnings: [] };
     const stack: Frame[] = [];
-    for (const line of unfold(text).map(parseContentLine)) {
+    // A byte-order mark some Windows tools write is not part of the first line.
+    for (const line of unfold(text.replace(/^\uFEFF/, '')).map(parseContentLine)) {
         const top = stack.at(-1);
         if (line.name === 'BEGIN') stack.push(begin(line.value.toUpperCase(), top, result));
         else if (line.name !== 'END') top?.lines.push(line);
@@ -474,12 +484,28 @@ function personLine(name: string, person: EventPerson, status?: AttendeeStatus):
 
 /**
  * DTEND, or an exact DURATION when the end is a zoned instant no wall time
- * names: a UTC DTEND would not be in DTSTART's zone, which RFC 5545 requires
- * of a TZID DTSTART.
+ * names, or a UTC end of a TZID start: a UTC DTEND would not be in DTSTART's
+ * zone, which RFC 5545 requires of a TZID DTSTART. The instant is kept; it
+ * re-imports in DTSTART's zone.
  */
 function endLine(start: Stamp, end: Stamp): string {
-    if (end.kind === 'zoned' && !isWallTimeExact(end)) return `DURATION:${exactDuration(end.epoch - start.epoch)}`;
+    const exact = end.kind === 'zoned' ? isWallTimeExact(end) : !(start.kind === 'zoned' && end.kind === 'utc');
+    if (!exact) return `DURATION:${exactDuration(end.epoch - start.epoch)}`;
     return `DTEND${icsDate(end)}`;
+}
+
+/**
+ * The RRULE with UNTIL in UTC when DTSTART is a UTC or TZID instant, as RFC
+ * 5545 §3.3.10 requires: a DATE UNTIL becomes the last second of that day and
+ * a local one its instant, in DTSTART's zone, as expansion reads them.
+ */
+function conformingRule(rrule: string, start: Stamp): string {
+    const rule = parseRRule(rrule);
+    const { until } = rule;
+    if (until === undefined || until.kind === 'utc' || (start.kind !== 'zoned' && start.kind !== 'utc')) return formatRRule(rule);
+    const zone = start.kind === 'zoned' ? start.zone : 'UTC';
+    const last = until.kind === 'date' ? fromZoned({ year: until.year, month: until.month, day: until.day + 1 }, zone) - SECOND : fromZoned(until, zone);
+    return formatRRule({ ...rule, until: { kind: 'utc', epoch: last } });
 }
 
 /** The VEVENT lines of one event. */
@@ -498,7 +524,7 @@ function eventLines(event: SchedulerEvent, stamp: string): string[] {
         `SUMMARY:${escapeText(event.title)}`,
         text('DESCRIPTION', event.description),
         text('LOCATION', event.location),
-        event.rrule && `RRULE:${formatRRule(parseRRule(event.rrule))}`,
+        event.rrule && `RRULE:${conformingRule(event.rrule, date(event.start))}`,
         ...(event.exdates ?? []).map(iso => `EXDATE${icsDate(date(iso))}`),
         ...(event.rdates ?? []).map(iso => `RDATE${icsDate(date(iso))}`),
         event.categories?.length ? `CATEGORIES:${event.categories.map(escapeText).join(',')}` : undefined,
@@ -665,7 +691,12 @@ function zonesOf(events: readonly SchedulerEvent[]): Map<string, { from: number;
  * year's change, otherwise each change written out).
  *
  * `parseICS(toICS(events)).events` deep-equals `events` for events in the
- * forms `parseICS` produces. Not written: `calendarId`, `editable`, `meta`,
+ * forms `parseICS` produces, with every date in the event's zone or in UTC.
+ * Each date keeps its own form; the instant is always kept, but an offset the
+ * event's zone does not hold (another zone's) is written and re-read in UTC,
+ * and a UTC end of a zoned start is written as a DURATION and re-read in the
+ * start's zone. A DATE or local UNTIL of a zoned or UTC start is written in
+ * UTC (RFC 5545 §3.3.10). Not written: `calendarId`, `editable`, `meta`,
  * and people without an email; an override's id is rebuilt as
  * `${seriesId}::${recurrenceId}`; an instant with no `timeZone` is written in
  * UTC.

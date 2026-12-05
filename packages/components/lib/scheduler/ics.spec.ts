@@ -238,7 +238,8 @@ describe('parseICS', () => {
         });
         const event = (line: string): string => ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', line, 'END:VEVENT', 'END:VCALENDAR'].join('\n');
         // A TZID naming an Object.prototype key is no zone either; years 0-99 stay in the first century.
-        const odd = parseICS(event('DTSTART;TZID=constructor:00500601T080000'));
+        // A leading byte-order mark is no part of BEGIN:VCALENDAR.
+        const odd = parseICS(`\uFEFF${event('DTSTART;TZID=constructor:00500601T080000')}`);
         expect([odd.events[0].start, odd.warnings]).toEqual(['0050-06-01T08:00:00', ['TZID "constructor" is not an IANA or Windows time zone; event x was read as floating time']]);
         for (const value of ['2026-06-01', ';VALUE=DATE:20260230', '20260601T240000Z', '20261301T080000', '20260601T086000Z']) {
             expect(() => parseICS(event(`DTSTART${value.startsWith(';') ? '' : ':'}${value}`)), value).toThrow(RangeError);
@@ -318,6 +319,22 @@ describe('toICS', () => {
         };
         const [back] = parseICS(toICS([repeated], { now })).events;
         expect([back.start, Date.parse(back.end)]).toEqual(['2026-11-01T06:30:00Z', Date.parse(repeated.end)]);
+        // Each date keeps its own form: a UTC EXDATE stays UTC, another zone's offset is written in UTC, a UTC end
+        // of a zoned start comes back in the start's zone, and a DATE UNTIL becomes that day's last second in UTC.
+        const berlin: SchedulerEvent = {
+            id: 'b', title: 'B', start: '2026-06-01T09:00:00+02:00', end: '2026-06-01T08:30:00Z', timeZone: 'Europe/Berlin',
+            rrule: 'FREQ=DAILY;UNTIL=20260610', exdates: ['2026-06-03T07:00:00Z'], rdates: ['2026-06-12T09:00:00-04:00'],
+        };
+        const until = 'FREQ=DAILY;UNTIL=20260610T215959Z';
+        expect(parseICS(toICS([berlin], { now })).events).toEqual([{
+            ...berlin, end: '2026-06-01T10:30:00+02:00', rrule: until, rdates: ['2026-06-12T13:00:00Z'],
+        }]);
+        // The UNTIL moved form, not meaning: the same occurrences, through 10 June in Berlin.
+        const series = (rrule: string): number[] => expandRecurrence([{
+            seriesId: 'b', start: Date.parse(berlin.start), end: Date.parse(berlin.end), allDay: false, timeZone: 'Europe/Berlin', rrule,
+        }], [], { start: Date.parse('2026-06-01T00:00:00Z'), end: Date.parse('2026-07-01T00:00:00Z') }).occurrences.map(({ start }) => start);
+        expect(series(until)).toEqual(series(berlin.rrule ?? ''));
+        expect(series(until)).toHaveLength(10);
         expect(() => toICS([{ ...loose, start: '2026-02-30' }])).toThrow(RangeError);
         // DTSTAMP defaults to now.
         expect(toICS([loose])).toMatch(/^DTSTAMP:\d{8}T\d{6}Z\r$/m);
