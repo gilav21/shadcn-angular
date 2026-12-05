@@ -179,14 +179,18 @@ export class DiffViewerComponent implements DiffViewerHost {
         return width !== null && width < this.autoUnifiedBelow();
     });
 
-    /** What the reader has opened of each unchanged run, keyed by the run's first row; reset by a new diff. */
-    private readonly expansions = linkedSignal<TextDiff, ReadonlyMap<number, GapExpansion>>({
-        source: this.result,
-        computation: () => new Map(),
-    });
     private readonly runs = computed(() => {
         const rows = this.result().rows;
         return this.collapseUnchanged() ? unchangedRuns(rows, this.context()) : [];
+    });
+    /**
+     * What the reader has opened of each unchanged run, keyed by the run's first row. Reset
+     * whenever the runs change (a new diff, `context` or `collapseUnchanged`): a precomputed
+     * `[diff]` keeps its result when `context` changes, and old keys would open the wrong rows.
+     */
+    private readonly expansions = linkedSignal<readonly { start: number; end: number }[], ReadonlyMap<number, GapExpansion>>({
+        source: this.runs,
+        computation: () => new Map(),
     });
     private readonly gaps = computed(() => collapsedGaps(this.runs(), this.result().rows.length, this.expansions()));
     protected readonly lines = computed(() => viewLines(this.result().rows, this.gaps(), this.effectiveMode()));
@@ -196,7 +200,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly changeTotal = computed(() => changeStarts(this.result().rows).size);
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
     private readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
-    protected readonly status = signal('');
+    /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
+    protected readonly status = linkedSignal<TextDiff, string>({ source: this.result, computation: () => '' });
     protected readonly copied = signal<'old' | 'new' | null>(null);
 
     /** Wide enough for the longest line number, so every row's gutter lines up. */

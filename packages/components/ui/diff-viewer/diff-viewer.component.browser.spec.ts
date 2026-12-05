@@ -162,6 +162,8 @@ describe('DiffViewerComponent (browser)', () => {
         expect(Math.min(...passes), `p95 per pass: ${passes.join(', ')}`).toBeLessThan(150);
 
         const { fixture, root } = await render((host) => {
+            host.oldText.set('');
+            host.newText.set('');
             host.diff.set(diff);
             host.collapseUnchanged.set(false);
         });

@@ -255,6 +255,21 @@ describe('DiffViewerComponent', () => {
         expect(labels()).toEqual([]);
         expect(rowsIn(root)).toHaveLength(36);
 
+        // New runs close what was opened, even for a precomputed diff whose result a context change keeps.
+        // Both contexts collapse the 12-row leading run from row 0, so a stale key would reopen it.
+        const items = Array.from({ length: 30 }, (...[, i]) => `item ${i}`);
+        const edited = items.map((line, i) => ([12, 20].includes(i) ? `${line}!` : line));
+        const precomputed = create({ diff: computeTextDiff(items.join('\n'), edited.join('\n')), context: 3 });
+        const precomputedRoot = precomputed.nativeElement as HTMLElement;
+        precomputed.componentInstance.expandAll();
+        precomputed.componentRef.setInput('context', 2);
+        precomputed.detectChanges();
+        expect(Array.from(precomputedRoot.querySelectorAll('[data-slot="diff-viewer-expand"]'), (button) => button.textContent!.trim())).toEqual([
+            '10 unchanged lines',
+            '3 unchanged lines',
+            '7 unchanged lines',
+        ]);
+
         // An unchanged file is one run touching both edges: it collapses whole.
         fixture.componentRef.setInput('newText', before.join('\n'));
         fixture.detectChanges();
@@ -434,5 +449,13 @@ describe('DiffViewerComponent custom header', () => {
         root.querySelector<HTMLButtonElement>('[data-testid="back"]')!.click();
         fixture.detectChanges();
         expect(status()).toBe('Change 1 of 2');
+
+        // A new diff starts over: no stale position is announced, and "next" goes to its first change.
+        fixture.componentInstance.newText.set(TS_NEW);
+        fixture.detectChanges();
+        expect(status()).toBe('');
+        root.querySelector<HTMLButtonElement>('[data-testid="accept"]')!.click();
+        fixture.detectChanges();
+        expect(status()).toBe('Change 1 of 1');
     });
 });
