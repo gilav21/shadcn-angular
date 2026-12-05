@@ -1269,8 +1269,6 @@
                       [attr.data-group-key]="displayRow.groupKey"
                       [attr.aria-expanded]="!displayRow.collapsed"
                       (click)="toggleGroupCollapsed(displayRow.groupKey)"
-                      (keydown.enter)="toggleGroupCollapsed(displayRow.groupKey)"
-                      (keydown.space)="toggleGroupCollapsed(displayRow.groupKey)"
                     >
                       <ui-table-cell
                         class="flex-1 border-b font-medium"

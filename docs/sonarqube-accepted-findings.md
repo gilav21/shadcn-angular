@@ -88,12 +88,14 @@ ui-button's native activation, once from the redundant `(keydown)`). Raw-element
 cases (e.g. the drawer backdrop above) are still fixed with a native `<button>`,
 not suppressed — this exemption is scoped to the `ui-button` and
 `ui-pagination-link` primitives, both of which render a native `<button>`.
+The one other case is the data-table group row noted in its table entry below,
+whose native `<button>` sits inside the clickable element.
 
 | File | Instances |
 | --- | --- |
 | `data-table-range-chart/data-table-range-chart.component.html` | 1 |
 | `file-upload/file-upload.component.html` (dropzone `<div>`, see below) | 1 |
-| `data-table/data-table.component.html` | 1 |
+| `data-table/data-table.component.html` | 2: one `<ui-button>`, and the group row `<ui-table-row (click)>`, whose keyboard path is the chevron `<button>` inside it. A row-level key binding toggled the group a second time. |
 | `rich-text-editor/rich-text-editor.component.html` | 4 |
 | `rich-text-editor/addons/actions/rich-text-actions-dialog.component.html` | 2 |
 | `rich-text-editor/addons/links/rich-text-links-form.component.html` | Remove/Cancel/Insert are `<ui-button (click)>` — native `<button>` underneath, Enter/Space already fire click. |
