@@ -82,6 +82,8 @@ function utcDay(ymd: string): Date {
     return utcDate(y, m - 1, d);
 }
 
+const LAST_DAY = '9999-12-31';
+
 /**
  * The day after `ymd`, so "on or before the 14th" can be "before the 15th"
  * against a timestamp column; none after 9999-12-31, the last day a value can
@@ -93,8 +95,6 @@ function nextDay(ymd: string): string | null {
     const next = utcDate(y, m - 1, d + 1);
     return `${String(next.getUTCFullYear()).padStart(4, '0')}-${next.toISOString().slice(5, 10)}`;
 }
-
-const LAST_DAY = '9999-12-31';
 
 /** A list value without duplicates; nothing when it is no list (an unvalidated, undeclared field's rule). */
 function list(value: unknown): unknown[] {
@@ -362,11 +362,16 @@ function groupSql(group: QueryGroup, index: ReadonlyMap<string, QueryField>, ctx
  * where the evaluator treats `'1.0'` and `'1'` as one number; `TRIM` strips
  * spaces, not every whitespace character; MySQL's and SQL Server's default
  * collations make select `=` / `IN` case-insensitive and blind to trailing
- * spaces; and a `YYYY-MM-DD` parameter against a `timestamptz` column means
+ * spaces; select and multiselect options compare by the column's storage type,
+ * not numeric-first, so `'04'` is not `'4'` and a JSON `["4"]` holds no `4`;
+ * a boolean value binds as 1 / 0 on SQLite and SQL Server, so a text cell
+ * `'true'` does not equal it; and a `YYYY-MM-DD` parameter against a `timestamptz` column means
  * midnight in the session's time zone, where the evaluator reads an ISO
  * string's day as written.
  */
 export function toSql(query: QueryGroup, fields: readonly QueryField[], options: SqlOptions): SqlQuery {
+    // `hasOwn`: a JavaScript caller can pass any string, and a typo must not read as a crash.
+    if (!Object.hasOwn(DIALECTS, options.dialect)) throw new QueryExportError(`Unknown SQL dialect "${options.dialect}" — use postgres, mysql, sqlite or mssql`);
     const index = exportableFields(query, fields, false);
     const ctx = new SqlContext(DIALECTS[options.dialect]);
     const sql = groupSql(query, index, ctx);
@@ -512,7 +517,9 @@ function groupMongo(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * spaces is not empty; a BSON date is read as a UTC day, where the
  * evaluator reads a `Date` in the local calendar; and `$regex` matches only
  * string cells, so a number stored under a text field never satisfies a
- * positive text operator and always satisfies a negative one.
+ * positive text operator and always satisfies a negative one; and `null`
+ * matches an array holding a null element, so a multiselect `[null]` is
+ * empty to MongoDB.
  */
 export function toMongo(query: QueryGroup, fields: readonly QueryField[]): MongoFilter {
     return groupMongo(query, exportableFields(query, fields, false));
@@ -667,7 +674,7 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * of ISO strings), booleans, lists. JSON Logic has no case folding, so text
  * compares case-sensitively. It coerces as JavaScript does: an untyped ordered
  * comparison (`v > 30`) and equality read a whitespace-only or `false` cell
- * as 0, where the evaluator reads no number; whitespace-only text is not
+ * as 0 and a `true` cell as 1, where the evaluator reads no number; whitespace-only text is not
  * empty; text equality compares two strings as text (`'1.0'` is not `'1'`);
  * `in`, `containsAny` and `containsAll` compare strictly, so `4` is not in
  * `['4']`; a multiselect cell must be an array (the evaluator also takes a

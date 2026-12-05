@@ -103,6 +103,7 @@ describe('toSql', () => {
         expect(() => toSql(typo, FIELDS, { dialect: 'postgres' })).toThrow(QueryFieldError);
         expect(() => toSql(typo, FIELDS, { dialect: 'postgres' })).toThrow('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags');
         expect(() => toSql(group('and', [cond('age', 'between', [65, 18])]), FIELDS, { dialect: 'postgres' })).toThrow(QueryExportError);
+        expect(() => toSql(CRM_QUERY, FIELDS, { dialect: 'oracle' as SqlDialect })).toThrow('Unknown SQL dialect "oracle"');
         // A bad field is a field error wherever it sits among the issues.
         expect(() => toSql(group('and', [cond('age', 'equals'), cond('emial', 'equals', 'x')]), FIELDS, { dialect: 'postgres' })).toThrow(QueryFieldError);
     });
