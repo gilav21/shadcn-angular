@@ -5,7 +5,7 @@ import { DurationInputComponent } from './duration-input.component';
 
 @Component({
     imports: [DurationInputComponent],
-    template: `<div dir="rtl"><ui-duration-input class="ms-4" /></div>`,
+    template: `<div dir="rtl"><ui-duration-input class="ps-8" /></div>`,
 })
 class RtlHost {}
 
@@ -18,8 +18,8 @@ describe('DurationInputComponent in a right-to-left page (browser)', () => {
             (fixture.nativeElement as HTMLElement).querySelector(`[data-unit="${unit}"]`)!.getBoundingClientRect().left;
 
         expect(left('hours')).toBeLessThan(left('minutes'));
-        // A consumer's start margin stays on the page's start side.
+        // A consumer's start padding stays on the page's start side.
         const box = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="duration-input"]')!;
-        expect(getComputedStyle(box).marginRight).toBe('16px');
+        expect(getComputedStyle(box).paddingRight).toBe('32px');
     });
 });
