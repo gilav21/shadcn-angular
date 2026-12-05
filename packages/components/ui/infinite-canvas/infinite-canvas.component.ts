@@ -512,7 +512,9 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
   onKeyDown(event: KeyboardEvent): void {
     if (event.key === ' ') {
       // A control inside the canvas keeps its own Space: preventing it would swallow the click or the character.
-      if ((event.target as Element).closest(SPACE_CONTROLS)) return;
+      const control = (event.target as Element).closest(SPACE_CONTROLS);
+      // Only a control inside the canvas counts: the canvas itself may sit in an editable host.
+      if (control && (event.currentTarget as Element | null)?.contains(control)) return;
       this.setSpace(true);
       event.preventDefault();
       return;

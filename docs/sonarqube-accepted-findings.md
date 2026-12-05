@@ -93,7 +93,7 @@ not suppressed — this exemption is scoped to the `ui-button` and
 | --- | --- |
 | `data-table-range-chart/data-table-range-chart.component.html` | 1 |
 | `file-upload/file-upload.component.html` (dropzone `<div>`, see below) | 1 |
-| `data-table/data-table.component.html` | 1 |
+| `data-table/data-table.component.html` | 2: one `<ui-button>`, and the group row `<ui-table-row (click)>`, whose keyboard path is the chevron `<button>` inside it. A row-level key binding toggled the group a second time. |
 | `rich-text-editor/rich-text-editor.component.html` | 4 |
 | `rich-text-editor/addons/actions/rich-text-actions-dialog.component.html` | 2 |
 | `rich-text-editor/addons/links/rich-text-links-form.component.html` | Remove/Cancel/Insert are `<ui-button (click)>` — native `<button>` underneath, Enter/Space already fire click. |

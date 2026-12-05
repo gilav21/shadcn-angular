@@ -99,10 +99,9 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
      * toggling on the keydown too would open and close in one press.
      */
     protected onKeydown(event: Event): void {
-        // A projected control that handled the key itself has already done its part.
-        if (event.defaultPrevented) return;
-        if (browserUsesKey(event.target as HTMLElement, (event as KeyboardEvent).key)) return;
-        event.preventDefault();
+        const target = event.target as HTMLElement;
+        if (browserUsesKey(target, (event as KeyboardEvent).key)) return;
+        if (target === event.currentTarget) event.preventDefault();
         this.onClick();
     }
 

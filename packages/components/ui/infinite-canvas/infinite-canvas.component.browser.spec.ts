@@ -7,7 +7,7 @@ import { InfiniteCanvasComponent } from './infinite-canvas.component';
 @Component({
     imports: [InfiniteCanvasComponent],
     template: `
-        <div style="width: 400px; height: 300px">
+        <div contenteditable="true" style="width: 400px; height: 300px">
             <ui-infinite-canvas><button type="button" (click)="clicks.set(clicks() + 1)">Run</button></ui-infinite-canvas>
         </div>
     `,
@@ -26,5 +26,20 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
         await userEvent.keyboard(' ');
 
         expect(fixture.componentInstance.clicks()).toBe(1);
+    });
+
+    it('still arms space-to-pan on itself when it sits inside an editable host', async () => {
+        const fixture = TestBed.createComponent(Host);
+        await fixture.whenStable();
+        const canvas = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+            '[data-slot="infinite-canvas"]',
+        )!;
+
+        canvas.focus();
+        await userEvent.keyboard('{ >}');
+        await fixture.whenStable();
+
+        expect(canvas.dataset['panReady']).toBe('true');
+        await userEvent.keyboard('{/ }');
     });
 });
