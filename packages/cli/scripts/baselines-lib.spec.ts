@@ -54,7 +54,7 @@ beforeAll(() => {
         [template]: 'export const UTILS_TEMPLATE = `const a = \\`x\\${y}\\`;`;',
         [`${ui}/button.component.ts`]: null,
         [`${ui}/button/button.component.ts`]: 'button folder v2',
-        [`${ui}/button/button.component.html`]: 'button template',
+        [`${ui}/button/button.component.html`]: 'button template — é',
         [`${ui}/button/button.component.spec.ts`]: 'button spec',
         [`${ui}/button/button.stories.ts`]: 'button stories',
     }, 'move into a folder');
@@ -71,7 +71,7 @@ beforeAll(() => {
     git('switch', '-q', 'master');
     commit({ [`${lib}/touch.ts`]: 'touch ours' }, 'ours');
     git('merge', '--no-ff', '--no-commit', '-q', '-s', 'ours', 'conflicting');
-    commit({ [`${lib}/touch.ts`]: 'touch resolved' }, 'merge, resolved');
+    commit({ [`${lib}/touch.ts`]: 'touch resolved — é' }, 'merge, resolved');
 
     git('switch', '-q', '-c', 'unmerged');
     commit({
@@ -92,7 +92,7 @@ describe('mining history', () => {
         expect(mineComponentBaselines(repo, asIs)).toEqual([
             'button flat v1',
             'button folder v2',
-            'button template',
+            'button template — é',
             'ripple side',
             'ripple v1',
         ]);
@@ -107,7 +107,7 @@ describe('mining history', () => {
 
         expect(Object.keys(mined).sort((a, b) => a.localeCompare(b))).toEqual(['touch.ts', 'utils.ts']);
         expect(new Set(mined['touch.ts'])).toEqual(
-            new Set(['touch v1', 'touch theirs', 'touch ours', 'touch resolved']),
+            new Set(['touch v1', 'touch theirs', 'touch ours', 'touch resolved — é']),
         );
         expect(new Set(mined['utils.ts'])).toEqual(new Set(['const early = 1;', 'const a = `x${y}`;']));
     });
