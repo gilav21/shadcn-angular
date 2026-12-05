@@ -64,7 +64,7 @@ describe('CalendarComponent', () => {
         it('previous button click navigates back', () => {
             fixture.componentRef.setInput('selected', new Date(2023, 5, 15));
             fixture.detectChanges();
-            const prevBtn = fixture.debugElement.queryAll(By.css('ui-button'))[0];
+            const prevBtn = fixture.debugElement.queryAll(By.css('ui-button button'))[0];
             prevBtn.nativeElement.click();
             fixture.detectChanges();
             expect(component.currentMonth()).toBe(4);

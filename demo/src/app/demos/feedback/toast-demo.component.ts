@@ -15,13 +15,13 @@ type ToastType = 'default' | 'success' | 'error' | 'info' | 'warning';
       <p class="text-muted-foreground">{{ t().description }}</p>
 
       <div class="flex flex-wrap gap-2">
-        <ui-button (click)="showToast('default')" (keydown.enter)="showToast('default')">{{ t().buttonDefault }}</ui-button>
-        <ui-button variant="outline" (click)="showToast('success')" (keydown.enter)="showToast('success')">{{ t().buttonSuccess }}</ui-button>
-        <ui-button variant="destructive" (click)="showToast('error')" (keydown.enter)="showToast('error')">{{ t().buttonError }}</ui-button>
-        <ui-button variant="outline" (click)="showToast('info')" (keydown.enter)="showToast('info')">{{ t().buttonInfo }}</ui-button>
-        <ui-button variant="outline" (click)="showToast('warning')" (keydown.enter)="showToast('warning')">{{ t().buttonWarning }}</ui-button>
-        <ui-button variant="secondary" (click)="runPromise()" (keydown.enter)="runPromise()">{{ t().buttonPromise }}</ui-button>
-        <ui-button variant="outline" (click)="showPausable()" (keydown.enter)="showPausable()">{{ t().buttonPause }}</ui-button>
+        <ui-button (clicked)="showToast('default')">{{ t().buttonDefault }}</ui-button>
+        <ui-button variant="outline" (clicked)="showToast('success')">{{ t().buttonSuccess }}</ui-button>
+        <ui-button variant="destructive" (clicked)="showToast('error')">{{ t().buttonError }}</ui-button>
+        <ui-button variant="outline" (clicked)="showToast('info')">{{ t().buttonInfo }}</ui-button>
+        <ui-button variant="outline" (clicked)="showToast('warning')">{{ t().buttonWarning }}</ui-button>
+        <ui-button variant="secondary" (clicked)="runPromise()">{{ t().buttonPromise }}</ui-button>
+        <ui-button variant="outline" (clicked)="showPausable()">{{ t().buttonPause }}</ui-button>
       </div>
     </section>
   `,

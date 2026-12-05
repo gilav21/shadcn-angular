@@ -15,6 +15,16 @@ import { CollapsibleComponent } from '../collapsible.component';
 /** What counts as a control the user can already reach and operate on its own. */
 const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], [tabindex]';
 
+/**
+ * Whether the browser already acts on this key for this element, by clicking it or by taking
+ * the key as input. A link answers to Enter only; a checkbox or radio is clicked by Space only.
+ */
+function browserUsesKey(target: HTMLElement, key: string): boolean {
+    if (target.matches('a[href]')) return key === 'Enter';
+    if (target.matches('input[type="checkbox"], input[type="radio"]')) return key === ' ';
+    return target.matches('button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false"])');
+}
+
 @Component({
     selector: 'ui-collapsible-trigger',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,8 +32,8 @@ const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], 
     <span
       #trigger
       (click)="onClick()"
-      (keydown.enter)="onClick()"
-      (keydown.space)="onClick()"
+      (keydown.enter)="onKeydown($event)"
+      (keydown.space)="onKeydown($event)"
       [class]="classes()"
       [attr.role]="ownsFocus() ? 'button' : null"
       [attr.tabindex]="ownsFocus() ? 0 : null"
@@ -81,6 +91,18 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
         // though it projects a control.
         const span = this.trigger().nativeElement;
         this.projectsOwnControl.set(span.querySelector(INTERACTIVE) !== null);
+    }
+
+    /**
+     * Enter and Space on the wrapper itself, or on a projected element where the browser does
+     * nothing with the key. Otherwise it is left alone: a native control's click bubbles here, so
+     * toggling on the keydown too would open and close in one press.
+     */
+    protected onKeydown(event: Event): void {
+        const target = event.target as HTMLElement;
+        if (browserUsesKey(target, (event as KeyboardEvent).key)) return;
+        if (target === event.currentTarget) event.preventDefault();
+        this.onClick();
     }
 
     /**

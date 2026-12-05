@@ -25,9 +25,7 @@
             variant="ghost"
             size="sm"
             class="h-7 w-7 p-0 pointer-coarse:size-11"
-            (click)="closePanel()"
-            (keydown.enter)="closePanel()"
-            (keydown.space)="closePanel()"
+            (clicked)="closePanel()"
             [ariaLabel]="locale().ariaClose"
           >
             <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -64,9 +62,7 @@
                       variant="ghost"
                       size="sm"
                       class="h-6 px-2 text-[11px]"
-                      (click)="openHistoryPreview(entry.index, $event)"
-                      (keydown.enter)="openHistoryPreview(entry.index, $event)"
-                      (keydown.space)="openHistoryPreview(entry.index, $event)"
+                      (clicked)="openHistoryPreview(entry.index, $event)"
                     >
                       {{ locale().preview }}
                     </ui-button>
@@ -114,8 +110,8 @@
       </ui-scroll-area>
 
       <ui-dialog-footer class="px-5 py-4 border-t">
-        <ui-button variant="outline" (click)="closePreview()" (keydown.enter)="closePreview()" (keydown.space)="closePreview()">{{ locale().cancel }}</ui-button>
-        <ui-button (click)="restoreFromHistoryPreview()" (keydown.enter)="restoreFromHistoryPreview()" (keydown.space)="restoreFromHistoryPreview()">{{ locale().restore }}</ui-button>
+        <ui-button variant="outline" (clicked)="closePreview()">{{ locale().cancel }}</ui-button>
+        <ui-button (clicked)="restoreFromHistoryPreview()">{{ locale().restore }}</ui-button>
       </ui-dialog-footer>
     }
   </ui-dialog-content>
@@ -155,9 +151,7 @@
                   variant="ghost"
                   size="sm"
                   class="h-6 px-2 text-[11px]"
-                  (click)="openHistoryPreview(entry.index, $event)"
-                  (keydown.enter)="openHistoryPreview(entry.index, $event)"
-                  (keydown.space)="openHistoryPreview(entry.index, $event)"
+                  (clicked)="openHistoryPreview(entry.index, $event)"
                 >
                   {{ locale().preview }}
                 </ui-button>
@@ -176,7 +170,7 @@
       </div>
     </ui-scroll-area>
     <ui-dialog-footer class="px-5 py-4 border-t">
-      <ui-button variant="outline" (click)="closeBrowser()" (keydown.enter)="closeBrowser()" (keydown.space)="closeBrowser()">{{ locale().close }}</ui-button>
+      <ui-button variant="outline" (clicked)="closeBrowser()">{{ locale().close }}</ui-button>
     </ui-dialog-footer>
   </ui-dialog-content>
 </ui-dialog>

@@ -75,6 +75,11 @@ function emptyItemContext<T extends CanvasItem>(): CanvasItemContext<T> {
   return { $implicit: undefined as unknown as T, index: 0 };
 }
 
+/** Controls the browser presses when Space is released. */
+const SPACE_PRESSES = 'button, summary, input:is([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"])';
+/** Controls that take Space as input; every other input matches here once {@link SPACE_PRESSES} is ruled out. */
+const SPACE_TYPES = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+
 /**
  * The infinite-canvas engine: an infinitely pannable and zoomable plane.
  *
@@ -419,6 +424,9 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     this.rootRef().nativeElement.focus();
   }
 
+  /** Whether a pointer press used the current Space hold. */
+  private spaceHoldPanned = false;
+
   // -------------------------------------------------------------- event entry
 
   onPointerDown(event: PointerEvent): void {
@@ -428,6 +436,7 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     );
     if (!started) return;
 
+    if (this.machine.spacePressed) this.spaceHoldPanned = true;
     event.preventDefault();
     this.captureQuietly(event.pointerId);
     this.beginInteraction();
@@ -508,15 +517,22 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
 
   onKeyDown(event: KeyboardEvent): void {
     if (event.key === ' ') {
-      this.setSpace(true);
-      event.preventDefault();
+      this.onSpaceDown(event);
       return;
     }
     if (this.applyKeyboardCommand(event)) event.preventDefault();
   }
 
   onKeyUp(event: KeyboardEvent): void {
-    if (event.key === ' ') this.setSpace(false);
+    if (event.key !== ' ') return;
+    // The release is what presses a focused button, which a hold used for panning must not do.
+    if (this.spaceHoldPanned) event.preventDefault();
+    this.endSpaceHold();
+  }
+
+  /** A release that happens once focus is outside the canvas never arrives here. */
+  onFocusOut(event: FocusEvent): void {
+    if (!this.rootRef().nativeElement.contains(event.relatedTarget as Node | null)) this.endSpaceHold();
   }
 
   // ------------------------------------------------------------------ helpers
@@ -598,6 +614,25 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
   private toLocalClient(event: { clientX: number; clientY: number }): { clientX: number; clientY: number } {
     const local = this.toLocal({ x: event.clientX, y: event.clientY });
     return { clientX: local.x, clientY: local.y };
+  }
+
+  /**
+   * A field keeps Space entirely. A button arms the pan like the plane does but keeps its
+   * keydown, because preventing it would cancel the press.
+   */
+  private onSpaceDown(event: KeyboardEvent): void {
+    const target = event.target as Element;
+    const pressable = target.matches(SPACE_PRESSES);
+    if (!pressable && target.matches(SPACE_TYPES)) return;
+    // Each fresh press starts clean: the last hold's keyup may have gone elsewhere.
+    if (!event.repeat) this.spaceHoldPanned = false;
+    this.setSpace(true);
+    if (!pressable) event.preventDefault();
+  }
+
+  private endSpaceHold(): void {
+    this.spaceHoldPanned = false;
+    this.setSpace(false);
   }
 
   private setSpace(down: boolean): void {
