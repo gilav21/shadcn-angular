@@ -801,6 +801,26 @@ describe('color-picker panel text follows the app locale', () => {
     });
 });
 
+describe("the range chart dialog follows its own locale, not the app's", () => {
+    afterEach(() => TestBed.resetTestingModule());
+
+    it.each([
+        { app: 'en', locale: 'he', dir: 'rtl' },
+        { app: 'he', locale: 'en', dir: null },
+    ])('$locale in an $app app', ({ app, locale, dir }) => {
+        TestBed.configureTestingModule({ providers: [provideUiLocale(app)] });
+        const fixture = TestBed.createComponent(DataTableRangeChartComponent);
+        fixture.componentRef.setInput('locale', locale);
+        fixture.componentRef.setInput('open', true);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+
+        const content = root.querySelector('[data-slot="dialog-content"]')!;
+        expect(content.querySelector(':scope > button')!.getAttribute('aria-label')).toBe(COMMON_LOCALES[locale].close);
+        expect(content.closest('[dir]')?.getAttribute('dir') ?? null).toBe(dir);
+    });
+});
+
 @Component({ selector: 'ui-locale-probe', template: '{{ locale() }}' })
 class LocaleProbeComponent {
     readonly locale = inject(UI_LOCALE_ID);

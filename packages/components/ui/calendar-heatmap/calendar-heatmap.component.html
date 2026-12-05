@@ -4,10 +4,11 @@
   role="group"
   [attr.aria-label]="ariaLabel()"
 >
-  <!-- Text is placed from the left edge; an inherited rtl would anchor it outside the drawing. -->
+  <!-- Text is placed from the left edge; an inherited rtl would anchor it outside the drawing.
+       Each label still takes its reading order from its own text (unicode-bidi: plaintext). -->
   <svg direction="ltr" [attr.viewBox]="viewBox()" [attr.width]="usedWidth()" [attr.height]="svgHeight()" class="block h-auto max-w-full">
     @for (wl of weekdayLabels(); track wl.y) {
-      <text [attr.x]="0" [attr.y]="wl.y" class="fill-muted-foreground text-[9px]">{{ wl.label }}</text>
+      <text [attr.x]="0" [attr.y]="wl.y" style="unicode-bidi: plaintext" class="fill-muted-foreground text-[9px]">{{ wl.label }}</text>
     }
 
     @for (cell of cells(); track $index) {

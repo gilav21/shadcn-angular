@@ -702,12 +702,12 @@
       "lines": 4
     },
     "calendar-heatmap/calendar-heatmap.component.browser.spec.ts": {
-      "bytes": 1098,
-      "lines": 24
+      "bytes": 1569,
+      "lines": 30
     },
     "calendar-heatmap/calendar-heatmap.component.html": {
-      "bytes": 1635,
-      "lines": 53
+      "bytes": 1760,
+      "lines": 54
     },
     "calendar-heatmap/calendar-heatmap.component.spec.ts": {
       "bytes": 4711,
@@ -1562,7 +1562,7 @@
       "lines": 46
     },
     "data-table-range-chart/data-table-range-chart.component.html": {
-      "bytes": 1367,
+      "bytes": 1394,
       "lines": 38
     },
     "data-table-range-chart/data-table-range-chart.component.spec.ts": {
@@ -1570,8 +1570,8 @@
       "lines": 199
     },
     "data-table-range-chart/data-table-range-chart.component.ts": {
-      "bytes": 4275,
-      "lines": 111
+      "bytes": 4639,
+      "lines": 117
     },
     "data-table-range-chart/data-table-range-chart.locales.ts": {
       "bytes": 2056,
@@ -2602,12 +2602,12 @@
       "lines": 1
     },
     "heatmap/heatmap.component.browser.spec.ts": {
-      "bytes": 1092,
-      "lines": 26
+      "bytes": 1597,
+      "lines": 34
     },
     "heatmap/heatmap.component.html": {
-      "bytes": 2133,
-      "lines": 71
+      "bytes": 2290,
+      "lines": 72
     },
     "heatmap/heatmap.component.spec.ts": {
       "bytes": 8114,
@@ -3574,8 +3574,8 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 39867,
-      "lines": 842
+      "bytes": 40825,
+      "lines": 862
     },
     "magnetic.directive.spec.ts": {
       "bytes": 4744,

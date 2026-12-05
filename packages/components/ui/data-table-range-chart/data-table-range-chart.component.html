@@ -1,5 +1,5 @@
 <ui-dialog [(open)]="open">
-  <ui-dialog-content class="w-full max-w-[calc(100vw-2rem)] sm:max-w-2xl">
+  <ui-dialog-content [locale]="contentLocale()" class="w-full max-w-[calc(100vw-2rem)] sm:max-w-2xl">
     <ui-dialog-header>
       <ui-dialog-title>{{ title() ?? t().title }}</ui-dialog-title>
     </ui-dialog-header>

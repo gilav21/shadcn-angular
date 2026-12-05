@@ -4,7 +4,8 @@
   role="group"
   [attr.aria-label]="ariaLabel()"
 >
-  <!-- Text is placed from the left edge; an inherited rtl would anchor it outside the drawing. -->
+  <!-- Text is placed from the left edge; an inherited rtl would anchor it outside the drawing.
+       Each label still takes its reading order from its own text (unicode-bidi: plaintext). -->
   <svg
     direction="ltr"
     [attr.viewBox]="viewBox()"
@@ -13,10 +14,10 @@
     class="block h-auto max-w-full"
   >
     @for (c of colLabels(); track c.col) {
-      <text [attr.x]="c.x" [attr.y]="14" text-anchor="middle" class="fill-muted-foreground text-[10px]">{{ c.col }}</text>
+      <text [attr.x]="c.x" [attr.y]="14" text-anchor="middle" style="unicode-bidi: plaintext" class="fill-muted-foreground text-[10px]">{{ c.col }}</text>
     }
     @for (r of rowLabels(); track r.row) {
-      <text [attr.x]="0" [attr.y]="r.y + 3" class="fill-muted-foreground text-[10px]">{{ r.row }}</text>
+      <text [attr.x]="0" [attr.y]="r.y + 3" style="unicode-bidi: plaintext" class="fill-muted-foreground text-[10px]">{{ r.row }}</text>
     }
 
     @for (pc of placedCells(); track $index) {

@@ -8,6 +8,7 @@ import {
 import { cn } from '../../lib/utils';
 import { ChartDataPoint, ChartSeries } from '../../lib/chart.types';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
 import { DATA_TABLE_RANGE_CHART_LOCALES, type DataTableRangeChartLocale } from './data-table-range-chart.locales';
 import { BarChartComponent } from '../bar-chart';
 import { PieChartComponent } from '../pie-chart';
@@ -70,6 +71,11 @@ export class DataTableRangeChartComponent {
   /** Locale for the dialog's own strings and the charts in it. Falls back to `UI_LOCALE_ID`. */
   readonly locale = input<LocaleInput<DataTableRangeChartLocale>>();
   protected readonly t = createLocaleSelector(this.locale, DATA_TABLE_RANGE_CHART_LOCALES);
+  /** The dialog's close button and direction follow this chart's language, not the app's. */
+  protected readonly contentLocale = computed<CommonLocale>(() => {
+    const { code, rtl } = this.t();
+    return { ...(COMMON_LOCALES[code] ?? COMMON_LOCALES['en']), code, rtl };
+  });
   /** Active chart type; two-way so consumers can preset/observe it. */
   readonly chartType = model<RangeChartType>('bar');
 

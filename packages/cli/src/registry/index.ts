@@ -1567,7 +1567,7 @@ export const registry = defineRegistry({
     description: 'Dialog that visualizes a data table\'s selected range as a bar, pie, or stacked bar chart.',
     tags: ['data-table-range-chart', 'chart', 'range', 'dialog', 'visualization'],
     files: ['data-table-range-chart/data-table-range-chart.component.html', 'data-table-range-chart/data-table-range-chart.component.ts', 'data-table-range-chart/data-table-range-chart.locales.ts'],
-    libFiles: ['chart.types.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['chart.types.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     dependencies: ['bar-chart', 'button', 'dialog', 'pie-chart', 'stacked-bar-chart'],
     testFiles: ['data-table-range-chart/data-table-range-chart.component.spec.ts'],
   },

@@ -4550,6 +4550,7 @@
     ],
     "libFiles": [
       "chart.types.ts",
+      "i18n/common.locales.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
