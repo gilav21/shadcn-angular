@@ -236,7 +236,7 @@ export class RichTextImageResizerComponent implements OnDestroy {
     onAlignClick(event: MouseEvent, align: ImageAlignment): void {
         event.preventDefault();
         event.stopPropagation();
-        if (this.consumedByMouse(event)) return;
+        if (event.button !== 0 || this.consumedByMouse(event)) return;
         const t = this.target();
         if (!t) return;
 
@@ -255,7 +255,7 @@ export class RichTextImageResizerComponent implements OnDestroy {
     onDeleteClick(event: MouseEvent): void {
         event.preventDefault();
         event.stopPropagation();
-        if (this.consumedByMouse(event)) return;
+        if (event.button !== 0 || this.consumedByMouse(event)) return;
         const t = this.target();
         if (!t) return;
         this.imageRemove.emit(t);

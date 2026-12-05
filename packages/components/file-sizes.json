@@ -4750,11 +4750,11 @@
       "lines": 84
     },
     "rich-text-editor/addons/images/rich-text-images-resizer.component.spec.ts": {
-      "bytes": 42291,
-      "lines": 969
+      "bytes": 43284,
+      "lines": 989
     },
     "rich-text-editor/addons/images/rich-text-images-resizer.component.ts": {
-      "bytes": 25480,
+      "bytes": 25524,
       "lines": 581
     },
     "rich-text-editor/addons/images/rich-text-images.context.ts": {

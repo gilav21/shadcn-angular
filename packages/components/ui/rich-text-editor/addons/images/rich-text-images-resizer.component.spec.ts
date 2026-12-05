@@ -53,7 +53,7 @@ describe('RichTextImageResizerComponent', () => {
                 emitted = true;
             });
 
-            const mockEvent = { preventDefault: () => {}, stopPropagation: () => {} } as any;
+            const mockEvent = { button: 0, preventDefault: () => {}, stopPropagation: () => {} } as any;
             component.onDeleteClick(mockEvent);
 
             expect(emitted).toBe(false);
@@ -85,7 +85,7 @@ describe('RichTextImageResizerComponent', () => {
                 emitted = true;
             });
 
-            const mockEvent = { preventDefault: () => {}, stopPropagation: () => {} } as any;
+            const mockEvent = { button: 0, preventDefault: () => {}, stopPropagation: () => {} } as any;
             component.onAlignClick(mockEvent, 'center');
 
             expect(emitted).toBe(false);
@@ -803,6 +803,26 @@ describe('RichTextImageResizerComponent', () => {
             del!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
 
             expect(removed).toHaveLength(1);
+            img.remove();
+        });
+
+        it('does not delete or align on a right or middle press', () => {
+            const img = mountWithImage();
+            const removed: HTMLElement[] = [];
+            const aligned: string[] = [];
+            component.imageRemove.subscribe((t) => removed.push(t));
+            component.alignmentChange.subscribe((a) => aligned.push(a));
+            const labels = [component.labels().deleteImage, component.resolvedAlignmentLabels()['right']];
+            const targets = overlayButtons().filter((b) => labels.includes(b.getAttribute('aria-label')!));
+            expect(targets).toHaveLength(2);
+
+            for (const target of targets) {
+                for (const button of [1, 2]) {
+                    target.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, detail: 1 }));
+                }
+            }
+
+            expect([removed, aligned, img.dataset['align']]).toEqual([[], [], undefined]);
             img.remove();
         });
 
