@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -55,6 +56,40 @@ class PlacementHost {
     readonly subEntries = signal(['Archive of last quarter', 'Shared drive']);
     readonly laterEntries = signal<string[]>([]);
 }
+
+/** A sub stamped from a template declared outside the flyout it is shown in: nothing tells it that it is nested. */
+@Component({
+    template: `
+        <ui-context-menu>
+            <ui-context-menu-content>
+                <ui-context-menu-sub>
+                    <ui-context-menu-sub-trigger>Move to</ui-context-menu-sub-trigger>
+                    <ui-context-menu-sub-content>
+                        <ng-container *ngTemplateOutlet="deeper" />
+                    </ui-context-menu-sub-content>
+                </ui-context-menu-sub>
+            </ui-context-menu-content>
+        </ui-context-menu>
+        <ng-template #deeper>
+            <ui-context-menu-sub>
+                <ui-context-menu-sub-trigger>Recent</ui-context-menu-sub-trigger>
+                <ui-context-menu-sub-content>
+                    <ui-context-menu-item>One</ui-context-menu-item>
+                </ui-context-menu-sub-content>
+            </ui-context-menu-sub>
+        </ng-template>
+    `,
+    imports: [
+        NgTemplateOutlet,
+        ContextMenuComponent,
+        ContextMenuContentComponent,
+        ContextMenuItemComponent,
+        ContextMenuSubComponent,
+        ContextMenuSubTriggerComponent,
+        ContextMenuSubContentComponent,
+    ],
+})
+class DetachedNestingHost {}
 
 const numbered = (prefix: string, count: number): string[] =>
     Array.from({ length: count }, (...[, index]) => `${prefix} ${index + 1}`);
@@ -296,6 +331,12 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
         expect(rootPanel().scrollTop).toBe(0);
         // Left where it was, out of sight, Enter would run an entry the user cannot see.
         expect(document.activeElement).toBe(entries[0]);
+
+        // The same with nothing to scroll back: the user had returned to the top, focus had not.
+        entries[40].focus({ preventScroll: true });
+        show(8, 100);
+
+        expect(document.activeElement).toBe(entries[0]);
     });
 
     it('moves a flyout with its trigger as the menu scrolls, and closes it once the trigger is out of view', async () => {
@@ -420,24 +461,31 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
         fixture.destroy();
     });
 
-    // A parent flyout closes when the pointer goes on into its own flyout, which stays: it has no trigger to follow.
-    it('leaves a nested flyout where it is once its parent flyout has closed', async () => {
-        const { show, openFlyout, sub, fixture } = await render(host => host.laterEntries.set(numbered('Other', 60)));
-        show(8, 8);
-        openFlyout();
-        const nested: ContextMenuSubComponent = fixture.debugElement.queryAll(By.directive(ContextMenuSubComponent))[1].componentInstance;
-        nested.enter();
+    // Its parent can close without it. With no trigger left on the page to be beside, it stays put.
+    it('does not move a flyout whose trigger has left the page', async () => {
+        await TestBed.configureTestingModule({ imports: [DetachedNestingHost] }).compileComponents();
+        const fixture = TestBed.createComponent(DetachedNestingHost);
         fixture.detectChanges();
-        await frames();
-        sub().dismiss();
+        fixture.debugElement.query(By.directive(ContextMenuComponent)).componentInstance.show(8, 8);
+        fixture.detectChanges();
+        // The nested sub exists only once the flyout it is stamped into has been shown.
+        for (const depth of [0, 1]) {
+            document.querySelectorAll('[data-slot="context-menu-sub-trigger"]')[depth].dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+            await frames();
+        }
+        const outer: ContextMenuSubComponent = fixture.debugElement.query(By.directive(ContextMenuSubComponent)).componentInstance;
+        outer.dismiss();
         fixture.detectChanges();
         const left = flyoutPanel();
-        const before = box(left);
+        expect(left.textContent?.trim()).toBe('One');
+        const { left: x, top: y } = box(left);
 
-        rootPanel().scrollTop = 1;
+        left.style.minWidth = '12rem';
         await frames();
 
-        expect(box(left)).toEqual(before);
+        expect(box(left)).toMatchObject({ left: x, top: y });
+        fixture.destroy();
     });
 
     it('opens the flyout beside its trigger from the keyboard after the trigger was scrolled out of view', async () => {

@@ -39,7 +39,7 @@ type PanelSize = Pick<DOMRect, 'width' | 'height'>;
         tabindex="-1"
         [attr.data-slot]="'context-menu-sub-content'"
         (mouseenter)="sub.enter()"
-        (mouseleave)="sub.leave()"
+        (mouseleave)="sub.leaveFlyout()"
         (keydown)="onKeydown($event)"
       >
         <ng-content />
@@ -183,8 +183,10 @@ export class ContextMenuSubContentComponent implements OnDestroy {
 
     /**
      * Places the open flyout beside its trigger. A no-op while the portal is
-     * unmounted, or while the trigger is off the page (a parent flyout that has
-     * closed), which leaves the flyout where it is.
+     * unmounted, or while the trigger is off the page, which leaves the flyout
+     * where it is: a sub that cannot inject the one it is shown in (stamped from
+     * a template declared elsewhere, without its {@link ContextMenuSubComponent.injector})
+     * stays open when that one closes.
      */
     calculatePosition(): void {
         const triggerEl = this.sub.getTriggerElement();
