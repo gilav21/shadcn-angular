@@ -126,3 +126,19 @@ describe('ToastComponent close button (browser)', () => {
         },
     );
 });
+
+describe('ToasterComponent with no toasts (browser)', () => {
+    it('lets a click through where it is pinned', async () => {
+        const fixture = TestBed.createComponent(PlacementHost);
+        fixture.componentInstance.vertical.set('top');
+        fixture.componentInstance.horizontal.set('start');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const container = fixture.nativeElement.querySelector('[data-slot="toaster"]') as HTMLElement;
+        const box = container.getBoundingClientRect();
+
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+
+        expect(container.contains(hit)).toBe(false);
+    });
+});

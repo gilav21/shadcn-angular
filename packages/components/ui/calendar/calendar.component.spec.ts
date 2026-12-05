@@ -180,7 +180,37 @@ describe('CalendarComponent', () => {
         });
     });
 
+    it('moves the year select along with the month being viewed', async () => {
+        fixture.componentRef.setInput('showYearSelect', true);
+        fixture.componentRef.setInput('selected', new Date(2023, 0, 5));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        component.previousMonth();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        const shown = (fixture.nativeElement as HTMLElement).querySelector('ui-select-value')!;
+        expect(shown.textContent?.trim()).toBe('2022');
+    });
+
     describe('selectDay argument immutability', () => {
+        it('does not mutate the start Date of a range it extends backwards', () => {
+            const start = new Date(2023, 0, 10);
+            fixture.componentRef.setInput('mode', 'range');
+            fixture.componentRef.setInput('showTimeSelect', true);
+            fixture.componentRef.setInput('timeMode', 'range');
+            fixture.componentRef.setInput('selectedTimeRange', { start: '08:00', end: '16:00' });
+            fixture.componentRef.setInput('selected', { start, end: null });
+            fixture.detectChanges();
+
+            component.selectDay(new Date(2023, 0, 5));
+
+            expect(start.getHours()).toBe(0);
+            expect((component.selected() as DateRange).end?.getHours()).toBe(16);
+        });
+
         it('does not mutate the Date it is given when carrying a time over', () => {
             fixture.componentRef.setInput('mode', 'single');
             fixture.componentRef.setInput('selected', new Date(2023, 0, 5, 14, 30));
