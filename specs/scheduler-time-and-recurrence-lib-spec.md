@@ -542,3 +542,30 @@ _(append-only; never delete entries)_
   - *Left as nits:* a VTIMEZONE is still written for a floating start that
     carries a `timeZone` (unused, harmless). A multi-valued quoted parameter
     (`MEMBER="a","b"`) is not split, and no imported field reads one.
+- **2026-12-05 — review round 2 for tasks 5-8.**
+  - *Task 5 (92):* month days a weekday may fall on are alternatives ("when
+    it falls on day 13 or the last day"), and a Sunday-to-Thursday row pins
+    "every weekday" to Monday-Friday. The Hebrew still awaits the
+    native-speaker review §3.6 asks for. Two reviewers read it as
+    grammatical, but neither is a native speaker, so this stays open for the
+    maintainer.
+  - *Task 6, export keeps each date's form:* a UTC date stays UTC. An offset
+    the event's zone does not hold, such as a flight's arrival zone, which
+    `SchedulerEvent` cannot name, is written and re-read in UTC. A UTC end of
+    a zoned start is written as an exact DURATION and re-read in the start's
+    zone. The instant is always kept. `toICS`'s JSDoc names exactly what
+    moves. A DATE or local UNTIL on a zoned or UTC DTSTART is written in UTC
+    (RFC 5545 §3.3.10), and a test shows it expands to the same occurrences.
+    A leading BOM is ignored.
+  - *Known limits, left:*
+    - A floating or all-day DTSTART keeps whatever UNTIL form the rule has.
+      `splitSeries` writes a UTC UNTIL on a floating series, which strict
+      readers may reject. A floating series has no zone to resolve that UNTIL
+      in, so the fix belongs with floating-time handling in the model spec.
+    - Zones where only one of the two yearly changes fits a rule (Asia/Gaza's
+      autumn change) are written with that rule open-ended and the other
+      change only up to the horizon. After the horizon, such a zone reads as
+      permanent daylight time, not "the last offset". This affects a handful
+      of zones whose changes follow no fixed rule.
+    - A `"` in a CN is written as `'`, and RFC 6868 caret escapes are not
+      decoded.

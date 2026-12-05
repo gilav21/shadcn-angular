@@ -335,6 +335,9 @@ describe('toICS', () => {
         }], [], { start: Date.parse('2026-06-01T00:00:00Z'), end: Date.parse('2026-07-01T00:00:00Z') }).occurrences.map(({ start }) => start);
         expect(series(until)).toEqual(series(berlin.rrule ?? ''));
         expect(series(until)).toHaveLength(10);
+        // A local UNTIL of a UTC start is that wall time in UTC.
+        const utcStart: SchedulerEvent = { id: 'u', title: 'U', start: '2026-06-01T09:00:00Z', end: '2026-06-01T10:00:00Z', rrule: 'FREQ=DAILY;UNTIL=20260605T090000' };
+        expect(toICS([utcStart], { now })).toContain('\r\nRRULE:FREQ=DAILY;UNTIL=20260605T090000Z\r\n');
         expect(() => toICS([{ ...loose, start: '2026-02-30' }])).toThrow(RangeError);
         // DTSTAMP defaults to now.
         expect(toICS([loose])).toMatch(/^DTSTAMP:\d{8}T\d{6}Z\r$/m);
