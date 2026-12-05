@@ -237,3 +237,29 @@ describe('TextareaComponent — label association', () => {
         expect(el.hasAttribute('aria-describedby')).toBe(false);
     });
 });
+
+describe('TextareaComponent in a reactive form', () => {
+    @Component({
+        template: `<ui-textarea [formControl]="control" />`,
+        imports: [TextareaComponent, ReactiveFormsModule],
+    })
+    class FormHost {
+        readonly control = new FormControl('');
+    }
+
+    it('follows the disabled state of its form control', async () => {
+        const fixture = TestBed.createComponent(FormHost);
+        fixture.detectChanges();
+        const field = (): HTMLTextAreaElement => fixture.nativeElement.querySelector('textarea');
+
+        fixture.componentInstance.control.disable();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(field().disabled).toBe(true);
+
+        fixture.componentInstance.control.enable();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(field().disabled).toBe(false);
+    });
+});

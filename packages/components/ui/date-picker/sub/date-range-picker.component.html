@@ -3,7 +3,7 @@
     #triggerEl
     type="button"
     [class]="buttonClasses()"
-    [disabled]="disabled()"
+    [disabled]="isDisabled()"
     (click)="toggleOpen()"
     [attr.aria-expanded]="isOpen()"
     [attr.aria-haspopup]="'dialog'"

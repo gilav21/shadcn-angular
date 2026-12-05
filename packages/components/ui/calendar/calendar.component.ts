@@ -417,11 +417,12 @@ export class CalendarComponent {
       return { start: day, end: null };
     }
     if (day < current.start) {
+      const end = new Date(current.start);
       if (isTimeRange) {
         this.applyTimeStringToDate(day, this.selectedTimeRange().start);
-        this.applyTimeStringToDate(current.start, this.selectedTimeRange().end);
+        this.applyTimeStringToDate(end, this.selectedTimeRange().end);
       }
-      return { start: day, end: current.start };
+      return { start: day, end };
     }
     if (isTimeRange) {
       this.applyTimeStringToDate(day, this.selectedTimeRange().end);

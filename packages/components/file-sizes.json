@@ -738,16 +738,16 @@
       "lines": 15
     },
     "calendar/calendar.component.html": {
-      "bytes": 6997,
+      "bytes": 6983,
       "lines": 156
     },
     "calendar/calendar.component.spec.ts": {
-      "bytes": 35064,
-      "lines": 764
+      "bytes": 36384,
+      "lines": 794
     },
     "calendar/calendar.component.ts": {
-      "bytes": 20755,
-      "lines": 581
+      "bytes": 20773,
+      "lines": 582
     },
     "calendar/calendar.stories.ts": {
       "bytes": 5325,
@@ -1522,12 +1522,12 @@
       "lines": 284
     },
     "currency-input/currency-input.format.spec.ts": {
-      "bytes": 6713,
-      "lines": 185
+      "bytes": 7139,
+      "lines": 195
     },
     "currency-input/currency-input.format.ts": {
-      "bytes": 7665,
-      "lines": 208
+      "bytes": 8303,
+      "lines": 222
     },
     "currency-input/currency-input.locales.ts": {
       "bytes": 962,
@@ -1862,7 +1862,7 @@
       "lines": 10
     },
     "date-picker/date-picker.component.html": {
-      "bytes": 1317,
+      "bytes": 1319,
       "lines": 41
     },
     "date-picker/date-picker.component.spec.ts": {
@@ -1870,12 +1870,12 @@
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 11350,
-      "lines": 307
+      "bytes": 12612,
+      "lines": 336
     },
     "date-picker/date-picker.coverage.spec.ts": {
-      "bytes": 18290,
-      "lines": 523
+      "bytes": 21161,
+      "lines": 605
     },
     "date-picker/date-picker.stories.ts": {
       "bytes": 2743,
@@ -1894,12 +1894,12 @@
       "lines": 10
     },
     "date-picker/sub/date-range-picker.component.html": {
-      "bytes": 1601,
+      "bytes": 1603,
       "lines": 46
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 9205,
-      "lines": 238
+      "bytes": 9628,
+      "lines": 246
     },
     "dialog/dialog.component.browser.spec.ts": {
       "bytes": 3776,
@@ -2149,21 +2149,25 @@
       "bytes": 2656,
       "lines": 84
     },
+    "duration-input/duration-input.component.browser.spec.ts": {
+      "bytes": 1523,
+      "lines": 34
+    },
     "duration-input/duration-input.component.css": {
       "bytes": 785,
       "lines": 30
     },
     "duration-input/duration-input.component.html": {
-      "bytes": 1503,
-      "lines": 41
+      "bytes": 1829,
+      "lines": 45
     },
     "duration-input/duration-input.component.spec.ts": {
-      "bytes": 13091,
-      "lines": 356
+      "bytes": 14517,
+      "lines": 389
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 11642,
-      "lines": 325
+      "bytes": 12494,
+      "lines": 337
     },
     "duration-input/duration-input.format.spec.ts": {
       "bytes": 7677,
@@ -3406,11 +3410,11 @@
       "lines": 9
     },
     "input-otp/input-otp.component.spec.ts": {
-      "bytes": 14882,
-      "lines": 380
+      "bytes": 15178,
+      "lines": 388
     },
     "input-otp/input-otp.component.ts": {
-      "bytes": 13736,
+      "bytes": 13784,
       "lines": 334
     },
     "input-otp/input-otp.locales.ts": {
@@ -6402,16 +6406,16 @@
       "lines": 15
     },
     "textarea/textarea.component.html": {
-      "bytes": 523,
+      "bytes": 525,
       "lines": 19
     },
     "textarea/textarea.component.spec.ts": {
-      "bytes": 8969,
-      "lines": 239
+      "bytes": 9856,
+      "lines": 265
     },
     "textarea/textarea.component.ts": {
-      "bytes": 6829,
-      "lines": 158
+      "bytes": 6937,
+      "lines": 163
     },
     "textarea/textarea.stories.ts": {
       "bytes": 3129,
@@ -6518,12 +6522,12 @@
       "lines": 24
     },
     "toast/sub/toaster.component.ts": {
-      "bytes": 4237,
-      "lines": 128
+      "bytes": 4402,
+      "lines": 130
     },
     "toast/toast.component.browser.spec.ts": {
-      "bytes": 5283,
-      "lines": 128
+      "bytes": 5981,
+      "lines": 144
     },
     "toast/toast.component.html": {
       "bytes": 2466,

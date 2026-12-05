@@ -7,6 +7,7 @@ import {
     model,
     forwardRef,
     inject,
+    signal,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -56,8 +57,10 @@ import { UI_INPUT_GROUP } from '../../lib/input-group.token';
 export class TextareaComponent implements ControlValueAccessor {
     /** Placeholder text for the native `<textarea>`. */
     placeholder = input<string>('');
-    /** Disables the native `<textarea>`. This input is the only source of the disabled state — {@link setDisabledState} is deliberately a no-op. */
+    /** Disables the native `<textarea>`. OR-ed with the state a form pushes through {@link setDisabledState}. */
     disabled = input(false);
+    private readonly formDisabled = signal(false);
+    protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
     /** Initial visible height in text rows (native `rows`); the user can still resize unless the {@link variant} disables resizing. */
     rows = input(3);
     /** Extra classes merged onto the `<textarea>` itself, appended after the variant classes so they win. */
@@ -148,8 +151,10 @@ export class TextareaComponent implements ControlValueAccessor {
         this.onTouched = fn;
     }
 
-    /** Intentionally ignores the form's disabled state — use the {@link disabled} input instead. */
-    setDisabledState(): void { /* ControlValueAccessor - no-op: disabled state managed by input */ }
+    /** Disables the field with its form control, whatever the {@link disabled} input says. */
+    setDisabledState(isDisabled: boolean): void {
+        this.formDisabled.set(isDisabled);
+    }
 
     /** Current text, so the component can be interpolated directly in a template or asserted on in tests. */
     toString(): string {

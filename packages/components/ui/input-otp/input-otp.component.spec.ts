@@ -37,6 +37,14 @@ describe('InputOTPComponent', () => {
         // Manual detectChanges
     });
 
+    it('draws no separator after the last slot', () => {
+        const otp = TestBed.createComponent(InputOTPComponent);
+        otp.componentRef.setInput('maxLength', 3);
+        otp.detectChanges();
+
+        expect(otp.nativeElement.querySelectorAll('.rounded-full')).toHaveLength(0);
+    });
+
     it('renders one slot per maxLength, six when it is unset', () => {
         const otp = TestBed.createComponent(InputOTPComponent);
         const slotCount = (): number =>
