@@ -1678,12 +1678,12 @@
       "lines": 1542
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 336348,
-      "lines": 7436
+      "bytes": 336743,
+      "lines": 7440
     },
     "data-table/data-table.component.ts": {
-      "bytes": 257459,
-      "lines": 6859
+      "bytes": 257769,
+      "lines": 6866
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 20044,
@@ -1722,8 +1722,8 @@
       "lines": 14
     },
     "data-table/sub/data-table-cell-flash.directive.ts": {
-      "bytes": 2014,
-      "lines": 46
+      "bytes": 2131,
+      "lines": 47
     },
     "data-table/sub/data-table-column-header.component.html": {
       "bytes": 1031,

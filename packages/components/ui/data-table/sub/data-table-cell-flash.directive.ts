@@ -37,7 +37,8 @@ export class DataTableCellFlashDirective implements OnChanges, OnDestroy {
         // jsdom, which a consumer's tests may run in, has no Web Animations.
         if (!flash || typeof this.element.animate !== 'function') return null;
         const duration = flash.duration * motionScale();
-        if (duration === 0) return null;
+        // None at --motion 0, nor for a negative or NaN duration, which `animate` rejects.
+        if (Number.isNaN(duration) || duration <= 0) return null;
 
         const animation = this.element.animate([{ boxShadow: BRIGHT_TINT, offset: 0 }], { duration, easing: 'ease-out' });
         animation.currentTime = performance.now() - flash.start;

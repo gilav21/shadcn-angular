@@ -4697,7 +4697,9 @@ describe('DataTableComponent - Cell flash', () => {
         return cell.dataset['flash'] ?? '';
     };
 
-    it('flashes "up" when a numeric value increases and "down" when it decreases', () => {
+    // A duration that is not above 0 has no pulse to run, and must not break the update.
+    it.each([500, -1, Number.NaN])('flashes "up" on an increase and "down" on a decrease, cellFlashDuration %s', (duration) => {
+        fixture.componentRef.setInput('cellFlashDuration', duration);
         const next = structuredClone(NUM_DATA);
         next[0] = { ...next[0], score: 999 }; // Alice 30 -> 999 (up)
         next[1] = { ...next[1], score: 1 };   // Bob 10 -> 1 (down)
@@ -4851,7 +4853,9 @@ describe('DataTableComponent - Cell flash', () => {
 
     it('flashes a changed sub-row', () => {
         const child = { id: '8', name: 'Child', score: 1 };
-        const tree = (score: number) => [{ id: '7', name: 'Parent', score: 5, children: [{ ...child, score }] }];
+        /** As an API marks a leaf: `children` holds something that is no list. */
+        const leaf = { id: '9', name: 'Leaf', score: 1, children: false };
+        const tree = (score: number) => [{ id: '7', name: 'Parent', score: 5, children: [{ ...child, score }, { ...leaf, score }] }];
         fixture.componentRef.setInput('enableSubRows', true);
         fixture.componentRef.setInput('data', tree(1));
         fixture.detectChanges();
@@ -4859,7 +4863,7 @@ describe('DataTableComponent - Cell flash', () => {
         fixture.componentRef.setInput('data', tree(2));
         fixture.detectChanges();
 
-        expect(Array.from(component.flashingCells(), ([key, flash]) => [key, flash.direction])).toEqual([['8:score', 'up']]);
+        expect(Array.from(component.flashingCells(), ([key, flash]) => [key, flash.direction])).toEqual([['8:score', 'up'], ['9:score', 'up']]);
     });
 
     it('drops its tints when turned off, and does not flash what changed meanwhile', () => {

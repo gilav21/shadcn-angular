@@ -777,6 +777,9 @@ export class DataTableComponent<T>
    * content. Any other object, and any value that refers back to itself, is equal
    * only to itself, so a column holding new instances on every fetch needs an
    * `accessorFn` returning what it shows.
+   *
+   * What counts is the value shown, so cells also flash when new
+   * `columns`, or a signal an `accessorFn` reads, change it over the same data.
    */
   readonly enableCellFlash = input(false);
   /** Milliseconds a changed cell stays highlighted, multiplied by `--motion` (the full value at `0`). See {@link enableCellFlash}. */
@@ -1869,7 +1872,11 @@ export class DataTableComponent<T>
   private cellFlashRows(rows: T[]): T[] {
     if (!this.enableSubRows()) return rows;
     const getChildren = this.getChildren();
-    return rows.flatMap((row) => [row, ...this.cellFlashRows(getChildren(row) ?? [])]);
+    return rows.flatMap((row) => {
+      const children = getChildren(row);
+      // A leaf may hold `false`, `0` or `''` where the children would be.
+      return Array.isArray(children) ? [row, ...this.cellFlashRows(children)] : [row];
+    });
   }
 
   private snapshotCellValues(
