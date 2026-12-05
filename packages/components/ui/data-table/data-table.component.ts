@@ -4518,6 +4518,9 @@ export class DataTableComponent<T>
         if (ev.type !== "touchcancel") return;
         this.focusedCell.set(focused);
         this.cellRange.set(rangeBefore);
+        // The rows may have changed under the finger; an empty list is the loading state, kept as is.
+        const rowCount = this.processedData().length;
+        if (rowCount > 0) this.keepSelectionWithin(rowCount);
       },
       start,
     );

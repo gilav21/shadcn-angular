@@ -37,12 +37,23 @@ interface ResizeState {
     handle: ResizeHandle;
 }
 
-/** Puts an element's `style` attribute back to what it was, including having none. */
-function restoreStyle(element: HTMLElement, style: string | null): void {
-    // Set first even when removing: Chromium leaves `style=""` behind when it is asked to remove
-    // a `style` written through CSSOM that nothing has read as an attribute yet.
-    element.setAttribute('style', style ?? '');
-    if (style === null) element.removeAttribute('style');
+/**
+ * Remembers an image's size styles and returns what puts them back: a cancelled drag undoes
+ * its own writes, not what something else styled while it ran.
+ */
+function keepSize(image: HTMLImageElement): () => void {
+    const unstyled = !image.hasAttribute('style');
+    const kept = ['width', 'height'].map(name => {
+        const value = image.style.getPropertyValue(name);
+        return [name, value, image.style.getPropertyPriority(name)] as const;
+    });
+    return () => {
+        for (const [name, value, priority] of kept) image.style.setProperty(name, value, priority);
+        if (!unstyled || image.style.length > 0) return;
+        // Chromium leaves `style=""` behind when asked to remove a `style` nothing has read as an attribute yet.
+        image.setAttribute('style', '');
+        image.removeAttribute('style');
+    };
 }
 
 /** Per-handle sign for the width delta (drag-right). 0 = width unaffected. */
@@ -363,14 +374,14 @@ export class RichTextImageResizerComponent implements OnDestroy {
             startHeight: rect.height,
             handle
         };
-        const styleBefore = t.getAttribute('style');
+        const restoreSize = keepSize(t);
 
         this.dragCleanup?.();
         this.dragCleanup = onPointerDrag(
             (clientX, clientY, move) => this.onPointerMove(state, clientX, clientY, move),
             (end) => {
                 this.dragCleanup = null;
-                if (end.type === 'touchcancel') restoreStyle(t, styleBefore);
+                if (end.type === 'touchcancel') restoreSize();
                 else this.resizeEnd.emit();
             },
             event,

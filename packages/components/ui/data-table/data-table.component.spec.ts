@@ -1625,7 +1625,10 @@ describe('DataTableComponent', () => {
         globalThis.dispatchEvent(touch('touchend', [], [finger(40)]));
     });
 
-    it('a cancelled touch range drag puts the previous selection and focus back', () => {
+    it.each([
+        { rows: 'unchanged', kept: undefined, endRow: 1 },
+        { rows: 'cut to one meanwhile', kept: 1, endRow: 0 },
+    ])('a cancelled touch range drag puts the previous selection and focus back, rows $rows', ({ kept, endRow }) => {
         fixture.componentRef.setInput('enableCellRangeSelection', true);
         fixture.detectChanges();
         const doc = document as Document & { elementFromPoint?: (x: number, y: number) => Element | null };
@@ -1647,9 +1650,13 @@ describe('DataTableComponent', () => {
         }
         globalThis.dispatchEvent(touch('touchmove', [finger(40)], [finger(40)]));
         expect(component.cellRange()).toEqual({ startRow: 1, startCol: 'name', endRow: 2, endCol: 'name' });
+        if (kept !== undefined) {
+            fixture.componentRef.setInput('data', component.data().slice(0, kept));
+            fixture.detectChanges();
+        }
         globalThis.dispatchEvent(touch('touchcancel', [], [finger(40)]));
 
-        expect(component.cellRange()).toEqual(range);
+        expect(component.cellRange()).toEqual({ ...range, endRow });
         expect(component.focusedCell()).toEqual({ rowIndex: 0, columnKey: 'id' });
     });
 

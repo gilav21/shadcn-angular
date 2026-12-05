@@ -501,6 +501,16 @@ describe('RichTextImageResizerComponent', () => {
                 expect(img.getAttribute('style')).toBeNull();
                 expect(ended).toBe(0);
             });
+
+            it('a cancelled resize keeps what was styled while it ran', () => {
+                component.startResize(withFingers('touchstart', [finger(0)], [finger(0)]), 'se');
+                document.dispatchEvent(withFingers('touchmove', [finger(50)], [finger(50)]));
+                img.style.cssFloat = 'right';
+
+                document.dispatchEvent(withFingers('touchcancel', [], [finger(50)]));
+
+                expect(img.getAttribute('style')).toBe('float: right;');
+            });
         });
     });
 

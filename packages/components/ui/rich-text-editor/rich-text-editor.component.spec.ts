@@ -6728,8 +6728,9 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
         pressCell(a1, [resting, finger], [finger]);
         pressCell(a2, [resting, finger, second], [second]);
         const moved = fingerAt({ x: start.x + 40, y: start.y });
-        document.dispatchEvent(withFingers('touchmove', [resting, moved, second], [moved]));
-        document.dispatchEvent(withFingers('touchend', [resting, moved], [second]));
+        const strayed = fingerAt(centre(table.rows[1].cells[1]), 9);
+        document.dispatchEvent(withFingers('touchmove', [resting, moved, strayed], [moved, strayed]));
+        document.dispatchEvent(withFingers('touchend', [resting, moved], [strayed]));
         const later = fingerAt({ x: start.x + 50, y: start.y });
         document.dispatchEvent(withFingers('touchmove', [resting, later], [later]));
         document.dispatchEvent(withFingers('touchend', [resting], [later]));
@@ -6742,6 +6743,7 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
         const table = seedTable();
         const [a1] = Array.from(table.rows[0].cells);
         const before = table.outerHTML;
+        fixture.detectChanges();
         const changes: unknown[] = [];
         component.htmlChange.subscribe(value => changes.push(value));
         const start = onEndBorder(a1);
@@ -6749,10 +6751,37 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
         pressCell(a1, [fingerAt(start)], [fingerAt(start)]);
         const moved = fingerAt({ x: start.x + 40, y: start.y });
         document.dispatchEvent(withFingers('touchmove', [moved], [moved]));
+        a1.style.backgroundColor = 'red';
         document.dispatchEvent(withFingers('touchcancel', [], [moved]));
 
-        expect(table.outerHTML).toBe(before);
+        // Only what the resize wrote is undone, not what was styled while it ran.
+        fixture.detectChanges();
+        expect(table.outerHTML).toBe(before.replace('<td>A1', '<td style="background-color: red;">A1'));
         expect(changes).toEqual([]);
+    });
+
+    it('a finger on a cell leaves a running mouse column resize to finish', () => {
+        const table = seedTable();
+        const [a1] = Array.from(table.rows[0].cells);
+        const b2 = table.rows[1].cells[1];
+        const w1 = rectWidth(a1);
+        fixture.detectChanges();
+        const changes: unknown[] = [];
+        component.htmlChange.subscribe(value => changes.push(value));
+        const { x, y } = onEndBorder(a1);
+        const press = { button: 0, target: a1, clientX: x, clientY: y, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+
+        component.onEditorMouseMove(press as unknown as MouseEvent);
+        component.onEditorMouseDown(press as unknown as MouseEvent);
+        const finger = fingerAt(centre(b2));
+        pressCell(b2, [finger], [finger]);
+        document.dispatchEvent(withFingers('touchend', [], [finger]));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 40, clientY: y, bubbles: true }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+        fixture.detectChanges();
+        expect(styleWidth(a1)).toBeCloseTo(w1 + 40);
+        expect(changes).toHaveLength(1);
     });
 
     it('a touch cell drag follows its own finger, and cancelling it restores the previous selection', () => {
@@ -6778,6 +6807,19 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
         expect([a1, a2, b3].map(cell => cell.classList.contains('rte-cell-selected'))).toEqual([false, false, true]);
         click(b2, { shiftKey: true });
         expect(component.tableCellSelected()).toEqual([b2, b3]);
+    });
+
+    it('a cancelled cell drag does not select cells that have left the document', () => {
+        const table = seedTable();
+        const a1 = table.rows[0].cells[0];
+        const b3 = table.rows[1].cells[2];
+        component.tableCellSelected.set([b3]);
+
+        pressCell(a1, [fingerAt(centre(a1))], [fingerAt(centre(a1))]);
+        table.rows[1].remove();
+        document.dispatchEvent(withFingers('touchcancel', [], [fingerAt(centre(a1))]));
+
+        expect(component.tableCellSelected()).toEqual([]);
     });
 
     it('right-click on an unselected cell clears the existing cell selection', () => {
@@ -6841,15 +6883,19 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
     it.each(['column resize', 'cell drag'])('destroying the editor mid touch %s leaves no listener on the page', (kind) => {
         const table = seedTable();
         const [a1, a2] = Array.from(table.rows[0].cells);
+        component.tableCellSelected.set([table.rows[1].cells[2]]);
         const start = kind === 'column resize' ? onEndBorder(a1) : centre(a1);
         pressCell(a1, [fingerAt(start)], [fingerAt(start)]);
 
         fixture.destroy();
+        const left = table.outerHTML;
         const moved = fingerAt(centre(a2));
         const move = withFingers('touchmove', [moved], [moved]);
         document.dispatchEvent(move);
+        document.dispatchEvent(withFingers('touchcancel', [], [moved]));
 
         expect(move.defaultPrevented).toBe(false);
+        expect(table.outerHTML).toBe(left);
     });
 
     it.each(['disabled', 'readonly'])('a touch neither resizes a column nor drag-selects cells while %s', (state) => {

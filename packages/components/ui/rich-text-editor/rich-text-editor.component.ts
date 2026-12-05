@@ -123,6 +123,25 @@ const editorVariants = cva(
 );
 
 /**
+ * Remembers the named properties of an element's `style` and returns what puts them back: a
+ * cancelled drag undoes its own writes, not what something else styled while it ran.
+ */
+function keepStyle(element: HTMLElement, properties: readonly string[]): () => void {
+    const unstyled = !element.hasAttribute('style');
+    const kept = properties.map(name => {
+        const value = element.style.getPropertyValue(name);
+        return [name, value, element.style.getPropertyPriority(name)] as const;
+    });
+    return () => {
+        for (const [name, value, priority] of kept) element.style.setProperty(name, value, priority);
+        if (!unstyled || element.style.length > 0) return;
+        // Chromium leaves `style=""` behind when asked to remove a `style` nothing has read as an attribute yet.
+        element.setAttribute('style', '');
+        element.removeAttribute('style');
+    };
+}
+
+/**
  * Visual style variant for the editor border and focus treatment.
  *
  * - `'default'` — Standard bordered input with focus ring.
@@ -816,8 +835,9 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         direction: 1 | -1;
     } | null = null;
     private readonly tableResizeCursor = signal(false);
-    /** Stops the running column resize or touch cell drag. */
-    private tableDragCleanup: (() => void) | null = null;
+    private tableResizeCleanup: (() => void) | null = null;
+    /** Stops the touch cell drag; its own handle, so that it never drops a mouse resize mid-way. */
+    private tableCellDragCleanup: (() => void) | null = null;
     tableCellColors = [
         'transparent', '#ffffff', '#fef3c7', '#d9f99d', '#bbf7d0', '#a5f3fc', '#c7d2fe', '#fce7f3',
         '#fecaca', '#fed7aa', '#fde68a', '#d9ead3', '#d0e0e3', '#cfe2f3', '#d9d2e9', '#ead1dc',
@@ -4128,7 +4148,10 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         const firstRowCells = Array.from(table.rows[0].cells);
         const widths = firstRowCells.map(c => c.getBoundingClientRect().width);
         const tableWidth = table.getBoundingClientRect().width;
-        const stylesBefore = [table, ...firstRowCells].map(element => [element, element.getAttribute('style')] as const);
+        const restores = [
+            keepStyle(table, ['table-layout', 'width']),
+            ...firstRowCells.map(tableCell => keepStyle(tableCell, ['width'])),
+        ];
         table.style.tableLayout = 'fixed';
         table.style.width = `${tableWidth}px`;
         for (const [index, tableCell] of firstRowCells.entries()) {
@@ -4145,14 +4168,14 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
             tableWidth,
             direction: this.isRtl() ? -1 : 1,
         };
-        this.tableDragCleanup?.();
-        this.tableDragCleanup = onPointerDrag(
+        this.tableResizeCleanup?.();
+        this.tableResizeCleanup = onPointerDrag(
             (clientX, ...[, move]) => {
                 // Without this a touch resize scrolls the page instead of resizing the column.
                 if ('touches' in move) move.preventDefault();
                 this.applyTableResizeDelta(clientX);
             },
-            (end) => this.endTableResize(end, stylesBefore),
+            (end) => this.endTableResize(end, restores),
             event,
         );
         return true;
@@ -4236,12 +4259,9 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         }
     }
 
-    /** A cancelled touch puts back the `style` attributes the resize found. */
-    private endTableResize(
-        event: MouseEvent | TouchEvent,
-        stylesBefore: readonly (readonly [HTMLElement, string | null])[],
-    ): void {
-        this.tableDragCleanup = null;
+    /** A cancelled touch puts back the sizes the resize found. */
+    private endTableResize(event: MouseEvent | TouchEvent, restores: readonly (() => void)[]): void {
+        this.tableResizeCleanup = null;
         this.tableResizeState = null;
         this.tableResizeCursor.set(false);
         if (this.editorDiv) {
@@ -4251,12 +4271,7 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
             this.applyMutation({ focus: false });
             return;
         }
-        for (const [element, style] of stylesBefore) {
-            // Set first even when removing: Chromium leaves `style=""` behind when it is asked to
-            // remove a `style` written through CSSOM that nothing has read as an attribute yet.
-            element.setAttribute('style', style ?? '');
-            if (style === null) element.removeAttribute('style');
-        }
+        for (const restore of restores) restore();
     }
 
     private onTableCellSelectMove(event: MouseEvent): void {
@@ -4293,7 +4308,8 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
      * only once the finger is over a cell of the same table.
      */
     onEditorTouchStart(event: TouchEvent): void {
-        if (this.readonly() || this.isDisabled() || isDragHeld(this.tableDragCleanup, event)) return;
+        if (this.readonly() || this.isDisabled()) return;
+        if (isDragHeld(this.tableResizeCleanup, event) || isDragHeld(this.tableCellDragCleanup, event)) return;
         const target = event.target as HTMLElement;
         const cell = target.closest<HTMLTableCellElement>('td, th');
 
@@ -4317,14 +4333,14 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         this.clearCellSelection();
         this.tableCellSelecting = true;
         this.tableCellSelectAnchor = anchor;
-        this.tableDragCleanup?.();
-        this.tableDragCleanup = onPointerDrag(
+        this.tableCellDragCleanup?.();
+        this.tableCellDragCleanup = onPointerDrag(
             (clientX, clientY, move) => this.onTableCellTouchMove(clientX, clientY, move),
             (end) => {
-                this.tableDragCleanup = null;
+                this.tableCellDragCleanup = null;
                 this.tableCellSelecting = false;
                 if (end.type !== 'touchcancel') return;
-                this.applyCellSelection(selectionBefore);
+                this.applyCellSelection(selectionBefore.filter(cell => cell.isConnected));
                 this.tableCellSelectAnchor = anchorBefore;
             },
             start,
@@ -8949,8 +8965,10 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
      * added with.
      */
     private releaseTableDragListeners(): void {
-        this.tableDragCleanup?.();
-        this.tableDragCleanup = null;
+        this.tableResizeCleanup?.();
+        this.tableResizeCleanup = null;
+        this.tableCellDragCleanup?.();
+        this.tableCellDragCleanup = null;
         this.document.removeEventListener('mousemove', this.onTableCellSelectMoveBound);
         this.document.removeEventListener('mouseup', this.onTableCellSelectUpBound);
 
