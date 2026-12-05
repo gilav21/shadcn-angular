@@ -248,6 +248,8 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     private warnedBoth = false;
     private copiedTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Bumped by every navigation, so a retry still waiting for an older target gives up. */
+    private navigation = 0;
 
     // The dev-mode notices below use console.error, not the spec's console.warn:
     // the library's lint allows no other console method in shipped code.
@@ -398,17 +400,19 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.status.set(interpolate(this.t().changePosition, { index: index + 1, total }));
         this.changeFocus.emit({ index, total });
         const lineIndex = this.lines().findIndex((line) => line.type !== 'gap' && line.change === index);
-        this.focusWhenRendered(index, lineIndex, FOCUS_ATTEMPTS);
+        this.focusWhenRendered(++this.navigation, index, lineIndex, FOCUS_ATTEMPTS);
     }
 
     /**
      * Scroll a virtualized line into the window and focus it once rendered. Each render measures
      * more rows, so an offset estimated over unmeasured rows may miss: scroll again and retry.
      */
-    private focusWhenRendered(index: number, lineIndex: number, attempts: number): void {
+    private focusWhenRendered(ticket: number, index: number, lineIndex: number, attempts: number): void {
+        // A newer navigation, or a new diff (which resets the position), owns scroll and focus now.
+        if (ticket !== this.navigation || this.changeIndex() !== index) return;
         this.virtualScroll()?.scrollToIndex(lineIndex);
         if (this.focusChange(index) || attempts === 0) return;
-        afterNextRender(() => this.focusWhenRendered(index, lineIndex, attempts - 1), { injector: this.injector });
+        afterNextRender(() => this.focusWhenRendered(ticket, index, lineIndex, attempts - 1), { injector: this.injector });
     }
 
     /** Focus the change's first line and bring it into view; `false` when it is not rendered yet. */

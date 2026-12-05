@@ -217,6 +217,8 @@ class MyersSearch {
      * the common suffix — the snake that ends the first half — is trimmed here.
      */
     run(lo: number, aHi: number, bStart: number, bHi: number): void {
+        // A spent budget discards the script, so a pending sibling box need not start its search.
+        if (this.exhausted) return;
         let hi = aHi;
         let bEnd = bHi;
         while (hi > lo && bEnd > bStart && this.a[hi - 1] === this.b[bEnd - 1]) {
@@ -424,7 +426,14 @@ function slideBlock(edits: readonly Edit[], start: number, end: number, side: In
     const from = at(first);
     const length = end - start;
     let shift = 0;
-    while (end + shift < edits.length && edits[end + shift].op === Op.Equal && side[from + shift] === side[from + length + shift]) {
+    // Never slide onto the next change: touching blocks would merge, and rowsOf would pair unrelated lines.
+    const keepsGap = (next: number): boolean => next === edits.length || edits[next].op === Op.Equal;
+    while (
+        end + shift < edits.length &&
+        edits[end + shift].op === Op.Equal &&
+        keepsGap(end + shift + 1) &&
+        side[from + shift] === side[from + length + shift]
+    ) {
         shift++;
     }
     for (let j = 0; j < shift; j++) {

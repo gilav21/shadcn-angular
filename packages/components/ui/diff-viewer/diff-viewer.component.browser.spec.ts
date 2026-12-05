@@ -207,6 +207,19 @@ describe('DiffViewerComponent (browser)', () => {
             expect(rect.top).toBeGreaterThanOrEqual(scroller.top - 1);
             expect(rect.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
         }
+
+        // Two quick presses from the top: the first navigation's pending retry must not take
+        // scroll and focus back from the second one.
+        host.diff.set(computeTextDiff(oldText, before.map((line, i) => (i === 15_000 || i === 19_990 ? `${line} // moved` : line)).join('\n')));
+        await settle(fixture);
+        root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]')!.scrollTop = 0;
+        await settle(fixture);
+        const next = root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!;
+        next.click();
+        next.click();
+        for (let frame = 0; frame < 4; frame++) await settle(fixture);
+        expect((document.activeElement as HTMLElement).dataset['change']).toBe('1');
+        expect(root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('Change 2 of 2');
     });
 
     /** T-17, the threshold: up to 1,000 rendered lines are a plain list, past it the body is virtualized. */

@@ -268,6 +268,17 @@ describe('computeTextDiff', () => {
         }
     });
 
+    /** T-2, compaction: sliding a pure block down never lands it on the next change, which would mispair lines. */
+    it('slides a pure block only while an unchanged line still separates it from the next change', () => {
+        const old = ['load();', '', '', 'render(a);', '}', 'render(a);', ''];
+        const edited = ['load(cache);', '', 'load();', '', 'render(a, b);', '}', ''];
+        const diff = computeTextDiff(textOf(old), textOf(edited));
+
+        const modified = diff.rows.filter((row) => row.kind === 'modify').map((row) => [row.oldLine, row.newLine]);
+        expect(modified).toEqual([['render(a);', 'render(a, b);']]);
+        expect(sidesOf(diff.rows)).toEqual({ old, new: edited });
+    });
+
     /** T-2 */
     it('pairs a removed and an added line as one modify row and diffs their words', () => {
         const diff = computeTextDiff(
