@@ -79,18 +79,21 @@ function addHash(map, key, hash) {
     map[key].push(hash);
 }
 
+/** A version left without a baseline is said out loud: silence would read as complete. */
+const reportSkipped = (path, why) => console.warn(`No baseline for a version of ${path}: ${why}`);
+
 const isComponentSource = (path) =>
     path.startsWith(UI) && /\.(ts|html|css)$/.test(path) && !/\.(spec|stories)\.ts$/.test(path);
 
 /** Hashes of every historical component source file under `ui/`. */
 export function mineComponentBaselines(repoRoot, hash) {
     const hashes = [];
-    for (const { content } of historicalFiles(repoRoot, isComponentSource)) {
+    for (const { path, content } of historicalFiles(repoRoot, isComponentSource)) {
         try {
             hashes.push(hash(content));
-        } catch {
-            // Content the canonical projection cannot handle gets no baseline,
-            // so the runtime protects it as customized.
+        } catch (error) {
+            // No baseline, so the runtime protects an installed copy as customized.
+            reportSkipped(path, error.message);
         }
     }
     return sortedUnique(hashes);
@@ -138,7 +141,8 @@ export function mineLibBaselines(repoRoot, hash) {
     for (const { path, content } of historicalFiles(repoRoot, wanted)) {
         if (path === UTILS_TEMPLATE_PATH) {
             const output = utilsTemplateOutput(content);
-            if (output !== undefined) addHash(out, 'utils.ts', hash(output));
+            if (output === undefined) reportSkipped(path, 'no template literal found in it');
+            else addHash(out, 'utils.ts', hash(output));
         } else {
             addHash(out, path.slice(LIB.length), hash(content));
         }

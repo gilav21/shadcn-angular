@@ -214,7 +214,8 @@ const BASELINE_CHECKS: readonly BaselineCheck[] = [
     {
         generated: 'packages/cli/src/registry/legacy-baselines.ts',
         script: 'gen-legacy-baselines.mjs',
-        sources: ['packages/components/ui/*.component.ts'],
+        // `:(glob)` keeps `*` inside one folder: only the flat files are legacy sources.
+        sources: [':(glob)packages/components/ui/*.component.ts'],
     },
 ];
 

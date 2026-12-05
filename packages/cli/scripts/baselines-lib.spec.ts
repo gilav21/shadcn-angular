@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
     mineComponentBaselines,
     mineLegacyBaselines,
@@ -110,6 +110,24 @@ describe('mining history', () => {
             new Set(['touch v1', 'touch theirs', 'touch ours', 'touch resolved — é']),
         );
         expect(new Set(mined['utils.ts'])).toEqual(new Set(['const early = 1;', 'const a = `x${y}`;']));
+    });
+
+    it('says which versions it left without a baseline', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const refusesTemplates = (content: string) => {
+            if (content.includes('template')) throw new Error('unreadable');
+            return content;
+        };
+
+        expect(mineComponentBaselines(repo, refusesTemplates)).not.toContain('button template — é');
+        commit({ [template]: 'export const OTHER = 1;' }, 'a template shape the miner does not know');
+        mineLibBaselines(repo, asIs);
+
+        expect(warn.mock.calls.flat()).toEqual([
+            `No baseline for a version of ${ui}/button/button.component.html: unreadable`,
+            `No baseline for a version of ${template}: no template literal found in it`,
+        ]);
+        warn.mockRestore();
     });
 });
 
