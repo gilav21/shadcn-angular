@@ -140,6 +140,7 @@ describe('ResizableComponent', () => {
 
         // Start drag at 500px
         handleEl.triggerEventHandler('mousedown', {
+            button: 0,
             preventDefault: () => { },
             clientX: 500,
             clientY: 0
@@ -194,6 +195,7 @@ describe('ResizableComponent', () => {
 
         // Start drag at 500px
         handleEl.triggerEventHandler('mousedown', {
+            button: 0,
             preventDefault: () => { },
             clientX: 0,
             clientY: 500
@@ -279,7 +281,7 @@ describe('Resizable drag guards', () => {
 
         land(first, [held], held);
         // A mouse drag elsewhere in the group leaves the finger's hold in place.
-        bar(second).triggerEventHandler('mousedown', { preventDefault: () => { }, clientX: 700, clientY: 0 });
+        bar(second).triggerEventHandler('mousedown', { button: 0, preventDefault: () => { }, clientX: 700, clientY: 0 });
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         land(second, [held, other], other);
         touch('touchmove', [held, moved], [moved]);
@@ -293,9 +295,35 @@ describe('Resizable drag guards', () => {
         touch('touchend', [], [held, moved]);
     });
 
+    it('starts no drag from a right or middle press', () => {
+        const fixture = TestBed.createComponent(TestHostComponent);
+        fixture.detectChanges();
+        const size = (el: HTMLElement, value: number): void => {
+            Object.defineProperty(el, 'offsetWidth', { configurable: true, value });
+        };
+        size(fixture.nativeElement.querySelector('[data-slot="resizable-panel-group"]'), 1000);
+        fixture.nativeElement.querySelectorAll('[data-slot="resizable-panel"]').forEach((el: HTMLElement) => size(el, 500));
+        let resized = 0;
+        fixture.debugElement.query(By.directive(ResizableHandleComponent)).componentInstance.resized.subscribe(() => resized++);
+        const bar = fixture.nativeElement.querySelector('[data-slot="resizable-handle"]') as HTMLElement;
+        const drag = (button: number): void => {
+            bar.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 500, bubbles: true, cancelable: true }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 550, bubbles: true }));
+            document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+        };
+
+        drag(1);
+        drag(2);
+        expect(resized).toBe(0);
+
+        drag(0);
+        expect(resized).toBe(1);
+    });
+
     const triggerDrag = (fixture: ComponentFixture<unknown>) => {
         const handleEl = fixture.debugElement.query(By.css('[data-slot="resizable-handle"]'));
         handleEl.triggerEventHandler('mousedown', {
+            button: 0,
             preventDefault: () => { },
             clientX: 0,
             clientY: 0
@@ -324,7 +352,7 @@ describe('Resizable drag guards', () => {
         }
 
         fixture.debugElement.query(By.css('[data-slot="resizable-handle"]'))
-            .triggerEventHandler('mousedown', { preventDefault: () => { }, clientX: 500, clientY: 0 });
+            .triggerEventHandler('mousedown', { button: 0, preventDefault: () => { }, clientX: 500, clientY: 0 });
         document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 600, clientY: 0 }));
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         fixture.detectChanges();
@@ -431,7 +459,7 @@ describe('Resizable panel limits and state', () => {
         mockLayout(panels[1].nativeElement, 500);
 
         const handleEl = fixture.debugElement.query(By.css('[data-slot="resizable-handle"]'));
-        handleEl.triggerEventHandler('mousedown', { preventDefault: () => { }, clientX: 500, clientY: 0 });
+        handleEl.triggerEventHandler('mousedown', { button: 0, preventDefault: () => { }, clientX: 500, clientY: 0 });
         return panels;
     };
 

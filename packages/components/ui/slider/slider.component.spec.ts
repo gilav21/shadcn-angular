@@ -252,6 +252,22 @@ describe('Slider pointer dragging', () => {
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
+    it('starts no drag from a right or middle press, on the track or the thumb', () => {
+        component.value.set(40);
+        fixture.detectChanges();
+        const rect = track().getBoundingClientRect();
+        const thumb = fixture.debugElement.query(By.css('[data-slot="slider-thumb"]')).nativeElement as HTMLElement;
+
+        for (const target of [track(), thumb]) {
+            for (const button of [1, 2]) {
+                target.dispatchEvent(new MouseEvent('mousedown', { button, clientX: rect.right, bubbles: true }));
+                document.dispatchEvent(new MouseEvent('mousemove', { clientX: rect.right, bubbles: true }));
+                expect(component.value()).toBe(40);
+                document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+            }
+        }
+    });
+
     it('thumb mousedown starts dragging without jumping the value', () => {
         component.value.set(40);
         fixture.detectChanges();

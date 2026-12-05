@@ -19,12 +19,24 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
+ * A git hook exports `GIT_DIR` and friends, which override `cwd`. Git itself
+ * lists the variables that tie a command to one repository.
+ */
+function envWithoutRepository() {
+  const env = { ...process.env };
+  const names = execFileSync('git', ['rev-parse', '--local-env-vars'], { encoding: 'utf8' });
+  for (const name of names.split('\n')) delete env[name.trim()];
+  return env;
+}
+
+/**
  * @param {string} [cwd] repository root; defaults to the current directory.
  * @returns {string} 64-char hex digest.
  */
 export function treeHash(cwd = process.cwd()) {
+  const env = envWithoutRepository();
   const git = (...args) =>
-    execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    execFileSync('git', args, { cwd, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 
   const hash = createHash('sha256');
   hash.update(git('ls-files', '-s'));

@@ -211,6 +211,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
    * mouseup anywhere.
    */
   onMouseDown(event: MouseEvent): void {
+    if (event.button !== 0) return;
     event.preventDefault();
     this.startDrag(event);
   }

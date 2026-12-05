@@ -59,7 +59,7 @@
       </div>
 
       <div class="space-y-1">
-        <label for="ui-color-picker-hue" class="text-xs text-muted-foreground">Hue</label>
+        <label for="ui-color-picker-hue" class="text-xs text-muted-foreground">{{ t().hue }}</label>
         <input
           id="ui-color-picker-hue"
           type="range"
@@ -75,7 +75,7 @@
 
       @if (alpha()) {
         <div class="space-y-1">
-          <label for="ui-color-picker-alpha" class="text-xs text-muted-foreground">Alpha</label>
+          <label for="ui-color-picker-alpha" class="text-xs text-muted-foreground">{{ t().alpha }}</label>
           <div class="relative h-3 w-full rounded-md ui-color-picker-checker">
             <input
               id="ui-color-picker-alpha"
@@ -115,12 +115,12 @@
       @if (extractedPalette().length > 0) {
         <fieldset class="space-y-1 border-0 p-0 m-0">
           <div class="flex items-center justify-between">
-            <legend class="text-xs text-muted-foreground p-0">From image</legend>
+            <legend class="text-xs text-muted-foreground p-0">{{ t().fromImage }}</legend>
             <button
               type="button"
               class="text-xs text-muted-foreground hover:text-foreground"
               (click)="clearExtractedPalette()"
-            >Clear</button>
+            >{{ t().clear }}</button>
           </div>
           <ul class="flex flex-wrap gap-1 list-none p-0 m-0" [attr.aria-label]="t().extractedPalette">
             @for (color of extractedPalette(); track color) {
@@ -140,7 +140,7 @@
 
       @if (presets().length > 0) {
         <fieldset class="space-y-1 border-0 p-0 m-0">
-          <legend class="text-xs text-muted-foreground p-0">Presets</legend>
+          <legend class="text-xs text-muted-foreground p-0">{{ t().presets }}</legend>
           <div class="flex flex-wrap gap-1">
             @for (color of presets(); track color) {
               <button
@@ -160,16 +160,16 @@
 
       @if (showHarmonies()) {
         <fieldset class="space-y-1 border-0 p-0 m-0">
-          <legend class="text-xs text-muted-foreground p-0">Harmonies</legend>
+          <legend class="text-xs text-muted-foreground p-0">{{ t().harmonies }}</legend>
           <div class="space-y-1">
-            @for (group of harmonyGroups(); track group.label) {
+            @for (group of harmonyGroups(); track $index) {
               <div class="flex items-center gap-2">
                 <span
                   class="w-20 text-[10px] text-muted-foreground cursor-help underline decoration-dotted underline-offset-2"
                   [uiTooltip]="group.hint"
                 >{{ group.label }}</span>
                 <div class="flex items-center gap-1">
-                  @for (color of group.swatches; track color) {
+                  @for (color of group.swatches; track $index) {
                     <button
                       type="button"
                       class="relative aspect-square w-5 rounded border cursor-pointer hover:scale-110 transition-transform"
@@ -218,7 +218,7 @@
               ></span>
               <span class="font-mono text-[9px] text-muted-foreground">{{ compareAHex() }}</span>
             </button>
-            <span class="text-xs text-muted-foreground shrink-0">vs</span>
+            <span class="text-xs text-muted-foreground shrink-0">{{ t().versus }}</span>
             <button
               type="button"
               class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none"
@@ -243,7 +243,7 @@
               [class.text-white]="badge.pass"
               [class.bg-destructive]="!badge.pass"
               [class.text-destructive-foreground]="!badge.pass"
-            >{{ badge.label }}</span>
+            >{{ contrastLabel(badge) }}</span>
           </div>
         </div>
       }
@@ -425,7 +425,7 @@
             class="h-6 w-6 rounded border ui-color-picker-checker"
             [style.backgroundColor]="currentColor()"
           ></span>
-          <span class="flex-1 text-start text-sm truncate font-mono">{{ currentColor() || 'Select color' }}</span>
+          <span class="flex-1 text-start text-sm truncate font-mono">{{ currentColor() }}</span>
           <span class="inline-flex opacity-50"><ui-icon name="chevron-down" class="h-4 w-4" /></span>
         </button>
       }

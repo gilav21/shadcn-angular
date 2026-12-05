@@ -815,6 +815,22 @@ describe('BentoGridComponent', () => {
             ]);
         });
 
+        it('starts no resize from a right or middle press on a grip', () => {
+            const grid = getGrid();
+            const grip = fixture.nativeElement.querySelector('.bento-item .cursor-e-resize') as HTMLElement;
+            const press = (button: number): void => {
+                grip.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 100, clientY: 100, bubbles: true, cancelable: true }));
+            };
+
+            press(1);
+            press(2);
+            expect(grid.resizingItemId()).toBeNull();
+
+            press(0);
+            expect(grid.resizingItemId()).toBe('1');
+            globalThis.window.dispatchEvent(new MouseEvent('mouseup'));
+        });
+
         it('onResizeStart does nothing when not editable, outside a bento-item, or for an item with no grid ancestor', () => {
             const grid = getGrid();
             const start = (target: EventTarget): void => {
@@ -957,6 +973,28 @@ describe('BentoGridComponent', () => {
             expect(component.lastItemsChange).toEqual([{ id: '1', x: 4, y: 1, cols: 1, rows: 1, content: 'TouchDrag' }]);
             expect(grid.draggedItemId()).toBeNull();
             expect(grid.dropPreview()).toBeNull();
+        });
+
+        it.each(['move', 'resize'] as const)('a cancelled touch %s changes nothing and emits nothing', (kind) => {
+            component.gap.set('0px');
+            fixture.detectChanges();
+            const grid = getGrid();
+            const itemEl = fixture.debugElement.query(By.css('.bento-item')).nativeElement as HTMLElement;
+            const containerEl = fixture.debugElement.query(By.css('.grid')).nativeElement as HTMLElement;
+            mockRect(itemEl, 100, 120);
+            mockRect(containerEl, 400, 480);
+            const before = component.items();
+            const start = makeTouchEvent('touchstart', [{ clientX: 5, clientY: 5 }], kind === 'move' ? handleEl() : itemEl);
+
+            if (kind === 'move') grid.onTouchDragStart(start, before[0]);
+            else grid.onResizeStart(start, before[0], 'se');
+            globalThis.window.dispatchEvent(makeTouchEvent('touchmove', [{ clientX: 295, clientY: 5 }]));
+            expect(kind === 'move' ? grid.dropPreview()?.x : grid.resizePreview()?.cols).toBeGreaterThan(1);
+            globalThis.window.dispatchEvent(makeTouchEvent('touchcancel', [], undefined, [{ clientX: 295, clientY: 5 }]));
+
+            expect(component.lastItemsChange).toBeNull();
+            expect([grid.draggedItemId(), grid.dropPreview(), grid.resizingItemId(), grid.resizePreview()])
+                .toEqual([null, null, null, null]);
         });
 
         it('onTouchDragStart does nothing when not editable, while resizing, or when the touch starts on the widget body', () => {

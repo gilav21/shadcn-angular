@@ -35,6 +35,11 @@ const meta: Meta<BubbleChartComponent> = {
         title: { control: 'text', description: 'Accessible title announced with the chart summary; not rendered visually.' },
         dir: { control: 'select', options: ['auto', 'ltr', 'rtl'], description: 'Reading direction; `auto` detects from the DOM.' },
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         series,
@@ -48,6 +53,7 @@ const meta: Meta<BubbleChartComponent> = {
         title: undefined,
         dir: 'auto',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -69,7 +75,7 @@ const TEMPLATE = `
         [series]="series" [width]="width" [height]="height"
         [minRadius]="minRadius" [maxRadius]="maxRadius"
         [showGrid]="showGrid" [showTooltip]="showTooltip" [showLegend]="showLegend"
-        [title]="title" [dir]="dir" [class]="class" />`;
+        [title]="title" [locale]="locale" [dir]="dir" [class]="class" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

@@ -47,37 +47,33 @@ export function provideUiLocale(locale: Signal<string> | string): Provider {
  * Make a compound component re-broadcast its `locale` input as the
  * `UI_LOCALE_ID` for everything resolving beneath it.
  *
- * Put it in **`providers`**, which is what every component in the library
- * does (`breadcrumb`, `data-table`, `kanban`, `pagination`,
- * `rich-text-editor`). That reaches both the template's children and any
- * directive sitting on the component's own element — the second of which is
- * what lets `<ui-rich-text-editor locale="he" uiRteFull>` localize fourteen
- * addon directives from one binding.
+ * Put it in **`providers`** when directives on the component's own element
+ * must see it, as on `data-table` and `rich-text-editor`: that is what lets
+ * `<ui-rich-text-editor locale="he" uiRteFull>` localize fourteen addon
+ * directives from one binding. It reaches the template's children too.
  *
  * `providers` also reach everything projected into the component, so do not
- * add this to a component whose projected content is arbitrary consumer
- * markup (a carousel's slides): a calendar inside a slide would switch to the
- * carousel's language. Such a component's own parts read its input through
- * `inheritLocale` instead. `viewProviders` scopes the re-broadcast to the
- * template only.
+ * use it on a component whose projected content is arbitrary consumer markup
+ * (a carousel's slides, a pagination's links): a calendar inside would switch
+ * to that component's language. Such a component's own parts read its input
+ * through `inheritLocale` instead. **`viewProviders`** (as on `kanban`)
+ * scopes the re-broadcast to the template only.
  *
  * Neither placement cycles: the component lookup happens lazily inside the
  * `computed` below, not while the parent is still constructing.
  *
  * ```ts
  * @Component({
- *   selector: 'ui-pagination',
- *   providers: [provideComponentLocale(() => PaginationComponent)],
+ *   selector: 'ui-data-table',
+ *   providers: [provideComponentLocale(() => DataTableComponent)],
  * })
- * export class PaginationComponent {
- *   readonly locale = input<LocaleInput<PaginationLocale>>();
+ * export class DataTableComponent {
+ *   readonly locale = input<LocaleInput<DataTableLocale>>();
  * }
  * ```
  *
- * Projected sub-components (`<ui-pagination-previous>`, etc.) that inject
- * `UI_LOCALE_ID` now see the parent's locale instead of the app-wide token,
- * so `<ui-pagination locale="he">` localises every child without each child
- * needing its own `[locale]` binding.
+ * Children that inject `UI_LOCALE_ID` then see the parent's locale instead of
+ * the app-wide token, without each needing its own `[locale]` binding.
  *
  * Falls through to the upstream `UI_LOCALE_ID` (skipSelf) when the parent's
  * `locale` input is unset / empty.

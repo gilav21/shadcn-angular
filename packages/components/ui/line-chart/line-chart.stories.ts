@@ -29,6 +29,11 @@ const meta: Meta<LineChartComponent> = {
         },
         pointClick: { control: false, description: 'Emits the clicked data point and its index.' },
         pointHover: { control: false, description: 'Emits the hovered data point (or null) as the pointer moves.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         series: [
@@ -52,6 +57,7 @@ const meta: Meta<LineChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 export default meta;
@@ -69,7 +75,7 @@ const TEMPLATE = `
         [series]="series" [width]="width" [height]="height" [curve]="curve"
         [showPoints]="showPoints" [showGrid]="showGrid" [showTooltip]="showTooltip"
         [showLegend]="showLegend" [showCrosshair]="showCrosshair"
-        [class]="class" [title]="title" [dir]="dir" />`;
+        [class]="class" [title]="title" [locale]="locale" [dir]="dir" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

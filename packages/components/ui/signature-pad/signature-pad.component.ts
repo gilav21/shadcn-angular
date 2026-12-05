@@ -245,6 +245,8 @@ export class SignaturePadComponent implements ControlValueAccessor {
       this.abandon();
       return;
     }
+    // Only the primary button draws: not a right or middle press, nor a pen's barrel button or eraser.
+    if (event.button !== 0) return;
 
     event.preventDefault();
     this.activePointerId = event.pointerId;

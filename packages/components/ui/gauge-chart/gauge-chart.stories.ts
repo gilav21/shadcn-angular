@@ -23,6 +23,11 @@ const meta: Meta<GaugeChartComponent> = {
             options: ['ltr', 'rtl', 'auto'],
             description: 'Text/layout direction of the chart.',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         value: 70,
@@ -37,6 +42,7 @@ const meta: Meta<GaugeChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 export default meta;
@@ -46,7 +52,7 @@ const TEMPLATE = `
     <ui-gauge-chart
         [value]="value" [min]="min" [max]="max" [size]="size" [thickness]="thickness"
         [thresholds]="thresholds" [label]="label" [unit]="unit" [showValue]="showValue"
-        [class]="class" [title]="title" [dir]="dir"
+        [class]="class" [title]="title" [locale]="locale" [dir]="dir"
     />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
