@@ -521,6 +521,58 @@ describe('ContextMenuSubContentComponent positioning', () => {
     });
 });
 
+describe('ContextMenuSubContentComponent following its panel', () => {
+    // jsdom lays nothing out and ships no ResizeObserver: rects are stubbed and size changes are fired by hand.
+    const resizes: Array<() => void> = [];
+    class FiredResizeObserver {
+        constructor(callback: () => void) { resizes.push(callback); }
+        observe(): void { /* fired by hand */ }
+        disconnect(): void { /* nothing to release */ }
+    }
+    const scope = globalThis as unknown as { ResizeObserver?: unknown };
+    const original = scope.ResizeObserver;
+    let fixture: ComponentFixture<SubTriggerHost>;
+
+    beforeEach(async () => {
+        resizes.length = 0;
+        scope.ResizeObserver = FiredResizeObserver;
+        vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 0);
+        await TestBed.configureTestingModule({ imports: [SubTriggerHost] }).compileComponents();
+        fixture = TestBed.createComponent(SubTriggerHost);
+        fixture.detectChanges();
+        menuInstance(fixture).show(100, 100);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        removePortals();
+        scope.ResizeObserver = original;
+    });
+
+    it('is placed again when a panel changes size, and closes once its trigger scrolls out, keeping focus in the menu', () => {
+        const sub = fixture.debugElement.query(By.directive(ContextMenuSubComponent)).componentInstance as ContextMenuSubComponent;
+        const content = fixture.debugElement.query(By.directive(ContextMenuSubContentComponent)).componentInstance as ContextMenuSubContentComponent;
+        sub.enter();
+        fixture.detectChanges();
+        const panel = document.querySelector<HTMLElement>('[data-slot="context-menu-content"]')!;
+        const trigger = sub.getTriggerElement()!;
+        panel.getBoundingClientRect = () => makeRect(160, 300, 100, 100);
+        trigger.getBoundingClientRect = () => makeRect(150, 20, 105, 120);
+
+        resizes.forEach((resize) => resize());
+        expect(content.portalPosition()).toEqual({ x: 259, y: 120 });
+
+        document.querySelector<HTMLElement>('[data-id="a"]')!.focus();
+        trigger.getBoundingClientRect = () => makeRect(150, 20, 105, 40);
+        panel.dispatchEvent(new Event('scroll'));
+
+        expect(menuInstance(fixture).open()).toBe(true);
+        expect(sub.isOpen()).toBe(false);
+        expect(document.activeElement).toBe(trigger);
+    });
+});
+
 @Component({
     imports: [ContextMenuShortcutComponent],
     template: `<ui-context-menu-shortcut class="custom-shortcut">⌘C</ui-context-menu-shortcut>`,
