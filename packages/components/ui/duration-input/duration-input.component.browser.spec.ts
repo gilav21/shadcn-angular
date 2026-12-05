@@ -66,11 +66,18 @@ describe('DurationInputComponent typing (browser)', () => {
         await fixture.whenStable();
         expect(read()).toEqual(['1', '02', 3720]);
 
+        // Focus given from code, as a label or a dialog does, selects it too.
+        minutes.blur();
+        minutes.focus();
+        await userEvent.keyboard('3');
+        await fixture.whenStable();
+        expect(read()).toEqual(['1', '03', 3780]);
+
         // The leading segment is unbounded: a fresh entry replaces it and keeps every digit.
         await userEvent.tab({ shift: true });
         await userEvent.keyboard('120');
         await fixture.whenStable();
-        expect(read()).toEqual(['120', '02', 432120]);
+        expect(read()).toEqual(['120', '03', 432180]);
 
         await userEvent.keyboard('{Backspace}{Backspace}{Backspace}');
         await userEvent.tab();

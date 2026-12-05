@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, effect, Injector, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ToastComponent, ToastService, type ToastVariant } from './toast.component';
@@ -610,5 +610,30 @@ describe('ui-toaster — maxVisible', () => {
         expect(onScreen()).toEqual(['A', 'B', 'C']);
         vi.advanceTimersByTime(1);
         expect(onScreen()).toEqual(['A', 'C']);
+    });
+});
+
+describe('ToastService — called from an effect', () => {
+    /** An effect that raised a toast would otherwise re-run on every change to the list, and loop. */
+    it('does not make the caller depend on the toast list', () => {
+        TestBed.configureTestingModule({});
+        const service = TestBed.inject(ToastService);
+        const trigger = signal(0);
+        let runs = 0;
+        const watcher = effect(() => {
+            trigger();
+            if (++runs > 3) return;
+            const id = service.toast({ title: 'Saved', duration: 0 });
+            service.update(id, { title: 'Done' });
+            service.dismiss(id);
+        }, { injector: TestBed.inject(Injector) });
+
+        TestBed.tick();
+        service.toast({ title: 'Unrelated', duration: 0 });
+        TestBed.tick();
+
+        expect(runs).toBe(1);
+        watcher.destroy();
+        service.dismissAll();
     });
 });

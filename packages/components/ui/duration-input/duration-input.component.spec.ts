@@ -200,6 +200,11 @@ describe('DurationInputComponent', () => {
             expect(host.duration()).toBe(3600);
             expect(segment('minutes').value).toBe('');
 
+            // A typed zero is a number again, not an emptied segment.
+            await typeInto('minutes', '0');
+            expect(segment('minutes').value).toBe('00');
+            await typeInto('minutes', '');
+
             await typeInto('hours', '');
             expect(host.duration()).toBeNull();
             expect(segments().map(field => field.value)).toEqual(['', '']);

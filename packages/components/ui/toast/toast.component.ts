@@ -6,6 +6,7 @@ import {
   computed,
   signal,
   Injectable,
+  untracked,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
@@ -159,7 +160,8 @@ export class ToastService {
    * Stopping one keeps the time it had left.
    */
   private syncClocks(): void {
-    const shown = new Set(this.toasts().map(t => t.id));
+    // Untracked, as is every read of the list here: a caller's effect must not subscribe to it.
+    const shown = new Set(untracked(this.toasts).map(t => t.id));
     const now = Date.now();
     for (const [id, lifetime] of this.lifetimes) {
       const wanted = !this.paused && shown.has(id);
@@ -245,7 +247,7 @@ export class ToastService {
    * `loading()` toast into its result without the dismiss-and-reshow flicker.
    */
   update(id: string, patch: ToastPatch): void {
-    const current = this.toastsSignal().find(t => t.id === id);
+    const current = untracked(this.toastsSignal).find(t => t.id === id);
     if (!current) return;
 
     const retimes = Object.hasOwn(patch, 'duration') || Object.hasOwn(patch, 'showCountdown');
