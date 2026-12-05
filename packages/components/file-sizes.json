@@ -926,12 +926,12 @@
       "lines": 62
     },
     "chart-brush/chart-brush.component.ts": {
-      "bytes": 12856,
-      "lines": 317
+      "bytes": 13066,
+      "lines": 321
     },
     "chart-brush/chart-brush.dom.spec.ts": {
-      "bytes": 15068,
-      "lines": 351
+      "bytes": 15733,
+      "lines": 365
     },
     "chart-brush/chart-brush.locales.ts": {
       "bytes": 1827,
@@ -1670,12 +1670,12 @@
       "lines": 1534
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 334637,
-      "lines": 7361
+      "bytes": 335474,
+      "lines": 7375
     },
     "data-table/data-table.component.ts": {
-      "bytes": 256372,
-      "lines": 6857
+      "bytes": 256533,
+      "lines": 6861
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 20093,
@@ -4750,12 +4750,12 @@
       "lines": 84
     },
     "rich-text-editor/addons/images/rich-text-images-resizer.component.spec.ts": {
-      "bytes": 41149,
-      "lines": 943
+      "bytes": 41686,
+      "lines": 956
     },
     "rich-text-editor/addons/images/rich-text-images-resizer.component.ts": {
-      "bytes": 25263,
-      "lines": 577
+      "bytes": 25435,
+      "lines": 581
     },
     "rich-text-editor/addons/images/rich-text-images.context.ts": {
       "bytes": 1209,
@@ -5082,12 +5082,12 @@
       "lines": 302
     },
     "rich-text-editor/rich-text-editor.component.spec.ts": {
-      "bytes": 546462,
-      "lines": 12133
+      "bytes": 547833,
+      "lines": 12160
     },
     "rich-text-editor/rich-text-editor.component.ts": {
-      "bytes": 391523,
-      "lines": 9075
+      "bytes": 391944,
+      "lines": 9087
     },
     "rich-text-editor/rich-text-editor.fixtures.ts": {
       "bytes": 818,

@@ -172,6 +172,19 @@ describe('RichTextImageResizerComponent', () => {
             expect([img.style.width, other.style.width]).toEqual(['150px', '']);
         });
 
+        it('a resize that replaces an unreleased one reports it first', () => {
+            let ended = 0;
+            component.resizeEnd.subscribe(() => ended++);
+
+            dragHandle('se', 50);
+            // The release is lost; the next press is on a handle again.
+            component.startResize(new MouseEvent('mousedown', { clientX: 0, clientY: 0 }), 'se');
+
+            expect(ended).toBe(1);
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            expect(ended).toBe(2);
+        });
+
         it('grows width and height (keeping aspect) when dragging the SE handle right', () => {
             dragHandle('se', 50);
             // aspect = 100/50 = 2; newWidth = 150 -> newHeight = 75

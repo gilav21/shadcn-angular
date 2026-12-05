@@ -83,6 +83,8 @@ export class ChartBrushComponent {
     private moveOrigin: BrushSelection = { start: 0, end: 0 };
     private createAnchor = 0;
     private dragCleanup: (() => void) | null = null;
+    /** Whether the running gesture has reported a selection, which a cancel then has to take back. */
+    private reported = false;
 
     constructor() {
         inject(DestroyRef).onDestroy(() => this.stopWindowTracking());
@@ -175,6 +177,7 @@ export class ChartBrushComponent {
         if (this.mode === 'idle') return;
         const sel = this._internal() ?? { start: 0, end: 0 };
         this._internal.set(this.applyMode(sel, x));
+        this.reported = true;
         this.emitNormalized();
     }
 
@@ -239,6 +242,7 @@ export class ChartBrushComponent {
      */
     private startWindowTracking(start?: MouseEvent | TouchEvent): void {
         this.stopWindowTracking();
+        this.reported = false;
         const internal = this._internal();
         const shown = this.current();
         this.dragCleanup = onPointerDrag(
@@ -259,12 +263,12 @@ export class ChartBrushComponent {
         this.dragCleanup = null;
     }
 
-    /** The moves were already reported live, so the selection as it was is reported again. */
+    /** Moves are reported live, so after any the selection as it was is reported again. */
     private cancel(internal: BrushSelection | null | undefined, shown: BrushSelection | null): void {
         this.mode = 'idle';
         this.stopWindowTracking();
         this._internal.set(internal);
-        this.selectionChange.emit(shown ? this.normalize(shown) : null);
+        if (this.reported) this.selectionChange.emit(shown ? this.normalize(shown) : null);
     }
 
     private localX(point: ClientPoint): number {

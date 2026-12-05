@@ -6760,6 +6760,33 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
         expect(changes).toEqual([]);
     });
 
+    it('a column resize that replaces a running one saves it first', () => {
+        const table = seedTable();
+        const [a1, a2] = Array.from(table.rows[0].cells);
+        fixture.detectChanges();
+        const changes: string[] = [];
+        component.htmlChange.subscribe(value => changes.push(value));
+        const { x, y } = onEndBorder(a1);
+        const press = { button: 0, target: a1, clientX: x, clientY: y, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+
+        component.onEditorMouseMove(press as unknown as MouseEvent);
+        component.onEditorMouseDown(press as unknown as MouseEvent);
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 40, clientY: y }));
+        const mouseWidth = a1.style.width;
+        // The mouse is still held as a finger grabs another border, and the system cancels it.
+        const finger = fingerAt(onEndBorder(a2));
+        pressCell(a2, [finger], [finger]);
+        const taken = a2.style.width;
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: x + 90, clientY: y }));
+        expect(a2.style.width).toBe(taken);
+        document.dispatchEvent(withFingers('touchcancel', [], [finger]));
+        fixture.detectChanges();
+
+        expect(a1.style.width).toBe(mouseWidth);
+        expect(changes).toHaveLength(1);
+        expect(changes[0]).toContain(mouseWidth);
+    });
+
     it('a finger on a cell leaves a running mouse column resize to finish', () => {
         const table = seedTable();
         const [a1] = Array.from(table.rows[0].cells);

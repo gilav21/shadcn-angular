@@ -6629,7 +6629,11 @@ export class DataTableComponent<T>
 
   private startResize(start: MouseEvent | TouchEvent, col: CellStyleColumn): void {
     if (isDragHeld(this._columnResizeCleanup, start)) return;
-    this.releaseColumnResize();
+    // A resize still running lost its release: finish it, so that its width is reported.
+    if (this._columnResizeCleanup) {
+      this.releaseColumnResize();
+      this.onResizeEnd();
+    }
     const key = String(col.accessorKey);
     const widthBefore = this.columnWidths()[key];
     this._resizingColumn.set(col);

@@ -363,6 +363,11 @@ export class RichTextImageResizerComponent implements OnDestroy {
 
         const t = this.target();
         if (!t || isDragHeld(this.dragCleanup, event)) return;
+        // A resize still running lost its release: finish it, so that its size is recorded.
+        if (this.dragCleanup) {
+            this.dragCleanup();
+            this.resizeEnd.emit();
+        }
 
         const point = pointOf(event);
         const rect = t.getBoundingClientRect();
@@ -376,7 +381,6 @@ export class RichTextImageResizerComponent implements OnDestroy {
         };
         const restoreSize = keepSize(t);
 
-        this.dragCleanup?.();
         this.dragCleanup = onPointerDrag(
             (clientX, clientY, move) => this.onPointerMove(state, clientX, clientY, move),
             (end) => {

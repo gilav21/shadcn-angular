@@ -4143,6 +4143,8 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         }
         event.preventDefault();
         event.stopPropagation();
+        // A resize still running is finished and saved first, so that cancelling this one keeps it.
+        if (this.tableResizeCleanup) this.commitTableResize();
 
         const { table, before, after } = border;
         const firstRowCells = Array.from(table.rows[0].cells);
@@ -4168,7 +4170,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
             tableWidth,
             direction: this.isRtl() ? -1 : 1,
         };
-        this.tableResizeCleanup?.();
         this.tableResizeCleanup = onPointerDrag(
             (clientX, ...[, move]) => {
                 // Without this a touch resize scrolls the page instead of resizing the column.
@@ -4261,17 +4262,28 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
 
     /** A cancelled touch puts back the sizes the resize found. */
     private endTableResize(event: MouseEvent | TouchEvent, restores: readonly (() => void)[]): void {
+        if (event.type !== 'touchcancel') {
+            this.commitTableResize();
+            return;
+        }
+        this.stopTableResize();
+        for (const restore of restores) restore();
+    }
+
+    /** Ends the running resize and records the widths it left. */
+    private commitTableResize(): void {
+        this.stopTableResize();
+        this.applyMutation({ focus: false });
+    }
+
+    private stopTableResize(): void {
+        this.tableResizeCleanup?.();
         this.tableResizeCleanup = null;
         this.tableResizeState = null;
         this.tableResizeCursor.set(false);
         if (this.editorDiv) {
             this.editorDiv.nativeElement.style.cursor = '';
         }
-        if (event.type !== 'touchcancel') {
-            this.applyMutation({ focus: false });
-            return;
-        }
-        for (const restore of restores) restore();
     }
 
     private onTableCellSelectMove(event: MouseEvent): void {

@@ -5677,6 +5677,20 @@ describe('DataTableComponent - Column resize drag', () => {
         expect(resizeSpy).not.toHaveBeenCalled();
     });
 
+    it('a resize that replaces an unreleased one reports it first', () => {
+        const resizeSpy = vi.fn();
+        component.columnResize.subscribe(resizeSpy);
+        const [idCol, nameCol] = ['id', 'name'].map((key) => component.enhancedColumns().find((c) => c.accessorKey === key)!);
+
+        component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true }));
+        // The release is lost; the next press is on another column's handle.
+        component.onResizeStart(new MouseEvent('mousedown', { clientX: 300 }), nameCol);
+
+        expect(resizeSpy.mock.calls).toEqual([[{ columnKey: 'id', oldWidth: '100px', newWidth: '160px' }]]);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    });
+
     it('resizeLineClass reflects active vs idle state', () => {
         const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
         expect(component.resizeLineClass(idCol)).toContain('bg-transparent');

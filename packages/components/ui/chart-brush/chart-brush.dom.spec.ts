@@ -183,6 +183,20 @@ describe('ChartBrushComponent DOM handlers', () => {
         expect(component.current()).toEqual({ start: 10, end: 20 });
     });
 
+    it('a touch cancelled before it moved reports nothing', () => {
+        // After an earlier brush, so that what that one reported does not count for this touch.
+        mouse(rects()[0], 'mousedown', 20);
+        mouse(window, 'mousemove', 80);
+        mouse(window, 'mouseup', 80);
+        const emitted: (BrushSelection | null)[] = [];
+        component.selectionChange.subscribe(s => emitted.push(s));
+
+        withFingers(rects()[0], 'touchstart', [finger(200)], [finger(200)]);
+        withFingers(window, 'touchcancel', [], [finger(200)]);
+
+        expect(emitted).toEqual([]);
+        expect(component.current()).toEqual({ start: 20, end: 80 });
+    });
 });
 
 describe('ChartBrushComponent guard clauses', () => {
