@@ -48,9 +48,10 @@ beforeAll(() => {
         [`${ui}/ripple.directive.ts`]: 'ripple v1',
         [`${lib}/touch.ts`]: 'touch v1',
         [`${lib}/touch.spec.ts`]: 'touch spec',
-        [template]: 'export const UTILS_TEMPLATE = `const a = \\`x\\${y}\\`;`;',
+        [template]: 'export function getUtilsTemplate(): string {\n  return `const early = 1;`;\n}',
     }, 'first');
     commit({
+        [template]: 'export const UTILS_TEMPLATE = `const a = \\`x\\${y}\\`;`;',
         [`${ui}/button.component.ts`]: null,
         [`${ui}/button/button.component.ts`]: 'button folder v2',
         [`${ui}/button/button.component.html`]: 'button template',
@@ -108,7 +109,7 @@ describe('mining history', () => {
         expect(new Set(mined['touch.ts'])).toEqual(
             new Set(['touch v1', 'touch theirs', 'touch ours', 'touch resolved']),
         );
-        expect(mined['utils.ts']).toEqual(['const a = `x${y}`;']);
+        expect(new Set(mined['utils.ts'])).toEqual(new Set(['const early = 1;', 'const a = `x${y}`;']));
     });
 });
 

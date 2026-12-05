@@ -13,8 +13,9 @@ const git = (repoRoot, args, input) =>
 
 /**
  * `<blob> <path>` for every file version that a commit reachable from `HEAD`
- * introduced. Only released history counts: content that lives on an unmerged
- * branch was never shipped, so it must not read as library-authored.
+ * introduced. Other branches are not read: content that never shipped must not
+ * read as library-authored. A hash is kept for good, so run the generators on a
+ * commit whose history is the one that ships.
  *
  * One log over the whole history, filtered here. Walking path by path lets git
  * simplify history, which hid a released version behind a merge.
@@ -58,11 +59,17 @@ function readBlobs(repoRoot, blobs) {
     return contents;
 }
 
+/** Few enough that one batch of file contents stays far below the process buffer. */
+const BLOBS_PER_BATCH = 500;
+
 /** Every distinct historical `{ path, content }` of the files `isWanted` accepts. */
-function historicalFiles(repoRoot, isWanted) {
+function* historicalFiles(repoRoot, isWanted) {
     const versions = historicalVersions(repoRoot, isWanted);
-    const contents = readBlobs(repoRoot, [...new Set(versions.map((v) => v.blob))]);
-    return versions.map((v) => ({ path: v.path, content: contents.get(v.blob) }));
+    for (let at = 0; at < versions.length; at += BLOBS_PER_BATCH) {
+        const batch = versions.slice(at, at + BLOBS_PER_BATCH);
+        const contents = readBlobs(repoRoot, [...new Set(batch.map((v) => v.blob))]);
+        for (const { blob, path } of batch) yield { path, content: contents.get(blob) };
+    }
 }
 
 const sortedUnique = (hashes) => [...new Set(hashes)].sort((a, b) => a.localeCompare(b));
@@ -111,8 +118,12 @@ const isLibSource = (path) => path.startsWith(LIB) && path.endsWith('.ts') && !p
  * template stores it inside a string literal, so the raw blob hashes wrongly.
  */
 function utilsTemplateOutput(source) {
+    // Early CLIs returned the literal from `getUtilsTemplate()` instead of assigning it.
+    const opening = /(?:UTILS_TEMPLATE\s*=|getUtilsTemplate\(\)[^{]*\{\s*return)\s*`/.exec(source);
+    if (!opening) return undefined;
     // Escapes are consumed in pairs: only an unescaped backtick ends the literal.
-    const match = /UTILS_TEMPLATE\s*=\s*`([^`\\]*(?:\\[\s\S][^`\\]*)*)`/.exec(source);
+    const literal = /^([^`\\]*(?:\\[\s\S][^`\\]*)*)`/;
+    const match = literal.exec(source.slice(opening.index + opening[0].length));
     return match ? match[1].replace(/\\([`$\\])/g, '$1') : undefined;
 }
 
