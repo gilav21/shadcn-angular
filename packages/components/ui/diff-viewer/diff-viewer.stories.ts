@@ -194,7 +194,7 @@ export const HebrewProse: Story = {
     render: (args) => ({ props: args, template: `<div dir="rtl">${template}</div>` }),
 };
 
-/** 5,000 lines with 20 scattered edits: expand a bar to see the virtualized body. */
+/** 5,000 lines with 20 scattered edits, collapsed to about 160 lines; expand four or more bars and the body virtualizes (above 1,000 lines). */
 export const HugeFile: Story = {
     args: { oldText: hugeBefore, newText: hugeAfter, oldLabel: 'settings.ts', newLabel: 'settings.ts' },
     render: (args) => ({ props: args, template }),
