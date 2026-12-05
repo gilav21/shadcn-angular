@@ -13,6 +13,7 @@ import { InfiniteCanvasComponent } from './infinite-canvas.component';
                 <div data-slot="canvas-item">
                     <button type="button" (click)="clicks.set(clicks() + 1)">Run</button>
                     <input aria-label="Name" />
+                    <button type="button" data-testid="isolated" (click)="clicks.set(clicks() + 1)">Own keys</button>
                 </div>
             </ui-infinite-canvas>
         </div>
@@ -34,6 +35,7 @@ async function renderCanvas() {
         clicks: fixture.componentInstance.clicks,
         canvas: element.querySelector<HTMLElement>('[data-slot="infinite-canvas"]')!,
         field: element.querySelector('input')!,
+        isolated: element.querySelector<HTMLElement>('[data-testid="isolated"]')!,
     };
 }
 
@@ -53,7 +55,7 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
     });
 
     it('does not press the focused button when the Space hold was used to pan', async () => {
-        const { clicks, canvas } = await renderCanvas();
+        const { clicks, canvas, isolated } = await renderCanvas();
         canvas.focus();
         await userEvent.tab();
 
@@ -62,6 +64,9 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
         await userEvent.keyboard('{/ }');
         expect(clicks()).toBe(0);
 
+        // The next press counts, even where the canvas only sees its release.
+        isolated.addEventListener('keydown', (event) => event.stopPropagation());
+        isolated.focus();
         await userEvent.keyboard(' ');
         expect(clicks()).toBe(1);
     });
