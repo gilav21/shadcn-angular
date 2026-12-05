@@ -615,8 +615,18 @@ restored afterwards; the tree was clean afterwards.
 | Non-finite `maxCost` passed through | KILLED (1) |
 | Stale navigation retries not cancelled | KILLED (1) |
 | Virtual focus not retried (`FOCUS_ATTEMPTS = 0`) | KILLED (1) |
+| Viewer collapse boundary `>` → `>=` (`unchangedRuns`) | KILLED (1) |
+| Viewer collapse boundary `> 2 * context` → `> 2 * context + 1` | KILLED (1) |
 
-13/13 killed. Current suites: 46/46. Coverage: `lib/text-diff.ts` 100%
+15/15 killed. The context-merge row of §2.4 hits the exported `computeHunks`;
+what the viewer collapses comes from `unchangedRuns` (`diff-viewer.utils.ts`), so
+its boundary was mutated both ways in a second run on the same head. The
+script labelled the `FOCUS_ATTEMPTS` row "retried once only"; the table wording
+is the accurate one (one attempt, no retries). That KILLED result resolves the
+round-3 open finding that `FOCUS_ATTEMPTS = 0` "may survive". Not sampled: the
+early return in `run()` once the budget is spent (a performance property no test
+observes), and rendering the normalised `lineKey` text instead of the source
+line, a different spelling of the `ignoreWhitespace` break from the one mutated. Current suites: 46/46. Coverage: `lib/text-diff.ts` 100%
 lines/branches; `ui/diff-viewer/**` 100% lines and branches (one function, the
 2-second "copied" reset timer, is not executed). e2e `diff-viewer` 1/1 passed.
 `docs:check` and `check:i18n` are clean.
@@ -648,6 +658,7 @@ by hand:
 | Non-finite maxCost | `lib/text-diff.ts` (`wholeCount`) | `\|\| !Number.isFinite(value)` dropped |
 | Stale retries | `diff-viewer.component.ts` (`focusWhenRendered`) | the ticket/changeIndex guard deleted |
 | No focus retry | `diff-viewer.component.ts` | `FOCUS_ATTEMPTS = 5` → `0` (one attempt, no retries) |
+| Collapse boundary | `diff-viewer.utils.ts` (`unchangedRuns`) | `end - start > 2 * context` → `>= 2 * context`, then → `> 2 * context + 1` |
 
 Dropping the prefix trim kills 39 tests because the Myers recursion assumes each
 box starts on a mismatch (see `run()`'s JSDoc). Without the trim, untrimmed
@@ -660,14 +671,16 @@ trimmed ends directly.
 
 1. **CLI: replace the O(n·m) LCS with `lib/text-diff.ts`.** Files:
    `packages/cli/src/core/diff-core.ts` (`lcsOps` :43, `unifiedDiff` :126) and the
-   second LCS copy in `packages/cli/src/core/merge3.ts` (:47). This is CLI logic, so
+   second LCS copy, `lcsMatches`, in `packages/cli/src/core/merge3.ts` (:47). This is CLI logic, so
    it **needs a CLI publish** (and a baselines check). No package release is needed.
 2. **RTE: revision-history diff.** Show two revisions from
-   `rich-text-editor.component.ts` `reconstructHistoryEntry(i)` (:8814) in
+   `rich-text-editor.component.ts` `reconstructHistoryEntry(i)` (:8815) in
    `ui-diff-viewer`, as markdown prose (`language` unset, `dir="auto"`). It is a
-   component change, so it goes live on merge, but it **needs an
-   `@gilav21/shadcn-angular-rte` package release** if the history addon ships in
-   that closure.
+   component change, so it goes live on merge for CLI users, but it **needs an
+   `@gilav21/shadcn-angular-rte` package release**: the package ships the base
+   editor plus all 13 addons (`packages/rte-package/package.json`), so the
+   integration pulls `ui-diff-viewer` and `lib/text-diff.ts` into its compiled
+   closure.
 3. **3-way merge view.** `merge3.ts` `mergeLines` (:198) must first expose
    structured regions instead of git-marker text (`merge3` :223). That is a new
    spec for a 3-pane viewer. Exposing the regions touches CLI logic, so it needs
