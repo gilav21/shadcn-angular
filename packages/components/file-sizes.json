@@ -690,8 +690,8 @@
       "lines": 90
     },
     "button/confirm.directive.spec.ts": {
-      "bytes": 8117,
-      "lines": 218
+      "bytes": 8894,
+      "lines": 231
     },
     "button/confirm.directive.ts": {
       "bytes": 4021,
@@ -3574,8 +3574,8 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 41423,
-      "lines": 868
+      "bytes": 41834,
+      "lines": 875
     },
     "magnetic.directive.spec.ts": {
       "bytes": 4744,

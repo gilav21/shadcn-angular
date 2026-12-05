@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, ApplicationRef, signal } from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConfirmDirective } from './confirm.directive';
+import { By } from '@angular/platform-browser';
+import { AlertDialogContentComponent } from '../alert-dialog';
 import { ButtonComponent } from './button.component';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
 import { CONFIRM_DIALOG_LOCALES } from './confirm-dialog.locales';
@@ -201,6 +203,17 @@ describe('a uiConfirm dialog', () => {
 
 describe('ConfirmDialogComponent used directly', () => {
     afterEach(() => TestBed.resetTestingModule());
+
+    // Read off the content's input: the dialog overrides every text the content would show from it.
+    it("hands its content the common words of a regional dictionary's language", () => {
+        const fixture = TestBed.createComponent(ConfirmDialogComponent);
+        fixture.componentRef.setInput('locale', { ...CONFIRM_DIALOG_LOCALES['de'], code: 'de-AT' });
+        fixture.detectChanges();
+        const content = fixture.debugElement.query(By.directive(AlertDialogContentComponent))
+            .componentInstance as AlertDialogContentComponent;
+
+        expect(content.locale()).toEqual({ ...COMMON_LOCALES['de'], code: 'de-AT', rtl: undefined });
+    });
 
     it("follows the app locale with its default strings, and keeps one a caller sets", () => {
         const appLocale = signal('he-IL');

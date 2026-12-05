@@ -824,6 +824,13 @@ describe("the range chart dialog follows its own locale, not the app's", () => {
         expect(content.querySelector(':scope > button')!.getAttribute('aria-label')).toBe(COMMON_LOCALES[words].close);
         expect(content.closest('[dir]')?.getAttribute('dir') ?? null).toBe(dir);
         expect(chartName(root, 'bar-chart')).toBe(BAR_CHART_LOCALES[words].columnSummary(1));
+        const nameAs = (chartType: string, slot: string) => {
+            fixture.componentRef.setInput('chartType', chartType);
+            fixture.detectChanges();
+            return chartName(root, slot);
+        };
+        expect(nameAs('pie', 'pie-chart')).toBe(PIE_CHART_LOCALES[words].summary(1));
+        expect(nameAs('stacked', 'stacked-bar-chart')).toBe(STACKED_BAR_CHART_LOCALES[words].summary(1));
     });
 });
 
