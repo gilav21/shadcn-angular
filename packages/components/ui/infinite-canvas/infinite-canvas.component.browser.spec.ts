@@ -13,6 +13,7 @@ import { InfiniteCanvasComponent } from './infinite-canvas.component';
                 <div data-slot="canvas-item">
                     <button type="button" (click)="clicks.set(clicks() + 1)">Run</button>
                     <input aria-label="Name" />
+                    <input type="image" alt="Go" src="" (click)="$event.preventDefault(); clicks.set(clicks() + 1)" />
                     <button type="button" data-testid="isolated" (click)="clicks.set(clicks() + 1)">Own keys</button>
                 </div>
             </ui-infinite-canvas>
@@ -41,18 +42,20 @@ async function renderCanvas() {
 
 /** Only a real browser turns Space on a button into a click, and drops it when the keys are prevented. */
 describe('InfiniteCanvasComponent keys from its content (browser)', () => {
-    it('arms space-to-pan on a focused button and still presses it once on release', async () => {
-        const { fixture, clicks, canvas } = await renderCanvas();
-        canvas.focus();
-        await userEvent.tab();
+    it.each(['button', 'input[type="image"]'])(
+        'arms space-to-pan on a focused %s and still presses it once on release',
+        async (selector) => {
+            const { fixture, clicks, canvas } = await renderCanvas();
+            canvas.querySelector<HTMLElement>(selector)!.focus();
 
-        await userEvent.keyboard('{ >}');
-        await fixture.whenStable();
-        expect(canvas.dataset['panReady']).toBe('true');
-        await userEvent.keyboard('{/ }');
+            await userEvent.keyboard('{ >}');
+            await fixture.whenStable();
+            expect(canvas.dataset['panReady']).toBe('true');
+            await userEvent.keyboard('{/ }');
 
-        expect(clicks()).toBe(1);
-    });
+            expect(clicks()).toBe(1);
+        },
+    );
 
     it('does not press the focused button when the Space hold was used to pan', async () => {
         const { fixture, clicks, canvas, isolated } = await renderCanvas();

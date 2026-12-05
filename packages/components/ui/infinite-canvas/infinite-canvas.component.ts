@@ -76,7 +76,7 @@ function emptyItemContext<T extends CanvasItem>(): CanvasItemContext<T> {
 }
 
 /** Controls the browser presses when Space is released. */
-const SPACE_PRESSES = 'button, summary, input:is([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"])';
+const SPACE_PRESSES = 'button, summary, input:is([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"])';
 /** Controls that take Space as input; every other input matches here once {@link SPACE_PRESSES} is ruled out. */
 const SPACE_TYPES = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
