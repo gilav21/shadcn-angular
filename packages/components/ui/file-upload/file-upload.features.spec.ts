@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { FileUploadComponent } from './file-upload.component';
 import type { CropResult } from './file-upload.types';
 import {
@@ -347,9 +347,10 @@ describe('FileUploadComponent — inline crop', () => {
         upload.setCropRect({ x: 0, y: 0, width: 100, height: 100 });
         fixture.detectChanges();
 
-        // Without layout the frame has no width, so one CSS pixel is one image pixel.
-        drag(part('file-upload-crop-box'), 40, 20);
-        drag(part('file-upload-crop-handle'), 100, 40);
+        // The 400px-wide image is shown 200px wide, so a pointer pixel is two image pixels.
+        vi.spyOn(part('file-upload-crop-frame'), 'getBoundingClientRect').mockReturnValue({ width: 200 } as DOMRect);
+        drag(part('file-upload-crop-box'), 20, 10);
+        drag(part('file-upload-crop-handle'), 50, 20);
 
         const { left, top, width, height } = part('file-upload-crop-box').style;
         expect({ left, top, width, height }).toEqual({ left: '10%', top: '10%', width: '50%', height: '70%' });
