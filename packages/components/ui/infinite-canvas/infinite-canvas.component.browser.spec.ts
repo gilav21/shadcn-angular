@@ -7,12 +7,16 @@ import { InfiniteCanvasComponent } from './infinite-canvas.component';
 @Component({
     imports: [InfiniteCanvasComponent],
     template: `
-        <div contenteditable="true" style="width: 400px; height: 300px">
+        <div [attr.contenteditable]="embedded() ? true : null">
+        <div [attr.contenteditable]="embedded() ? false : null" style="width: 400px; height: 300px">
             <ui-infinite-canvas><button type="button" (click)="clicks.set(clicks() + 1)">Run</button></ui-infinite-canvas>
+        </div>
         </div>
     `,
 })
 class Host {
+    /** A non-editable island inside an editor, the way a block embed mounts a canvas. */
+    readonly embedded = signal(false);
     readonly clicks = signal(0);
 }
 
@@ -30,6 +34,7 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
 
     it('still arms space-to-pan on itself when it sits inside an editable host', async () => {
         const fixture = TestBed.createComponent(Host);
+        fixture.componentInstance.embedded.set(true);
         await fixture.whenStable();
         const canvas = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
             '[data-slot="infinite-canvas"]',
