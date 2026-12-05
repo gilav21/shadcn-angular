@@ -15,10 +15,18 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { bindOverlayLayer } from '../../../lib/overlay-stack.service';
 import { cn } from '../../../lib/utils';
-import { UI_LOCALE_ID } from '../../../lib/i18n';
+import { UI_LOCALE_ID, createLocaleSelector } from '../../../lib/i18n';
+import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES } from '../../../lib/i18n/calendar.locales';
 import type { TopLayerHandle } from '../../../lib/top-layer';
-import { CalendarComponent, DateRange, TimeRange } from '../../calendar';
-import { DEFAULT_POPUP_POSITION, calculatePopupPosition, computePopupClasses, computePopupStyles, promotePopup, dateLocale, PopupPosition } from '../date-picker.component';
+import {
+  CalendarComponent,
+  DateRange,
+  TimeRange,
+  dateLocale,
+  type CalendarDateValue,
+  type CalendarYearRange,
+} from '../../calendar';
+import { DEFAULT_POPUP_POSITION, calculatePopupPosition, computePopupClasses, computePopupStyles, promotePopup, PopupPosition } from '../date-picker.component';
 
 /**
  * DateRangePickerComponent - For selecting a date range
@@ -47,8 +55,8 @@ import { DEFAULT_POPUP_POSITION, calculatePopupPosition, computePopupClasses, co
 export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy {
   /** Merged onto the trigger button, whose default width is `w-full sm:w-[300px]` (wider than the single picker, to fit two formatted dates). The popup is unaffected. */
   readonly class = input('');
-  /** Muted text on the trigger while no start date is chosen. Once only a start exists the label becomes `<start> - ...`; with both it is `<start> - <end>`. */
-  readonly placeholder = input('Pick a date range');
+  /** Muted text on the trigger while no start date is chosen. Once only a start exists the label becomes `<start> - ...`; with both it is `<start> - <end>`. Defaults to the locale dictionary's `dateRangePlaceholder`. */
+  readonly placeholder = input<string>();
   /** Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}. */
   readonly disabled = input(false);
   private readonly formDisabled = signal(false);
@@ -63,6 +71,18 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   /** BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`. */
   readonly locale = input<string>();
   private readonly globalLocale = inject(UI_LOCALE_ID);
+  private readonly i18n = createLocaleSelector(this.locale, CALENDAR_LOCALES);
+  protected readonly placeholderText = computed(
+    () => this.placeholder() ?? this.i18n().dateRangePlaceholder ?? CALENDAR_LOCALE_EN.dateRangePlaceholder,
+  );
+  /** Earliest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `min`. */
+  readonly min = input<CalendarDateValue>(null);
+  /** Latest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `max`. */
+  readonly max = input<CalendarDateValue>(null);
+  /** Rejects individual days; see the calendar's `disabledDate`. */
+  readonly disabledDate = input<(date: Date) => boolean>();
+  /** The years the year select lists; derived from {@link min} and {@link max} when unset. */
+  readonly yearRange = input<CalendarYearRange>();
 
   readonly isOpen = signal(false);
   readonly rangeValue = signal<DateRange>({ start: null, end: null });

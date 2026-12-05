@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { CalendarComponent } from './calendar.component';
 
@@ -35,23 +35,99 @@ describe('CalendarComponent time field layout (browser)', () => {
     });
 });
 
-describe('CalendarComponent keyboard activation (browser)', () => {
-    it.each(['{Enter}', ' '])('runs a button once per %j press', async (key) => {
+describe('CalendarComponent keyboard (browser)', () => {
+    let attached: HTMLElement | undefined;
+    afterEach(() => attached?.remove());
+
+    async function render(inputs: Record<string, unknown>) {
         const fixture = TestBed.createComponent(CalendarComponent);
-        fixture.componentRef.setInput('mode', 'multi');
-        fixture.componentRef.setInput('selected', [new Date(2026, 0, 1)]);
+        for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+        attached = fixture.nativeElement as HTMLElement;
+        document.body.appendChild(attached);
+        fixture.autoDetectChanges();
         await fixture.whenStable();
-        const element = fixture.nativeElement as HTMLElement;
-        const press = async (label: string) => {
-            element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.focus();
-            await userEvent.keyboard(key);
+        const host = attached;
+        const calendar = fixture.componentInstance;
+        const day = (number: number): HTMLButtonElement =>
+            [...host.querySelectorAll('button')].find(button => button.textContent!.trim() === String(number))!;
+        const press = async (keys: string): Promise<string> => {
+            await userEvent.keyboard(keys);
             await fixture.whenStable();
+            return where();
         };
+        /** The focused day, as long as it is also the grid's only tab stop. */
+        const where = (): string => {
+            const stops = [...host.querySelectorAll<HTMLElement>('[data-slot="calendar-day"][tabindex="0"]')];
+            if (stops.length !== 1 || stops[0] !== document.activeElement) return `${stops.length} tab stops, focus elsewhere`;
+            return `${calendar.currentYear()}-${calendar.currentMonth() + 1}-${stops[0].textContent!.trim()}`;
+        };
+        return { fixture, host, calendar, day, press };
+    }
 
-        await press('15');
-        expect((fixture.componentInstance.selected() as Date[]).map((day) => day.getDate())).toEqual([1, 15]);
+    it('moves focus by day, week, month and year while the grid keeps one tab stop', async () => {
+        const { day, press } = await render({ selected: new Date(2024, 2, 15) });
+        day(15).focus();
 
-        await press('Next month');
-        expect(fixture.componentInstance.currentMonth()).toBe(1);
+        expect(await press('{ArrowRight}')).toBe('2024-3-16');
+        expect(await press('{ArrowDown}')).toBe('2024-3-23');
+        expect(await press('{ArrowUp}')).toBe('2024-3-16');
+        expect(await press('{ArrowLeft}')).toBe('2024-3-15');
+        expect(await press('{Home}')).toBe('2024-3-10');
+        expect(await press('{End}')).toBe('2024-3-16');
+        expect(await press('{ArrowDown}{ArrowDown}{ArrowDown}')).toBe('2024-4-6');
+        expect(await press('{PageUp}')).toBe('2024-3-6');
+        expect(await press('{PageDown}')).toBe('2024-4-6');
+        expect(await press('{Shift>}{PageUp}{/Shift}')).toBe('2023-4-6');
+        expect(await press('{Shift>}{PageDown}{/Shift}')).toBe('2024-4-6');
+    });
+
+    it('takes the last day of a shorter month instead of spilling into the next', async () => {
+        const { day, press } = await render({ selected: new Date(2024, 0, 31) });
+        day(31).focus();
+
+        expect(await press('{PageDown}')).toBe('2024-2-29');
+    });
+
+    it('mirrors the horizontal arrows in a right-to-left calendar', async () => {
+        const { day, press } = await render({ locale: 'he', selected: new Date(2024, 2, 13) });
+        expect(day(14).getBoundingClientRect().left).toBeLessThan(day(13).getBoundingClientRect().left);
+        day(13).focus();
+
+        expect(await press('{ArrowLeft}')).toBe('2024-3-14');
+        expect(await press('{ArrowRight}{ArrowRight}')).toBe('2024-3-12');
+    });
+
+    it('stops at min and max, and still lands on a day disabledDate rejects', async () => {
+        const { calendar, day, press } = await render({
+            selected: new Date(2024, 2, 6),
+            min: new Date(2024, 2, 5),
+            max: new Date(2024, 3, 10),
+            disabledDate: (date: Date) => date.getDate() === 7,
+        });
+        day(6).focus();
+
+        expect(await press('{ArrowLeft}{ArrowLeft}')).toBe('2024-3-5');
+        expect(await press('{ArrowRight}{ArrowRight}')).toBe('2024-3-7');
+        await press('{Enter}');
+        expect((calendar.selected() as Date).getDate()).toBe(6);
+        expect(await press('{PageDown}{PageDown}')).toBe('2024-4-10');
+    });
+
+    it('acts once per Enter or Space on a day and on the month arrows', async () => {
+        const { host, calendar, day, press } = await render({ mode: 'multi', selected: [new Date(2024, 2, 1)] });
+        const count = () => (calendar.selected() as Date[]).length;
+
+        day(12).focus();
+        await press('{Enter}');
+        expect(count()).toBe(2);
+        await press(' ');
+        expect(count()).toBe(1);
+
+        host.querySelector<HTMLButtonElement>('button[aria-label="Next month"]')!.focus();
+        await press('{Enter}');
+        expect(calendar.currentMonth()).toBe(3);
+        host.querySelector<HTMLButtonElement>('button[aria-label="Previous month"]')!.focus();
+        await press(' ');
+        expect(calendar.currentMonth()).toBe(2);
     });
 });

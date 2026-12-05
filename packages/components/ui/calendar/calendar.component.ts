@@ -7,11 +7,14 @@ import {
   effect,
   model,
   untracked,
+  inject,
+  ChangeDetectorRef,
+  ElementRef,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
+import { UI_LOCALE_ID, createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES, type CalendarLocale } from '../../lib/i18n/calendar.locales';
-import { ButtonComponent } from '../button';
+import { ButtonComponent, buttonVariants } from '../button';
 import {
   SelectComponent,
   SelectTriggerComponent,
@@ -19,6 +22,17 @@ import {
   SelectContentComponent,
   SelectItemComponent,
 } from '../select';
+import {
+  clampDay,
+  dateLocale,
+  dayForKey,
+  isSameDay,
+  isSameMonth,
+  startOfDay,
+  yearRangeFor,
+  type CalendarWeekStart,
+  type CalendarYearRange,
+} from './calendar.utils';
 
 export type CalendarMode = 'single' | 'range' | 'multi';
 export type CalendarTimeMode = 'single' | 'range';
@@ -35,6 +49,16 @@ export interface TimeRange {
   end: string;
 }
 
+/** What a selected day is to the selection, as announced to assistive technology. */
+type DayState = 'selected' | 'rangeStart' | 'rangeEnd' | 'inRange';
+
+let calendarIdCounter = 0;
+
+/**
+ * Month grid following the WAI-ARIA date picker pattern: one tab stop, arrow
+ * keys move by day and week, Home/End to the ends of the week, PageUp/PageDown
+ * by month and, with Shift, by year.
+ */
 @Component({
   selector: 'ui-calendar',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,11 +87,23 @@ export class CalendarComponent {
   /** Replaces the static month caption with a `ui-select` month picker. Off by default. */
   showMonthSelect = input(false);
   /**
-   * Replaces the static year caption with a `ui-select` year picker listing the
-   * current year back 100 years — years beyond that range are unreachable from
-   * the UI (navigate with {@link previousMonth} or set {@link selected} instead).
+   * Replaces the static year caption with a `ui-select` year picker. It lists
+   * {@link yearRange}, else the years of {@link min} to {@link max} (a missing
+   * end reaching 100 years from the other and always including the current
+   * year), else the current year back 100 years.
    */
   showYearSelect = input(false);
+  /** The years the year select lists, both ends included. Overrides what {@link min} and {@link max} imply. */
+  yearRange = input<CalendarYearRange>();
+  /** Earliest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored. */
+  min = input<CalendarDateValue>(null);
+  /** Latest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored. */
+  max = input<CalendarDateValue>(null);
+  /**
+   * Rejects individual days: return `true` to make a day unselectable. Called
+   * with local midnight, on every change detection pass, so keep it cheap.
+   */
+  disabledDate = input<(date: Date) => boolean>();
   /** Renders the `<input type="time">` footer below the day grid; see {@link timeMode}. */
   showTimeSelect = input(false);
   /**
@@ -82,7 +118,7 @@ export class CalendarComponent {
    * `1` = Monday, … `6` = Saturday. Rotates both the weekday header and the
    * leading blank cells of the grid.
    */
-  weekStartsOn = input<0 | 1 | 2 | 3 | 4 | 5 | 6>(0);
+  weekStartsOn = input<CalendarWeekStart>(0);
   /**
    * Mirrors the direction of the arrow icons. Set automatically from the active
    * {@link locale} whenever that locale declares `rtl`, so an explicit binding is
@@ -91,6 +127,7 @@ export class CalendarComponent {
   rtl = model<boolean>(false);
   /** Locale id or inline {@link CalendarLocale} overrides for day/month names and control labels. */
   locale = input<LocaleInput<CalendarLocale>>();
+  private readonly appLocale = inject(UI_LOCALE_ID);
   /**
    * Two-way selection. Accepts `Date`s, `'YYYY-MM-DD'` strings, or arrays of either
    * on the way in; always emits parsed `Date`s (or a {@link DateRange}) on the way
@@ -106,6 +143,14 @@ export class CalendarComponent {
   selectedTimeRange = model<TimeRange>({ start: '', end: '' });
 
   private readonly viewDate = signal(new Date());
+  private readonly focusedDay = signal<Date | null>(null);
+  /** A time typed into the single field while it had no date to go on; the next pick takes it. */
+  private readonly pickTime = signal('');
+  private readonly changes = inject(ChangeDetectorRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  protected readonly dayStates: readonly DayState[] = ['selected', 'rangeStart', 'rangeEnd', 'inRange'];
+  protected readonly stateIdPrefix = `ui-calendar-${++calendarIdCounter}`;
 
   private readonly i18n = createLocaleBindings(this.locale, CALENDAR_LOCALES);
   private readonly activeLocale = this.i18n.t;
@@ -129,6 +174,14 @@ export class CalendarComponent {
       }
     }, { allowSignalWrites: true });
 
+    // With no date to show a month for, open on the closest month that has a day to pick.
+    effect(() => {
+      const min = this.minDay();
+      const max = this.maxDay();
+      if (this.selectionDates().length > 0) return;
+      untracked(() => this.viewDate.set(clampDay(this.viewDate(), min, max)));
+    });
+
     effect(() => {
       const localeRtl = this.activeLocale().rtl;
       if (localeRtl === undefined) return;
@@ -148,6 +201,36 @@ export class CalendarComponent {
   readonly monthSelectLabel = computed(() => this.activeLocale().monthLabel ?? CALENDAR_LOCALE_EN.monthLabel);
   readonly yearSelectLabel = computed(() => this.activeLocale().yearLabel ?? CALENDAR_LOCALE_EN.yearLabel);
 
+  protected readonly stateLabels = computed<Record<DayState, string>>(() => {
+    const locale = this.activeLocale();
+    return {
+      selected: locale.selectedLabel ?? CALENDAR_LOCALE_EN.selectedLabel,
+      rangeStart: locale.rangeStartLabel ?? CALENDAR_LOCALE_EN.rangeStartLabel,
+      rangeEnd: locale.rangeEndLabel ?? CALENDAR_LOCALE_EN.rangeEndLabel,
+      inRange: locale.inRangeLabel ?? CALENDAR_LOCALE_EN.inRangeLabel,
+    };
+  });
+
+  private readonly intlTag = computed(() => {
+    const locale = this.locale();
+    return dateLocale(typeof locale === 'object' ? locale.code : locale, this.appLocale());
+  });
+
+  private readonly dayFormat = computed(
+    () => new Intl.DateTimeFormat(this.intlTag(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+  );
+
+  /** Full weekday names in column order, for the headers that show short ones. */
+  protected readonly weekdayNames = computed(() => {
+    const format = new Intl.DateTimeFormat(this.intlTag(), { weekday: 'long' });
+    const start = this.weekStartsOn();
+    // 1 January 2023 was a Sunday.
+    return Array.from({ length: 7 }, (...[, column]) => format.format(new Date(2023, 0, 1 + ((start + column) % 7))));
+  });
+
+  private readonly minDay = computed(() => this.toDay(this.min()));
+  private readonly maxDay = computed(() => this.toDay(this.max()));
+
   orderedDayNames = computed(() => {
     const start = this.weekStartsOn();
     const names = this.dayNames();
@@ -165,13 +248,9 @@ export class CalendarComponent {
   currentMonthName = computed(() => this.monthNames()[this.currentMonth()]);
 
   years = computed(() => {
-    const current = new Date().getFullYear();
-    const start = current - 100;
-    const years: number[] = [];
-    for (let i = current; i >= start; i--) {
-      years.push(i);
-    }
-    return years;
+    const { from, to } = this.yearRange()
+      ?? yearRangeFor(this.minDay(), this.maxDay(), new Date().getFullYear());
+    return Array.from({ length: Math.max(0, to - from + 1) }, (...[, index]) => to - index);
   });
 
   calendarDays = computed(() => {
@@ -197,15 +276,24 @@ export class CalendarComponent {
     return days;
   });
 
-  selectedTimeString = computed(() => {
-    const val = this.selected();
-    if (!val) return '';
-
-    const parsed = this.parseDate(val as CalendarDateValue);
-    if (!parsed) return '';
-
-    return this.formatTimeFromDate(parsed);
+  /** {@link calendarDays} cut into the rows of the grid. */
+  protected readonly weeks = computed(() => {
+    const days = this.calendarDays();
+    return Array.from({ length: Math.ceil(days.length / 7) }, (...[, week]) => days.slice(week * 7, week * 7 + 7));
   });
+
+  /** The one day of the grid that Tab reaches: the last focused, else the selected, else today, else the 1st. */
+  private readonly tabStop = computed(() => {
+    const view = this.viewDate();
+    const found = [this.focusedDay(), ...this.selectionDates(), new Date()]
+      .find((day) => day !== null && isSameMonth(day, view))
+      ?? new Date(view.getFullYear(), view.getMonth(), 1);
+    const allowed = clampDay(found, this.minDay(), this.maxDay());
+    return isSameMonth(allowed, view) ? allowed : found;
+  });
+
+  /** The single time field: the time of the first selected date. */
+  selectedTimeString = computed(() => this.formatTimeFromDate(this.selectionDates()[0] ?? null) || this.pickTime());
 
   readonly startTimeString = computed(() => {
     const val = this.selected();
@@ -242,9 +330,10 @@ export class CalendarComponent {
    * change detection pass, so keep it side-effect free.
    */
   getDayClasses(day: Date): string {
-    const isToday = this.isSameDay(day, new Date());
+    const isToday = this.isToday(day);
     const isSelected = this.isSelected(day);
     const isInRange = this.isInRange(day);
+    const isDisabled = this.isDayDisabled(day);
 
     return cn(
       'inline-flex h-9 w-9 items-center justify-center rounded-md text-sm',
@@ -258,8 +347,101 @@ export class CalendarComponent {
       this.isRangeStart(day) && 'rounded-e-none',
       this.isRangeEnd(day) && 'rounded-s-none',
 
+      isDisabled && 'opacity-50 cursor-not-allowed',
+      isDisabled && !isSelected && 'hover:bg-transparent hover:text-current',
       day.getMonth() !== this.currentMonth() && 'opacity-50 pointer-events-none'
     );
+  }
+
+  protected dayButtonClasses(day: Date): string {
+    return cn(buttonVariants({ variant: 'ghost' }), this.getDayClasses(day));
+  }
+
+  /** Whether `day` is outside {@link min}…{@link max} or rejected by {@link disabledDate}. */
+  isDayDisabled(day: Date): boolean {
+    const date = startOfDay(day);
+    const min = this.minDay();
+    const max = this.maxDay();
+    if ((min && date < min) || (max && date > max)) return true;
+    return this.disabledDate()?.(date) ?? false;
+  }
+
+  protected isToday(day: Date): boolean {
+    return isSameDay(day, new Date());
+  }
+
+  protected isTabStop(day: Date): boolean {
+    return isSameDay(day, this.tabStop());
+  }
+
+  protected dayLabel(day: Date): string {
+    return this.dayFormat().format(day);
+  }
+
+  /** Id of the hidden text describing `day`'s part in the selection, or `null` when it has none. */
+  protected stateId(day: Date): string | null {
+    const state = this.dayState(day);
+    return state && `${this.stateIdPrefix}-${state}`;
+  }
+
+  protected dayState(day: Date): DayState | null {
+    if (this.isInRange(day)) return 'inRange';
+    if (!this.isSelected(day)) return null;
+    if (this.mode() !== 'range') return 'selected';
+
+    const { start, end } = this.selected() as DateRange;
+    const opens = !!start && isSameDay(day, start);
+    const closes = !!end && isSameDay(day, end);
+    if (opens && closes) return 'selected';
+    return opens ? 'rangeStart' : 'rangeEnd';
+  }
+
+  protected onDayClick(day: Date): void {
+    // Not left to the focus event: Safari does not focus a clicked button.
+    this.focusedDay.set(day);
+    this.selectDay(day);
+  }
+
+  protected onDayFocus(day: Date): void {
+    this.focusedDay.set(day);
+  }
+
+  /** Grid navigation. The horizontal arrows follow the direction the grid is laid out in. */
+  protected onDayKeydown(event: KeyboardEvent, day: Date): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const inlineStep = getComputedStyle(event.target as HTMLElement).direction === 'rtl' ? -1 : 1;
+    const target = dayForKey(day, event.key, event.shiftKey, { inlineStep, weekStartsOn: this.weekStartsOn() });
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.focusDay(clampDay(target, this.minDay(), this.maxDay()));
+  }
+
+  private focusDay(day: Date): void {
+    this.viewDate.set(day);
+    this.focusedDay.set(day);
+    // Rendered now rather than on the next tick: a repeating key must start from the day just reached.
+    this.changes.detectChanges();
+    this.host.nativeElement.querySelector<HTMLElement>('[data-slot="calendar-day"][tabindex="0"]')?.focus();
+  }
+
+  private toDay(value: CalendarDateValue): Date | null {
+    const date = this.parseDate(value);
+    return date && startOfDay(date);
+  }
+
+  /** The dates of {@link selected} in the order of its shape, whatever the {@link mode}. */
+  private selectionDates(): Date[] {
+    const val = this.selected();
+    if (!val) return [];
+    let values: CalendarDateValue[];
+    if (this.mode() === 'range') {
+      const range = val as DateRange;
+      values = [range.start, range.end];
+    } else {
+      values = [val as CalendarDateValue | CalendarDateValue[]].flat();
+    }
+    return values.map((value) => this.parseDate(value)).filter((date) => date !== null);
   }
 
   private parseDate(val: CalendarDateValue): Date | null {
@@ -286,21 +468,21 @@ export class CalendarComponent {
 
     if (mode === 'single') {
       const d = this.parseDate(val as Date | string);
-      return d ? this.isSameDay(day, d) : false;
+      return d ? isSameDay(day, d) : false;
     }
 
     if (mode === 'multi') {
       const arr = (val as (Date | string)[]);
       return arr.some(v => {
         const d = this.parseDate(v);
-        return d ? this.isSameDay(d, day) : false;
+        return d ? isSameDay(d, day) : false;
       });
     }
 
     if (mode === 'range') {
       const range = val as DateRange;
-      if (range.start && this.isSameDay(day, range.start)) return true;
-      if (range.end && this.isSameDay(day, range.end)) return true;
+      if (range.start && isSameDay(day, range.start)) return true;
+      if (range.end && isSameDay(day, range.end)) return true;
       return false;
     }
 
@@ -317,9 +499,10 @@ export class CalendarComponent {
     const val = this.selected() as DateRange | null;
     if (!val?.start || !val.end) return false;
 
-    const time = day.getTime();
-    const start = val.start.getTime();
-    const end = val.end.getTime();
+    // By calendar day: an endpoint carrying a time of day is still an endpoint, not a day inside.
+    const time = startOfDay(day).getTime();
+    const start = startOfDay(val.start).getTime();
+    const end = startOfDay(val.end).getTime();
 
     return time > Math.min(start, end) && time < Math.max(start, end);
   }
@@ -332,7 +515,7 @@ export class CalendarComponent {
   isRangeStart(day: Date): boolean {
     if (this.mode() !== 'range') return false;
     const val = this.selected() as DateRange | null;
-    return !!(val?.start && this.isSameDay(day, val.start) && val.end);
+    return !!(val?.start && isSameDay(day, val.start) && val.end);
   }
 
   /**
@@ -342,24 +525,21 @@ export class CalendarComponent {
   isRangeEnd(day: Date): boolean {
     if (this.mode() !== 'range') return false;
     const val = this.selected() as DateRange | null;
-    return !!(val?.end && this.isSameDay(day, val.end) && val.start);
-  }
-
-  private isSameDay(a: Date, b: Date): boolean {
-    return a.getFullYear() === b.getFullYear() &&
-      a.getMonth() === b.getMonth() &&
-      a.getDate() === b.getDate();
+    return !!(val?.end && isSameDay(day, val.end) && val.start);
   }
 
   /**
    * Applies a day click for the active {@link mode} and writes the result to
    * {@link selected}: single replaces, multi toggles, range fills start → end and
-   * restarts once both ends are set (a click before the current start swaps the two).
+   * restarts once both ends are set (a day before the current start swaps the two,
+   * and the start's own day closes a one-day range). A disabled day is ignored.
+   * With the single time field shown, the new date takes its time.
    * The argument is never mutated: the stored value is a copy carrying the chosen
    * time-of-day, so passing a `Date` you still hold a reference to — such as a cell
    * of the `calendarDays()` grid — is safe.
    */
   selectDay(date: Date): void {
+    if (this.isDayDisabled(date)) return;
     const day = new Date(date);
     const mode = this.mode();
     const isTimeRange = this.showTimeSelect() && this.timeMode() === 'range';
@@ -374,18 +554,23 @@ export class CalendarComponent {
     }
 
     this.selected.set(newVal);
+    this.pickTime.set('');
+  }
+
+  /** The time the single time field gives a newly picked day, or `''` without that field. */
+  private singleFieldTime(): string {
+    return this.showTimeSelect() && this.timeMode() === 'single' ? this.selectedTimeString() : '';
   }
 
   private selectSingleDay(day: Date, isTimeRange: boolean): Date {
     if (isTimeRange) {
       this.applyTimeStringToDate(day, this.selectedTimeRange().start);
     } else {
-      const currentSelected = this.selected();
-      if (currentSelected) {
-        const currentD = this.parseDate(currentSelected as Date | string);
-        if (currentD) {
-          day.setHours(currentD.getHours(), currentD.getMinutes());
-        }
+      const [current] = this.selectionDates();
+      if (current) {
+        day.setHours(current.getHours(), current.getMinutes());
+      } else {
+        this.applyTimeStringToDate(day, this.singleFieldTime());
       }
     }
     return day;
@@ -395,71 +580,82 @@ export class CalendarComponent {
     const currentSelected = this.selected();
     const current = (currentSelected as (Date | string)[]) ?? [];
     const parsedCurrent = current.map(v => this.parseDate(v)).filter(Boolean) as Date[];
-    const exists = parsedCurrent.some(d => this.isSameDay(d, day));
+    const exists = parsedCurrent.some(d => isSameDay(d, day));
 
     if (exists) {
-      return parsedCurrent.filter(d => !this.isSameDay(d, day));
+      return parsedCurrent.filter(d => !isSameDay(d, day));
     }
-    if (isTimeRange) {
-      this.applyTimeStringToDate(day, this.selectedTimeRange().start);
-    }
+    this.applyTimeStringToDate(day, isTimeRange ? this.selectedTimeRange().start : this.singleFieldTime());
     return [...parsedCurrent, day];
   }
 
   private selectRangeDay(day: Date, isTimeRange: boolean): DateRange {
-    const currentSelected = this.selected();
-    const current = (currentSelected as DateRange) ?? { start: null, end: null };
+    const current = (this.selected() as DateRange | null) ?? { start: null, end: null };
+    const shared = this.singleFieldTime();
+    const times = isTimeRange ? this.selectedTimeRange() : { start: shared, end: shared };
 
-    if (!current.start || (current.start && current.end)) {
-      if (isTimeRange) {
-        this.applyTimeStringToDate(day, this.selectedTimeRange().start);
-      }
+    if (!current.start || current.end) {
+      this.applyTimeStringToDate(day, times.start);
       return { start: day, end: null };
     }
-    if (day < current.start) {
+    // Which pick opens the range is decided by calendar day: a grid day is at midnight.
+    if (startOfDay(day) < startOfDay(current.start)) {
       const end = new Date(current.start);
-      if (isTimeRange) {
-        this.applyTimeStringToDate(day, this.selectedTimeRange().start);
-        this.applyTimeStringToDate(end, this.selectedTimeRange().end);
-      }
+      this.applyTimeStringToDate(day, times.start);
+      this.applyTimeStringToDate(end, times.end);
       return { start: day, end };
     }
-    if (isTimeRange) {
-      this.applyTimeStringToDate(day, this.selectedTimeRange().end);
-    }
+    this.applyTimeStringToDate(day, times.end);
+    // A one-day range with no end time of its own ends when it starts, not at the midnight before.
+    const hasEndTime = isTimeRange && times.end !== '';
+    if (!hasEndTime && day < current.start) return { start: current.start, end: new Date(current.start) };
     return { start: current.start, end: day };
   }
 
   /**
-   * `(change)` handler for the single time field. Stamps the `HH:mm` value onto the
-   * currently selected date — or onto the month being viewed when nothing is selected
-   * yet, which turns a bare time edit into a selection. A cleared field is ignored.
+   * `(change)` handler for the single time field. Stamps the `HH:mm` value onto
+   * every date of the selection and keeps its shape. In `'single'` mode with
+   * nothing selected it selects the month being viewed at that time; in the
+   * other modes the time waits for the days picked next. A cleared field is
+   * ignored.
    */
   updateTime(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const val = input.value;
+    const val = (event.target as HTMLInputElement).value;
     if (!val) return;
 
-    const [hours, minutes] = val.split(':').map(Number);
-
-    const currentSel = this.selected();
-    let date: Date;
-
-    if (currentSel) {
-      const parsed = this.parseDate(currentSel as CalendarDateValue);
-      if (parsed) {
-        date = new Date(parsed);
-      } else {
-        date = new Date(this.viewDate());
-      }
-    } else {
-      date = new Date(this.viewDate());
+    const mode = this.mode();
+    if (mode === 'single') {
+      this.stampSingleDate(val);
+      return;
     }
+    const dates = this.selectionDates();
+    if (dates.length === 0) {
+      this.pickTime.set(val);
+      return;
+    }
+    const stamp = (date: Date): Date => {
+      const copy = new Date(date);
+      this.applyTimeStringToDate(copy, val);
+      return copy;
+    };
+    if (mode === 'multi') {
+      this.selected.set(dates.map(stamp));
+      return;
+    }
+    const range = this.selected() as DateRange;
+    this.selected.set({ start: range.start && stamp(range.start), end: range.end && stamp(range.end) });
+  }
 
-    date.setHours(hours);
-    date.setMinutes(minutes);
-
-    this.selected.set(new Date(date));
+  /** The `'single'` mode date at `time`; without a selection, the viewed date unless it is disabled. */
+  private stampSingleDate(time: string): void {
+    const [current] = this.selectionDates();
+    const date = new Date(current ?? this.viewDate());
+    if (!current && this.isDayDisabled(date)) {
+      this.pickTime.set(time);
+      return;
+    }
+    this.applyTimeStringToDate(date, time);
+    this.selected.set(date);
   }
 
   /**
@@ -492,10 +688,7 @@ export class CalendarComponent {
     }
 
     if (mode === 'single') {
-      const parsed = this.parseDate(currentSel as CalendarDateValue);
-      const date = parsed ? new Date(parsed) : new Date(this.viewDate());
-      date.setHours(hours, minutes);
-      this.selected.set(new Date(date));
+      this.stampSingleDate(val);
     }
   }
 

@@ -315,6 +315,7 @@
       "calendar/calendar.component.css",
       "calendar/calendar.component.html",
       "calendar/calendar.component.ts",
+      "calendar/calendar.utils.ts",
       "calendar/index.ts"
     ],
     "libFiles": [
@@ -622,6 +623,7 @@
       "date-picker/sub/date-range-picker.component.ts"
     ],
     "libFiles": [
+      "i18n/calendar.locales.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",

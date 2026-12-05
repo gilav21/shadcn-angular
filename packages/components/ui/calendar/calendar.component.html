@@ -64,31 +64,53 @@
     </ui-button>
   </div>
 
-  <!-- Day names -->
-  <div class="mt-4 grid grid-cols-7 text-center text-xs text-muted-foreground">
-    @for (day of orderedDayNames(); track day) {
-      <div class="py-2">{{ day }}</div>
-    }
+  <div
+    role="grid"
+    [attr.aria-label]="currentMonthName() + ' ' + currentYear()"
+    [attr.aria-multiselectable]="mode() === 'single' ? null : 'true'"
+  >
+    <!-- Day names -->
+    <div role="row" class="mt-4 grid grid-cols-7 text-center text-xs text-muted-foreground">
+      @for (day of orderedDayNames(); track $index) {
+        <div role="columnheader" class="py-2" [attr.aria-label]="weekdayNames()[$index]">{{ day }}</div>
+      }
+    </div>
+
+    <!-- Days grid -->
+    <div role="rowgroup" class="flex flex-col gap-1">
+      @for (week of weeks(); track $index) {
+        <div role="row" class="grid grid-cols-7 gap-1">
+          @for (day of week; track day?.getTime() ?? $index) {
+            @if (day) {
+              <div role="gridcell" class="flex" [attr.aria-selected]="dayState(day) !== null">
+                <button
+                  type="button"
+                  data-slot="calendar-day"
+                  [class]="dayButtonClasses(day)"
+                  [tabindex]="isTabStop(day) ? 0 : -1"
+                  [attr.aria-label]="dayLabel(day)"
+                  [attr.aria-current]="isToday(day) ? 'date' : null"
+                  [attr.aria-disabled]="isDayDisabled(day) ? 'true' : null"
+                  [attr.aria-describedby]="stateId(day)"
+                  (click)="onDayClick(day)"
+                  (focus)="onDayFocus(day)"
+                  (keydown)="onDayKeydown($event, day)"
+                >
+                  {{ day.getDate() }}
+                </button>
+              </div>
+            } @else {
+              <div role="gridcell" data-slot="calendar-filler"></div>
+            }
+          }
+        </div>
+      }
+    </div>
   </div>
 
-  <!-- Days grid -->
-  <div class="grid grid-cols-7 gap-1">
-    @for (day of calendarDays(); track $index) {
-      @if (day) {
-        <ui-button
-          [class]="getDayClasses(day)"
-          (clicked)="selectDay(day)"
-          [disabled]="day.getMonth() !== currentMonth()"
-          [variant]="'ghost'"
-          [ariaLabel]="day.getDate().toString()"
-        >
-          {{ day.getDate() }}
-        </ui-button>
-      } @else {
-        <div data-slot="calendar-filler"></div>
-      }
-    }
-  </div>
+  @for (state of dayStates; track state) {
+    <span hidden [id]="stateIdPrefix + '-' + state">{{ stateLabels()[state] }}</span>
+  }
 
   @if (showTimeSelect()) {
     <div class="mt-4 border-t pt-4">
