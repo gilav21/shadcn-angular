@@ -68,8 +68,9 @@ export class ConfirmDirective {
         });
 
         // The texts below are read once, in this language. Left to follow the app
-        // locale, the dialog would switch only some of them.
-        ref.setInput('locale', this.t().code);
+        // locale, the dialog would switch only some of them. An object, because a
+        // code the dialog's registry does not know would still follow the app.
+        ref.setInput('locale', { code: this.t().code, rtl: this.t().rtl });
         ref.instance.title.set(this.resolvedTitle());
         ref.instance.description.set(this.resolvedDescription());
         ref.instance.confirmLabel.set(this.resolvedConfirmLabel());

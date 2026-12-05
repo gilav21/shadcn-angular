@@ -27,7 +27,7 @@ const meta: Meta<HeatmapComponent> = {
         dir: {
             control: 'select',
             options: ['auto', 'ltr', 'rtl'],
-            description: 'Reading direction for the chart.',
+            description: 'Accepted for API parity and not read: the grid is always laid out left to right.',
         },
         locale: {
             control: 'select',

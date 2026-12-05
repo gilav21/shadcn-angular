@@ -33,7 +33,7 @@ const meta: Meta<CalendarHeatmapComponent> = {
         dir: {
             control: 'select',
             options: ['ltr', 'rtl', 'auto'],
-            description: 'Text/layout direction.',
+            description: 'Accepted for API parity and not read: weeks always run left to right.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
         locale: {
@@ -97,6 +97,7 @@ export const NoTooltip: Story = {
     render,
 };
 
+/** On a right-to-left page the grid and its labels stay laid out left to right. */
 export const Rtl: Story = {
     args: { dir: 'rtl' },
     render: (args) => ({

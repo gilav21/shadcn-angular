@@ -6,6 +6,7 @@ import { ButtonComponent } from './button.component';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
 import { CONFIRM_DIALOG_LOCALES } from './confirm-dialog.locales';
 import { provideUiLocale } from '../../lib/i18n';
+import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
 
 @Component({
     template: `
@@ -152,10 +153,12 @@ describe('ConfirmDialogComponent', () => {
 });
 
 @Component({
-    template: `<ui-button uiConfirm="Delete?">Delete</ui-button>`,
+    template: `<ui-button uiConfirm="Delete?" [locale]="locale">Delete</ui-button>`,
     imports: [ButtonComponent, ConfirmDirective],
 })
-class DefaultTextsHostComponent {}
+class DefaultTextsHostComponent {
+    locale: CommonLocale | undefined;
+}
 
 describe('a uiConfirm dialog', () => {
     afterEach(() => {
@@ -163,24 +166,36 @@ describe('a uiConfirm dialog', () => {
         TestBed.resetTestingModule();
     });
 
-    it('stays in the language it was opened in when the app locale changes', async () => {
-        const appLocale = signal('ru-RU');
+    it.each([
+        { name: 'the app language', app: 'ru-RU', locale: undefined, next: 'he-IL', dir: null },
+        {
+            name: "a hand-written dictionary's language",
+            app: 'en',
+            locale: { ...COMMON_LOCALES['en'], code: 'it', rtl: true, confirm: 'Conferma' },
+            next: 'de-DE',
+            dir: 'rtl',
+        },
+    ])('stays in $name and direction when the app locale changes', async ({ app, locale, next, dir }) => {
+        const appLocale = signal(app);
         TestBed.configureTestingModule({ imports: [DefaultTextsHostComponent], providers: [provideUiLocale(appLocale)] });
         const fixture = TestBed.createComponent(DefaultTextsHostComponent);
+        fixture.componentInstance.locale = locale;
         fixture.detectChanges();
         const appRef = TestBed.inject(ApplicationRef);
         const dialogText = () => document.body.querySelector('ui-confirm-dialog')!.textContent!.replaceAll(/\s+/g, ' ').trim();
+        const dialogDir = () => document.body.querySelector('ui-confirm-dialog [dir]')?.getAttribute('dir') ?? null;
 
         (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
         appRef.tick();
         await fixture.whenStable();
         const opened = dialogText();
+        expect(dialogDir()).toBe(dir);
 
-        appLocale.set('de-DE');
+        appLocale.set(next);
         appRef.tick();
         await fixture.whenStable();
 
-        expect(dialogText()).toBe(opened);
+        expect([dialogText(), dialogDir()]).toEqual([opened, dir]);
     });
 });
 

@@ -2,6 +2,7 @@ import {
     Component,
     ChangeDetectionStrategy,
     input,
+    computed,
     linkedSignal,
     output,
     signal,
@@ -9,6 +10,7 @@ import {
     type WritableSignal,
 } from '@angular/core';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
 import { AlertDialogComponent, AlertDialogContentComponent } from '../alert-dialog';
 import { CONFIRM_DIALOG_LOCALES, type ConfirmDialogLocale } from './confirm-dialog.locales';
 
@@ -20,6 +22,7 @@ import { CONFIRM_DIALOG_LOCALES, type ConfirmDialogLocale } from './confirm-dial
         <ui-alert-dialog [open]="open()">
             <ui-alert-dialog-content
                 [class]="class()"
+                [locale]="contentLocale()"
                 [title]="title()"
                 [description]="description()"
                 [actionText]="confirmLabel()"
@@ -37,6 +40,12 @@ export class ConfirmDialogComponent {
     /** Locale for the default strings below. Falls back to `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<ConfirmDialogLocale>>();
     private readonly t = createLocaleSelector(this.locale, CONFIRM_DIALOG_LOCALES);
+
+    /** The content takes its direction from this dialog's language, not the app's. */
+    protected readonly contentLocale = computed<CommonLocale>(() => {
+        const { code, rtl } = this.t();
+        return { ...(COMMON_LOCALES[code] ?? COMMON_LOCALES['en']), code, rtl };
+    });
 
     readonly open = signal(false);
     /**

@@ -682,20 +682,20 @@
       "lines": 111
     },
     "button/confirm-dialog.component.ts": {
-      "bytes": 4090,
-      "lines": 115
+      "bytes": 4517,
+      "lines": 124
     },
     "button/confirm-dialog.locales.ts": {
       "bytes": 2235,
       "lines": 90
     },
     "button/confirm.directive.spec.ts": {
-      "bytes": 7379,
-      "lines": 203
+      "bytes": 8117,
+      "lines": 218
     },
     "button/confirm.directive.ts": {
-      "bytes": 3891,
-      "lines": 99
+      "bytes": 4021,
+      "lines": 100
     },
     "button/index.ts": {
       "bytes": 159,
@@ -722,8 +722,8 @@
       "lines": 131
     },
     "calendar-heatmap/calendar-heatmap.stories.ts": {
-      "bytes": 3933,
-      "lines": 106
+      "bytes": 4064,
+      "lines": 107
     },
     "calendar-heatmap/index.ts": {
       "bytes": 90,
@@ -2622,7 +2622,7 @@
       "lines": 83
     },
     "heatmap/heatmap.stories.ts": {
-      "bytes": 3897,
+      "bytes": 3945,
       "lines": 102
     },
     "heatmap/index.ts": {
