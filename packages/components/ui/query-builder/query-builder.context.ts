@@ -38,7 +38,7 @@ export interface QueryBuilderContext {
     setCombinator(groupKey: string | null, combinator: QueryCombinator): void;
     toggleNot(groupKey: string | null): void;
     updateCondition(next: QueryCondition): void;
-    changeField(condition: QueryCondition, name: string): void;
+    changeField(condition: QueryCondition, name: string | undefined): void;
 }
 
 export const QUERY_BUILDER = new InjectionToken<QueryBuilderContext>('QUERY_BUILDER');

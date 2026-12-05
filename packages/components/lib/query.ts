@@ -160,8 +160,8 @@ export function emptyValueFor(operator: QueryOperator): unknown {
 }
 
 /** A new root: an AND group with no rules, which matches everything. */
-export function emptyQuery(): QueryGroup {
-    return { type: 'group', combinator: 'and', rules: [] };
+export function emptyQuery(combinator: QueryCombinator = 'and'): QueryGroup {
+    return { type: 'group', combinator, rules: [] };
 }
 
 /**
@@ -181,8 +181,8 @@ export function createCondition(field?: QueryField): QueryCondition {
 }
 
 /** A fresh empty AND group. */
-export function createGroup(): QueryGroup {
-    return { type: 'group', id: createRuleId(), combinator: 'and', rules: [] };
+export function createGroup(combinator: QueryCombinator = 'and'): QueryGroup {
+    return { type: 'group', id: createRuleId(), combinator, rules: [] };
 }
 
 /**

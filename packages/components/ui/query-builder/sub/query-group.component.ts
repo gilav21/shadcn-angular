@@ -29,10 +29,11 @@ export class QueryGroupComponent {
 
     protected readonly t = this.builder.t;
     protected readonly label = computed(() => this.builder.groupLabel(this.groupKey(), this.group()));
-    protected readonly number = computed(() => this.builder.groupNumber(this.groupKey()));
-    protected readonly negateLabel = computed(() => interpolate(this.t().negate, { n: this.number() }));
-    protected readonly removeLabel = computed(() => interpolate(this.t().removeGroup, { n: this.number() }));
-    protected readonly showCombinator = computed(() => this.builder.combinators().length > 1);
+    /** Shown when there is a choice, or when the group holds a combinator the builder no longer allows, so it can be fixed. */
+    protected readonly showCombinator = computed(() => {
+        const allowed = this.builder.combinators();
+        return allowed.length > 1 || !allowed.includes(this.group().combinator);
+    });
     protected readonly canAddGroup = computed(() => this.builder.allowGroups() && this.depth() < this.builder.maxDepth());
 
     protected combinatorLabel(combinator: QueryCombinator): string {

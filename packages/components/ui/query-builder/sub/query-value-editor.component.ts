@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, type TemplateRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { valueKind, type QueryCondition, type QueryField, type QueryFieldOption } from '../../../lib/query';
+import { toQueryDay, toQueryNumber, valueKind, type QueryCondition, type QueryField, type QueryFieldOption } from '../../../lib/query';
 import { AutocompleteComponent } from '../../autocomplete';
 import { ChipListComponent } from '../../chip-list';
 import { DatePickerComponent } from '../../date-picker';
@@ -10,6 +10,7 @@ import { NumberInputComponent } from '../../number-input';
 import { SelectComponent, SelectContentComponent, SelectItemComponent, SelectTriggerComponent, SelectValueComponent } from '../../select';
 import { QUERY_BUILDER } from '../query-builder.context';
 import type { QueryValueEditorContext } from '../query-value-editor.directive';
+import { QueryControlIssueDirective } from './query-control-issue.directive';
 import { QueryControlNameDirective } from './query-control-name.directive';
 
 /** Which built-in editor a condition gets. */
@@ -24,10 +25,31 @@ function toQueryDate(date: Date | null): string | null {
     return date ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : null;
 }
 
-/** A `YYYY-MM-DD` value as local midnight for the date picker; anything else as no date. */
+/**
+ * The day a value names, as local midnight for the date picker — read as the
+ * evaluator reads it, so `2027-03-14T22:41Z` shows the 14th; anything else
+ * as no date.
+ */
 function fromQueryDate(value: unknown): Date | null {
-    const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
-    return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+    const day = toQueryDay(value);
+    if (day === null) return null;
+    const [y, m, d] = day.split('-').map(Number);
+    const date = new Date(0, m - 1, d);
+    date.setFullYear(y);
+    return date;
+}
+
+/** Numeric-first option identity, as the evaluator compares options: `4` and `'4'` are one option. */
+function sameOption(a: unknown, b: unknown): boolean {
+    const x = toQueryNumber(a);
+    const y = toQueryNumber(b);
+    return x !== null && y !== null ? x === y : String(a) === String(b);
+}
+
+/** A custom editor with its template context. */
+interface CustomEditor {
+    readonly template: TemplateRef<{ $implicit: QueryValueEditorContext }>;
+    readonly context: { $implicit: QueryValueEditorContext };
 }
 
 function editorKind(field: QueryField | undefined, condition: QueryCondition, custom: boolean): QueryEditorKind {
@@ -59,6 +81,7 @@ function editorKind(field: QueryField | undefined, condition: QueryCondition, cu
         SelectContentComponent,
         SelectItemComponent,
         QueryControlNameDirective,
+        QueryControlIssueDirective,
     ],
     templateUrl: './query-value-editor.component.html',
     host: { class: 'block' },
@@ -69,36 +92,50 @@ export class QueryValueEditorComponent {
     readonly condition = input.required<QueryCondition>();
     /** `undefined` when the condition's field is not declared: edited as text. */
     readonly field = input<QueryField>();
+    /** The id of the condition's issue message when the issue is about the value, else `null`. */
+    readonly issueId = input<string | null>(null);
 
     protected readonly t = this.builder.t;
     private readonly id = computed(() => this.condition().id ?? '');
-    protected readonly customTemplate = computed(() => this.builder.valueEditorFor(this.field()?.type));
-    protected readonly kind = computed(() => editorKind(this.field(), this.condition(), !!this.customTemplate()));
+    protected readonly custom = computed<CustomEditor | null>(() => {
+        const field = this.field();
+        const template = field ? this.builder.valueEditorFor(field.type) : undefined;
+        if (!field || !template) return null;
+        return {
+            template,
+            context: {
+                $implicit: {
+                    value: this.value(),
+                    setValue: (value: unknown) => this.setValue(value),
+                    field,
+                    operator: this.condition().operator,
+                    condition: this.condition(),
+                    label: this.label(),
+                },
+            },
+        };
+    });
+    protected readonly kind = computed(() => editorKind(this.field(), this.condition(), this.custom() !== null));
 
     protected readonly label = computed(() => this.builder.label('value', this.id()));
     protected readonly fromLabel = computed(() => this.builder.label('valueFrom', this.id()));
     protected readonly toLabel = computed(() => this.builder.label('valueTo', this.id()));
 
-    protected readonly options = computed<readonly QueryFieldOption[]>(() => this.field()?.options ?? []);
+    /** A fresh array: `ui-autocomplete` takes a mutable `T[]`. */
+    protected readonly options = computed<QueryFieldOption[]>(() => [...(this.field()?.options ?? [])]);
     protected readonly value = computed(() => this.condition().value);
     protected readonly pairValue = computed(() => (Array.isArray(this.value()) ? (this.value() as unknown[]) : [null, null]));
     protected readonly listValue = computed(() => (Array.isArray(this.value()) ? (this.value() as unknown[]) : []));
     protected readonly textValue = computed(() => (this.value() == null ? '' : String(this.value())));
-    protected readonly numberValue = computed(() => (typeof this.value() === 'number' ? (this.value() as number) : null));
-    protected readonly selectedOption = computed(() => this.options().find((o) => o.value === this.value()));
-    protected readonly selectedOptions = computed(() => this.options().filter((o) => this.listValue().includes(o.value)));
+    /** Read as the evaluator reads it: numeric text from a URL or server (`'18'`) shows as 18. */
+    protected readonly numberValue = computed(() => toQueryNumber(this.value()));
+    protected readonly selectedOption = computed(() => this.options().find((o) => sameOption(o.value, this.value())));
+    protected readonly selectedOptions = computed(() => this.options().filter((o) => this.listValue().some((v) => sameOption(o.value, v))));
+    protected readonly selectedKey = computed(() => {
+        const option = this.selectedOption();
+        return option ? this.optionKey(option) : undefined;
+    });
     protected readonly chips = computed(() => this.listValue().map(String));
-
-    protected readonly customContext = computed<{ $implicit: QueryValueEditorContext }>(() => ({
-        $implicit: {
-            value: this.value(),
-            setValue: (value: unknown) => this.setValue(value),
-            field: this.field() as QueryField,
-            operator: this.condition().operator,
-            condition: this.condition(),
-            label: this.label(),
-        },
-    }));
 
     protected readonly optionLabel = (option: QueryFieldOption): string => option.label;
 
@@ -117,7 +154,7 @@ export class QueryValueEditorComponent {
     }
 
     protected numberOf(value: unknown): number | null {
-        return typeof value === 'number' ? value : null;
+        return toQueryNumber(value);
     }
 
     protected setDate(date: Date | null): void {

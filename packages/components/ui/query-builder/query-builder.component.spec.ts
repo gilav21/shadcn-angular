@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyQuery, type QueryCondition, type QueryField, type QueryGroup, type QueryOperator, type QueryRule } from '../../lib/query';
 import { AutocompleteComponent } from '../autocomplete';
+import { ChipListComponent } from '../chip-list';
 import { DatePickerComponent } from '../date-picker';
 import { NumberInputComponent } from '../number-input';
 import { QueryBuilderComponent, QueryFieldLabelDirective, QueryValueEditorDirective } from '../query-builder';
@@ -100,7 +101,9 @@ function button(fixture: ComponentFixture<unknown>, name: string, index = 0): HT
     return found as HTMLButtonElement;
 }
 
+/** Focuses then clicks, as a pointer does: focus-management assertions must not pass on focus left from an earlier step. */
 async function click(fixture: ComponentFixture<unknown>, element: HTMLElement): Promise<void> {
+    element.focus();
     element.click();
     await settle(fixture);
 }
@@ -126,38 +129,51 @@ describe('ui-query-builder — editing (T-8)', () => {
         const fixture = await render(SimpleHost);
         const host = fixture.componentInstance;
         const initial = host.query();
+        let previous = initial;
+        /** Every edit emits a new root: an in-place mutation would leave the bound signal holding the same object. */
+        const expectNewRoot = () => {
+            expect(host.query()).not.toBe(previous);
+            previous = host.query();
+        };
 
         await click(fixture, button(fixture, 'Add condition'));
         const afterAdd = host.query();
-        expect(afterAdd).not.toBe(initial);
+        expectNewRoot();
         expect(initial.rules).toEqual([]);
         expect(afterAdd.rules).toEqual([{ type: 'condition', id: expect.any(String), field: 'name', operator: 'contains', value: null }]);
 
         await click(fixture, button(fixture, 'Add group'));
         const afterGroup = host.query();
+        expectNewRoot();
         expect(afterGroup.rules[0]).toBe(afterAdd.rules[0]);
         expect(afterGroup.rules[1]).toEqual({ type: 'group', id: expect.any(String), combinator: 'and', rules: [] });
 
         // The nested group's actions come first in document order.
         await click(fixture, button(fixture, 'Add condition', 0));
+        expectNewRoot();
         const nested = host.query().rules[1] as QueryGroup;
         expect(nested.rules).toEqual([expect.objectContaining({ type: 'condition', field: 'name', operator: 'contains' })]);
         expect(host.query().rules[0]).toBe(afterAdd.rules[0]);
 
         await click(fixture, all(fixture, '[data-slot="query-combinator"] button')[1]);
+        expectNewRoot();
         expect(host.query().combinator).toBe('or');
         expect(host.query().rules[1]).toBe(nested);
 
         await click(fixture, all(fixture, '[data-slot="query-not"] button')[1]);
+        expectNewRoot();
         expect((host.query().rules[1] as QueryGroup).not).toBe(true);
         expect(host.query().not).toBeFalsy();
 
         await choose(fixture, trigger(fixture, 'Field for condition 1'), 'Age');
+        expectNewRoot();
         expect(rootRules(host)[0]).toEqual(expect.objectContaining({ field: 'age', operator: 'equals', value: null }));
         await choose(fixture, trigger(fixture, 'Operator for condition 1'), 'greater than');
+        expectNewRoot();
         expect(rootRules(host)[0]).toEqual(expect.objectContaining({ field: 'age', operator: 'gt' }));
 
         await click(fixture, button(fixture, 'Remove condition 2'));
+        expectNewRoot();
         expect((host.query().rules[1] as QueryGroup).rules).toEqual([]);
         await click(fixture, button(fixture, 'Remove group 2'));
         expect(host.query().rules).toHaveLength(1);
@@ -205,6 +221,17 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
         expect(fixture.debugElement.queryAll(By.directive(NumberInputComponent))).toHaveLength(3);
         expect(fixture.debugElement.queryAll(By.directive(DatePickerComponent))).toHaveLength(3);
         expect(trigger(fixture, 'Value for condition 8').textContent?.trim()).toBe('US');
+
+        // Values from a URL or a server, valid for the evaluator, show as it reads them.
+        const host = fixture.componentInstance;
+        host.fields.set([...FIELDS, { name: 'priority', label: 'Priority', type: 'select', options: [1, 2, 3].map((n) => ({ value: n, label: `P${n}` })) }]);
+        host.query.set(group('and', [cond('age', 'equals', '18'), cond('signupDate', 'equals', '2027-03-14T22:41Z'), cond('priority', 'equals', '2'), cond('tags', 'containsAny', ['vip'])]));
+        await settle(fixture);
+        expect((fixture.debugElement.query(By.directive(NumberInputComponent)).componentInstance as NumberInputComponent).value()).toBe(18);
+        expect((fixture.debugElement.query(By.directive(DatePickerComponent)).componentInstance as DatePickerComponent).date()).toEqual(new Date(2027, 2, 14));
+        expect(trigger(fixture, 'Value for condition 3').textContent?.trim()).toBe('P2');
+        expect((fixture.debugElement.query(By.directive(AutocompleteComponent)).componentInstance as AutocompleteComponent<unknown>).value())
+            .toEqual([{ value: 'vip', label: 'vip' }]);
     });
 
     it('emits typed values: numbers stay numbers, dates are local ISO days, option lists hold option values', async () => {
@@ -215,6 +242,8 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
             cond('name', 'equals', null),
             cond('country', 'equals', null),
             cond('signupDate', 'between', ['2027-03-01', null]),
+            cond('name', 'in', ['Ada']),
+            cond('tags', 'containsAll', []),
         ])));
         const host = fixture.componentInstance;
         const [from, to] = fixture.debugElement.queryAll(By.directive(NumberInputComponent)).map((d) => d.componentInstance as NumberInputComponent);
@@ -235,10 +264,17 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
         await settle(fixture);
         expect(rootRules(host)[1]).toEqual(expect.objectContaining({ value: null }));
 
-        const options = fixture.debugElement.query(By.directive(AutocompleteComponent)).componentInstance as AutocompleteComponent<unknown>;
+        const [options, tags] = fixture.debugElement.queryAll(By.directive(AutocompleteComponent)).map((d) => d.componentInstance as AutocompleteComponent<unknown>);
         options.value.set([COUNTRIES[1], COUNTRIES[4]]);
         await settle(fixture);
         expect(rootRules(host)[2]).toEqual(expect.objectContaining({ value: ['GB', 'IL'] }));
+        tags.value.set([{ value: 'vip', label: 'vip' }, { value: 'beta', label: 'beta' }]);
+        await settle(fixture);
+        expect(rootRules(host)[7]).toEqual(expect.objectContaining({ value: ['vip', 'beta'] }));
+
+        (fixture.debugElement.query(By.directive(ChipListComponent)).componentInstance as ChipListComponent).addChip('Grace');
+        await settle(fixture);
+        expect(rootRules(host)[6]).toEqual(expect.objectContaining({ value: ['Ada', 'Grace'] }));
 
         const text = all(fixture, '[data-slot="query-value"][data-editor="text"] input')[0] as HTMLInputElement;
         text.value = 'Ada';
@@ -289,9 +325,23 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         expect(all(fixture, '[data-slot="query-not"] button')).toHaveLength(0);
 
         expect(all(fixture, '[data-slot="query-combinator"]')).toHaveLength(2);
+        // Only AND allowed: the root (AND) has no choice to make; the nested OR group keeps a lone AND to fix itself.
         host.combinators.set(['and']);
         await settle(fixture);
+        expect(all(fixture, '[data-slot="query-group"]').map((g) => g.querySelector(':scope > [data-slot="query-group-header"] > [data-slot="query-combinator"]')?.textContent?.trim() ?? null))
+            .toEqual([null, 'AND']);
+
+        // With only OR allowed, a new group is OR, and a group still holding AND shows the toggle so it can be fixed.
+        host.combinators.set(['or']);
+        host.allowGroups.set(true);
+        host.query.set(group('or', [], false));
+        await settle(fixture);
+        await click(fixture, button(fixture, 'Add group'));
+        expect((host.query().rules[0] as QueryGroup).combinator).toBe('or');
         expect(all(fixture, '[data-slot="query-combinator"]')).toHaveLength(0);
+        host.query.set(group('and', []));
+        await settle(fixture);
+        expect(all(fixture, '[data-slot="query-combinator"] button').map((b) => [b.textContent?.trim(), b.getAttribute('aria-pressed')])).toEqual([['OR', 'false']]);
     });
 });
 
@@ -302,6 +352,7 @@ describe('ui-query-builder — accessibility (T-11)', () => {
             group('or', [cond('age', 'between', [1, 2]), cond('signupDate', 'equals', '2027-03-14')], true),
             cond('tags', 'containsAny', ['vip']),
             cond('name', 'in', ['x']),
+            cond('signupDate', 'between', ['2027-03-01', '2027-03-14']),
         ])));
         expect(all(fixture, '[role="group"][data-slot="query-group"]').map((g) => g.getAttribute('aria-label')))
             .toEqual(['Group 1 (match all)', 'Group 2 (match none)']);
@@ -311,7 +362,9 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(combinator.getAttribute('aria-label')).toBe('Combine rules with');
         expect(Array.from(combinator.querySelectorAll('button')).map((b) => [b.textContent?.trim(), b.getAttribute('aria-pressed')]))
             .toEqual([['AND', 'true'], ['OR', 'false']]);
-        expect(all(fixture, '[data-slot="query-not"] button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+        // The visible "NOT" is the accessible name (label in name); the group's own name gives the context.
+        expect(all(fixture, '[data-slot="query-not"] button').map((b) => [b.getAttribute('aria-label') ?? b.textContent?.trim(), b.getAttribute('aria-pressed')]))
+            .toEqual([['NOT', 'false'], ['NOT', 'true']]);
 
         for (const n of [1, 2, 3, 4, 5]) {
             trigger(fixture, `Field for condition ${n}`);
@@ -325,7 +378,7 @@ describe('ui-query-builder — accessibility (T-11)', () => {
             'Value for condition 4',
             'Value for condition 5',
         ]);
-        expect(named('[data-slot="query-value"] button[aria-haspopup="dialog"]')).toEqual(['Value for condition 3']);
+        expect(named('[data-slot="query-value"] button[aria-haspopup="dialog"]')).toEqual(['Value for condition 3', 'From, condition 6', 'To, condition 6']);
         expect(button(fixture, 'Remove group 2')).toBeTruthy();
     });
 
@@ -343,8 +396,12 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(live()).toBe('Condition removed');
         expect(focusedLabel()).toBe('Field for condition 1');
 
+        const firstRemoval = all(fixture, '[aria-live="polite"]')[0].textContent;
         await click(fixture, button(fixture, 'Remove condition 2'));
         expect(focusedLabel()).toBe('Field for condition 1');
+        // A repeated announcement still changes the live region, so it is spoken again.
+        expect(live()).toBe('Condition removed');
+        expect(all(fixture, '[aria-live="polite"]')[0].textContent).not.toBe(firstRemoval);
 
         await click(fixture, button(fixture, 'Add group'));
         expect(live()).toBe('Group added');
@@ -355,16 +412,22 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(live()).toBe('Group removed');
         expect(focusedLabel()).toBe('Field for condition 1');
 
+        // A removed condition whose neighbour is a group hands focus to that group.
+        await click(fixture, button(fixture, 'Add group'));
         await click(fixture, button(fixture, 'Remove condition 1'));
+        expect(all(fixture, '[data-slot="query-group"]')[1].contains(document.activeElement)).toBe(true);
+
+        await click(fixture, button(fixture, 'Remove group 2'));
         expect(focusedLabel()).toBe('Add condition');
         fixture.nativeElement.remove();
     });
 
     it('marks incomplete rules inline and reports them through valid() and issues(); a rule on an undeclared field is shown invalid, with a dev warning', async () => {
         const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const reversed = cond('age', 'between', [65, 18]);
         const fixture = await render(SimpleHost, (h) => h.query.set(group('and', [
             cond('name', 'contains', 'ada'),
-            cond('age', 'between', [65, 18]),
+            reversed,
             cond('emial', 'contains', 'x'),
             cond('country', 'in', []),
         ])));
@@ -372,19 +435,33 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(builder.valid()).toBe(false);
         expect(builder.issues().map((i) => i.code)).toEqual(['reversedRange', 'unknownField', 'missingValue']);
 
-        const conditions = all(fixture, '[data-slot="query-condition"]');
-        expect(conditions.map((c) => c.getAttribute('aria-invalid'))).toEqual([null, 'true', 'true', 'true']);
-        const message = (c: HTMLElement) => {
-            const id = c.getAttribute('aria-describedby');
-            return id ? document.getElementById(id)?.textContent?.trim() ?? fixture.nativeElement.querySelector(`#${id}`)?.textContent?.trim() : undefined;
+        // The message describes the focusable control the issue is about: the value's text boxes, or the field picker.
+        const message = (control: HTMLElement) => {
+            const id = control.getAttribute('aria-describedby');
+            return id && control.getAttribute('aria-invalid') === 'true' ? (fixture.nativeElement as HTMLElement).querySelector(`#${CSS.escape(id)}`)?.textContent?.trim() : undefined;
         };
-        expect(conditions.map(message)).toEqual([undefined, 'The first bound is after the second', 'Unknown field "emial"', 'Enter a value']);
+        const valueControls = (n: number) => Array.from(all(fixture, '[data-slot="query-condition"]')[n - 1].querySelectorAll<HTMLElement>('[data-slot="query-value"] input'));
+        expect(valueControls(1).map(message)).toEqual([undefined]);
+        expect(valueControls(2).map(message)).toEqual(['The first bound is after the second', 'The first bound is after the second']);
+        expect(message(trigger(fixture, 'Field for condition 3'))).toBe('Unknown field "emial"');
+        expect(valueControls(3).map(message)).toEqual([undefined]);
+        expect(valueControls(4).map(message)).toEqual(['Enter a value']);
+
+        // Fixing a rule clears the state from the very controls that carried it (the row is kept by its id).
+        const [lo] = valueControls(2);
+        const fixedRules = [...fixture.componentInstance.query().rules];
+        fixedRules[1] = { ...reversed, value: [18, 65] };
+        fixture.componentInstance.query.set({ ...fixture.componentInstance.query(), rules: fixedRules });
+        await settle(fixture);
+        expect(valueControls(2)[0]).toBe(lo);
+        expect([lo.getAttribute('aria-invalid'), lo.getAttribute('aria-describedby')]).toEqual([null, null]);
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('Unknown field "emial"'));
 
         fixture.componentInstance.query.set(group('and', [cond('name', 'contains', 'ada'), group('or', [])]));
         await settle(fixture);
         expect(builder.valid()).toBe(true);
         expect(builder.issues()).toEqual([]);
+        expect(all(fixture, '[aria-invalid]')).toEqual([]);
     });
 });
 

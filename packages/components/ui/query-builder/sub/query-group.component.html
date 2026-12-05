@@ -3,6 +3,7 @@
   data-slot="query-group"
   [attr.aria-label]="label()"
   [attr.data-group-key]="groupKey() ?? 'root'"
+  [attr.data-rule-id]="groupKey()"
   [attr.data-negated]="group().not ? '' : null"
   class="flex flex-col rounded-md border bg-background data-[negated]:border-dashed"
 >
@@ -26,7 +27,6 @@
         data-slot="query-not"
         [variant]="group().not ? 'secondary' : 'outline'"
         [aria-pressed]="!!group().not"
-        [ariaLabel]="negateLabel()"
         (clicked)="builder.toggleNot(groupKey())"
       >{{ t().not }}</ui-button>
     }

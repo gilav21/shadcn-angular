@@ -6641,6 +6641,7 @@
       "query-builder/query-value-editor.directive.ts",
       "query-builder/sub/query-condition.component.html",
       "query-builder/sub/query-condition.component.ts",
+      "query-builder/sub/query-control-issue.directive.ts",
       "query-builder/sub/query-control-name.directive.ts",
       "query-builder/sub/query-group.component.css",
       "query-builder/sub/query-group.component.html",

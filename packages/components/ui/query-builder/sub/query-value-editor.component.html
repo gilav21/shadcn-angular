@@ -1,45 +1,47 @@
 @switch (kind()) {
   @case ('none') {}
   @case ('custom') {
-    <div data-slot="query-value" data-editor="custom">
-      <ng-container *ngTemplateOutlet="customTemplate()!; context: customContext()" />
-    </div>
+    @if (custom(); as editor) {
+      <div data-slot="query-value" data-editor="custom">
+        <ng-container *ngTemplateOutlet="editor.template; context: editor.context" />
+      </div>
+    }
   }
   @case ('text') {
-    <div data-slot="query-value" data-editor="text">
+    <div data-slot="query-value" data-editor="text" [uiQueryControlIssue]="issueId()">
       <ui-input [ariaLabel]="label()" [placeholder]="t().valuePlaceholder" [value]="textValue()" (valueChange)="setValue($event)" />
     </div>
   }
   @case ('chips') {
-    <div data-slot="query-value" data-editor="chips" [uiQueryControlName]="label()">
+    <div data-slot="query-value" data-editor="chips" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
       <ui-chip-list [placeholder]="t().valuePlaceholder" [ngModel]="chips()" (ngModelChange)="setValue($event)" />
     </div>
   }
   @case ('number') {
-    <div data-slot="query-value" data-editor="number" [uiQueryControlName]="label()">
+    <div data-slot="query-value" data-editor="number" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
       <ui-number-input [placeholder]="t().valuePlaceholder" [value]="numberValue()" (valueChange)="setValue($event)" />
     </div>
   }
   @case ('number-range') {
-    <div data-slot="query-value" data-editor="number-range" class="grid grid-cols-2 gap-2">
+    <div data-slot="query-value" data-editor="number-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-2 gap-2">
       <ui-number-input [uiQueryControlName]="fromLabel()" [value]="numberOf(pairValue()[0])" (valueChange)="setBound(0, $event)" />
       <ui-number-input [uiQueryControlName]="toLabel()" [value]="numberOf(pairValue()[1])" (valueChange)="setBound(1, $event)" />
     </div>
   }
   @case ('date') {
-    <div data-slot="query-value" data-editor="date" [uiQueryControlName]="label()">
+    <div data-slot="query-value" data-editor="date" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
       <ui-date-picker [date]="dateOf(value())" (dateChange)="setDate($event)" />
     </div>
   }
   @case ('date-range') {
-    <div data-slot="query-value" data-editor="date-range" class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
+    <div data-slot="query-value" data-editor="date-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
       <ui-date-picker [uiQueryControlName]="fromLabel()" [date]="dateOf(pairValue()[0])" (dateChange)="setDateBound(0, $event)" />
       <ui-date-picker [uiQueryControlName]="toLabel()" [date]="dateOf(pairValue()[1])" (dateChange)="setDateBound(1, $event)" />
     </div>
   }
   @case ('select') {
-    <div data-slot="query-value" data-editor="select">
-      <ui-select class="w-full" [disabled]="options().length === 0" [value]="selectedOption() ? optionKey(selectedOption()!) : undefined" (valueChange)="setOption($event)">
+    <div data-slot="query-value" data-editor="select" [uiQueryControlIssue]="issueId()">
+      <ui-select class="w-full" [disabled]="options().length === 0" [value]="selectedKey()" (valueChange)="setOption($event)">
         <ui-select-trigger class="w-full" [ariaLabel]="label()">
           <ui-select-value
             [placeholder]="options().length === 0 ? t().noOptions : t().valuePlaceholder"
@@ -55,11 +57,11 @@
     </div>
   }
   @case ('options') {
-    <div data-slot="query-value" data-editor="options" [uiQueryControlName]="label()">
+    <div data-slot="query-value" data-editor="options" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
       <ui-autocomplete
         [multiple]="true"
-        [options]="$any(options())"
-        [displayWith]="$any(optionLabel)"
+        [options]="options()"
+        [displayWith]="optionLabel"
         [valueAttribute]="'value'"
         [placeholder]="options().length === 0 ? t().noOptions : t().valuePlaceholder"
         [value]="selectedOptions()"

@@ -113,8 +113,16 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     readonly issueById = computed(() => new Map(this.issues().map((issue) => [issue.id ?? '', issue])));
     readonly fieldLabelTemplate = computed<TemplateRef<{ $implicit: QueryField }> | undefined>(() => this.fieldLabel()?.template);
 
-    /** The text of the polite live region. */
-    readonly announcement = signal('');
+    private readonly announced = signal({ text: '', count: 0 });
+    /**
+     * The text of the polite live region. Every other announcement ends in a
+     * no-break space, so a repeat ("Condition removed" twice) still changes the
+     * region and is spoken again.
+     */
+    readonly announcement = computed(() => {
+        const { text, count } = this.announced();
+        return count % 2 === 0 ? text : `${text}\u00a0`;
+    });
     private readonly pendingFocus = signal<FocusTarget | null>(null);
     private readonly warnedFields = new Set<string>();
 
@@ -134,6 +142,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     protected readonly applyFocus = afterRenderEffect(() => {
         const target = this.pendingFocus();
         if (!target) return;
+        // A rule is a condition row or a nested group: both carry `data-rule-id`.
         const selector = 'ruleId' in target
             ? `[data-rule-id="${CSS.escape(target.ruleId)}"]`
             : `[data-group-key="${CSS.escape(target.groupKey ?? 'root')}"] > [data-slot="query-group-actions"]`;
@@ -184,7 +193,8 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     }
 
     addGroup(groupKey: string | null): void {
-        const group = createGroup();
+        // A new group starts with the first allowed combinator: with `['or']` it must never be AND.
+        const group = createGroup(this.combinators()[0]);
         this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, rules: [...g.rules, group] })));
         this.notify(this.t().groupAdded, { groupKey: group.id ?? null });
     }
@@ -208,8 +218,8 @@ export class QueryBuilderComponent implements QueryBuilderContext {
         this.edit(replaceRule(this.tree(), next.id ?? '', next));
     }
 
-    changeField(condition: QueryCondition, name: string): void {
-        const field = this.fieldIndex().get(name);
+    changeField(condition: QueryCondition, name: string | undefined): void {
+        const field = name === undefined ? undefined : this.fieldIndex().get(name);
         if (field) this.updateCondition(changeConditionField(condition, field, this.fields()));
     }
 
@@ -218,7 +228,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     }
 
     private notify(message: string, focus: FocusTarget): void {
-        this.announcement.set(message);
+        this.announced.update(({ count }) => ({ text: message, count: count + 1 }));
         this.pendingFocus.set(focus);
     }
 }

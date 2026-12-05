@@ -12,8 +12,6 @@ export interface QueryBuilderLocale extends LocaleMeta {
     not: string;
     /** `aria-label` of the AND / OR toggle. */
     combinator: string;
-    /** `aria-label` of the NOT toggle. */
-    negate: string;
     /** A group's accessible name: `{n}` its number, `{mode}` one of the four match modes. */
     group: string;
     matchAll: string;
@@ -56,7 +54,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'OR',
         not: 'NOT',
         combinator: 'Combine rules with',
-        negate: 'Negate group {n}',
         group: 'Group {n} ({mode})',
         matchAll: 'match all',
         matchAny: 'match any',
@@ -119,7 +116,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'או',
         not: 'לא',
         combinator: 'שילוב הכללים',
-        negate: 'היפוך קבוצה {n}',
         group: 'קבוצה {n} ({mode})',
         matchAll: 'התאמה לכולם',
         matchAny: 'התאמה לאחד',
@@ -182,7 +178,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'أو',
         not: 'ليس',
         combinator: 'دمج القواعد باستخدام',
-        negate: 'نفي المجموعة {n}',
         group: 'المجموعة {n} ({mode})',
         matchAll: 'مطابقة الكل',
         matchAny: 'مطابقة أي منها',
@@ -244,7 +239,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'ODER',
         not: 'NICHT',
         combinator: 'Regeln verknüpfen mit',
-        negate: 'Gruppe {n} negieren',
         group: 'Gruppe {n} ({mode})',
         matchAll: 'alle erfüllt',
         matchAny: 'eine erfüllt',
@@ -306,7 +300,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'OU',
         not: 'NON',
         combinator: 'Combiner les règles avec',
-        negate: 'Inverser le groupe {n}',
         group: 'Groupe {n} ({mode})',
         matchAll: 'toutes vraies',
         matchAny: 'au moins une vraie',
@@ -368,7 +361,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'O',
         not: 'NO',
         combinator: 'Combinar reglas con',
-        negate: 'Negar el grupo {n}',
         group: 'Grupo {n} ({mode})',
         matchAll: 'se cumplen todas',
         matchAny: 'se cumple alguna',
@@ -430,7 +422,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'または',
         not: '否定',
         combinator: 'ルールの結合方法',
-        negate: 'グループ {n} を否定',
         group: 'グループ {n}（{mode}）',
         matchAll: 'すべて一致',
         matchAny: 'いずれか一致',
@@ -492,7 +483,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: '或',
         not: '非',
         combinator: '规则组合方式',
-        negate: '取反第 {n} 组',
         group: '第 {n} 组（{mode}）',
         matchAll: '全部满足',
         matchAny: '任一满足',
@@ -554,7 +544,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'ИЛИ',
         not: 'НЕ',
         combinator: 'Объединять правила через',
-        negate: 'Инвертировать группу {n}',
         group: 'Группа {n} ({mode})',
         matchAll: 'все выполняются',
         matchAny: 'хотя бы одно',
@@ -616,7 +605,6 @@ export const QUERY_BUILDER_LOCALES: Record<string, QueryBuilderLocale> = {
         or: 'OU',
         not: 'NÃO',
         combinator: 'Combinar regras com',
-        negate: 'Negar o grupo {n}',
         group: 'Grupo {n} ({mode})',
         matchAll: 'todas verdadeiras',
         matchAny: 'alguma verdadeira',

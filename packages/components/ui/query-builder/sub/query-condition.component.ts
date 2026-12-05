@@ -1,11 +1,26 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { changeConditionOperator, fieldOperators, operatorsFor, type QueryCondition, type QueryOperator } from '../../../lib/query';
+import { changeConditionOperator, fieldOperators, isQueryOperator, operatorsFor, type QueryCondition, type QueryIssueCode, type QueryOperator } from '../../../lib/query';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
 import { SelectComponent, SelectContentComponent, SelectItemComponent, SelectTriggerComponent, SelectValueComponent } from '../../select';
 import { QUERY_BUILDER } from '../query-builder.context';
+import { QueryControlIssueDirective } from './query-control-issue.directive';
 import { QueryValueEditorComponent } from './query-value-editor.component';
+
+/** The control an issue is about: a screen reader voices the message when that control is focused. */
+type IssueTarget = 'field' | 'operator' | 'value';
+
+const ISSUE_TARGET: Readonly<Record<QueryIssueCode, IssueTarget>> = {
+    missingField: 'field',
+    unknownField: 'field',
+    unknownOperator: 'operator',
+    operatorNotAllowed: 'operator',
+    missingValue: 'value',
+    invalidValue: 'value',
+    incompleteRange: 'value',
+    reversedRange: 'value',
+};
 
 /** One condition row of a `<ui-query-builder>`: field, operator, value editor, remove. */
 @Component({
@@ -21,6 +36,7 @@ import { QueryValueEditorComponent } from './query-value-editor.component';
         SelectContentComponent,
         SelectItemComponent,
         QueryValueEditorComponent,
+        QueryControlIssueDirective,
     ],
     templateUrl: './query-condition.component.html',
     host: { class: 'block' },
@@ -51,7 +67,13 @@ export class QueryConditionComponent {
         return this.builder.operatorLabel(this.field()?.type, operator);
     }
 
-    protected setOperator(operator: string): void {
-        this.builder.updateCondition(changeConditionOperator(this.condition(), operator as QueryOperator));
+    /** The issue message's id for the control the issue is about, else `null`. */
+    protected issueFor(target: IssueTarget): string | null {
+        const issue = this.issue();
+        return issue && ISSUE_TARGET[issue.code] === target ? this.issueElementId() : null;
+    }
+
+    protected setOperator(operator: string | undefined): void {
+        if (operator !== undefined && isQueryOperator(operator)) this.builder.updateCondition(changeConditionOperator(this.condition(), operator));
     }
 }
