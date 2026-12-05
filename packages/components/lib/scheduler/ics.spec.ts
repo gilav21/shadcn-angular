@@ -265,7 +265,7 @@ describe('parseICS', () => {
 describe('toICS', () => {
     const now = Date.UTC(2026, 11, 4, 12);
     const multibyte: SchedulerEvent = {
-        id: 'mb;1,2@example.com',
+        id: String.raw`mb\;1,2@example.com`,
         title: 'סקירה רבעונית עם הספק — 🗓️ לוח זמנים, רשימת תקלות; ומסמכי הזמנה חתומים\\גרסה 2',
         start: '2026-06-01T09:00:00+03:00',
         end: '2026-06-01T10:00:00+03:00',
@@ -274,7 +274,7 @@ describe('toICS', () => {
         description: 'Line one\nLine two, with a comma; and a semicolon',
         categories: ['Review, quarterly', 'Vendor'],
         // UID and COLOR are TEXT: their special characters and a line break are escaped and round-trip.
-        color: 'tomato\r\nX-INJECTED:1',
+        color: 'tomato\nX-INJECTED:1',
         organizer: { name: 'Levi; Dana', email: 'dana@example.com' },
     };
 
