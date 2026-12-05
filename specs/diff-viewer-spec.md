@@ -462,3 +462,45 @@ branches. e2e `diff-viewer`: 1/1 passed.
 - Mutations: toggle hidden only on override → KILLED (T-20); copy normalised
   lines → KILLED (copy test); body not a tab stop → KILLED (T-15).
 - Re-run: 38/38 tests, axe 8/8, e2e 1/1, `docs:check` clean, `check:i18n` clean.
+
+### 2026-12-05 — resumed run: per-task review gate, round 1 (agent)
+
+The earlier rounds reviewed the work as a whole. This run reviews each task row
+on its own (fresh reviewer per row). Round 1 scores: T1 92, T2 87, T3 89, T4 91,
+T5 88, T6 87, T7 87. Fixed after round 1:
+
+- **`maxCost` now bounds the whole call (T2).** The word diffs of the modify pairs
+  draw on what the line search left of the same budget, and pairs past it are
+  emphasised whole. The per-pair cap `WORD_MAX_COST` is gone. A reviewer measured
+  1,000 rewritten 240-word lines at 1.7 s, against 9 ms without word diff, with
+  `degraded: false`. `diffWords()` on its own may spend `DEFAULT_MAX_COST`.
+  *Spec gap:* §3.2/§3.4 say the cap "gives a guaranteed bound" but name only the
+  line search.
+- **Addition not in the spec: git-style slide-down compaction (`slideDown`).** A
+  block that only adds (or only removes) slides down while its first line equals
+  the line after it, so an inserted method ends with its blank line instead of
+  starting with it. Both scripts are equally short, and T-1's expectations read
+  the slid form.
+- **`--diff-viewer-height`** (default `min(70vh, 640px)`) sizes the virtualized
+  body. It is a public override, documented in the class JSDoc, and an addition to
+  §3.3's variable list.
+- Focus is no longer dropped when an expand control removes itself: it returns to
+  the bar that is left, or else to the body (or to the virtual scroller, which is
+  the single tab stop once virtualized). A run whose expansion crosses 1,000 lines
+  swaps the body to the virtual scroller, so the scroll position resets there. This
+  is a known limitation.
+- Alt+↑/↓ is left alone inside an input, select, textarea or contenteditable
+  element (a projected header's own controls).
+- The sr-only summary is pluralized per count (`addedOne`/`addedMany`,
+  `removedOne`/`removedMany`). Arabic uses count-neutral "label: N" phrasing for
+  its plurals.
+- A consumer `collapsed` row in a precomputed diff renders as unchanged text.
+  The header's template query reads only a direct-child `<ng-template>`. The host
+  width is read as the untransformed border box, both on the first frame and in
+  the observer.
+- Left as is, each minor: the boundary press of next/previous re-sets the same
+  live-region text (no re-announcement); the mode toggle keeps its named wrapper
+  around the toggle group's unnamed `<fieldset>` (naming the fieldset needs a
+  toggle-group change, which is out of scope); the T-7 wall-clock bound stays at
+  400 ms; the CJK expectation relies on Chromium's ICU dictionary (only Chromium
+  runs the suite).

@@ -438,8 +438,9 @@ describe('DiffViewerComponent', () => {
         // A precomputed diff carries only its lines, so that is what it copies.
         const fromDiff = create({ diff: computeTextDiff(windowsOld, CONFIG_V2) });
         (fromDiff.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-old"] button')!.click();
+        (fromDiff.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-new"] button')!.click();
         await fromDiff.whenStable();
-        expect(writeText.mock.lastCall).toEqual([CONFIG_V1.trimEnd()]);
+        expect(writeText.mock.calls.slice(-2)).toEqual([[CONFIG_V1.trimEnd()], [CONFIG_V2.trimEnd()]]);
         fixture.detectChanges();
         expect(copyLabel(root, 'new')).toBe('Copied');
 

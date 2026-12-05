@@ -6153,7 +6153,7 @@
       "file": "packages/components/ui/diff-viewer/diff-viewer.component.ts",
       "kind": "component",
       "selector": "ui-diff-viewer",
-      "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker.",
+      "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker. Above 1,000 rendered lines the body is virtualized and takes a fixed height, `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or an ancestor to size a long diff.",
       "projectsContent": true,
       "inputs": [
         {
