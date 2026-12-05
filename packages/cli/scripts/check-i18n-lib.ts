@@ -263,7 +263,8 @@ function isKey(node: ts.Node): boolean {
     while (isWrapper(value.parent)) value = value.parent;
     const parent = value.parent;
     if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) {
-        return parent.arguments?.some((argument) => argument === value) ?? false;
+        const args: readonly ts.Node[] = parent.arguments ?? [];
+        return args.includes(value);
     }
     if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === value;
     if (ts.isBinaryExpression(parent)) return COMPARISONS.has(parent.operatorToken.kind);
@@ -500,7 +501,7 @@ function initializerLiterals(code: string, file: string, reported: ReadonlySet<n
  */
 function withoutCodeComments(source: string): string {
     const tree = ts.createSourceFile('component.ts', source, ts.ScriptTarget.Latest, true);
-    const chars = [...source.split('')];
+    const chars = source.split('');
     const visit = (node: ts.Node): void => {
         for (const { pos, end } of [
             ...(ts.getLeadingCommentRanges(source, node.pos) ?? []),
