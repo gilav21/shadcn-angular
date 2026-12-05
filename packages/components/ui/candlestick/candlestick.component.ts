@@ -16,7 +16,7 @@ import { ChartClickEvent, ChartDirection } from '../../lib/chart.types';
 import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
 import { bandScale, linearScale, niceDomain, niceTimeTicks, timeScale } from '../../lib/chart-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
-import { resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
+import { resolveLocale, UI_LOCALE_ID, interpolate } from '../../lib/i18n';
 import { CANDLESTICK_LOCALES } from './candlestick.locales';
 import { CandlestickAxisMode, OhlcPoint } from './candlestick.types';
 import { formatPeriod, isRising, normalizeOhlc, ohlcExtent, toTimestamp } from './candlestick.utils';
@@ -123,7 +123,7 @@ export class CandlestickComponent implements AfterViewInit {
      * the formatting `locale`: dates formatted `de-DE` in an English app are still
      * a chart named in English.
      */
-    private readonly t = computed(() => resolveLocale(undefined, CANDLESTICK_LOCALES, this.appLocale()));
+    protected readonly t = computed(() => resolveLocale(undefined, CANDLESTICK_LOCALES, this.appLocale()));
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Candlestick chart with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -265,10 +265,10 @@ export class CandlestickComponent implements AfterViewInit {
         if (!candle) return [];
         const p = candle.point;
         return [
-            { label: 'Open', value: this.formatPrice(p.open), color: candle.color },
-            { label: 'High', value: this.formatPrice(p.high) },
-            { label: 'Low', value: this.formatPrice(p.low) },
-            { label: 'Close', value: this.formatPrice(p.close) },
+            { label: this.t().open, value: this.formatPrice(p.open), color: candle.color },
+            { label: this.t().high, value: this.formatPrice(p.high) },
+            { label: this.t().low, value: this.formatPrice(p.low) },
+            { label: this.t().close, value: this.formatPrice(p.close) },
         ];
     });
 
@@ -310,10 +310,13 @@ export class CandlestickComponent implements AfterViewInit {
     /** Accessible name for a candle, reading out the period and all four prices so the shape's meaning survives without sight. */
     getCandleAriaLabel(candle: Candle): string {
         const p = candle.point;
-        return (
-            `${candle.label}: open ${this.formatPrice(p.open)}, high ${this.formatPrice(p.high)}, ` +
-            `low ${this.formatPrice(p.low)}, close ${this.formatPrice(p.close)}`
-        );
+        return interpolate(this.t().candleLabel, {
+            period: candle.label,
+            open: this.formatPrice(p.open),
+            high: this.formatPrice(p.high),
+            low: this.formatPrice(p.low),
+            close: this.formatPrice(p.close),
+        });
     }
 
     /** Formats a price for the tooltip, tick labels and aria-labels, keeping up to two decimals and appending {@link unit}. */

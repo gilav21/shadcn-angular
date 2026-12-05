@@ -48,11 +48,11 @@
 
   @if (showLegend()) {
     <div class="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-      <span>Low</span>
+      <span>{{ t().low }}</span>
       @for (stop of legendStops(); track $index) {
         <span class="inline-block size-3 rounded-[2px]" [style.background]="stop.color"></span>
       }
-      <span>High</span>
+      <span>{{ t().high }}</span>
     </div>
   }
 

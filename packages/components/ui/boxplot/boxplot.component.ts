@@ -21,7 +21,7 @@ import {
 } from '../../lib/chart.utils';
 import { bandScale, linearScale, niceDomain } from '../../lib/chart-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
-import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
 import { BOXPLOT_LOCALES, type BoxplotLocale } from './boxplot.locales';
 import { BoxplotGroup, BoxplotStats } from './boxplot.types';
 import { resolveGroupStats } from './boxplot.utils';
@@ -134,9 +134,9 @@ export class BoxplotComponent implements AfterViewInit {
     readonly unit = input('');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
-    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<BoxplotLocale>>();
-    private readonly t = createLocaleSelector(this.locale, BOXPLOT_LOCALES);
+    protected readonly t = createLocaleSelector(this.locale, BOXPLOT_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Box plot with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -261,11 +261,11 @@ export class BoxplotComponent implements AfterViewInit {
         if (!box) return [];
         const s = box.stats;
         return [
-            { label: 'Max', value: this.formatValue(s.max), color: box.color },
+            { label: this.t().max, value: this.formatValue(s.max), color: box.color },
             { label: 'Q3', value: this.formatValue(s.q3) },
-            { label: 'Median', value: this.formatValue(s.median) },
+            { label: this.t().median, value: this.formatValue(s.median) },
             { label: 'Q1', value: this.formatValue(s.q1) },
-            { label: 'Min', value: this.formatValue(s.min) },
+            { label: this.t().min, value: this.formatValue(s.min) },
         ];
     });
 
@@ -310,16 +310,19 @@ export class BoxplotComponent implements AfterViewInit {
     /** Accessible name for a box, reading out the whole five-number summary so a screen-reader user gets what the shape conveys visually. */
     getBoxAriaLabel(box: BoxplotBox): string {
         const s = box.stats;
-        return (
-            `${box.group.label}: median ${this.formatValue(s.median)}, ` +
-            `Q1 ${this.formatValue(s.q1)}, Q3 ${this.formatValue(s.q3)}, ` +
-            `min ${this.formatValue(s.min)}, max ${this.formatValue(s.max)}`
-        );
+        return interpolate(this.t().boxLabel, {
+            group: box.group.label,
+            median: this.formatValue(s.median),
+            q1: this.formatValue(s.q1),
+            q3: this.formatValue(s.q3),
+            min: this.formatValue(s.min),
+            max: this.formatValue(s.max),
+        });
     }
 
     /** Accessible name for an outlier dot, naming its group so the point is not announced bare. */
     getOutlierAriaLabel(box: BoxplotBox, point: BoxplotOutlierPoint): string {
-        return `${box.group.label}: outlier ${this.formatValue(point.value)}`;
+        return interpolate(this.t().outlierLabel, { group: box.group.label, value: this.formatValue(point.value) });
     }
 
     /** Formats a summary value or an axis tick, keeping up to two decimals and appending {@link unit}. */

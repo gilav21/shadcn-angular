@@ -807,8 +807,7 @@
         {
           "name": "backButtonText",
           "type": "string",
-          "description": "Label of the breadcrumb's back button, for localisation. Only visible while drilled down.",
-          "default": "'Back'"
+          "description": "Label of the breadcrumb's back button; only visible while drilled down. Unset, it comes from {@link locale}."
         },
         {
           "name": "barGap",
@@ -855,7 +854,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<BarChartDrilldownLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showBreadcrumb",
@@ -884,7 +883,7 @@
         {
           "name": "title",
           "type": "string | undefined",
-          "description": "Human-readable chart name. Used to prefix the SVG's accessible summary and, at the top level, as the breadcrumb caption — it falls back to the locale's `overview` when unset. See {@link currentSeriesName}."
+          "description": "Human-readable chart name. Used to prefix the SVG's accessible summary and, at the top level, in that name only — the breadcrumb appears once drilled down. It falls back to the locale's `overview` when unset. See {@link currentSeriesName}."
         },
         {
           "name": "width",
@@ -1391,7 +1390,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<BoxplotLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "orientation",
@@ -1970,6 +1969,11 @@
           "type": "string",
           "description": "Extra classes merged onto the dialog panel, e.g. a width utility.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ConfirmDialogLocale>",
+          "description": "Locale for the default strings below. Falls back to `UI_LOCALE_ID`."
         }
       ],
       "outputs": [
@@ -2076,7 +2080,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CalendarHeatmapLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showLegend",
@@ -3464,7 +3468,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<ColumnRangeChartLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showGrid",
@@ -4645,6 +4649,11 @@
           "default": "''"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<DataTableRangeChartLocale>",
+          "description": "Locale for the dialog's own strings and the charts in it. Falls back to `UI_LOCALE_ID`."
+        },
+        {
           "name": "open",
           "type": "boolean",
           "description": "Two-way dialog visibility.",
@@ -4659,8 +4668,7 @@
         {
           "name": "title",
           "type": "string",
-          "description": "Dialog title.",
-          "default": "'Chart'"
+          "description": "Dialog title. Unset, it comes from {@link locale}."
         }
       ],
       "outputs": [
@@ -7746,7 +7754,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<FunnelChartLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "percentageMode",
@@ -7946,7 +7954,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<HeatmapLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "maxCellSize",
@@ -8061,7 +8069,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<HistogramLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showGrid",
@@ -11458,8 +11466,7 @@
         {
           "name": "backButtonText",
           "type": "string",
-          "description": "Label on the breadcrumb's back button. Change it to localise, or to name the parent level (\"All regions\").",
-          "default": "'Back'"
+          "description": "Label on the breadcrumb's back button, e.g. to name the parent level (\"All regions\"). Unset, it comes from {@link locale}."
         },
         {
           "name": "class",
@@ -11494,7 +11501,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PieChartDrilldownLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showBreadcrumb",
@@ -11529,7 +11536,7 @@
         {
           "name": "title",
           "type": "string | undefined",
-          "description": "Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to the locale's `overview`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}."
+          "description": "Name of the top level in the accessible name, falling back to the locale's `overview`; while drilled in the current series' `name` replaces it, there and in the breadcrumb. See {@link currentSeriesName}."
         }
       ],
       "outputs": [
@@ -11597,7 +11604,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PieChartLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showLabels",
@@ -16629,7 +16636,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<StackedBarChartLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "series",
@@ -18652,7 +18659,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<TreemapLocale>",
-          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "minLabelHeight",
@@ -18915,7 +18922,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<WaterfallChartLocale>",
-          "description": "Locale dictionary or registry key for each bar's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the tooltip rows and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "negativeColor",

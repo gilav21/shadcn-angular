@@ -7,6 +7,10 @@ const LABELS_EN: RichTextImageResizerLabels = {
     center: 'Center',
     floatRight: 'Float right',
     deleteImage: 'Delete image',
+    resizeHandles: {
+        nw: 'Resize from top left', ne: 'Resize from top right', sw: 'Resize from bottom left', se: 'Resize from bottom right',
+        n: 'Resize from top', s: 'Resize from bottom', w: 'Resize from left', e: 'Resize from right',
+    },
 };
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 

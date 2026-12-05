@@ -107,7 +107,7 @@ export class FunnelChartComponent {
     readonly showTooltip = input(true);
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
-    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<FunnelChartLocale>>();
     private readonly t = createLocaleSelector(this.locale, FUNNEL_CHART_LOCALES);
     /** Human-readable chart name, used only to prefix the group's accessible summary (see {@link ariaLabel}). */
@@ -198,8 +198,8 @@ export class FunnelChartComponent {
         const d = this.data()[i];
         if (!d) return [];
         return [
-            { label: 'Value', value: formatChartValue(d.value), color: getChartColor(i, d.color) },
-            { label: 'Share', value: formatPercentage(this.percentFor(i)) },
+            { label: this.t().value, value: formatChartValue(d.value), color: getChartColor(i, d.color) },
+            { label: this.t().share, value: formatPercentage(this.percentFor(i)) },
         ];
     });
 

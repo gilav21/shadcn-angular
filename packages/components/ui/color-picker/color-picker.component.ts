@@ -313,34 +313,40 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     readonly contrastBadge = computed<WcagBadge | null>(() => wcagBadge(this.contrastRatioValue()));
 
+    /** The badge's text: the level names `AA` and `AAA` as they are, the two worded grades from the locale. */
+    protected contrastLabel({ label }: WcagBadge): string {
+        if (label === 'AA Large') return this.t().contrastAaLarge;
+        return label === 'Fail' ? this.t().contrastFail : label;
+    }
+
     readonly harmonyGroups = computed<readonly HarmonyGroup[]>(() => {
         if (!this.showHarmonies()) return [];
         const c = this.rgba();
         const inAlpha = this.alpha();
         return [
             {
-                label: 'Readable',
-                hint: 'Best color for TEXT on this background. Black or white, whichever has higher WCAG contrast. Use this for labels, body text, or icons that must stay legible.',
+                label: this.t().harmonyReadable,
+                hint: this.t().harmonyReadableHint,
                 swatches: this.readableSwatches(c),
             },
             {
-                label: 'Opposite',
-                hint: 'Opposite on the color wheel — vibrant visual pop. Use for accents that should grab the eye (buttons, badges, highlights). NOT a readable text color: complementary pairs often have similar brightness, so contrast for text can be poor. Use "Readable" above for text.',
+                label: this.t().harmonyOpposite,
+                hint: this.t().harmonyOppositeHint,
                 swatches: paletteToHex(harmonyComplementary(c), inAlpha),
             },
             {
-                label: 'Neighbors',
-                hint: 'Sit right next to this color on the wheel — calm and harmonious. Great for backgrounds, gradients, and sections that should feel related.',
+                label: this.t().harmonyNeighbors,
+                hint: this.t().harmonyNeighborsHint,
                 swatches: paletteToHex(harmonyAnalogous(c), inAlpha),
             },
             {
-                label: 'Trio',
-                hint: 'Three evenly-spaced colors — balanced and lively without clashing. Use one as the main color and the others as accents.',
+                label: this.t().harmonyTrio,
+                hint: this.t().harmonyTrioHint,
                 swatches: paletteToHex(harmonyTriadic(c), inAlpha),
             },
             {
-                label: 'Quartet',
-                hint: 'Two pairs of opposites — a rich, bold four-color palette. Pick one as the dominant color, the rest as supporting accents.',
+                label: this.t().harmonyQuartet,
+                hint: this.t().harmonyQuartetHint,
                 swatches: paletteToHex(harmonyTetradic(c), inAlpha),
             },
         ];

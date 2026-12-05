@@ -3,7 +3,7 @@ import {
   ChangeDetectionStrategy,
   input,
 } from '@angular/core';
-import { createLocaleBindings, provideComponentLocale, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { BREADCRUMB_LOCALES, type BreadcrumbLocale } from './breadcrumb.locales';
 
 /**
@@ -17,7 +17,6 @@ export interface BreadcrumbItem {
 
 @Component({
   selector: 'ui-breadcrumb',
-  providers: [provideComponentLocale(() => BreadcrumbComponent)],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav

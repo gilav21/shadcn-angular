@@ -4,6 +4,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConfirmDirective } from './confirm.directive';
 import { ButtonComponent } from './button.component';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
+import { CONFIRM_DIALOG_LOCALES } from './confirm-dialog.locales';
+import { provideUiLocale } from '../../lib/i18n';
 
 @Component({
     template: `
@@ -146,5 +148,21 @@ describe('ConfirmDialogComponent', () => {
 
         expect(cancelledSpy).toHaveBeenCalledTimes(1);
         expect(dialog.open()).toBe(false);
+    });
+});
+
+describe('ConfirmDialogComponent used directly', () => {
+    afterEach(() => TestBed.resetTestingModule());
+
+    it("takes its default strings from the app locale, and keeps one a caller sets", () => {
+        TestBed.configureTestingModule({ providers: [provideUiLocale('he-IL')] });
+        const dialog = TestBed.createComponent(ConfirmDialogComponent).componentInstance;
+        const he = CONFIRM_DIALOG_LOCALES['he'];
+
+        dialog.cancelLabel.set('Keep it');
+
+        expect([dialog.title(), dialog.description(), dialog.confirmLabel(), dialog.cancelLabel()]).toEqual(
+            [he.title, he.description, he.confirm, 'Keep it'],
+        );
     });
 });

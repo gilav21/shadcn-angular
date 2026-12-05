@@ -106,9 +106,9 @@ export class HistogramComponent implements AfterViewInit {
     readonly unit = input('');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
-    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<HistogramLocale>>();
-    private readonly t = createLocaleSelector(this.locale, HISTOGRAM_LOCALES);
+    protected readonly t = createLocaleSelector(this.locale, HISTOGRAM_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Histogram with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -252,7 +252,7 @@ export class HistogramComponent implements AfterViewInit {
         if (!bin) return [];
         return [
             {
-                label: 'Count',
+                label: this.t().count,
                 value: formatChartValue(bin.count, { decimals: 0 }),
                 color: getChartColor(0, this.color()),
             },

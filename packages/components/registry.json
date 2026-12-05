@@ -255,6 +255,7 @@
       "button/button.component.html",
       "button/button.component.ts",
       "button/confirm-dialog.component.ts",
+      "button/confirm-dialog.locales.ts",
       "button/confirm.directive.ts",
       "button/index.ts"
     ],
@@ -4544,10 +4545,15 @@
     ],
     "files": [
       "data-table-range-chart/data-table-range-chart.component.html",
-      "data-table-range-chart/data-table-range-chart.component.ts"
+      "data-table-range-chart/data-table-range-chart.component.ts",
+      "data-table-range-chart/data-table-range-chart.locales.ts"
     ],
     "libFiles": [
-      "chart.types.ts"
+      "chart.types.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "dependencies": [
       "bar-chart",

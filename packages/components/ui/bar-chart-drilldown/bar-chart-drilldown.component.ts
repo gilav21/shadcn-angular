@@ -28,7 +28,7 @@ import {
   getPointAriaLabel,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain } from '../../lib/chart-scale';
-import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
 import { BAR_CHART_DRILLDOWN_LOCALES, type BarChartDrilldownLocale } from './bar-chart-drilldown.locales';
 
 @Component({
@@ -130,16 +130,17 @@ export class BarChartDrilldownComponent implements AfterViewInit {
    * turn it off.
    */
   showBreadcrumb = input(true);
-  /** Label of the breadcrumb's back button, for localisation. Only visible while drilled down. */
-  backButtonText = input('Back');
+  /** Label of the breadcrumb's back button; only visible while drilled down. Unset, it comes from {@link locale}. */
+  backButtonText = input<string>();
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
-  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
   readonly locale = input<LocaleInput<BarChartDrilldownLocale>>();
-  private readonly t = createLocaleSelector(this.locale, BAR_CHART_DRILLDOWN_LOCALES);
+  protected readonly t = createLocaleSelector(this.locale, BAR_CHART_DRILLDOWN_LOCALES);
   /**
    * Human-readable chart name. Used to prefix the SVG's accessible summary and,
-   * at the top level, as the breadcrumb caption — it falls back to the locale's
+   * at the top level, in that name only — the breadcrumb appears once drilled
+   * down. It falls back to the locale's
    * `overview` when unset. See {@link currentSeriesName}.
    */
   title = input<string | undefined>(undefined);
@@ -360,10 +361,7 @@ export class BarChartDrilldownComponent implements AfterViewInit {
    */
   getBarAriaLabel(bar: BarRect): string {
     const label = getPointAriaLabel(bar.data.name, bar.value);
-    if (this.hasDrilldown(bar)) {
-      return `${label}. Press Enter to drill down.`;
-    }
-    return label;
+    return this.hasDrilldown(bar) ? interpolate(this.t().drillableLabel, { label }) : label;
   }
 
   /** Formats a column's value for the in-chart label and tooltip using compact notation (`1.2K`, `3.4M`), keeping decimals. */

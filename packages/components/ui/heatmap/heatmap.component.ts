@@ -102,9 +102,9 @@ export class HeatmapComponent {
     readonly showTooltip = input(true);
     /** Extra classes merged onto the container, which already carries `relative w-fit max-w-full mr-auto`. */
     readonly class = input('');
-    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<HeatmapLocale>>();
-    private readonly t = createLocaleSelector(this.locale, HEATMAP_LOCALES);
+    protected readonly t = createLocaleSelector(this.locale, HEATMAP_LOCALES);
     /** Human-readable chart name; used only to prefix the group's accessible summary ({@link ariaLabel}). */
     readonly title = input<string | undefined>(undefined);
     /**

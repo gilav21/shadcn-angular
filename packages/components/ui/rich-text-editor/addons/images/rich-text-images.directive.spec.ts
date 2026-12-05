@@ -511,6 +511,18 @@ describe('RichTextImagesDirective', () => {
         expect(resizer(fixture)?.target()).toBe(img);
     });
 
+    it('names the resize handles from the addon locale', () => {
+        const fixture = createFixture();
+        fixture.componentInstance.locale.set('he');
+        const { el } = setContent(fixture, '<p><img src="https://cdn.test/a.png" alt="a"></p>');
+        el.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        fixture.detectChanges();
+
+        // The edge handles show only with the aspect ratio unlocked; the corners always do.
+        const { nw, ne, sw, se } = RICH_TEXT_IMAGES_LOCALES['he'].resizeHandles;
+        for (const label of [nw, ne, sw, se]) overlayButton(fixture, label);
+    });
+
     it('records a drag resize as one undoable step', () => {
         const fixture = createFixture();
         const { el, cmp } = setContent(fixture, '<p><img src="https://cdn.test/a.png" alt="a"></p>');

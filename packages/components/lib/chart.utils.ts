@@ -331,6 +331,11 @@ export function calculateAxisTicks(
 // Accessibility Helpers
 // =============================================================================
 
+/**
+ * `name: value`, with its share when `percentage` is given. `total` adds an
+ * English "of N total", for your own charts in an English-only app; the
+ * library's charts word that from their locale dictionaries.
+ */
 export function getPointAriaLabel(
     name: string,
     value: number,

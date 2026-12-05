@@ -21,7 +21,7 @@ import {
   extent,
 } from '../../lib/chart.utils';
 import { linearScale, niceDomain } from '../../lib/chart-scale';
-import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
 import { COLUMN_RANGE_CHART_LOCALES, type ColumnRangeChartLocale } from './column-range-chart.locales';
 
 interface RangeBar {
@@ -125,7 +125,7 @@ export class ColumnRangeChartComponent implements AfterViewInit {
   barGap = input(12);
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
-  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
   readonly locale = input<LocaleInput<ColumnRangeChartLocale>>();
   private readonly t = createLocaleSelector(this.locale, COLUMN_RANGE_CHART_LOCALES);
   /** Human-readable chart name, used only to prefix the SVG's accessible summary (see {@link chartAriaLabel}). */
@@ -289,15 +289,15 @@ export class ColumnRangeChartComponent implements AfterViewInit {
   }
 
   /**
-   * Accessible name for a column's focusable group, phrased as
-   * `"<name>: <low><unit> to <high><unit>"` (smaller end first, matching the
+   * Accessible name for a column's focusable group, from the locale's
+   * `rangeLabel` (smaller end first, matching the
    * drawn labels, whichever order the data came in) so screen readers announce
    * both ends of the range. The numbers are raw, not passed through
    * {@link formatValue} — the unrounded value is read out.
    */
   getBarAriaLabel(bar: RangeBar): string {
     const unit = this.unit();
-    return `${bar.data.name}: ${bar.lowValue}${unit} to ${bar.highValue}${unit}`;
+    return interpolate(this.t().rangeLabel, { name: bar.data.name, low: `${bar.lowValue}${unit}`, high: `${bar.highValue}${unit}` });
   }
 
   /** Formats a range end for the low/high labels and the tooltip: rounded to a whole number and suffixed with {@link unit}. Not compacted, so large values print in full. */

@@ -149,8 +149,9 @@ export const KANBAN = new InjectionToken<KanbanComponent>('KANBAN');
     ],
     providers: [
         { provide: KANBAN, useExisting: forwardRef(() => KanbanComponent) },
-        provideComponentLocale(() => KanbanComponent),
     ],
+    // The board's own view follows its locale; consumer content projected into it keeps the app's.
+    viewProviders: [provideComponentLocale(() => KanbanComponent)],
     template: `
         <div [dir]="isRtl() ? 'rtl' : 'ltr'">
             @if (hasCustomColumns()) {

@@ -7,6 +7,8 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ChartDataPoint, ChartSeries } from '../../lib/chart.types';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { DATA_TABLE_RANGE_CHART_LOCALES, type DataTableRangeChartLocale } from './data-table-range-chart.locales';
 import { BarChartComponent } from '../bar-chart';
 import { PieChartComponent } from '../pie-chart';
 import { StackedBarChartComponent } from '../stacked-bar-chart';
@@ -63,8 +65,11 @@ export class DataTableRangeChartComponent {
   readonly payload = input<RangeChartData | null>(null);
   /** Two-way dialog visibility. */
   readonly open = model(false);
-  /** Dialog title. */
-  readonly title = input('Chart');
+  /** Dialog title. Unset, it comes from {@link locale}. */
+  readonly title = input<string>();
+  /** Locale for the dialog's own strings and the charts in it. Falls back to `UI_LOCALE_ID`. */
+  readonly locale = input<LocaleInput<DataTableRangeChartLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, DATA_TABLE_RANGE_CHART_LOCALES);
   /** Active chart type; two-way so consumers can preset/observe it. */
   readonly chartType = model<RangeChartType>('bar');
 

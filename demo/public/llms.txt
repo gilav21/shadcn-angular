@@ -597,7 +597,7 @@ Interactive bar chart whose bars drill down into nested detail charts.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `backButtonText: string = 'Back'`, `barGap: number = 8`, `barRadius: number = 4`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `drilldownSeries: DrilldownSeries[] = []`, `height: number = 300`, `locale: LocaleInput<BarChartDrilldownLocale>`, `showBreadcrumb: boolean = true`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 500`
+- Inputs: `backButtonText: string`, `barGap: number = 8`, `barRadius: number = 4`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `dir: ChartDirection = 'auto'`, `drilldownSeries: DrilldownSeries[] = []`, `height: number = 300`, `locale: LocaleInput<BarChartDrilldownLocale>`, `showBreadcrumb: boolean = true`, `showGrid: boolean = true`, `showTooltip: boolean = true`, `showValues: boolean = true`, `title: string | undefined`, `width: number = 500`
 - Outputs: `barClick: ChartClickEvent<DrilldownDataPoint>`, `barHover: ChartClickEvent<DrilldownDataPoint> | null`, `drilldown: DrilldownEvent`, `drillup: void`
 
 ```html
@@ -799,7 +799,7 @@ Dialog that visualizes a data table's selected range as a bar, pie, or stacked b
 - Category: charts
 - Depends on: `bar-chart`, `button`, `dialog`, `pie-chart`, `stacked-bar-chart`
 - npm dependencies: none
-- Inputs: `chartType: RangeChartType = 'bar'`, `class: string = ''`, `open: boolean = false`, `payload: RangeChartData | null = null`, `title: string = 'Chart'`
+- Inputs: `chartType: RangeChartType = 'bar'`, `class: string = ''`, `locale: LocaleInput<DataTableRangeChartLocale>`, `open: boolean = false`, `payload: RangeChartData | null = null`, `title: string`
 - Outputs: `chartType: RangeChartType`, `open: boolean`
 
 ```html
@@ -934,7 +934,7 @@ Interactive pie chart whose slices drill down into nested sub-charts.
 - Category: charts
 - Depends on: none
 - npm dependencies: none
-- Inputs: `backButtonText: string = 'Back'`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `drilldownSeries: DrilldownSeries[] = []`, `innerRadius: number = 0`, `legendPosition: LegendPosition = 'right'`, `locale: LocaleInput<PieChartDrilldownLocale>`, `showBreadcrumb: boolean = true`, `showLabels: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `size: number = 300`, `title: string | undefined`
+- Inputs: `backButtonText: string`, `class: string = ''`, `data: DrilldownDataPoint[]` (required), `drilldownSeries: DrilldownSeries[] = []`, `innerRadius: number = 0`, `legendPosition: LegendPosition = 'right'`, `locale: LocaleInput<PieChartDrilldownLocale>`, `showBreadcrumb: boolean = true`, `showLabels: boolean = true`, `showLegend: boolean = true`, `showTooltip: boolean = true`, `size: number = 300`, `title: string | undefined`
 - Outputs: `drilldown: DrilldownEvent`, `drillup: void`, `sliceClick: ChartClickEvent<DrilldownDataPoint>`, `sliceHover: ChartClickEvent<DrilldownDataPoint> | null`
 
 ```html

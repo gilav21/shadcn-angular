@@ -5,7 +5,7 @@
   [attr.aria-label]="ariaLabel()"
 >
   <svg [attr.viewBox]="viewBox()" [attr.width]="usedWidth()" [attr.height]="svgHeight()" class="block h-auto max-w-full">
-    @for (wl of weekdayLabels(); track wl.label) {
+    @for (wl of weekdayLabels(); track wl.y) {
       <text [attr.x]="0" [attr.y]="wl.y" class="fill-muted-foreground text-[9px]">{{ wl.label }}</text>
     }
 
@@ -32,11 +32,11 @@
 
   @if (showLegend()) {
     <div class="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-      <span>Less</span>
+      <span>{{ t().less }}</span>
       @for (color of legendStops(); track $index) {
         <span class="inline-block size-3 rounded-[2px]" [style.background]="color"></span>
       }
-      <span>More</span>
+      <span>{{ t().more }}</span>
     </div>
   }
 
