@@ -1874,8 +1874,8 @@
       "lines": 336
     },
     "date-picker/date-picker.coverage.spec.ts": {
-      "bytes": 21108,
-      "lines": 602
+      "bytes": 21161,
+      "lines": 605
     },
     "date-picker/date-picker.stories.ts": {
       "bytes": 2743,
@@ -2162,12 +2162,12 @@
       "lines": 45
     },
     "duration-input/duration-input.component.spec.ts": {
-      "bytes": 14076,
-      "lines": 381
+      "bytes": 14517,
+      "lines": 389
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 11956,
-      "lines": 325
+      "bytes": 12494,
+      "lines": 337
     },
     "duration-input/duration-input.format.spec.ts": {
       "bytes": 7677,
