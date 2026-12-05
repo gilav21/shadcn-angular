@@ -1678,12 +1678,12 @@
       "lines": 1542
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 337899,
-      "lines": 7458
+      "bytes": 338441,
+      "lines": 7468
     },
     "data-table/data-table.component.ts": {
-      "bytes": 258173,
-      "lines": 6873
+      "bytes": 258420,
+      "lines": 6878
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 20044,

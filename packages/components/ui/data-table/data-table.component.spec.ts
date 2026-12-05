@@ -5949,6 +5949,7 @@ describe('DataTableComponent - Configuration validation warnings', () => {
 
     async function setupWithDevMode(
         configure: (ref: ComponentFixture<DataTableComponent<Row>>) => void,
+        afterInit?: (ref: ComponentFixture<DataTableComponent<Row>>) => void,
     ): Promise<string[]> {
         const errors: string[] = [];
         const errSpy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
@@ -5968,6 +5969,7 @@ describe('DataTableComponent - Configuration validation warnings', () => {
         configure(fixture);
         fixture.detectChanges();
         fixture.componentInstance.ngAfterViewInit();
+        afterInit?.(fixture);
 
         scope.ngDevMode = prev;
         errSpy.mockRestore();
@@ -6082,15 +6084,23 @@ describe('DataTableComponent - Configuration validation warnings', () => {
 
     // The default getRowId matches by `id`; only a row without one is identified by its content.
     it.each([
-        { rows: 'every row has an id', child: { id: '2', name: 'B' }, warned: false },
-        { rows: 'a sub-row has none', child: { name: 'B' }, warned: true },
-    ])('warns about cell flash under the default getRowId only when needed: $rows', async ({ child, warned }) => {
+        { rows: 'every row has an id', child: { id: '2', name: 'B' }, late: false, times: 0 },
+        { rows: 'a sub-row has none', child: { name: 'B' }, late: false, times: 1 },
+        { rows: 'a sub-row arriving after init has none', child: { name: 'B' }, late: true, times: 1 },
+    ])('warns about cell flash under the default getRowId only when needed: $rows', async ({ child, late, times }) => {
+        const fetch = () => [{ ...ROWS[0], children: [child] }];
         const errors = await setupWithDevMode((f) => {
-            f.componentRef.setInput('data', [{ ...ROWS[0], children: [child] }]);
+            f.componentRef.setInput('data', late ? [] : fetch());
             f.componentRef.setInput('enableSubRows', true);
             f.componentRef.setInput('enableCellFlash', true);
+        }, (f) => {
+            // Two more fetches: a live table is told once, not on each.
+            for (const data of [fetch(), fetch()]) {
+                f.componentRef.setInput('data', data);
+                f.detectChanges();
+            }
         });
-        expect(errors.some((e) => e.includes('enableCellFlash is active with the default getRowId'))).toBe(warned);
+        expect(errors.filter((e) => e.includes('enableCellFlash is active with the default getRowId'))).toHaveLength(times);
     });
 
     it('warns when enableFloatingFilters is set but no column has enableFiltering', async () => {

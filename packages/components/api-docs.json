@@ -4832,7 +4832,7 @@
         {
           "name": "enableCellFlash",
           "type": "boolean",
-          "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Rows are matched by {@link getRowId}: the default one uses `row.id`, and identifies a row without one by its content, so that a changed row reads as a new one. A cell is unchanged if it holds the same primitive (a Date or a wrapper counts by its `valueOf`), or a plain object, array, Set or Map of equal content. Any other object, and any value that refers back to itself, is equal only to itself, so a column holding new instances on every fetch needs an `accessorFn` returning what it shows. What counts is the value shown, so cells also flash when new `columns`, or a signal an `accessorFn` reads, change it over the same data.",
+          "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Rows are matched by {@link getRowId}: the default one uses `row.id`, and identifies a row without one by its content, so that a changed row reads as a new one. A cell is unchanged if it holds the same primitive (a Date or a wrapper counts by its `valueOf`), or a plain object, array, Set or Map of equal content. Any other object, and any value that refers back to itself, is equal only to itself, so a column holding new instances on every fetch needs an `accessorFn` returning what it shows. A cell whose accessor throws is not watched. What counts is the value shown, so cells also flash when new `columns`, or a signal an `accessorFn` reads, change it over the same data.",
           "default": "false"
         },
         {

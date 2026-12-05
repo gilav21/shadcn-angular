@@ -776,7 +776,8 @@ export class DataTableComponent<T>
    * counts by its `valueOf`), or a plain object, array, Set or Map of equal
    * content. Any other object, and any value that refers back to itself, is equal
    * only to itself, so a column holding new instances on every fetch needs an
-   * `accessorFn` returning what it shows.
+   * `accessorFn` returning what it shows. A cell whose accessor throws is not
+   * watched.
    *
    * What counts is the value shown, so cells also flash when new
    * `columns`, or a signal an `accessorFn` reads, change it over the same data.
@@ -1901,6 +1902,22 @@ export class DataTableComponent<T>
     return snapshot;
   }
 
+  private cellFlashRowIdsChecked = false;
+
+  /** Dev mode: looks at the first rows to arrive, which a live table may not have at init. */
+  private warnOnceIfRowsLackId(rows: T[], getId: (row: T) => string): void {
+    if (this.cellFlashRowIdsChecked || rows.length === 0) return;
+    this.cellFlashRowIdsChecked = true;
+    if (!(globalThis as { ngDevMode?: unknown }).ngDevMode || getId !== DEFAULT_GET_ROW_ID) return;
+    if (rows.some((row) => (row as Record<string, unknown>)['id'] == null)) {
+      console.error(
+        '[ui-data-table] enableCellFlash is active with the default getRowId, and some rows have no `id`. ' +
+          'Such a row is identified by its content, so a changed one reads as a new row and does not flash. ' +
+          'Provide a custom [getRowId] function.'
+      );
+    }
+  }
+
   private setupCellFlashEffect(): void {
     effect(() => {
       if (!this.enableCellFlash()) {
@@ -1915,6 +1932,7 @@ export class DataTableComponent<T>
       const columns = this.columns();
       const duration = this.cellFlashDuration();
 
+      this.warnOnceIfRowsLackId(rows, getId);
       const snapshot = this.snapshotCellValues(rows, columns, getId);
       const flashes = this.diffCellValues(snapshot);
       this.previousCellValues = snapshot;
@@ -2133,18 +2151,6 @@ export class DataTableComponent<T>
     }
   }
 
-  private checkCellFlashGetRowId(warnings: string[], isDefaultGetRowId: boolean): void {
-    if (!this.enableCellFlash() || !isDefaultGetRowId) return;
-    const lacksId = this.cellFlashRows(this.data()).some((row) => (row as Record<string, unknown>)['id'] == null);
-    if (lacksId) {
-      warnings.push(
-        '[ui-data-table] enableCellFlash is active with the default getRowId, and some rows have no `id`. ' +
-          'Such a row is identified by its content, so a changed one reads as a new row and does not flash. ' +
-          'Provide a custom [getRowId] function.'
-      );
-    }
-  }
-
   private checkFloatingFiltersConfig(warnings: string[], cols: ColumnDef<T>[]): void {
     if (this.enableFloatingFilters() && !cols.some((c) => c.enableFiltering)) {
       warnings.push(
@@ -2221,7 +2227,6 @@ export class DataTableComponent<T>
     this.checkSubRowsWithExpansion(warnings);
     this.checkGroupByConflicts(warnings);
     this.checkSubRowsGetRowId(warnings, isDefaultGetRowId);
-    this.checkCellFlashGetRowId(warnings, isDefaultGetRowId);
     this.checkFloatingFiltersConfig(warnings, cols);
     this.checkEditableColumnsHaveValueSetter(warnings, cols);
     this.checkDuplicateAccessorKeys(warnings, cols);
