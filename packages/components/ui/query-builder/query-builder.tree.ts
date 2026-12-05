@@ -6,21 +6,25 @@ import { createRuleId, type QueryGroup, type QueryRule } from '../../lib/query';
  * keeps its identity, so `@for` rows and their focus survive.
  */
 
-function withRuleIds(rule: QueryRule): QueryRule {
-    const id = rule.id ?? createRuleId();
-    if (rule.type === 'condition') return rule.id ? rule : { ...rule, id };
-    const rules = rule.rules.map(withRuleIds);
-    const unchanged = rule.id !== undefined && rules.every((r, i) => r === rule.rules[i]);
-    return unchanged ? rule : { ...rule, id, rules };
+/** `rule` with an id no earlier rule holds; `seen` collects the ids taken so far. */
+function withUniqueIds(rule: QueryRule, seen: Set<string>): QueryRule {
+    const id = rule.id !== undefined && !seen.has(rule.id) ? rule.id : createRuleId();
+    const keep = id === rule.id;
+    seen.add(id);
+    if (rule.type === 'condition') return keep ? rule : { ...rule, id };
+    const rules = rule.rules.map((r) => withUniqueIds(r, seen));
+    return keep && rules.every((r, i) => r === rule.rules[i]) ? rule : { ...rule, id, rules };
 }
 
 /**
- * The tree with an id on every rule below the root: a query from a server or a
- * URL carries none, and the builder tracks rows by id. Returns `root` itself
- * when nothing was missing.
+ * The tree with a unique id on every rule below the root: a query from a
+ * server or a URL carries none, and a rule duplicated with `{ ...rule }`
+ * carries its original's — edits and `@for` tracking go by id, so either
+ * would edit the wrong row. Returns `root` itself when nothing was missing.
  */
 export function ensureRuleIds(root: QueryGroup): QueryGroup {
-    const rules = root.rules.map(withRuleIds);
+    const seen = new Set<string>();
+    const rules = root.rules.map((r) => withUniqueIds(r, seen));
     return rules.every((r, i) => r === root.rules[i]) ? root : { ...root, rules };
 }
 

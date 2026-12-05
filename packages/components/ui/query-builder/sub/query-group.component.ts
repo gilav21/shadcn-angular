@@ -32,8 +32,10 @@ export class QueryGroupComponent {
     /** Shown when there is a choice, or when the group holds a combinator the builder no longer allows, so it can be fixed. */
     protected readonly showCombinator = computed(() => {
         const allowed = this.builder.combinators();
-        return allowed.length > 1 || !allowed.includes(this.group().combinator);
+        return allowed.length > 1 || (allowed.length === 1 && allowed[0] !== this.group().combinator);
     });
+    /** Offered, or shown on a group that is already negated, so a negation from a URL or server can be undone. */
+    protected readonly showNot = computed(() => this.builder.allowNot() || !!this.group().not);
     protected readonly canAddGroup = computed(() => this.builder.allowGroups() && this.depth() < this.builder.maxDepth());
 
     protected combinatorLabel(combinator: QueryCombinator): string {

@@ -194,7 +194,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
 
     addGroup(groupKey: string | null): void {
         // A new group starts with the first allowed combinator: with `['or']` it must never be AND.
-        const group = createGroup(this.combinators()[0]);
+        const group = createGroup(this.combinators()[0] ?? 'and');
         this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, rules: [...g.rules, group] })));
         this.notify(this.t().groupAdded, { groupKey: group.id ?? null });
     }

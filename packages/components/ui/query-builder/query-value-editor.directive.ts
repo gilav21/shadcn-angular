@@ -12,6 +12,13 @@ export interface QueryValueEditorContext {
     readonly condition: QueryCondition;
     /** The accessible name the editor's control should carry ("Value for condition 2"). */
     readonly label: string;
+    /**
+     * The id of the condition's issue message when the issue is about the
+     * value, else `null`: bind it as the control's `aria-describedby`, with
+     * `aria-invalid`. A text box, combobox or popup button in the template
+     * gets both automatically.
+     */
+    readonly issueId: string | null;
 }
 
 /**

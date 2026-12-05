@@ -268,6 +268,9 @@ describe('operatorsFor and field / operator changes', () => {
         expect(changeConditionField(cond('emial', 'equals', 'x'), FIELDS[0], FIELDS)).toEqual(cond('name', 'equals', null));
         const noOptions: QueryField = { name: 'tier', label: 'Tier', type: 'select', options: [] };
         expect(changeConditionField(cond('country', 'equals', 'US'), noOptions, [...FIELDS, noOptions])).toEqual(cond('tier', 'equals', null));
+        // Options are identified numeric-first, as the evaluator does: a legacy '2' is option 2.
+        const levels = (name: string): QueryField => ({ name, label: name, type: 'select', options: [1, 2, 3].map((n) => ({ value: n, label: `L${n}` })) });
+        expect(changeConditionField(cond('priority', 'equals', '2'), levels('level'), [levels('priority'), levels('level')])).toEqual(cond('level', 'equals', '2'));
     });
 
     it('an operator change keeps a value of the same shape and resets one of another shape', () => {

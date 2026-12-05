@@ -111,6 +111,7 @@ export class QueryValueEditorComponent {
                     operator: this.condition().operator,
                     condition: this.condition(),
                     label: this.label(),
+                    issueId: this.issueId(),
                 },
             },
         };

@@ -2,7 +2,7 @@
   @case ('none') {}
   @case ('custom') {
     @if (custom(); as editor) {
-      <div data-slot="query-value" data-editor="custom">
+      <div data-slot="query-value" data-editor="custom" [uiQueryControlIssue]="issueId()">
         <ng-container *ngTemplateOutlet="editor.template; context: editor.context" />
       </div>
     }

@@ -57,8 +57,12 @@ class SimpleHost {
     template: `
         <ui-query-builder [fields]="fields" [(query)]="query">
             <ng-template uiQueryValueEditor="rating" let-ctx>
-                <span data-testid="rating-editor" [attr.data-operator]="ctx.operator" [attr.data-field]="ctx.field.name">{{ ctx.value }}</span>
+                <span data-testid="rating-editor" [attr.data-operator]="ctx.operator" [attr.data-field]="ctx.field.name" [attr.data-label]="ctx.label"
+                    [attr.aria-describedby]="ctx.issueId">{{ ctx.value }}</span>
                 <button type="button" data-testid="rate-4" (click)="ctx.setValue(4)">4 stars</button>
+            </ng-template>
+            <ng-template uiQueryValueEditor="number" let-ctx>
+                <span data-testid="number-editor">{{ ctx.value }}</span>
             </ng-template>
             <ng-template uiQueryFieldLabel let-field>
                 <span data-testid="field-label">{{ field.label }} ({{ field.type }})</span>
@@ -68,7 +72,7 @@ class SimpleHost {
 })
 class CustomHost {
     readonly fields = FIELDS;
-    readonly query = signal<QueryGroup>(group('and', [cond('stars', 'equals', 2)]));
+    readonly query = signal<QueryGroup>(group('and', [cond('stars', 'equals', 2), cond('age', 'gt', 30), cond('stars', 'equals', null)]));
 }
 
 afterEach(() => {
@@ -190,6 +194,13 @@ describe('ui-query-builder — editing (T-8)', () => {
         expect(second.id).toEqual(expect.any(String));
         expect(second.id).not.toBe(first.id);
         expect(plain.rules[0]).not.toHaveProperty('id');
+
+        // A rule duplicated with its id (`{ ...rule }`) gets a fresh one: an edit by id must change one row, not both.
+        const original = cond('name', 'contains', 'ada');
+        fixture.componentInstance.query.set(group('and', [original, { ...original, value: 'grace' }]));
+        await settle(fixture);
+        await click(fixture, button(fixture, 'Remove condition 2'));
+        expect(fixture.componentInstance.query().rules).toEqual([original]);
     });
 });
 
@@ -323,6 +334,14 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         host.allowNot.set(false);
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-not"] button')).toHaveLength(0);
+        // A negation that arrived with the query stays visible, so it can be undone, and then the toggle goes.
+        host.query.set(group('and', [group('or', [], true)]));
+        await settle(fixture);
+        const negated = all(fixture, '[data-slot="query-not"] button');
+        expect(negated.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true']);
+        await click(fixture, negated[0]);
+        expect((host.query().rules[0] as QueryGroup).not).toBe(false);
+        expect(all(fixture, '[data-slot="query-not"] button')).toHaveLength(0);
 
         expect(all(fixture, '[data-slot="query-combinator"]')).toHaveLength(2);
         // Only AND allowed: the root (AND) has no choice to make; the nested OR group keeps a lone AND to fix itself.
@@ -342,6 +361,10 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         host.query.set(group('and', []));
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-combinator"] button').map((b) => [b.textContent?.trim(), b.getAttribute('aria-pressed')])).toEqual([['OR', 'false']]);
+        // No combinators at all: no empty toggle group.
+        host.combinators.set([]);
+        await settle(fixture);
+        expect(all(fixture, '[data-slot="query-combinator"]')).toEqual([]);
     });
 });
 
@@ -472,6 +495,14 @@ describe('ui-query-builder — custom mode (T-14)', () => {
         expect(editor.textContent?.trim()).toBe('2');
         expect(editor.dataset['operator']).toBe('equals');
         expect(editor.dataset['field']).toBe('stars');
+        expect(editor.dataset['label']).toBe('Value for condition 1');
+        // A template for a built-in type wins over the built-in editor.
+        expect(all(fixture, '[data-testid="number-editor"]').map((e) => e.textContent?.trim())).toEqual(['30']);
+        expect(fixture.debugElement.queryAll(By.directive(NumberInputComponent))).toHaveLength(0);
+        // An issue about the value reaches the custom editor as an id to describe its control with.
+        const unrated = all(fixture, '[data-testid="rating-editor"]')[1];
+        expect((fixture.nativeElement as HTMLElement).querySelector(`#${CSS.escape(unrated.getAttribute('aria-describedby') ?? '')}`)?.textContent?.trim()).toBe('Enter a value');
+        expect(editor.getAttribute('aria-describedby')).toBeNull();
 
         await click(fixture, all(fixture, '[data-testid="rate-4"]')[0]);
         expect(fixture.componentInstance.query().rules[0]).toEqual(expect.objectContaining({ value: 4 }));
