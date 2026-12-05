@@ -770,7 +770,8 @@ export class DataTableComponent<T>
    * Briefly highlights cells whose value changed between two {@link data}
    * emissions — for live/streaming feeds. Rows are matched by {@link getRowId}:
    * the default one uses `row.id`, and identifies a row without one by its
-   * content, so that a changed row reads as a new one.
+   * content, so that a changed row reads as a new one. The dev-mode warning
+   * appears whenever the default is in use, even if every row has an `id`.
    *
    * A cell is unchanged if it holds the same primitive (a Date or a wrapper
    * counts by its `valueOf`), or a plain object, array, Set or Map of equal
@@ -1902,22 +1903,6 @@ export class DataTableComponent<T>
     return snapshot;
   }
 
-  private cellFlashRowIdsChecked = false;
-
-  /** Dev mode: looks at the first rows to arrive, which a live table may not have at init. */
-  private warnOnceIfRowsLackId(rows: T[], getId: (row: T) => string): void {
-    if (this.cellFlashRowIdsChecked || rows.length === 0) return;
-    this.cellFlashRowIdsChecked = true;
-    if (!(globalThis as { ngDevMode?: unknown }).ngDevMode || getId !== DEFAULT_GET_ROW_ID) return;
-    if (rows.some((row) => (row as Record<string, unknown>)['id'] == null)) {
-      console.error(
-        '[ui-data-table] enableCellFlash is active with the default getRowId, and some rows have no `id`. ' +
-          'Such a row is identified by its content, so a changed one reads as a new row and does not flash. ' +
-          'Provide a custom [getRowId] function.'
-      );
-    }
-  }
-
   private setupCellFlashEffect(): void {
     effect(() => {
       if (!this.enableCellFlash()) {
@@ -1932,7 +1917,6 @@ export class DataTableComponent<T>
       const columns = this.columns();
       const duration = this.cellFlashDuration();
 
-      this.warnOnceIfRowsLackId(rows, getId);
       const snapshot = this.snapshotCellValues(rows, columns, getId);
       const flashes = this.diffCellValues(snapshot);
       this.previousCellValues = snapshot;
@@ -2151,6 +2135,16 @@ export class DataTableComponent<T>
     }
   }
 
+  private checkCellFlashGetRowId(warnings: string[], isDefaultGetRowId: boolean): void {
+    if (this.enableCellFlash() && isDefaultGetRowId) {
+      warnings.push(
+        '[ui-data-table] enableCellFlash is active with the default getRowId. ' +
+          'Cell flash detection requires stable row IDs across data updates. ' +
+          'Provide a custom [getRowId] function.'
+      );
+    }
+  }
+
   private checkFloatingFiltersConfig(warnings: string[], cols: ColumnDef<T>[]): void {
     if (this.enableFloatingFilters() && !cols.some((c) => c.enableFiltering)) {
       warnings.push(
@@ -2227,6 +2221,7 @@ export class DataTableComponent<T>
     this.checkSubRowsWithExpansion(warnings);
     this.checkGroupByConflicts(warnings);
     this.checkSubRowsGetRowId(warnings, isDefaultGetRowId);
+    this.checkCellFlashGetRowId(warnings, isDefaultGetRowId);
     this.checkFloatingFiltersConfig(warnings, cols);
     this.checkEditableColumnsHaveValueSetter(warnings, cols);
     this.checkDuplicateAccessorKeys(warnings, cols);
