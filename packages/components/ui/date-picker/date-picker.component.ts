@@ -22,18 +22,25 @@ export { DateRangePickerComponent } from './sub/date-range-picker.component';
 
 export type PopupPosition = { offsetX: number; actualSide: 'top' | 'bottom' };
 
-/**
- * `locale`, else the app's `UI_LOCALE_ID`, as a tag dates can be formatted in. The
- * app id is a dictionary key and may be `he_IL`, `''` or a made-up name.
- */
-export function dateLocale(locale: string | undefined, appLocale: string): string {
-  const tag = (locale || appLocale).replaceAll('_', '-');
+/** `id` as a tag dates can be formatted in, or `undefined`: it may be `he_IL`, `''` or a made-up name. */
+function supportedTag(id: string): string | undefined {
   try {
-    return Intl.DateTimeFormat.supportedLocalesOf(tag)[0] ?? 'en';
+    return Intl.DateTimeFormat.supportedLocalesOf(id.replaceAll('_', '-'))[0];
   } catch {
     // Thrown for a string that is not a language tag at all.
-    return 'en';
+    return undefined;
   }
+}
+
+/**
+ * The tag to label a picked date in: `locale` as written, else the app's
+ * `UI_LOCALE_ID`, else English. The fallbacks are pinned to the Gregorian
+ * calendar the grid shows, which `th` or `fa` would otherwise not use.
+ */
+export function dateLocale(locale: string | undefined, appLocale: string): string {
+  const explicit = locale ? supportedTag(locale) : undefined;
+  if (explicit) return explicit;
+  return new Intl.Locale(supportedTag(appLocale) ?? 'en', { calendar: 'gregory' }).toString();
 }
 
 export const DEFAULT_POPUP_POSITION: PopupPosition = { offsetX: 0, actualSide: 'bottom' };
@@ -176,13 +183,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private isFirstDateInput = true;
 
   constructor() {
-
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
-
     effect(() => {
-
       if (this.isDisabled()) this.isOpen.set(false);
-
     });
     // Non-modal layer: the stack gives Escape to the innermost open layer.
     bindOverlayLayer(() => this.isOpen(), {

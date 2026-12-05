@@ -6,7 +6,9 @@ import {
     computed,
     model,
     forwardRef,
-    inject, signal } from '@angular/core';
+    inject,
+    signal,
+} from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';

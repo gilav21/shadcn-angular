@@ -398,7 +398,9 @@ describe('date pickers inside a form and a localized app', () => {
     ['de_DE', 'Mär'],
     ['', 'Mar'],
     ['pirate', 'Mar'],
-  ])("names the month by the app's UI locale %j when none is given", async (...[appLocale, month]) => {
+    // Thai dates default to the Buddhist calendar; the grid the day was picked from is Gregorian.
+    ['th', '2024'],
+  ])("labels the date by the app's UI locale %j when none is given", async (...[appLocale, expected]) => {
     const { fixture, host, triggers } = await render(appLocale);
 
     host.dateCtrl.setValue(day);
@@ -406,7 +408,7 @@ describe('date pickers inside a form and a localized app', () => {
     fixture.detectChanges();
 
     for (const button of triggers()) {
-      expect(button.textContent).toContain(month);
+      expect(button.textContent).toContain(expected);
     }
   });
 });

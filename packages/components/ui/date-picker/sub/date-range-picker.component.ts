@@ -90,13 +90,9 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private topLayer: TopLayerHandle | null = null;
 
   constructor() {
-
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
-
     effect(() => {
-
       if (this.isDisabled()) this.isOpen.set(false);
-
     });
     // Non-modal layer: the stack gives Escape to the innermost open layer.
     bindOverlayLayer(() => this.isOpen(), {
