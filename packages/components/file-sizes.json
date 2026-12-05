@@ -3246,24 +3246,24 @@
       "lines": 115
     },
     "infinite-canvas/infinite-canvas.component.browser.spec.ts": {
-      "bytes": 4453,
-      "lines": 118
+      "bytes": 5366,
+      "lines": 136
     },
     "infinite-canvas/infinite-canvas.component.css": {
       "bytes": 1488,
       "lines": 51
     },
     "infinite-canvas/infinite-canvas.component.html": {
-      "bytes": 2112,
-      "lines": 56
+      "bytes": 2146,
+      "lines": 57
     },
     "infinite-canvas/infinite-canvas.component.spec.ts": {
       "bytes": 14935,
       "lines": 413
     },
     "infinite-canvas/infinite-canvas.component.ts": {
-      "bytes": 28461,
-      "lines": 791
+      "bytes": 28672,
+      "lines": 799
     },
     "infinite-canvas/infinite-canvas.edge-renderer.spec.ts": {
       "bytes": 31824,
