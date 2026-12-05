@@ -2466,7 +2466,7 @@
             {
               "name": "dir",
               "type": "ChartDirection",
-              "description": "Accepted for API parity with the cartesian charts, but the calendar does not read it: weeks always run in the writing direction inherited from the DOM. Wrap the host in `dir=\"rtl\"` to flip it.",
+              "description": "Accepted for API parity with the cartesian charts, but the calendar does not read it: weeks always run left to right, on a right-to-left page too.",
               "default": "'auto'"
             },
             {
@@ -8643,7 +8643,7 @@
             {
               "name": "dir",
               "type": "ChartDirection",
-              "description": "Accepted for API parity with the cartesian charts, but the grid does not read it: row/column order comes from {@link data} and the labels follow the ambient DOM direction. Wrap the host in `dir=\"rtl\"` to flip it.",
+              "description": "Accepted for API parity with the cartesian charts, but the grid does not read it: row/column order comes from {@link data}, and the grid is always laid out left to right, on a right-to-left page too.",
               "default": "'auto'"
             },
             {

@@ -151,6 +151,39 @@ describe('ConfirmDialogComponent', () => {
     });
 });
 
+@Component({
+    template: `<ui-button uiConfirm="Delete?">Delete</ui-button>`,
+    imports: [ButtonComponent, ConfirmDirective],
+})
+class DefaultTextsHostComponent {}
+
+describe('a uiConfirm dialog', () => {
+    afterEach(() => {
+        document.body.querySelectorAll('ui-confirm-dialog').forEach(el => el.remove());
+        TestBed.resetTestingModule();
+    });
+
+    it('stays in the language it was opened in when the app locale changes', async () => {
+        const appLocale = signal('ru-RU');
+        TestBed.configureTestingModule({ imports: [DefaultTextsHostComponent], providers: [provideUiLocale(appLocale)] });
+        const fixture = TestBed.createComponent(DefaultTextsHostComponent);
+        fixture.detectChanges();
+        const appRef = TestBed.inject(ApplicationRef);
+        const dialogText = () => document.body.querySelector('ui-confirm-dialog')!.textContent!.replaceAll(/\s+/g, ' ').trim();
+
+        (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+        appRef.tick();
+        await fixture.whenStable();
+        const opened = dialogText();
+
+        appLocale.set('de-DE');
+        appRef.tick();
+        await fixture.whenStable();
+
+        expect(dialogText()).toBe(opened);
+    });
+});
+
 describe('ConfirmDialogComponent used directly', () => {
     afterEach(() => TestBed.resetTestingModule());
 

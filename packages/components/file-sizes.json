@@ -530,8 +530,8 @@
       "lines": 49
     },
     "breadcrumb/breadcrumb.component.spec.ts": {
-      "bytes": 13762,
-      "lines": 308
+      "bytes": 13854,
+      "lines": 309
     },
     "breadcrumb/breadcrumb.component.ts": {
       "bytes": 1174,
@@ -682,36 +682,40 @@
       "lines": 111
     },
     "button/confirm-dialog.component.ts": {
-      "bytes": 4001,
-      "lines": 112
+      "bytes": 4090,
+      "lines": 115
     },
     "button/confirm-dialog.locales.ts": {
       "bytes": 2235,
       "lines": 90
     },
     "button/confirm.directive.spec.ts": {
-      "bytes": 6138,
-      "lines": 170
+      "bytes": 7379,
+      "lines": 203
     },
     "button/confirm.directive.ts": {
-      "bytes": 3699,
-      "lines": 96
+      "bytes": 3891,
+      "lines": 99
     },
     "button/index.ts": {
       "bytes": 159,
       "lines": 4
+    },
+    "calendar-heatmap/calendar-heatmap.component.browser.spec.ts": {
+      "bytes": 1098,
+      "lines": 24
     },
     "calendar-heatmap/calendar-heatmap.component.html": {
       "bytes": 1635,
       "lines": 53
     },
     "calendar-heatmap/calendar-heatmap.component.spec.ts": {
-      "bytes": 5366,
-      "lines": 127
+      "bytes": 4711,
+      "lines": 113
     },
     "calendar-heatmap/calendar-heatmap.component.ts": {
-      "bytes": 9329,
-      "lines": 222
+      "bytes": 9276,
+      "lines": 221
     },
     "calendar-heatmap/calendar-heatmap.locales.ts": {
       "bytes": 3712,
@@ -1182,7 +1186,7 @@
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 18344,
+      "bytes": 18345,
       "lines": 437
     },
     "color-picker/color-picker.component.spec.ts": {
@@ -2597,16 +2601,20 @@
       "bytes": 43,
       "lines": 1
     },
+    "heatmap/heatmap.component.browser.spec.ts": {
+      "bytes": 1092,
+      "lines": 26
+    },
     "heatmap/heatmap.component.html": {
-      "bytes": 2013,
-      "lines": 69
+      "bytes": 2133,
+      "lines": 71
     },
     "heatmap/heatmap.component.spec.ts": {
       "bytes": 8114,
       "lines": 197
     },
     "heatmap/heatmap.component.ts": {
-      "bytes": 10827,
+      "bytes": 10814,
       "lines": 259
     },
     "heatmap/heatmap.locales.ts": {

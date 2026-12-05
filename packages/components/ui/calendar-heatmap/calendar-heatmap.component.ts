@@ -96,8 +96,7 @@ export class CalendarHeatmapComponent {
     readonly title = input<string | undefined>(undefined);
     /**
      * Accepted for API parity with the cartesian charts, but the calendar does
-     * not read it: weeks always run in the writing direction inherited from the
-     * DOM. Wrap the host in `dir="rtl"` to flip it.
+     * not read it: weeks always run left to right, on a right-to-left page too.
      */
     readonly dir = input<ChartDirection>('auto');
 

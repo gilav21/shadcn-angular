@@ -67,6 +67,9 @@ export class ConfirmDirective {
             elementInjector: this.elementInjector,
         });
 
+        // The texts below are read once, in this language. Left to follow the app
+        // locale, the dialog would switch only some of them.
+        ref.setInput('locale', this.t().code);
         ref.instance.title.set(this.resolvedTitle());
         ref.instance.description.set(this.resolvedDescription());
         ref.instance.confirmLabel.set(this.resolvedConfirmLabel());

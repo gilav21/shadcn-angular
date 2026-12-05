@@ -4,7 +4,9 @@
   role="group"
   [attr.aria-label]="ariaLabel()"
 >
+  <!-- Text is placed from the left edge; an inherited rtl would anchor it outside the drawing. -->
   <svg
+    direction="ltr"
     [attr.viewBox]="viewBox()"
     [attr.width]="usedWidth()"
     [attr.height]="svgHeight()"

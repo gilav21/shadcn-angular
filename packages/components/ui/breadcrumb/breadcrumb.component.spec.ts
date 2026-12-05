@@ -271,12 +271,13 @@ describe('BreadcrumbComponent — i18n integration', () => {
             imports: [BreadcrumbComponent, BreadcrumbEllipsisComponent],
             template: `
                 <ui-breadcrumb [locale]="loc">
-                    <ui-breadcrumb-ellipsis [locale]="loc" />
+                    <ui-breadcrumb-ellipsis [locale]="childLoc" />
                 </ui-breadcrumb>
             `,
         })
         class CustomHost {
             readonly loc = { code: 'xx', rtl: true, breadcrumb: 'XX_NAV', more: 'XX_MORE' };
+            readonly childLoc = { code: 'yy', breadcrumb: 'YY_NAV', more: 'YY_MORE' };
         }
         await TestBed.configureTestingModule({ imports: [CustomHost] }).compileComponents();
         const fixture = TestBed.createComponent(CustomHost);
@@ -285,7 +286,7 @@ describe('BreadcrumbComponent — i18n integration', () => {
         expect(nav.getAttribute('aria-label')).toBe('XX_NAV');
         expect(nav.getAttribute('dir')).toBe('rtl');
         const srOnly = fixture.nativeElement.querySelector('[data-slot="breadcrumb-ellipsis"] .sr-only');
-        expect(srOnly.textContent.trim()).toBe('XX_MORE');
+        expect(srOnly.textContent.trim()).toBe('YY_MORE');
     });
 
     it('a custom locale object on the parent names the projected ellipsis too', async () => {

@@ -109,8 +109,8 @@ export class HeatmapComponent {
     readonly title = input<string | undefined>(undefined);
     /**
      * Accepted for API parity with the cartesian charts, but the grid does not
-     * read it: row/column order comes from {@link data} and the labels follow
-     * the ambient DOM direction. Wrap the host in `dir="rtl"` to flip it.
+     * read it: row/column order comes from {@link data}, and the grid is always
+     * laid out left to right, on a right-to-left page too.
      */
     readonly dir = input<ChartDirection>('auto');
 

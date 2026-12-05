@@ -169,7 +169,7 @@
                   [uiTooltip]="group.hint"
                 >{{ group.label }}</span>
                 <div class="flex items-center gap-1">
-                  @for (color of group.swatches; track color) {
+                  @for (color of group.swatches; track $index) {
                     <button
                       type="button"
                       class="relative aspect-square w-5 rounded border cursor-pointer hover:scale-110 transition-transform"

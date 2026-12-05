@@ -39,7 +39,10 @@ export class ConfirmDialogComponent {
     private readonly t = createLocaleSelector(this.locale, CONFIRM_DIALOG_LOCALES);
 
     readonly open = signal(false);
-    /** The four texts follow the locale; one a caller sets stays as set. */
+    /**
+     * The four texts follow the locale. One a caller sets stays as set, unless
+     * it equals the current dictionary's text: that counts as unset.
+     */
     readonly title = this.localizedText('title');
     readonly description = this.localizedText('description');
     readonly confirmLabel = this.localizedText('confirm');

@@ -24,20 +24,6 @@ describe('CalendarHeatmapComponent', () => {
         fixture.detectChanges();
     });
 
-    it('keeps the weekday labels inside the drawing on a right-to-left page', () => {
-        const host = fixture.nativeElement as HTMLElement;
-        host.dir = 'rtl';
-        fixture.componentRef.setInput('locale', 'he');
-        fixture.detectChanges();
-        document.body.appendChild(host);
-        const left = host.querySelector('svg')!.getBoundingClientRect().left;
-        const labels = [...host.querySelectorAll('svg text')].map((label) => label.getBoundingClientRect());
-        host.remove();
-
-        expect(labels).toHaveLength(3);
-        expect(labels.every((label) => label.width > 0 && label.left >= left - 1)).toBe(true);
-    });
-
     it('renders one cell per day', () => {
         expect(fixture.nativeElement.querySelectorAll('rect[data-slot="calendar-day"]')).toHaveLength(4);
     });
