@@ -144,7 +144,7 @@ export class InputOTPComponent implements ControlValueAccessor {
   readonly activeIndex = computed(() => (this.focused() ? Math.min(this.caret(), this.slotCount() - 1) : -1));
 
   slots = computed(() => Array.from({ length: this.slotCount() }, (...[, i]) => i));
-  separatorAfter = computed(() => this.separator());
+  separatorAfter = computed(() => this.separator().filter((index) => index < this.slotCount() - 1));
 
   containerClasses = computed(() => cn(
     'flex items-center gap-0 has-[:disabled]:opacity-50',

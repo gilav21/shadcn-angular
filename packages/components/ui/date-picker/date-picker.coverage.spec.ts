@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
+import { UI_LOCALE_ID } from '../../lib/i18n';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -331,6 +332,87 @@ describe('DatePickerComponent CVA registration through forms', () => {
 
     expect(picker.internalValue()).toBe(d);
     expect(range.rangeValue().start).toBe(d);
+  });
+});
+
+describe('date pickers inside a form and a localized app', () => {
+  const day = new Date(2024, 2, 9);
+
+  async function render(appLocale = 'de') {
+    await TestBed.configureTestingModule({
+      imports: [FormHost],
+      providers: [{ provide: UI_LOCALE_ID, useValue: signal(appLocale) }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(FormHost);
+    fixture.detectChanges();
+    const triggers = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    return { fixture, host: fixture.componentInstance, triggers };
+  }
+
+  it('disables both triggers with their form controls', async () => {
+    const { fixture, host, triggers } = await render();
+
+    host.dateCtrl.disable();
+    host.rangeCtrl.disable();
+    fixture.detectChanges();
+    expect(triggers().map((button) => button.disabled)).toEqual([true, true]);
+
+    host.dateCtrl.enable();
+    host.rangeCtrl.enable();
+    fixture.detectChanges();
+    expect(triggers().map((button) => button.disabled)).toEqual([false, false]);
+  });
+
+  it.each([0, 1])('closes an open popup when the picker is disabled (picker %i)', async (index) => {
+    const { fixture, host, triggers } = await render();
+    const calendar = () => (fixture.nativeElement as HTMLElement).querySelector('ui-calendar');
+
+    triggers()[index].click();
+    fixture.detectChanges();
+    expect(calendar()).not.toBeNull();
+
+    [host.dateCtrl, host.rangeCtrl][index].disable();
+    fixture.detectChanges();
+    expect(calendar()).toBeNull();
+  });
+
+  it.each([
+    ['date', DatePickerComponent],
+    ['date range', DateRangePickerComponent],
+  ] as const)(
+    'closes an open %s popup when its disabled input turns on',
+    async (...[, picker]) => {
+      const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+      fixture.detectChanges();
+      fixture.componentInstance.toggleOpen();
+      fixture.detectChanges();
+
+      fixture.componentRef.setInput('disabled', true);
+      await fixture.whenStable();
+
+      expect(fixture.componentInstance.isOpen()).toBe(false);
+    },
+  );
+
+  // The app locale is a dictionary key: not every spelling of it is a tag `Intl` accepts.
+  it.each([
+    ['de', 'Mär'],
+    ['de_DE', 'Mär'],
+    ['', 'Mar'],
+    ['pirate', 'Mar'],
+    // Thai dates default to the Buddhist calendar; the grid the day was picked from is Gregorian.
+    ['th', '2024'],
+  ])("labels the date by the app's UI locale %j when none is given", async (...[appLocale, expected]) => {
+    const { fixture, host, triggers } = await render(appLocale);
+
+    host.dateCtrl.setValue(day);
+    host.rangeCtrl.setValue({ start: day, end: day });
+    fixture.detectChanges();
+
+    for (const button of triggers()) {
+      expect(button.textContent).toContain(expected);
+    }
   });
 });
 
