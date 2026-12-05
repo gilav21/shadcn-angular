@@ -856,6 +856,7 @@
                           )
                         "
                         [attr.data-column]="String(col.accessorKey)"
+                        [uiDataTableCellFlash]="getCellFlash(treeRow.row, col)"
                         [style]="getTreeCellStyle(col, treeRow.depth)"
                         (click)="
                           onCellClick(getVirtualRowIndex(i), col, $event)
@@ -904,6 +905,7 @@
                           )
                         "
                         [attr.data-column]="String(col.accessorKey)"
+                        [uiDataTableCellFlash]="getCellFlash(treeRow.row, col)"
                         [style]="getTreeCellStyle(col, treeRow.depth)"
                         (click)="
                           onCellClick(getVirtualRowIndex(i), col, $event)
@@ -949,6 +951,7 @@
                           )
                         "
                         [attr.data-column]="String(col.accessorKey)"
+                        [uiDataTableCellFlash]="getCellFlash(treeRow.row, col)"
                         [style]="getTreeCellStyle(col, treeRow.depth)"
                         (click)="
                           onCellClick(getVirtualRowIndex(i), col, $event)
@@ -1022,6 +1025,7 @@
                       <ui-table-cell
                         [class]="getCellClass(col, getVirtualRowIndex(i))"
                         [attr.data-column]="String(col.accessorKey)"
+                        [uiDataTableCellFlash]="getCellFlash(row, col)"
                         [style]="getCellStyle(col)"
                         (click)="
                           onCellClick(getVirtualRowIndex(i), col, $event)
@@ -1064,6 +1068,7 @@
                       <ui-table-cell
                         [class]="getCellClass(col, getVirtualRowIndex(i))"
                         [attr.data-column]="String(col.accessorKey)"
+                        [uiDataTableCellFlash]="getCellFlash(row, col)"
                         [style]="getCellStyle(col)"
                         (click)="
                           onCellClick(getVirtualRowIndex(i), col, $event)
@@ -1103,6 +1108,7 @@
                       <ui-table-cell
                         [class]="getCellClass(col, getVirtualRowIndex(i))"
                         [attr.data-column]="String(col.accessorKey)"
+                        [uiDataTableCellFlash]="getCellFlash(row, col)"
                         [style]="getCellStyle(col)"
                         (click)="
                           onCellClick(getVirtualRowIndex(i), col, $event)
@@ -1202,6 +1208,7 @@
                       <ui-table-cell
                         [class]="getCellClass(col, i, treeRow.depth)"
                         [attr.data-column]="String(col.accessorKey)"
+                        [uiDataTableCellFlash]="getCellFlash(treeRow.row, col)"
                         [style]="getTreeCellStyle(col, treeRow.depth)"
                         (click)="onCellClick(i, col, $event)"
                         (keydown.enter)="onCellClick(i, col, $event)"
@@ -1315,6 +1322,7 @@
                         <ui-table-cell
                           [class]="getCellClass(col, displayRow.index)"
                           [attr.data-column]="String(col.accessorKey)"
+                          [uiDataTableCellFlash]="getCellFlash(displayRow.row, col)"
                           [style]="getCellStyle(col)"
                         >
                           <ng-container
@@ -1397,7 +1405,7 @@
                     class="border-0"
                   >
                     @for (col of enhancedColumns(); track col.accessorKey) {
-                      <ui-table-cell [class]="getCellClass(col, i)" [attr.data-column]="String(col.accessorKey)" [style]="getCellStyle(col)" (click)="onCellClick(i, col, $event)" (keydown.enter)="onCellClick(i, col, $event)" (keydown.space)="onCellClick(i, col, $event)" (dblclick)="onCellDblClick(i, col, $event)" (touchend)="onCellTouchEnd($event, i, col)">
+                      <ui-table-cell [class]="getCellClass(col, i)" [attr.data-column]="String(col.accessorKey)" [uiDataTableCellFlash]="getCellFlash(row, col)" [style]="getCellStyle(col)" (click)="onCellClick(i, col, $event)" (keydown.enter)="onCellClick(i, col, $event)" (keydown.space)="onCellClick(i, col, $event)" (dblclick)="onCellDblClick(i, col, $event)" (touchend)="onCellTouchEnd($event, i, col)">
                         <ng-container *ngTemplateOutlet="cellTpl; context: { $implicit: col, row: row, rowIndex: i, treeRow: null, recycle: false }"></ng-container>
                       </ui-table-cell>
                     }

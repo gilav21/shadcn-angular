@@ -4880,7 +4880,7 @@
         {
           "name": "enableCellFlash",
           "type": "boolean",
-          "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Requires a stable {@link getRowId}; with the default id function the table warns and skips flashing.",
+          "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Rows are matched by {@link getRowId}: the default one uses `row.id`, and identifies a row without one by its content, so that a changed row reads as a new one. The dev-mode warning appears whenever the default is in use, even if every row has an `id`. A cell is unchanged if it holds the same primitive (a Date or a wrapper counts by its `valueOf`), or a plain object, array, Set or Map of equal content. Any other object, and any value that refers back to itself, is equal only to itself, so a column holding new instances on every fetch needs an `accessorFn` returning what it shows. A cell whose accessor throws is not watched. What counts is the value shown, so cells also flash when new `columns`, or a signal an `accessorFn` reads, change it over the same data.",
           "default": "false"
         },
         {
@@ -5621,6 +5621,24 @@
           "description": ""
         }
       ],
+      "methods": []
+    },
+    {
+      "name": "DataTableCellFlashDirective",
+      "file": "packages/components/ui/data-table/sub/data-table-cell-flash.directive.ts",
+      "kind": "directive",
+      "selector": "[uiDataTableCellFlash]",
+      "description": "Shows a data table cell's flash: its direction as `data-flash`, which the stylesheet tints, and a bright pulse settling into that tint. The pulse is placed by the flash's start, so a cell that moves, or is created while the flash runs, shows what is left of it, and every new flash pulses from the beginning. Lifecycle hooks rather than an effect: every data cell carries this, flashing or not.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "flash",
+          "type": "CellFlash | null",
+          "description": "The cell's flash as {@link DataTableComponent.getCellFlash} gives it: `null` while the cell is not flashing.",
+          "default": "null, { alias: 'uiDataTableCellFlash' }"
+        }
+      ],
+      "outputs": [],
       "methods": []
     },
     {

@@ -4724,25 +4724,38 @@ describe('DataTableComponent - Cell flash', () => {
         fixture.detectChanges();
     });
 
-    it('flashes "up" when a numeric value increases and "down" when it decreases', () => {
+    /** The `data-flash` of the rendered cell, `''` when it is not flashing. Row ids are 1-based row numbers. */
+    const flashOf = (rowId: string, column: string): string => {
+        fixture.detectChanges();
+        const cell = fixture.nativeElement.querySelector(
+            `[data-row-index="${Number(rowId) - 1}"] [data-column="${column}"]`) as HTMLElement;
+        return cell.dataset['flash'] ?? '';
+    };
+
+    // A duration that is not above 0 has no pulse to run, and must not break the update.
+    it.each([500, -1, Number.NaN])('flashes "up" on an increase and "down" on a decrease, cellFlashDuration %s', (duration) => {
+        fixture.componentRef.setInput('cellFlashDuration', duration);
         const next = structuredClone(NUM_DATA);
         next[0] = { ...next[0], score: 999 }; // Alice 30 -> 999 (up)
         next[1] = { ...next[1], score: 1 };   // Bob 10 -> 1 (down)
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
-        expect(component.getCellFlashClass('1', 'score')).toContain('green');
-        expect(component.getCellFlashClass('2', 'score')).toContain('flash-down');
-        expect(component.getCellFlashClass('2', 'score')).toContain('red');
+        expect(flashOf('1', 'score')).toBe('up');
+        expect(flashOf('2', 'score')).toBe('down');
     });
 
-    it('flashes "changed" for non-numeric value changes', () => {
+    it('flashes "changed" unless one number became a bigger or a smaller one', () => {
         const next = structuredClone(NUM_DATA);
         next[0] = { ...next[0], name: 'Alicia' };
+        // Cleared, blanked, and rewritten as the same number in another type.
+        next[1] = { ...next[1], score: null as unknown as number };
+        next[2] = { ...next[2], score: '' as unknown as number };
+        next[3] = { ...next[3], score: '20.0' as unknown as number };
         component.data.set(next);
         fixture.detectChanges();
-        expect(component.getCellFlashClass('1', 'name')).toContain('flash-changed');
+        expect([flashOf('1', 'name'), flashOf('2', 'score'), flashOf('3', 'score'), flashOf('4', 'score')])
+            .toEqual(['changed', 'changed', 'changed', 'changed']);
     });
 
     it('does not flash the cells that did not change', () => {
@@ -4751,16 +4764,23 @@ describe('DataTableComponent - Cell flash', () => {
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).not.toBe('');
-        expect(component.getCellFlashClass('1', 'name')).toBe('');
-        expect(component.getCellFlashClass('2', 'score')).toBe('');
+        expect(flashOf('1', 'score')).toBe('up');
+        expect(flashOf('1', 'name')).toBe('');
+        expect(flashOf('2', 'score')).toBe('');
     });
 
     it('skips columns with enableCellFlash=false and special (underscore-prefixed) accessor keys', () => {
+        let reads = 0;
+        /** An opted-out column may hold something large: its content is never walked. */
+        const history = { get entries(): string[] { reads++; return []; } };
         fixture.componentRef.setInput('columns', [
             { accessorKey: 'id', header: 'ID' },
             { accessorKey: 'name', header: 'Name' },
             { accessorKey: 'score', header: 'Score', enableCellFlash: false },
+            {
+                accessorKey: 'history' as keyof NumRow, header: 'History', enableCellFlash: false,
+                accessorFn: () => history, cell: () => '',
+            },
             { accessorKey: '_internal' as keyof NumRow, header: 'Internal', accessorFn: (r: NumRow) => r.score },
         ] as ColumnDef<NumRow>[]);
         fixture.detectChanges();
@@ -4770,8 +4790,153 @@ describe('DataTableComponent - Cell flash', () => {
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).toBe('');
-        expect(component.getCellFlashClass('1', '_internal')).toBe('');
+        expect(flashOf('1', 'score')).toBe('');
+        expect(flashOf('1', '_internal')).toBe('');
+        expect(reads).toBe(0);
+    });
+
+    it('gives every changed cell its own full window, restarted by a repeat change', () => {
+        vi.useFakeTimers();
+        try {
+            fixture.componentRef.setInput('cellFlashDuration', 50);
+            const rows = structuredClone(NUM_DATA);
+            const change = (index: number, score: number): void => {
+                rows[index] = { ...rows[index], score };
+                component.data.set([...rows]);
+                fixture.detectChanges();
+            };
+            const flashes = (): string[] => [flashOf('1', 'score'), flashOf('2', 'score')];
+
+            change(0, 999);
+            vi.advanceTimersByTime(30);
+            change(1, 999);
+            expect(flashes()).toEqual(['up', 'up']);
+            change(0, 1000);
+            expect(flashes()).toEqual(['up', 'up']);
+            change(0, 1);
+
+            vi.advanceTimersByTime(40);
+            expect(flashes()).toEqual(['down', 'up']);
+            vi.advanceTimersByTime(10);
+            expect(flashes()).toEqual(['', '']);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('compares what a re-fetched cell holds, reading dotted keys as the table renders them', () => {
+        /** A decimal library's shape: both `valueOf` and `toJSON` give the digits as a string. */
+        class Decimal {
+            constructor(private readonly digits: string) {}
+            valueOf(): string { return this.digits; }
+            toJSON(): string { return this.digits; }
+        }
+        /** Nothing to read from outside: serialized, every instance is `{}`. */
+        class Account {
+            readonly #owner: string;
+            constructor(owner: string) { this.#owner = owner; }
+            toString(): string { return this.#owner; }
+        }
+        /** As Temporal objects do, refuses to become a primitive. */
+        class Instant {
+            valueOf(): never { throw new TypeError('use compare()'); }
+        }
+        const kept = new Account('Ada');
+        const cyclic: { self?: unknown } = {};
+        cyclic.self = cyclic;
+        /** A fetch of its own: one object it refers to twice. */
+        const lines = (line = { qty: 1 }) => [line, line];
+        const fetch = (changed: boolean) => ({
+            id: '1',
+            history: [new Date('2026-01-05')],
+            lines: lines(),
+            codes: [changed ? '7' : 7],
+            placed: new Date('2026-01-05'),
+            shipped: new Date(changed ? '2026-01-09' : '2026-01-06'),
+            ratio: Number.NaN,
+            quote: { price: changed ? 11 : 10 },
+            tags: ['rush'],
+            meta: changed ? { b: 2, a: 1 } : { a: 1, b: 2 },
+            roles: new Set(changed ? ['write', 'read'] : ['read', 'write']),
+            labels: new Set(changed ? ['a', 'b'] : ['a']),
+            prices: new Map(changed ? [['eur', 2], ['usd', 1]] : [['usd', 1], ['eur', 2]]),
+            stock: new Map([['berlin', changed ? 4 : 5]]),
+            filters: { picked: new Set([changed ? 'open' : 'closed']) },
+            total: new Decimal(changed ? '10.25' : '9.50'),
+            fee: new Decimal('2.00'),
+            owner: new Account(changed ? 'Grace' : 'Ada'),
+            reviewer: kept,
+            due: new Instant(),
+            node: cyclic,
+        });
+        const expected = {
+            history: '', lines: '', codes: 'changed', placed: '', shipped: 'up', ratio: '', 'quote.price': 'up', tags: '', meta: '', roles: '', labels: 'changed',
+            prices: '', stock: 'changed', filters: 'changed', total: 'up', fee: '', owner: 'changed', reviewer: '',
+            due: 'changed', node: '',
+        };
+        fixture.componentRef.setInput('columns', Object.keys(expected).map(key => ({ accessorKey: key, header: key, cell: () => key })));
+        fixture.componentRef.setInput('data', [fetch(false)]);
+        fixture.componentRef.setInput('enableCellFlash', false);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('enableCellFlash', true);
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('data', [fetch(true)]);
+
+        expect(Object.fromEntries(Object.keys(expected).map(column => [column, flashOf('1', column)]))).toEqual(expected);
+    });
+
+    it('flashes a changed sub-row', () => {
+        const child = { id: '8', name: 'Child', score: 1 };
+        /** As an API marks a leaf: `children` holds something that is no list. */
+        const leaf = { id: '9', name: 'Leaf', score: 1, children: false };
+        const tree = (score: number) => [{
+            id: '7', name: 'Parent', score: 5, owner: { name: `Ada ${score}` }, children: [
+                // From the second fetch the child has an owner too: nothing was there to have changed from.
+                { ...child, score, ...(score > 1 && { owner: { name: 'Bo' } }) },
+                { ...leaf, score },
+            ],
+        }];
+        /** Written for parent rows, whose cells alone call it: a leaf has no owner, and a template draws its cell. */
+        const owner = {
+            accessorKey: 'owner' as keyof NumRow, header: 'Owner', cell: () => '',
+            accessorFn: (row: NumRow) => (row as unknown as { owner: { name: string } }).owner.name,
+        };
+        fixture.componentRef.setInput('columns', [...NUM_COLUMNS, owner]);
+        fixture.componentRef.setInput('enableSubRows', true);
+        fixture.componentRef.setInput('data', tree(1));
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('data', tree(2));
+        fixture.detectChanges();
+
+        expect(Array.from(component.flashingCells(), ([key, flash]) => [key, flash.direction])).toEqual([['7:owner', 'changed'], ['8:score', 'up'], ['9:score', 'up']]);
+    });
+
+    it('drops its tints when turned off, and does not flash what changed meanwhile', () => {
+        const change = (score: number): void => {
+            const next = structuredClone(NUM_DATA);
+            next[0] = { ...next[0], score };
+            component.data.set(next);
+            fixture.detectChanges();
+        };
+        change(999);
+
+        fixture.componentRef.setInput('enableCellFlash', false);
+        expect(flashOf('1', 'score')).toBe('');
+
+        change(1);
+        fixture.componentRef.setInput('enableCellFlash', true);
+        expect(flashOf('1', 'score')).toBe('');
+    });
+
+    it('does not flash a column that was just added', () => {
+        fixture.componentRef.setInput('columns', NUM_COLUMNS.filter(col => col.accessorKey !== 'score'));
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('columns', NUM_COLUMNS);
+
+        expect(flashOf('1', 'score')).toBe('');
     });
 
     // Scaled like the flash animation; at --motion 0 the still tint keeps the full window.
@@ -4789,13 +4954,13 @@ describe('DataTableComponent - Cell flash', () => {
             component.data.set(next);
             fixture.detectChanges();
 
-            expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
+            expect(flashOf('1', 'score')).toBe('up');
 
             vi.advanceTimersByTime(window - 1);
-            expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
+            expect(flashOf('1', 'score')).toBe('up');
 
             vi.advanceTimersByTime(1);
-            expect(component.getCellFlashClass('1', 'score')).toBe('');
+            expect(flashOf('1', 'score')).toBe('');
         } finally {
             document.documentElement.style.removeProperty('--motion');
             vi.useRealTimers();
@@ -4814,7 +4979,7 @@ describe('DataTableComponent - Cell flash', () => {
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
+        expect(flashOf('1', 'score')).toBe('up');
     });
 });
 
