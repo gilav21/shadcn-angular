@@ -4,7 +4,7 @@
 // Each method here exists because an addon asked for it. They are tested at
 // the base because the boundary rule says an addon needing something the base
 // does not expose is a gap in the base — so these are the gap, closed.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { NodeEditorComponent } from './node-editor.component';
@@ -292,6 +292,9 @@ describe('pushEdit — an addon’s own edit, on the base’s undo stack', () =>
 });
 
 describe('run lifecycle — for the run-history addon', () => {
+    // The pass the editor starts on mount can span frames; a run() during it joins it.
+    beforeEach(() => vi.waitFor(() => expect(host.finished.length).toBeGreaterThan(0)));
+
     /**
      * Three outputs rather than one union, so a consumer that only wants
      * finished runs writes one handler and never sees the rest.
