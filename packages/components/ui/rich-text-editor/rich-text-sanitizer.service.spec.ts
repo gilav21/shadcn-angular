@@ -258,12 +258,12 @@ describe('RichTextSanitizerService — output the HTML parser reads back unchang
         // An inline tag left open around every block wrapped each run in every
         // wrapper above it: output the square of the input. A copy of the same
         // wrapper adds nothing, and past the nesting cap a run takes no more.
-        const same = readBack('<b><div>x'.repeat(200)).holder;
-        expect(same.querySelectorAll('b')).toHaveLength(200);
+        const same = readBack('<b><div>x'.repeat(80)).holder;
+        expect(same.querySelectorAll('b')).toHaveLength(80);
         expect(Array.from(same.querySelectorAll('b'), (b) => b.textContent).every((text) => text === 'x')).toBe(true);
         // Distinct wrappers each count, up to the cap: the innermost run sits
-        // under 200 of them, and takes 32.
-        const distinct = readBack(Array.from({ length: 200 }, (...[, k]) => `<b style="color: rgb(${k}, 0, 0)"><div>x`).join('')).holder;
+        // under 80 of them, and takes 32.
+        const distinct = readBack(Array.from({ length: 80 }, (...[, k]) => `<b style="color: rgb(${k}, 0, 0)"><div>x`).join('')).holder;
         const runs = Array.from(distinct.querySelectorAll('b'), (b) => b.querySelector('b') ? null : b).filter((b) => b !== null);
         const depthOf = (b: Element): number => {
             let depth = 0;

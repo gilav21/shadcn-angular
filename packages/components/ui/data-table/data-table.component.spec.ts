@@ -5545,8 +5545,10 @@ describe('DataTableComponent - Tree row drag (tree mode)', () => {
             const container = component.scrollContainerRef()!.nativeElement;
             // Shorter than the four rows, so there is something to scroll (the container is a flex child of the host).
             Object.assign(container.style, { flex: 'none', height: '60px', maxHeight: '60px', overflow: 'auto' });
+            // Given explicitly: without layout there is no bottom edge to be near.
+            vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 60 } as DOMRect);
             startDrag(T_DATA[0]);
-            over(1, container.getBoundingClientRect().bottom - 5); // inside the dragged node's own subtree, at the bottom edge
+            over(1, 55); // inside the dragged node's own subtree, at the bottom edge
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             expect(container.scrollTop).toBeGreaterThan(0);
         });

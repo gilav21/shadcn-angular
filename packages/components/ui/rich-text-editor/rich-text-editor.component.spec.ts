@@ -9454,12 +9454,14 @@ describe('RichTextEditorComponent — targeted branch coverage top-up', () => {
         doc.execCommand = saved;
     });
 
-    it('queryEditorCommandState returns false when queryCommandState is unavailable', () => {
-        const doc = document as unknown as { queryCommandState?: unknown };
-        const saved = doc.queryCommandState;
-        delete doc.queryCommandState;
-        expect(priv().queryEditorCommandState('bold')).toBe(false);
-        doc.queryCommandState = saved;
+    it('queryEditorCommandState returns undefined when queryCommandState is unavailable', () => {
+        // Shadowed, not deleted: a browser keeps the method on Document.prototype.
+        Object.defineProperty(document, 'queryCommandState', { value: undefined, configurable: true });
+        try {
+            expect(priv().queryEditorCommandState('bold')).toBeUndefined();
+        } finally {
+            delete (document as unknown as { queryCommandState?: unknown }).queryCommandState;
+        }
     });
 
     it('overlayAnchor falls back to the content root when no container is present', () => {
