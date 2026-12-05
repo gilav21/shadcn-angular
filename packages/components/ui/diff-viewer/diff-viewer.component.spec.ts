@@ -231,11 +231,42 @@ describe('DiffViewerComponent', () => {
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand-up"] button')!.click();
         fixture.detectChanges();
         expect(shownOld().slice(24, 26)).toEqual(['57', '58']);
+        expect(bar()!.querySelector('[data-slot="diff-viewer-expand"]')!.textContent!.trim()).toBe('32 שורות ללא שינוי');
 
-        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand"]')!.click();
+        // Expanding all removes the pressed bar: keyboard focus lands on the diff body, not the page.
+        const expand = root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand"] button')!;
+        expect(expand.getAttribute('aria-expanded')).toBe('false');
+        expand.focus();
+        expand.click();
         fixture.detectChanges();
         expect(bar()).toBeNull();
         expect(shownOld()).toEqual(before.map((...[, i]) => String(i + 1)));
+        expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
+    });
+
+    /** UC-4: a run at a file edge has no change on its outer side, so it only expands toward its change. */
+    it('offers expand-up only before the first change and expand-down only after the last', () => {
+        const before = Array.from({ length: 80 }, (...[, i]) => `line ${i + 1}`);
+        const after = before.map((line, i) => (i === 39 ? `${line} edited` : line));
+        const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), context: 3 });
+        const root = fixture.nativeElement as HTMLElement;
+        const controls = () =>
+            Array.from(root.querySelectorAll('[data-slot="diff-viewer-collapsed"]'), (bar) =>
+                Array.from(bar.querySelectorAll('[data-slot^="diff-viewer-expand"]'), (control) => control.getAttribute('data-slot')),
+            );
+
+        expect(controls()).toEqual([
+            ['diff-viewer-expand', 'diff-viewer-expand-up'],
+            ['diff-viewer-expand-down', 'diff-viewer-expand'],
+        ]);
+
+        // A step that empties the step control's room keeps focus on the bar that is left.
+        const up = root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand-up"] button')!;
+        up.focus();
+        up.click();
+        fixture.detectChanges();
+        expect(controls()[0]).toEqual(['diff-viewer-expand']);
+        expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-collapsed"] [data-slot="diff-viewer-expand"] button'));
     });
 
     /** UC-4: only runs longer than 2·context collapse (an unchanged file whole), one hidden line reads in the singular, expandAll() opens every bar. */
@@ -292,6 +323,18 @@ describe('DiffViewerComponent', () => {
         expect(piece('[data-changed][data-token="number"]')).toEqual(['25']);
         expect(newSide().textContent).toBe('export const LIMIT = 25;');
 
+        // As painted: the row tint is the cell background, a token sets only its colour, and a
+        // changed word adds the word tint over its token colour.
+        const host = fixture.nativeElement as HTMLElement;
+        host.style.setProperty('--diff-add-bg', 'rgb(1, 2, 3)');
+        host.style.setProperty('--diff-add-word-bg', 'rgb(4, 5, 6)');
+        host.style.setProperty('--diff-token-keyword', 'rgb(7, 8, 9)');
+        host.style.setProperty('--diff-token-number', 'rgb(10, 11, 12)');
+        const style = (selector: string) => getComputedStyle(newSide().querySelector(selector)!);
+        expect(getComputedStyle(newSide().closest('[data-slot="diff-viewer-cell"]')!).backgroundColor).toBe('rgb(1, 2, 3)');
+        expect([style('[data-token="keyword"]').color, style('[data-token="keyword"]').backgroundColor]).toEqual(['rgb(7, 8, 9)', 'rgba(0, 0, 0, 0)']);
+        expect([style('[data-changed]').color, style('[data-changed]').backgroundColor]).toEqual(['rgb(10, 11, 12)', 'rgb(4, 5, 6)']);
+
         fixture.componentRef.setInput('wordDiff', false);
         fixture.detectChanges();
         expect(piece('[data-changed]')).toEqual([]);
@@ -317,6 +360,16 @@ describe('DiffViewerComponent', () => {
         expect(root.querySelector('[data-slot="diff-viewer-removed"]')!.textContent!.trim()).toBe('−1');
         const labels = Array.from(root.querySelectorAll('[data-slot="diff-viewer-label"]'), (label) => label.textContent!.trim());
         expect(labels).toEqual(['config.v1.json', 'config.v2.json']);
+        const spoken = () => root.querySelector('[data-slot="diff-viewer-summary"] .sr-only')!.textContent;
+        expect(spoken()).toBe('2 lines added, 1 line removed');
+
+        // A count of one reads in the singular in every locale; the he locale also turns the chrome right-to-left.
+        fixture.componentRef.setInput('newText', TS_NEW);
+        fixture.componentRef.setInput('oldText', TS_OLD);
+        fixture.componentRef.setInput('locale', 'he');
+        fixture.detectChanges();
+        expect(spoken()).toBe('שורה אחת נוספה, שורה אחת הוסרה');
+        expect(root.querySelector('[data-slot="diff-viewer"]')!.getAttribute('dir')).toBe('rtl');
     });
 
     /** T-16 */
@@ -332,6 +385,15 @@ describe('DiffViewerComponent', () => {
         fixture.componentRef.setInput('mode', 'unified');
         fixture.detectChanges();
         expect(prefixes()).toEqual(['שורה 2 הוסרה: ', 'שורה 3 הוסרה: ', 'שורה 2 נוספה: ']);
+
+        // A consumer's `collapsed` placeholder row in a precomputed diff is unchanged text: no prefix, no tint.
+        const placeholder = { kind: 'collapsed' as const, oldLine: '…', newLine: '…', oldNo: 1, newNo: 1 };
+        const precomputed = create({ diff: { rows: [placeholder], hunks: [], summary: { added: 0, removed: 0, changes: 0 }, degraded: false } });
+        const cells = (precomputed.nativeElement as HTMLElement).querySelectorAll('[data-slot="diff-viewer-cell"]');
+        expect(Array.from(cells, (cell) => [cell.getAttribute('data-kind'), cell.querySelector('.sr-only')])).toEqual([
+            ['equal', null],
+            ['equal', null],
+        ]);
     });
 
     /** UC-9 through the component: equal under the option, rendered as typed; unified shows the new spelling. */
@@ -389,6 +451,40 @@ describe('DiffViewerComponent', () => {
         expect([copyLabel(root, 'old'), copyLabel(root, 'new')]).not.toContain('Copied');
     });
 
+    /** UC-7 in unified mode: each change starts at its first removed line, and collapsed runs are skipped. */
+    it('Alt+↓/↑ walks the changes of a unified, collapsed diff and leaves form controls their own keys', () => {
+        const before = Array.from({ length: 80 }, (...[, i]) => `line ${i + 1}`);
+        const after = before.map((line, i) => ([10, 60].includes(i) ? `${line} edited` : line));
+        const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), mode: 'unified', context: 3 });
+        const root = fixture.nativeElement as HTMLElement;
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+        const status = () => root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
+        const press = (target: HTMLElement, key: string): KeyboardEvent => {
+            const event = new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true });
+            target.dispatchEvent(event);
+            fixture.detectChanges();
+            return event;
+        };
+        const focused = () => {
+            const row = document.activeElement as HTMLElement;
+            return [row.dataset['change'], row.dataset['side'], lineText(row, row.dataset['side'] as 'old')];
+        };
+
+        expect(press(body, 'ArrowDown').defaultPrevented).toBe(true);
+        expect(focused()).toEqual(['0', 'old', 'line 11']);
+        press(body, 'ArrowDown');
+        expect(focused()).toEqual(['1', 'old', 'line 61']);
+        expect(status()).toBe('Change 2 of 2');
+        press(body, 'ArrowUp');
+        expect(focused()).toEqual(['0', 'old', 'line 11']);
+
+        // A text field in the header keeps Alt+arrows: no navigation, nothing prevented.
+        const field = document.createElement('input');
+        root.querySelector('[data-slot="diff-viewer-header"]')!.append(field);
+        expect(press(field, 'ArrowDown').defaultPrevented).toBe(false);
+        expect(status()).toBe('Change 1 of 2');
+    });
+
     /** UC-7, the degenerate class: nothing to navigate. */
     it('navigating a diff without changes moves nothing and announces nothing', () => {
         const fixture = create({ oldText: TS_OLD, newText: TS_OLD });
@@ -431,7 +527,9 @@ describe('DiffViewerComponent custom header', () => {
         fixture.detectChanges();
         const root = fixture.nativeElement as HTMLElement;
 
-        expect(root.querySelector('[data-slot="diff-viewer-mode"]')).toBeNull();
+        // Nothing of the default header renders beside the custom one.
+        const defaults = ['mode', 'label', 'summary', 'previous', 'next', 'copy-old', 'copy-new'];
+        expect(defaults.filter((slot) => root.querySelector(`[data-slot="diff-viewer-${slot}"]`))).toEqual([]);
         expect(root.querySelector('[data-testid="file"]')!.textContent).toBe('orders.service.ts');
         expect(root.querySelector('[data-testid="counts"]')!.textContent).toBe('1/1/1 split');
         expect(root.querySelector('ui-diff-viewer-header [data-slot="diff-viewer-header"]')!.className).toContain('custom-header');

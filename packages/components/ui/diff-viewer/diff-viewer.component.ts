@@ -46,6 +46,7 @@ import {
     unchangedRuns,
     viewLines,
     type GapExpansion,
+    type UnchangedRun,
 } from './diff-viewer.utils';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import { DiffViewerRowComponent } from './sub/diff-viewer-row.component';
@@ -66,6 +67,10 @@ const COPIED_MS = 2000;
  *
  * Project a `<ui-diff-viewer-header>` to replace the header; pass a
  * precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker.
+ *
+ * Above 1,000 rendered lines the body is virtualized and takes a fixed height,
+ * `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or
+ * an ancestor to size a long diff.
  */
 @Component({
     selector: 'ui-diff-viewer',
@@ -168,16 +173,13 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
 
     private readonly hostWidth = signal<number | null>(null);
-    /** The mode rendered: split falls back to unified on a host narrower than {@link autoUnifiedBelow}. */
-    protected readonly effectiveMode = computed<DiffViewerMode>(() => {
-        const width = this.hostWidth();
-        return width !== null && width < this.autoUnifiedBelow() ? 'unified' : this.mode();
-    });
     /** The host is below the breakpoint: only unified can render, so the mode toggle is hidden. */
     protected readonly narrow = computed(() => {
         const width = this.hostWidth();
         return width !== null && width < this.autoUnifiedBelow();
     });
+    /** The mode rendered: split falls back to unified on a host narrower than {@link autoUnifiedBelow}. */
+    protected readonly effectiveMode = computed<DiffViewerMode>(() => (this.narrow() ? 'unified' : this.mode()));
 
     private readonly runs = computed(() => {
         const rows = this.result().rows;
@@ -188,16 +190,18 @@ export class DiffViewerComponent implements DiffViewerHost {
      * whenever the runs change (a new diff, `context` or `collapseUnchanged`): a precomputed
      * `[diff]` keeps its result when `context` changes, and old keys would open the wrong rows.
      */
-    private readonly expansions = linkedSignal<readonly { start: number; end: number }[], ReadonlyMap<number, GapExpansion>>({
+    private readonly expansions = linkedSignal<readonly UnchangedRun[], ReadonlyMap<number, GapExpansion>>({
         source: this.runs,
         computation: () => new Map(),
     });
     private readonly gaps = computed(() => collapsedGaps(this.runs(), this.result().rows.length, this.expansions()));
-    protected readonly lines = computed(() => viewLines(this.result().rows, this.gaps(), this.effectiveMode()));
+    /** The change index of each change block's first row, keyed by row index. */
+    private readonly starts = computed(() => changeStarts(this.result().rows));
+    protected readonly lines = computed(() => viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts()));
     protected readonly virtual = computed(() => this.lines().length > VIRTUALIZE_ABOVE);
     protected readonly expandStep = EXPAND_STEP;
 
-    protected readonly changeTotal = computed(() => changeStarts(this.result().rows).size);
+    protected readonly changeTotal = computed(() => this.starts().size);
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
     private readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
@@ -211,9 +215,14 @@ export class DiffViewerComponent implements DiffViewerHost {
         return `${Math.max(2, String(widest).length) + 1}ch`;
     });
 
-    protected readonly summaryText = computed(() =>
-        interpolate(this.t().summary, { added: this.summary().added, removed: this.summary().removed }),
-    );
+    protected readonly summaryText = computed(() => {
+        const t = this.t();
+        const { added, removed } = this.summary();
+        return interpolate(t.summary, {
+            added: added === 1 ? t.addedOne : interpolate(t.addedMany, { count: added }),
+            removed: removed === 1 ? t.removedOne : interpolate(t.removedMany, { count: removed }),
+        });
+    });
 
     protected readonly classes = computed(() =>
         cn('diff-viewer flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border bg-background', this.class()),
@@ -260,8 +269,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         // afterNextRender never runs on the server, so ResizeObserver exists here.
         afterNextRender(() => {
             // Measured now, not on the first observer callback, so a narrow host never paints a split frame.
-            this.hostWidth.set(this.element.nativeElement.getBoundingClientRect().width);
-            const observer = new ResizeObserver(([entry]) => this.hostWidth.set(entry.contentRect.width));
+            // Both reads are the untransformed border box, so the first frame and the observer agree.
+            this.hostWidth.set(this.element.nativeElement.offsetWidth);
+            const observer = new ResizeObserver(([entry]) => this.hostWidth.set(entry.borderBoxSize[0].inlineSize));
             observer.observe(this.element.nativeElement);
             destroyRef.onDestroy(() => observer.disconnect());
         });
@@ -313,7 +323,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
-        if (!event.altKey) return;
+        // Alt+↑/↓ belongs to a form control in a projected header (a native select opens on it).
+        if (!event.altKey || isFormControl(event.target)) return;
         if (event.key === 'ArrowDown') this.nextChange();
         else if (event.key === 'ArrowUp') this.previousChange();
         else return;
@@ -359,6 +370,17 @@ export class DiffViewerComponent implements DiffViewerHost {
         const opened = next.get(gap.key) ?? { top: 0, bottom: 0 };
         next.set(gap.key, { top: opened.top + top, bottom: opened.bottom + bottom });
         this.expansions.set(next);
+        // The pressed control may be gone (the bar emptied, a step button no longer fits, or the body
+        // switched to virtual): keep keyboard focus on what is left of the bar, else on the body.
+        afterNextRender(() => this.refocusGap(gap.key), { injector: this.injector });
+    }
+
+    private refocusGap(key: number): void {
+        const root = this.element.nativeElement;
+        if (root.contains(document.activeElement) && document.activeElement !== document.body) return;
+        const bar = root.querySelector<HTMLElement>(`[data-gap="${key}"] [data-slot="diff-viewer-expand"] button`);
+        const body = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]');
+        (bar ?? body)?.focus();
     }
 
     private goToChange(index: number): void {
@@ -382,4 +404,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         target?.scrollIntoView({ block: 'nearest' });
         return target !== null;
     }
+}
+
+/** A text field, select or editable element, which handles its own Alt+arrow keys. */
+function isFormControl(target: EventTarget | null): boolean {
+    return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName));
 }

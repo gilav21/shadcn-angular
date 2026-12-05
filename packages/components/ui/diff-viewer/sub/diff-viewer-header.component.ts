@@ -34,7 +34,7 @@ export class DiffViewerHeaderComponent {
     readonly class = input('');
 
     protected readonly viewer = inject(DIFF_VIEWER);
-    protected readonly template = contentChild<TemplateRef<DiffViewerHeaderContext>>(TemplateRef);
+    protected readonly template = contentChild<TemplateRef<DiffViewerHeaderContext>>(TemplateRef, { descendants: false });
 
     protected readonly classes = computed(() =>
         cn('diff-viewer-header flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 text-sm', this.class()),

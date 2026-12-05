@@ -6,6 +6,8 @@ import type { LocaleMeta } from '../../lib/i18n';
  *
  * - `addedLine` / `removedLine` are the screen-reader prefixes of changed lines.
  * - `unchangedLine` / `unchangedLines` label a collapse bar (singular / plural).
+ * - `summary` joins the `addedOne`/`addedMany` and `removedOne`/`removedMany`
+ *   phrases (singular for a count of 1, else plural) into the screen-reader summary.
  * - `changePosition` is announced in the live region while navigating changes.
  */
 export interface DiffViewerLocale extends LocaleMeta {
@@ -20,6 +22,10 @@ export interface DiffViewerLocale extends LocaleMeta {
     oldLabel: string;
     newLabel: string;
     summary: string;
+    addedOne: string;
+    addedMany: string;
+    removedOne: string;
+    removedMany: string;
     /** Accessible name of the focusable diff body, the keyboard entry point for Alt+↑/↓. */
     changes: string;
     addedLine: string;
@@ -46,7 +52,11 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         copied: 'Copied',
         oldLabel: 'Original',
         newLabel: 'Modified',
-        summary: '{added} lines added, {removed} lines removed',
+        summary: '{added}, {removed}',
+        addedOne: '1 line added',
+        addedMany: '{count} lines added',
+        removedOne: '1 line removed',
+        removedMany: '{count} lines removed',
         changes: 'Changes',
         addedLine: 'Added line {n}: ',
         removedLine: 'Removed line {n}: ',
@@ -71,7 +81,11 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         copied: 'הועתק',
         oldLabel: 'מקור',
         newLabel: 'מעודכן',
-        summary: '{added} שורות נוספו, {removed} שורות הוסרו',
+        summary: '{added}, {removed}',
+        addedOne: 'שורה אחת נוספה',
+        addedMany: '{count} שורות נוספו',
+        removedOne: 'שורה אחת הוסרה',
+        removedMany: '{count} שורות הוסרו',
         changes: 'שינויים',
         addedLine: 'שורה {n} נוספה: ',
         removedLine: 'שורה {n} הוסרה: ',
@@ -96,12 +110,16 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         copied: 'تم النسخ',
         oldLabel: 'الأصلي',
         newLabel: 'المعدل',
-        summary: 'أضيف {added} سطر، وحذف {removed} سطر',
+        summary: '{added}، {removed}',
+        addedOne: 'أضيف سطر واحد',
+        addedMany: 'الأسطر المضافة: {count}',
+        removedOne: 'حذف سطر واحد',
+        removedMany: 'الأسطر المحذوفة: {count}',
         changes: 'التغييرات',
         addedLine: 'السطر {n} مضاف: ',
         removedLine: 'السطر {n} محذوف: ',
         unchangedLine: 'سطر واحد دون تغيير',
-        unchangedLines: '{count} أسطر دون تغيير',
+        unchangedLines: 'أسطر دون تغيير: {count}',
         expandUp: 'عرض {count} أسطر أخرى فوق التغيير التالي',
         expandDown: 'عرض {count} أسطر أخرى تحت التغيير السابق',
         changePosition: 'التغيير {index} من {total}',

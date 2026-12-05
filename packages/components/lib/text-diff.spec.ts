@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     computeHunks,
     computeTextDiff,
+    DEFAULT_MAX_COST,
     diffWords,
     splitLines,
     type DiffRow,
@@ -246,6 +247,10 @@ describe('computeTextDiff', () => {
             // An equal row pairs two copies of one line, never two different lines.
             const mispaired = diff.rows.filter((row) => row.kind === 'equal' && row.oldLine !== row.newLine);
             expect(mispaired, `seed ${seed} run ${run}`).toEqual([]);
+            // Each side's line numbers count its own lines in order, whatever the row kinds.
+            const numbers = (side: 'oldNo' | 'newNo'): number[] => diff.rows.flatMap((row) => (row[side] === undefined ? [] : [row[side]]));
+            expect(numbers('oldNo'), `seed ${seed} run ${run}`).toEqual(original.map((...[, i]) => i + 1));
+            expect(numbers('newNo'), `seed ${seed} run ${run}`).toEqual(edited.map((...[, i]) => i + 1));
         }
     });
 
@@ -293,6 +298,12 @@ describe('computeTextDiff', () => {
         const edited = 'function load() {\n    return fetchAll();   \n}\nconst mode = "fast";\n';
 
         expect(changes(computeTextDiff(old, edited).rows).map((row) => row.kind)).toEqual(['modify', 'modify']);
+        // Trailing whitespace alone is a change by default, and only the trailing run is emphasised.
+        const trailing = computeTextDiff('return total;\n', 'return total;  \n').rows[0];
+        expect(trailing.kind).toBe('modify');
+        expect(changedText(trailing.words!.old)).toEqual([]);
+        expect(changedText(trailing.words!.new)).toEqual(['  ']);
+        expect(computeTextDiff('return total;\n', 'return total;  \n', { ignoreWhitespace: true }).rows[0].kind).toBe('equal');
 
         const loose = computeTextDiff(old, edited, { ignoreWhitespace: true, ignoreCase: true });
         expect(loose.rows.every((row) => row.kind === 'equal')).toBe(true);
@@ -360,6 +371,26 @@ describe('computeTextDiff', () => {
         const capped = computeTextDiff(old, edited, { maxCost: 50 });
         expect(capped.degraded).toBe(true);
         expect(sidesOf(capped.rows)).toEqual({ old: ORDER_SERVICE, new: ORDER_SERVICE.map((line, i) => (i % 10 === 0 ? `${line} // touched` : line)) });
+    });
+
+    /** T-7, the cap bounds the whole call: word diffs spend what the line search left, then pairs go whole. */
+    it('word diffs share the maxCost budget and fall back to whole-line emphasis once it is spent', () => {
+        const sentence = 'the quick brown fox jumps over the lazy dog while the cat sleeps on a warm mat near the door';
+        const old = Array.from({ length: 40 }, (...[, i]) => `Paragraph ${i}: ${sentence}`);
+        const edited = old.map((line, i) => line.replace('lazy', `sleepy${i}`));
+        const emphasis = (maxCost: number): string[] =>
+            computeTextDiff(textOf(old), textOf(edited), { maxCost }).rows.map((row) =>
+                row.words!.new.filter((word) => word.changed).map((word) => word.text).join('|'),
+            );
+
+        // The default budget emphasises only the replaced word of every pair.
+        expect(emphasis(DEFAULT_MAX_COST)).toEqual(edited.map((...[, i]) => `sleepy${i}`));
+        // This budget finishes the 40-line search, then runs out part way through the word diffs.
+        const tight = computeTextDiff(textOf(old), textOf(edited), { maxCost: 1800 });
+        expect(tight.degraded).toBe(false);
+        expect(tight.rows[0].words!.new.filter((word) => word.changed).map((word) => word.text)).toEqual(['sleepy0']);
+        expect(tight.rows.at(-1)!.words).toEqual({ old: [{ text: old.at(-1), changed: true }], new: [{ text: edited.at(-1), changed: true }] });
+        expect(sidesOf(tight.rows)).toEqual({ old, new: edited });
     });
 
     /** T-8 */

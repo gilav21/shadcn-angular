@@ -1,5 +1,5 @@
 import { tokenizeLine, type LanguagePattern } from '../../lib/code-highlight';
-import { isChange, type DiffRow, type DiffWord } from '../../lib/text-diff';
+import { changeBlocks, isChange, type DiffRow, type DiffWord } from '../../lib/text-diff';
 import type { DiffGap, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
 
 /** Rows one "expand up" or "expand down" press reveals. */
@@ -9,6 +9,12 @@ export const EXPAND_STEP = 20;
 export interface GapExpansion {
     readonly top: number;
     readonly bottom: number;
+}
+
+/** Rows `[start, end)` of an unchanged run a viewer may hide. */
+export interface UnchangedRun {
+    readonly start: number;
+    readonly end: number;
 }
 
 /** One run of a painted line: its text, its syntax token (`null` for plain text) and whether the word changed. */
@@ -25,8 +31,8 @@ export interface LinePiece {
  * whole, as UC-4 specifies. A run at a file edge keeps context on its inner side
  * only, and an unchanged file is one run with no change beside it.
  */
-export function unchangedRuns(rows: readonly DiffRow[], context: number): { start: number; end: number }[] {
-    const runs: { start: number; end: number }[] = [];
+export function unchangedRuns(rows: readonly DiffRow[], context: number): UnchangedRun[] {
+    const runs: UnchangedRun[] = [];
     let start = 0;
     while (start < rows.length) {
         let end = start;
@@ -44,7 +50,7 @@ export function unchangedRuns(rows: readonly DiffRow[], context: number): { star
  * either end. A run opened completely has no bar.
  */
 export function collapsedGaps(
-    runs: readonly { start: number; end: number }[],
+    runs: readonly UnchangedRun[],
     rowCount: number,
     expansions: ReadonlyMap<number, GapExpansion>,
 ): DiffGap[] {
@@ -61,21 +67,22 @@ export function collapsedGaps(
 }
 
 /** The index of the change block each block's first row starts, keyed by row index. */
-export function changeStarts(rows: readonly DiffRow[]): Map<number, number> {
-    const starts = new Map<number, number>();
-    rows.forEach((row, i) => {
-        if (isChange(row) && (i === 0 || !isChange(rows[i - 1]))) starts.set(i, starts.size);
-    });
-    return starts;
+export function changeStarts(rows: readonly DiffRow[]): ReadonlyMap<number, number> {
+    return new Map(changeBlocks(rows).map((block, index) => [block.start, index]));
 }
 
 /**
  * The rendered lines: one per row in split mode; in unified mode an unchanged
  * row is one line and a change block lists every old line before every new
- * one, as `git diff` does. Hidden runs become one gap line each.
+ * one, as `git diff` does. Hidden runs become one gap line each. `starts` is
+ * {@link changeStarts} of `rows`, which marks the first line of each change.
  */
-export function viewLines(rows: readonly DiffRow[], gaps: readonly DiffGap[], mode: DiffViewerMode): DiffViewLine[] {
-    const starts = changeStarts(rows);
+export function viewLines(
+    rows: readonly DiffRow[],
+    gaps: readonly DiffGap[],
+    mode: DiffViewerMode,
+    starts: ReadonlyMap<number, number>,
+): DiffViewLine[] {
     const lines: DiffViewLine[] = [];
     let gapIndex = 0;
     let i = 0;

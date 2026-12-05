@@ -11,9 +11,10 @@
  * visited, or one matching line followed — costs one unit, and once
  * `maxCost` units are spent the search stops and the changed middle is reported
  * as one block replacement, flagged `degraded`. Two unrelated large files then
- * cost a fixed amount of work instead of hanging the page. The word diff of each
- * modified line pair runs under its own fixed cap (500 tokens a side), not under
- * `maxCost`.
+ * cost a fixed amount of work instead of hanging the page. The word diffs of the
+ * modified line pairs draw on what the line search left of the same budget, so
+ * `maxCost` bounds the whole call: once it is spent, the remaining pairs are
+ * emphasised whole, and so is any side longer than 500 tokens.
  *
  * Everything here is pure, so a diff can be computed on a server or in a worker
  * and handed to `ui-diff-viewer` through its `diff` input.
@@ -102,18 +103,11 @@ export interface TextDiffOptions {
 /** Options {@link diffWords} reads. */
 export type WordDiffOptions = Pick<TextDiffOptions, 'ignoreWhitespace' | 'ignoreCase'>;
 
-/** The default cost cap: about 20 ms of search on a laptop. */
+/** The default cost cap, shared by the line search and every word diff of one call. */
 export const DEFAULT_MAX_COST = 2_000_000;
 
 /** Past this many tokens on either side, a modify row is emphasised whole instead of word by word. */
 const MAX_WORD_TOKENS = 500;
-
-/**
- * The cap for one word diff: far above what two 500-token lines need in
- * practice. A pair that does reach it keeps its common prefix and suffix and
- * emphasises the middle whole, as a degraded line diff does.
- */
-const WORD_MAX_COST = (MAX_WORD_TOKENS * 2) ** 2;
 
 const DEFAULT_CONTEXT = 3;
 
@@ -207,6 +201,11 @@ class MyersSearch {
         return this.remaining < 0;
     }
 
+    /** Steps not yet spent, never below zero. */
+    get left(): number {
+        return Math.max(0, this.remaining);
+    }
+
     /**
      * Append the script for the box `[lo, aHi) × [bStart, bHi)`. The box never
      * starts with a common line: the first box is trimmed by {@link editScript},
@@ -255,9 +254,9 @@ class MyersSearch {
         backward[offset + 1] = 0;
         const delta = n - m;
         const front = delta % 2 !== 0;
-        const window = { forwardStart: 0, forwardEnd: 0, backwardStart: 0, backwardEnd: 0 };
+        const trim = { forwardStart: 0, forwardEnd: 0, backwardStart: 0, backwardEnd: 0 };
 
-        const state: SnakeState = { aLo, bLo, n, m, offset, delta, front, forward, backward, window };
+        const state: SnakeState = { aLo, bLo, n, m, offset, delta, front, forward, backward, trim };
 
         for (let d = 0; ; d++) {
             this.remaining--;
@@ -268,25 +267,25 @@ class MyersSearch {
     }
 
     private forwardStep(d: number, s: SnakeState): [number, number] | null {
-        const { forward, offset, window } = s;
-        for (let k = -d + window.forwardStart; k <= d - window.forwardEnd; k += 2) {
+        const { forward, offset, trim } = s;
+        for (let k = -d + trim.forwardStart; k <= d - trim.forwardEnd; k += 2) {
             const x = this.snakeForward(furthestStart(forward, offset + k, k, d), k, s);
             const y = x - k;
             forward[offset + k] = x;
-            if (x > s.n) window.forwardEnd += 2;
-            else if (y > s.m) window.forwardStart += 2;
+            if (x > s.n) trim.forwardEnd += 2;
+            else if (y > s.m) trim.forwardStart += 2;
             else if (s.front && forwardMeetsBackward(x, k, s)) return [x, y];
         }
         return null;
     }
 
     private backwardStep(d: number, s: SnakeState): [number, number] | null {
-        const { backward, offset, window } = s;
-        for (let k = -d + window.backwardStart; k <= d - window.backwardEnd; k += 2) {
+        const { backward, offset, trim } = s;
+        for (let k = -d + trim.backwardStart; k <= d - trim.backwardEnd; k += 2) {
             const x = this.snakeBackward(furthestStart(backward, offset + k, k, d), k, s);
             backward[offset + k] = x;
-            if (x > s.n) window.backwardEnd += 2;
-            else if (x - k > s.m) window.backwardStart += 2;
+            if (x > s.n) trim.backwardEnd += 2;
+            else if (x - k > s.m) trim.backwardStart += 2;
             else if (!s.front) {
                 const split = backwardMeetsForward(x, k, s);
                 if (split) return split;
@@ -349,14 +348,14 @@ interface SnakeState {
     readonly front: boolean;
     readonly forward: Int32Array;
     readonly backward: Int32Array;
-    readonly window: { forwardStart: number; forwardEnd: number; backwardStart: number; backwardEnd: number };
+    readonly trim: { forwardStart: number; forwardEnd: number; backwardStart: number; backwardEnd: number };
 }
 
 /**
  * The shortest edit script from `a` to `b`, or — when `budget` runs out — the
  * common prefix and suffix around one block replacement, with `degraded` set.
  */
-function editScript(a: Int32Array, b: Int32Array, maxCost: number): { edits: Edit[]; degraded: boolean } {
+function editScript(a: Int32Array, b: Int32Array, maxCost: number): { edits: Edit[]; degraded: boolean; left: number } {
     let prefix = 0;
     while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix++;
     let suffix = 0;
@@ -365,12 +364,12 @@ function editScript(a: Int32Array, b: Int32Array, maxCost: number): { edits: Edi
     const search = new MyersSearch(a, b, maxCost);
     search.run(prefix, a.length - suffix, prefix, b.length - suffix);
     if (!search.exhausted) {
-        return { edits: slideDown(withEnds(search.edits, prefix, suffix, a.length, b.length), a, b), degraded: false };
+        return { edits: slideDown(withEnds(search.edits, prefix, suffix, a.length, b.length), a, b), degraded: false, left: search.left };
     }
     const block: Edit[] = [];
     for (let i = prefix; i < a.length - suffix; i++) block.push({ op: Op.Remove, a: i, b: prefix });
     for (let j = prefix; j < b.length - suffix; j++) block.push({ op: Op.Add, a: a.length - suffix, b: j });
-    return { edits: withEnds(block, prefix, suffix, a.length, b.length), degraded: true };
+    return { edits: withEnds(block, prefix, suffix, a.length, b.length), degraded: true, left: 0 };
 }
 
 /**
@@ -495,9 +494,10 @@ export function computeTextDiff(oldText: string, newText: string, options: TextD
     const oldLines = splitLines(oldText);
     const newLines = splitLines(newText);
     const [a, b] = intern(oldLines, newLines, (line) => lineKey(line, options));
-    const { edits, degraded } = editScript(a, b, options.maxCost ?? DEFAULT_MAX_COST);
+    const { edits, degraded, left } = editScript(a, b, options.maxCost ?? DEFAULT_MAX_COST);
     // A degraded diff pairs unrelated lines: emphasising their words would be noise, and costs what the cap saved.
-    const words = options.wordDiff !== false && !degraded ? (o: string, n: string) => diffWords(o, n, options) : null;
+    const budget = { left };
+    const words = options.wordDiff !== false && !degraded ? (o: string, n: string) => wordsWithin(o, n, options, budget) : null;
     const rows = rowsOf(edits, oldLines, newLines, words);
     return {
         rows,
@@ -612,14 +612,23 @@ function runsOf(tokens: readonly string[], changed: ReadonlySet<number>): DiffWo
  * The word segments of a changed line pair: the tokens only one side has are
  * `changed`. A side longer than 500 tokens — a minified bundle, say — is
  * emphasised whole instead, which keeps one long line from costing more than
- * the rest of the diff.
+ * the rest of the diff. The search may spend {@link DEFAULT_MAX_COST} steps.
  */
 export function diffWords(oldLine: string, newLine: string, options: WordDiffOptions = {}): DiffRowWords {
+    return wordsWithin(oldLine, newLine, options, { left: DEFAULT_MAX_COST });
+}
+
+/**
+ * {@link diffWords} paid from `budget`, which every pair of one diff shares. An
+ * empty budget emphasises the pair whole; a pair that runs it out mid-search
+ * keeps its common prefix and suffix and emphasises the middle whole.
+ */
+function wordsWithin(oldLine: string, newLine: string, options: WordDiffOptions, budget: { left: number }): DiffRowWords {
+    const whole = { old: [{ text: oldLine, changed: true }], new: [{ text: newLine, changed: true }] };
+    if (budget.left === 0) return whole;
     const oldTokens = wordTokens(oldLine);
     const newTokens = wordTokens(newLine);
-    if (oldTokens.length > MAX_WORD_TOKENS || newTokens.length > MAX_WORD_TOKENS) {
-        return { old: [{ text: oldLine, changed: true }], new: [{ text: newLine, changed: true }] };
-    }
+    if (oldTokens.length > MAX_WORD_TOKENS || newTokens.length > MAX_WORD_TOKENS) return whole;
     const oldCompared = comparedTokens(oldTokens, options);
     const newCompared = comparedTokens(newTokens, options);
     const [a, b] = intern(
@@ -627,7 +636,8 @@ export function diffWords(oldLine: string, newLine: string, options: WordDiffOpt
         newCompared.map((i) => newTokens[i]),
         (token) => wordKey(token, options),
     );
-    const { edits } = editScript(a, b, WORD_MAX_COST);
+    const { edits, left } = editScript(a, b, budget.left);
+    budget.left = left;
     const removed = new Set<number>();
     const added = new Set<number>();
     for (const edit of edits) {

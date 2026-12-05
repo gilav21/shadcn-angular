@@ -4,7 +4,7 @@ import type { LanguagePattern } from '../../../lib/code-highlight';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
-import type { DiffLineSide, DiffViewLine } from '../diff-viewer.types';
+import type { DiffLineSide, DiffRowKind, DiffViewLine } from '../diff-viewer.types';
 import { paintLine, type LinePiece } from '../diff-viewer.utils';
 
 const SIGNS: Record<DiffLineSide, string> = { old: '−', new: '+', both: '' };
@@ -112,9 +112,12 @@ export class DiffViewerRowComponent {
     }
 }
 
-/** The tint of one side of a row: a modified row is removed on the old side and added on the new. */
-function cellKind(kind: string, side: DiffLineSide): CellKind {
-    if (kind === 'equal' || side === 'both') return 'equal';
+/**
+ * The tint of one side of a row: a modified row is removed on the old side and added on the new.
+ * A `collapsed` row (a consumer's own placeholder in a precomputed diff) is unchanged text.
+ */
+function cellKind(kind: DiffRowKind, side: DiffLineSide): CellKind {
+    if (kind === 'equal' || kind === 'collapsed' || side === 'both') return 'equal';
     if (kind === 'modify') return side === 'old' ? 'remove' : 'add';
     if (kind === 'add') return side === 'new' ? 'add' : 'empty';
     return side === 'old' ? 'remove' : 'empty';

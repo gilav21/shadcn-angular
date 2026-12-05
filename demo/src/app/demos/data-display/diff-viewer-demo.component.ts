@@ -210,15 +210,16 @@ order by name;
     prose: `<div dir="rtl">
   <ui-diff-viewer [oldText]="before" [newText]="after" locale="he" oldLabel="2.4" newLabel="2.5" />
 </div>`,
-    customHeader: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json">
+    customHeader: `<!-- In the component: readonly decision = signal<'accepted' | 'rejected' | null>(null); -->
+<ui-diff-viewer [oldText]="before" [newText]="after" language="json">
   <ui-diff-viewer-header>
     <ng-template let-summary>
       <span class="font-medium">config.json</span>
       <ui-badge variant="outline">+{{ summary.added }}</ui-badge>
       <ui-badge variant="outline">−{{ summary.removed }}</ui-badge>
       <span class="flex-1"></span>
-      <ui-button size="sm" variant="outline" (click)="reject()">Reject</ui-button>
-      <ui-button size="sm" (click)="accept()">Accept</ui-button>
+      <ui-button size="sm" variant="outline" (click)="decision.set('rejected')">Reject</ui-button>
+      <ui-button size="sm" (click)="decision.set('accepted')">Accept</ui-button>
     </ng-template>
   </ui-diff-viewer-header>
 </ui-diff-viewer>`,

@@ -168,6 +168,7 @@ describe('DiffViewerComponent (browser)', () => {
             host.collapseUnchanged.set(false);
         });
         const rowCount = () => root.querySelectorAll('[data-slot="diff-viewer-row"]').length;
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')!.hasAttribute('data-virtual')).toBe(true);
         expect(rowCount()).toBeGreaterThan(0);
         expect(rowCount()).toBeLessThanOrEqual(300);
 
@@ -186,6 +187,25 @@ describe('DiffViewerComponent (browser)', () => {
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.click();
         await settle(fixture);
         expect((document.activeElement as HTMLElement).dataset['change']).toBe('0');
+    });
+
+    /** T-17, the threshold: up to 1,000 rendered lines are a plain list, past it the body is virtualized. */
+    it('virtualizes only above 1,000 rendered lines', async () => {
+        const module = (count: number) => Array.from({ length: count }, (...[, i]) => `export const flag${i} = ${i % 2 === 0};`);
+        const edit = (lines: string[]) => lines.map((line, i) => (i === 500 ? line.replace('flag', 'option') : line)).join('\n');
+        const { fixture, host, root } = await render((h) => {
+            h.oldText.set(module(1000).join('\n'));
+            h.newText.set(edit(module(1000)));
+        });
+        const virtualized = () => root.querySelector('[data-slot="virtual-scroll"]') !== null;
+        expect(root.querySelectorAll('[data-slot="diff-viewer-row"]')).toHaveLength(1000);
+        expect(virtualized()).toBe(false);
+
+        host.oldText.set(module(1001).join('\n'));
+        host.newText.set(edit(module(1001)));
+        await settle(fixture);
+        expect(virtualized()).toBe(true);
+        expect(root.querySelectorAll('[data-slot="diff-viewer-row"]').length).toBeLessThanOrEqual(300);
     });
 
     /** T-19 */
@@ -213,6 +233,7 @@ describe('DiffViewerComponent (browser)', () => {
         host.newText.set(LONG_NEW.join('\n'));
         host.language.set('typescript');
         await settle(fixture);
+        expect(lines().length).toBeGreaterThan(0);
         expect(lines().every((line) => line.getAttribute('dir') === 'ltr')).toBe(true);
     });
 
@@ -229,6 +250,8 @@ describe('DiffViewerComponent (browser)', () => {
 
         expect(host.mode()).toBe('split');
         expect(viewer.dataset['mode']).toBe('unified');
+        // Only unified can render, so the toggle is hidden whatever the binding.
+        expect(viewer.querySelector('[data-slot="diff-viewer-mode"]')).toBeNull();
         expect(viewer.getBoundingClientRect().right).toBeLessThanOrEqual(320);
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
 

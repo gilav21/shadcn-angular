@@ -146,6 +146,7 @@ const meta: Meta<DiffViewerStoryProps> = {
         oldLabel: 'cart.service.ts',
         newLabel: 'cart.service.ts',
         autoUnifiedBelow: 640,
+        locale: 'en',
     },
 };
 
