@@ -5586,7 +5586,7 @@
         {
           "name": "flash",
           "type": "CellFlash | null",
-          "description": "",
+          "description": "The cell's flash as {@link DataTableComponent.getCellFlash} gives it: `null` while the cell is not flashing.",
           "default": "null, { alias: 'uiDataTableCellFlash' }"
         }
       ],

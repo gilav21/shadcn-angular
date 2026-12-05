@@ -1889,7 +1889,12 @@ export class DataTableComponent<T>
         const key = String(col.accessorKey);
         // Not watched, so not walked either: the value may be large. `_` marks the table's own columns.
         if (col.enableCellFlash === false || key.startsWith('_')) continue;
-        rowMap.set(key, toCellContent(this.getCellValue(row, col.accessorKey, col)));
+        try {
+          rowMap.set(key, toCellContent(this.getCellValue(row, col.accessorKey, col)));
+        } catch {
+          // Left unwatched. Every sub-row is read, drawn or not, and an accessor
+          // written for other rows (a parent's, say) may throw on this one.
+        }
       }
       snapshot.set(getId(row), rowMap);
     }
@@ -2129,10 +2134,12 @@ export class DataTableComponent<T>
   }
 
   private checkCellFlashGetRowId(warnings: string[], isDefaultGetRowId: boolean): void {
-    if (this.enableCellFlash() && isDefaultGetRowId) {
+    if (!this.enableCellFlash() || !isDefaultGetRowId) return;
+    const lacksId = this.cellFlashRows(this.data()).some((row) => (row as Record<string, unknown>)['id'] == null);
+    if (lacksId) {
       warnings.push(
-        '[ui-data-table] enableCellFlash is active with the default getRowId. ' +
-          'Cell flash detection requires stable row IDs across data updates. ' +
+        '[ui-data-table] enableCellFlash is active with the default getRowId, and some rows have no `id`. ' +
+          'Such a row is identified by its content, so a changed one reads as a new row and does not flash. ' +
           'Provide a custom [getRowId] function.'
       );
     }

@@ -20,6 +20,7 @@ const BRIGHT_TINT = 'var(--_ring, 0 0 transparent), inset 0 0 0 100vmax color-mi
     host: { '[attr.data-flash]': 'flash()?.direction ?? null' },
 })
 export class DataTableCellFlashDirective implements OnChanges, OnDestroy {
+    /** The cell's flash as {@link DataTableComponent.getCellFlash} gives it: `null` while the cell is not flashing. */
     readonly flash = input<CellFlash | null>(null, { alias: 'uiDataTableCellFlash' });
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     private pulse: Animation | null = null;

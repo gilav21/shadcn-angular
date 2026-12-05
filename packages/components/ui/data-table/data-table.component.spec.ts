@@ -4855,7 +4855,19 @@ describe('DataTableComponent - Cell flash', () => {
         const child = { id: '8', name: 'Child', score: 1 };
         /** As an API marks a leaf: `children` holds something that is no list. */
         const leaf = { id: '9', name: 'Leaf', score: 1, children: false };
-        const tree = (score: number) => [{ id: '7', name: 'Parent', score: 5, children: [{ ...child, score }, { ...leaf, score }] }];
+        const tree = (score: number) => [{
+            id: '7', name: 'Parent', score: 5, owner: { name: `Ada ${score}` }, children: [
+                // From the second fetch the child has an owner too: nothing was there to have changed from.
+                { ...child, score, ...(score > 1 && { owner: { name: 'Bo' } }) },
+                { ...leaf, score },
+            ],
+        }];
+        /** Written for parent rows, whose cells alone call it: a leaf has no owner, and a template draws its cell. */
+        const owner = {
+            accessorKey: 'owner' as keyof NumRow, header: 'Owner', cell: () => '',
+            accessorFn: (row: NumRow) => (row as unknown as { owner: { name: string } }).owner.name,
+        };
+        fixture.componentRef.setInput('columns', [...NUM_COLUMNS, owner]);
         fixture.componentRef.setInput('enableSubRows', true);
         fixture.componentRef.setInput('data', tree(1));
         fixture.detectChanges();
@@ -4863,7 +4875,7 @@ describe('DataTableComponent - Cell flash', () => {
         fixture.componentRef.setInput('data', tree(2));
         fixture.detectChanges();
 
-        expect(Array.from(component.flashingCells(), ([key, flash]) => [key, flash.direction])).toEqual([['8:score', 'up'], ['9:score', 'up']]);
+        expect(Array.from(component.flashingCells(), ([key, flash]) => [key, flash.direction])).toEqual([['7:owner', 'changed'], ['8:score', 'up'], ['9:score', 'up']]);
     });
 
     it('drops its tints when turned off, and does not flash what changed meanwhile', () => {
@@ -6068,11 +6080,17 @@ describe('DataTableComponent - Configuration validation warnings', () => {
         expect(errors.some((e) => e.includes('unstable IDs for tree data'))).toBe(true);
     });
 
-    it('warns when enableCellFlash uses the default getRowId', async () => {
+    // The default getRowId matches by `id`; only a row without one is identified by its content.
+    it.each([
+        { rows: 'every row has an id', child: { id: '2', name: 'B' }, warned: false },
+        { rows: 'a sub-row has none', child: { name: 'B' }, warned: true },
+    ])('warns about cell flash under the default getRowId only when needed: $rows', async ({ child, warned }) => {
         const errors = await setupWithDevMode((f) => {
+            f.componentRef.setInput('data', [{ ...ROWS[0], children: [child] }]);
+            f.componentRef.setInput('enableSubRows', true);
             f.componentRef.setInput('enableCellFlash', true);
         });
-        expect(errors.some((e) => e.includes('Cell flash detection requires stable row IDs'))).toBe(true);
+        expect(errors.some((e) => e.includes('enableCellFlash is active with the default getRowId'))).toBe(warned);
     });
 
     it('warns when enableFloatingFilters is set but no column has enableFiltering', async () => {
