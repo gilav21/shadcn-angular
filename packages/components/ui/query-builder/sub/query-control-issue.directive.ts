@@ -9,6 +9,25 @@ import { QUERY_CONTROL_SELECTOR, applyToControls } from './query-control-name.di
  * its inner element; it removes only what it set, never a description the
  * control set itself.
  */
+/** Adds the issue to the control's own description (kept in `data-query-own-describedby`). */
+function markInvalid(control: HTMLElement, id: string): void {
+    if (control.dataset['queryIssue'] === undefined) control.dataset['queryOwnDescribedby'] = control.getAttribute('aria-describedby') ?? '';
+    const own = control.dataset['queryOwnDescribedby'];
+    control.setAttribute('aria-describedby', own ? `${own} ${id}` : id);
+    control.setAttribute('aria-invalid', 'true');
+    control.dataset['queryIssue'] = id;
+}
+
+/** Restores the control's own description, if it had one. */
+function clearInvalid(control: HTMLElement): void {
+    const own = control.dataset['queryOwnDescribedby'];
+    if (own) control.setAttribute('aria-describedby', own);
+    else control.removeAttribute('aria-describedby');
+    control.removeAttribute('aria-invalid');
+    delete control.dataset['queryIssue'];
+    delete control.dataset['queryOwnDescribedby'];
+}
+
 @Directive({
     selector: '[uiQueryControlIssue]',
 })
@@ -20,15 +39,8 @@ export class QueryControlIssueDirective {
     private readonly apply = (): void => {
         const id = this.issueId();
         for (const control of this.host.querySelectorAll<HTMLElement>(QUERY_CONTROL_SELECTOR)) {
-            if (id) {
-                if (control.getAttribute('aria-describedby') !== id) control.setAttribute('aria-describedby', id);
-                control.setAttribute('aria-invalid', 'true');
-                control.dataset['queryIssue'] = id;
-            } else if (control.dataset['queryIssue']) {
-                if (control.getAttribute('aria-describedby') === control.dataset['queryIssue']) control.removeAttribute('aria-describedby');
-                control.removeAttribute('aria-invalid');
-                delete control.dataset['queryIssue'];
-            }
+            if (id) markInvalid(control, id);
+            else if (control.dataset['queryIssue'] !== undefined) clearInvalid(control);
         }
     };
 

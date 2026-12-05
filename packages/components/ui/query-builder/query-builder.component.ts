@@ -36,7 +36,7 @@ import {
     ensureRuleIds,
     focusAfterRemoval,
     numberRules,
-    removeRule,
+    removeRule as withoutRule,
     replaceRule,
     updateGroup,
     type FocusTarget,
@@ -202,7 +202,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     removeRule(groupKey: string | null, group: QueryGroup, id: string): void {
         const removed = group.rules.find((r) => r.id === id);
         const focus = focusAfterRemoval(group, groupKey, id);
-        this.edit(removeRule(this.tree(), id));
+        this.edit(withoutRule(this.tree(), id));
         this.notify(removed?.type === 'group' ? this.t().groupRemoved : this.t().conditionRemoved, focus);
     }
 

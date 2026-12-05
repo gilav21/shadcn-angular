@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, type TemplateRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { toQueryDay, toQueryNumber, valueKind, type QueryCondition, type QueryField, type QueryFieldOption } from '../../../lib/query';
+import { toQueryDay, toQueryNumber, valueKind, type QueryCondition, type QueryField, type QueryFieldOption, type QueryValueKind } from '../../../lib/query';
 import { AutocompleteComponent } from '../../autocomplete';
 import { ChipListComponent } from '../../chip-list';
 import { DatePickerComponent } from '../../date-picker';
@@ -14,7 +14,7 @@ import { QueryControlIssueDirective } from './query-control-issue.directive';
 import { QueryControlNameDirective } from './query-control-name.directive';
 
 /** Which built-in editor a condition gets. */
-type QueryEditorKind = 'none' | 'custom' | 'text' | 'chips' | 'number' | 'number-range' | 'date' | 'date-range' | 'select' | 'options';
+type QueryEditorKind = 'none' | 'custom' | 'text' | 'text-range' | 'chips' | 'number' | 'number-range' | 'date' | 'date-range' | 'select' | 'options';
 
 function pad(n: number): string {
     return String(n).padStart(2, '0');
@@ -52,15 +52,24 @@ interface CustomEditor {
     readonly context: { $implicit: QueryValueEditorContext };
 }
 
-function editorKind(field: QueryField | undefined, condition: QueryCondition, custom: boolean): QueryEditorKind {
-    const kind = valueKind(condition.operator);
-    if (kind === 'none') return 'none';
-    if (custom) return 'custom';
+type ValueShape = Exclude<QueryValueKind, 'none'>;
+
+/**
+ * The built-in editor for a field type and the value shape its operator takes.
+ * The shape decides as much as the type: a field's own `operators` may give a
+ * number field `in` (a list, typed as chips) or a text field `between`.
+ */
+const BUILT_IN_EDITORS: Readonly<Record<string, Readonly<Record<ValueShape, QueryEditorKind>>>> = {
+    text: { single: 'text', range: 'text-range', list: 'chips' },
+    number: { single: 'number', range: 'number-range', list: 'chips' },
+    date: { single: 'date', range: 'date-range', list: 'chips' },
+    select: { single: 'select', range: 'text-range', list: 'options' },
+    multiselect: { single: 'select', range: 'text-range', list: 'options' },
+};
+
+function builtInEditor(field: QueryField | undefined, shape: ValueShape): QueryEditorKind {
     const type = field?.type ?? 'text';
-    if (type === 'number') return kind === 'range' ? 'number-range' : 'number';
-    if (type === 'date') return kind === 'range' ? 'date-range' : 'date';
-    if (type === 'select' || type === 'multiselect') return kind === 'list' ? 'options' : 'select';
-    return kind === 'list' ? 'chips' : 'text';
+    return (Object.hasOwn(BUILT_IN_EDITORS, type) ? BUILT_IN_EDITORS[type] : BUILT_IN_EDITORS['text'])[shape];
 }
 
 /** The value editor of one condition, matched to its field type and operator. */
@@ -116,7 +125,11 @@ export class QueryValueEditorComponent {
             },
         };
     });
-    protected readonly kind = computed(() => editorKind(this.field(), this.condition(), this.custom() !== null));
+    protected readonly kind = computed<QueryEditorKind>(() => {
+        const shape = valueKind(this.condition().operator);
+        if (shape === 'none') return 'none';
+        return this.custom() === null ? builtInEditor(this.field(), shape) : 'custom';
+    });
 
     protected readonly label = computed(() => this.builder.label('value', this.id()));
     protected readonly fromLabel = computed(() => this.builder.label('valueFrom', this.id()));
@@ -152,6 +165,10 @@ export class QueryValueEditorComponent {
 
     protected dateOf(value: unknown): Date | null {
         return fromQueryDate(value);
+    }
+
+    protected textOf(value: unknown): string {
+        return value == null ? '' : String(value);
     }
 
     protected numberOf(value: unknown): number | null {

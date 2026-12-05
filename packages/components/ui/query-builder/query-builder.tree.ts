@@ -23,7 +23,8 @@ function withUniqueIds(rule: QueryRule, seen: Set<string>): QueryRule {
  * would edit the wrong row. Returns `root` itself when nothing was missing.
  */
 export function ensureRuleIds(root: QueryGroup): QueryGroup {
-    const seen = new Set<string>();
+    // The root's id is taken too: a child sharing it would be edited as the root.
+    const seen = new Set<string>(root.id === undefined ? [] : [root.id]);
     const rules = root.rules.map((r) => withUniqueIds(r, seen));
     return rules.every((r, i) => r === root.rules[i]) ? root : { ...root, rules };
 }

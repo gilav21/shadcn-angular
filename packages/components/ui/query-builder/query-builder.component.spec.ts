@@ -60,6 +60,7 @@ class SimpleHost {
                 <span data-testid="rating-editor" [attr.data-operator]="ctx.operator" [attr.data-field]="ctx.field.name" [attr.data-label]="ctx.label"
                     [attr.aria-describedby]="ctx.issueId">{{ ctx.value }}</span>
                 <button type="button" data-testid="rate-4" (click)="ctx.setValue(4)">4 stars</button>
+                <input data-testid="rating-note" aria-describedby="rating-hint" />
             </ng-template>
             <ng-template uiQueryValueEditor="number" let-ctx>
                 <span data-testid="number-editor">{{ ctx.value }}</span>
@@ -201,6 +202,16 @@ describe('ui-query-builder — editing (T-8)', () => {
         await settle(fixture);
         await click(fixture, button(fixture, 'Remove condition 2'));
         expect(fixture.componentInstance.query().rules).toEqual([original]);
+
+        // A rule sharing the root's id gets a fresh one too: editing it must not replace the whole query.
+        const clash: QueryCondition = { ...cond('name', 'contains', 'ada'), id: 'root' };
+        fixture.componentInstance.query.set({ ...group('and', [clash]), id: 'root' });
+        await settle(fixture);
+        const box = all(fixture, '[data-slot="query-value"] input')[0] as HTMLInputElement;
+        box.value = 'Grace';
+        box.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        expect(fixture.componentInstance.query()).toEqual(expect.objectContaining({ type: 'group', id: 'root', rules: [expect.objectContaining({ value: 'Grace' })] }));
     });
 });
 
@@ -243,6 +254,22 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
         expect(trigger(fixture, 'Value for condition 3').textContent?.trim()).toBe('P2');
         expect((fixture.debugElement.query(By.directive(AutocompleteComponent)).componentInstance as AutocompleteComponent<unknown>).value())
             .toEqual([{ value: 'vip', label: 'vip' }]);
+
+        // A field's own `operators` can give any type a list or a range: the editor follows the value's shape.
+        host.fields.set([
+            { name: 'score', label: 'Score', type: 'number', operators: ['in', 'equals'] },
+            { name: 'code', label: 'Code', type: 'text', operators: ['between'] },
+            { name: 'level', label: 'Level', type: 'select', operators: ['between'], options: [{ value: 'a', label: 'A' }] },
+        ]);
+        host.query.set(group('and', [cond('score', 'in', [18]), cond('code', 'between', ['A', null]), cond('level', 'between', [null, null])]));
+        await settle(fixture);
+        expect(all(fixture, '[data-slot="query-value"]').map((v) => v.dataset['editor'])).toEqual(['chips', 'text-range', 'text-range']);
+        const [codeFrom, codeTo] = all(fixture, '[data-editor="text-range"]')[0].querySelectorAll('input');
+        expect([codeFrom.value, codeFrom.getAttribute('aria-label')]).toEqual(['A', 'From, condition 2']);
+        codeTo.value = 'M';
+        codeTo.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        expect(rootRules(host)[1]).toEqual(expect.objectContaining({ value: ['A', 'M'] }));
     });
 
     it('emits typed values: numbers stay numbers, dates are local ISO days, option lists hold option values', async () => {
@@ -401,7 +428,12 @@ describe('ui-query-builder — accessibility (T-11)', () => {
             'Value for condition 4',
             'Value for condition 5',
         ]);
-        expect(named('[data-slot="query-value"] button[aria-haspopup="dialog"]')).toEqual(['Value for condition 3', 'From, condition 6', 'To, condition 6']);
+        // A date picker's button keeps the picked date, its visible text, in its name.
+        const pickers = all(fixture, '[data-slot="query-value"] button[aria-haspopup="dialog"]');
+        expect(pickers.map((b) => b.textContent?.trim()).every(Boolean)).toBe(true);
+        expect(pickers.map((b) => b.getAttribute('aria-label'))).toEqual(
+            ['Value for condition 3', 'From, condition 6', 'To, condition 6'].map((label, i) => `${label}, ${pickers[i].textContent?.trim()}`),
+        );
         expect(button(fixture, 'Remove group 2')).toBeTruthy();
     });
 
@@ -508,6 +540,11 @@ describe('ui-query-builder — custom mode (T-14)', () => {
         const unrated = all(fixture, '[data-testid="rating-editor"]')[1];
         expect((fixture.nativeElement as HTMLElement).querySelector(`#${CSS.escape(unrated.getAttribute('aria-describedby') ?? '')}`)?.textContent?.trim()).toBe('Enter a value');
         expect(editor.getAttribute('aria-describedby')).toBeNull();
+        // A control's own description is kept beside the issue, and is all that remains once the issue is fixed.
+        const note = all(fixture, '[data-testid="rating-note"]')[1];
+        expect(note.getAttribute('aria-describedby')).toBe(`rating-hint ${unrated.getAttribute('aria-describedby')}`);
+        await click(fixture, all(fixture, '[data-testid="rate-4"]')[1]);
+        expect([note.getAttribute('aria-describedby'), note.getAttribute('aria-invalid')]).toEqual(['rating-hint', null]);
 
         await click(fixture, all(fixture, '[data-testid="rate-4"]')[0]);
         expect(fixture.componentInstance.query().rules[0]).toEqual(expect.objectContaining({ value: 4 }));

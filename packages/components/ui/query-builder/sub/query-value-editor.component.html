@@ -12,6 +12,12 @@
       <ui-input [ariaLabel]="label()" [placeholder]="t().valuePlaceholder" [value]="textValue()" (valueChange)="setValue($event)" />
     </div>
   }
+  @case ('text-range') {
+    <div data-slot="query-value" data-editor="text-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
+      <ui-input [ariaLabel]="fromLabel()" [value]="textOf(pairValue()[0])" (valueChange)="setBound(0, $event)" />
+      <ui-input [ariaLabel]="toLabel()" [value]="textOf(pairValue()[1])" (valueChange)="setBound(1, $event)" />
+    </div>
+  }
   @case ('chips') {
     <div data-slot="query-value" data-editor="chips" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
       <ui-chip-list [placeholder]="t().valuePlaceholder" [ngModel]="chips()" (ngModelChange)="setValue($event)" />

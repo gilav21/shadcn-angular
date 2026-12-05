@@ -4,15 +4,15 @@ import { DestroyRef, Directive, ElementRef, afterRenderEffect, inject, input } f
 export const QUERY_CONTROL_SELECTOR = 'input, button[role="combobox"], button[aria-haspopup]';
 
 /**
- * Runs `apply` when its signal inputs change and whenever the elements below
- * `host` are added or replaced: a library control may swap its inner element
- * (an `@if` toggle), and the new one must carry what the old one did. Only
- * child-list changes are observed, so the attributes `apply` sets never
- * re-trigger it, and nothing runs on change detection elsewhere in the app.
+ * Runs `apply` whenever the elements below `host` are added, replaced or
+ * re-texted: a library control may swap its inner element (an `@if` toggle),
+ * and the new one must carry what the old one did; a popup button's text is
+ * the picked value. Attribute changes are not observed, so what `apply` sets
+ * never re-triggers it, and nothing runs on change detection elsewhere.
  */
 export function applyToControls(host: HTMLElement, apply: () => void): void {
     const observer = new MutationObserver(apply);
-    observer.observe(host, { childList: true, subtree: true });
+    observer.observe(host, { childList: true, subtree: true, characterData: true });
     inject(DestroyRef).onDestroy(() => observer.disconnect());
 }
 
@@ -20,8 +20,11 @@ export function applyToControls(host: HTMLElement, apply: () => void): void {
  * Names the focusable element inside a library control that takes no
  * `ariaLabel` of its own (`ui-number-input`, `ui-date-picker`,
  * `ui-autocomplete`, `ui-chip-list`): its text box, or else its popup button.
- * The control binds no `aria-label` there, so nothing it renders overwrites
- * this one.
+ * A popup button's name keeps its visible text — the picked date — after the
+ * label ("Value for condition 3, Mar 14, 2027"), so the value is announced and
+ * the visible text stays in the name (WCAG 2.5.3). Where a control binds its
+ * own `aria-label` (`ui-chip-list` names its text box after its placeholder),
+ * this one is re-applied over it.
  */
 @Directive({
     selector: '[uiQueryControlName]',
@@ -32,7 +35,10 @@ export class QueryControlNameDirective {
 
     private readonly apply = (): void => {
         const control = this.host.querySelector(QUERY_CONTROL_SELECTOR);
-        if (control && control.getAttribute('aria-label') !== this.name()) control.setAttribute('aria-label', this.name());
+        if (!control) return;
+        const shown = control instanceof HTMLButtonElement ? control.textContent?.trim() : '';
+        const name = shown ? `${this.name()}, ${shown}` : this.name();
+        if (control.getAttribute('aria-label') !== name) control.setAttribute('aria-label', name);
     };
 
     protected readonly applyName = afterRenderEffect(this.apply);
