@@ -271,6 +271,8 @@ describe('RichTextSanitizerService — output the HTML parser reads back unchang
             return depth;
         };
         expect(Math.max(...runs.map(depthOf))).toBe(32);
+        // A block takes a wrapper once, even with another wrapper in between.
+        expect(service.sanitize('<b><div><i><div><b><div>x')).toBe('<div><div><div><i><b>x</b></i></div></div></div>');
         // A copy of the very wrapper around a run already adds nothing.
         expect(service.sanitize('<b><p><b>x</b></p></b>')).toBe('<p><b>x</b></p>');
     });
