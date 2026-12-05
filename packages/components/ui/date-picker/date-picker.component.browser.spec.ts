@@ -144,6 +144,26 @@ describe('DatePicker top-layer escape', () => {
     });
 });
 
+describe('Date pickers disabled while their popup holds focus', () => {
+    it('keep focus on the picker instead of dropping it to the document', async () => {
+        for (const picker of [DatePickerComponent, DateRangePickerComponent]) {
+            const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+            fixture.autoDetectChanges();
+            const host: HTMLElement = fixture.nativeElement;
+            await userEvent.click(host.querySelector('button')!);
+            await fixture.whenStable();
+            host.querySelector<HTMLElement>('ui-calendar [role="gridcell"] button[tabindex="0"]')!.focus();
+
+            fixture.componentRef.setInput('disabled', true);
+            await fixture.whenStable();
+
+            expect(host.querySelector('ui-calendar')).toBeNull();
+            expect(host.contains(document.activeElement)).toBe(true);
+            fixture.destroy();
+        }
+    });
+});
+
 type PickerKind = 'single' | 'range';
 
 @Component({

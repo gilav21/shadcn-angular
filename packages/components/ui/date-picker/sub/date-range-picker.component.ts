@@ -112,7 +112,9 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   constructor() {
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
     effect(() => {
-      if (this.isDisabled()) this.isOpen.set(false);
+      if (!this.isDisabled()) return;
+      this.keepFocusFromTheClosingPopup();
+      this.isOpen.set(false);
     });
     // Non-modal layer: the stack gives Escape to the innermost open layer.
     bindOverlayLayer(() => this.isOpen(), {
@@ -134,6 +136,17 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
         });
       });
     });
+  }
+
+  /**
+   * Focus inside a popup that goes away falls to the document, and the disabled trigger
+   * cannot take it, so the element around them does.
+   */
+  private keepFocusFromTheClosingPopup(): void {
+    const holder = this.triggerEl?.nativeElement.parentElement;
+    if (!holder || !this.popupEl?.nativeElement.contains(document.activeElement)) return;
+    holder.tabIndex = -1;
+    holder.focus();
   }
 
   /** Releases the top-layer promotion when the component is torn down while open. */
