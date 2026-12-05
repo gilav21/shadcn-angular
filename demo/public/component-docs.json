@@ -6803,7 +6803,7 @@
             {
               "name": "changeFocus",
               "type": "DiffChangeFocus",
-              "description": "Emitted whenever navigation focuses a change."
+              "description": "Emitted whenever navigation focuses a change, including a press past the first or last change, which keeps focus (and emits) where it is."
             },
             {
               "name": "mode",

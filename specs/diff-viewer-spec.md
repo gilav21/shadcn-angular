@@ -504,3 +504,48 @@ T5 88, T6 87, T7 87. Fixed after round 1:
   toggle-group change, which is out of scope); the T-7 wall-clock bound stays at
   400 ms; the CJK expectation relies on Chromium's ICU dictionary (only Chromium
   runs the suite).
+
+### 2026-12-05 — review round 2 (agent)
+
+Round 2 scores: T2 90, T3 90, T5 92 (passes), T6 89, T7 90. Fixed after round 2:
+
+- **Caller values are coerced (`wholeCount`).** A non-finite `maxCost` is the
+  default, because `NaN`/`Infinity` would switch the cap off. A negative one is 0.
+  `context` is truncated and floored at 0 in both `computeHunks` and the viewer's
+  collapse runs.
+- **Snakes are charged.** A capped case with a 200-line matching run inside the
+  changed box must degrade. The pair that runs the shared word budget out is
+  asserted: its prefix and suffix are kept and its middle is emphasised whole
+  (pattern `F+MW+`).
+- **Virtualized navigation retries.** Each try scrolls to the line again and
+  focuses it once rendered, up to 5 renders, because an offset estimated over
+  unmeasured rows can miss. T-17 now navigates from the top to changes at rows
+  15,000 and 19,990.
+- Only the bare Alt chord navigates: Ctrl, Shift or Meta with Alt+arrows is left
+  alone.
+- `ui-diff-viewer-header` is detected as a direct child only, matching
+  `<ng-content select>`. A nested header no longer blanks the header area. The
+  plain-content header mode now has a test.
+- `ui-virtual-scroll` gets `[hasMore]="false"`, since a diff never loads more.
+- `changeFocus` is documented to emit on a press past the first or last change.
+  T-15 asserts that contract.
+- Tests: T-13 also checks the removed side's tokens; T-22 checks every tint
+  (add, remove, add-word, remove-word) through ancestor overrides in light and
+  dark; T-20 renders a minified line wider than the phone.
+- Demo: all 10 app locales; the duplicate unified example became a live
+  precomputed `[diff]` with `wrap`, `[context]="1"`, outside previous/next buttons
+  and `(changeFocus)`. Snippets reference only defined names.
+- e2e adds expand-20, Alt+↑ and the previous button. The unused scaffold
+  `data-testid` is gone.
+- Known, left as is: on the server `hostWidth` is unknown, so SSR renders split
+  and a narrow client switches to unified after hydration. In virtual mode the tab
+  stop is the virtual scroller inside the named `Changes` region, so screen readers
+  announce the region on entry. Naming the scroller itself would need a
+  virtual-scroll change, which is out of scope. The theme defines no `--success`,
+  so the added tints use the same fallback colour in light and dark.
+- Public surface beyond §3.3: `DiffRow.count`, `DiffSummary.changes`,
+  `DiffRowKind`, `DiffWord`, `DiffRowWords`, `WordDiffOptions`, and the helpers
+  `splitLines`, `wordTokens`, `diffWords`, `computeHunks`, `changeBlocks`,
+  `isChange`, `wholeCount` and `DEFAULT_MAX_COST`. Only `computeTextDiff`,
+  `computeHunks`, `diffWords` and `DEFAULT_MAX_COST` are re-exported through the
+  viewer's barrel.
