@@ -77,7 +77,7 @@ const RING_SIZE_MAP: Record<SpinnerSize, string> = {
   host: { class: 'contents' },
 })
 export class SpinnerComponent implements AfterViewInit {
-  /** Extra classes merged onto the spinner element — `text-*` is the usual one, since every variant paints itself in `currentColor`. */
+  /** Extra classes merged onto the spinner element (the ring's `<svg>`, the other variants' `<output>`) — `text-*` is the usual one, since every variant paints itself in `currentColor`. */
   readonly class = input('');
   /**
    * Preset scale. Each {@link variant} has its own size table, so `'lg'` means
@@ -86,7 +86,11 @@ export class SpinnerComponent implements AfterViewInit {
    * {@link PageSpinnerComponent}). Overridden by {@link customSize}.
    */
   readonly size = input<SpinnerSize>('default');
-  /** Exact pixel size, applied inline and taking precedence over {@link size}. Use it when the spinner must match a specific control's height. `null` keeps the preset. */
+  /**
+   * Exact pixel size, applied inline and taking precedence over {@link size}. Use it when the spinner
+   * must match a specific control's height: the ring and pulse are that wide and high, bars that high
+   * and a fifth as wide, and each dot two fifths of it. `null` keeps the preset.
+   */
   readonly customSize = input<number | null>(null);
   /**
    * Animation style: `'ring'` a spinning arc, `'dots'` three bouncing dots,
@@ -145,6 +149,12 @@ export class SpinnerComponent implements AfterViewInit {
     }
     return '';
   });
+
+  /** {@link customSize} scaled for one part of a variant, or `null` to leave the preset class in charge. */
+  protected customPixels(ratio: number): number | null {
+    const size = this.customSize();
+    return size ? size * ratio : null;
+  }
 
   readonly dotClass = computed(() => DOT_SIZE_MAP[this.size()]);
 

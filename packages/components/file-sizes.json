@@ -1438,12 +1438,12 @@
       "lines": 95
     },
     "copy-to.directive.spec.ts": {
-      "bytes": 4925,
-      "lines": 157
+      "bytes": 5448,
+      "lines": 167
     },
     "copy-to.directive.ts": {
-      "bytes": 3616,
-      "lines": 110
+      "bytes": 3890,
+      "lines": 118
     },
     "copy-to.stories.ts": {
       "bytes": 6595,
@@ -5870,20 +5870,20 @@
       "lines": 3
     },
     "spinner/spinner.component.browser.spec.ts": {
-      "bytes": 3829,
-      "lines": 69
+      "bytes": 5436,
+      "lines": 93
     },
     "spinner/spinner.component.html": {
-      "bytes": 1527,
-      "lines": 45
+      "bytes": 1870,
+      "lines": 54
     },
     "spinner/spinner.component.spec.ts": {
       "bytes": 5410,
       "lines": 138
     },
     "spinner/spinner.component.ts": {
-      "bytes": 5374,
-      "lines": 154
+      "bytes": 5801,
+      "lines": 164
     },
     "spinner/spinner.locales.ts": {
       "bytes": 939,

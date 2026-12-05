@@ -18007,13 +18007,13 @@
             {
               "name": "class",
               "type": "string",
-              "description": "Extra classes merged onto the spinner element — `text-*` is the usual one, since every variant paints itself in `currentColor`.",
+              "description": "Extra classes merged onto the spinner element (the ring's `<svg>`, the other variants' `<output>`) — `text-*` is the usual one, since every variant paints itself in `currentColor`.",
               "default": "''"
             },
             {
               "name": "customSize",
               "type": "number | null",
-              "description": "Exact pixel size, applied inline and taking precedence over {@link size}. Use it when the spinner must match a specific control's height. `null` keeps the preset.",
+              "description": "Exact pixel size, applied inline and taking precedence over {@link size}. Use it when the spinner must match a specific control's height: the ring and pulse are that wide and high, bars that high and a fifth as wide, and each dot two fifths of it. `null` keeps the preset.",
               "default": "null"
             },
             {
