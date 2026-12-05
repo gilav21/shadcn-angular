@@ -114,8 +114,10 @@ export class PaginationComponent {
   readonly siblingCount = input(1);
 
   /**
-   * Locale dictionary or registry key (`'en'`, `'he'`, …). Falls back to the
-   * app-wide `UI_LOCALE_ID` token when not set.
+   * Locale dictionary or registry key (`'en'`, `'he'`, …) for the pagination and
+   * its own parts. Falls back to the app-wide `UI_LOCALE_ID` token when not set.
+   * It does not reach other content projected into the pagination, which follows
+   * `UI_LOCALE_ID`.
    */
   readonly locale = input<LocaleInput<PaginationLocale>>();
 

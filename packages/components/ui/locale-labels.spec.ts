@@ -804,20 +804,26 @@ describe('color-picker panel text follows the app locale', () => {
 describe("the range chart dialog follows its own locale, not the app's", () => {
     afterEach(() => TestBed.resetTestingModule());
 
+    const hand = (code: string) => ({ code, title: 't', bar: 'b', pie: 'p', stacked: 's' });
+
     it.each([
-        { app: 'en', locale: 'he', dir: 'rtl' },
-        { app: 'he', locale: 'en', dir: null },
-    ])('$locale in an $app app', ({ app, locale, dir }) => {
+        { name: 'he in an en app', app: 'en', locale: 'he', words: 'he', dir: 'rtl' },
+        { name: 'en in a he app', app: 'he', locale: 'en', words: 'en', dir: null },
+        { name: 'a regional dictionary, by its language', app: 'he', locale: hand('de-AT'), words: 'de', dir: null },
+        { name: 'an unregistered dictionary, in English', app: 'he', locale: hand('nl'), words: 'en', dir: null },
+    ])('$name', ({ app, locale, words, dir }) => {
         TestBed.configureTestingModule({ providers: [provideUiLocale(app)] });
         const fixture = TestBed.createComponent(DataTableRangeChartComponent);
         fixture.componentRef.setInput('locale', locale);
+        fixture.componentRef.setInput('payload', { categories: ['Jan'], series: [{ name: 'A', values: [1] }] });
         fixture.componentRef.setInput('open', true);
         fixture.detectChanges();
         const root = fixture.nativeElement as HTMLElement;
 
         const content = root.querySelector('[data-slot="dialog-content"]')!;
-        expect(content.querySelector(':scope > button')!.getAttribute('aria-label')).toBe(COMMON_LOCALES[locale].close);
+        expect(content.querySelector(':scope > button')!.getAttribute('aria-label')).toBe(COMMON_LOCALES[words].close);
         expect(content.closest('[dir]')?.getAttribute('dir') ?? null).toBe(dir);
+        expect(chartName(root, 'bar-chart')).toBe(BAR_CHART_LOCALES[words].columnSummary(1));
     });
 });
 

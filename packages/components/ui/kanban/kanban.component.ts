@@ -342,7 +342,11 @@ export class KanbanComponent implements AfterContentInit, OnDestroy {
 
     /** Extra classes merged onto the horizontally scrolling board strip (which already carries `flex gap-3 sm:gap-4 overflow-x-auto p-2 sm:p-4`). */
     class = input('');
-    /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
+    /**
+     * Locale dictionary or registry key for the board, its columns and its dialogs.
+     * Falls back to `UI_LOCALE_ID` when not set. It does not reach other content
+     * projected into the board, which follows `UI_LOCALE_ID`.
+     */
     locale = input<LocaleInput<KanbanLocale>>();
     /**
      * Text direction of the board. Two-way, but the component overwrites it from

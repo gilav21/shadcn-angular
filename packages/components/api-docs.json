@@ -1465,7 +1465,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<BreadcrumbLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the breadcrumb and its own parts. Falls back to `UI_LOCALE_ID` when not set. It does not reach other content projected into the breadcrumb, which follows `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -9606,7 +9606,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<KanbanLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the board, its columns and its dialogs. Falls back to `UI_LOCALE_ID` when not set. It does not reach other content projected into the board, which follows `UI_LOCALE_ID`."
         },
         {
           "name": "rtl",
@@ -11165,7 +11165,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key (`'en'`, `'he'`, …). Falls back to the app-wide `UI_LOCALE_ID` token when not set."
+          "description": "Locale dictionary or registry key (`'en'`, `'he'`, …) for the pagination and its own parts. Falls back to the app-wide `UI_LOCALE_ID` token when not set. It does not reach other content projected into the pagination, which follows `UI_LOCALE_ID`."
         },
         {
           "name": "siblingCount",

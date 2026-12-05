@@ -534,8 +534,8 @@
       "lines": 309
     },
     "breadcrumb/breadcrumb.component.ts": {
-      "bytes": 1174,
-      "lines": 40
+      "bytes": 1322,
+      "lines": 44
     },
     "breadcrumb/breadcrumb.locales.ts": {
       "bytes": 1276,
@@ -682,7 +682,7 @@
       "lines": 111
     },
     "button/confirm-dialog.component.ts": {
-      "bytes": 4517,
+      "bytes": 4527,
       "lines": 124
     },
     "button/confirm-dialog.locales.ts": {
@@ -1562,7 +1562,7 @@
       "lines": 46
     },
     "data-table-range-chart/data-table-range-chart.component.html": {
-      "bytes": 1394,
+      "bytes": 1407,
       "lines": 38
     },
     "data-table-range-chart/data-table-range-chart.component.spec.ts": {
@@ -1570,8 +1570,8 @@
       "lines": 199
     },
     "data-table-range-chart/data-table-range-chart.component.ts": {
-      "bytes": 4639,
-      "lines": 117
+      "bytes": 5316,
+      "lines": 130
     },
     "data-table-range-chart/data-table-range-chart.locales.ts": {
       "bytes": 2056,
@@ -3454,8 +3454,8 @@
       "lines": 1248
     },
     "kanban/kanban.component.ts": {
-      "bytes": 51558,
-      "lines": 1057
+      "bytes": 51715,
+      "lines": 1061
     },
     "kanban/kanban.locales.ts": {
       "bytes": 27759,
@@ -3574,8 +3574,8 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 40825,
-      "lines": 862
+      "bytes": 41423,
+      "lines": 868
     },
     "magnetic.directive.spec.ts": {
       "bytes": 4744,
@@ -4050,8 +4050,8 @@
       "lines": 447
     },
     "pagination/pagination.component.ts": {
-      "bytes": 7772,
-      "lines": 194
+      "bytes": 7912,
+      "lines": 196
     },
     "pagination/pagination.locales.ts": {
       "bytes": 2487,

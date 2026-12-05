@@ -23,13 +23,13 @@
       <div class="min-h-[260px] w-full" data-slot="range-chart-canvas">
         @switch (chartType()) {
           @case ('pie') {
-            <ui-pie-chart [data]="barData()" [size]="280" [locale]="t().code" />
+            <ui-pie-chart [data]="barData()" [size]="280" [locale]="pieLocale()" />
           }
           @case ('stacked') {
-            <ui-stacked-bar-chart [series]="stackedSeries()" [categories]="categories()" [height]="280" [locale]="t().code" />
+            <ui-stacked-bar-chart [series]="stackedSeries()" [categories]="categories()" [height]="280" [locale]="stackedLocale()" />
           }
           @default {
-            <ui-bar-chart [data]="barData()" [height]="280" [locale]="t().code" />
+            <ui-bar-chart [data]="barData()" [height]="280" [locale]="barLocale()" />
           }
         }
       </div>
