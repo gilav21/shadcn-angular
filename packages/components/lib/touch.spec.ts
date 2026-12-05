@@ -597,6 +597,32 @@ describe('onPointerDrag started by a pointer', () => {
 
         expect(end).toHaveBeenCalledTimes(1);
     });
+
+    const mouse = (type: string, init: MouseEventInit): boolean => globalThis.dispatchEvent(new MouseEvent(type, init));
+
+    it('ends a mouse drag with the button that started it, not with another', () => {
+        dispose = onPointerDrag(move, end, new MouseEvent('mousedown', { button: 0, buttons: 1 }));
+
+        mouse('mouseup', { button: 2, buttons: 1 });
+        mouse('mousemove', { buttons: 1, clientX: 60 });
+
+        expect([moved(), end.mock.calls.length]).toEqual([[60], 0]);
+
+        mouse('mouseup', { button: 0 });
+
+        expect(end).toHaveBeenCalledTimes(1);
+    });
+
+    it('ends on the first move without the starting button when its release never arrived', () => {
+        // A middle press: its bit in `buttons` is 4, not 1 << button.
+        dispose = onPointerDrag(move, end, new MouseEvent('mousedown', { button: 1, buttons: 4 }));
+
+        mouse('mousemove', { buttons: 6, clientX: 60 });
+        mouse('mousemove', { buttons: 2, clientX: 90 });
+        mouse('mousemove', { buttons: 4, clientX: 120 });
+
+        expect([moved(), end.mock.calls.length]).toEqual([[60], 1]);
+    });
 });
 
 describe('pointOf', () => {

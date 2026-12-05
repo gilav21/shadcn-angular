@@ -18,7 +18,7 @@ import {
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { cn } from '../../lib/utils';
-import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, interpolate, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { COLOR_PICKER_LOCALES, type ColorPickerLocale } from './color-picker.locales';
 import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import {
@@ -47,7 +47,7 @@ import { PopoverComponent, PopoverTriggerComponent, PopoverContentComponent } fr
 import { InputComponent } from '../input';
 import { TabsComponent, TabsListComponent, TabsTriggerComponent, TabsContentComponent } from '../tabs';
 import { IconComponent } from '../icon';
-import { EyedropperComponent } from '../eyedropper';
+import { EyedropperComponent, EYEDROPPER_LOCALES } from '../eyedropper';
 import { TooltipDirective } from '../tooltip';
 import {
     keyboardStep,
@@ -143,6 +143,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     readonly locale = input<LocaleInput<ColorPickerLocale>>();
     private readonly i18n = createLocaleBindings(this.locale, COLOR_PICKER_LOCALES);
     protected readonly t = this.i18n.t;
+    protected readonly eyedropperLocale = localeForChild(this.t, EYEDROPPER_LOCALES);
     protected readonly dir = this.i18n.dir;
 
     /** Fills a swatch label template from the active locale with the swatch's colour. */

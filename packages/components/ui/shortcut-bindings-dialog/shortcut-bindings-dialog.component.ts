@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, interpolate, localeForChild, type LocaleInput } from '../../lib/i18n';
+import { COMMON_LOCALES } from '../../lib/i18n/common.locales';
 import { SHORTCUT_BINDINGS_DIALOG_LOCALES, type ShortcutBindingsDialogLocale } from './shortcut-bindings-dialog.locales';
 import {
     DialogComponent,
@@ -92,12 +93,7 @@ export class ShortcutBindingsDialogComponent {
     protected readonly t = this.i18n.t;
     protected readonly dir = this.i18n.dir;
 
-    /** Locale code to forward to the nested `<ui-dialog-content>` (which has its own dictionary shape). */
-    protected readonly dialogLocaleCode = computed(() => {
-        const loc = this.locale();
-        if (!loc) return undefined;
-        return typeof loc === 'string' ? loc : loc.code;
-    });
+    protected readonly dialogLocale = localeForChild(this.t, COMMON_LOCALES);
 
     /** Localised "active actions / total" line under a component group's name. */
     groupSummary(active: number, total: number): string {

@@ -1372,7 +1372,7 @@ export class NodeEditorComponent {
       return;
     }
 
-    // Only the primary button draws a wire or drags a node; any press still selects.
+    // Only the primary button draws a wire or drags a node; any press on a node selects it.
     const port = this.portFromEvent(event);
     if (port) {
       if (event.button === 0) this.beginConnect(port, event);
@@ -1381,7 +1381,8 @@ export class NodeEditorComponent {
 
     const nodeId = this.nodeIdFromEvent(event);
     if (nodeId === null) {
-      this.clearSelection();
+      // A middle press pans and a right press asks for a menu: neither deselects.
+      if (event.button === 0) this.clearSelection();
       return;
     }
 

@@ -838,6 +838,7 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
     private tableResizeCleanup: (() => void) | null = null;
     /** Stops the touch cell drag; its own handle, so that it never drops a mouse resize mid-way. */
     private tableCellDragCleanup: (() => void) | null = null;
+    private tableCellMouseCleanup: (() => void) | null = null;
     tableCellColors = [
         'transparent', '#ffffff', '#fef3c7', '#d9f99d', '#bbf7d0', '#a5f3fc', '#c7d2fe', '#fce7f3',
         '#fecaca', '#fed7aa', '#fde68a', '#d9ead3', '#d0e0e3', '#cfe2f3', '#d9d2e9', '#ead1dc',
@@ -846,8 +847,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
     private tableCellSelecting = false;
     private tableCellSelectAnchor: HTMLTableCellElement | null = null;
     readonly tableCellSelected = signal<HTMLTableCellElement[]>([]);
-    private readonly onTableCellSelectMoveBound = this.onTableCellSelectMove.bind(this);
-    private readonly onTableCellSelectUpBound = this.onTableCellSelectUp.bind(this);
 
 
     private readonly _historyVersion = signal<number>(0);
@@ -4020,9 +4019,9 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
      * an armed resize edge (see {@link onEditorMouseMove}) starts a column drag
      * — which pins the table to `table-layout: fixed` with explicit pixel widths
      * — and swallows the event. Otherwise it starts a cell-range selection from
-     * the pressed cell, tracked on document `mousemove`/`mouseup` so the drag
-     * survives leaving the table. See {@link onEditorTouchStart} for the touch
-     * equivalent.
+     * the pressed cell, tracked on the window by `onPointerDrag` so the drag
+     * survives leaving the table and ends with the button that started it. See
+     * {@link onEditorTouchStart} for the touch equivalent.
      */
     /**
      * Spreadsheet-style cell picking: `Ctrl`/`Cmd`+click toggles one cell,
@@ -4123,11 +4122,23 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         }
 
         if (cell && this.editorDiv?.nativeElement.contains(cell)) {
-            this.tableCellSelecting = true;
-            this.tableCellSelectAnchor = cell;
-            this.document.addEventListener('mousemove', this.onTableCellSelectMoveBound);
-            this.document.addEventListener('mouseup', this.onTableCellSelectUpBound);
+            this.startMouseCellDrag(event, cell);
         }
+    }
+
+    private startMouseCellDrag(start: MouseEvent, anchor: HTMLTableCellElement): void {
+        this.tableCellSelecting = true;
+        this.tableCellSelectAnchor = anchor;
+        // A drag still registered lost its release.
+        this.tableCellMouseCleanup?.();
+        this.tableCellMouseCleanup = onPointerDrag(
+            (clientX, clientY) => this.onTableCellSelectMove(clientX, clientY),
+            () => {
+                this.tableCellMouseCleanup = null;
+                this.tableCellSelecting = false;
+            },
+            start,
+        );
     }
 
     private startTableResize(
@@ -4288,9 +4299,9 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         }
     }
 
-    private onTableCellSelectMove(event: MouseEvent): void {
+    private onTableCellSelectMove(clientX: number, clientY: number): void {
         if (!this.tableCellSelecting || !this.tableCellSelectAnchor) return;
-        const target = this.document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+        const target = this.document.elementFromPoint(clientX, clientY) as HTMLElement | null;
         if (!target) return;
         const cell = target.closest<HTMLTableCellElement>('td, th');
         if (!cell) return;
@@ -4306,12 +4317,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         if (this.tableCellSelected().length > 1) {
             this.collapseTextSelectionInEditor();
         }
-    }
-
-    private onTableCellSelectUp(): void {
-        this.tableCellSelecting = false;
-        this.document.removeEventListener('mousemove', this.onTableCellSelectMoveBound);
-        this.document.removeEventListener('mouseup', this.onTableCellSelectUpBound);
     }
 
     /**
@@ -8967,24 +8972,21 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
     }
 
     /**
-     * Release every `document` listener a table drag can arm.
+     * Release every listener a table drag can arm.
      *
      * A drag left mid-flight — the editor torn down by a nav click, a closing
      * dialog, a tab switch, before the pointer is released — otherwise leaves a
      * listener behind pinning the whole component alive. A touch resize left like
      * that is worse than a leak: it cancels `touchmove`, so the page would stop
      * scrolling under that finger.
-     *
-     * The mouse cell-select pair is removed by the SAME bound reference it was
-     * added with.
      */
     private releaseTableDragListeners(): void {
         this.tableResizeCleanup?.();
         this.tableResizeCleanup = null;
         this.tableCellDragCleanup?.();
         this.tableCellDragCleanup = null;
-        this.document.removeEventListener('mousemove', this.onTableCellSelectMoveBound);
-        this.document.removeEventListener('mouseup', this.onTableCellSelectUpBound);
+        this.tableCellMouseCleanup?.();
+        this.tableCellMouseCleanup = null;
 
         // Cleared so a handler that fires between removal and teardown cannot
         // act on a half-destroyed component.

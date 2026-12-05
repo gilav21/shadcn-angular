@@ -261,10 +261,10 @@ describe('ScrollAreaComponent', () => {
         .nativeElement as HTMLElement;
 
     try {
-      thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 95, clientY: 100 }));
+      thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 95, clientY: 100 }));
       globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 95, clientY: 150 }));
       // The mouseup is lost (released over an iframe); the user grabs the other thumb.
-      thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 195 }));
+      thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 10, clientY: 195 }));
       globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 30, clientY: 120 }));
 
       expect(viewport.scrollLeft).toBeCloseTo(200);

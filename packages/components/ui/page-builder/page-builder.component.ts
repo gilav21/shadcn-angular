@@ -14,7 +14,8 @@ import {
 import { CommonModule } from '@angular/common';
 import {
     BentoGridComponent,
-    DashboardItem
+    DashboardItem,
+    BENTO_GRID_LOCALES,
 } from '../bento-grid';
 import {
     ComponentMeta,
@@ -28,7 +29,8 @@ import { FormsModule } from '@angular/forms';
 import { PropertyEditorComponent } from './sub/property-editor.component';
 import { cn } from '../../lib/utils';
 import { IconComponent } from '../icon';
-import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, interpolate, localeForChild, type LocaleInput } from '../../lib/i18n';
+import { PROPERTY_EDITOR_LOCALES } from './sub/property-editor.locales';
 import { PAGE_BUILDER_LOCALES, type PageBuilderLocale } from './page-builder.locales';
 
 @Component({
@@ -51,6 +53,8 @@ export class PageBuilderComponent implements OnDestroy {
     readonly locale = input<LocaleInput<PageBuilderLocale>>();
     private readonly i18n = createLocaleBindings(this.locale, PAGE_BUILDER_LOCALES);
     protected readonly t = this.i18n.t;
+    protected readonly bentoLocale = localeForChild(this.t, BENTO_GRID_LOCALES);
+    protected readonly propertyEditorLocale = localeForChild(this.t, PROPERTY_EDITOR_LOCALES);
     protected readonly dir = this.i18n.dir;
 
     /** Localised `aria-label` of a palette tile's add button. */

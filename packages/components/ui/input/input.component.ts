@@ -13,7 +13,7 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
-import { SpinnerComponent } from '../spinner';
+import { SpinnerComponent, SPINNER_LOCALES } from '../spinner';
 import { SkeletonComponent } from '../skeleton';
 import { IconComponent } from '../icon';
 
@@ -52,7 +52,7 @@ const containerVariants = cva(
 export type InputVariant = VariantProps<typeof inputVariants>['variant'];
 
 import { UI_INPUT_GROUP } from '../../lib/input-group.token';
-import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { createLocaleSelector, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { INPUT_LOCALES, type InputLocale } from './input.locales';
 
 let nextInputId = 0;
@@ -145,6 +145,7 @@ export class InputComponent implements ControlValueAccessor {
     /** Locale dictionary or registry key for the clear button's label. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<InputLocale>>();
     protected readonly t = createLocaleSelector(this.locale, INPUT_LOCALES);
+    protected readonly spinnerLocale = localeForChild(this.t, SPINNER_LOCALES);
     /** Float {@link label} above the field on focus/value. Requires `label`; ignored without it. */
     readonly floating = input(false);
     /** Label text. Rendered as a floating label when {@link floating} is set. */

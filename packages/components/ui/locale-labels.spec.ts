@@ -1,7 +1,7 @@
 import { Component, inject, type Type } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPointAriaLabel } from '../lib/chart.utils';
 import { interpolate, provideUiLocale, UI_LOCALE_ID } from '../lib/i18n';
 import { CALENDAR_LOCALES } from '../lib/i18n/calendar.locales';
@@ -39,6 +39,12 @@ import { KANBAN_LOCALES, KanbanColumnComponent, KanbanColumnHeaderComponent, Kan
 import { LINE_CHART_LOCALES, LineChartComponent } from './line-chart';
 import { ORG_CHART_LOCALES, OrgChartComponent } from './org-chart';
 import { PaginationComponent } from './pagination';
+import { EYEDROPPER_LOCALES } from './eyedropper';
+import { FileViewerComponent } from './file-viewer';
+import { PageBuilderComponent } from './page-builder';
+import { PROPERTY_EDITOR_LOCALES } from './page-builder/sub/property-editor.locales';
+import { ShortcutBindingsDialogComponent } from './shortcut-bindings-dialog';
+import type { ComponentMeta } from '../lib/page-builder.types';
 import { PIE_CHART_LOCALES, PieChartComponent } from './pie-chart';
 import { PIE_CHART_DRILLDOWN_LOCALES, PieChartDrilldownComponent } from './pie-chart-drilldown';
 import { RADAR_CHART_LOCALES, RadarChartComponent } from './radar-chart';
@@ -49,8 +55,8 @@ import {
     ResizablePanelGroupComponent,
 } from './resizable';
 import { SCATTER_CHART_LOCALES, ScatterChartComponent } from './scatter-chart';
-import { SelectTriggerComponent } from './select';
-import { SIDEBAR_LOCALES, SidebarRailComponent, SidebarService } from './sidebar';
+import { SelectComponent, SelectTriggerComponent } from './select';
+import { SIDEBAR_LOCALES, SidebarComponent, SidebarRailComponent, SidebarService, SidebarTriggerComponent } from './sidebar';
 import { SIGNATURE_PAD_LOCALES, SignaturePadComponent } from './signature-pad';
 import { SORTABLE_LOCALES, SortableItemComponent } from './sortable';
 import { SPEED_DIAL_LOCALES, SpeedDialComponent, SpeedDialTriggerComponent } from './speed-dial';
@@ -871,5 +877,114 @@ describe("a compound component's locale stays out of the content projected into 
         kanban.onAddColumn();
         fixture.detectChanges();
         expect(attr(document.body, '[data-slot="dialog-content"] > button', 'aria-label')).toBe(COMMON_LOCALES['he'].close);
+    });
+});
+
+/**
+ * A hand-written dictionary for a language no registry has: what its parts say
+ * must not come from the app's language. Parts with another dictionary type
+ * read English; parts with the same type read the dictionary itself.
+ */
+interface ChildRow extends Row {
+    /** Brings the part on screen when markup alone cannot. */
+    readonly arrange?: (fixture: ComponentFixture<unknown>) => void;
+}
+
+const nl = { code: 'nl' };
+const widget: ComponentMeta = { id: 'w', name: 'Widget', category: 'c', component: LocaleProbeComponent };
+
+const CHILD_ROWS: ChildRow[] = [
+    {
+        name: "color-picker's eyedropper",
+        template: '<ui-color-picker [locale]="nl" [inline]="true" />',
+        props: { nl },
+        imports: [ColorPickerComponent],
+        read: (r) => [attr(r, 'ui-eyedropper button', 'aria-label')],
+        expected: [EYEDROPPER_LOCALES['en'].pickColor],
+    },
+    {
+        name: "page-builder's grid and property editor",
+        template: '<ui-page-builder [locale]="nl" [components]="components" />',
+        props: { nl, components: [widget] },
+        imports: [PageBuilderComponent],
+        arrange: (fixture) => {
+            const builder = fixture.debugElement.query(By.directive(PageBuilderComponent)).componentInstance as PageBuilderComponent;
+            builder.items.set([{ id: 'a', x: 1, y: 1, cols: 2, rows: 2, content: LocaleProbeComponent }]);
+            builder.selectedItemId.set('a');
+        },
+        read: (r) => [
+            attr(r, '[data-slot="bento-drag-handle"]', 'aria-label'),
+            text(r, '[data-slot="property-editor"] h4'),
+        ],
+        expected: [BENTO_GRID_LOCALES['en'].dragToReorder, PROPERTY_EDITOR_LOCALES['en'].layout],
+    },
+    {
+        name: "shortcut dialog's close button",
+        template: '<ui-shortcut-bindings-dialog [locale]="nl" [open]="true" />',
+        props: { nl },
+        imports: [ShortcutBindingsDialogComponent],
+        read: (r) => [attr(r, '[data-slot="dialog-content"] > button', 'aria-label')],
+        expected: [COMMON_LOCALES['en'].close],
+    },
+    {
+        name: "file-viewer's spinner",
+        template: '<ui-file-viewer [locale]="nl" src="/report.pdf" />',
+        props: { nl },
+        imports: [FileViewerComponent],
+        read: (r) => [attr(r, 'ui-spinner [aria-label]', 'aria-label')],
+        expected: [SPINNER_LOCALES['en'].loading],
+    },
+    {
+        name: "input's spinner",
+        template: '<ui-input [locale]="nl" [loading]="true" />',
+        props: { nl },
+        imports: [InputComponent],
+        read: (r) => [attr(r, 'ui-spinner [aria-label]', 'aria-label')],
+        expected: [SPINNER_LOCALES['en'].loading],
+    },
+    {
+        name: "select trigger's spinner",
+        template: '<ui-select [locale]="nl"><ui-select-trigger [loading]="true" /></ui-select>',
+        props: { nl },
+        imports: [SelectComponent, SelectTriggerComponent],
+        read: (r) => [attr(r, 'ui-spinner [aria-label]', 'aria-label')],
+        expected: [SPINNER_LOCALES['en'].loading],
+    },
+    {
+        name: "sidebar's rail and trigger",
+        template: '<ui-sidebar [locale]="dutch"><ui-sidebar-trigger /><ui-sidebar-rail /></ui-sidebar>',
+        props: { dutch: { code: 'nl', toggleSidebar: 'Zijbalk wisselen', collapseSidebar: 'Zijbalk inklappen' } },
+        needsSidebar: true,
+        imports: [SidebarComponent, SidebarTriggerComponent, SidebarRailComponent],
+        read: (r) => [
+            attr(r, '[data-slot="sidebar-trigger"]', 'aria-label'),
+            attr(r, '[data-slot="sidebar-rail"]', 'aria-label'),
+        ],
+        expected: ['Zijbalk wisselen', 'Zijbalk inklappen'],
+    },
+];
+
+describe("a component's parts do not fall back to the app's language", () => {
+    beforeEach(() => {
+        // Keeps the file viewer loading.
+        vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        TestBed.resetTestingModule();
+    });
+
+    it.each(CHILD_ROWS)('$name', (row) => {
+        class Host {}
+        Component({ template: row.template, imports: row.imports })(Host);
+        TestBed.configureTestingModule({
+            providers: [provideUiLocale('he-IL'), ...(row.needsSidebar ? [SidebarService] : [])],
+        });
+        const fixture = TestBed.createComponent(Host);
+        Object.assign(fixture.componentInstance as object, row.props ?? {});
+        fixture.detectChanges();
+        row.arrange?.(fixture);
+        fixture.detectChanges();
+        expect(row.read(fixture.nativeElement as HTMLElement)).toEqual(row.expected);
     });
 });

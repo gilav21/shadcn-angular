@@ -2,15 +2,14 @@ import {
     Component,
     ChangeDetectionStrategy,
     input,
-    computed,
     linkedSignal,
     output,
     signal,
     effect,
     type WritableSignal,
 } from '@angular/core';
-import { createLocaleSelector, resolveLocale, type LocaleInput } from '../../lib/i18n';
-import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
+import { createLocaleSelector, localeForChild, type LocaleInput } from '../../lib/i18n';
+import { COMMON_LOCALES } from '../../lib/i18n/common.locales';
 import { AlertDialogComponent, AlertDialogContentComponent } from '../alert-dialog';
 import { CONFIRM_DIALOG_LOCALES, type ConfirmDialogLocale } from './confirm-dialog.locales';
 
@@ -42,10 +41,7 @@ export class ConfirmDialogComponent {
     private readonly t = createLocaleSelector(this.locale, CONFIRM_DIALOG_LOCALES);
 
     /** The content takes its direction from this dialog's language, not the app's. */
-    protected readonly contentLocale = computed<CommonLocale>(() => {
-        const { code, rtl } = this.t();
-        return { ...resolveLocale(code, COMMON_LOCALES, 'en'), code, rtl };
-    });
+    protected readonly contentLocale = localeForChild(this.t, COMMON_LOCALES);
 
     readonly open = signal(false);
     /**

@@ -154,12 +154,7 @@ describe('RichTextImageResizerComponent', () => {
         type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
         function dragHandle(handle: Handle, deltaX: number, deltaY = 0): void {
-            const start = {
-                clientX: 0,
-                clientY: 0,
-                preventDefault: () => {},
-                stopPropagation: () => {},
-            } as unknown as MouseEvent;
+            const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
             component.startResize(start, handle);
             document.dispatchEvent(new MouseEvent('mousemove', { clientX: deltaX, clientY: deltaY, bubbles: true }));
         }
@@ -395,12 +390,7 @@ describe('RichTextImageResizerComponent', () => {
             };
             globalThis.addEventListener('error', onError);
             try {
-                const start = {
-                    clientX: 0,
-                    clientY: 0,
-                    preventDefault: () => {},
-                    stopPropagation: () => {},
-                } as unknown as MouseEvent;
+                const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
                 component.startResize(start, 'se');
                 fixture.componentRef.setInput('target', null);
                 fixture.detectChanges();
@@ -417,12 +407,7 @@ describe('RichTextImageResizerComponent', () => {
         it('does nothing on startResize when there is no target', () => {
             fixture.componentRef.setInput('target', null);
             fixture.detectChanges();
-            const start = {
-                clientX: 0,
-                clientY: 0,
-                preventDefault: () => {},
-                stopPropagation: () => {},
-            } as unknown as MouseEvent;
+            const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
             // Should be a no-op (no listeners added, no throw).
             expect(() => component.startResize(start, 'se')).not.toThrow();
             document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, bubbles: true }));
@@ -430,14 +415,9 @@ describe('RichTextImageResizerComponent', () => {
         });
 
         it('calls preventDefault and stopPropagation on startResize', () => {
-            const preventDefault = vi.fn();
-            const stopPropagation = vi.fn();
-            const start = {
-                clientX: 0,
-                clientY: 0,
-                preventDefault,
-                stopPropagation,
-            } as unknown as MouseEvent;
+            const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
+            const preventDefault = vi.spyOn(start, 'preventDefault');
+            const stopPropagation = vi.spyOn(start, 'stopPropagation');
             component.startResize(start, 'se');
             expect(preventDefault).toHaveBeenCalled();
             expect(stopPropagation).toHaveBeenCalled();

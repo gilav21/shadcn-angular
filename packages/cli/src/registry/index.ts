@@ -1376,7 +1376,7 @@ export const registry = defineRegistry({
     description: 'Dialog listing keyboard shortcuts grouped by category for reference.',
     tags: ['shortcut-bindings-dialog', 'shortcuts', 'keyboard', 'hotkeys', 'dialog'],
     files: ['shortcut-bindings-dialog/index.ts', 'shortcut-bindings-dialog/shortcut-bindings-dialog.component.html', 'shortcut-bindings-dialog/shortcut-bindings-dialog.component.ts', 'shortcut-bindings-dialog/shortcut-bindings-dialog.locales.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'shortcut-binding.service.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'shortcut-binding.service.ts'],
     dependencies: ['accordion', 'badge', 'button', 'dialog', 'scroll-area'],
     testFiles: ['shortcut-bindings-dialog/shortcut-bindings-dialog.component.spec.ts'],
   },

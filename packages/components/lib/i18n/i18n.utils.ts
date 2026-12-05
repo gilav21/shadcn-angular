@@ -172,6 +172,29 @@ export function inheritLocale<T extends LocaleMeta>(
 }
 
 /**
+ * The `locale` a component hands a child that reads **another** dictionary
+ * type, so that everything inside speaks one language: `registry`'s words for
+ * the component's own code (a region reads its language, an unknown code
+ * English), with the component's code and direction.
+ *
+ * Hand a child this, never the bare code and never nothing: with a code its
+ * registry does not have — a hand-written dictionary for another language — the
+ * child would fall back to the app's language. (A child reading the *same*
+ * dictionary type takes the dictionary itself, see {@link inheritLocale}.)
+ *
+ * ```ts
+ * protected readonly spinnerLocale = localeForChild(this.t, SPINNER_LOCALES);
+ * // <ui-spinner [locale]="spinnerLocale()" />
+ * ```
+ */
+export function localeForChild<T extends LocaleMeta>(own: Signal<LocaleMeta>, registry: Record<string, T>): Signal<T> {
+    return computed(() => {
+        const { code, rtl } = own();
+        return { ...resolveLocale(code, registry, 'en'), code, rtl };
+    });
+}
+
+/**
  * Convenience bundle: the resolved locale, an `isRtl` signal, and a `dir`
  * signal ready to bind to `[attr.dir]`. Use this in components to avoid
  * duplicating the same three computed signals across the library.

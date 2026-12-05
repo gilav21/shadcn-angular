@@ -177,8 +177,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
    * button starts a mouse drag, and a finger landing while another finger is
    * already dragging a thumb is ignored; any other grab replaces a drag still
    * registered. The track may be scaled (`transform: scale()`) but not rotated.
-   * A mouse drag ends on a move with no button held, so a test driving one with
-   * synthetic `mousemove` events must set `buttons: 1`.
+   * A mouse drag ends with the button that started it; see {@link onPointerDrag}.
    */
   onThumbDragStart(event: MouseEvent | TouchEvent, orientation: ScrollAxis): void {
     event.preventDefault();
@@ -205,14 +204,7 @@ export class ScrollAreaComponent implements AfterViewInit, OnDestroy {
     // swallowed by a context menu) is still registered: drop it, never the grab.
     this.dragCleanup?.();
     this.dragCleanup = onPointerDrag(
-      (clientX, clientY, moveEvent) => {
-        // No button held during a mouse drag means the mouseup was lost (released
-        // outside the window).
-        if ('buttons' in moveEvent && moveEvent.buttons === 0) {
-          this.dragCleanup?.();
-          this.dragCleanup = undefined;
-          return;
-        }
+      (clientX, clientY) => {
         if (orientation === 'vertical') {
           viewport.scrollTop = startScrollTop + (clientY - startY) * scrollPerPixel;
         } else {

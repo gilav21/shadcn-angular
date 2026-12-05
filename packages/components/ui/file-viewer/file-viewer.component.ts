@@ -17,9 +17,9 @@ import { DomSanitizer, type SafeHtml, type SafeUrl } from '@angular/platform-bro
 import type { PixelPerfectPage } from '../../lib/parsers/pdf-pixel-perfect';
 import { cn } from '../../lib/utils';
 import { cssColor, cssFontFamily, imageDataUrl, safeLinkHref } from '../../lib/parsers/markup-safety';
-import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { FILE_VIEWER_LOCALES, type FileViewerLocale } from './file-viewer.locales';
-import { SpinnerComponent } from '../spinner';
+import { SpinnerComponent, SPINNER_LOCALES } from '../spinner';
 import type { FileViewerType, FileTypeResult } from '../../lib/parsers/file-type-detector';
 import type {
     PptxTextFrame, PptxTextRun, PptxBullet,
@@ -89,6 +89,7 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
     readonly locale = input<LocaleInput<FileViewerLocale>>();
     private readonly i18n = createLocaleBindings(this.locale, FILE_VIEWER_LOCALES);
     protected readonly t = this.i18n.t;
+    protected readonly spinnerLocale = localeForChild(this.t, SPINNER_LOCALES);
     protected readonly dir = this.i18n.dir;
     /**
      * File to render, read fully into memory (`arrayBuffer()`) and parsed in-browser —
