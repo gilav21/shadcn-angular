@@ -11,6 +11,7 @@ import {
   ElementRef,
   viewChild,
   OnDestroy,
+  ChangeDetectorRef,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
@@ -114,6 +115,7 @@ export class RatingComponent implements ControlValueAccessor, OnDestroy {
   private onTouched: () => void = () => { };
 
   private readonly el = inject(ElementRef);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly rangeInput = viewChild<ElementRef<HTMLInputElement>>('rangeInput');
 
   /**
@@ -275,6 +277,9 @@ export class RatingComponent implements ControlValueAccessor, OnDestroy {
     if (currentHover !== null) {
       const finalValue = this.value() === currentHover ? 0 : currentHover;
       this.setValue(finalValue);
+      // This runs from a window listener, which marks no view: without this an OnPush parent
+      // that only reads the form control's value would keep showing the old one.
+      this.changeDetector.markForCheck();
       this.focusRangeInput();
     }
   }

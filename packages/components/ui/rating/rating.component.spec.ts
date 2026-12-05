@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, ElementRef, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { FormsModule } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RatingComponent } from './rating.component';
 
@@ -640,6 +640,44 @@ describe('RatingComponent', () => {
             const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
             expect(root.getAttribute('class') ?? '').toContain('my-custom-class');
         });
+    });
+});
+
+/** Reads the control's value in its template and listens to no output, so nothing else marks it for check. */
+@Component({
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `<ui-rating [formControl]="stars" /><output>{{ stars.value }}</output>`,
+    imports: [RatingComponent, ReactiveFormsModule],
+})
+class FormValueReaderHostComponent {
+    readonly stars = new FormControl(0, { nonNullable: true });
+}
+
+describe('RatingComponent — a form value read by an OnPush parent', () => {
+    it('is redrawn after every tap', async () => {
+        const fixture = TestBed.createComponent(FormValueReaderHostComponent);
+        const element = fixture.nativeElement as HTMLElement;
+        document.body.appendChild(element);
+        await fixture.whenStable();
+        const touch = (type: string, point: { clientX: number; clientY: number }): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: [point] });
+        const tap = async (index: number): Promise<void> => {
+            const star = element.querySelectorAll('button')[index];
+            const box = star.getBoundingClientRect();
+            const point = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+            star.dispatchEvent(touch('touchstart', point));
+            await fixture.whenStable();
+            star.dispatchEvent(touch('touchend', point));
+            await fixture.whenStable();
+        };
+
+        // The first tap also turns the control dirty and touched, which redraws the parent anyway.
+        await tap(2);
+        await tap(4);
+
+        expect(fixture.componentInstance.stars.value).toBe(5);
+        expect(element.querySelector('output')!.textContent).toBe('5');
+        element.remove();
     });
 });
 
