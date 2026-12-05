@@ -730,32 +730,36 @@
       "lines": 2
     },
     "calendar/calendar.component.browser.spec.ts": {
-      "bytes": 2556,
-      "lines": 57
+      "bytes": 6287,
+      "lines": 133
     },
     "calendar/calendar.component.css": {
-      "bytes": 352,
-      "lines": 15
+      "bytes": 440,
+      "lines": 19
     },
     "calendar/calendar.component.html": {
-      "bytes": 6751,
-      "lines": 150
+      "bytes": 7856,
+      "lines": 172
     },
     "calendar/calendar.component.spec.ts": {
-      "bytes": 36391,
-      "lines": 794
+      "bytes": 45095,
+      "lines": 970
     },
     "calendar/calendar.component.ts": {
-      "bytes": 20773,
-      "lines": 582
+      "bytes": 29549,
+      "lines": 775
     },
     "calendar/calendar.stories.ts": {
-      "bytes": 5325,
-      "lines": 148
+      "bytes": 6779,
+      "lines": 179
+    },
+    "calendar/calendar.utils.ts": {
+      "bytes": 4157,
+      "lines": 104
     },
     "calendar/index.ts": {
-      "bytes": 38,
-      "lines": 1
+      "bytes": 109,
+      "lines": 2
     },
     "candlestick/candlestick.component.html": {
       "bytes": 3387,
@@ -1130,8 +1134,8 @@
       "lines": 128
     },
     "code-block/code-block.component.html": {
-      "bytes": 3070,
-      "lines": 43
+      "bytes": 3164,
+      "lines": 45
     },
     "code-block/code-block.component.spec.ts": {
       "bytes": 31258,
@@ -1152,10 +1156,6 @@
     "code-block/index.ts": {
       "bytes": 78,
       "lines": 2
-    },
-    "collapsible/collapsible.component.browser.spec.ts": {
-      "bytes": 3143,
-      "lines": 75
     },
     "collapsible/collapsible.component.spec.ts": {
       "bytes": 11190,
@@ -1178,8 +1178,8 @@
       "lines": 39
     },
     "collapsible/sub/collapsible-trigger.component.ts": {
-      "bytes": 4839,
-      "lines": 116
+      "bytes": 3730,
+      "lines": 94
     },
     "color-picker/color-picker.component.browser.spec.ts": {
       "bytes": 2479,
@@ -1730,16 +1730,16 @@
       "lines": 16
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 36720,
-      "lines": 736
+      "bytes": 35918,
+      "lines": 719
     },
     "data-table/data-table.component.css": {
       "bytes": 4973,
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 70418,
-      "lines": 1542
+      "bytes": 70582,
+      "lines": 1544
     },
     "data-table/data-table.component.spec.ts": {
       "bytes": 344705,
@@ -1866,28 +1866,28 @@
       "lines": 10
     },
     "date-picker/date-picker.component.html": {
-      "bytes": 1319,
-      "lines": 41
+      "bytes": 1441,
+      "lines": 45
     },
     "date-picker/date-picker.component.spec.ts": {
       "bytes": 4044,
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 12612,
-      "lines": 336
+      "bytes": 12750,
+      "lines": 328
     },
     "date-picker/date-picker.coverage.spec.ts": {
-      "bytes": 21161,
-      "lines": 605
+      "bytes": 23659,
+      "lines": 651
     },
     "date-picker/date-picker.stories.ts": {
-      "bytes": 2743,
-      "lines": 94
+      "bytes": 3892,
+      "lines": 118
     },
     "date-picker/date-range-picker.stories.ts": {
-      "bytes": 2760,
-      "lines": 92
+      "bytes": 3903,
+      "lines": 116
     },
     "date-picker/index.ts": {
       "bytes": 92,
@@ -1898,12 +1898,12 @@
       "lines": 10
     },
     "date-picker/sub/date-range-picker.component.html": {
-      "bytes": 1603,
-      "lines": 46
+      "bytes": 1725,
+      "lines": 50
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 9628,
-      "lines": 246
+      "bytes": 10638,
+      "lines": 266
     },
     "dialog/dialog.component.browser.spec.ts": {
       "bytes": 3776,
@@ -2166,12 +2166,12 @@
       "lines": 45
     },
     "duration-input/duration-input.component.spec.ts": {
-      "bytes": 14517,
-      "lines": 389
+      "bytes": 14076,
+      "lines": 381
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 12494,
-      "lines": 337
+      "bytes": 11956,
+      "lines": 325
     },
     "duration-input/duration-input.format.spec.ts": {
       "bytes": 7677,
@@ -2450,8 +2450,8 @@
       "lines": 69
     },
     "file-upload/file-upload.component.html": {
-      "bytes": 8389,
-      "lines": 211
+      "bytes": 8595,
+      "lines": 215
     },
     "file-upload/file-upload.component.spec.ts": {
       "bytes": 14029,
@@ -3245,25 +3245,21 @@
       "bytes": 3911,
       "lines": 115
     },
-    "infinite-canvas/infinite-canvas.component.browser.spec.ts": {
-      "bytes": 5366,
-      "lines": 136
-    },
     "infinite-canvas/infinite-canvas.component.css": {
       "bytes": 1488,
       "lines": 51
     },
     "infinite-canvas/infinite-canvas.component.html": {
-      "bytes": 2146,
-      "lines": 57
+      "bytes": 2112,
+      "lines": 56
     },
     "infinite-canvas/infinite-canvas.component.spec.ts": {
       "bytes": 14935,
       "lines": 413
     },
     "infinite-canvas/infinite-canvas.component.ts": {
-      "bytes": 28672,
-      "lines": 799
+      "bytes": 27051,
+      "lines": 764
     },
     "infinite-canvas/infinite-canvas.edge-renderer.spec.ts": {
       "bytes": 31824,
@@ -4802,20 +4798,20 @@
       "lines": 3
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.browser.spec.ts": {
-      "bytes": 4874,
-      "lines": 110
+      "bytes": 3513,
+      "lines": 83
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.html": {
-      "bytes": 8501,
-      "lines": 176
+      "bytes": 9111,
+      "lines": 182
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.spec.ts": {
       "bytes": 21549,
       "lines": 485
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.ts": {
-      "bytes": 11995,
-      "lines": 332
+      "bytes": 11805,
+      "lines": 328
     },
     "rich-text-editor/addons/history/rich-text-history.directive.spec.ts": {
       "bytes": 10057,
@@ -4842,8 +4838,8 @@
       "lines": 94
     },
     "rich-text-editor/addons/images/rich-text-images-button.component.html": {
-      "bytes": 2684,
-      "lines": 68
+      "bytes": 2802,
+      "lines": 70
     },
     "rich-text-editor/addons/images/rich-text-images-button.component.spec.ts": {
       "bytes": 9196,
@@ -5014,8 +5010,8 @@
       "lines": 95
     },
     "rich-text-editor/addons/outline/rich-text-outline-panel.component.html": {
-      "bytes": 2139,
-      "lines": 54
+      "bytes": 2213,
+      "lines": 56
     },
     "rich-text-editor/addons/outline/rich-text-outline-panel.component.spec.ts": {
       "bytes": 4646,
@@ -5626,8 +5622,8 @@
       "lines": 2
     },
     "shortcut-bindings-dialog/shortcut-bindings-dialog.component.html": {
-      "bytes": 9587,
-      "lines": 161
+      "bytes": 10085,
+      "lines": 165
     },
     "shortcut-bindings-dialog/shortcut-bindings-dialog.component.spec.ts": {
       "bytes": 20842,
@@ -7120,8 +7116,8 @@
       "lines": 62
     },
     "i18n/calendar.locales.ts": {
-      "bytes": 8549,
-      "lines": 217
+      "bytes": 11908,
+      "lines": 289
     },
     "i18n/common.locales.ts": {
       "bytes": 6827,

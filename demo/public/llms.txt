@@ -1037,7 +1037,7 @@ Month-grid date calendar for selecting single dates with localized weekdays.
 - Category: data-display
 - Depends on: `button`, `select`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `locale: LocaleInput<CalendarLocale>`, `mode: CalendarMode = 'single'`, `rtl: boolean = false`, `selected: Date | DateRange | Date[] | string | string[] | null = null`, `selectedTimeRange: TimeRange = { start: '', end: '' }`, `showMonthSelect: boolean = false`, `showTimeSelect: boolean = false`, `showYearSelect: boolean = false`, `timeMode: CalendarTimeMode = 'single'`, `weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6 = 0`
+- Inputs: `class: string = ''`, `disabledDate: (date: Date) => boolean`, `locale: LocaleInput<CalendarLocale>`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `mode: CalendarMode = 'single'`, `rtl: boolean = false`, `selected: Date | DateRange | Date[] | string | string[] | null = null`, `selectedTimeRange: TimeRange = { start: '', end: '' }`, `showMonthSelect: boolean = false`, `showTimeSelect: boolean = false`, `showYearSelect: boolean = false`, `timeMode: CalendarTimeMode = 'single'`, `weekStartsOn: CalendarWeekStart = 0`, `yearRange: CalendarYearRange`
 - Outputs: `rtl: boolean`, `selected: Date | DateRange | Date[] | string | string[] | null`, `selectedTimeRange: TimeRange`
 
 ```html
@@ -1856,7 +1856,7 @@ Popover date and date-range picker combining an input trigger with a calendar.
 - Category: form
 - Depends on: `calendar`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `locale: string`, `placeholder: string = 'Pick a date'`, `showTime: boolean = false`
+- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `disabledDate: (date: Date) => boolean`, `locale: string`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `placeholder: string`, `showTime: boolean = false`, `yearRange: CalendarYearRange`
 - Outputs: `dateChange: Date | null`
 
 ```html
