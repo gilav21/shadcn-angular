@@ -1662,28 +1662,28 @@
       "lines": 101
     },
     "data-table/data-table.cell-flash.css": {
-      "bytes": 1569,
-      "lines": 28
+      "bytes": 887,
+      "lines": 16
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 32208,
-      "lines": 646
+      "bytes": 35808,
+      "lines": 720
     },
     "data-table/data-table.component.css": {
       "bytes": 4973,
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 70449,
+      "bytes": 70494,
       "lines": 1542
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 336403,
-      "lines": 7437
+      "bytes": 336348,
+      "lines": 7436
     },
     "data-table/data-table.component.ts": {
-      "bytes": 257788,
-      "lines": 6866
+      "bytes": 257459,
+      "lines": 6859
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 20044,
@@ -1710,8 +1710,8 @@
       "lines": 1938
     },
     "data-table/data-table.types.ts": {
-      "bytes": 15542,
-      "lines": 491
+      "bytes": 15722,
+      "lines": 497
     },
     "data-table/data-table.utils.ts": {
       "bytes": 30995,
@@ -1720,6 +1720,10 @@
     "data-table/index.ts": {
       "bytes": 675,
       "lines": 14
+    },
+    "data-table/sub/data-table-cell-flash.directive.ts": {
+      "bytes": 2014,
+      "lines": 46
     },
     "data-table/sub/data-table-column-header.component.html": {
       "bytes": 1031,

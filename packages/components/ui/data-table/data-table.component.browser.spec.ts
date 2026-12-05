@@ -575,14 +575,24 @@ describe('DataTableComponent - a changed cell is visibly flashed', () => {
         await settle();
         const cell = (column: string): HTMLElement =>
             host.querySelector(`[data-column="${column}"]:not([data-slot="table-head"])`)!;
-        const change = async (price: number): Promise<void> => {
+        /** New values for every column of the first row, rendered before this returns: no frame can pass. */
+        const push = (price: number): void => {
             const changed = structuredClone(QUOTES);
             changed[0] = { ...changed[0], symbol: `ACME${price}`, price, venue: `TSE${price}`, status: `halted${price}` };
             fixture.componentRef.setInput('data', changed);
+            fixture.detectChanges();
+        };
+        const change = async (price: number): Promise<void> => {
+            push(price);
             await settle();
         };
-        return { fixture, settle, cell, change };
+        return { fixture, host, settle, cell, push, change };
     };
+
+    /** Where each animation on the element has got to, in ms. */
+    const pulses = (element: Element): number[] =>
+        element.getAnimations().map(animation => Math.round(Number(animation.currentTime)));
+    const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
     it.each([
         { mode: 'a plain table', inputs: {} },
@@ -598,49 +608,113 @@ describe('DataTableComponent - a changed cell is visibly flashed', () => {
 
         const rendered = COLUMNS.map((column, index) => {
             const style = getComputedStyle(cell(column));
-            const timing = [style.animationName.endsWith('cell-flash'), style.animationDuration];
-            // What is left without the animation, as at --motion 0: the tint, over an untouched background.
-            cell(column).getAnimations().forEach(animation => animation.cancel());
-            return [column, ...timing, style.boxShadow.includes('inset'), style.backgroundColor === backgrounds[index]];
+            const running = cell(column).getAnimations();
+            const durations = running.map(animation => animation.effect?.getTiming().duration);
+            running.forEach(animation => { animation.pause(); animation.currentTime = 0; });
+            const bright = style.boxShadow;
+            // What is left without the pulse: the tint, over an untouched background.
+            running.forEach(animation => animation.cancel());
+            const still = style.boxShadow;
+            return [column, durations, bright !== still, still.includes('inset'), style.backgroundColor === backgrounds[index]];
         });
 
-        expect(rendered).toEqual(COLUMNS.map(column => [column, true, '4s', true, true]));
+        expect(rendered).toEqual(COLUMNS.map(column => [column, [4000], true, true, true]));
         fixture.destroy();
     });
 
-    // A stylesheet written by an older `init` keeps --motion at 1 whatever the OS asks.
-    it('holds a still tint when the OS asks for reduced motion', async () => {
-        const reducedMotion = (value: string) => cdp().send('Emulation.setEmulatedMedia', {
+    it.each([
+        { setting: '--motion 1.5', motion: '1.5', os: '', durations: [6000] },
+        { setting: '--motion 0', motion: '0', os: '', durations: [] },
+        // A stylesheet written by an older `init` keeps --motion at 1 whatever the OS asks.
+        { setting: 'the OS asking for reduced motion', motion: '1', os: 'reduce', durations: [] },
+    ])('scales the pulse and keeps the still tint under $setting', async ({ motion, os, durations }) => {
+        const emulate = (value: string) => cdp().send('Emulation.setEmulatedMedia', {
             features: [{ name: 'prefers-reduced-motion', value }],
         });
-        await reducedMotion('reduce');
+        await emulate(os);
+        document.documentElement.style.setProperty('--motion', motion);
         try {
             const { fixture, cell, change } = await setup({});
 
             await change(11);
-            await change(12);
 
-            const style = getComputedStyle(cell('price'));
-            expect([style.animationName, style.boxShadow.includes('inset')]).toEqual(['none', true]);
+            const price = cell('price');
+            expect(price.getAnimations().map(animation => animation.effect?.getTiming().duration)).toEqual(durations);
+            expect(getComputedStyle(price).boxShadow).toContain('inset');
             fixture.destroy();
         } finally {
-            await reducedMotion('');
+            document.documentElement.style.removeProperty('--motion');
+            await emulate('');
         }
     });
 
-    it('replays a repeat change and leaves the focused cell its ring', async () => {
-        const { fixture, settle, cell, change } = await setup({});
+    it('pulses anew for every change, even before a paint, and leaves the focused cell its ring', async () => {
+        const { fixture, settle, cell, push, change } = await setup({});
         fixture.componentInstance.focusedCell.set({ rowIndex: 0, columnKey: 'price' });
         await settle();
-
         await change(11);
-        await change(12);
+        const [first] = cell('price').getAnimations();
+        first.currentTime = 3000;
 
-        const style = getComputedStyle(cell('price'));
-        expect(style.animationName).toMatch(/cell-flash-again$/);
-        expect(cell('price').getAnimations()).toHaveLength(1);
-        expect(style.boxShadow).toContain('0px 0px 0px 2px inset');
-        expect(style.boxShadow.split('inset')).toHaveLength(3);
+        push(12);
+        push(13);
+
+        expect(first.playState).toBe('idle');
+        expect(pulses(cell('price'))).toHaveLength(1);
+        expect(pulses(cell('price'))[0]).toBeLessThan(1000);
+        const shadow = getComputedStyle(cell('price')).boxShadow;
+        expect(shadow).toContain('0px 0px 0px 2px inset');
+        expect(shadow.split('inset')).toHaveLength(3);
+        fixture.destroy();
+    });
+
+    it('keeps the pulse where it was when its row moves', async () => {
+        const { fixture, host, settle } = await setup({});
+        const both = QUOTES.map(quote => ({ ...quote, price: quote.price + 1 }));
+        fixture.componentRef.setInput('data', both);
+        await settle();
+        await pause(300);
+
+        fixture.componentRef.setInput('data', [...both].reverse());
+        await settle();
+
+        const prices = Array.from(host.querySelectorAll('[data-column="price"][data-flash]'), pulses);
+        expect(prices).toHaveLength(2);
+        for (const running of prices) {
+            expect(running).toHaveLength(1);
+            expect(running[0]).toBeGreaterThanOrEqual(250);
+        }
+        fixture.destroy();
+    });
+
+    it('places the pulse by its start in a cell created while the flash runs', async () => {
+        const rows: Quote[] = Array.from({ length: 200 }, (...[, index]) => ({ ...QUOTES[1], id: `${index}`, price: 10 }));
+        const { fixture, host, settle, cell } = await setup({ data: rows, enableVirtualScroll: true });
+        host.style.display = 'flex';
+        host.style.flexDirection = 'column';
+        await settle();
+        const scroller = host.querySelector<HTMLElement>('.overflow-auto')!;
+        const scrollTo = async (top: number): Promise<void> => {
+            scroller.scrollTop = top;
+            await pause(100);
+            await settle();
+        };
+        const flashing = (): Element[] => Array.from(host.querySelectorAll('[data-flash]'));
+        fixture.componentRef.setInput('data', [{ ...rows[0], price: 11 }, ...rows.slice(1)]);
+        await settle();
+        const before = cell('price');
+        const [pulse] = before.getAnimations();
+        expect(flashing()).toEqual([before]);
+        await pause(300);
+
+        await scrollTo(scroller.scrollHeight);
+        // The cell is gone and its pulse cancelled with it.
+        expect([flashing(), before.isConnected, pulse.playState]).toEqual([[], false, 'idle']);
+        await scrollTo(0);
+
+        expect(cell('price')).not.toBe(before);
+        expect(pulses(cell('price'))).toHaveLength(1);
+        expect(pulses(cell('price'))[0]).toBeGreaterThanOrEqual(400);
         fixture.destroy();
     });
 });

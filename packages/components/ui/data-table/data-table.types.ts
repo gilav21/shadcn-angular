@@ -378,8 +378,14 @@ export interface RowActionContext<T> {
 }
 
 export type CellFlashDirection = 'up' | 'down' | 'changed';
-/** `again` marks every other flash of a cell that changes while still flashing, so it replays. */
-export type CellFlashState = CellFlashDirection | `${CellFlashDirection} again`;
+/** One change of one cell, while it flashes. A further change replaces it. */
+export interface CellFlash {
+    readonly direction: CellFlashDirection;
+    /** When the value changed, on the `performance.now()` clock. */
+    readonly start: number;
+    /** The table's `cellFlashDuration` then, before `--motion` scales it. */
+    readonly duration: number;
+}
 
 export interface CellRange {
     startRow: number;

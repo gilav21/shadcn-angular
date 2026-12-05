@@ -5576,6 +5576,24 @@
       "methods": []
     },
     {
+      "name": "DataTableCellFlashDirective",
+      "file": "packages/components/ui/data-table/sub/data-table-cell-flash.directive.ts",
+      "kind": "directive",
+      "selector": "[uiDataTableCellFlash]",
+      "description": "Shows a data table cell's flash: its direction as `data-flash`, which the stylesheet tints, and a bright pulse settling into that tint. The pulse is placed by the flash's start, so a cell that moves, or is created while the flash runs, shows what is left of it, and every new flash pulses from the beginning. Lifecycle hooks rather than an effect: every data cell carries this, flashing or not.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "flash",
+          "type": "CellFlash | null",
+          "description": "",
+          "default": "null, { alias: 'uiDataTableCellFlash' }"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
       "name": "DataTableColumnHeaderComponent",
       "file": "packages/components/ui/data-table/sub/data-table-column-header.component.ts",
       "kind": "component",

@@ -29,6 +29,7 @@ import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleI
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
+import { DataTableCellFlashDirective } from "./sub/data-table-cell-flash.directive";
 import {
   DataTableAddonHost,
   AddonSlotRegistry,
@@ -90,7 +91,7 @@ import {
   RowDragPosition,
   CellRange,
   CellFlashDirection,
-  CellFlashState,
+  CellFlash,
   CellStyleColumn,
   GroupRow,
   DataTableDisplayRow,
@@ -354,6 +355,7 @@ function columnMinWidthPx(col: CellStyleColumn): number {
     DataTableColumnHeaderComponent,
     DataTablePaginationComponent,
     DataTableFilterBuilderComponent,
+    DataTableCellFlashDirective,
     UiComponentOutletDirective,
     ButtonComponent,
     IconComponent,
@@ -369,7 +371,6 @@ function columnMinWidthPx(col: CellStyleColumn): number {
     '[class]': 'hostClasses()',
     '[attr.dir]': 'dir()',
     '[attr.data-ui-theme]': 'theme()',
-    '[style.--cell-flash-duration]': "cellFlashDuration() + 'ms'",
   },
   templateUrl: './data-table.component.html',
   styleUrls: ['./data-table.component.css', './data-table.cell-flash.css'],
@@ -1819,19 +1820,15 @@ export class DataTableComponent<T>
   });
 
   private previousCellValues = new Map<string, Map<string, unknown>>();
-  readonly flashingCells = signal<Map<string, CellFlashState>>(new Map());
-  /** The latest change of each flashing cell; only that change's timer may end its flash. */
-  private readonly flashBatches = new Map<string, number>();
-  private lastFlashBatch = 0;
+  readonly flashingCells = signal<Map<string, CellFlash>>(new Map());
   private readonly flashTimers = new Set<ReturnType<typeof setTimeout>>();
 
   /**
-   * How a cell that just changed is flashing — `'up'` for a numeric increase, `'down'` for a
-   * decrease, `'changed'` for any other change — or `null`; see {@link CellFlashState} for `again`.
-   * Rendered as the cell's `data-flash`, which the stylesheet colours and animates. Requires
-   * {@link enableCellFlash}.
+   * The flash of a cell that just changed — its direction is `'up'` for a numeric increase, `'down'`
+   * for a decrease, `'changed'` for any other change — or `null`. The direction is rendered as the
+   * cell's `data-flash`. Requires {@link enableCellFlash}.
    */
-  getCellFlash(row: T, col: { accessorKey: unknown }): CellFlashState | null {
+  getCellFlash(row: T, col: { accessorKey: unknown }): CellFlash | null {
     const flashes = this.flashingCells();
     if (flashes.size === 0) return null;
     return flashes.get(`${this.getRowId()(row)}:${String(col.accessorKey)}`) ?? null;
@@ -1915,33 +1912,29 @@ export class DataTableComponent<T>
   }
 
   private startFlash(changes: Map<string, CellFlashDirection>, duration: number): void {
-    const batch = ++this.lastFlashBatch;
+    const start = performance.now();
+    const flashes = new Map<string, CellFlash>(
+      Array.from(changes, ([key, direction]) => [key, { direction, start, duration }]),
+    );
     // The effect that calls this must not depend on what it writes.
-    const cells = new Map(untracked(this.flashingCells));
-    for (const [key, direction] of changes) {
-      const replay = cells.get(key)?.endsWith(' again') === false;
-      cells.set(key, replay ? `${direction} again` : direction);
-      this.flashBatches.set(key, batch);
-    }
-    this.flashingCells.set(cells);
+    this.flashingCells.set(new Map([...untracked(this.flashingCells), ...flashes]));
 
-    // Scaled by --motion like the stylesheet's animation, so that is not cut
-    // short at 1.5. At 0 the full window holds: the tint alone still says which
-    // cells changed, and it does not move.
+    // Scaled by --motion like the pulse, so that is not cut short at 1.5. At 0
+    // the full window holds: the tint alone still says which cells changed, and
+    // it does not move.
     const scale = motionScale();
     const timer = setTimeout(() => {
       this.flashTimers.delete(timer);
-      this.endFlash(changes.keys(), batch);
+      this.endFlash(flashes);
     }, scale === 0 ? duration : duration * scale);
     this.flashTimers.add(timer);
   }
 
-  private endFlash(keys: Iterable<string>, batch: number): void {
+  /** Ends the flashes that no later change has replaced. */
+  private endFlash(flashes: Map<string, CellFlash>): void {
     const cells = new Map(this.flashingCells());
-    for (const key of keys) {
-      if (this.flashBatches.get(key) !== batch) continue;
-      this.flashBatches.delete(key);
-      cells.delete(key);
+    for (const [key, flash] of flashes) {
+      if (cells.get(key) === flash) cells.delete(key);
     }
     this.flashingCells.set(cells);
   }

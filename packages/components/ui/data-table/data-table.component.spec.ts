@@ -4758,7 +4758,7 @@ describe('DataTableComponent - Cell flash', () => {
         expect(reads).toBe(0);
     });
 
-    it('gives every changed cell its own full window, replaying a repeat change', () => {
+    it('gives every changed cell its own full window, restarted by a repeat change', () => {
         vi.useFakeTimers();
         try {
             fixture.componentRef.setInput('cellFlashDuration', 50);
@@ -4775,7 +4775,7 @@ describe('DataTableComponent - Cell flash', () => {
             change(1, 999);
             expect(flashes()).toEqual(['up', 'up']);
             change(0, 1000);
-            expect(flashes()).toEqual(['up again', 'up']);
+            expect(flashes()).toEqual(['up', 'up']);
             change(0, 1);
 
             vi.advanceTimersByTime(40);
@@ -4859,7 +4859,7 @@ describe('DataTableComponent - Cell flash', () => {
         fixture.componentRef.setInput('data', tree(2));
         fixture.detectChanges();
 
-        expect([...component.flashingCells()]).toEqual([['8:score', 'up']]);
+        expect(Array.from(component.flashingCells(), ([key, flash]) => [key, flash.direction])).toEqual([['8:score', 'up']]);
     });
 
     it('drops its tints when turned off, and does not flash what changed meanwhile', () => {
@@ -4928,8 +4928,7 @@ describe('DataTableComponent - Cell flash', () => {
         component.data.set(next);
         fixture.detectChanges();
 
-        // Swapping the accessor already moved the value once, so the data change is a replay.
-        expect(flashOf('1', 'score')).toBe('up again');
+        expect(flashOf('1', 'score')).toBe('up');
     });
 });
 

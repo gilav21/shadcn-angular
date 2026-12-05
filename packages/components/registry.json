@@ -903,6 +903,7 @@
       "data-table/data-table.types.ts",
       "data-table/data-table.utils.ts",
       "data-table/index.ts",
+      "data-table/sub/data-table-cell-flash.directive.ts",
       "data-table/sub/data-table-column-header.component.html",
       "data-table/sub/data-table-column-header.component.ts",
       "data-table/sub/data-table-date-filter.component.html",
