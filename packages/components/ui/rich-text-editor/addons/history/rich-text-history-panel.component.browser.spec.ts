@@ -59,17 +59,20 @@ async function openPanel(restoreHistoryEntry: (index: number) => void = () => un
 
 /** A row is itself keyboard-operable, so the Preview button inside it must keep its keys to itself. */
 describe('RichTextHistoryPanelComponent — Preview button keyboard (browser)', () => {
-    it.each(['{Enter}', ' '])('opens the preview on %j without applying the revision', async (key) => {
+    it.each(['{Enter}', ' ', '{Shift>}{Enter}{/Shift}'])('opens the preview on %j without applying the revision', async (key) => {
         const applied: number[] = [];
         const fixture = await openPanel((index) => applied.push(index));
         const preview = [...document.querySelectorAll<HTMLButtonElement>('[data-history-list="popover"] button')]
             .find((button) => button.textContent!.trim() === LOCALE_EN.preview)!;
 
+        // Opening the panel moves focus to the first row a moment later; wait, or it takes the key.
+        await expect.poll(() => (document.activeElement as HTMLElement).dataset['historyEntryAction']).toBe('true');
         preview.focus();
         await userEvent.keyboard(key);
         await fixture.whenStable();
 
-        expect(document.querySelector('[data-slot="dialog-content"]')?.textContent).toContain(LOCALE_EN.restore);
+        await expect.poll(() => document.querySelector('[data-slot="dialog-content"]')?.textContent ?? '')
+            .toContain(LOCALE_EN.restore);
         expect(applied).toEqual([]);
         fixture.destroy();
     });

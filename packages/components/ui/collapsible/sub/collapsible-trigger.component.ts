@@ -15,8 +15,15 @@ import { CollapsibleComponent } from '../collapsible.component';
 /** What counts as a control the user can already reach and operate on its own. */
 const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], [tabindex]';
 
-/** Controls the browser already drives from Enter and Space: it clicks them, or takes the key as text. */
-const HANDLES_OWN_KEYS = 'button, a[href], input, select, textarea, summary';
+/**
+ * Whether the browser already acts on this key for this element, by clicking it or by taking
+ * the key as input. A link answers to Enter only; a checkbox or radio is clicked by Space only.
+ */
+function browserUsesKey(target: HTMLElement, key: string): boolean {
+    if (target.matches('a[href]')) return key === 'Enter';
+    if (target.matches('input[type="checkbox"], input[type="radio"]')) return key === ' ';
+    return target.matches('button, input, select, textarea, summary');
+}
 
 @Component({
     selector: 'ui-collapsible-trigger',
@@ -25,8 +32,8 @@ const HANDLES_OWN_KEYS = 'button, a[href], input, select, textarea, summary';
     <span
       #trigger
       (click)="onClick()"
-      (keydown.enter)="onKeydown($event)"
-      (keydown.space)="onKeydown($event)"
+      (keydown.enter)="onKeydown($any($event))"
+      (keydown.space)="onKeydown($any($event))"
       [class]="classes()"
       [attr.role]="ownsFocus() ? 'button' : null"
       [attr.tabindex]="ownsFocus() ? 0 : null"
@@ -87,13 +94,13 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
     }
 
     /**
-     * Enter and Space on the wrapper itself, or on a projected element the browser does not
-     * operate from the keyboard. A native control is left alone: its own click bubbles here, so
+     * Enter and Space on the wrapper itself, or on a projected element where the browser does
+     * nothing with the key. Otherwise it is left alone: a native control's click bubbles here, so
      * toggling on the keydown too would open and close in one press.
      */
-    protected onKeydown(event: Event): void {
+    protected onKeydown(event: KeyboardEvent): void {
         const target = event.target as HTMLElement;
-        if (target.matches(HANDLES_OWN_KEYS)) return;
+        if (browserUsesKey(target, event.key)) return;
         if (target === event.currentTarget) event.preventDefault();
         this.onClick();
     }

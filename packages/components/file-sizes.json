@@ -1114,8 +1114,8 @@
       "lines": 2
     },
     "collapsible/collapsible.component.browser.spec.ts": {
-      "bytes": 1593,
-      "lines": 36
+      "bytes": 1724,
+      "lines": 39
     },
     "collapsible/collapsible.component.spec.ts": {
       "bytes": 11190,
@@ -1138,8 +1138,8 @@
       "lines": 39
     },
     "collapsible/sub/collapsible-trigger.component.ts": {
-      "bytes": 4459,
-      "lines": 109
+      "bytes": 4790,
+      "lines": 116
     },
     "color-picker/color-picker.component.browser.spec.ts": {
       "bytes": 2479,
@@ -1662,16 +1662,16 @@
       "lines": 190
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 27255,
-      "lines": 529
+      "bytes": 28040,
+      "lines": 546
     },
     "data-table/data-table.component.css": {
       "bytes": 4973,
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 69825,
-      "lines": 1534
+      "bytes": 69661,
+      "lines": 1532
     },
     "data-table/data-table.component.spec.ts": {
       "bytes": 329828,
@@ -4682,20 +4682,20 @@
       "lines": 3
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.browser.spec.ts": {
-      "bytes": 4593,
-      "lines": 107
+      "bytes": 4874,
+      "lines": 110
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.html": {
-      "bytes": 8753,
-      "lines": 180
+      "bytes": 8501,
+      "lines": 176
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.spec.ts": {
       "bytes": 21549,
       "lines": 485
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.ts": {
-      "bytes": 11805,
-      "lines": 328
+      "bytes": 11995,
+      "lines": 332
     },
     "rich-text-editor/addons/history/rich-text-history.directive.spec.ts": {
       "bytes": 10057,

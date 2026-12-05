@@ -527,3 +527,20 @@ describe('DataTableComponent column auto-fit by touch (browser)', () => {
         expect(headerWidth()).toBe(initial + 40);
     });
 });
+
+describe('DataTableComponent group row keyboard (browser)', () => {
+    it('collapses the group once when Enter is pressed on its chevron button', async () => {
+        const fixture = TestBed.createComponent(DataTableComponent<TestData>);
+        fixture.componentRef.setInput('data', TEST_DATA);
+        fixture.componentRef.setInput('columns', TEST_COLUMNS);
+        fixture.componentRef.setInput('groupBy', 'role');
+        await fixture.whenStable();
+        const group = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-group-key="Admin"]')!;
+
+        group.querySelector('button')!.focus();
+        await userEvent.keyboard('{Enter}');
+        await fixture.whenStable();
+
+        expect(group.getAttribute('aria-expanded')).toBe('false');
+    });
+});
