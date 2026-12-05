@@ -216,6 +216,8 @@ describe('AutocompleteComponent — keys on a chip remove button', () => {
 
     it.each(['{Enter}', ' '])('removes that chip on %j and returns focus to the text box', async (key) => {
         const { fixture, input, removers } = await render();
+        let heardOutside = 0;
+        (fixture.nativeElement as HTMLElement).addEventListener('keydown', () => heardOutside++);
         removers()[0].focus();
 
         await userEvent.keyboard(key);
@@ -224,6 +226,7 @@ describe('AutocompleteComponent — keys on a chip remove button', () => {
         expect(removers()).toHaveLength(1);
         expect(removers()[0].parentElement?.textContent?.trim()).toBe('Banana');
         expect(document.activeElement).toBe(input);
+        expect(heardOutside).toBe(0);
     });
 
     it('cannot remove a chip while disabled', async () => {

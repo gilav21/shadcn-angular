@@ -249,6 +249,10 @@ describe('TreeContextMenuDirective', () => {
     expect(x).toBeLessThanOrEqual(row.right);
     expect(y).toBeGreaterThanOrEqual(row.top);
     expect(y).toBeLessThanOrEqual(row.bottom);
+
+    // A right click on the tree's own blank area is not the menu key: it names no node.
+    tree.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }));
+    expect(comp.events).toHaveLength(1);
   });
 
   it('is a no-op when right-clicking outside any tree item', () => {

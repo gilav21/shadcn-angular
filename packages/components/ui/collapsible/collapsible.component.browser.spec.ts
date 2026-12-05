@@ -64,8 +64,14 @@ describe('CollapsibleTriggerComponent keyboard activation (browser)', () => {
         await userEvent.keyboard('a b');
         title.focus();
         await userEvent.keyboard('a b');
+        // A web component's field: outside its shadow root, `target` names only the host.
+        const shadowHost = field.parentElement!.appendChild(document.createElement('span'));
+        const shadowField = shadowHost.attachShadow({ mode: 'open' }).appendChild(document.createElement('input'));
+        shadowField.focus();
+        await userEvent.keyboard('a b');
         await fixture.whenStable();
 
+        expect(shadowField.value).toBe('a b');
         expect(field.value).toBe('a b');
         expect(title.textContent).toBe('a b');
         for (const trigger of element.querySelectorAll<HTMLElement>('[data-slot="collapsible-trigger"]')) {

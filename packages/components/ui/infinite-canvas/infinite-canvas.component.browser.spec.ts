@@ -158,6 +158,8 @@ if (!customElements.get('app-shadow-field')) customElements.define('app-shadow-f
                     <input aria-label="Formula" />
                     <div contenteditable="true" aria-label="Note"></div>
                     <app-shadow-field></app-shadow-field>
+                    <div role="slider" tabindex="0" aria-label="Amount" aria-valuenow="1"></div>
+                    <div data-testid="own-keys" tabindex="0" (keydown)="$event.preventDefault()"></div>
                     <button type="button">Run</button>
                 </div>
             </ui-infinite-canvas>
@@ -205,6 +207,17 @@ describe('InfiniteCanvasComponent and the controls it holds (browser)', () => {
         expect(canvas.dataset['panReady']).toBe('false');
     });
 
+    it('leaves the keys to a widget that uses them or has already acted on them', async () => {
+        const { element, view } = await render();
+
+        for (const selector of ['[role="slider"]', '[data-testid="own-keys"]']) {
+            element.querySelector<HTMLElement>(selector)!.focus();
+            await userEvent.keyboard('{ArrowRight}');
+        }
+
+        expect(view()).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+
     it('still pans from a button, which has no use for the arrows', async () => {
         const { run, view } = await render();
         run.focus();
@@ -214,12 +227,14 @@ describe('InfiniteCanvasComponent and the controls it holds (browser)', () => {
         expect(view().x).toBe(-64);
     });
 
-    it('releases space-to-pan when focus leaves from a control inside', async () => {
-        const { fixture, canvas, run, outside } = await render();
+    it('releases space-to-pan when focus leaves the canvas from a control inside, not before', async () => {
+        const { fixture, element, canvas, run, outside } = await render();
         run.focus();
         await userEvent.keyboard('{ >}');
+        element.querySelector('input')!.focus();
         await fixture.whenStable();
         expect(canvas.dataset['panReady']).toBe('true');
+        run.focus();
 
         outside.focus();
         await fixture.whenStable();
