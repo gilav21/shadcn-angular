@@ -699,7 +699,7 @@ function zonesOf(events: readonly SchedulerEvent[]): Map<string, { from: number;
  * UTC (RFC 5545 §3.3.10). Not written: `calendarId`, `editable`, `meta`,
  * and people without an email; an override's id is rebuilt as
  * `${seriesId}::${recurrenceId}`; an instant with no `timeZone` is written in
- * UTC.
+ * UTC; fractions of a second are dropped (iCalendar times are whole seconds).
  *
  * @example
  * toICS([{ id: 'a', title: 'Lunch', start: '2026-06-01T12:00:00Z', end: '2026-06-01T13:00:00Z' }], { now: Date.UTC(2026, 5, 1) })

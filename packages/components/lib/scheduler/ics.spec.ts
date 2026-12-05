@@ -298,6 +298,8 @@ describe('toICS', () => {
         // The Hebrew title really was folded.
         expect(lines.filter(line => line.startsWith(' ')).length).toBeGreaterThan(2);
         expect(lines).toContain('DTSTAMP:20261204T120000Z');
+        // TEXT escapes backslash, semicolon and comma (RFC 5545 §3.3.11); the reader would also accept them bare.
+        expect(lines).toContain(String.raw`UID:mb\\\;1\,2@example.com`);
 
         expect(parseICS(text)).toEqual({ events, skipped: [], warnings: [] });
     });
