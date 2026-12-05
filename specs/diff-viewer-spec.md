@@ -306,7 +306,7 @@ Uses `ui-button`, `ui-toggle-group`, `ui-badge`, `ui-tooltip`, `ui-icon`,
 | 5 | Collapse/expand, syntax highlighting, change navigation + live region, keyboard | UC-4, 5, 7, 16 | ✅ Done | 2026-12-05 11:33 | 92 | linkedSignal resets kept expansion and position state honest; focus now survives expand controls removing themselves. Focus is still lost if a focused change row is recycled by a mode switch. |
 | 6 | Virtualization path + perf test T-17; auto-unified breakpoint; custom header slot | UC-10, 13, 15 | ⚠️ Best 89 (3 rounds) | 2026-12-05 11:33 | 89 | Threshold, first-frame width and both header modes are pinned by tests, and retries now give way to newer navigations (fixed after round 3, unreviewed). Retry potency with heights the estimate misses is still unsampled. |
 | 7 | Storybook (T-23), demo page with copy-paste examples, `npm run e2e:scaffold -- diff-viewer` + extend (T-24), registry `sync-registry --fix`, `docs:regen` | all | ✅ Done | 2026-12-05 11:33 | 91 | Eight axe-clean stories, a 10-locale demo with a live precomputed example, and an e2e covering toggle, expand-20/all and both navigation directions. The HugeFile story's comment overstates virtualization. |
-| 8 | Mutation check (§2.4), log results below; file follow-up issues (CLI engine swap, RTE history diff, 3-way view) | all | ⬜ Not started | — | — | — |
+| 8 | Mutation check (§2.4), log results below; file follow-up issues (CLI engine swap, RTE history diff, 3-way view) | all | ✅ Done | 2026-12-05 12:01 | 93 | 15/15 mutations killed (all of §2.4, the round-3 fixes and the viewer collapse boundary), each logged with its exact edit. Follow-ups are recorded issue-ready for the lead to file, since this wave opens no issues; the `ignoreWhitespace` row samples only the old-spelling form of that break. |
 
 ## Definition of Done (per task)
 
@@ -626,14 +626,18 @@ is the accurate one (one attempt, no retries). That KILLED result resolves the
 round-3 open finding that `FOCUS_ATTEMPTS = 0` "may survive". Not sampled: the
 early return in `run()` once the budget is spent (a performance property no test
 observes), and rendering the normalised `lineKey` text instead of the source
-line, a different spelling of the `ignoreWhitespace` break from the one mutated. Current suites: 46/46. Coverage: `lib/text-diff.ts` 100%
+line, a different spelling of the `ignoreWhitespace` break from the one mutated.
+
+Measured on head 9e22c8dd (the code is unchanged since; later commits touch only
+this spec). Current suites: 46/46. Coverage: `lib/text-diff.ts` 100%
 lines/branches; `ui/diff-viewer/**` 100% lines and branches (one function, the
 2-second "copied" reset timer, is not executed). e2e `diff-viewer` 1/1 passed.
 `docs:check` and `check:i18n` are clean.
 
 **Follow-up issues.** This wave opens no issues or PRs (the lead's rule), so the
-three follow-ups stay recorded in this log, under "Follow-ups" in the first
-2026-12-04 entry: the CLI engine swap (needs a CLI publish), the RTE
+three follow-ups stay recorded in this log. File them from the issue-ready list
+in the addendum below (it supersedes the shorter list in the first 2026-12-04
+entry): the CLI engine swap (needs a CLI publish), the RTE
 revision-history diff, and the 3-way merge view. The lead should file them as
 issues on merge.
 
@@ -672,12 +676,13 @@ trimmed ends directly.
 1. **CLI: replace the O(n·m) LCS with `lib/text-diff.ts`.** Files:
    `packages/cli/src/core/diff-core.ts` (`lcsOps` :43, `unifiedDiff` :126) and the
    second LCS copy, `lcsMatches`, in `packages/cli/src/core/merge3.ts` (:47). This is CLI logic, so
-   it **needs a CLI publish** (and a baselines check). No package release is needed.
+   it **needs a CLI publish**. No package release is needed.
 2. **RTE: revision-history diff.** Show two revisions from
    `rich-text-editor.component.ts` `reconstructHistoryEntry(i)` (:8815) in
    `ui-diff-viewer`, as markdown prose (`language` unset, `dir="auto"`). It is a
-   component change, so it goes live on merge for CLI users, but it **needs an
-   `@gilav21/shadcn-angular-rte` package release**: the package ships the base
+   component change, so it goes live on merge for CLI users. If it lands in the
+   base editor or one of its addons, it also **needs an
+   `@gilav21/shadcn-angular-rte` package release**, because the package ships the base
    editor plus all 13 addons (`packages/rte-package/package.json`), so the
    integration pulls `ui-diff-viewer` and `lib/text-diff.ts` into its compiled
    closure.
