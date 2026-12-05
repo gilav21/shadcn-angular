@@ -1894,8 +1894,8 @@
       "lines": 63
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 18324,
-      "lines": 347
+      "bytes": 19185,
+      "lines": 360
     },
     "diff-viewer/diff-viewer.component.css": {
       "bytes": 2976,
@@ -1910,15 +1910,15 @@
       "lines": 599
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 19522,
-      "lines": 426
+      "bytes": 19868,
+      "lines": 430
     },
     "diff-viewer/diff-viewer.locales.ts": {
       "bytes": 5266,
       "lines": 129
     },
     "diff-viewer/diff-viewer.stories.ts": {
-      "bytes": 9082,
+      "bytes": 9141,
       "lines": 228
     },
     "diff-viewer/diff-viewer.types.ts": {
@@ -7444,12 +7444,12 @@
       "lines": 146
     },
     "text-diff.spec.ts": {
-      "bytes": 29323,
-      "lines": 550
+      "bytes": 30038,
+      "lines": 561
     },
     "text-diff.ts": {
-      "bytes": 28063,
-      "lines": 663
+      "bytes": 28476,
+      "lines": 672
     },
     "theme-presets.spec.ts": {
       "bytes": 3610,
