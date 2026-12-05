@@ -425,3 +425,22 @@ describe('ChipListComponent — IME composition and duplicate chips', () => {
         error.mockRestore();
     });
 });
+
+describe('ChipListComponent keys on the container', () => {
+    it('go to the text field only when pressed on the container itself', () => {
+        const fixture = TestBed.createComponent(ChipListComponent);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const box = host.querySelector<HTMLElement>('[data-slot="chip-list"]')!;
+        const field = host.querySelector('input')!;
+        const child = box.appendChild(document.createElement('button'));
+        const enter = (target: HTMLElement) =>
+            target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+        enter(child);
+        expect(document.activeElement).not.toBe(field);
+
+        enter(box);
+        expect(document.activeElement).toBe(field);
+    });
+});

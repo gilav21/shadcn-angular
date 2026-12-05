@@ -91,6 +91,13 @@ describe('DurationInputComponent', () => {
 
     afterEach(() => fixture.destroy());
 
+    it('keeps the digits just typed when a bounded segment is already full', async () => {
+        await typeInto('minutes', '456');
+
+        expect(segment('minutes').value).toBe('56');
+        expect(host.duration()).toBe(3360);
+    });
+
     describe('the conformance contract', () => {
         it('emits through the two-way binding on a user edit', async () => {
             await typeInto('minutes', '30');

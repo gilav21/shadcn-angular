@@ -386,3 +386,84 @@ describe('InputOTPComponent accessible name', () => {
         expect(await label('en', { ariaLabelledby: 'heading' })).toBeNull();
     });
 });
+
+describe('InputOTPComponent editing', () => {
+    function mount(initial: string) {
+        const fixture = TestBed.createComponent(InputOTPComponent);
+        fixture.componentRef.setInput('value', initial);
+        fixture.componentRef.setInput('maxLength', 4);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        const field = root.querySelector('input')!;
+        const completed: string[] = [];
+        fixture.componentInstance.completed.subscribe(code => completed.push(code));
+        const active = (): number => Array.from(root.querySelectorAll('[data-slot="input-otp-slot"]'))
+            .findIndex(slot => slot.hasAttribute('data-active'));
+        const settle = (): void => fixture.detectChanges();
+        field.focus();
+        field.dispatchEvent(new FocusEvent('focus'));
+        settle();
+        return { fixture, field, completed, active, settle, value: () => fixture.componentInstance.value() };
+    }
+
+    it('moves the highlight with arrows, Home and End, and leaves chords to the browser', () => {
+        const otp = mount('12');
+        const press = (key: string, modifiers: KeyboardEventInit = {}): number => {
+            otp.field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
+            otp.settle();
+            return otp.active();
+        };
+
+        expect(press('Home')).toBe(0);
+        expect(press('ArrowRight')).toBe(1);
+        expect(press('ArrowLeft')).toBe(0);
+        expect(press('End')).toBe(2);
+        expect(press('Home', { ctrlKey: true })).toBe(2);
+        expect(press('a')).toBe(2);
+
+        // A selection the browser makes on its own (a drag, select all) moves the highlight too.
+        otp.field.setSelectionRange(0, 2);
+        otp.field.dispatchEvent(new Event('select'));
+        otp.settle();
+        expect(otp.active()).toBe(0);
+    });
+
+    it('publishes what native editing leaves, undoes a rejected insertion and reports completion once', () => {
+        const otp = mount('123');
+        const input = (text: string, init?: InputEventInit): void => {
+            otp.field.value = text;
+            otp.field.setSelectionRange(text.length, text.length);
+            otp.field.dispatchEvent(init ? new InputEvent('input', init) : new Event('input'));
+            otp.settle();
+        };
+
+        input('12!', { inputType: 'insertText', data: '!' });
+        expect([otp.field.value, otp.value()]).toEqual(['123', '123']);
+
+        input('1234');
+        input('1234');
+        expect(otp.value()).toBe('1234');
+        expect(otp.completed).toEqual(['1234']);
+    });
+
+    it('replaces the code with a pasted one, and follows a value written while focused', () => {
+        const otp = mount('12');
+        const paste = (text: string): void => {
+            const event = new Event('paste', { cancelable: true });
+            Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+            otp.field.dispatchEvent(event);
+            otp.settle();
+        };
+
+        paste('--');
+        expect(otp.value()).toBe('12');
+
+        paste('98-76');
+        expect(otp.value()).toBe('9876');
+        expect(otp.completed).toEqual(['9876']);
+
+        otp.fixture.componentRef.setInput('value', '5');
+        otp.settle();
+        expect([otp.field.value, otp.active()]).toEqual(['5', 1]);
+    });
+});

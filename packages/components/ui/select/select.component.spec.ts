@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent } from '../select';
+import { SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent, SelectLabelComponent, SelectSeparatorComponent } from '../select';
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -1048,5 +1048,51 @@ describe('Select touched state', () => {
         expect(country.touched).toBe(true);
         expect(country.dirty).toBe(true);
         expect(country.value).toBe(projected ? 'se' : 'Sweden');
+    });
+});
+
+@Component({
+    imports: [SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent, SelectLabelComponent, SelectSeparatorComponent],
+    template: `
+        <div style="direction: rtl">
+            <ui-select style="direction: rtl" position="popper">
+                <ui-select-trigger><ui-select-value placeholder="Pick" /></ui-select-trigger>
+                <ui-select-content side="top">
+                    <ui-select-label>Fruit</ui-select-label>
+                    <ui-select-item value="a">A</ui-select-item>
+                    <ui-select-separator />
+                    <ui-select-item value="b">B</ui-select-item>
+                </ui-select-content>
+            </ui-select>
+        </div>
+    `,
+})
+class GroupedHost {}
+
+describe('SelectComponent grouped content', () => {
+    it('shows its label and separator, opens on the preferred side, reads its direction and leaves by Tab', async () => {
+        const fixture = TestBed.createComponent(GroupedHost);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        const trigger = root.querySelector<HTMLElement>('[data-slot="select-trigger"]')!;
+        const select = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance as SelectComponent<string>;
+        // jsdom has no layout: a trigger low on the page, with room only above it.
+        trigger.getBoundingClientRect = () => new DOMRect(0, 600, 100, 30);
+        trigger.click();
+        fixture.detectChanges();
+        await new Promise(resolve => setTimeout(resolve, 20));
+        fixture.detectChanges();
+
+        expect(root.querySelector('[data-slot="select-label"]')!.textContent).toBe('Fruit');
+        expect(root.querySelector('[data-slot="select-separator"]')).not.toBeNull();
+        const content = root.querySelector<HTMLElement>('[data-slot="select-content"]')!;
+        expect(content.classList).toContain('bottom-full');
+        expect(select.isRtl()).toBe(true);
+
+        root.querySelector<HTMLElement>('[data-slot="select-item"]')!
+            .dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+        fixture.detectChanges();
+        expect(select.open()).toBe(false);
+        expect(document.activeElement).toBe(trigger.querySelector('button') ?? trigger);
     });
 });

@@ -987,3 +987,60 @@ describe('CalendarComponent — what assistive technology reads', () => {
         expect(current).toEqual([String(today.getDate())]);
     });
 });
+
+describe('CalendarComponent grid keys', () => {
+    function render(inputs: Record<string, unknown>) {
+        const fixture = TestBed.createComponent(CalendarComponent);
+        for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const stop = (): HTMLElement => host.querySelector<HTMLElement>('[data-slot="calendar-day"][tabindex="0"]')!;
+        const press = (key: string, modifiers: KeyboardEventInit = {}): string => {
+            stop().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
+            fixture.detectChanges();
+            const calendar = fixture.componentInstance;
+            return `${calendar.currentYear()}-${calendar.currentMonth() + 1}-${stop().textContent!.trim()}`;
+        };
+        return { fixture, host, stop, press };
+    }
+
+    it('moves the tab stop by day, week, month and year, and leaves other keys alone', () => {
+        const { press } = render({ selected: new Date(2024, 2, 15), min: new Date(2024, 2, 5) });
+
+        expect(press('ArrowRight')).toBe('2024-3-16');
+        expect(press('ArrowDown')).toBe('2024-3-23');
+        expect(press('ArrowUp')).toBe('2024-3-16');
+        expect(press('ArrowLeft')).toBe('2024-3-15');
+        expect(press('Home')).toBe('2024-3-10');
+        expect(press('End')).toBe('2024-3-16');
+        expect(press('PageDown')).toBe('2024-4-16');
+        expect(press('PageUp')).toBe('2024-3-16');
+        expect(press('PageDown', { shiftKey: true })).toBe('2025-3-16');
+        expect(press('ArrowRight', { ctrlKey: true })).toBe('2025-3-16');
+        expect(press('a')).toBe('2025-3-16');
+        expect(press('PageUp', { shiftKey: true })).toBe('2024-3-16');
+        // Stops at min instead of walking past it.
+        expect(press('PageUp')).toBe('2024-3-5');
+    });
+
+    it('selects a first day when the single time field has no time yet', () => {
+        const { fixture, stop } = render({ showTimeSelect: true });
+
+        stop().click();
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.selected()).toBeInstanceOf(Date);
+    });
+});
+
+describe('CalendarComponent with an app locale that is no language tag', () => {
+    it('still names its days', async () => {
+        await TestBed.configureTestingModule({ imports: [CalendarComponent], providers: [provideUiLocale('x')] }).compileComponents();
+        const fixture = TestBed.createComponent(CalendarComponent);
+        fixture.componentRef.setInput('selected', new Date(2024, 2, 15));
+        fixture.detectChanges();
+
+        const day = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="calendar-day"][tabindex="0"]')!;
+        expect(day.getAttribute('aria-label')).toContain('2024');
+    });
+});
