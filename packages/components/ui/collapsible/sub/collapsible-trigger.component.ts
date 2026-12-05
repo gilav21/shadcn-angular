@@ -15,6 +15,9 @@ import { CollapsibleComponent } from '../collapsible.component';
 /** What counts as a control the user can already reach and operate on its own. */
 const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], [tabindex]';
 
+/** Controls the browser already drives from Enter and Space: it clicks them, or takes the key as text. */
+const HANDLES_OWN_KEYS = 'button, a[href], input, select, textarea, summary';
+
 @Component({
     selector: 'ui-collapsible-trigger',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -22,8 +25,8 @@ const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], 
     <span
       #trigger
       (click)="onClick()"
-      (keydown.enter)="onClick()"
-      (keydown.space)="onClick()"
+      (keydown.enter)="onKeydown($event)"
+      (keydown.space)="onKeydown($event)"
       [class]="classes()"
       [attr.role]="ownsFocus() ? 'button' : null"
       [attr.tabindex]="ownsFocus() ? 0 : null"
@@ -81,6 +84,18 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
         // though it projects a control.
         const span = this.trigger().nativeElement;
         this.projectsOwnControl.set(span.querySelector(INTERACTIVE) !== null);
+    }
+
+    /**
+     * Enter and Space on the wrapper itself, or on a projected element the browser does not
+     * operate from the keyboard. A native control is left alone: its own click bubbles here, so
+     * toggling on the keydown too would open and close in one press.
+     */
+    protected onKeydown(event: Event): void {
+        const target = event.target as HTMLElement;
+        if (target.matches(HANDLES_OWN_KEYS)) return;
+        if (target === event.currentTarget) event.preventDefault();
+        this.onClick();
     }
 
     /**

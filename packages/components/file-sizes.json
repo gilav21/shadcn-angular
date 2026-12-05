@@ -694,19 +694,19 @@
       "lines": 1
     },
     "calendar/calendar.component.browser.spec.ts": {
-      "bytes": 1572,
-      "lines": 35
+      "bytes": 2556,
+      "lines": 57
     },
     "calendar/calendar.component.css": {
       "bytes": 352,
       "lines": 15
     },
     "calendar/calendar.component.html": {
-      "bytes": 6997,
-      "lines": 156
+      "bytes": 6765,
+      "lines": 150
     },
     "calendar/calendar.component.spec.ts": {
-      "bytes": 35064,
+      "bytes": 35071,
       "lines": 764
     },
     "calendar/calendar.component.ts": {
@@ -1090,8 +1090,8 @@
       "lines": 128
     },
     "code-block/code-block.component.html": {
-      "bytes": 3164,
-      "lines": 45
+      "bytes": 3070,
+      "lines": 43
     },
     "code-block/code-block.component.spec.ts": {
       "bytes": 31258,
@@ -1112,6 +1112,10 @@
     "code-block/index.ts": {
       "bytes": 78,
       "lines": 2
+    },
+    "collapsible/collapsible.component.browser.spec.ts": {
+      "bytes": 1593,
+      "lines": 36
     },
     "collapsible/collapsible.component.spec.ts": {
       "bytes": 11190,
@@ -1134,8 +1138,8 @@
       "lines": 39
     },
     "collapsible/sub/collapsible-trigger.component.ts": {
-      "bytes": 3730,
-      "lines": 94
+      "bytes": 4459,
+      "lines": 109
     },
     "color-picker/color-picker.component.browser.spec.ts": {
       "bytes": 2479,
@@ -2370,8 +2374,8 @@
       "lines": 69
     },
     "file-upload/file-upload.component.html": {
-      "bytes": 8595,
-      "lines": 215
+      "bytes": 8389,
+      "lines": 211
     },
     "file-upload/file-upload.component.spec.ts": {
       "bytes": 14029,
@@ -4678,12 +4682,12 @@
       "lines": 3
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.browser.spec.ts": {
-      "bytes": 3513,
-      "lines": 83
+      "bytes": 4593,
+      "lines": 107
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.html": {
-      "bytes": 9111,
-      "lines": 182
+      "bytes": 8753,
+      "lines": 180
     },
     "rich-text-editor/addons/history/rich-text-history-panel.component.spec.ts": {
       "bytes": 21549,
@@ -4718,8 +4722,8 @@
       "lines": 94
     },
     "rich-text-editor/addons/images/rich-text-images-button.component.html": {
-      "bytes": 2802,
-      "lines": 70
+      "bytes": 2684,
+      "lines": 68
     },
     "rich-text-editor/addons/images/rich-text-images-button.component.spec.ts": {
       "bytes": 9196,
@@ -4890,8 +4894,8 @@
       "lines": 95
     },
     "rich-text-editor/addons/outline/rich-text-outline-panel.component.html": {
-      "bytes": 2213,
-      "lines": 56
+      "bytes": 2139,
+      "lines": 54
     },
     "rich-text-editor/addons/outline/rich-text-outline-panel.component.spec.ts": {
       "bytes": 4646,
@@ -5498,8 +5502,8 @@
       "lines": 2
     },
     "shortcut-bindings-dialog/shortcut-bindings-dialog.component.html": {
-      "bytes": 10085,
-      "lines": 165
+      "bytes": 9587,
+      "lines": 161
     },
     "shortcut-bindings-dialog/shortcut-bindings-dialog.component.spec.ts": {
       "bytes": 20842,

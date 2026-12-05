@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 import { RichTextHistoryPanelComponent } from './rich-text-history-panel.component';
 import { RICH_TEXT_HISTORY_LOCALES } from './rich-text-history.locales';
 import { RichTextEditorAddonHost, type RichTextHistoryEntrySnapshot } from '../..';
@@ -27,6 +27,54 @@ function snapshot(index: number): RichTextHistoryEntrySnapshot {
     };
 }
 
+/** Renders the panel over a stand-in host holding two revisions, with its popover open. */
+async function openPanel(restoreHistoryEntry: (index: number) => void = () => undefined) {
+    const disabled = signal(false);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+        imports: [RichTextHistoryPanelComponent],
+        providers: [{
+            provide: RichTextEditorAddonHost,
+            useValue: {
+                disabled,
+                isDisabled: computed(() => disabled()),
+                readonly: signal(false),
+                currentHistoryIndex: signal(1),
+                historyEntries: signal([snapshot(0), snapshot(1)]),
+                historyVersion: signal(0),
+                reconstructHistoryEntry: () => ({ html: '<p>Draft</p>', markdown: 'Draft' }),
+                flushPendingHistoryPush: () => undefined,
+                restoreHistoryEntry,
+            },
+        }],
+    });
+    const fixture = TestBed.createComponent(RichTextHistoryPanelComponent);
+    fixture.componentRef.setInput('locale', LOCALE_EN);
+    fixture.detectChanges();
+    fixture.componentInstance.openFromShortcut();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture;
+}
+
+/** A row is itself keyboard-operable, so the Preview button inside it must keep its keys to itself. */
+describe('RichTextHistoryPanelComponent — Preview button keyboard (browser)', () => {
+    it.each(['{Enter}', ' '])('opens the preview on %j without applying the revision', async (key) => {
+        const applied: number[] = [];
+        const fixture = await openPanel((index) => applied.push(index));
+        const preview = [...document.querySelectorAll<HTMLButtonElement>('[data-history-list="popover"] button')]
+            .find((button) => button.textContent!.trim() === LOCALE_EN.preview)!;
+
+        preview.focus();
+        await userEvent.keyboard(key);
+        await fixture.whenStable();
+
+        expect(document.querySelector('[data-slot="dialog-content"]')?.textContent).toContain(LOCALE_EN.restore);
+        expect(applied).toEqual([]);
+        fixture.destroy();
+    });
+});
+
 /**
  * Browser-only history-panel case: it measures the rendered close button,
  * which needs real CSS and layout. The portable (jsdom) leg and the shipped
@@ -36,31 +84,7 @@ describe('RichTextHistoryPanelComponent — close button (browser)', () => {
     afterEach(() => emulateTouch(false));
 
     async function closeButtonRect(): Promise<DOMRect> {
-        const disabled = signal(false);
-        TestBed.resetTestingModule();
-        TestBed.configureTestingModule({
-            imports: [RichTextHistoryPanelComponent],
-            providers: [{
-                provide: RichTextEditorAddonHost,
-                useValue: {
-                    disabled,
-                    isDisabled: computed(() => disabled()),
-                    readonly: signal(false),
-                    currentHistoryIndex: signal(1),
-                    historyEntries: signal([snapshot(0), snapshot(1)]),
-                    historyVersion: signal(0),
-                    reconstructHistoryEntry: () => null,
-                    flushPendingHistoryPush: () => undefined,
-                    restoreHistoryEntry: () => undefined,
-                },
-            }],
-        });
-        const fixture = TestBed.createComponent(RichTextHistoryPanelComponent);
-        fixture.componentRef.setInput('locale', LOCALE_EN);
-        fixture.detectChanges();
-        fixture.componentInstance.openFromShortcut();
-        fixture.detectChanges();
-        await fixture.whenStable();
+        const fixture = await openPanel();
         const close = document.querySelector<HTMLElement>(`button[aria-label="${LOCALE_EN.ariaClose}"]`)!;
         // The popover zooms in; a mid-animation rect is scaled down.
         await Promise.all(document.getAnimations().map((animation) => animation.finished));

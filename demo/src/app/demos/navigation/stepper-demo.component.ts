@@ -37,7 +37,7 @@ import { STEPPER_DEMO_LOCALES } from './stepper-demo.locales';
           <ui-stepper-content>
             <div class="p-4 border rounded-md space-y-4">
               <p class="text-sm text-muted-foreground">{{ t().step1Content }}</p>
-              <ui-button (click)="activeStep.set(1)" (keydown.enter)="activeStep.set(1)">{{ t().continueBtn }}</ui-button>
+              <ui-button (clicked)="activeStep.set(1)">{{ t().continueBtn }}</ui-button>
             </div>
           </ui-stepper-content>
         </ui-stepper-item>
@@ -50,8 +50,8 @@ import { STEPPER_DEMO_LOCALES } from './stepper-demo.locales';
             <div class="p-4 border rounded-md space-y-4">
               <p class="text-sm text-muted-foreground">{{ t().step2Content }}</p>
               <div class="flex gap-2">
-                <ui-button variant="outline" (click)="activeStep.set(0)" (keydown.enter)="activeStep.set(0)">{{ t().backBtn }}</ui-button>
-                <ui-button (click)="activeStep.set(2)" (keydown.enter)="activeStep.set(2)">{{ t().continueBtn }}</ui-button>
+                <ui-button variant="outline" (clicked)="activeStep.set(0)">{{ t().backBtn }}</ui-button>
+                <ui-button (clicked)="activeStep.set(2)">{{ t().continueBtn }}</ui-button>
               </div>
             </div>
           </ui-stepper-content>
@@ -64,7 +64,7 @@ import { STEPPER_DEMO_LOCALES } from './stepper-demo.locales';
           <ui-stepper-content>
             <div class="p-4 border rounded-md space-y-4">
               <p class="text-sm text-muted-foreground">{{ t().step3Content }}</p>
-              <ui-button variant="outline" (click)="activeStep.set(1)" (keydown.enter)="activeStep.set(1)">{{ t().backBtn }}</ui-button>
+              <ui-button variant="outline" (clicked)="activeStep.set(1)">{{ t().backBtn }}</ui-button>
             </div>
           </ui-stepper-content>
         </ui-stepper-item>

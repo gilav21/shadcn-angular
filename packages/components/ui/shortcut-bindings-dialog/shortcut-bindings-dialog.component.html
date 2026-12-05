@@ -17,7 +17,7 @@
       </div>
       @if (allowSaveMapping()) {
         <div class="pt-3 flex justify-end">
-          <ui-button type="button" size="sm" variant="secondary" (click)="saveMappingSchema()" (keydown.enter)="saveMappingSchema()" (keydown.space)="saveMappingSchema()">
+          <ui-button type="button" size="sm" variant="secondary" (clicked)="saveMappingSchema()">
             {{ t().saveChanges }}
           </ui-button>
         </div>
@@ -86,9 +86,7 @@
                               size="sm"
                               class="h-8 px-2 text-[11px]"
                               [disabled]="!isComponentOverridden(binding.actionId, binding.componentName)"
-                              (click)="resetComponent(binding.actionId, binding.componentName)"
-                              (keydown.enter)="resetComponent(binding.actionId, binding.componentName)"
-                              (keydown.space)="resetComponent(binding.actionId, binding.componentName)"
+                              (clicked)="resetComponent(binding.actionId, binding.componentName)"
                             >
                               {{ t().resetAll }}
                             </ui-button>
@@ -130,9 +128,7 @@
                                       size="sm"
                                       class="h-8 px-2 text-[11px]"
                                       [disabled]="!isInstanceOverridden(binding.actionId, instance.componentId)"
-                                      (click)="resetInstance(binding.actionId, instance.componentId)"
-                                      (keydown.enter)="resetInstance(binding.actionId, instance.componentId)"
-                                      (keydown.space)="resetInstance(binding.actionId, instance.componentId)"
+                                      (clicked)="resetInstance(binding.actionId, instance.componentId)"
                                     >
                                       {{ t().reset }}
                                     </ui-button>
