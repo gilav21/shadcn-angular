@@ -114,6 +114,18 @@ export class ContextMenuSubContentComponent implements OnDestroy {
             this.portalHost?.appendChild(node);
         });
         this.watch();
+        this.ignorePointerUntilNextFrame();
+    }
+
+    /**
+     * A tap's `mouseenter` opens the flyout, and the browser hit-tests again for the click that follows: a flyout
+     * placed over the finger, as on a narrow screen, would run the entry under it.
+     */
+    private ignorePointerUntilNextFrame(): void {
+        const panel = this.panel();
+        if (!panel) return;
+        panel.style.pointerEvents = 'none';
+        requestAnimationFrame(() => panel.style.removeProperty('pointer-events'));
     }
 
     private watch(): void {

@@ -353,6 +353,45 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
         });
     });
 
+    // A consumer's own scroll area inside the panel hides rows that are still within the panel's box.
+    it('closes a flyout once its trigger is scrolled out of a scroll area of its own', async () => {
+        const { show, openFlyout, fixture } = await render(host => host.laterEntries.set(numbered('Other', 20)));
+        show(8, 8);
+        // A scroll area that clips from half way down the panel, the trigger above it once scrolled.
+        const area = document.createElement('div');
+        area.style.cssText = 'max-height: 100px; overflow-y: auto';
+        const header = document.createElement('div');
+        header.style.height = '60px';
+        area.append(...Array.from(rootPanel().children));
+        rootPanel().append(header, area);
+        fixture.detectChanges();
+        openFlyout();
+        await frames();
+        // Out of the scroll area, still inside the panel.
+        area.scrollTop = subTrigger().getBoundingClientRect().bottom - area.getBoundingClientRect().top + 10;
+        expect(subTrigger().getBoundingClientRect().top).toBeGreaterThan(rootPanel().getBoundingClientRect().top);
+
+        await vi.waitFor(() => {
+            expect(flyoutIsOpen()).toBe(false);
+        });
+    });
+
+    // A tap's mouseenter opens the flyout and its click is hit-tested right after: a flyout placed over the finger,
+    // as on a narrow screen, must not take it.
+    it('takes no pointer in the task it opens in, and does from the next frames', async () => {
+        const { show, openFlyout } = await render();
+        const hit = (): boolean => {
+            const { left, top, width, height } = flyoutPanel().getBoundingClientRect();
+            return flyoutPanel().contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        };
+        show(8, 8);
+        openFlyout();
+
+        expect(hit()).toBe(false);
+        await frames();
+        expect(hit()).toBe(true);
+    });
+
     // The data-driven menu builds its sub-menus from one recursive template: they are nested all the same.
     it('closes the flyouts of an [items] menu together once the outer row is out of view', async () => {
         await TestBed.configureTestingModule({ imports: [ContextMenuComponent] }).compileComponents();

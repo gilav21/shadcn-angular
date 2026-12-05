@@ -82,7 +82,10 @@ export class ContextMenuSubComponent implements OnDestroy {
         this.dismiss();
     }
 
-    /** The outermost sub, of this one and those it is nested in, whose trigger is entirely outside its panel. */
+    /**
+     * The outermost sub, of this one and those it is nested in, whose trigger is entirely outside its panel, or
+     * outside a scroll area within the panel.
+     */
     private scrolledAway(): ContextMenuSubComponent | null {
         const outer = this.parent?.scrolledAway();
         if (outer) return outer;
@@ -90,8 +93,16 @@ export class ContextMenuSubComponent implements OnDestroy {
         const panel = trigger?.closest('[role="menu"]');
         if (!trigger || !panel) return null;
         const row = trigger.getBoundingClientRect();
-        const view = panel.getBoundingClientRect();
-        return row.bottom < view.top || row.top > view.bottom ? this : null;
+        const hides = (box: Element): boolean => {
+            const view = box.getBoundingClientRect();
+            return row.bottom < view.top || row.top > view.bottom;
+        };
+        for (let box = trigger.parentElement; box && box !== panel; box = box.parentElement) {
+            // Only a box that clips hides its content; a `display: contents` host has no box at all.
+            const { overflowY } = getComputedStyle(box);
+            if (overflowY && overflowY !== 'visible' && hides(box)) return this;
+        }
+        return hides(panel) ? this : null;
     }
 
     private trigger: ContextMenuSubTriggerComponent | null = null;
