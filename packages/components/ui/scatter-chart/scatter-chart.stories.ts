@@ -19,6 +19,11 @@ const meta: Meta<ScatterChartComponent> = {
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
         title: { control: 'text', description: 'Accessible chart title used in the aria-label summary.' },
         dir: { control: 'select', options: ['auto', 'ltr', 'rtl'], description: 'Layout direction; `auto` detects from the DOM.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         series: [],
@@ -33,6 +38,7 @@ const meta: Meta<ScatterChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 
@@ -53,7 +59,7 @@ const TEMPLATE = `
         [series]="series" [width]="width" [height]="height" [pointRadius]="pointRadius"
         [showGrid]="showGrid" [showTooltip]="showTooltip" [showLegend]="showLegend"
         [xAxisLabel]="xAxisLabel" [yAxisLabel]="yAxisLabel" [class]="class"
-        [title]="title" [dir]="dir">
+        [title]="title" [locale]="locale" [dir]="dir">
     </ui-scatter-chart>`;
 
 const render: NonNullable<Story['render']> = (args) => ({

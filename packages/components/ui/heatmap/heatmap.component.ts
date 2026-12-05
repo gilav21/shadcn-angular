@@ -12,9 +12,11 @@ import {
 import { cn } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { HeatmapCell, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, extent } from '../../lib/chart.utils';
+import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
 import { sequentialColorScale } from '../../lib/chart-color-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { HEATMAP_LOCALES, type HeatmapLocale } from './heatmap.locales';
 
 interface PlacedCell {
     x: number;
@@ -100,12 +102,15 @@ export class HeatmapComponent {
     readonly showTooltip = input(true);
     /** Extra classes merged onto the container, which already carries `relative w-fit max-w-full mr-auto`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<HeatmapLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, HEATMAP_LOCALES);
     /** Human-readable chart name; used only to prefix the group's accessible summary ({@link ariaLabel}). */
     readonly title = input<string | undefined>(undefined);
     /**
      * Accepted for API parity with the cartesian charts, but the grid does not
-     * read it: row/column order comes from {@link data} and the labels follow
-     * the ambient DOM direction. Wrap the host in `dir="rtl"` to flip it.
+     * read it: row/column order comes from {@link data}, and the grid is always
+     * laid out left to right, on a right-to-left page too.
      */
     readonly dir = input<ChartDirection>('auto');
 
@@ -222,10 +227,9 @@ export class HeatmapComponent {
         return c ? `${c.row} · ${c.col}` : undefined;
     });
 
-    readonly ariaLabel = computed(() => {
-        const base = this.title() ? `${this.title()}. ` : '';
-        return `${base}Heatmap with ${this.rows().length} rows and ${this.cols().length} columns.`;
-    });
+    readonly ariaLabel = computed(() =>
+        withChartTitle(this.t().summary(this.rows().length, this.cols().length), this.title()),
+    );
 
     /**
      * Sets the active cell and emits {@link cellHover}. `x`/`y` are the tooltip

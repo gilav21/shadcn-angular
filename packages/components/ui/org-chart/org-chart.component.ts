@@ -8,8 +8,10 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { OrgNode, OrgNodePosition, OrgLayoutDirection, OrgLineType } from '../../lib/chart.types';
-import { getChartColor, extent } from '../../lib/chart.utils';
+import { getChartColor, withChartTitle, extent } from '../../lib/chart.utils';
 import { readableForeground } from '../../lib/color';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { ORG_CHART_LOCALES, type OrgChartLocale } from './org-chart.locales';
 
 @Component({
   selector: 'ui-org-chart',
@@ -53,6 +55,9 @@ export class OrgChartComponent {
   lineType = input<OrgLineType>('curved');
   /** Extra classes merged onto the chart wrapper (`relative block w-full max-w-full`). */
   class = input('');
+  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<OrgChartLocale>>();
+  private readonly t = createLocaleSelector(this.locale, ORG_CHART_LOCALES);
   /** Prefixed onto the SVG's `aria-label` (which always states the member count). Not rendered visually. */
   title = input<string | undefined>(undefined);
 
@@ -291,13 +296,9 @@ export class OrgChartComponent {
     return maxY + 20;
   });
 
-  chartAriaLabel = computed(() => {
-    const count = this.flatNodes().length;
-    const title = this.title();
-    return title
-      ? `${title}: Organization chart with ${count} members`
-      : `Organization chart with ${count} members`;
-  });
+  chartAriaLabel = computed(() =>
+    withChartTitle(this.t().summary(this.flatNodes().length), this.title())
+  );
 
   containerClasses = computed(() => cn('relative block w-full max-w-full', this.class()));
 

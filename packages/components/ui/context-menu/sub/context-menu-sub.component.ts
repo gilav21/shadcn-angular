@@ -41,13 +41,16 @@ export class ContextMenuSubComponent implements OnDestroy {
     private readonly contextMenu = inject(CONTEXT_MENU, { optional: true });
     private readonly parent = inject<ContextMenuSubComponent>(CONTEXT_MENU_SUB, { optional: true, skipSelf: true });
     private readonly unregister: (() => void) | undefined;
+    /** The subs hanging off this one, which add themselves. */
+    private readonly nested = new Set<ContextMenuSubComponent>();
 
     constructor() {
         this.unregister = this.contextMenu?.registerFlyout(this);
-        // The flyout is portalled to <body>, so closing the root menu (an item
-        // click, Escape, an outside click) does not tear it down with the root.
+        this.parent?.nested.add(this);
+        // The flyout is portalled to <body>, so closing the root menu (an item click, Escape, an outside click) or the
+        // flyout this one hangs off does not tear it down with them.
         effect(() => {
-            if (this.contextMenu && !this.contextMenu.open()) {
+            if (this.contextMenu?.open() === false || this.parent?.isOpen() === false) {
                 untracked(() => this.dismiss());
             }
         });
@@ -56,6 +59,7 @@ export class ContextMenuSubComponent implements OnDestroy {
     /** Cancels a close still pending from {@link leave}, so a sub destroyed inside the grace period leaves no timer behind. */
     ngOnDestroy(): void {
         this.unregister?.();
+        this.parent?.nested.delete(this);
         clearTimeout(this.timeoutId);
     }
 
@@ -77,9 +81,21 @@ export class ContextMenuSubComponent implements OnDestroy {
             this.content?.calculatePosition();
             return;
         }
-        // Focus would go with the flyout: leave it on the row of the menu that is still there, for the arrow keys.
-        if (this.content?.holdsFocus()) gone.getTriggerElement()?.focus({ preventScroll: true });
+        this.keepFocus(gone);
         this.dismiss();
+    }
+
+    /**
+     * Focus would go with a closing flyout, or with those hanging off it: leaves it
+     * on the trigger of `closing`, in a menu that stays, for the arrow keys.
+     */
+    private keepFocus(closing: ContextMenuSubComponent): void {
+        if (this.holdsFocus()) closing.getTriggerElement()?.focus({ preventScroll: true });
+    }
+
+    /** Whether the focused element is in this flyout, or in one hanging off it. */
+    private holdsFocus(): boolean {
+        return (this.content?.holdsFocus() ?? false) || Array.from(this.nested).some(sub => sub.holdsFocus());
     }
 
     /**
@@ -126,10 +142,15 @@ export class ContextMenuSubComponent implements OnDestroy {
     /**
      * Opens the flyout immediately and cancels any pending close from
      * {@link leave} — which is what lets the pointer travel from the trigger
-     * to the flyout without it vanishing, since both call this on
+     * to the flyout without it vanishing, since both end up here on
      * `mouseenter`. Idempotent while already open.
+     *
+     * Does the same for every sub this one is nested in: a flyout is not open
+     * without those, and their panels are apart in `<body>`, so a pointer in
+     * this one counts as having left them.
      */
     enter(): void {
+        this.parent?.enter();
         clearTimeout(this.timeoutId);
         this.isOpen.set(true);
     }
@@ -139,14 +160,25 @@ export class ContextMenuSubComponent implements OnDestroy {
      * moving off the trigger and onto the flyout (or back) can cancel it via
      * {@link enter}. Keyboard closes go through the same method and therefore
      * also wait out the delay. Destroying the component cancels a pending
-     * timer.
+     * timer. Focus still in the flyout when it closes goes to its trigger.
      */
     leave(): void {
         // One pending close at a time: `enter` and `dismiss` can only cancel the one they know of.
         clearTimeout(this.timeoutId);
         this.timeoutId = setTimeout(() => {
+            this.keepFocus(this);
             this.isOpen.set(false);
         }, 100);
+    }
+
+    /**
+     * The pointer left this flyout, for all it knows out of the whole menu:
+     * {@link leave} for it and every flyout it hangs off. The panel the pointer
+     * went to, if one of those, cancels again with {@link enter}.
+     */
+    leaveFlyout(): void {
+        this.leave();
+        this.parent?.leaveFlyout();
     }
 
     /**

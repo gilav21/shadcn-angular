@@ -40,6 +40,11 @@ const meta: Meta<ColumnRangeChartComponent> = {
         title: { control: 'text', description: 'Accessible chart title, used in the generated aria-label.' },
         unit: { control: 'text', description: 'Unit suffix appended to formatted values (e.g. "°C").' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s text and accessible names. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         data: temperatureRanges,
@@ -53,6 +58,7 @@ const meta: Meta<ColumnRangeChartComponent> = {
         title: 'Monthly temperature range',
         unit: '°C',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -64,7 +70,7 @@ const TEMPLATE = `
         [data]="data" [dir]="dir" [width]="width" [height]="height"
         [showGrid]="showGrid" [showRangeLabels]="showRangeLabels"
         [barRadius]="barRadius" [barGap]="barGap"
-        [title]="title" [unit]="unit" [class]="class">
+        [title]="title" [locale]="locale" [unit]="unit" [class]="class">
     </ui-column-range-chart>`;
 
 const render: NonNullable<Story['render']> = (args) => ({

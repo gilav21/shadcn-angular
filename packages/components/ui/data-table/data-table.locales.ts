@@ -18,6 +18,14 @@ export interface DataTableLocale extends LocaleMeta {
     sortAscending: string;
     sortDescending: string;
     clearSort: string;
+    /** Accessible name of an ascending column's sort button. Interpolates `{column}` and `{priority}`. */
+    sortedAscendingAriaLabel: string;
+    /** Accessible name of a descending column's sort button. Interpolates `{column}` and `{priority}`. */
+    sortedDescendingAriaLabel: string;
+    /** Accessible name of an unsorted column's sort button. Interpolates `{column}`. */
+    unsortedAriaLabel: string;
+    /** The `{priority}` part of a sorted column's name in a multi-sort. Interpolates `{priority}`. */
+    sortPriorityAriaPart: string;
     pinLeft: string;
     pinRight: string;
     unpin: string;
@@ -104,6 +112,10 @@ export const DATA_TABLE_LOCALE_EN = {
     sortAscending: 'Sort Ascending',
     sortDescending: 'Sort Descending',
     clearSort: 'Clear Sort',
+    sortedAscendingAriaLabel: '{column}, sorted ascending{priority}. Activate to sort descending.',
+    sortedDescendingAriaLabel: '{column}, sorted descending{priority}. Activate to remove sort.',
+    unsortedAriaLabel: '{column}, not sorted. Activate to sort ascending.',
+    sortPriorityAriaPart: ', sort priority {priority}',
     pinLeft: 'Pin Left',
     pinRight: 'Pin Right',
     unpin: 'Unpin',
@@ -185,6 +197,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: 'מיון עולה',
         sortDescending: 'מיון יורד',
         clearSort: 'נקה מיון',
+        sortedAscendingAriaLabel: '{column}, ממוין בסדר עולה{priority}. הפעילו למיון בסדר יורד.',
+        sortedDescendingAriaLabel: '{column}, ממוין בסדר יורד{priority}. הפעילו להסרת המיון.',
+        unsortedAriaLabel: '{column}, לא ממוין. הפעילו למיון בסדר עולה.',
+        sortPriorityAriaPart: ', עדיפות מיון {priority}',
         pinLeft: 'הצמד לשמאל',
         pinRight: 'הצמד לימין',
         unpin: 'בטל הצמדה',
@@ -263,6 +279,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: 'ترتيب تصاعدي',
         sortDescending: 'ترتيب تنازلي',
         clearSort: 'إلغاء الترتيب',
+        sortedAscendingAriaLabel: '{column}، مرتّب تصاعديًا{priority}. فعِّل للترتيب تنازليًا.',
+        sortedDescendingAriaLabel: '{column}، مرتّب تنازليًا{priority}. فعِّل لإزالة الترتيب.',
+        unsortedAriaLabel: '{column}، غير مرتّب. فعِّل للترتيب تصاعديًا.',
+        sortPriorityAriaPart: '، أولوية الترتيب {priority}',
         pinLeft: 'تثبيت لليسار',
         pinRight: 'تثبيت لليمين',
         unpin: 'إلغاء التثبيت',
@@ -306,6 +326,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: 'Aufsteigend sortieren',
         sortDescending: 'Absteigend sortieren',
         clearSort: 'Sortierung löschen',
+        sortedAscendingAriaLabel: '{column}, aufsteigend sortiert{priority}. Aktivieren, um absteigend zu sortieren.',
+        sortedDescendingAriaLabel: '{column}, absteigend sortiert{priority}. Aktivieren, um die Sortierung zu entfernen.',
+        unsortedAriaLabel: '{column}, nicht sortiert. Aktivieren, um aufsteigend zu sortieren.',
+        sortPriorityAriaPart: ', Sortierpriorität {priority}',
         pinLeft: 'Links anheften',
         pinRight: 'Rechts anheften',
         unpin: 'Lösen',
@@ -349,6 +373,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: 'Tri croissant',
         sortDescending: 'Tri décroissant',
         clearSort: 'Effacer le tri',
+        sortedAscendingAriaLabel: '{column}, tri croissant{priority}. Activez pour trier par ordre décroissant.',
+        sortedDescendingAriaLabel: '{column}, tri décroissant{priority}. Activez pour supprimer le tri.',
+        unsortedAriaLabel: '{column}, non triée. Activez pour trier par ordre croissant.',
+        sortPriorityAriaPart: ', priorité de tri {priority}',
         pinLeft: 'Épingler à gauche',
         pinRight: 'Épingler à droite',
         unpin: 'Détacher',
@@ -392,6 +420,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: 'Orden ascendente',
         sortDescending: 'Orden descendente',
         clearSort: 'Borrar orden',
+        sortedAscendingAriaLabel: '{column}, orden ascendente{priority}. Actívelo para ordenar de forma descendente.',
+        sortedDescendingAriaLabel: '{column}, orden descendente{priority}. Actívelo para quitar el orden.',
+        unsortedAriaLabel: '{column}, sin ordenar. Actívelo para ordenar de forma ascendente.',
+        sortPriorityAriaPart: ', prioridad de ordenación {priority}',
         pinLeft: 'Anclar a la izquierda',
         pinRight: 'Anclar a la derecha',
         unpin: 'Desanclar',
@@ -435,6 +467,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: '昇順で並べ替え',
         sortDescending: '降順で並べ替え',
         clearSort: '並べ替えを解除',
+        sortedAscendingAriaLabel: '{column}、昇順で並べ替え中{priority}。有効にすると降順で並べ替えます。',
+        sortedDescendingAriaLabel: '{column}、降順で並べ替え中{priority}。有効にすると並べ替えを解除します。',
+        unsortedAriaLabel: '{column}、並べ替えなし。有効にすると昇順で並べ替えます。',
+        sortPriorityAriaPart: '、並べ替えの優先順位 {priority}',
         pinLeft: '左に固定',
         pinRight: '右に固定',
         unpin: '固定を解除',
@@ -478,6 +514,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: '升序排序',
         sortDescending: '降序排序',
         clearSort: '清除排序',
+        sortedAscendingAriaLabel: '{column}，已升序排序{priority}。激活后按降序排序。',
+        sortedDescendingAriaLabel: '{column}，已降序排序{priority}。激活后取消排序。',
+        unsortedAriaLabel: '{column}，未排序。激活后按升序排序。',
+        sortPriorityAriaPart: '，排序优先级 {priority}',
         pinLeft: '固定到左侧',
         pinRight: '固定到右侧',
         unpin: '取消固定',
@@ -521,6 +561,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: 'Сортировать по возрастанию',
         sortDescending: 'Сортировать по убыванию',
         clearSort: 'Сбросить сортировку',
+        sortedAscendingAriaLabel: '{column}, отсортировано по возрастанию{priority}. Активируйте, чтобы отсортировать по убыванию.',
+        sortedDescendingAriaLabel: '{column}, отсортировано по убыванию{priority}. Активируйте, чтобы убрать сортировку.',
+        unsortedAriaLabel: '{column}, без сортировки. Активируйте, чтобы отсортировать по возрастанию.',
+        sortPriorityAriaPart: ', приоритет сортировки {priority}',
         pinLeft: 'Закрепить слева',
         pinRight: 'Закрепить справа',
         unpin: 'Открепить',
@@ -564,6 +608,10 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         sortAscending: 'Ordem crescente',
         sortDescending: 'Ordem decrescente',
         clearSort: 'Limpar ordenação',
+        sortedAscendingAriaLabel: '{column}, em ordem crescente{priority}. Ative para ordenar em ordem decrescente.',
+        sortedDescendingAriaLabel: '{column}, em ordem decrescente{priority}. Ative para remover a ordenação.',
+        unsortedAriaLabel: '{column}, sem ordenação. Ative para ordenar em ordem crescente.',
+        sortPriorityAriaPart: ', prioridade de ordenação {priority}',
         pinLeft: 'Fixar à esquerda',
         pinRight: 'Fixar à direita',
         unpin: 'Desfixar',

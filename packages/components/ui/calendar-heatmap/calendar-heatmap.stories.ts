@@ -33,9 +33,14 @@ const meta: Meta<CalendarHeatmapComponent> = {
         dir: {
             control: 'select',
             options: ['ltr', 'rtl', 'auto'],
-            description: 'Text/layout direction.',
+            description: 'Accepted for API parity and not read: weeks always run left to right.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s text and accessible names. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         data: yearOfData(),
@@ -48,6 +53,7 @@ const meta: Meta<CalendarHeatmapComponent> = {
         title: '',
         dir: 'auto',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -59,7 +65,7 @@ const TEMPLATE = `
         [data]="data" [cellSize]="cellSize"
         [fromColor]="fromColor" [toColor]="toColor" [emptyColor]="emptyColor"
         [showLegend]="showLegend" [showTooltip]="showTooltip"
-        [title]="title" [dir]="dir" [class]="class" />`;
+        [title]="title" [locale]="locale" [dir]="dir" [class]="class" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,
@@ -91,6 +97,7 @@ export const NoTooltip: Story = {
     render,
 };
 
+/** On a right-to-left page the grid and its labels stay laid out left to right. */
 export const Rtl: Story = {
     args: { dir: 'rtl' },
     render: (args) => ({

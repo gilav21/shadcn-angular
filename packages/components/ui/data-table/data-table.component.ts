@@ -22,12 +22,14 @@ import {
 import { CommonModule, DOCUMENT } from "@angular/common";
 import { FormsModule } from "@angular/forms";
 import { cn, isRtl, stringifyValue } from "../../lib/utils";
-import { onPointerDrag, onLongPress, onDoubleTap } from "../../lib/touch";
+import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "../../lib/touch";
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
+import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
+import { DataTableCellFlashDirective } from "./sub/data-table-cell-flash.directive";
 import {
   DataTableAddonHost,
   AddonSlotRegistry,
@@ -89,6 +91,7 @@ import {
   RowDragPosition,
   CellRange,
   CellFlashDirection,
+  CellFlash,
   CellStyleColumn,
   GroupRow,
   DataTableDisplayRow,
@@ -352,6 +355,7 @@ function columnMinWidthPx(col: CellStyleColumn): number {
     DataTableColumnHeaderComponent,
     DataTablePaginationComponent,
     DataTableFilterBuilderComponent,
+    DataTableCellFlashDirective,
     UiComponentOutletDirective,
     ButtonComponent,
     IconComponent,
@@ -369,7 +373,7 @@ function columnMinWidthPx(col: CellStyleColumn): number {
     '[attr.data-ui-theme]': 'theme()',
   },
   templateUrl: './data-table.component.html',
-  styleUrl: './data-table.component.css',
+  styleUrls: ['./data-table.component.css', './data-table.cell-flash.css'],
 })
 export class DataTableComponent<T>
   implements AfterViewInit, OnDestroy, DataTableAddonHost<T>
@@ -764,8 +768,20 @@ export class DataTableComponent<T>
   readonly rowReorder = output<RowReorderEvent<T>>();
   /**
    * Briefly highlights cells whose value changed between two {@link data}
-   * emissions — for live/streaming feeds. Requires a stable {@link getRowId};
-   * with the default id function the table warns and skips flashing.
+   * emissions — for live/streaming feeds. Rows are matched by {@link getRowId}:
+   * the default one uses `row.id`, and identifies a row without one by its
+   * content, so that a changed row reads as a new one. The dev-mode warning
+   * appears whenever the default is in use, even if every row has an `id`.
+   *
+   * A cell is unchanged if it holds the same primitive (a Date or a wrapper
+   * counts by its `valueOf`), or a plain object, array, Set or Map of equal
+   * content. Any other object, and any value that refers back to itself, is equal
+   * only to itself, so a column holding new instances on every fetch needs an
+   * `accessorFn` returning what it shows. A cell whose accessor throws is not
+   * watched.
+   *
+   * What counts is the value shown, so cells also flash when new
+   * `columns`, or a signal an `accessorFn` reads, change it over the same data.
    */
   readonly enableCellFlash = input(false);
   /** Milliseconds a changed cell stays highlighted, multiplied by `--motion` (the full value at `0`). See {@link enableCellFlash}. */
@@ -1808,110 +1824,133 @@ export class DataTableComponent<T>
     return this.data().filter((row) => !!selection[getId(row)]);
   });
 
-  private readonly previousCellValues = new Map<string, Map<string, unknown>>();
-  readonly flashingCells = signal<Map<string, "up" | "down" | "changed">>(
-    new Map(),
-  );
-  private readonly flashTimers: ReturnType<typeof setTimeout>[] = [];
+  private previousCellValues = new Map<string, Map<string, unknown>>();
+  readonly flashingCells = signal<Map<string, CellFlash>>(new Map());
+  private readonly flashTimers = new Set<ReturnType<typeof setTimeout>>();
 
   /**
-   * Animation classes for a cell that just changed — green for a numeric
-   * increase, red for a decrease, yellow for any other change — or `''` when the
-   * cell is not flashing. Requires {@link enableCellFlash}.
+   * The flash of a cell that just changed — its direction is `'up'` for a numeric increase, `'down'`
+   * for a decrease, `'changed'` for any other change — or `null`. The direction is rendered as the
+   * cell's `data-flash`. Requires {@link enableCellFlash}.
    */
-  getCellFlashClass(rowId: string, columnKey: string): string {
-    const flash = this.flashingCells().get(`${rowId}:${columnKey}`);
-    if (!flash) return "";
-    if (flash === "up")
-      return "animate-[flash-up_calc(0.5s_*_var(--motion,1))_ease-out] bg-green-500/20";
-    if (flash === "down")
-      return "animate-[flash-down_calc(0.5s_*_var(--motion,1))_ease-out] bg-red-500/20";
-    return "animate-[flash-changed_calc(0.5s_*_var(--motion,1))_ease-out] bg-yellow-500/20";
+  getCellFlash(row: T, col: { accessorKey: unknown }): CellFlash | null {
+    const flashes = this.flashingCells();
+    if (flashes.size === 0) return null;
+    return flashes.get(`${this.getRowId()(row)}:${String(col.accessorKey)}`) ?? null;
   }
 
-  private diffCellValues(
-    data: T[], columns: ColumnDef<T>[], getId: (row: T) => string
-  ): Map<string, CellFlashDirection> {
-    const prev = this.previousCellValues;
+  private diffCellValues(next: Map<string, Map<string, unknown>>): Map<string, CellFlashDirection> {
     const flashes = new Map<string, CellFlashDirection>();
 
-    for (const row of data) {
-      const rowId = getId(row);
-      const prevRow = prev.get(rowId);
-      if (!prevRow) continue;
-      this.diffRowCells(row, rowId, columns, prevRow, flashes);
+    for (const [rowId, after] of next) {
+      const before = this.previousCellValues.get(rowId);
+      if (before) this.diffRowCells(rowId, before, after, flashes);
     }
     return flashes;
   }
 
   private diffRowCells(
-    row: T, rowId: string, columns: ColumnDef<T>[],
-    prevRow: Map<string, unknown>, flashes: Map<string, CellFlashDirection>
+    rowId: string, before: Map<string, unknown>, after: Map<string, unknown>,
+    flashes: Map<string, CellFlashDirection>
   ): void {
-    for (const col of columns) {
-      if (col.enableCellFlash === false) continue;
-      const key = String(col.accessorKey);
-      if (key.startsWith('_')) continue;
+    for (const [key, newVal] of after) {
+      // A column just added has nothing to have changed from.
+      if (!before.has(key)) continue;
 
-      const oldVal = prevRow.get(key);
-      const newVal = this.resolveColumnValue(row, col, key);
-      if (oldVal === newVal) continue;
+      const oldVal = before.get(key);
+      if (isSameCellContent(oldVal, newVal)) continue;
 
-      const cellKey = `${rowId}:${key}`;
-      flashes.set(cellKey, this.classifyChange(oldVal, newVal));
+      flashes.set(`${rowId}:${key}`, this.classifyChange(oldVal, newVal));
     }
   }
 
   private classifyChange(oldVal: unknown, newVal: unknown): CellFlashDirection {
-    const oldNum = Number(oldVal);
-    const newNum = Number(newVal);
-    if (Number.isFinite(oldNum) && Number.isFinite(newNum)) {
-      return newNum > oldNum ? 'up' : 'down';
-    }
-    return 'changed';
+    const delta = toCellNumber(newVal) - toCellNumber(oldVal);
+    if (delta > 0) return 'up';
+    return delta < 0 ? 'down' : 'changed';
   }
 
-  private resolveColumnValue(row: T, col: ColumnDef<T>, key: string): unknown {
-    return col.accessorFn ? col.accessorFn(row) : (row as Record<string, unknown>)[key];
+  /** The rows cell flash watches: with sub-rows, the whole tree, expanded or not. */
+  private cellFlashRows(rows: T[]): T[] {
+    if (!this.enableSubRows()) return rows;
+    const getChildren = this.getChildren();
+    return rows.flatMap((row) => {
+      const children = getChildren(row);
+      // A leaf may hold `false`, `0` or `''` where the children would be.
+      return Array.isArray(children) ? [row, ...this.cellFlashRows(children)] : [row];
+    });
   }
 
-  private snapshotCellValues(data: T[], columns: ColumnDef<T>[], getId: (row: T) => string): void {
-    this.previousCellValues.clear();
-    for (const row of data) {
-      const rowId = getId(row);
+  private snapshotCellValues(
+    rows: T[], columns: ColumnDef<T>[], getId: (row: T) => string
+  ): Map<string, Map<string, unknown>> {
+    const snapshot = new Map<string, Map<string, unknown>>();
+    for (const row of rows) {
       const rowMap = new Map<string, unknown>();
       for (const col of columns) {
         const key = String(col.accessorKey);
-        if (key.startsWith('_')) continue;
-        rowMap.set(key, this.resolveColumnValue(row, col, key));
+        // Not watched, so not walked either: the value may be large. `_` marks the table's own columns.
+        if (col.enableCellFlash === false || key.startsWith('_')) continue;
+        try {
+          rowMap.set(key, toCellContent(this.getCellValue(row, col.accessorKey, col)));
+        } catch {
+          // Left unwatched. Every sub-row is read, drawn or not, and an accessor
+          // written for other rows (a parent's, say) may throw on this one.
+        }
       }
-      this.previousCellValues.set(rowId, rowMap);
+      snapshot.set(getId(row), rowMap);
     }
+    return snapshot;
   }
 
   private setupCellFlashEffect(): void {
     effect(() => {
-      if (!this.enableCellFlash()) return;
-      const data = this.data();
+      if (!this.enableCellFlash()) {
+        // Turned back on, it starts from what is there then, not from before.
+        this.previousCellValues.clear();
+        // The timers still pending then find nothing to end.
+        if (untracked(this.flashingCells).size > 0) this.flashingCells.set(new Map());
+        return;
+      }
+      const rows = this.cellFlashRows(this.data());
       const getId = this.getRowId();
       const columns = this.columns();
       const duration = this.cellFlashDuration();
 
-      const flashes = this.diffCellValues(data, columns, getId);
-      this.snapshotCellValues(data, columns, getId);
+      const snapshot = this.snapshotCellValues(rows, columns, getId);
+      const flashes = this.diffCellValues(snapshot);
+      this.previousCellValues = snapshot;
 
-      if (flashes.size > 0) {
-        this.flashingCells.set(flashes);
-        // Scaled by --motion like every other timed effect, so a flash animation
-        // on the class is not cut short at 1.5. At 0 the full window holds: the
-        // tint alone still says which cells changed, and it does not move.
-        const scale = motionScale();
-        const timer = setTimeout(() => {
-          this.flashingCells.set(new Map());
-        }, scale === 0 ? duration : duration * scale);
-        this.flashTimers.push(timer);
-      }
+      if (flashes.size > 0) this.startFlash(flashes, duration);
     });
+  }
+
+  private startFlash(changes: Map<string, CellFlashDirection>, duration: number): void {
+    const start = performance.now();
+    const flashes = new Map<string, CellFlash>(
+      Array.from(changes, ([key, direction]) => [key, { direction, start, duration }]),
+    );
+    // The effect that calls this must not depend on what it writes.
+    this.flashingCells.set(new Map([...untracked(this.flashingCells), ...flashes]));
+
+    // Scaled by --motion like the pulse, so that is not cut short at 1.5. At 0
+    // the full window holds: the tint alone still says which cells changed, and
+    // it does not move.
+    const scale = motionScale();
+    const timer = setTimeout(() => {
+      this.flashTimers.delete(timer);
+      this.endFlash(flashes);
+    }, scale === 0 ? duration : duration * scale);
+    this.flashTimers.add(timer);
+  }
+
+  /** Ends the flashes that no later change has replaced. */
+  private endFlash(flashes: Map<string, CellFlash>): void {
+    const cells = new Map(this.flashingCells());
+    for (const [key, flash] of flashes) {
+      if (cells.get(key) === flash) cells.delete(key);
+    }
+    this.flashingCells.set(cells);
   }
 
   private setupPaginationEffect(): void {
@@ -2201,10 +2240,8 @@ export class DataTableComponent<T>
     this.flashTimers.forEach((t) => clearTimeout(t));
     this._document.removeEventListener('wheel', this.dragWheelHandler, { capture: true });
     this._document.removeEventListener('drag', this.dragEventHandler);
-    this._document.removeEventListener('mousemove', this._onFillMove);
-    this._document.removeEventListener('mouseup', this._onFillEnd);
-    this._document.removeEventListener('touchmove', this._onFillMove);
-    this._document.removeEventListener('touchend', this._onFillEnd);
+    this._fillDragCleanup?.();
+    this.releaseColumnResize();
     this._rangeDragCleanup?.();
     this._longPressCleanup?.();
     this._coarsePointerCleanup?.();
@@ -3147,47 +3184,48 @@ export class DataTableComponent<T>
     );
   }
 
+  private _fillDragCleanup: (() => void) | null = null;
+
   /**
    * Begins a fill-handle drag (mouse or touch) from the current range or focused
-   * cell, attaching document-level move/end listeners that track the pointer by
-   * hit-testing rows. The values are written on release, through each column's
-   * `valueSetter` only — columns without one are skipped. See
+   * cell, following the pointer or finger that grabbed and hit-testing rows under
+   * it. The values are written on release, through each column's `valueSetter`
+   * only — columns without one are skipped; a cancelled touch fills nothing. See
    * {@link enableFillHandle} and {@link fillSeries}.
    */
-  onFillHandleStart(event: Event): void {
-    this._fillSource = this.fillSourceRange();
-    if (!this._fillSource) return;
+  onFillHandleStart(event: MouseEvent | TouchEvent): void {
+    const source = this.fillSourceRange();
+    if (!source || ("button" in event && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
-    this._fillPreviewEndRow.set(this._fillSource.maxRow);
-    this._document.addEventListener("mousemove", this._onFillMove);
-    this._document.addEventListener("mouseup", this._onFillEnd);
-    this._document.addEventListener("touchmove", this._onFillMove, { passive: false });
-    this._document.addEventListener("touchend", this._onFillEnd);
+    if (isDragHeld(this._fillDragCleanup, event)) return;
+    this._fillDragCleanup?.();
+    this._fillSource = source;
+    this._fillPreviewEndRow.set(source.maxRow);
+    this._fillDragCleanup = onPointerDrag(
+      (x, y, ev) => this.onFillMove(x, y, ev),
+      (ev) => this.onFillEnd(ev),
+      event,
+    );
   }
 
-  private readonly _onFillMove = (event: MouseEvent | TouchEvent): void => {
-    const point = "touches" in event ? event.touches[0] : event;
-    if (!point) return;
+  private onFillMove(clientX: number, clientY: number, event: MouseEvent | TouchEvent): void {
     if ("touches" in event) event.preventDefault();
-    const target = this._document.elementFromPoint(point.clientX, point.clientY);
+    const target = this._document.elementFromPoint(clientX, clientY);
     const rowEl = target?.closest<HTMLElement>("[data-row-index]");
     const raw = rowEl?.dataset["rowIndex"];
     if (raw === undefined) return;
     const idx = Number(raw);
     if (Number.isFinite(idx)) this._fillPreviewEndRow.set(idx);
-  };
+  }
 
-  private readonly _onFillEnd = (): void => {
-    this._document.removeEventListener("mousemove", this._onFillMove);
-    this._document.removeEventListener("mouseup", this._onFillEnd);
-    this._document.removeEventListener("touchmove", this._onFillMove);
-    this._document.removeEventListener("touchend", this._onFillEnd);
+  private onFillEnd(event: MouseEvent | TouchEvent): void {
+    this._fillDragCleanup = null;
     const end = this._fillPreviewEndRow();
     this._fillPreviewEndRow.set(null);
     this._fillSource = null;
-    if (end !== null) this.fillDownTo(end);
-  };
+    if (event.type !== "touchcancel" && end !== null) this.fillDownTo(end);
+  }
 
   /** Localized labels for the range readout (English fallback). */
   readonly rangeLabels = computed(() => {
@@ -4499,6 +4537,7 @@ export class DataTableComponent<T>
     this._document.getSelection()?.removeAllRanges();
     const focused = this.focusedCell();
     const anchor = extend && focused ? focused : cell;
+    const rangeBefore = this.cellRange();
     this._rangeAnchor = anchor;
     this.focusedCell.set(anchor);
     this.cellRange.set({
@@ -4513,7 +4552,15 @@ export class DataTableComponent<T>
         if ("touches" in ev) ev.preventDefault();
         this.onRangeDragMove(x, y);
       },
-      () => this.onRangeDragEnd(),
+      (ev) => {
+        this.onRangeDragEnd();
+        if (ev.type !== "touchcancel") return;
+        this.focusedCell.set(focused);
+        this.cellRange.set(rangeBefore);
+        // The rows may have changed under the finger; an empty list is the loading state, kept as is.
+        const rowCount = this.processedData().length;
+        if (rowCount > 0) this.keepSelectionWithin(rowCount);
+      },
       start,
     );
   }
@@ -6550,27 +6597,29 @@ export class DataTableComponent<T>
 
   /**
    * Begins a mouse column resize from the header's drag handle, capturing the
-   * start width and attaching document move/up listeners. The drag delta is
+   * start width and following the mouse until it is released. The drag delta is
    * signed by which way the column's edge actually moves (`resizeGrowthSign`):
    * flow direction (RTL-aware), reversed for a pinned column stuck to the
    * viewport edge.
    */
   onResizeStart(event: MouseEvent, col: CellStyleColumn): void {
+    if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
-    this.startResize(event.clientX, col);
+    this.startResize(event, col);
   }
 
   /**
-   * Touch counterpart of {@link onResizeStart}. Single-finger only, so a
-   * pinch-zoom over the header is left to the browser.
+   * Touch counterpart of {@link onResizeStart}: follows the finger on the handle,
+   * whatever rests elsewhere on the screen. Two fingers landing together on the
+   * handle are a pinch, left to the browser, and while one finger drags a second
+   * is ignored. A cancelled touch puts the width back.
    */
   onResizeTouchStart(event: TouchEvent, col: CellStyleColumn): void {
-    if (event.touches.length === 1) {
-      event.preventDefault();
-      event.stopPropagation();
-      this.startResize(event.touches[0].clientX, col);
-    }
+    if (event.targetTouches.length !== 1) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.startResize(event, col);
   }
 
   /** True while the given column is actively being resized. */
@@ -6616,40 +6665,58 @@ export class DataTableComponent<T>
     return !container || container.scrollWidth > container.clientWidth + 1;
   }
 
-  private startResize(clientX: number, col: CellStyleColumn): void {
+  private _columnResizeCleanup: (() => void) | null = null;
+
+  private startResize(start: MouseEvent | TouchEvent, col: CellStyleColumn): void {
+    if (isDragHeld(this._columnResizeCleanup, start)) return;
+    // A resize still running lost its release: finish it, so that its width is reported.
+    if (this._columnResizeCleanup) {
+      this.releaseColumnResize();
+      this.onResizeEnd();
+    }
     const key = String(col.accessorKey);
+    const widthBefore = this.columnWidths()[key];
     this._resizingColumn.set(col);
-    this.resizeStartX = clientX;
+    this.resizeStartX = pointOf(start).x;
     const actualWidth = this.getColumnActualWidth(key);
     this.resizeStartWidth = Number.parseInt(col._width, 10) || actualWidth || 150;
     this.resizeOldWidth = this.columnWidths()[key] ?? col._width ?? "auto";
     this._resizeGrowthSign = this.resizeGrowthSign(col);
 
-    const onMouseMove = (e: MouseEvent): void => this.onResizeMove(e.clientX);
-    const onTouchMove = (e: TouchEvent): void => {
-      if (e.touches.length === 1) {
-        e.preventDefault();
-        this.onResizeMove(e.touches[0].clientX);
-      }
-    };
-
-    const onEnd = (): void => {
-      this.onResizeEnd();
-      this._document.removeEventListener("mousemove", onMouseMove);
-      this._document.removeEventListener("mouseup", onEnd);
-      this._document.removeEventListener("touchmove", onTouchMove);
-      this._document.removeEventListener("touchend", onEnd);
-      this._document.body.style.cursor = "";
-      this._document.body.style.userSelect = "";
-    };
-
     this._document.body.style.cursor = "col-resize";
     this._document.body.style.userSelect = "none";
 
-    this._document.addEventListener("mousemove", onMouseMove);
-    this._document.addEventListener("mouseup", onEnd);
-    this._document.addEventListener("touchmove", onTouchMove, { passive: false });
-    this._document.addEventListener("touchend", onEnd);
+    this._columnResizeCleanup = onPointerDrag(
+      (clientX, ...[, event]) => {
+        if ("touches" in event) event.preventDefault();
+        this.onResizeMove(clientX);
+      },
+      (event) => {
+        this.releaseColumnResize();
+        if (event.type === "touchcancel") this.revertResize(key, widthBefore);
+        else this.onResizeEnd();
+      },
+      start,
+    );
+  }
+
+  /** Stops following the resize in progress, if there is one, and gives the page its cursor back. */
+  private releaseColumnResize(): void {
+    if (!this._columnResizeCleanup) return;
+    this._columnResizeCleanup();
+    this._columnResizeCleanup = null;
+    this._document.body.style.cursor = "";
+    this._document.body.style.userSelect = "";
+  }
+
+  private revertResize(key: string, widthBefore: string | undefined): void {
+    this._resizingColumn.set(null);
+    this.columnWidths.update((widths) => {
+      const next = { ...widths };
+      if (widthBefore === undefined) delete next[key];
+      else next[key] = widthBefore;
+      return next;
+    });
   }
 
   private onResizeMove(clientX: number): void {

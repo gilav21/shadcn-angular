@@ -28,6 +28,11 @@ const meta: Meta<BulletChartComponent> = {
             description: 'Reading direction hint. Currently declared for future RTL support but not yet wired into the chart’s rendering or ARIA output.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         value: 70,
@@ -42,6 +47,7 @@ const meta: Meta<BulletChartComponent> = {
         title: undefined,
         dir: 'auto',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -52,7 +58,7 @@ const TEMPLATE = `
     <ui-bullet-chart
         [value]="value" [target]="target" [ranges]="ranges" [min]="min"
         [width]="width" [height]="height" [color]="color"
-        [label]="label" [unit]="unit" [title]="title" [dir]="dir" [class]="class" />`;
+        [label]="label" [unit]="unit" [title]="title" [locale]="locale" [dir]="dir" [class]="class" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

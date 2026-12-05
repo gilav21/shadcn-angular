@@ -23,9 +23,11 @@ import {
   positiveOrZero,
   formatChartValue,
   formatPercentage,
-  getChartSummary,
+  withChartTitle,
   getPointAriaLabel,
 } from '../../lib/chart.utils';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
+import { PIE_CHART_DRILLDOWN_LOCALES, type PieChartDrilldownLocale } from './pie-chart-drilldown.locales';
 
 @Component({
   selector: 'ui-pie-chart-drilldown',
@@ -103,11 +105,14 @@ export class PieChartDrilldownComponent {
    * way back, and the consumer must call {@link onDrillUp} itself.
    */
   showBreadcrumb = input(true);
-  /** Label on the breadcrumb's back button. Change it to localise, or to name the parent level ("All regions"). */
-  backButtonText = input('Back');
+  /** Label on the breadcrumb's back button, e.g. to name the parent level ("All regions"). Unset, it comes from {@link locale}. */
+  backButtonText = input<string>();
   /** Extra classes merged onto the outer container, which already carries `relative inline-block max-w-full`. The inner chart/legend flex row is not affected. */
   class = input('');
-  /** Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to `'Overview'`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}. */
+  /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<PieChartDrilldownLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, PIE_CHART_DRILLDOWN_LOCALES);
+  /** Name of the top level in the accessible name, falling back to the locale's `overview`; while drilled in the current series' `name` replaces it, there and in the breadcrumb. See {@link currentSeriesName}. */
   title = input<string | undefined>(undefined);
 
   /** Emitted after the chart has switched to a child series, with the target `seriesId` and the parent point that was clicked. Navigation is internal — this notifies, it does not have to be handled. */
@@ -144,7 +149,7 @@ export class PieChartDrilldownComponent {
     if (drilldownId) {
       return this.drilldownSeries().find(s => s.id === drilldownId)?.name ?? '';
     }
-    return this.title() ?? 'Overview';
+    return this.title() ?? this.t().overview;
   });
 
   /** The sum of the displayed series' positive values, which is what every share is measured against. */
@@ -200,7 +205,7 @@ export class PieChartDrilldownComponent {
   });
 
   chartAriaLabel = computed(() =>
-    getChartSummary('Pie chart with drilldown', this.currentData().length, this.currentSeriesName())
+    withChartTitle(this.t().summary(this.currentData().length), this.currentSeriesName())
   );
 
   containerClasses = computed(() => cn('relative inline-block max-w-full', this.class()));
@@ -305,16 +310,11 @@ export class PieChartDrilldownComponent {
    * rather than left to the visual chevron.
    */
   getSliceAriaLabel(slice: PieSlice): string {
-    const label = getPointAriaLabel(
-      slice.data.name,
-      slice.data.value,
-      slice.percentage,
-      this.currentTotal()
-    );
-    if (this.hasDrilldown(slice)) {
-      return `${label}. Press Enter to drill down.`;
-    }
-    return label;
+    const label = interpolate(this.t().sliceLabel, {
+      label: getPointAriaLabel(slice.data.name, slice.data.value, slice.percentage),
+      total: formatChartValue(this.currentTotal()),
+    });
+    return this.hasDrilldown(slice) ? interpolate(this.t().drillableLabel, { label }) : label;
   }
 
   /** Formats a raw value for the legend and tooltip: grouped `en-US` digits with at most one decimal, and no compact `1.2K` abbreviation. */

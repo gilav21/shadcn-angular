@@ -82,6 +82,27 @@ describe('FileUploadComponent — inline crop', () => {
         fixture.detectChanges();
     }
 
+    it('starts no crop drag from a right or middle press, on the box or its resize handle', async () => {
+        upload.addFiles([await pngFile()]);
+        fixture.detectChanges();
+        seedNatural(400, 400);
+        upload.setCropRect({ x: 0, y: 0, width: 100, height: 100 });
+        fixture.detectChanges();
+        const part = (slot: string): HTMLElement => fixture.nativeElement.querySelector(`[data-slot="${slot}"]`);
+        const box = part('file-upload-crop-box');
+        const before = box.getAttribute('style');
+
+        for (const target of [box, part('file-upload-crop-move'), part('file-upload-crop-handle')]) {
+            for (const button of [1, 2]) {
+                target.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 10, clientY: 10, bubbles: true, cancelable: true }));
+                globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 60, clientY: 60 }));
+                fixture.detectChanges();
+                expect(box.getAttribute('style')).toBe(before);
+                globalThis.dispatchEvent(new MouseEvent('mouseup', { button }));
+            }
+        }
+    });
+
     it('a touch drag moves the crop box by the grabbing finger, not one already resting', async () => {
         upload.addFiles([await pngFile()]);
         fixture.detectChanges();

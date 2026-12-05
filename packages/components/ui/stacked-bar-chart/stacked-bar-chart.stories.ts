@@ -66,6 +66,11 @@ const meta: Meta<StackedBarChartComponent> = {
             options: ['auto', 'ltr', 'rtl'],
             description: 'Reading direction. `auto` detects the DOM direction at render time.',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s text and accessible names. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         series: DEMO_SERIES,
@@ -81,6 +86,7 @@ const meta: Meta<StackedBarChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 
@@ -93,7 +99,7 @@ const TEMPLATE = `
         [width]="width" [height]="height"
         [showGrid]="showGrid" [showTotal]="showTotal" [showLegend]="showLegend"
         [barRadius]="barRadius" [barGap]="barGap"
-        [class]="class" [title]="title" [dir]="dir" />`;
+        [class]="class" [title]="title" [locale]="locale" [dir]="dir" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

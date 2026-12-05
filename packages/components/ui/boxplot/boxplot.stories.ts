@@ -35,6 +35,11 @@ const meta: Meta<BoxplotComponent> = {
         unit: { control: 'text', description: 'Unit suffix appended to every number (e.g. "s").' },
         title: { control: 'text', description: 'Accessible chart title, used in the generated aria-label.' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s text and accessible names. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         groups: buildTimes,
@@ -49,6 +54,7 @@ const meta: Meta<BoxplotComponent> = {
         unit: 's',
         title: 'CI build duration by branch',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -60,7 +66,7 @@ const TEMPLATE = `
         [groups]="groups" [orientation]="orientation" [dir]="dir"
         [width]="width" [height]="height"
         [showGrid]="showGrid" [showOutliers]="showOutliers" [showTooltip]="showTooltip"
-        [boxRadius]="boxRadius" [unit]="unit" [title]="title" [class]="class">
+        [boxRadius]="boxRadius" [unit]="unit" [title]="title" [locale]="locale" [class]="class">
     </ui-boxplot>`;
 
 const render: NonNullable<Story['render']> = (args) => ({

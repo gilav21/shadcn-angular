@@ -6,12 +6,11 @@ import {
   computed,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { createLocaleBindings, provideComponentLocale, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { PAGINATION_LOCALES, type PaginationLocale } from './pagination.locales';
 
 @Component({
   selector: 'ui-pagination',
-  providers: [provideComponentLocale(() => PaginationComponent)],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav
@@ -115,8 +114,10 @@ export class PaginationComponent {
   readonly siblingCount = input(1);
 
   /**
-   * Locale dictionary or registry key (`'en'`, `'he'`, …). Falls back to the
-   * app-wide `UI_LOCALE_ID` token when not set.
+   * Locale dictionary or registry key (`'en'`, `'he'`, …) for the pagination and
+   * its own parts. Falls back to the app-wide `UI_LOCALE_ID` token when not set.
+   * It does not reach other content projected into the pagination, which follows
+   * `UI_LOCALE_ID`.
    */
   readonly locale = input<LocaleInput<PaginationLocale>>();
 

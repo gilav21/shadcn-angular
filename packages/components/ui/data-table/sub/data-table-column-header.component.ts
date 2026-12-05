@@ -10,6 +10,8 @@ import { SortDirection } from '../data-table.types';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
 import { cn } from '../../../lib/utils';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../../lib/i18n';
+import { DATA_TABLE_LOCALES, type DataTableLocale } from '../data-table.locales';
 
 @Component({
   selector: 'ui-data-table-column-header',
@@ -63,21 +65,26 @@ export class DataTableColumnHeaderComponent {
    */
   sortMeta = output<{ direction: SortDirection; multi: boolean }>();
 
+  /**
+   * Locale dictionary or registry key for {@link sortAriaLabel}.
+   * `<ui-data-table>` passes its own resolved locale; falls back to
+   * `UI_LOCALE_ID` when not set.
+   */
+  readonly locale = input<LocaleInput<DataTableLocale>>();
+  private readonly t = createLocaleSelector(this.locale, DATA_TABLE_LOCALES);
+
   containerClasses = computed(() => cn('flex items-center gap-x-2', this.class()));
 
   /** Accessible label for the sort button — conveys current state and next action. */
   readonly sortAriaLabel = computed(() => {
-    const title = this.title();
+    const t = this.t();
     const index = this.sortIndex();
-    const priority = index === null ? '' : `, sort priority ${index + 1}`;
+    const priority = index === null ? '' : interpolate(t.sortPriorityAriaPart, { priority: index + 1 });
+    const values = { column: this.title(), priority };
     const direction = this.direction();
-    if (direction === 'asc') {
-      return `${title}, sorted ascending${priority}. Activate to sort descending.`;
-    }
-    if (direction === 'desc') {
-      return `${title}, sorted descending${priority}. Activate to remove sort.`;
-    }
-    return `${title}, not sorted. Activate to sort ascending.`;
+    if (direction === 'asc') return interpolate(t.sortedAscendingAriaLabel, values);
+    if (direction === 'desc') return interpolate(t.sortedDescendingAriaLabel, values);
+    return interpolate(t.unsortedAriaLabel, values);
   });
 
   /**
