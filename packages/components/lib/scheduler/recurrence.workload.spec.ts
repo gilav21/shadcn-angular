@@ -54,7 +54,10 @@ describe('expandRecurrence workload', () => {
     it('expands 500 recurring series over a month within 30 ms p95', () => {
         const { sources, overrides } = calendar();
         const month = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
+        // The first call fills the per-zone offset cache, as a first render would: timed apart from the warm passes.
+        const coldStart = performance.now();
         const { occurrences, truncated } = expandRecurrence(sources, overrides, month);
+        const cold = performance.now() - coldStart;
         // The workload is real: thousands of occurrences, none dropped by the cap.
         expect(truncated).toBe(false);
         expect(occurrences.length).toBeGreaterThan(3000);
@@ -62,7 +65,7 @@ describe('expandRecurrence workload', () => {
         const passes = [1, 2, 3].map(() => p95(() => expandRecurrence(sources, overrides, month), 40));
         // stderr, which the reporter always shows (no-console allows only `error`).
         const logged = passes.map(ms => ms.toFixed(2)).join(' ms, ');
-        console.error(`[workload] expandRecurrence 500 series / 1 month (${occurrences.length} occurrences): p95 per pass ${logged} ms`);
+        console.error(`[workload] expandRecurrence 500 series / 1 month (${occurrences.length} occurrences): cold ${cold.toFixed(2)} ms, warm p95 per pass ${logged} ms`);
         expect(Math.min(...passes)).toBeLessThan(30);
     });
 });

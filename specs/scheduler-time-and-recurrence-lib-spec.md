@@ -508,3 +508,37 @@ _(append-only; never delete entries)_
     bounded in a long session.
   - *Layout budgets* (`layoutDayColumn`, `layoutMonthWeek`) moved with layout to the
     model spec.
+- **2026-12-05 — §2.5 mutation check (task 8).** Each break was made alone
+  against the full `lib/scheduler` suite, then restored:
+  | Mutation | Result |
+  |---|---|
+  | Ambiguous time resolves to the second offset (`Math.max` in `fromZoned`) | killed: 4 tests (T-1, T-2, toICS fold, describe UNTIL) |
+  | Negative BYMONTHDAY skipped | killed: 3 (two RFC examples, T-19 property) |
+  | WKST ignored (Monday always) | killed: 2 (RFC WKST example, T-19) |
+  | EXDATE applied by date only, ignoring time | killed: 1 (T-9) |
+  | ICS folded at 75 UTF-16 units instead of octets | killed: 1 (T-15) |
+  | Layout `<` instead of `<=` | n/a: layout moved to the model spec (revision 2) |
+  The barrel `lib/scheduler/index.ts` exports every module; every exported
+  function carries a JSDoc `@example`. Coverage of `lib/scheduler/**` is 100%
+  statements, branches, functions and lines.
+- **2026-12-05 — review round 1 for tasks 5-8.**
+  - *Task 5:* the week start is said, WKST or the RFC's Monday, when weeks
+    starting on Sunday or Monday would group the rule's weekdays, or DTSTART's
+    weekday, differently. An off-pattern Sunday DTSTART decides which weeks a
+    bi-weekly Monday/Wednesday rule takes. An all-day series reads its day in
+    UTC, as expansion keeps it. The locale tag also splits on `_`.
+  - *Task 6:* UID and COLOR are written and read as TEXT. A line break in a
+    value that cannot escape one (an email, a CN, PRODID) makes `toICS` throw a
+    RangeError rather than end the content line. A TZID is looked up as an own
+    key of the Windows table only. VALUE is compared case-insensitively. Years
+    0-99 stay in the first century. `daysInMonth` throws for a month outside
+    1-12.
+  - *Known limit (UC-13):* a **recurring** zoned event whose DTSTART is in the
+    repeated hour of a fall-back night is exported with a UTC DTSTART, so the
+    re-imported series has no zone, and after the next DST change its
+    occurrences are an hour off the original wall time. Writing the TZID wall
+    time instead would move DTSTART itself to the first pass. Both are lossy,
+    and the rarer loss is kept.
+  - *Left as nits:* a VTIMEZONE is still written for a floating start that
+    carries a `timeZone` (unused, harmless). A multi-valued quoted parameter
+    (`MEMBER="a","b"`) is not split, and no imported field reads one.

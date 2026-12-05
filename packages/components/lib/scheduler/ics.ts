@@ -13,7 +13,8 @@ function wallEpoch(fields: number[], value: string): number {
     const [year, month, day, hour = 0, minute = 0, second = 0] = fields;
     const valid = month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month) && hour <= 23 && minute <= 59 && second <= 59;
     if (!valid) throw new RangeError(`"${value}" is not a calendar date and time of day`);
-    return Date.UTC(year, month - 1, day, hour, minute, second);
+    // Not Date.UTC, which reads years 0-99 as 1900-1999.
+    return fromZoned({ year, month, day, hour, minute, second }, 'UTC');
 }
 
 // ─── Date values ────────────────────────────────────────────────────────────
@@ -172,6 +173,9 @@ function textList(value: string): string[] {
 
 // ─── Import ─────────────────────────────────────────────────────────────────
 
+/** The VALUE parameter, upper-cased: enumerated parameter values are case-insensitive (RFC 5545 §3.2). */
+const valueType = (line: ContentLine): string | undefined => line.params.get('VALUE')?.toUpperCase();
+
 /** Resolves a TZID: an IANA name, or a Windows name Outlook writes; undefined when neither. */
 function resolveZone(tzid: string): string | undefined {
     try {
@@ -179,7 +183,7 @@ function resolveZone(tzid: string): string | undefined {
         return tzid;
     } catch {
         // Not an IANA name: Outlook writes Windows names, which map; anything else is the caller's to report.
-        return WINDOWS_TIME_ZONES[tzid];
+        return Object.hasOwn(WINDOWS_TIME_ZONES, tzid) ? WINDOWS_TIME_ZONES[tzid] : undefined;
     }
 }
 
@@ -195,7 +199,8 @@ class EventReader {
     }
 
     get uid(): string | undefined {
-        return this.first('UID')?.value;
+        const value = this.first('UID')?.value;
+        return value === undefined ? undefined : unescapeText(value);
     }
 
     private first(name: string): ContentLine | undefined {
@@ -213,7 +218,7 @@ class EventReader {
         if (!match) throw new RangeError(`${line.name} "${value}" is not an iCalendar DATE or DATE-TIME`);
         const time = match[4] ?? '';
         const wall = wallEpoch([match[1], match[2], match[3], time.slice(0, 2), time.slice(2, 4), time.slice(4, 6)].map(Number), value);
-        if (time === '' || line.params.get('VALUE') === 'DATE') return { kind: 'date', epoch: Math.floor(wall / DAY) * DAY };
+        if (time === '' || valueType(line) === 'DATE') return { kind: 'date', epoch: Math.floor(wall / DAY) * DAY };
         if (time.endsWith('Z')) return { kind: 'utc', epoch: wall };
         const tzid = line.params.get('TZID');
         const zone = tzid === undefined ? undefined : resolveZone(tzid);
@@ -231,7 +236,7 @@ class EventReader {
     private dates(name: string): string[] | undefined {
         const dates: string[] = [];
         for (const line of this.props.get(name) ?? []) {
-            if (line.params.get('VALUE') === 'PERIOD') {
+            if (valueType(line) === 'PERIOD') {
                 this.warnOnce(`${name};VALUE=PERIOD of event ${this.uid} is not supported and was skipped`);
                 continue;
             }
@@ -300,7 +305,7 @@ class EventReader {
             rdates: this.dates('RDATE'),
             seriesId: recurrenceId === undefined ? undefined : uid,
             recurrenceId,
-            color: this.first('COLOR')?.value,
+            color: this.text('COLOR'),
             location: this.text('LOCATION'),
             description: this.text('DESCRIPTION'),
             categories: this.categories(),
@@ -409,7 +414,7 @@ function begin(component: string, parent: Frame | undefined, result: ICSImport):
 function end(frame: Frame, parent: Frame | undefined, result: ICSImport): void {
     if (frame.skipped) {
         const uid = frame.lines.find(line => line.name === 'UID')?.value;
-        if (uid !== undefined && frame.skipped.component === frame.component) frame.skipped.uid = uid;
+        if (uid !== undefined && frame.skipped.component === frame.component) frame.skipped.uid = unescapeText(uid);
         // A VALARM has no UID of its own: it takes its event's, read when the event ends.
         else if (parent?.component === 'VEVENT') {
             parent.pending ??= [];
@@ -485,7 +490,7 @@ function eventLines(event: SchedulerEvent, stamp: string): string[] {
     const text = (name: string, value: string | undefined): string | undefined => (value ? `${name}:${escapeText(value)}` : undefined);
     const lines: (string | undefined)[] = [
         'BEGIN:VEVENT',
-        `UID:${event.seriesId ?? event.id}`,
+        `UID:${escapeText(event.seriesId ?? event.id)}`,
         `DTSTAMP:${stamp}`,
         `DTSTART${icsDate(date(event.start))}`,
         endLine(date(event.start), date(event.end)),
@@ -497,7 +502,7 @@ function eventLines(event: SchedulerEvent, stamp: string): string[] {
         ...(event.exdates ?? []).map(iso => `EXDATE${icsDate(date(iso))}`),
         ...(event.rdates ?? []).map(iso => `RDATE${icsDate(date(iso))}`),
         event.categories?.length ? `CATEGORIES:${event.categories.map(escapeText).join(',')}` : undefined,
-        event.color && `COLOR:${event.color}`,
+        event.color && `COLOR:${escapeText(event.color)}`,
         event.organizer && personLine('ORGANIZER', event.organizer),
         ...(event.attendees ?? []).map(({ status, ...person }) => personLine('ATTENDEE', person, status)),
         'END:VEVENT',
@@ -644,7 +649,8 @@ function zonesOf(events: readonly SchedulerEvent[]): Map<string, { from: number;
     const zones = new Map<string, { from: number; to: number }>();
     for (const event of events) {
         if (!event.timeZone || (event.allDay ?? !event.start.includes('T'))) continue;
-        const years = [event.start, event.end, ...(event.exdates ?? []), ...(event.rdates ?? [])].map(iso => Number(iso.slice(0, 4)));
+        const dates = [event.start, event.end, event.recurrenceId, ...(event.exdates ?? []), ...(event.rdates ?? [])];
+        const years = dates.filter(iso => iso !== undefined).map(iso => Number(iso.slice(0, 4)));
         const known = zones.get(event.timeZone);
         zones.set(event.timeZone, { from: Math.min(known?.from ?? Infinity, ...years), to: Math.max(known?.to ?? -Infinity, ...years) });
     }
@@ -667,7 +673,8 @@ function zonesOf(events: readonly SchedulerEvent[]): Map<string, { from: number;
  * @example
  * toICS([{ id: 'a', title: 'Lunch', start: '2026-06-01T12:00:00Z', end: '2026-06-01T13:00:00Z' }], { now: Date.UTC(2026, 5, 1) })
  * // 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n…BEGIN:VEVENT\r\nUID:a\r\nDTSTAMP:20260601T000000Z\r\n…'
- * @throws RangeError for a date string in none of `SchedulerEvent`'s forms; TimeZoneError for an unknown zone.
+ * @throws RangeError for a date string in none of `SchedulerEvent`'s forms, or a line break in a value that is
+ * not text (an email, a person's name, `prodId`); TimeZoneError for an unknown zone.
  */
 export function toICS(events: readonly SchedulerEvent[], options: { now?: number | Date; prodId?: string } = {}): string {
     const dtstamp = basicOf({ kind: 'utc', epoch: Number(options.now ?? Date.now()) });
@@ -684,5 +691,9 @@ export function toICS(events: readonly SchedulerEvent[], options: { now?: number
         ...events.flatMap(event => eventLines(event, `${dtstamp}Z`)),
         'END:VCALENDAR',
     ];
+    // TEXT values are escaped; a line break left in any other value (an email, a name parameter, PRODID) would end
+    // the content line and could start a property of the writer's choosing.
+    const broken = lines.find(line => /[\r\n]/.test(line));
+    if (broken !== undefined) throw new RangeError(`${broken.split(/[;:]/)[0]} holds a line break, which iCalendar cannot carry in that value`);
     return `${lines.map(fold).join('\r\n')}\r\n`;
 }

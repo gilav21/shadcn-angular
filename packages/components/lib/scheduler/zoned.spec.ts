@@ -4,6 +4,7 @@ import {
     addDays,
     addMonths,
     assertTimeZone,
+    daysInMonth,
     fromZoned,
     isoWeek,
     startOfDay,
@@ -119,6 +120,8 @@ describe('zoned calendar arithmetic', () => {
         expect(addMonths('0050-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('0050-02-28T12:00:00Z'));
         // Backwards across a year boundary and a DST change: 09:00 EDT → 09:00 EST.
         expect(addMonths('2026-04-30T13:00:00Z', -5, NY)).toBe(utc('2025-11-30T14:00:00Z'));
+        // A month outside 1-12 is a caller's bug, not a length.
+        for (const month of [0, 13, 1.5]) expect(() => daysInMonth(2026, month), String(month)).toThrow(RangeError);
 
         // Wednesday 2026-12-02, noon in New York.
         const wednesday = '2026-12-02T17:00:00Z';

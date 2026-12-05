@@ -226,8 +226,10 @@ export function addDays(instant: InstantInput, days: number, zone: string): numb
  * Days in a Gregorian month (`month` 1-12).
  *
  * @example daysInMonth(2024, 2) // 29
+ * @throws RangeError when `month` is not an integer from 1 to 12.
  */
 export function daysInMonth(year: number, month: number): number {
+    if (!Number.isInteger(month) || month < 1 || month > 12) throw new RangeError(`Month ${month} is not 1-12`);
     if (month !== 2) return MONTH_LENGTHS[month - 1];
     return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
 }

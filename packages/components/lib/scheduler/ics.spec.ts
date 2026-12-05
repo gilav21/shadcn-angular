@@ -212,7 +212,7 @@ describe('parseICS', () => {
             'BEGIN:VCALENDAR',
             // A stray END inside an event does not close it; an X- property is only an unknown property.
             'BEGIN:VEVENT', 'UID:hourly', 'SUMMARY:Ping', 'END:VALARM', 'X-SKIPPED:7', 'DTSTART:20260601T080000Z', 'DURATION:-PT15M', 'RRULE:FREQ=HOURLY',
-            'RDATE;VALUE=PERIOD:20260602T080000Z/PT1H', 'ORGANIZER;CN=Front desk:', 'ATTENDEE:mailto:guest@example.com', 'END:VEVENT',
+            'RDATE;value=Period:20260602T080000Z/PT1H', 'ORGANIZER;CN=Front desk:', 'ATTENDEE:mailto:guest@example.com', 'END:VEVENT',
             'BEGIN:VEVENT', 'SUMMARY:No id', 'DTSTART:20260601T080000Z', 'END:VEVENT',
             'BEGIN:VEVENT', 'UID:no-start', 'END:VEVENT',
             'BEGIN:VTODO', 'BEGIN:VALARM', 'TRIGGER:-PT5M', 'END:VALARM', 'END:VTODO',
@@ -237,6 +237,9 @@ describe('parseICS', () => {
             ],
         });
         const event = (line: string): string => ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:x', line, 'END:VEVENT', 'END:VCALENDAR'].join('\n');
+        // A TZID naming an Object.prototype key is no zone either; years 0-99 stay in the first century.
+        const odd = parseICS(event('DTSTART;TZID=constructor:00500601T080000'));
+        expect([odd.events[0].start, odd.warnings]).toEqual(['0050-06-01T08:00:00', ['TZID "constructor" is not an IANA or Windows time zone; event x was read as floating time']]);
         for (const value of ['2026-06-01', ';VALUE=DATE:20260230', '20260601T240000Z', '20261301T080000', '20260601T086000Z']) {
             expect(() => parseICS(event(`DTSTART${value.startsWith(';') ? '' : ':'}${value}`)), value).toThrow(RangeError);
         }
@@ -262,7 +265,7 @@ describe('parseICS', () => {
 describe('toICS', () => {
     const now = Date.UTC(2026, 11, 4, 12);
     const multibyte: SchedulerEvent = {
-        id: 'mb@example.com',
+        id: 'mb;1,2@example.com',
         title: 'סקירה רבעונית עם הספק — 🗓️ לוח זמנים, רשימת תקלות; ומסמכי הזמנה חתומים\\גרסה 2',
         start: '2026-06-01T09:00:00+03:00',
         end: '2026-06-01T10:00:00+03:00',
@@ -270,7 +273,8 @@ describe('toICS', () => {
         rrule: 'FREQ=MONTHLY;BYDAY=1SU',
         description: 'Line one\nLine two, with a comma; and a semicolon',
         categories: ['Review, quarterly', 'Vendor'],
-        color: 'tomato',
+        // UID and COLOR are TEXT: their special characters and a line break are escaped and round-trip.
+        color: 'tomato\r\nX-INJECTED:1',
         organizer: { name: 'Levi; Dana', email: 'dana@example.com' },
     };
 
@@ -297,7 +301,7 @@ describe('toICS', () => {
         expect(parseICS(text)).toEqual({ events, skipped: [], warnings: [] });
     });
 
-    it('toICS writes an instant without a zone in UTC, drops people without an email, and rejects dates in no known form', () => {
+    it('toICS writes an instant without a zone in UTC, drops people without an email, and rejects dates in no known form and line breaks outside text', () => {
         const loose: SchedulerEvent = {
             id: 'loose', title: 'Loose', start: '2026-06-01T09:00+02:00', end: '2026-06-01T09:30:15.250+02:00',
             description: 'Mac\rline ends', categories: [],
@@ -319,6 +323,9 @@ describe('toICS', () => {
         expect(toICS([loose])).toMatch(/^DTSTAMP:\d{8}T\d{6}Z\r$/m);
         expect(() => toICS([{ ...loose, start: 'June 1' }])).toThrow(RangeError);
         expect(() => toICS([{ ...loose, start: '2026-06-01T9am' }])).toThrow(RangeError);
+        // A value that is not TEXT cannot escape a line break, so it is refused rather than ending the line.
+        expect(() => toICS([{ ...loose, attendees: [{ email: 'a@example.com\r\nX-INJECTED:1' }] }])).toThrow('ATTENDEE holds a line break');
+        expect(() => toICS([loose], { prodId: '-//x//EN\nX-INJECTED:1' })).toThrow('PRODID holds a line break');
     });
 
     it('toICS writes one VTIMEZONE per zone, whose observances give the zone\'s own offset at every instant', () => {
