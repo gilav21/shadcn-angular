@@ -14,6 +14,9 @@ import {
 import { cn } from '../../../lib/utils';
 import { ToastService, ToastComponent } from '../toast.component';
 
+/** How long a pointer may be between two toasts, where the page takes it, before the hold is dropped. */
+const LEAVE_GRACE_MS = 150;
+
 @Component({
   selector: 'ui-toaster',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -27,6 +30,7 @@ export class ToasterComponent {
 
   // Two independent holds: leaving with the pointer must not release a pause the focus still owns.
   private pointerInside = false;
+  private leaveTimer: ReturnType<typeof setTimeout> | undefined;
   private focusInside = false;
   /** Whether this toaster currently owns a `pause()` on the service, so it never resumes a pause it did not take. */
   private holding = false;
@@ -41,12 +45,11 @@ export class ToasterComponent {
 
     effect((onCleanup) => {
       const max = this.maxVisible();
-      if (max === undefined) return;
-      untracked(() => this.toastService.setMaxVisible(max));
-      onCleanup(() => this.toastService.setMaxVisible(undefined));
+      onCleanup(untracked(() => this.toastService.limitVisible(max)));
     });
 
     inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.leaveTimer);
       this.pointerInside = false;
       this.focusInside = false;
       this.syncPause();
@@ -55,14 +58,21 @@ export class ToasterComponent {
 
   /** The pointer entered the stack: freeze every auto-dismiss clock until it leaves. */
   onPointerEnter(): void {
+    clearTimeout(this.leaveTimer);
     this.pointerInside = true;
     this.syncPause();
   }
 
-  /** The pointer left the stack: resume, unless keyboard focus is still inside it. */
+  /**
+   * The pointer left a toast. Unless it reaches another within a moment, it has left the
+   * stack: resume, unless keyboard focus is still inside it.
+   */
   onPointerLeave(): void {
-    this.pointerInside = false;
-    this.syncPause();
+    clearTimeout(this.leaveTimer);
+    this.leaveTimer = setTimeout(() => {
+      this.pointerInside = false;
+      this.syncPause();
+    }, LEAVE_GRACE_MS);
   }
 
   /** Focus entered a toast (e.g. tabbing to its action): freeze the clocks so it cannot vanish mid-tab. */

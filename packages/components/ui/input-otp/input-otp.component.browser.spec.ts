@@ -242,6 +242,8 @@ describe('InputOTPComponent character sets (browser)', () => {
     ] as const)('with characters=%s asks for the %s keyboard and accepts what it should', async (...[characters, keyboard, typed]) => {
         const fixture = mountCompleting(characters);
         expect(hidden(fixture).getAttribute('inputmode')).toBe(keyboard);
+        // A text keyboard must not suggest or correct a code.
+        expect([hidden(fixture).getAttribute('autocorrect'), hidden(fixture).spellcheck]).toEqual(['off', false]);
 
         await userEvent.click(slots(fixture)[0]);
         await userEvent.keyboard('4b7c29');

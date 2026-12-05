@@ -314,6 +314,22 @@ describe('DurationInputComponent', () => {
             expect(hours.value).toBe('1');
         });
 
+        it('shows the value a form subscriber corrected an edit to', async () => {
+            const control = reactive.componentInstance.control;
+            control.valueChanges.subscribe(value => {
+                if (value !== null && value > 3600) control.setValue(3600);
+            });
+            const hours: HTMLInputElement = reactive.nativeElement.querySelector('[data-unit="hours"]');
+
+            hours.value = '2';
+            hours.dispatchEvent(new Event('input'));
+            reactive.detectChanges();
+            await reactive.whenStable();
+            reactive.detectChanges();
+
+            expect([control.value, hours.value]).toEqual([3600, '1']);
+        });
+
         it('disables every segment when the form disables the control', async () => {
             reactive.componentInstance.control.disable();
             reactive.detectChanges();

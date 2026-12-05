@@ -66,6 +66,12 @@ describe('DurationInputComponent typing (browser)', () => {
         await fixture.whenStable();
         expect(read()).toEqual(['1', '02', 3720]);
 
+        // A rejected key leaves the segment selected, so the next digit still replaces.
+        await userEvent.click(minutes);
+        await userEvent.keyboard('a4');
+        await fixture.whenStable();
+        expect(read()).toEqual(['1', '04', 3840]);
+
         // Focus given from code, as a label or a dialog does, selects it too.
         minutes.blur();
         minutes.focus();
@@ -84,6 +90,12 @@ describe('DurationInputComponent typing (browser)', () => {
         await userEvent.keyboard('{Backspace}');
         await fixture.whenStable();
         expect(read()).toEqual(['', '', null]);
+
+        // Text set whole, as a paste is, can roll over and leave the minutes as they were.
+        await userEvent.fill(minutes, '15');
+        await userEvent.fill(minutes, '75');
+        await fixture.whenStable();
+        expect(read()).toEqual(['1', '15', 4500]);
     });
 });
 

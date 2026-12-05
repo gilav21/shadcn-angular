@@ -98,9 +98,12 @@ function startingSeconds(showCountdown: boolean | undefined, duration: number): 
 export class ToastService {
   /** Every toast in arrival order, shown or still queued. */
   private readonly toastsSignal = signal<ToastData[]>([]);
-  private readonly maxVisible = signal(Number.POSITIVE_INFINITY);
-  /** The toasts on screen: the oldest ones, up to the {@link setMaxVisible} limit. */
-  readonly toasts = computed(() => this.toastsSignal().slice(0, this.maxVisible()));
+  /** The limits in force, one per {@link limitVisible} call still standing. */
+  private readonly limits = signal<readonly { readonly max: number }[]>([]);
+  /** The toasts on screen: the oldest ones, up to the smallest limit in force. */
+  readonly toasts = computed(() =>
+    this.toastsSignal().slice(0, Math.min(Number.POSITIVE_INFINITY, ...this.limits().map(limit => limit.max))),
+  );
 
   private counter = 0;
   private readonly timeoutIds = new Map<string, ReturnType<typeof setTimeout>>();
@@ -117,7 +120,7 @@ export class ToastService {
    * or a non-finite value such as `Infinity` for a sticky toast that only a close click
    * or {@link dismiss} removes. With `showCountdown`, a 1s interval ticks
    * `countdownSeconds` down from `ceil(duration / 1000)` and drives the progress bar.
-   * Nothing is evicted: the visible stack grows unless {@link setMaxVisible} caps it,
+   * Nothing is evicted: the visible stack grows unless {@link limitVisible} caps it,
    * and then the overflow waits its turn.
    */
   toast(options: Omit<ToastData, 'id'>): string {
@@ -126,6 +129,7 @@ export class ToastService {
 
     this.toastsSignal.update(toasts => [...toasts, {
       ...options,
+      duration,
       id,
       countdownSeconds: startingSeconds(options.showCountdown, duration),
       createdAt: Date.now(),
@@ -138,12 +142,18 @@ export class ToastService {
 
   /**
    * Caps how many toasts are on screen at once; the rest queue in arrival order, their
-   * clocks not started until they are shown. `undefined`, or anything below 1, removes
-   * the cap. `ui-toaster`'s `maxVisible` input calls this.
+   * clocks not started until they are shown. Returns a function that lifts this cap and
+   * no other: while several stand, the smallest applies. `undefined`, or anything below
+   * 1, caps nothing. `ui-toaster`'s `maxVisible` input calls this.
    */
-  setMaxVisible(max: number | undefined): void {
-    this.maxVisible.set(max !== undefined && max >= 1 ? Math.floor(max) : Number.POSITIVE_INFINITY);
+  limitVisible(max: number | undefined): () => void {
+    const limit = { max: max !== undefined && max >= 1 ? Math.floor(max) : Number.POSITIVE_INFINITY };
+    this.limits.update(limits => [...limits, limit]);
     this.syncClocks();
+    return () => {
+      this.limits.update(limits => limits.filter(other => other !== limit));
+      this.syncClocks();
+    };
   }
 
   /** Gives a toast its auto-dismiss clock; {@link syncClocks} decides whether it runs yet. */
@@ -254,15 +264,17 @@ export class ToastService {
     if (retimes) this.clearLifetime(id);
 
     const next: ToastData = { ...current, ...patch, id };
+    const duration = next.duration ?? DEFAULT_DURATION;
     if (retimes) {
+      next.duration = duration;
       next.createdAt = Date.now();
-      next.countdownSeconds = startingSeconds(next.showCountdown, next.duration ?? DEFAULT_DURATION);
+      next.countdownSeconds = startingSeconds(next.showCountdown, duration);
     }
 
     this.toastsSignal.update(toasts => toasts.map(t => (t.id === id ? next : t)));
 
     if (retimes) {
-      this.scheduleLifetime(id, next.duration ?? DEFAULT_DURATION, next.showCountdown ?? false);
+      this.scheduleLifetime(id, duration, next.showCountdown ?? false);
     }
   }
 

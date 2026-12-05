@@ -76,6 +76,9 @@ function sanitizeCode(text: string, slotCount: number, characters: InputOtpChara
         #hiddenInput
         type="text"
         [attr.inputmode]="inputMode()"
+        autocapitalize="characters"
+        autocorrect="off"
+        spellcheck="false"
         [attr.maxlength]="slotCount()"
         [value]="value()"
         [disabled]="isDisabled()"

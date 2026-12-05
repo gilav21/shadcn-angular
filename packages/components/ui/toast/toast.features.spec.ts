@@ -333,9 +333,27 @@ describe('ui-toaster — auto-dismiss pauses while the user is on the stack', ()
     const enter = (pointerType: string): void => {
         region.dispatchEvent(new PointerEvent('pointerenter', { pointerType }));
     };
-    const leave = (pointerType: string): void => {
+    const crossOut = (pointerType: string): void => {
         region.dispatchEvent(new PointerEvent('pointerleave', { pointerType }));
     };
+    /** Leaves for good: the hold lasts a moment longer, in case the pointer is only crossing a gap. */
+    const leave = (pointerType: string): void => {
+        crossOut(pointerType);
+        vi.advanceTimersByTime(150);
+    };
+
+    it('keeps the hold while the pointer crosses the gap from one toast to the next', () => {
+        service.toast({ title: 'Saved', duration: 5000 });
+        settle(4999);
+        enter('mouse');
+
+        crossOut('mouse');
+        settle(50);
+        enter('mouse');
+        settle(10_000);
+
+        expect(service.toasts()).toHaveLength(1);
+    });
 
     it.each(['mouse', 'touch'])('freezes the clock under a %s pointer and resumes with the time that was left', pointerType => {
         service.toast({ title: 'Saved', duration: 5000 });
@@ -610,6 +628,27 @@ describe('ui-toaster — maxVisible', () => {
         expect(onScreen()).toEqual(['A', 'B', 'C']);
         vi.advanceTimersByTime(1);
         expect(onScreen()).toEqual(['A', 'C']);
+    });
+
+    it('keeps its own limit when another limit, such as a second toaster\'s, is lifted', () => {
+        service.toast({ title: 'A', duration: 0 });
+        service.toast({ title: 'B', duration: 0 });
+        service.toast({ title: 'C', duration: 0 });
+        const second = TestBed.createComponent(LimitedHost);
+        second.componentInstance.max.set(1);
+        second.detectChanges();
+        expect(onScreen()).toEqual(['A']);
+
+        second.destroy();
+
+        expect(onScreen()).toEqual(['A', 'B']);
+    });
+
+    it('draws the countdown bar for a toast that runs for the default duration', () => {
+        service.toast({ title: 'Undo', showCountdown: true });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="toast-progress"]')).not.toBeNull();
     });
 });
 

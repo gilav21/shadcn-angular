@@ -174,6 +174,6 @@ describe('ToasterComponent around its toasts (browser)', () => {
         await userEvent.hover(second);
         expect(pause.mock.calls.length - resume.mock.calls.length).toBe(1);
         await userEvent.unhover(second);
-        expect(pause.mock.calls).toHaveLength(resume.mock.calls.length);
+        await expect.poll(() => resume.mock.calls.length).toBe(pause.mock.calls.length);
     });
 });
