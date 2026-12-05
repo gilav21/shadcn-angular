@@ -965,6 +965,11 @@ describe('CalendarComponent — what assistive technology reads', () => {
         fixture.detectChanges();
         expect(read(10)).toEqual(['Sonntag, 10. März 2024', 'true', 'Ausgewählt']);
 
+        // A binding can hand over null, which reads as no locale.
+        fixture.componentRef.setInput('locale', null);
+        fixture.detectChanges();
+        expect(read(10)[0]).toBe('Sunday, March 10, 2024');
+
         const today = new Date();
         fixture.componentInstance.onYearChange(String(today.getFullYear()));
         fixture.componentInstance.onMonthChange(String(today.getMonth()));

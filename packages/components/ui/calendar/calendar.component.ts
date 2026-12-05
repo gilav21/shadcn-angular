@@ -213,7 +213,7 @@ export class CalendarComponent {
 
   private readonly intlTag = computed(() => {
     const locale = this.locale();
-    return dateLocale(typeof locale === 'object' ? locale.code : locale, this.appLocale());
+    return dateLocale(locale && typeof locale === 'object' ? locale.code : locale, this.appLocale());
   });
 
   private readonly dayFormat = computed(
