@@ -527,7 +527,6 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     if (event.key !== ' ') return;
     // The release is what presses a focused button, which a hold used for panning must not do.
     if (this.spaceHoldPanned) event.preventDefault();
-    this.spaceHoldPanned = false;
     this.setSpace(false);
   }
 
@@ -620,14 +619,14 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     const target = event.target as Element;
     const pressable = target.matches(SPACE_PRESSES);
     if (!pressable && target.matches(SPACE_TYPES)) return;
+    // Each fresh press starts clean: the last hold's keyup may have gone elsewhere.
+    if (!event.repeat) this.spaceHoldPanned = false;
     this.setSpace(true);
     if (!pressable) event.preventDefault();
   }
 
   private setSpace(down: boolean): void {
     if (this.machine.spacePressed === down) return;
-    // A new hold has panned nothing yet; the last one may have ended on a blur, with no keyup.
-    if (down) this.spaceHoldPanned = false;
     this.machine.setSpacePressed(down);
     this.spacePressed.set(down);
   }

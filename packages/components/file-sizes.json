@@ -3150,8 +3150,8 @@
       "lines": 115
     },
     "infinite-canvas/infinite-canvas.component.browser.spec.ts": {
-      "bytes": 3451,
-      "lines": 96
+      "bytes": 4055,
+      "lines": 113
     },
     "infinite-canvas/infinite-canvas.component.css": {
       "bytes": 1488,
@@ -3166,8 +3166,8 @@
       "lines": 413
     },
     "infinite-canvas/infinite-canvas.component.ts": {
-      "bytes": 28376,
-      "lines": 790
+      "bytes": 28340,
+      "lines": 789
     },
     "infinite-canvas/infinite-canvas.edge-renderer.spec.ts": {
       "bytes": 31824,

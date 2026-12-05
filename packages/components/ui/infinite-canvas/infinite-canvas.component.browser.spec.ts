@@ -66,6 +66,23 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
         expect(clicks()).toBe(1);
     });
 
+    it('presses the button again after a panned hold was released elsewhere', async () => {
+        const { clicks, canvas } = await renderCanvas();
+        canvas.focus();
+        await userEvent.tab();
+        const button = document.activeElement as HTMLElement;
+
+        await userEvent.keyboard('{ >}');
+        await userEvent.click(canvas);
+        // Tabbing or switching window mid-hold: the canvas never sees the release.
+        button.blur();
+        await userEvent.keyboard('{/ }');
+        button.focus();
+        await userEvent.keyboard(' ');
+
+        expect(clicks()).toBe(1);
+    });
+
     it('leaves Space to a text field inside the canvas', async () => {
         const { fixture, canvas, field } = await renderCanvas();
         field.focus();
