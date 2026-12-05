@@ -1433,7 +1433,7 @@
             {
               "name": "selectionChange",
               "type": "string[]",
-              "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection. In edit mode a click on a widget, or Enter / Space while the widget itself has focus, selects it; a click or key on a control inside the widget is that control's."
+              "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection. In edit mode a pointer click anywhere on a widget, or Enter / Space while the widget itself has focus, selects it; Enter and Space on a control inside the widget are that control's."
             }
           ],
           "methods": []
