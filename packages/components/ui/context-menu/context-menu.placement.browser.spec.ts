@@ -288,10 +288,14 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
         rootPanel().style.maxHeight = '300px';
         await frames();
         expect(rootPanel().scrollTop).toBe(200);
+        const entries = rootPanel().querySelectorAll<HTMLElement>('[data-slot="context-menu-item"]');
+        entries[40].focus({ preventScroll: true });
 
         show(150, 100);
 
         expect(rootPanel().scrollTop).toBe(0);
+        // Left where it was, out of sight, Enter would run an entry the user cannot see.
+        expect(document.activeElement).toBe(entries[0]);
     });
 
     it('moves a flyout with its trigger as the menu scrolls, and closes it once the trigger is out of view', async () => {

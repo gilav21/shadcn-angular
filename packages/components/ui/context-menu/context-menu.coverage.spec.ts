@@ -407,8 +407,10 @@ describe('ContextMenuSubTriggerComponent keyboard navigation', () => {
         expect(sub.isOpen()).toBe(true);
     });
 
-    it('Enter opens the sub', () => {
+    it('Enter opens the sub; Space does not, and does not scroll the panel', () => {
         const sub = fixture.debugElement.query(By.directive(ContextMenuSubComponent)).componentInstance as ContextMenuSubComponent;
+        expect(press(' ').defaultPrevented).toBe(true);
+        expect(sub.isOpen()).toBe(false);
         expect(press('Enter').defaultPrevented).toBe(true);
         expect(sub.isOpen()).toBe(true);
     });

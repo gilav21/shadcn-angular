@@ -97,14 +97,21 @@ export class ContextMenuContentComponent implements OnDestroy {
     private openAt({ x, y }: { x: number; y: number }): void {
         this.adjustedPosition.set({ x, y });
         this.showContent();
-        // A menu shown again elsewhere is the same panel, still scrolled where it was.
-        const panel = this.panel();
-        if (panel) panel.scrollTop = 0;
+        this.startAtTop();
         // Placed before it can be painted: a panel that moves frames later can be tapped where it no longer is.
         this.calculatePosition();
         requestAnimationFrame(() => {
             requestAnimationFrame(() => this.focusInitial());
         });
+    }
+
+    /** A menu shown again elsewhere is the same panel, still scrolled and focused where it was. */
+    private startAtTop(): void {
+        const panel = this.panel();
+        if (!panel) return;
+        panel.scrollTop = 0;
+        // An entry left focused out of sight would run on Enter without the user seeing it.
+        if (panel.contains(this.activeElement())) (this.ringItems(panel)[0] ?? panel).focus({ preventScroll: true });
     }
 
     private showContent(): void {
