@@ -1,4 +1,13 @@
-import { Component, ChangeDetectionStrategy, input, linkedSignal, output, signal, effect } from '@angular/core';
+import {
+    Component,
+    ChangeDetectionStrategy,
+    input,
+    linkedSignal,
+    output,
+    signal,
+    effect,
+    type WritableSignal,
+} from '@angular/core';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { AlertDialogComponent, AlertDialogContentComponent } from '../alert-dialog';
 import { CONFIRM_DIALOG_LOCALES, type ConfirmDialogLocale } from './confirm-dialog.locales';
@@ -30,11 +39,11 @@ export class ConfirmDialogComponent {
     private readonly t = createLocaleSelector(this.locale, CONFIRM_DIALOG_LOCALES);
 
     readonly open = signal(false);
-    /** The four texts follow the locale until set; a change of locale resets them. */
-    readonly title = linkedSignal(() => this.t().title);
-    readonly description = linkedSignal(() => this.t().description);
-    readonly confirmLabel = linkedSignal(() => this.t().confirm);
-    readonly cancelLabel = linkedSignal(() => this.t().cancel);
+    /** The four texts follow the locale; one a caller sets stays as set. */
+    readonly title = this.localizedText('title');
+    readonly description = this.localizedText('description');
+    readonly confirmLabel = this.localizedText('confirm');
+    readonly cancelLabel = this.localizedText('cancel');
 
     /** Emits when the user accepts. Always followed by the dialog closing. */
     readonly confirmed = output<void>();
@@ -61,6 +70,19 @@ export class ConfirmDialogComponent {
                 this.cancelled.emit();
             }
             this.wasOpen = isOpen;
+        });
+    }
+
+    /**
+     * A change of locale must not swap a caller's prompt for the generic one
+     * while the dialog is open. A text equal to the dictionary's own counts as
+     * unset: it says what the next dictionary says.
+     */
+    private localizedText(key: 'title' | 'description' | 'confirm' | 'cancel'): WritableSignal<string> {
+        return linkedSignal<ConfirmDialogLocale, string>({
+            source: () => this.t(),
+            computation: (dictionary, previous) =>
+                previous && previous.value !== previous.source[key] ? previous.value : dictionary[key],
         });
     }
 

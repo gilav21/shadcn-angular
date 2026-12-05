@@ -362,8 +362,8 @@
       "lines": 111
     },
     "bar-chart-drilldown/bar-chart-drilldown.stories.ts": {
-      "bytes": 6079,
-      "lines": 166
+      "bytes": 6047,
+      "lines": 165
     },
     "bar-chart-drilldown/index.ts": {
       "bytes": 96,
@@ -530,8 +530,8 @@
       "lines": 49
     },
     "breadcrumb/breadcrumb.component.spec.ts": {
-      "bytes": 14007,
-      "lines": 311
+      "bytes": 13762,
+      "lines": 308
     },
     "breadcrumb/breadcrumb.component.ts": {
       "bytes": 1174,
@@ -682,16 +682,16 @@
       "lines": 111
     },
     "button/confirm-dialog.component.ts": {
-      "bytes": 3384,
-      "lines": 90
+      "bytes": 4001,
+      "lines": 112
     },
     "button/confirm-dialog.locales.ts": {
       "bytes": 2235,
       "lines": 90
     },
     "button/confirm.directive.spec.ts": {
-      "bytes": 5931,
-      "lines": 168
+      "bytes": 6138,
+      "lines": 170
     },
     "button/confirm.directive.ts": {
       "bytes": 3699,
@@ -702,12 +702,12 @@
       "lines": 4
     },
     "calendar-heatmap/calendar-heatmap.component.html": {
-      "bytes": 1519,
-      "lines": 52
+      "bytes": 1635,
+      "lines": 53
     },
     "calendar-heatmap/calendar-heatmap.component.spec.ts": {
-      "bytes": 4711,
-      "lines": 113
+      "bytes": 5366,
+      "lines": 127
     },
     "calendar-heatmap/calendar-heatmap.component.ts": {
       "bytes": 9329,
@@ -1182,7 +1182,7 @@
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 18349,
+      "bytes": 18344,
       "lines": 437
     },
     "color-picker/color-picker.component.spec.ts": {
@@ -1574,8 +1574,8 @@
       "lines": 91
     },
     "data-table-range-chart/data-table-range-chart.stories.ts": {
-      "bytes": 2491,
-      "lines": 80
+      "bytes": 2698,
+      "lines": 86
     },
     "data-table-range-chart/index.ts": {
       "bytes": 102,
@@ -4166,8 +4166,8 @@
       "lines": 123
     },
     "pie-chart-drilldown/pie-chart-drilldown.stories.ts": {
-      "bytes": 5391,
-      "lines": 140
+      "bytes": 5359,
+      "lines": 139
     },
     "pie-chart/index.ts": {
       "bytes": 76,

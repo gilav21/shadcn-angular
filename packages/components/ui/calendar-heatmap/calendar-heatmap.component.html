@@ -4,7 +4,8 @@
   role="group"
   [attr.aria-label]="ariaLabel()"
 >
-  <svg [attr.viewBox]="viewBox()" [attr.width]="usedWidth()" [attr.height]="svgHeight()" class="block h-auto max-w-full">
+  <!-- Text is placed from the left edge; an inherited rtl would anchor it outside the drawing. -->
+  <svg direction="ltr" [attr.viewBox]="viewBox()" [attr.width]="usedWidth()" [attr.height]="svgHeight()" class="block h-auto max-w-full">
     @for (wl of weekdayLabels(); track wl.y) {
       <text [attr.x]="0" [attr.y]="wl.y" class="fill-muted-foreground text-[9px]">{{ wl.label }}</text>
     }

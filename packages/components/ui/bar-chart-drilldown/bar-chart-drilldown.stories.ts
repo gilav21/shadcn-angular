@@ -44,7 +44,6 @@ const meta: Meta<BarChartDrilldownComponent> = {
         barRadius: 4,
         barGap: 8,
         showBreadcrumb: true,
-        backButtonText: 'Back',
         title: 'Revenue by Region',
         class: '',
         locale: 'en',

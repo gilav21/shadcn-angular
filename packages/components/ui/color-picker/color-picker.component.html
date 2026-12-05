@@ -162,7 +162,7 @@
         <fieldset class="space-y-1 border-0 p-0 m-0">
           <legend class="text-xs text-muted-foreground p-0">{{ t().harmonies }}</legend>
           <div class="space-y-1">
-            @for (group of harmonyGroups(); track group.label) {
+            @for (group of harmonyGroups(); track $index) {
               <div class="flex items-center gap-2">
                 <span
                   class="w-20 text-[10px] text-muted-foreground cursor-help underline decoration-dotted underline-offset-2"

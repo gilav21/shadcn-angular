@@ -40,7 +40,6 @@ const meta: Meta<PieChartDrilldownComponent> = {
         legendPosition: 'right',
         showTooltip: true,
         showBreadcrumb: true,
-        backButtonText: 'Back',
         class: '',
         title: undefined,
         locale: 'en',

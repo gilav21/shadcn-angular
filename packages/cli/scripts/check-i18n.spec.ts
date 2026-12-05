@@ -217,6 +217,9 @@ describe('findInputDefaultLiterals', () => {
             "    readonly chartAriaLabel = computed(() => getChartSummary('Waterfall chart', this.data().length));",
             "    readonly resolvedLabel = computed(() => this.ariaLabel() ?? 'Select');",
             '    readonly frameLabel = computed(() => this.labels()[this.index()] ?? this.t().frame(this.index() + 1));',
+            "    readonly countLabel = computed(() => new Intl.NumberFormat('en-US').format(this.count()));",
+            "    readonly orderLabel = computed(() => new Set(['asc', 'desc']).has(this.direction()) ? this.t().ordered : this.t().unordered);",
+            "    readonly kindLabel = computed(() => ['up'].some(this.is) || ['down'].every(this.is) || ['left'].findIndex(this.is) > 0 ? this.t().a : this.t().b);",
             '}',
         ].join('\n');
         expect(findInputDefaultLiterals(source, FILE).map((v) => [v.line, v.where, v.text])).toEqual([
@@ -267,6 +270,13 @@ describe('findEnglishHelperCalls', () => {
             '}',
         ].join('\n');
         expect(findEnglishHelperCalls(handedOn, FILE).map((v) => v.line)).toEqual([2, 3, 5]);
+        const own = [
+            'export class ExampleComponent {',
+            "    getChartSummary(): string { return this.t().summary; }",
+            '    readonly name = computed(() => this.getChartSummary());',
+            '}',
+        ].join('\n');
+        expect(findEnglishHelperCalls(own, FILE)).toEqual([]);
     });
 });
 

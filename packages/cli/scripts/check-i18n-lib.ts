@@ -241,14 +241,18 @@ const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
     ts.SyntaxKind.InKeyword,
 ]);
 
+/** Array methods that answer about the elements without handing one back. */
+const SEARCHES: ReadonlySet<string> = new Set(['includes', 'indexOf', 'findIndex', 'some', 'every']);
+
 /** An array only searched, `['grid', 'list'].includes(view)`: its elements are values to match. */
 function isSearched(array: ts.Node): boolean {
     const parent = array.parent;
-    return ts.isPropertyAccessExpression(parent) && ['includes', 'indexOf'].includes(parent.name.text);
+    return ts.isPropertyAccessExpression(parent) && SEARCHES.has(parent.name.text);
 }
 
 /**
- * Whether a literal is a key rather than text: an argument (`handleLabel('nw')`),
+ * Whether a literal is a key rather than text: an argument (`handleLabel('nw')`,
+ * `new Intl.NumberFormat('en-US')`),
  * an index (`LOCALES['en']`), a side of a comparison (`type() === 'mention'`),
  * a property name, a type, or an element of an array used in one of those ways.
  * Its function, comparison or dictionary is where the label comes from. An
@@ -258,7 +262,9 @@ function isKey(node: ts.Node): boolean {
     let value = node;
     while (isWrapper(value.parent)) value = value.parent;
     const parent = value.parent;
-    if (ts.isCallExpression(parent)) return parent.arguments.some((argument) => argument === value);
+    if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) {
+        return parent.arguments?.some((argument) => argument === value) ?? false;
+    }
     if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === value;
     if (ts.isBinaryExpression(parent)) return COMPARISONS.has(parent.operatorToken.kind);
     if (ts.isArrayLiteralExpression(parent)) return isSearched(parent) || isKey(parent);
@@ -538,9 +544,15 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
 
 const ENGLISH_HELPER = 'getChartSummary';
 
-/** A member or function a component declares under the helper's name is its own, not a use of the helper. */
-function isDeclaredName(node: ts.Identifier): boolean {
+/**
+ * A member or function a component declares under the helper's name, or reads
+ * off `this`, is its own, not a use of the helper.
+ */
+function isOwnName(node: ts.Identifier): boolean {
     const parent = node.parent;
+    if (ts.isPropertyAccessExpression(parent) && parent.expression.kind === ts.SyntaxKind.ThisKeyword) {
+        return parent.name === node;
+    }
     const declares =
         ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent)
         || ts.isFunctionDeclaration(parent) || ts.isPropertyAssignment(parent);
@@ -563,7 +575,7 @@ function englishHelperUse(node: ts.Node): string | undefined {
     if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) return renamedHelper(node);
     if (!ts.isIdentifier(node) || node.text !== ENGLISH_HELPER) return undefined;
     const parent = node.parent;
-    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || isDeclaredName(node)) return undefined;
+    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || isOwnName(node)) return undefined;
     const reference = ts.isPropertyAccessExpression(parent) && parent.name === node ? parent : node;
     const call = reference.parent;
     if (ts.isCallExpression(call) && call.expression === reference) return call.arguments[0]?.getText() ?? '';

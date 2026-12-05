@@ -242,7 +242,7 @@ describe('BreadcrumbComponent — i18n integration', () => {
         expect(nav.getAttribute('dir')).toBe('rtl');
     });
 
-    it('broadcasts locale to the ellipsis sub-component via UI_LOCALE_ID', async () => {
+    it('hands its locale to the ellipsis sub-component', async () => {
         @Component({
             standalone: true,
             imports: [BreadcrumbComponent, BreadcrumbEllipsisComponent],
@@ -264,11 +264,8 @@ describe('BreadcrumbComponent — i18n integration', () => {
         expect(nav.getAttribute('aria-label')).toBe('Navigationspfad');
     });
 
-    it('accepts a fully custom BreadcrumbLocale object on the parent — child sub-components must opt in via their own [locale]', async () => {
-        // provideComponentLocale broadcasts only the parent locale's BCP-47
-        // code string, not the full object. Custom-object locales therefore
-        // localise the parent itself; sub-components that want the same
-        // custom dictionary must bind it explicitly.
+    it('accepts a fully custom BreadcrumbLocale object on the parent, and on a child through its own [locale]', async () => {
+        // A sub-component's own [locale] wins over the one it inherits.
         @Component({
             standalone: true,
             imports: [BreadcrumbComponent, BreadcrumbEllipsisComponent],

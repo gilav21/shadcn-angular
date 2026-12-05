@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, ApplicationRef } from '@angular/core';
+import { Component, ApplicationRef, signal } from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConfirmDirective } from './confirm.directive';
 import { ButtonComponent } from './button.component';
@@ -154,15 +154,17 @@ describe('ConfirmDialogComponent', () => {
 describe('ConfirmDialogComponent used directly', () => {
     afterEach(() => TestBed.resetTestingModule());
 
-    it("takes its default strings from the app locale, and keeps one a caller sets", () => {
-        TestBed.configureTestingModule({ providers: [provideUiLocale('he-IL')] });
+    it("follows the app locale with its default strings, and keeps one a caller sets", () => {
+        const appLocale = signal('he-IL');
+        TestBed.configureTestingModule({ providers: [provideUiLocale(appLocale)] });
         const dialog = TestBed.createComponent(ConfirmDialogComponent).componentInstance;
-        const he = CONFIRM_DIALOG_LOCALES['he'];
+        const texts = () => [dialog.title(), dialog.description(), dialog.confirmLabel(), dialog.cancelLabel()];
+        const { he, de } = CONFIRM_DIALOG_LOCALES;
 
-        dialog.cancelLabel.set('Keep it');
+        dialog.description.set('Delete all files?');
+        expect(texts()).toEqual([he.title, 'Delete all files?', he.confirm, he.cancel]);
 
-        expect([dialog.title(), dialog.description(), dialog.confirmLabel(), dialog.cancelLabel()]).toEqual(
-            [he.title, he.description, he.confirm, 'Keep it'],
-        );
+        appLocale.set('de-DE');
+        expect(texts()).toEqual([de.title, 'Delete all files?', de.confirm, de.cancel]);
     });
 });

@@ -24,7 +24,12 @@ const meta: Meta<DataTableRangeChartComponent> = {
             description: 'The range payload to chart (categories + one or more numeric series); the dialog shows nothing useful when null.',
         },
         open: { control: 'boolean', description: 'Two-way dialog visibility.' },
-        title: { control: 'text', description: 'Dialog title.' },
+        title: { control: 'text', description: "Dialog title. Defaults to the locale's." },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Language of the default title and the chart type buttons.',
+        },
         chartType: {
             control: 'select',
             options: ['bar', 'pie', 'stacked'],
@@ -35,8 +40,8 @@ const meta: Meta<DataTableRangeChartComponent> = {
     args: {
         payload: multiSeries,
         open: true,
-        title: 'Range chart',
         chartType: 'bar',
+        locale: 'en',
         class: '',
     },
 };
@@ -48,6 +53,7 @@ const TEMPLATE = `
         [payload]="payload"
         [open]="open"
         [title]="title"
+        [locale]="locale"
         [chartType]="chartType"
         [class]="class"
     />`;
@@ -60,17 +66,17 @@ const render: NonNullable<Story['render']> = (args) => ({
 export const Playground: Story = { render };
 
 export const BarChart: Story = {
-    args: { payload: multiSeries, open: true, title: 'Range chart', chartType: 'bar' },
+    args: { payload: multiSeries, open: true, chartType: 'bar' },
     render,
 };
 
 export const PieChart: Story = {
-    args: { payload: multiSeries, open: true, title: 'Range chart', chartType: 'pie' },
+    args: { payload: multiSeries, open: true, chartType: 'pie' },
     render,
 };
 
 export const StackedChart: Story = {
-    args: { payload: multiSeries, open: true, title: 'Range chart', chartType: 'stacked' },
+    args: { payload: multiSeries, open: true, chartType: 'stacked' },
     render,
 };
 
