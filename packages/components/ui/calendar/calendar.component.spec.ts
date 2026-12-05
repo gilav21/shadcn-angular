@@ -847,6 +847,10 @@ describe('CalendarComponent — the single time field over several dates', () =>
         range.pick(first);
         range.pick(second);
         expect(range.range()).toEqual([`${first} 9:15`, `${second} 9:15`]);
+        // Not setInput: it skips a value equal to the last one set that way.
+        range.fixture.componentInstance.selected.set(null);
+        range.fixture.detectChanges();
+        expect(range.field()).toBe('');
 
         const multi = render('multi', [new Date(2023, 0, 3, 7, 45)]);
         multi.pick(9);
@@ -864,6 +868,7 @@ describe('CalendarComponent — the single time field over several dates', () =>
 
         const { start, end } = fixture.componentInstance.selected() as DateRange;
         expect([clock(start), clock(end)]).toEqual(['9 14:30', '9 14:30']);
+        expect(dayButton(fixture.nativeElement, 9).getAttribute('aria-describedby')).toMatch(/-selected$/);
     });
 });
 
@@ -931,7 +936,7 @@ describe('CalendarComponent — what assistive technology reads', () => {
     it('names each day with its full date and exposes selected, in-range and today state', () => {
         const fixture = TestBed.createComponent(CalendarComponent);
         fixture.componentRef.setInput('mode', 'range');
-        fixture.componentRef.setInput('selected', { start: new Date(2024, 2, 10), end: new Date(2024, 2, 12) });
+        fixture.componentRef.setInput('selected', { start: new Date(2024, 2, 10), end: new Date(2024, 2, 12, 14, 30) });
         fixture.detectChanges();
         const host = fixture.nativeElement as HTMLElement;
         const read = (day: number) => {

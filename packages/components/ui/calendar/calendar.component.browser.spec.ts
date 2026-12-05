@@ -65,8 +65,13 @@ describe('CalendarComponent keyboard (browser)', () => {
     }
 
     it('moves focus by day, week, month and year while the grid keeps one tab stop', async () => {
-        const { day, press } = await render({ selected: new Date(2024, 2, 15) });
+        const { host, day, press } = await render({ selected: new Date(2024, 2, 15) });
+        expect([...host.querySelectorAll('[data-slot="calendar-day"][tabindex="0"]')]).toEqual([day(15)]);
         day(15).focus();
+        const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: false, cancelable: true });
+        // Handled keys must not also scroll the page.
+        expect(day(15).dispatchEvent(arrow)).toBe(false);
+        expect(await press('{ArrowUp}')).toBe('2024-3-15');
 
         expect(await press('{ArrowRight}')).toBe('2024-3-16');
         expect(await press('{ArrowDown}')).toBe('2024-3-23');
@@ -79,6 +84,14 @@ describe('CalendarComponent keyboard (browser)', () => {
         expect(await press('{PageDown}')).toBe('2024-4-6');
         expect(await press('{Shift>}{PageUp}{/Shift}')).toBe('2023-4-6');
         expect(await press('{Shift>}{PageDown}{/Shift}')).toBe('2024-4-6');
+    });
+
+    it('takes Home and End to the ends of the week as laid out', async () => {
+        const { day, press } = await render({ selected: new Date(2024, 2, 13), weekStartsOn: 1 });
+        day(13).focus();
+
+        expect(await press('{Home}')).toBe('2024-3-11');
+        expect(await press('{End}')).toBe('2024-3-17');
     });
 
     it('takes the last day of a shorter month instead of spilling into the next', async () => {
