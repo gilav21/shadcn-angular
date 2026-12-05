@@ -161,11 +161,11 @@ describe('DiffViewerComponent (browser)', () => {
         expect(diff.summary).toEqual({ added: 200, removed: 200, changes: 200 });
         expect(Math.min(...passes), `p95 per pass: ${passes.join(', ')}`).toBeLessThan(150);
 
-        const { fixture, root } = await render((host) => {
-            host.oldText.set('');
-            host.newText.set('');
-            host.diff.set(diff);
-            host.collapseUnchanged.set(false);
+        const { fixture, host, root } = await render((h) => {
+            h.oldText.set('');
+            h.newText.set('');
+            h.diff.set(diff);
+            h.collapseUnchanged.set(false);
         });
         const rowCount = () => root.querySelectorAll('[data-slot="diff-viewer-row"]').length;
         expect(root.querySelector('[data-slot="diff-viewer-body"]')!.hasAttribute('data-virtual')).toBe(true);
@@ -187,6 +187,26 @@ describe('DiffViewerComponent (browser)', () => {
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.click();
         await settle(fixture);
         expect((document.activeElement as HTMLElement).dataset['change']).toBe('0');
+
+        // A change thousands of rows below anything rendered (only estimated heights in between)
+        // is still reached, focused and shown.
+        const deep = computeTextDiff(oldText, before.map((line, i) => (i === 15_000 || i === 19_990 ? `${line} // moved` : line)).join('\n'));
+        host.diff.set(deep);
+        await settle(fixture);
+        root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]')!.scrollTop = 0;
+        await settle(fixture);
+        for (const change of ['0', '1']) {
+            root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.click();
+            await settle(fixture);
+            await settle(fixture);
+            const focused = document.activeElement as HTMLElement;
+            expect(focused.dataset['change']).toBe(change);
+            expect(focused.textContent).toContain('// moved');
+            const scroller = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]')!.getBoundingClientRect();
+            const rect = focused.getBoundingClientRect();
+            expect(rect.top).toBeGreaterThanOrEqual(scroller.top - 1);
+            expect(rect.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
+        }
     });
 
     /** T-17, the threshold: up to 1,000 rendered lines are a plain list, past it the body is virtualized. */
@@ -246,7 +266,16 @@ describe('DiffViewerComponent (browser)', () => {
         expect((first.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="diff-viewer"]')!.dataset['mode']).toBe('unified');
         first.destroy();
 
-        const { fixture, host, viewer } = await render();
+        // A minified line far wider than the phone: only that line's own cell may scroll sideways.
+        const route = (i: number): string => `{path:"p${i}",load:()=>import("./p${i}")}`;
+        const minified = 'export const routes=[' + Array.from({ length: 60 }, (...[, i]) => route(i)).join(',') + '];';
+        const { fixture, host, viewer } = await render((h) => {
+            h.oldText.set(`${LONG_OLD.join('\n')}\n${minified}`);
+            h.newText.set(`${LONG_NEW.join('\n')}\n${minified.replace('p59', 'p60')}`);
+        });
+        const wide = Array.from(viewer.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]')).find((line) => line.textContent!.startsWith('export const routes'))!;
+        expect(wide.scrollWidth).toBeGreaterThan(wide.clientWidth);
+        expect(getComputedStyle(wide).overflowX).toBe('auto');
 
         expect(host.mode()).toBe('split');
         expect(viewer.dataset['mode']).toBe('unified');
@@ -284,24 +313,35 @@ describe('DiffViewerComponent (browser)', () => {
 
     /** T-22 */
     it('added/removed backgrounds resolve from --diff-* variables in light and dark', async () => {
-        const { fixture, root } = await render();
-        const cell = (kind: 'add' | 'remove') =>
-            root.querySelector<HTMLElement>(`[data-slot="diff-viewer-cell"][data-kind="${kind}"]`)!;
-        const background = (kind: 'add' | 'remove') => getComputedStyle(cell(kind)).backgroundColor;
+        // A replaced word on each side, so both word tints are painted.
+        const { fixture, root } = await render((h) => {
+            h.oldText.set('const retries = 3;\nconst timeoutMs = 1000;');
+            h.newText.set('const retries = 3;\nconst timeoutMs = 2500;');
+        });
+        const painted = {
+            add: () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="add"]')!,
+            remove: () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="remove"]')!,
+            'add-word': () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="add"] [data-changed]')!,
+            'remove-word': () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="remove"] [data-changed]')!,
+        };
+        const kinds = Object.keys(painted) as (keyof typeof painted)[];
+        const background = (kind: keyof typeof painted) => getComputedStyle(painted[kind]()).backgroundColor;
 
-        // An override set on an ancestor, as a theme would, must reach the rows.
-        root.style.setProperty('--diff-add-bg', 'rgb(1, 2, 3)');
-        expect(background('add')).toBe('rgb(1, 2, 3)');
-        root.style.removeProperty('--diff-add-bg');
-
-        const light = background('remove');
-        expect(light).not.toBe('rgba(0, 0, 0, 0)');
-        document.documentElement.classList.add('dark');
-        await settle(fixture);
-        expect(background('remove')).not.toBe(light);
-        // Dark mode still reads the variable: a dark-only palette class would win over it here.
-        root.style.setProperty('--diff-remove-bg', 'rgb(4, 5, 6)');
-        expect(background('remove')).toBe('rgb(4, 5, 6)');
-        root.style.removeProperty('--diff-remove-bg');
+        const defaults: Record<string, string[]> = {};
+        for (const theme of ['light', 'dark']) {
+            document.documentElement.classList.toggle('dark', theme === 'dark');
+            await settle(fixture);
+            defaults[theme] = kinds.map(background);
+            expect(defaults[theme], theme).not.toContain('rgba(0, 0, 0, 0)');
+            // An override set on an ancestor, as a theme would, reaches every tint in both themes:
+            // a theme-only palette class would win over it here.
+            kinds.forEach((kind, i) => root.style.setProperty(`--diff-${kind}-bg`, `rgb(${i + 1}, 2, 3)`));
+            expect(kinds.map(background), theme).toEqual(kinds.map((...[, i]) => `rgb(${i + 1}, 2, 3)`));
+            kinds.forEach((kind) => root.style.removeProperty(`--diff-${kind}-bg`));
+        }
+        // The defaults follow the theme tokens: --destructive differs per theme, so the removed tints do.
+        // (This theme defines no --success, so the added tints use the same fallback in both.)
+        expect(defaults['dark'][1]).not.toBe(defaults['light'][1]);
+        expect(defaults['dark'][3]).not.toBe(defaults['light'][3]);
     });
 });

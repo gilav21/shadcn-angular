@@ -88,7 +88,7 @@ export interface TextDiff {
 
 /** Options for {@link computeTextDiff}. Every field is optional. */
 export interface TextDiffOptions {
-    /** Unchanged rows kept around each change in {@link TextDiff.hunks}. Default 3. */
+    /** Unchanged rows kept around each change in {@link TextDiff.hunks}. Default 3; a negative value counts as 0. */
     readonly context?: number;
     /** Lines (and words) that differ only in whitespace compare equal. The rows keep the original text. */
     readonly ignoreWhitespace?: boolean;
@@ -96,7 +96,10 @@ export interface TextDiffOptions {
     readonly ignoreCase?: boolean;
     /** Compute word segments for modify rows. Default `true`. */
     readonly wordDiff?: boolean;
-    /** Search steps before degrading to a block replacement. Default {@link DEFAULT_MAX_COST}. */
+    /**
+     * Search steps before degrading to a block replacement. Default {@link DEFAULT_MAX_COST}.
+     * A non-finite value is the default (an infinite cap would void the time bound); a negative one is 0.
+     */
     readonly maxCost?: number;
 }
 
@@ -239,8 +242,9 @@ class MyersSearch {
      * A point on a shortest edit path through the box, found by running the
      * forward and backward searches until they overlap (the middle snake). Both
      * halves of the box then hold strictly fewer edits, so the recursion ends.
-     * The box has no common prefix or suffix and neither side is empty, which
-     * is what guarantees the overlap exists. `null` when the budget ran out
+     * The overlap always exists within ⌈(N+M)/2⌉ rounds. The box having no common
+     * suffix and starting on a mismatch is what puts the split strictly inside it,
+     * so neither half is the whole box again. `null` when the budget ran out
      * first; every round spends at least one step, so that always ends the loop.
      */
     private middle(aLo: number, aHi: number, bLo: number, bHi: number): [number, number] | null {
@@ -494,7 +498,7 @@ export function computeTextDiff(oldText: string, newText: string, options: TextD
     const oldLines = splitLines(oldText);
     const newLines = splitLines(newText);
     const [a, b] = intern(oldLines, newLines, (line) => lineKey(line, options));
-    const { edits, degraded, left } = editScript(a, b, options.maxCost ?? DEFAULT_MAX_COST);
+    const { edits, degraded, left } = editScript(a, b, wholeCount(options.maxCost, DEFAULT_MAX_COST));
     // A degraded diff pairs unrelated lines: emphasising their words would be noise, and costs what the cap saved.
     const budget = { left };
     const words = options.wordDiff !== false && !degraded ? (o: string, n: string) => wordsWithin(o, n, options, budget) : null;
@@ -537,15 +541,25 @@ export function changeBlocks(rows: readonly DiffRow[]): { readonly start: number
 }
 
 /**
+ * `value` as a whole count: a non-finite or missing value is `fallback`, a fraction is
+ * truncated, and a negative value is 0. Guards the caller-given `context` and `maxCost`.
+ */
+export function wholeCount(value: number | undefined, fallback: number): number {
+    if (value === undefined || !Number.isFinite(value)) return fallback;
+    return Math.max(0, Math.trunc(value));
+}
+
+/**
  * The hunks of `rows`: every change with `context` rows either side, merged when
  * the unchanged gap between two changes is at most `2 · context` rows — a
  * smaller gap would hide nothing between the two hunks.
  */
 export function computeHunks(rows: readonly DiffRow[], context: number): DiffHunk[] {
+    const span = wholeCount(context, DEFAULT_CONTEXT);
     const ranges: { start: number; end: number }[] = [];
     for (const block of changeBlocks(rows)) {
-        const start = Math.max(0, block.start - context);
-        const end = Math.min(rows.length, block.end + context);
+        const start = Math.max(0, block.start - span);
+        const end = Math.min(rows.length, block.end + span);
         const last = ranges.at(-1);
         if (last && start <= last.end) last.end = end;
         else ranges.push({ start, end });
@@ -573,9 +587,10 @@ export function computeHunks(rows: readonly DiffRow[], context: number): DiffHun
     });
 }
 
-/** `Intl.Segmenter` at word granularity, or `null` where the engine lacks it (older Safari). */
+/** The word segmenter, made on first use. */
 let wordSegmenter: Intl.Segmenter | undefined;
 
+/** `Intl.Segmenter` at word granularity, or `null` where the engine lacks it (older Safari). */
 function segmenter(): Intl.Segmenter | null {
     if (typeof Intl.Segmenter !== 'function') return null;
     wordSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'word' });

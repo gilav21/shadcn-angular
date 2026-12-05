@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     computeHunks,
     computeTextDiff,
-    DEFAULT_MAX_COST,
     diffWords,
     splitLines,
     type DiffRow,
     type DiffWord,
+    type TextDiff,
 } from './text-diff';
 
 /** A real-shaped 120-line TypeScript service: imports, an interface, a class with methods. */
@@ -377,20 +377,50 @@ describe('computeTextDiff', () => {
     it('word diffs share the maxCost budget and fall back to whole-line emphasis once it is spent', () => {
         const sentence = 'the quick brown fox jumps over the lazy dog while the cat sleeps on a warm mat near the door';
         const old = Array.from({ length: 40 }, (...[, i]) => `Paragraph ${i}: ${sentence}`);
-        const edited = old.map((line, i) => line.replace('lazy', `sleepy${i}`));
-        const emphasis = (maxCost: number): string[] =>
-            computeTextDiff(textOf(old), textOf(edited), { maxCost }).rows.map((row) =>
-                row.words!.new.filter((word) => word.changed).map((word) => word.text).join('|'),
-            );
+        const edited = old.map((line, i) => line.replace('lazy', `sleepy${i}`).replace('cat', 'bird'));
+        const emphasis = (diff: TextDiff): string[][] =>
+            diff.rows.map((row) => row.words!.new.filter((word) => word.changed).map((word) => word.text));
 
-        // The default budget emphasises only the replaced word of every pair.
-        expect(emphasis(DEFAULT_MAX_COST)).toEqual(edited.map((...[, i]) => `sleepy${i}`));
-        // This budget finishes the 40-line search, then runs out part way through the word diffs.
-        const tight = computeTextDiff(textOf(old), textOf(edited), { maxCost: 1800 });
+        // The default budget emphasises only the two replaced words of every pair.
+        expect(emphasis(computeTextDiff(textOf(old), textOf(edited)))).toEqual(edited.map((...[, i]) => [`sleepy${i}`, 'bird']));
+
+        // This budget finishes the 40-line search, then runs out part way through the word diffs:
+        // F = word by word, M = the pair that ran it out (its common prefix and suffix kept, the
+        // middle emphasised whole), W = whole line, once nothing is left.
+        const tight = computeTextDiff(textOf(old), textOf(edited), { maxCost: 2000 });
         expect(tight.degraded).toBe(false);
-        expect(tight.rows[0].words!.new.filter((word) => word.changed).map((word) => word.text)).toEqual(['sleepy0']);
-        expect(tight.rows.at(-1)!.words).toEqual({ old: [{ text: old.at(-1), changed: true }], new: [{ text: edited.at(-1), changed: true }] });
+        const shapes = emphasis(tight).map((changed, i) => {
+            if (changed.length === 2) return 'F';
+            if (changed[0] === `sleepy${i} dog while the bird`) return 'M';
+            return changed[0] === edited[i] ? 'W' : '?';
+        });
+        expect(shapes.join('')).toMatch(/^F+MW+$/);
         expect(sidesOf(tight.rows)).toEqual({ old, new: edited });
+    });
+
+    /** T-7, snakes are paid for: a long run of matching lines inside the changed box still spends the cap. */
+    it('charges followed matching lines against maxCost', () => {
+        const old = ['import { a } from "a";', ...Array.from({ length: 200 }, () => '    pad();'), 'export const end = 1;'];
+        const edited = ['import { b } from "b";', ...Array.from({ length: 200 }, () => '    pad();'), 'export const end = 2;'];
+        expect(computeTextDiff(textOf(old), textOf(edited)).degraded).toBe(false);
+        expect(computeTextDiff(textOf(old), textOf(edited), { maxCost: 300 }).degraded).toBe(true);
+    });
+
+    /** T-7, caller values that would void the bound or the hunks are coerced. */
+    it('treats a non-finite maxCost as the default and a negative context as 0', () => {
+        const unrelatedOld = textOf(Array.from({ length: 3000 }, (...[, i]) => `old ${i * 7919}`));
+        const unrelatedNew = textOf(Array.from({ length: 3000 }, (...[, i]) => `new ${i * 104729}`));
+        for (const maxCost of [Number.NaN, Number.POSITIVE_INFINITY]) {
+            expect(computeTextDiff(unrelatedOld, unrelatedNew, { maxCost }).degraded, String(maxCost)).toBe(true);
+        }
+        const edited = textOf(ORDER_SERVICE.map((line, i) => (i === 60 ? `${line} // touched` : line)));
+        // A negative cap is no budget at all: the one changed line already needs a search step.
+        expect(computeTextDiff(textOf(ORDER_SERVICE), edited, { maxCost: -5 }).degraded).toBe(true);
+
+        const hunks = (context: number) => computeTextDiff(textOf(ORDER_SERVICE), edited, { context }).hunks;
+        expect(hunks(-2)).toEqual(hunks(0));
+        expect(hunks(Number.NaN)).toEqual(hunks(3));
+        expect(hunks(2.7)).toEqual(hunks(2));
     });
 
     /** T-8 */

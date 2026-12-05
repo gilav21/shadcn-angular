@@ -14,6 +14,10 @@ test('diff-viewer toggles mode, expands a collapsed run and navigates changes', 
 
     const bar = page.locator('[data-slot="diff-viewer-expand"]');
     await expect(bar).toHaveText('48 unchanged lines');
+    // "Show 20 more lines" reads on from the first change: lines 7–26 appear and the bar shrinks.
+    await page.locator('[data-slot="diff-viewer-expand-down"] button').click();
+    await expect(bar).toHaveText('28 unchanged lines');
+    await expect(page.locator('[data-slot="diff-viewer-row"][data-side="both"]').filter({ hasText: 'setting25 = 25;' })).toHaveCount(1);
     await bar.locator('button').click();
     await expect(bar).toHaveCount(0);
     await expect(page.locator('[data-slot="diff-viewer-row"][data-side="both"]')).toHaveCount(58);
@@ -24,4 +28,10 @@ test('diff-viewer toggles mode, expands a collapsed run and navigates changes', 
     await expect(page.locator('[data-change="1"]')).toBeFocused();
     await expect(page.locator('[data-change="1"]')).toBeInViewport();
     await expect(page.locator('[data-slot="diff-viewer-status"]')).toHaveText('Change 2 of 2');
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(page.locator('[data-change="0"]')).toBeFocused();
+    await page.locator('[data-slot="diff-viewer-next"] button').click();
+    await page.locator('[data-slot="diff-viewer-previous"] button').click();
+    await expect(page.locator('[data-change="0"]')).toBeFocused();
+    await expect(page.locator('[data-slot="diff-viewer-status"]')).toHaveText('Change 1 of 2');
 });

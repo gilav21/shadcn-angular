@@ -84,7 +84,7 @@
     role="region"
     [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
     @if (virtual()) {
-      <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" class="h-full">
+      <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" class="h-full">
         <ng-template uiVirtualItem let-line>
           <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
         </ng-template>

@@ -3,8 +3,10 @@ import {
   BadgeComponent,
   ButtonComponent,
   CodeBlockComponent,
+  computeTextDiff,
   DiffViewerComponent,
   DiffViewerHeaderComponent,
+  type DiffChangeFocus,
   type DiffViewerMode,
 } from '../../../../../packages/components/ui';
 import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
@@ -41,9 +43,23 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
       />
       <ui-code-block [code]="snippets.json" language="html" />
 
-      <h3 class="mt-4 font-semibold">{{ t().labelUnified }}</h3>
-      <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json" mode="unified" [collapseUnchanged]="false" />
-      <ui-code-block [code]="snippets.unified" language="html" />
+      <h3 class="mt-4 font-semibold">{{ t().labelPrecomputed }}</h3>
+      <div class="flex flex-wrap items-center gap-2">
+        <ui-button size="sm" variant="outline" (click)="navigated.previousChange()">{{ t().previous }}</ui-button>
+        <ui-button size="sm" variant="outline" (click)="navigated.nextChange()">{{ t().next }}</ui-button>
+        <span class="text-sm text-muted-foreground" aria-hidden="true">{{ focusText() }}</span>
+      </div>
+      <ui-diff-viewer
+        #navigated
+        [diff]="precomputed"
+        language="json"
+        [context]="1"
+        wrap
+        oldLabel="config.v1.json"
+        newLabel="config.v2.json"
+        (changeFocus)="focused.set($event)"
+      />
+      <ui-code-block [code]="snippets.precomputed" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelIgnore }}</h3>
       <ui-diff-viewer [oldText]="sqlBefore" [newText]="sqlAfter" language="sql" ignoreWhitespace ignoreCase [collapseUnchanged]="false" />
@@ -85,6 +101,11 @@ export class DiffViewerDemoComponent {
 
   protected readonly mode = signal<DiffViewerMode>('split');
   protected readonly decision = signal<'accepted' | 'rejected' | null>(null);
+  protected readonly focused = signal<DiffChangeFocus | null>(null);
+  protected readonly focusText = computed(() => {
+    const focus = this.focused();
+    return focus ? this.t().focused.replace('{index}', String(focus.index + 1)).replace('{total}', String(focus.total)) : '';
+  });
 
   protected readonly serviceBefore = `import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -174,6 +195,9 @@ export class CartService {
 }
 `;
 
+  /** The config diff computed once, as a server or a worker would, and handed to the viewer. */
+  protected readonly precomputed = computeTextDiff(this.configBefore, this.configAfter, { context: 1 });
+
   protected readonly sqlBefore = `SELECT id, name
 FROM customers
 WHERE active = 1
@@ -203,8 +227,12 @@ order by name;
   oldLabel="cart.service.ts" newLabel="cart.service.ts" [(mode)]="mode" />`,
     json: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json" mode="unified"
   oldLabel="config.v1.json" newLabel="config.v2.json" />`,
-    unified: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json"
-  mode="unified" [collapseUnchanged]="false" />`,
+    precomputed: `<!-- In the component (or on a server, or in a worker): -->
+<!-- readonly diff = computeTextDiff(before, after, { context: 1 }); -->
+<ui-button size="sm" variant="outline" (click)="viewer.previousChange()">Previous</ui-button>
+<ui-button size="sm" variant="outline" (click)="viewer.nextChange()">Next</ui-button>
+<ui-diff-viewer #viewer [diff]="diff" language="json" [context]="1" wrap
+  (changeFocus)="focused.set($event)" />`,
     ignore: `<ui-diff-viewer [oldText]="before" [newText]="after" language="sql"
   ignoreWhitespace ignoreCase [collapseUnchanged]="false" />`,
     prose: `<div dir="rtl">
@@ -229,13 +257,13 @@ order by name;
 <ui-diff-viewer [oldText]="before" [newText]="after" language="json"
   oldLabel="config.v1.json" newLabel="config.v2.json" />
 
-<!-- Custom: precomputed diff, controlled mode, own header -->
-<ui-diff-viewer [diff]="serverDiff()" [(mode)]="mode" [context]="5">
+<!-- Custom: precomputed diff (diff = computeTextDiff(before, after)), controlled mode, own header -->
+<ui-diff-viewer [diff]="diff" [(mode)]="mode" [context]="5">
   <ui-diff-viewer-header>
     <ng-template let-summary>
       <ui-badge>+{{ summary.added }}</ui-badge>
       <ui-badge>−{{ summary.removed }}</ui-badge>
-      <ui-button size="sm" (click)="accept()">Accept</ui-button>
+      <ui-button size="sm" (click)="decision.set('accepted')">Accept</ui-button>
     </ng-template>
   </ui-diff-viewer-header>
 </ui-diff-viewer>`;

@@ -322,6 +322,10 @@ describe('DiffViewerComponent', () => {
         // The changed word keeps its colour: emphasis splits token runs, never replaces them.
         expect(piece('[data-changed][data-token="number"]')).toEqual(['25']);
         expect(newSide().textContent).toBe('export const LIMIT = 25;');
+        // Both sides are highlighted: the removed side keeps its tokens under its own emphasis.
+        const oldSide = root.querySelector('[data-slot="diff-viewer-row"][data-kind="modify"] [data-side="old"] [data-slot="diff-viewer-line"]')!;
+        expect(Array.from(oldSide.querySelectorAll('[data-token="keyword"]'), (span) => span.textContent)).toEqual(['export', 'const']);
+        expect(Array.from(oldSide.querySelectorAll('[data-changed][data-token="number"]'), (span) => span.textContent)).toEqual(['10']);
 
         // As painted: the row tint is the cell background, a token sets only its colour, and a
         // changed word adds the word tint over its token colour.
@@ -460,8 +464,8 @@ describe('DiffViewerComponent', () => {
         const root = fixture.nativeElement as HTMLElement;
         const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
         const status = () => root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
-        const press = (target: HTMLElement, key: string): KeyboardEvent => {
-            const event = new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true });
+        const press = (target: HTMLElement, key: string, chord: KeyboardEventInit = {}): KeyboardEvent => {
+            const event = new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true, ...chord });
             target.dispatchEvent(event);
             fixture.detectChanges();
             return event;
@@ -478,6 +482,12 @@ describe('DiffViewerComponent', () => {
         expect(status()).toBe('Change 2 of 2');
         press(body, 'ArrowUp');
         expect(focused()).toEqual(['0', 'old', 'line 11']);
+
+        // Other chords with Alt are the OS's and assistive tech's: untouched.
+        for (const chord of [{ ctrlKey: true }, { shiftKey: true }, { metaKey: true }]) {
+            expect(press(body, 'ArrowDown', chord).defaultPrevented, JSON.stringify(chord)).toBe(false);
+        }
+        expect(status()).toBe('Change 1 of 2');
 
         // A text field in the header keeps Alt+arrows: no navigation, nothing prevented.
         const field = document.createElement('input');
@@ -521,7 +531,36 @@ class CustomHeaderHost {
     readonly newText = signal(TS_NEW);
 }
 
+@Component({
+    imports: [DiffViewerComponent, DiffViewerHeaderComponent],
+    template: `
+        <ui-diff-viewer [oldText]="old" [newText]="new" [autoUnifiedBelow]="0">
+            <ui-diff-viewer-header><strong data-testid="plain">Release notes</strong></ui-diff-viewer-header>
+        </ui-diff-viewer>
+        <ui-diff-viewer data-testid="nested" [oldText]="old" [newText]="new" [autoUnifiedBelow]="0">
+            <div><ui-diff-viewer-header>never projected</ui-diff-viewer-header></div>
+        </ui-diff-viewer>
+    `,
+})
+class PlainHeaderHost {
+    readonly old = TS_OLD;
+    readonly new = TS_NEW;
+}
+
 describe('DiffViewerComponent custom header', () => {
+    /** UC-13, plain content: a header without a template replaces the default as it is. */
+    it('renders plain projected header content, and keeps the default header when the custom one is not a direct child', () => {
+        const fixture = TestBed.createComponent(PlainHeaderHost);
+        fixture.detectChanges();
+        const [plain, nested] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('ui-diff-viewer'));
+
+        expect(plain.querySelector('[data-slot="diff-viewer-header"] [data-testid="plain"]')!.textContent).toBe('Release notes');
+        expect(plain.querySelector('[data-slot="diff-viewer-mode"]')).toBeNull();
+        // <ng-content select> projects direct children only: a wrapped header would leave no header at all.
+        expect(nested.querySelector('[data-slot="diff-viewer-mode"]')).not.toBeNull();
+        expect(nested.textContent).not.toContain('never projected');
+    });
+
     /** T-18 */
     it('projected ui-diff-viewer-header replaces the default header and receives the summary context', () => {
         const fixture = TestBed.createComponent(CustomHeaderHost);

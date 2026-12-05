@@ -16,7 +16,6 @@ const AFTER = BEFORE.map((line, i) => (i === 2 || i === 57 ? line.replace(';', '
     template: `
         <main class="p-8">
             <ui-diff-viewer
-                data-testid="root"
                 [oldText]="before"
                 [newText]="after"
                 language="typescript"

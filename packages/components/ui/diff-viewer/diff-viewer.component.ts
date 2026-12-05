@@ -22,7 +22,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
-import { computeTextDiff, DEFAULT_MAX_COST, type TextDiff } from '../../lib/text-diff';
+import { computeTextDiff, DEFAULT_MAX_COST, wholeCount, type TextDiff } from '../../lib/text-diff';
 import { cn } from '../../lib/utils';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
@@ -53,6 +53,9 @@ import { DiffViewerRowComponent } from './sub/diff-viewer-row.component';
 
 /** Above this many rendered lines the body is virtualized; below it, a plain list has no measuring jitter. */
 const VIRTUALIZE_ABOVE = 1000;
+
+/** Renders a virtualized navigation waits for its target before giving up. */
+const FOCUS_ATTEMPTS = 5;
 
 /** How long a copy button shows its "copied" state. */
 const COPIED_MS = 2000;
@@ -135,7 +138,10 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Extra classes merged onto the viewer's frame. */
     readonly class = input('');
 
-    /** Emitted whenever navigation focuses a change. */
+    /**
+     * Emitted whenever navigation focuses a change, including a press past the first or
+     * last change, which keeps focus (and emits) where it is.
+     */
     readonly changeFocus = output<DiffChangeFocus>();
 
     private readonly i18n = createLocaleBindings(this.locale, DIFF_VIEWER_LOCALES);
@@ -144,7 +150,8 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
-    private readonly customHeader = contentChild(DiffViewerHeaderComponent);
+    /** Direct children only, as `<ng-content select>` projects: a nested header is not projected. */
+    private readonly customHeader = contentChild(DiffViewerHeaderComponent, { descendants: false });
     private readonly modeToggle = viewChild(ToggleGroupComponent);
     private readonly virtualScroll = viewChild(VirtualScrollComponent);
 
@@ -183,7 +190,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     private readonly runs = computed(() => {
         const rows = this.result().rows;
-        return this.collapseUnchanged() ? unchangedRuns(rows, this.context()) : [];
+        return this.collapseUnchanged() ? unchangedRuns(rows, wholeCount(this.context(), 3)) : [];
     });
     /**
      * What the reader has opened of each unchanged run, keyed by the run's first row. Reset
@@ -324,7 +331,8 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     protected onKeydown(event: KeyboardEvent): void {
         // Alt+↑/↓ belongs to a form control in a projected header (a native select opens on it).
-        if (!event.altKey || isFormControl(event.target)) return;
+        // Only the bare Alt chord: Ctrl/Shift/Meta+Alt+arrows belong to the OS and assistive tech.
+        if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || isFormControl(event.target)) return;
         if (event.key === 'ArrowDown') this.nextChange();
         else if (event.key === 'ArrowUp') this.previousChange();
         else return;
@@ -390,11 +398,17 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.status.set(interpolate(this.t().changePosition, { index: index + 1, total }));
         this.changeFocus.emit({ index, total });
         const lineIndex = this.lines().findIndex((line) => line.type !== 'gap' && line.change === index);
+        this.focusWhenRendered(index, lineIndex, FOCUS_ATTEMPTS);
+    }
+
+    /**
+     * Scroll a virtualized line into the window and focus it once rendered. Each render measures
+     * more rows, so an offset estimated over unmeasured rows may miss: scroll again and retry.
+     */
+    private focusWhenRendered(index: number, lineIndex: number, attempts: number): void {
         this.virtualScroll()?.scrollToIndex(lineIndex);
-        if (!this.focusChange(index)) {
-            // A virtualized line far away is rendered by the next change detection, after scrollToIndex.
-            afterNextRender(() => this.focusChange(index), { injector: this.injector });
-        }
+        if (this.focusChange(index) || attempts === 0) return;
+        afterNextRender(() => this.focusWhenRendered(index, lineIndex, attempts - 1), { injector: this.injector });
     }
 
     /** Focus the change's first line and bring it into view; `false` when it is not rendered yet. */
