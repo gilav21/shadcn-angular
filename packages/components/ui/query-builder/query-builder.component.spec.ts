@@ -469,6 +469,11 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(message(trigger(fixture, 'Field for condition 3'))).toBe('Unknown field "emial"');
         expect(valueControls(3).map(message)).toEqual([undefined]);
         expect(valueControls(4).map(message)).toEqual(['Enter a value']);
+        // A control that replaces its inner text box (an @if re-render) gets the name and the issue back.
+        const fresh = document.createElement('input');
+        valueControls(4)[0].replaceWith(fresh);
+        await settle(fixture);
+        expect([fresh.getAttribute('aria-label'), message(fresh)]).toEqual(['Value for condition 4', 'Enter a value']);
 
         // Fixing a rule clears the state from the very controls that carried it (the row is kept by its id).
         const [lo] = valueControls(2);
