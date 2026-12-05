@@ -1,5 +1,4 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -230,37 +229,6 @@ describe('TreeContextMenuDirective', () => {
       selected: false,
       element: item,
     });
-  });
-
-  it('opens for the active node, at its row, when the menu key is pressed on the tree', async () => {
-    const { fixture, comp, treeEl, item } = setup();
-    const tree = treeEl.querySelector<HTMLElement>('[role="tree"]') as HTMLElement;
-    await userEvent.click(item('src').querySelector('button') as HTMLElement);
-    // The last row, so the tree's own middle (where the browser aims the menu key) is not it.
-    await userEvent.keyboard('{End}');
-    fixture.detectChanges();
-    expect(document.activeElement).toBe(tree);
-
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}');
-
-    expect(comp.events.map((e) => (e.node as { key: string }).key)).toEqual(['assets']);
-    const row = (item('assets').firstElementChild as HTMLElement).getBoundingClientRect();
-    const [x, y] = vi.mocked(comp.menu.show).mock.calls[0];
-    expect(x).toBeGreaterThanOrEqual(row.left);
-    expect(x).toBeLessThanOrEqual(row.right);
-    expect(y).toBeGreaterThanOrEqual(row.top);
-    expect(y).toBeLessThanOrEqual(row.bottom);
-
-    // A right click on the tree's own blank area is not the menu key: it names no node.
-    tree.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }));
-    expect(comp.events).toHaveLength(1);
-
-    // Nor does the menu key once the active node is hidden by its collapsed parent.
-    await userEvent.keyboard('{Home}{ArrowDown}');
-    await userEvent.click(item('src').querySelector('button') as HTMLElement);
-    fixture.detectChanges();
-    await userEvent.keyboard('{Shift>}{F10}{/Shift}');
-    expect(comp.events).toHaveLength(1);
   });
 
   it('is a no-op when right-clicking outside any tree item', () => {

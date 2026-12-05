@@ -4456,6 +4456,7 @@ describe('DataTableComponent - Keyboard navigation extras', () => {
         expect(component.focusedCell()?.columnKey).toBe('score');
 
         fixture.nativeElement.setAttribute('dir', 'rtl');
+        fixture.nativeElement.style.direction = 'rtl';
         component.focusedCell.set({ rowIndex: 1, columnKey: 'name' });
         press('ArrowRight');
         expect(component.focusedCell()?.columnKey).toBe('id');

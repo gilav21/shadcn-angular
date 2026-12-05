@@ -381,17 +381,21 @@ describe('date pickers inside a form and a localized app', () => {
     ['date', DatePickerComponent],
     ['date range', DateRangePickerComponent],
   ] as const)(
-    'closes an open %s popup when its disabled input turns on',
+    'closes an open %s popup when its disabled input turns on, keeping focus inside the picker',
     async (...[, picker]) => {
       const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
       fixture.detectChanges();
       fixture.componentInstance.toggleOpen();
       fixture.detectChanges();
+      const host: HTMLElement = fixture.nativeElement;
+      host.querySelector<HTMLElement>('ui-calendar button')!.focus();
 
       fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
       await fixture.whenStable();
 
       expect(fixture.componentInstance.isOpen()).toBe(false);
+      expect(host.contains(document.activeElement)).toBe(true);
     },
   );
 
