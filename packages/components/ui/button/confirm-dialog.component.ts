@@ -1,5 +1,18 @@
-import { Component, ChangeDetectionStrategy, input, output, signal, effect } from '@angular/core';
+import {
+    Component,
+    ChangeDetectionStrategy,
+    input,
+    computed,
+    linkedSignal,
+    output,
+    signal,
+    effect,
+    type WritableSignal,
+} from '@angular/core';
+import { createLocaleSelector, resolveLocale, type LocaleInput } from '../../lib/i18n';
+import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
 import { AlertDialogComponent, AlertDialogContentComponent } from '../alert-dialog';
+import { CONFIRM_DIALOG_LOCALES, type ConfirmDialogLocale } from './confirm-dialog.locales';
 
 @Component({
     selector: 'ui-confirm-dialog',
@@ -9,6 +22,7 @@ import { AlertDialogComponent, AlertDialogContentComponent } from '../alert-dial
         <ui-alert-dialog [open]="open()">
             <ui-alert-dialog-content
                 [class]="class()"
+                [locale]="contentLocale()"
                 [title]="title()"
                 [description]="description()"
                 [actionText]="confirmLabel()"
@@ -23,11 +37,25 @@ import { AlertDialogComponent, AlertDialogContentComponent } from '../alert-dial
 export class ConfirmDialogComponent {
     /** Extra classes merged onto the dialog panel, e.g. a width utility. */
     readonly class = input('');
+    /** Locale for the default strings below. Falls back to `UI_LOCALE_ID`. */
+    readonly locale = input<LocaleInput<ConfirmDialogLocale>>();
+    private readonly t = createLocaleSelector(this.locale, CONFIRM_DIALOG_LOCALES);
+
+    /** The content takes its direction from this dialog's language, not the app's. */
+    protected readonly contentLocale = computed<CommonLocale>(() => {
+        const { code, rtl } = this.t();
+        return { ...resolveLocale(code, COMMON_LOCALES, 'en'), code, rtl };
+    });
+
     readonly open = signal(false);
-    readonly title = signal('Confirm');
-    readonly description = signal('Are you sure?');
-    readonly confirmLabel = signal('Confirm');
-    readonly cancelLabel = signal('Cancel');
+    /**
+     * The four texts follow the locale. One a caller sets stays as set, unless
+     * it equals the current dictionary's text: that counts as unset.
+     */
+    readonly title = this.localizedText('title');
+    readonly description = this.localizedText('description');
+    readonly confirmLabel = this.localizedText('confirm');
+    readonly cancelLabel = this.localizedText('cancel');
 
     /** Emits when the user accepts. Always followed by the dialog closing. */
     readonly confirmed = output<void>();
@@ -54,6 +82,19 @@ export class ConfirmDialogComponent {
                 this.cancelled.emit();
             }
             this.wasOpen = isOpen;
+        });
+    }
+
+    /**
+     * A change of locale must not swap a caller's prompt for the generic one
+     * while the dialog is open. A text equal to the dictionary's own counts as
+     * unset: it says what the next dictionary says.
+     */
+    private localizedText(key: 'title' | 'description' | 'confirm' | 'cancel'): WritableSignal<string> {
+        return linkedSignal<ConfirmDialogLocale, string>({
+            source: () => this.t(),
+            computation: (dictionary, previous) =>
+                previous && previous.value !== previous.source[key] ? previous.value : dictionary[key],
         });
     }
 

@@ -378,6 +378,14 @@ export interface RowActionContext<T> {
 }
 
 export type CellFlashDirection = 'up' | 'down' | 'changed';
+/** One change of one cell, while it flashes. A further change replaces it. */
+export interface CellFlash {
+    readonly direction: CellFlashDirection;
+    /** When the value changed, on the `performance.now()` clock. */
+    readonly start: number;
+    /** The table's `cellFlashDuration` then, before `--motion` scales it. */
+    readonly duration: number;
+}
 
 export interface CellRange {
     startRow: number;

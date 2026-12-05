@@ -91,7 +91,7 @@ function unscaledInlineTimes(relPath: string): string[] {
 /** Library files that start a Web Animation (`el.animate(…)`) without reading the motion scale. */
 function unscaledWebAnimations(relPath: string): string[] {
     const source = readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
-    const startsWebAnimation = /\b(?!this\b)\w+\.animate\(/.test(source);
+    const startsWebAnimation = /\b(?!this\b)\w+\.animate(?:\?\.)?\(/.test(source);
     return startsWebAnimation && !source.includes('motionScale(') ? [relPath] : [];
 }
 

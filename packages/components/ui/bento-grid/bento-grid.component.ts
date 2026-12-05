@@ -948,12 +948,13 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
      * Begins a resize from a grip. Works with both mouse and touch — it tracks the
      * pointer or finger that grabbed through the shared `onPointerDrag` helper, so no separate touch handler is needed. Directions
      * are mirrored automatically in RTL. While dragging only a preview moves;
-     * {@link itemsChange} is emitted once on release, after shrinking any
-     * neighbours the new rectangle swallowed. Widgets cannot go below 1×1.
+     * {@link itemsChange} is emitted once on release (never for a cancelled
+     * touch), after shrinking any neighbours the new rectangle swallowed.
+     * Widgets cannot go below 1×1.
      * No-op while {@link editable} is false.
      */
     onResizeStart(event: MouseEvent | TouchEvent, item: DashboardItem, direction: ResizeDirection): void {
-        if (!this.editable()) return;
+        if (!this.editable() || ('button' in event && event.button !== 0)) return;
         event.preventDefault();
         event.stopPropagation();
         if (isDragHeld(this.resizeDragCleanup, event) || isDragHeld(this.touchDragCleanup, event)) return;
@@ -994,7 +995,11 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         this.resizeDragCleanup?.();
         this.resizeDragCleanup = onPointerDrag(
             (clientX, clientY) => this.handleResizeMove(clientX, clientY),
-            () => this.handleResizeEnd(),
+            (end) => {
+                // A cancelled touch changes nothing: without a preview there is nothing to commit.
+                if (end.type === 'touchcancel') this.resizePreview.set(null);
+                this.handleResizeEnd();
+            },
             event
         );
     }
@@ -1037,8 +1042,9 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
 
     /**
      * Touch equivalent of {@link onDragStart}: tracks the finger, moves the drop
-     * preview and, on release, commits the move via {@link itemsChange} — the
-     * HTML5 `drop` handlers never run on touch. Yields to an in-progress resize
+     * preview and, on release, commits the move via {@link itemsChange} (a
+     * cancelled touch commits nothing) — the HTML5 `drop` handlers never run on
+     * touch. Yields to an in-progress resize
      * ({@link onResizeStart}) and is a no-op while {@link editable} is false or
      * when the touch did not start on the drag handle.
      * Only internal moves are supported this way; dragging a widget in from
@@ -1065,7 +1071,10 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         this.touchDragCleanup?.();
         this.touchDragCleanup = onPointerDrag(
             (clientX, clientY) => this.handleTouchDragMove(clientX, clientY, item),
-            () => this.handleTouchDragEnd(),
+            (end) => {
+                if (end.type === 'touchcancel') this.dropPreview.set(null);
+                this.handleTouchDragEnd();
+            },
             event
         );
     }

@@ -132,9 +132,10 @@ describe('ContextMenu flyout dismissal (real browser)', () => {
         document.querySelectorAll('[data-context-menu-portal], [data-context-menu-sub-portal]').forEach(el => el.remove());
     });
 
-    // Placing the flyout writes a signal its template reads. Tracked by the opening effect, that never ends.
+    // Placing a panel writes a signal its template reads. Tracked by the opening effect, that never ends.
+    // Opened in the corner, where both panels have to be moved.
     it('does no further work once the flyout is open', async () => {
-        await openFlyout('ltr', 100, 100);
+        await openFlyout('ltr', innerWidth, innerHeight);
         const frames = vi.spyOn(globalThis, 'requestAnimationFrame');
 
         // Passes at the first quiet tenth of a second; a flyout that keeps placing itself never has one.

@@ -193,6 +193,17 @@ describe('SignaturePadComponent', () => {
             expect(pad().strokes()).toEqual([]);
         });
 
+        it('draws nothing from a right or middle press', async () => {
+            for (const button of [1, 2]) {
+                canvas().dispatchEvent(pointer('pointerdown', 10, 10, { button }));
+                canvas().dispatchEvent(pointer('pointermove', 40, 40));
+                canvas().dispatchEvent(pointer('pointerup', 40, 40, { button }));
+            }
+            await settle();
+
+            expect(pad().strokes()).toEqual([]);
+        });
+
         it('draws nothing while disabled', async () => {
             host.disabled.set(true);
             await settle();

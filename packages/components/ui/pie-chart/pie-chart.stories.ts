@@ -24,6 +24,11 @@ const meta: Meta<PieChartComponent> = {
         animated: { control: 'boolean', description: 'Animates slice transitions.' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
         title: { control: 'text', description: 'Accessible chart title used to build the SVG aria-label.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s text and accessible names. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         data: [
@@ -41,6 +46,7 @@ const meta: Meta<PieChartComponent> = {
         animated: true,
         class: '',
         title: undefined,
+        locale: 'en',
     },
 };
 
@@ -52,7 +58,7 @@ const TEMPLATE = `
         [data]="data" [size]="size" [innerRadius]="innerRadius"
         [showLabels]="showLabels" [showLegend]="showLegend" [legendPosition]="legendPosition"
         [showTooltip]="showTooltip" [animated]="animated"
-        [class]="class" [title]="title" />`;
+        [class]="class" [title]="title" [locale]="locale" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

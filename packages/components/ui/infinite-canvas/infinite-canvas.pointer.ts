@@ -277,14 +277,13 @@ export class CanvasPointerMachine {
   }
 
   /**
-   * Pan starts on a primary press over empty space, on any middle-button press,
-   * or on any press while space is held.
+   * Pan starts on a primary press over empty space or with space held, and on
+   * any middle-button press.
    */
   private shouldPan(event: CanvasPointerInput, onEmptySpace: boolean): boolean {
     const button = event.button ?? 0;
     if (button === 1) return true;
-    if (this._spacePressed) return true;
-    return button === 0 && onEmptySpace;
+    return button === 0 && (this._spacePressed || onEmptySpace);
   }
 
   private beginPinch(): void {

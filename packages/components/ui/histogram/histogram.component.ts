@@ -16,11 +16,13 @@ import { ChartClickEvent, ChartDirection } from '../../lib/chart.types';
 import {
     getChartColor,
     formatChartValue,
-    getChartSummary,
+    withChartTitle,
     extent,
 } from '../../lib/chart.utils';
 import { linearScale, niceDomain } from '../../lib/chart-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { HISTOGRAM_LOCALES, type HistogramLocale } from './histogram.locales';
 import { HistogramBin } from './histogram.types';
 import { computeBins } from './histogram.utils';
 
@@ -104,6 +106,9 @@ export class HistogramComponent implements AfterViewInit {
     readonly unit = input('');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<HistogramLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, HISTOGRAM_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Histogram with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -155,7 +160,7 @@ export class HistogramComponent implements AfterViewInit {
     readonly isEmpty = computed(() => this.bins().length === 0);
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Histogram', this.bins().length, this.title()),
+        withChartTitle(this.t().summary(this.bins().length), this.title()),
     );
 
     protected readonly area = computed(() => {
@@ -247,7 +252,7 @@ export class HistogramComponent implements AfterViewInit {
         if (!bin) return [];
         return [
             {
-                label: 'Count',
+                label: this.t().count,
                 value: formatChartValue(bin.count, { decimals: 0 }),
                 color: getChartColor(0, this.color()),
             },

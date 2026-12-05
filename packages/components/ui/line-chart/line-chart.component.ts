@@ -21,7 +21,7 @@ import {
 import {
     getChartColor,
     formatChartValueOrGap,
-    getChartSummary,
+    withChartTitle,
     extent,
 } from '../../lib/chart.utils';
 import { linearScale, niceDomain } from '../../lib/chart-scale';
@@ -29,6 +29,8 @@ import { linePath, CurveType } from '../../lib/chart-path';
 import { nearestPointX, pointerToSvg } from '../../lib/chart-interaction';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
 import { ChartLegendComponent, ChartLegendItem } from '../chart-legend';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { LINE_CHART_LOCALES, type LineChartLocale } from './line-chart.locales';
 
 interface LinePoint {
     x: number;
@@ -122,6 +124,9 @@ export class LineChartComponent implements AfterViewInit {
     readonly showCrosshair = input(true);
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<LineChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, LINE_CHART_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Line chart with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -158,7 +163,7 @@ export class LineChartComponent implements AfterViewInit {
     });
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Line chart', this.categories().length, this.title()),
+        withChartTitle(this.t().summary(this.categories().length), this.title()),
     );
 
     readonly categories = computed(() => this.series()[0]?.data.map(d => d.name) ?? []);

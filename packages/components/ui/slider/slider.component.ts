@@ -183,7 +183,7 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
 
     /** Jumps the value to the clicked position, begins a window-level drag and focuses the hidden range input so the keyboard keeps working. */
     onTrackMouseDown(event: MouseEvent): void {
-        if (this.isDisabled()) return;
+        if (this.isDisabled() || event.button !== 0) return;
 
         event.preventDefault();
         this.updateValueFromEvent(event);
@@ -195,7 +195,7 @@ export class SliderComponent implements OnInit, ControlValueAccessor {
 
     /** Starts a drag from the thumb, stopping propagation so {@link onTrackMouseDown} does not also jump the value on grab. */
     onThumbMouseDown(event: MouseEvent): void {
-        if (this.isDisabled()) return;
+        if (this.isDisabled() || event.button !== 0) return;
 
         event.preventDefault();
         event.stopPropagation();

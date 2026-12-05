@@ -1,6 +1,6 @@
 /**
- * The i18n gate's detector, as pure functions over template text so it can be
- * unit-tested without touching the tree.
+ * The i18n gate's detector, as pure functions over template and component
+ * source so it can be unit-tested without touching the tree.
  *
  * The rule it enforces: every accessible name or `sr-only` text a component
  * renders by default comes from a locale dictionary the consumer can override,
@@ -35,15 +35,26 @@
  * of its expression however many lines it spans, a ternary's branches and
  * backtick literals included.
  *
+ * Expressions are read with the TypeScript parser, so parentheses, an array
+ * that is joined into text and the values inside `${…}` are seen for what they
+ * are, and a comment is a comment.
+ *
+ * And one helper: `getChartSummary`, which composes an English sentence around
+ * whatever it is given, so any use of it by a component is a literal name,
+ * literal argument or not.
+ *
+ * Every {@link I18N_ALLOWLIST} entry must still match a literal.
+ *
  * Known limits, each a literal the gate cannot tell from a key without
- * following code it does not parse: a literal passed to a helper that renders
- * it (`getChartSummary('Waterfall chart', n)`), and one built in a member whose
- * name says nothing about labels (`summary = computed(() => \`${n} nodes\`)`)
- * and reaches an `aria-label` through a binding.
+ * following code it does not parse: a literal passed to any other helper that
+ * renders it, and one built in a member whose name says nothing about labels
+ * (`summary = computed(() => \`${n} nodes\`)`) and reaches an `aria-label`
+ * through a binding.
  *
  * Text counts as a literal when it holds a letter (`\p{L}`), so punctuation
  * joining bound values (`a + ': ' + b`) passes while any word fails.
  */
+import ts from 'typescript';
 
 /** One literal found in a template. */
 export interface I18nViolation {
@@ -84,36 +95,6 @@ export const I18N_ALLOWLIST: readonly I18nAllowance[] = [
     },
 ];
 
-const CHART_GAP =
-    'A chart summary in a component with no locale dictionary yet. It belongs to one pass over every chart summary, with the charts that build theirs through getChartSummary, which this gate cannot see.';
-const COLUMN_HEADER_GAP =
-    'data-table-column-header reads no dictionary; its sort state needs DATA_TABLE_LOCALES keys and the table locale passed down.';
-
-/**
- * Accessible names that ARE language and are still English, found when the
- * gate learned to read label initializers. Unlike {@link I18N_ALLOWLIST} these
- * are not exceptions but open work: remove an entry when its component is
- * localized, never add one.
- */
-export const I18N_KNOWN_GAPS: readonly I18nAllowance[] = [
-    ...['Column chart', 'Bar chart'].map((text) => ({ file: 'packages/components/ui/bar-chart/bar-chart.component.ts', text, reason: CHART_GAP })),
-    ...['(target )', 'Bullet chart. .'].map((text) => ({ file: 'packages/components/ui/bullet-chart/bullet-chart.component.ts', text, reason: CHART_GAP })),
-    { file: 'packages/components/ui/calendar-heatmap/calendar-heatmap.component.ts', text: 'Calendar heatmap with days.', reason: CHART_GAP },
-    { file: 'packages/components/ui/gauge-chart/gauge-chart.component.ts', text: 'Gauge. of .', reason: CHART_GAP },
-    { file: 'packages/components/ui/heatmap/heatmap.component.ts', text: 'Heatmap with rows and columns.', reason: CHART_GAP },
-    ...[': Organization chart with members', 'Organization chart with members'].map((text) => ({
-        file: 'packages/components/ui/org-chart/org-chart.component.ts',
-        text,
-        reason: CHART_GAP,
-    })),
-    ...[
-        ', sort priority',
-        ', sorted ascending . Activate to sort descending.',
-        ', sorted descending . Activate to remove sort.',
-        ', not sorted. Activate to sort ascending.',
-    ].map((text) => ({ file: 'packages/components/ui/data-table/sub/data-table-column-header.component.ts', text, reason: COLUMN_HEADER_GAP })),
-];
-
 const LETTER = /\p{L}/u;
 
 /**
@@ -134,16 +115,6 @@ const STATIC_NAMES = new Set([...NAMING_ATTRIBUTES, ...NAMING_INPUTS]);
  * Angular's direct ARIA property binding `[aria-label]`, and the inputs.
  */
 const BOUND_NAMES = new Set([...NAMING_ATTRIBUTES.flatMap((name) => [name, `attr.${name}`]), ...NAMING_INPUTS]);
-
-/**
- * A string literal in an expression, in any of the three quotes. A binding in
- * a double-quoted attribute holds `'…'`, one in a single-quoted attribute
- * holds `"…"`, and a line of TypeScript may also use a backtick template.
- */
-const STRING_LITERAL = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
-
-/** A template literal's `${…}` substitutions: bound values, not literal words. */
-const SUBSTITUTION = /\$\{[^}]*\}/g;
 
 /** One attribute of a tag: its name, its value without the quotes, and its offset in the tag. */
 interface Attribute {
@@ -257,31 +228,77 @@ function staticLiterals(value: string): string[] {
     return [...(LETTER.test(literal) ? [literal] : []), ...expressions.flatMap(boundLiterals)];
 }
 
-/**
- * Whether the literal at `[start, end)` of `expression` becomes part of the
- * rendered text. A literal that is concatenated, is the whole expression, or
- * is a branch of `?:` / `??` / `||` does. A literal compared against
- * (`type() === 'mention'`), passed as an argument (`handleLabel('nw')`) or
- * used as an index (`LOCALES['en']`) is a key, not text — its function,
- * comparison or dictionary is where the label comes from.
- */
-function isRenderedLiteral(expression: string, start: number, end: number): boolean {
-    const before = expression.slice(0, start).trimEnd();
-    const after = expression.slice(end).trimStart();
-    if (before.endsWith('+') || after.startsWith('+')) return true;
-    if (/[=!]=$/.test(before) || /^[=!]=/.test(after)) return false;
-    return !['(', ',', '['].some((opener) => before.endsWith(opener));
+/** Syntax around an expression that changes nothing about what its value is used for. */
+function isWrapper(node: ts.Node): boolean {
+    return ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node);
 }
 
-/** The string literals in a binding expression that hold a letter and reach the rendered text, with their offsets. */
-function renderedLiterals(expression: string): { readonly text: string; readonly start: number }[] {
-    return [...expression.matchAll(STRING_LITERAL)]
-        .map((m) => ({
-            text: m[1] ?? m[2] ?? m[3].replaceAll(SUBSTITUTION, ' ').replaceAll(/\s+/g, ' ').trim(),
-            start: m.index,
-            end: m.index + m[0].length,
-        }))
-        .filter((l) => LETTER.test(l.text) && isRenderedLiteral(expression, l.start, l.end));
+const COMPARISONS: ReadonlySet<ts.SyntaxKind> = new Set([
+    ts.SyntaxKind.EqualsEqualsEqualsToken,
+    ts.SyntaxKind.EqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsToken,
+    ts.SyntaxKind.InKeyword,
+]);
+
+/** Array methods that answer about the elements without handing one back. */
+const SEARCHES: ReadonlySet<string> = new Set(['includes', 'indexOf', 'findIndex', 'some', 'every']);
+
+/** An array only searched, `['grid', 'list'].includes(view)`: its elements are values to match. */
+function isSearched(array: ts.Node): boolean {
+    const parent = array.parent;
+    return ts.isPropertyAccessExpression(parent) && SEARCHES.has(parent.name.text);
+}
+
+/**
+ * Whether a literal is a key rather than text: an argument (`handleLabel('nw')`,
+ * `new Intl.NumberFormat('en-US')`),
+ * an index (`LOCALES['en']`), a side of a comparison (`type() === 'mention'`),
+ * a property name, a type, or an element of an array used in one of those ways.
+ * Its function, comparison or dictionary is where the label comes from. An
+ * array that is itself rendered (`['Remove', chip].join(' ')`) is not a key.
+ */
+function isKey(node: ts.Node): boolean {
+    let value = node;
+    while (isWrapper(value.parent)) value = value.parent;
+    const parent = value.parent;
+    if (ts.isCallExpression(parent) || ts.isNewExpression(parent)) {
+        const args: readonly ts.Node[] = parent.arguments ?? [];
+        return args.includes(value);
+    }
+    if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === value;
+    if (ts.isBinaryExpression(parent)) return COMPARISONS.has(parent.operatorToken.kind);
+    if (ts.isArrayLiteralExpression(parent)) return isSearched(parent) || isKey(parent);
+    if (ts.isPropertyAssignment(parent)) return parent.name === value;
+    return ts.isLiteralTypeNode(parent) || ts.isCaseClause(parent);
+}
+
+/** The words a string or template literal spells itself, its `${…}` values left out. */
+function literalText(node: ts.Node): string | undefined {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+    if (!ts.isTemplateExpression(node)) return undefined;
+    const parts = [node.head.text, ...node.templateSpans.map((span) => span.literal.text)];
+    return parts.join(' ').replaceAll(/\s+/g, ' ').trim();
+}
+
+/**
+ * The literals in an expression that hold a letter and reach the rendered
+ * text, with their offsets. `prefix` is code the expression was cut from, so
+ * what follows it parses as it did in place.
+ */
+function renderedLiterals(expression: string, prefix = ''): { readonly text: string; readonly start: number }[] {
+    const code = `(${prefix}${expression}\n)`;
+    const tree = ts.createSourceFile('expression.ts', code, ts.ScriptTarget.Latest, true);
+    const out: { text: string; start: number }[] = [];
+    const visit = (node: ts.Node): void => {
+        const text = literalText(node);
+        if (text !== undefined && LETTER.test(text) && !isKey(node)) {
+            out.push({ text, start: node.getStart(tree) - prefix.length - 1 });
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(tree);
+    return out;
 }
 
 /** The string literals in a binding expression that hold a letter and reach the rendered text. */
@@ -470,11 +487,32 @@ function initializerLiterals(code: string, file: string, reported: ReadonlySet<n
     const out: I18nViolation[] = [];
     for (const m of code.matchAll(NAME_INITIALIZER)) {
         const from = skipTypeArguments(code, m.index + m[0].length);
-        for (const { text, start } of renderedLiterals(expressionRest(code, from))) {
+        for (const { text, start } of renderedLiterals(expressionRest(code, from), 'f')) {
             if (!reported.has(from + start)) out.push({ file, line: lineAt(code, m.index), text, where: `${m[1]} initializer` });
         }
     }
     return out;
+}
+
+/**
+ * `source` with its comments blanked, so an apostrophe in one does not read as
+ * the start of a string. Read from the syntax tree, which knows a `//` inside
+ * a string or a regular expression is not a comment.
+ */
+function withoutCodeComments(source: string): string {
+    const tree = ts.createSourceFile('component.ts', source, ts.ScriptTarget.Latest, true);
+    const chars = source.split('');
+    const visit = (node: ts.Node): void => {
+        for (const { pos, end } of [
+            ...(ts.getLeadingCommentRanges(source, node.pos) ?? []),
+            ...(ts.getTrailingCommentRanges(source, node.pos) ?? []),
+        ]) {
+            chars.splice(pos, end - pos, ...blank(source.slice(pos, end)).split(''));
+        }
+        node.getChildren(tree).forEach(visit);
+    };
+    visit(tree);
+    return chars.join('');
 }
 
 /**
@@ -484,7 +522,7 @@ function initializerLiterals(code: string, file: string, reported: ReadonlySet<n
  * accessible name of its own.
  */
 export function findInputDefaultLiterals(source: string, file: string): I18nViolation[] {
-    const code = source.replaceAll(INLINE_TEMPLATE, blank);
+    const code = withoutCodeComments(source).replaceAll(INLINE_TEMPLATE, blank);
     const out: I18nViolation[] = [];
     for (const m of code.matchAll(NAME_INPUT_DEFAULT)) {
         const text = m[2].slice(1, -1);
@@ -495,7 +533,8 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
     const fallbackOffsets = new Set<number>();
     for (const m of code.matchAll(NAME_FALLBACK)) {
         const from = m.index + m[0].length;
-        for (const { text, start } of renderedLiterals(expressionRest(code, from))) {
+        const operator = m[0].endsWith('??') || m[0].endsWith('||') ? m[0].slice(-2) : '?';
+        for (const { text, start } of renderedLiterals(expressionRest(code, from), `_ ${operator}`)) {
             fallbackOffsets.add(from + start);
             out.push({ file, line: lineAt(code, m.index), text, where: `${m[1] ?? m[2] ?? m[3]} fallback` });
         }
@@ -504,12 +543,86 @@ export function findInputDefaultLiterals(source: string, file: string): I18nViol
     return out.sort((a, b) => a.line - b.line);
 }
 
-/** Drop the violations the allowlist and the known gaps document. */
+const ENGLISH_HELPER = 'getChartSummary';
+
+/**
+ * A member or function a component declares under the helper's name, or reads
+ * off `this`, is its own, not a use of the helper.
+ */
+function isOwnName(node: ts.Identifier): boolean {
+    const parent = node.parent;
+    if (ts.isPropertyAccessExpression(parent) && parent.expression.kind === ts.SyntaxKind.ThisKeyword) {
+        return parent.name === node;
+    }
+    const declares =
+        ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent)
+        || ts.isFunctionDeclaration(parent) || ts.isPropertyAssignment(parent);
+    return declares && parent.name === node;
+}
+
+/** An import renaming the helper, or an export handing it on; a plain import is neither. */
+function renamedHelper(node: ts.ImportSpecifier | ts.ExportSpecifier): string | undefined {
+    const source = ts.isImportSpecifier(node) ? node.propertyName : (node.propertyName ?? node.name);
+    return source?.getText() === ENGLISH_HELPER ? node.getText() : undefined;
+}
+
+/**
+ * What `node` shows of the English helper: the first argument of a call to it,
+ * by name or through a namespace; an import or export that renames it, after
+ * which its calls could not be told apart from any other function's; or the
+ * helper itself, handed on to be called elsewhere.
+ */
+function englishHelperUse(node: ts.Node): string | undefined {
+    if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) return renamedHelper(node);
+    if (!ts.isIdentifier(node) || node.text !== ENGLISH_HELPER) return undefined;
+    const parent = node.parent;
+    if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || isOwnName(node)) return undefined;
+    const reference = ts.isPropertyAccessExpression(parent) && parent.name === node ? parent : node;
+    const call = reference.parent;
+    if (ts.isCallExpression(call) && call.expression === reference) return call.arguments[0]?.getText() ?? '';
+    return reference.getText();
+}
+
+/**
+ * Every use of the English `getChartSummary` helper in a component `.ts`
+ * file. A component builds its summary from its own dictionary and
+ * `withChartTitle` instead. Read from the syntax tree, so a comment or string
+ * naming the helper is not a use of it.
+ */
+export function findEnglishHelperCalls(source: string, file: string): I18nViolation[] {
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+    const out: I18nViolation[] = [];
+    const visit = (node: ts.Node): void => {
+        const text = englishHelperUse(node);
+        if (text !== undefined) {
+            const line = tree.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+            out.push({ file, line, text, where: ENGLISH_HELPER });
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(tree);
+    return out;
+}
+
+/** Drop the violations the allowlist documents. */
 export function withoutAllowed(
     violations: readonly I18nViolation[],
-    allowlist: readonly I18nAllowance[] = [...I18N_ALLOWLIST, ...I18N_KNOWN_GAPS],
+    allowlist: readonly I18nAllowance[] = I18N_ALLOWLIST,
 ): I18nViolation[] {
     return violations.filter((v) => !allowlist.some((a) => a.file === v.file && a.text === v.text));
+}
+
+/**
+ * The allowances no literal matches any more, each reported as a violation:
+ * left in place it would let that literal come back unnoticed.
+ */
+export function staleAllowances(
+    violations: readonly I18nViolation[],
+    allowlist: readonly I18nAllowance[] = I18N_ALLOWLIST,
+): I18nViolation[] {
+    return allowlist
+        .filter((a) => !violations.some((v) => v.file === a.file && v.text === a.text))
+        .map((a) => ({ file: a.file, line: 1, text: a.text, where: 'stale allowance' }));
 }
 
 /** Whether a repo-relative path is a shipped template source the gate scans. */

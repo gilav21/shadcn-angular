@@ -39,12 +39,22 @@ function translatable(entry: Record<string, unknown>, dictionaryName: string): R
   return Object.fromEntries(Object.entries(entry).filter(([key]) => !skipped.has(key)));
 }
 
-/** Paths at which `value` is not shaped like `reference`, or is an empty string. */
+/** The `{name}` placeholders `interpolate` fills, in a stable order: a translation moves them, never renames them. */
+function tokens(text: string): string {
+  return (text.match(/\{[^{}]+\}/g) ?? []).sort((a, b) => a.localeCompare(b)).join(' ');
+}
+
+/** What is wrong with the translation `value` of the English string `reference`. */
+function stringProblems(reference: string, value: unknown, path: string): string[] {
+  if (typeof value !== 'string') return [`${path}: expected a string`];
+  if (value.trim() === '') return [`${path}: empty`];
+  if (tokens(value) === tokens(reference)) return [];
+  return [`${path}: has placeholders [${tokens(value)}], en has [${tokens(reference)}]`];
+}
+
+/** Paths at which `value` is not shaped like `reference`, is empty, or drops a placeholder. */
 function problems(reference: unknown, value: unknown, path: string): string[] {
-  if (typeof reference === 'string') {
-    if (typeof value !== 'string') return [`${path}: expected a string`];
-    return value.trim() === '' ? [`${path}: empty`] : [];
-  }
+  if (typeof reference === 'string') return stringProblems(reference, value, path);
   if (Array.isArray(reference)) {
     if (!Array.isArray(value)) return [`${path}: expected an array`];
     if (value.length !== reference.length) return [`${path}: ${value.length} items, en has ${reference.length}`];
@@ -79,7 +89,7 @@ describe('locale dictionaries (demo and component library)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('keeps every locale entry the same shape as en and free of empty strings', () => {
+  it('keeps every locale entry the same shape as en, with its placeholders and no empty strings', () => {
     const failures = dictionaries.flatMap(({ file, name, dictionary }) =>
       Object.entries(dictionary).flatMap(([code, entry]) =>
         problems(translatable(dictionary['en'], name), translatable(entry, name), `${file} ${name}.${code}`),

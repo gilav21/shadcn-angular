@@ -16,9 +16,12 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
+import { watchPanel } from '../context-menu-panel.utils';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
 import { CONTEXT_MENU } from '../context-menu.component';
 import { CONTEXT_MENU_SUB, type ContextMenuSubComponent } from './context-menu-sub.component';
+
+type PanelSize = Pick<DOMRect, 'width' | 'height'>;
 
 @Component({
     selector: 'ui-context-menu-sub-content',
@@ -36,7 +39,7 @@ import { CONTEXT_MENU_SUB, type ContextMenuSubComponent } from './context-menu-s
         tabindex="-1"
         [attr.data-slot]="'context-menu-sub-content'"
         (mouseenter)="sub.enter()"
-        (mouseleave)="sub.leave()"
+        (mouseleave)="sub.leaveFlyout()"
         (keydown)="onKeydown($event)"
       >
         <ng-content />
@@ -48,11 +51,11 @@ import { CONTEXT_MENU_SUB, type ContextMenuSubComponent } from './context-menu-s
 export class ContextMenuSubContentComponent implements OnDestroy {
     /**
      * Extra classes for the flyout panel, merged after the defaults. Like the
-     * root content this is portalled to `document.body` (`position: fixed`,
-     * `z-index: 10000` so it stacks above the root menu), positioned 4px to the
-     * inline-end of its trigger — flipping to the other side, then clamping 8px
-     * inside the viewport, when it would overflow. Overriding `position`/
-     * `left`/`top` fights that logic.
+     * root content it scrolls when taller than the viewport and is portalled to
+     * `document.body` (`position: fixed`, `z-index: 10000` so it stacks above
+     * the root menu), positioned 4px to the inline-end of its trigger —
+     * flipping to the other side, then clamping 8px inside the viewport, when it
+     * would overflow. Overriding `position`/`left`/`top` fights that logic.
      */
     class = input('');
     readonly sub = inject(CONTEXT_MENU_SUB) as ContextMenuSubComponent;
@@ -66,6 +69,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
 
     private embeddedViewRef: EmbeddedViewRef<unknown> | null = null;
     private portalHost: HTMLElement | null = null;
+    private unwatchPanel: (() => void) | null = null;
     portalPosition = signal({ x: 0, y: 0 });
 
     constructor() {
@@ -109,9 +113,31 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         this.embeddedViewRef.rootNodes.forEach((node: Node) => {
             this.portalHost?.appendChild(node);
         });
+        this.watch();
+        this.ignorePointerUntilNextFrame();
+    }
+
+    /**
+     * A tap's `mouseenter` opens the flyout, and the browser hit-tests again for the click that follows: a flyout
+     * placed over the finger, as on a narrow screen, would run the entry under it.
+     */
+    private ignorePointerUntilNextFrame(): void {
+        const panel = this.panel();
+        if (!panel) return;
+        panel.style.pointerEvents = 'none';
+        requestAnimationFrame(() => panel.style.removeProperty('pointer-events'));
+    }
+
+    private watch(): void {
+        const panel = this.panel();
+        if (!panel) return;
+        // Its own sub-triggers move with it.
+        this.unwatchPanel = watchPanel(panel, () => this.calculatePosition(), () => this.contextMenu?.followFlyouts());
     }
 
     private hidePortal(): void {
+        this.unwatchPanel?.();
+        this.unwatchPanel = null;
         if (this.embeddedViewRef) {
             this.embeddedViewRef.destroy();
             this.embeddedViewRef = null;
@@ -122,52 +148,60 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         }
     }
 
-    private resolveX(triggerRect: DOMRect, contentRect: DOMRect, viewportWidth: number, rtl: boolean): number {
+    private resolveX(triggerRect: DOMRect, size: PanelSize, viewportWidth: number, rtl: boolean): number {
         let x: number;
         if (rtl) {
-            x = triggerRect.left - contentRect.width - 4;
+            x = triggerRect.left - size.width - 4;
             if (x < 8) {
                 x = triggerRect.right + 4;
             }
         } else {
             x = triggerRect.right + 4;
-            if (x + contentRect.width > viewportWidth - 8) {
-                x = triggerRect.left - contentRect.width - 4;
+            if (x + size.width > viewportWidth - 8) {
+                x = triggerRect.left - size.width - 4;
             }
         }
         if (x < 8) x = 8;
-        if (x + contentRect.width > viewportWidth - 8) {
-            x = viewportWidth - contentRect.width - 8;
+        if (x + size.width > viewportWidth - 8) {
+            x = viewportWidth - size.width - 8;
         }
         return x;
     }
 
-    private resolveY(triggerRect: DOMRect, contentRect: DOMRect, viewportHeight: number): number {
+    private resolveY(triggerRect: DOMRect, size: PanelSize, viewportHeight: number): number {
         let y = triggerRect.top;
-        if (y + contentRect.height > viewportHeight - 8) {
-            y = viewportHeight - contentRect.height - 8;
+        if (y + size.height > viewportHeight - 8) {
+            y = viewportHeight - size.height - 8;
         }
         if (y < 8) y = 8;
         return y;
     }
 
-    private calculatePosition(): void {
-        if (!this.portalHost) return;
+    private panel(): HTMLElement | null {
+        return this.portalHost?.querySelector<HTMLElement>('[data-slot="context-menu-sub-content"]') ?? null;
+    }
 
+    /**
+     * Places the open flyout beside its trigger. A no-op while the portal is
+     * unmounted, or while the trigger is off the page, which leaves the flyout
+     * where it is: a sub that cannot inject the one it is shown in (stamped from
+     * a template declared elsewhere, without its {@link ContextMenuSubComponent.injector})
+     * stays open when that one closes.
+     */
+    calculatePosition(): void {
         const triggerEl = this.sub.getTriggerElement();
-        if (!triggerEl) return;
-
-        const content = this.portalHost.querySelector<HTMLElement>('[data-slot="context-menu-sub-content"]');
-        if (!content) return;
+        const content = this.panel();
+        if (!triggerEl?.isConnected || !content) return;
 
         const triggerRect = triggerEl.getBoundingClientRect();
-        const contentRect = content.getBoundingClientRect();
+        // The layout size: a bounding rect would include a scaling enter animation.
+        const size = { width: content.offsetWidth, height: content.offsetHeight };
         const viewportWidth = this.document.defaultView?.innerWidth ?? 0;
         const viewportHeight = this.document.defaultView?.innerHeight ?? 0;
         const rtl = this.contextMenu?.isRtl() ?? false;
 
-        const x = this.resolveX(triggerRect, contentRect, viewportWidth, rtl);
-        const y = this.resolveY(triggerRect, contentRect, viewportHeight);
+        const x = this.resolveX(triggerRect, size, viewportWidth, rtl);
+        const y = this.resolveY(triggerRect, size, viewportHeight);
 
         this.portalPosition.set({ x, y });
         // The signal write alone never re-renders this relocated view: the flyout stayed at 0,0.
@@ -179,10 +213,16 @@ export class ContextMenuSubContentComponent implements OnDestroy {
     }
 
     classes = computed(() => cn(
-        'min-w-[8rem] rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
+        // `w-max`: shrink-to-fit would size the flyout by the room beside it, so its width would depend on where it is.
+        'w-max min-w-[8rem] max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] overflow-auto overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md',
         'animate-in fade-in-0 zoom-in-95',
         this.class()
     ));
+
+    /** Whether the focused element is in this flyout. */
+    holdsFocus(): boolean {
+        return this.panel()?.contains(this.document.activeElement) ?? false;
+    }
 
     /**
      * Moves focus to the first enabled entry of the open flyout — called by

@@ -462,7 +462,7 @@ export class FileUploadComponent {
     update: (dx: number, dy: number, origin: CropRect, scale: number) => void,
   ): void {
     const start = pointerPosition(event);
-    if (!start) return;
+    if (!start || ('button' in event && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
     if (isDragHeld(this.cropDragCleanup, event)) return;
