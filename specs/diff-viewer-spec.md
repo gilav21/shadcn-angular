@@ -626,3 +626,49 @@ three follow-ups stay recorded in this log, under "Follow-ups" in the first
 2026-12-04 entry: the CLI engine swap (needs a CLI publish), the RTE
 revision-history diff, and the 3-way merge view. The lead should file them as
 issues on merge.
+
+#### Task 8 addendum — exact mutations and issue-ready follow-ups
+
+The mutation script was a throwaway outside the repo. Each row below is the exact
+edit it made (one at a time, restored after each run), so anyone can reproduce it
+by hand:
+
+| Mutation | File | Edit |
+|---|---|---|
+| Ties prefer right | `lib/text-diff.ts` (`furthestStart`) | `v[i - 1] < v[i + 1]` → `v[i - 1] <= v[i + 1]` |
+| Preference reversed | same | `v[i - 1] < v[i + 1]` → `v[i - 1] > v[i + 1]` |
+| No prefix trim | `lib/text-diff.ts` (`editScript`) | the `while (prefix < a.length …) prefix++;` loop deleted |
+| Context merge | `lib/text-diff.ts` (`computeHunks`) | `start <= last.end` → `start < last.end` |
+| No CRLF normalisation | `lib/text-diff.ts` (`splitLines`) | `split(/\r\n\|\r\|\n/)` → `split(/\n/)` |
+| ignoreWhitespace alters text | `lib/text-diff.ts` (`rowsOf`) | equal rows: `newLine: newLines[edit.b]` → `newLine: oldLines[edit.a]` |
+| No sr-only prefix | `sub/diff-viewer-row.component.html` | `@if (cell.prefix) {` → `@if (false) {` |
+| No auto-unified | `diff-viewer.component.ts` (`narrow`) | `return width !== null && width < this.autoUnifiedBelow();` → `return false;` |
+| Slide guard | `lib/text-diff.ts` (`slideBlock`) | `keepsGap(end + shift + 1) &&` deleted |
+| Unshared word budget | `lib/text-diff.ts` (`wordsWithin`) | `budget.left = left;` deleted |
+| Non-finite maxCost | `lib/text-diff.ts` (`wholeCount`) | `\|\| !Number.isFinite(value)` dropped |
+| Stale retries | `diff-viewer.component.ts` (`focusWhenRendered`) | the ticket/changeIndex guard deleted |
+| No focus retry | `diff-viewer.component.ts` | `FOCUS_ATTEMPTS = 5` → `0` (one attempt, no retries) |
+
+Dropping the prefix trim kills 39 tests because the Myers recursion assumes each
+box starts on a mismatch (see `run()`'s JSDoc). Without the trim, untrimmed
+leading matches break that invariant and most diffs come out wrong. The kill
+therefore shows the invariant is load-bearing, not that a test checks the trim on
+its own. T-6 (BOM/CRLF) and T-8 (identical inputs) are the tests that exercise the
+trimmed ends directly.
+
+**Follow-ups to file (issue-ready):**
+
+1. **CLI: replace the O(n·m) LCS with `lib/text-diff.ts`.** Files:
+   `packages/cli/src/core/diff-core.ts` (`lcsOps` :43, `unifiedDiff` :126) and the
+   second LCS copy in `packages/cli/src/core/merge3.ts` (:47). This is CLI logic, so
+   it **needs a CLI publish** (and a baselines check). No package release is needed.
+2. **RTE: revision-history diff.** Show two revisions from
+   `rich-text-editor.component.ts` `reconstructHistoryEntry(i)` (:8814) in
+   `ui-diff-viewer`, as markdown prose (`language` unset, `dir="auto"`). It is a
+   component change, so it goes live on merge, but it **needs an
+   `@gilav21/shadcn-angular-rte` package release** if the history addon ships in
+   that closure.
+3. **3-way merge view.** `merge3.ts` `mergeLines` (:198) must first expose
+   structured regions instead of git-marker text (`merge3` :223). That is a new
+   spec for a 3-pane viewer. Exposing the regions touches CLI logic, so it needs
+   a CLI publish.
