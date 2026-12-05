@@ -1,5 +1,6 @@
 import { Component, signal, input, effect, OnDestroy, ChangeDetectionStrategy, output, inject, computed } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
+import { isDragHeld, onPointerDrag, pointOf } from '../../../../lib/touch';
 import { cn } from '../../../../lib/utils';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ImageAlignment, applyImageAlignment } from './rich-text-images.utils';
@@ -39,11 +40,32 @@ const DEFAULT_RESIZER_LABELS: RichTextImageResizerLabels = {
 type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
 interface ResizeState {
+    /** The image the drag began on, whatever is selected by the time it moves. */
+    image: HTMLImageElement;
     startX: number;
     startY: number;
     startWidth: number;
     startHeight: number;
     handle: ResizeHandle;
+}
+
+/**
+ * Remembers an image's size styles and returns what puts them back: a cancelled drag undoes
+ * its own writes, not what something else styled while it ran.
+ */
+function keepSize(image: HTMLImageElement): () => void {
+    const unstyled = !image.hasAttribute('style');
+    const kept = ['width', 'height'].map(name => {
+        const value = image.style.getPropertyValue(name);
+        return [name, value, image.style.getPropertyPriority(name)] as const;
+    });
+    return () => {
+        for (const [name, value, priority] of kept) image.style.setProperty(name, value, priority);
+        if (!unstyled || image.style.length > 0) return;
+        // Chromium leaves `style=""` behind when asked to remove a `style` nothing has read as an attribute yet.
+        image.setAttribute('style', '');
+        image.removeAttribute('style');
+    };
 }
 
 /** Per-handle sign for the width delta (drag-right). 0 = width unaffected. */
@@ -66,15 +88,6 @@ const ALIGNMENT_ICONS: Record<ImageAlignment, string> = {
     center: `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="7" rx="1" fill="currentColor" opacity="0.3" stroke="currentColor"/><path d="M3 14h18"/><path d="M3 18h18"/></svg>`,
     right: `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="13" y="3" width="8" height="7" rx="1" fill="currentColor" opacity="0.3" stroke="currentColor"/><path d="M3 5h7"/><path d="M3 9h7"/><path d="M3 14h18"/><path d="M3 18h18"/></svg>`,
 };
-
-/** Normalize a mouse or touch event to a single client-space point. */
-function pointFromEvent(event: MouseEvent | TouchEvent): { clientX: number; clientY: number } {
-    if ('touches' in event) {
-        const touch = event.touches[0] ?? event.changedTouches[0];
-        return { clientX: touch.clientX, clientY: touch.clientY };
-    }
-    return { clientX: event.clientX, clientY: event.clientY };
-}
 
 const DELETE_ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>`;
 
@@ -187,11 +200,8 @@ export class RichTextImageResizerComponent implements OnDestroy {
     private scrollListenerTarget: HTMLElement | null = null;
     private readonly onContainerScrollBound = (): void => this.scheduleUpdate();
     private readonly onWindowResizeBound = (): void => this.scheduleUpdate();
-    private resizeState: ResizeState | null = null;
+    private dragCleanup: (() => void) | null = null;
     private keyboardResizeTimer: ReturnType<typeof setTimeout> | null = null;
-
-    private readonly onMoveBound = this.onPointerMove.bind(this);
-    private readonly onUpBound = this.onPointerUp.bind(this);
 
     constructor() {
         this.deleteIconHtml = this.sanitizer.bypassSecurityTrustHtml(DELETE_ICON);
@@ -226,7 +236,7 @@ export class RichTextImageResizerComponent implements OnDestroy {
     onAlignClick(event: MouseEvent, align: ImageAlignment): void {
         event.preventDefault();
         event.stopPropagation();
-        if (this.consumedByMouse(event)) return;
+        if (event.button !== 0 || this.consumedByMouse(event)) return;
         const t = this.target();
         if (!t) return;
 
@@ -245,7 +255,7 @@ export class RichTextImageResizerComponent implements OnDestroy {
     onDeleteClick(event: MouseEvent): void {
         event.preventDefault();
         event.stopPropagation();
-        if (this.consumedByMouse(event)) return;
+        if (event.button !== 0 || this.consumedByMouse(event)) return;
         const t = this.target();
         if (!t) return;
         this.imageRemove.emit(t);
@@ -340,9 +350,10 @@ export class RichTextImageResizerComponent implements OnDestroy {
     /**
      * Begins a drag from one handle. Serves both `mousedown` and `touchstart`
      * (the handles carry `touch-action: none`), snapshots the image's starting
-     * rect, and attaches document-level move/up listeners for both pointer
-     * kinds until release. Sizes are written straight onto the image as it
-     * moves; only the release emits {@link resizeEnd}. Clamped by
+     * rect, and follows the mouse or finger that grabbed until it is released;
+     * a second finger meanwhile is ignored. Sizes are written straight onto the
+     * image as it moves; only the release emits {@link resizeEnd}, and a
+     * cancelled touch puts the image back as it was. Clamped by
      * {@link minWidth} / {@link maxWidth}, and constrained to the starting
      * aspect ratio while {@link lockAspectRatio} is true.
      */
@@ -351,36 +362,46 @@ export class RichTextImageResizerComponent implements OnDestroy {
         event.stopPropagation();
 
         const t = this.target();
-        if (!t) return;
+        if (!t || ('button' in event && event.button !== 0) || isDragHeld(this.dragCleanup, event)) return;
+        // A resize still running lost its release: finish it, so that its size is recorded.
+        if (this.dragCleanup) {
+            this.dragCleanup();
+            this.resizeEnd.emit();
+        }
 
-        const point = pointFromEvent(event);
+        const point = pointOf(event);
         const rect = t.getBoundingClientRect();
-        this.resizeState = {
-            startX: point.clientX,
-            startY: point.clientY,
+        const state: ResizeState = {
+            image: t,
+            startX: point.x,
+            startY: point.y,
             startWidth: rect.width,
             startHeight: rect.height,
             handle
         };
+        const restoreSize = keepSize(t);
 
-        this.document.addEventListener('mousemove', this.onMoveBound);
-        this.document.addEventListener('mouseup', this.onUpBound);
-        this.document.addEventListener('touchmove', this.onMoveBound, { passive: false });
-        this.document.addEventListener('touchend', this.onUpBound);
+        this.dragCleanup = onPointerDrag(
+            (clientX, clientY, move) => this.onPointerMove(state, clientX, clientY, move),
+            (end) => {
+                this.dragCleanup = null;
+                if (end.type === 'touchcancel') restoreSize();
+                else this.resizeEnd.emit();
+            },
+            event,
+        );
     }
 
-    private onPointerMove(event: MouseEvent | TouchEvent): void {
-        const state = this.resizeState;
-        const t = this.target();
-        if (!state || !t) return;
+    private onPointerMove(state: ResizeState, clientX: number, clientY: number, event: MouseEvent | TouchEvent): void {
+        if (!this.target()) return;
+        const t = state.image;
 
         if ('touches' in event) {
             event.preventDefault();
         }
 
-        const point = pointFromEvent(event);
-        const deltaX = point.clientX - state.startX;
-        const deltaY = point.clientY - state.startY;
+        const deltaX = clientX - state.startX;
+        const deltaY = clientY - state.startY;
         const size = this.lockAspectRatio()
             ? this.lockedSize(state, deltaX)
             : this.freeSize(state, deltaX, deltaY);
@@ -549,22 +570,9 @@ export class RichTextImageResizerComponent implements OnDestroy {
         return Math.min(MAX_IMAGE_DIMENSION, Math.max(this.minWidth(), height));
     }
 
-    private onPointerUp(): void {
-        this.resizeState = null;
-        this.removePointerListeners();
-        this.resizeEnd.emit();
-    }
-
-    private removePointerListeners(): void {
-        this.document.removeEventListener('mousemove', this.onMoveBound);
-        this.document.removeEventListener('mouseup', this.onUpBound);
-        this.document.removeEventListener('touchmove', this.onMoveBound);
-        this.document.removeEventListener('touchend', this.onUpBound);
-    }
-
     ngOnDestroy(): void {
         this.stopTracking();
-        this.removePointerListeners();
+        this.dragCleanup?.();
         if (this.keyboardResizeTimer !== null) {
             clearTimeout(this.keyboardResizeTimer);
             this.keyboardResizeTimer = null;

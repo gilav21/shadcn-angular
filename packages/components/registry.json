@@ -2899,7 +2899,8 @@
       "parsers/image-validator.ts",
       "parsers/svg-sanitizer.ts",
       "shortcut-binding.service.ts",
-      "theme-presets.ts"
+      "theme-presets.ts",
+      "touch.ts"
     ],
     "breaking": [
       {
@@ -4630,7 +4631,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "touch.ts"
     ],
     "testFiles": [
       "chart-brush/chart-brush.component.spec.ts",
@@ -5752,7 +5754,8 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "parsers/image-validator.ts"
+      "parsers/image-validator.ts",
+      "touch.ts"
     ],
     "dependencies": [
       "button",

@@ -62,6 +62,27 @@ describe('ChartBrushComponent DOM handlers', () => {
         return evt;
     }
 
+    it('starts no brush from a right or middle press, on the track, the band or an edge', () => {
+        mouse(rects()[0], 'mousedown', 20);
+        mouse(window, 'mousemove', 80);
+        mouse(window, 'mouseup', 80);
+        fixture.detectChanges();
+        const emitted: (BrushSelection | null)[] = [];
+        component.selectionChange.subscribe(s => emitted.push(s));
+
+        expect(rects()).toHaveLength(4);
+        for (const rect of rects()) {
+            for (const button of [1, 2]) {
+                rect.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 40, clientY: 10, bubbles: true, cancelable: true }));
+                mouse(window, 'mousemove', 200);
+                mouse(window, 'mouseup', 200);
+            }
+        }
+
+        expect(emitted).toEqual([]);
+        expect(component.current()).toEqual({ start: 20, end: 80 });
+    });
+
     it('creates a selection from a mouse drag driven entirely through the DOM', () => {
         let emitted: BrushSelection | null | undefined;
         component.selectionChange.subscribe(s => (emitted = s));
@@ -144,6 +165,59 @@ describe('ChartBrushComponent DOM handlers', () => {
         expect(component.current()).toBeNull();
     });
 
+    const resting = { identifier: 1, clientX: 350, clientY: 10 };
+    const finger = (clientX: number, identifier = 7) => ({ identifier, clientX, clientY: 10 });
+    const withFingers = (target: EventTarget, type: string, touches: object[], changedTouches: object[]): void => {
+        target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }));
+    };
+
+    it('a touch brush follows its own finger, with another resting and a second one on the brush', () => {
+        const second = finger(200, 9);
+        withFingers(rects()[0], 'touchstart', [resting, finger(30)], [finger(30)]);
+        withFingers(rects()[0], 'touchstart', [resting, finger(30), second], [second]);
+
+        withFingers(window, 'touchmove', [resting, finger(90), second], [finger(90)]);
+        withFingers(window, 'touchend', [resting, finger(90)], [second]);
+        withFingers(window, 'touchmove', [resting, finger(100)], [finger(100)]);
+
+        expect(component.current()).toEqual({ start: 30, end: 100 });
+        withFingers(window, 'touchend', [resting], [finger(100)]);
+    });
+
+    it('a cancelled touch brush restores the previous selection and reports it', () => {
+        fixture.componentRef.setInput('selection', { start: 100, end: 200 });
+        fixture.detectChanges();
+        let emitted: BrushSelection | null | undefined;
+        // A controlled host: every report comes back in as the `selection` input.
+        component.selectionChange.subscribe(s => {
+            emitted = s;
+            fixture.componentRef.setInput('selection', s);
+        });
+
+        withFingers(rects()[1], 'touchstart', [finger(150)], [finger(150)]);
+        withFingers(window, 'touchmove', [finger(170)], [finger(170)]);
+        withFingers(window, 'touchcancel', [], [finger(170)]);
+
+        expect(component.current()).toEqual({ start: 100, end: 200 });
+        expect(emitted).toEqual({ start: 100, end: 200 });
+        fixture.componentRef.setInput('selection', { start: 10, end: 20 });
+        expect(component.current()).toEqual({ start: 10, end: 20 });
+    });
+
+    it('a touch cancelled before it moved reports nothing', () => {
+        // After an earlier brush, so that what that one reported does not count for this touch.
+        mouse(rects()[0], 'mousedown', 20);
+        mouse(window, 'mousemove', 80);
+        mouse(window, 'mouseup', 80);
+        const emitted: (BrushSelection | null)[] = [];
+        component.selectionChange.subscribe(s => emitted.push(s));
+
+        withFingers(rects()[0], 'touchstart', [finger(200)], [finger(200)]);
+        withFingers(window, 'touchcancel', [], [finger(200)]);
+
+        expect(emitted).toEqual([]);
+        expect(component.current()).toEqual({ start: 20, end: 80 });
+    });
 });
 
 describe('ChartBrushComponent guard clauses', () => {
@@ -279,7 +353,7 @@ describe('ChartBrushComponent window listeners', () => {
             expect(watch.live()).toEqual([]);
 
             press(fixture);
-            expect(watch.live()).toEqual(['mousemove', 'mouseup', 'touchcancel', 'touchend', 'touchmove']);
+            expect(watch.live()).toEqual(['mousemove', 'mouseup']);
             window.dispatchEvent(new MouseEvent('mouseup'));
             expect(watch.live()).toEqual([]);
 

@@ -134,6 +134,7 @@ export class ComparisonSliderComponent implements AfterViewInit {
 
     /** Mouse handler on the whole track: jumps the divider to the click point, then follows the pointer until release — so a click anywhere is also the start of a drag. */
     onTrackMouseDown(event: MouseEvent): void {
+        if (event.button !== 0) return;
         this.startDrag(event);
     }
 

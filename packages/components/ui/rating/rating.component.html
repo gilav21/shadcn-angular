@@ -6,8 +6,7 @@
     style="touch-action: none"
     [attr.dir]="dir()"
     (mouseleave)="onMouseLeave()"
-    (touchmove)="onTouchMove($event)"
-    (touchend)="onTouchEnd($event)"
+    (touchstart)="onTouchStart($event)"
 >
     <input
         #rangeInput
@@ -21,6 +20,8 @@
         [attr.aria-label]="resolvedAriaLabel()"
         (keydown)="onKeydown($event)"
     />
+    <!-- The glyphs take no pointer events: a preview change replaces them, and a touch
+         whose target is removed never reports its end to anything on the page. -->
     @for (star of stars(); track star.index) {
         <button
             type="button"
@@ -35,6 +36,7 @@
             @if (getStarFill(star) === 'full') {
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
+                    pointer-events="none"
                     width="24"
                     height="24"
                     viewBox="0 0 24 24"
@@ -50,6 +52,7 @@
             } @else if (getStarFill(star) === 'half') {
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
+                    pointer-events="none"
                     width="24"
                     height="24"
                     viewBox="0 0 24 24"
@@ -78,6 +81,7 @@
             } @else {
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
+                    pointer-events="none"
                     width="24"
                     height="24"
                     viewBox="0 0 24 24"

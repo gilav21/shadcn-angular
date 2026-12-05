@@ -150,6 +150,23 @@ describe('ColorPickerComponent', () => {
         });
     });
 
+    describe('Saturation/Value area presses', () => {
+        it('starts no drag from a right or middle press', async () => {
+            await openAndGetPicker(fixture);
+            const area = document.querySelector('div[role="slider"]') as HTMLElement;
+            const before = host.color();
+
+            for (const button of [1, 2]) {
+                area.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+                window.dispatchEvent(new MouseEvent('mousemove', { clientX: 60, clientY: 60 }));
+                window.dispatchEvent(new MouseEvent('mouseup', { button }));
+            }
+            fixture.detectChanges();
+
+            expect(host.color()).toBe(before);
+        });
+    });
+
     describe('Keyboard nav on SV area', () => {
         it('ArrowRight increases saturation, Shift+ArrowDown lowers value by 10, and Home/End clamp saturation to 0 and 100', async () => {
             const picker = await openAndGetPicker(fixture);

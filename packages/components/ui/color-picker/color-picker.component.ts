@@ -417,7 +417,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
      * See {@link onAreaTouchStart} for the touch path.
      */
     onAreaMouseDown(event: MouseEvent): void {
-        if (this.isDisabled()) return;
+        if (this.isDisabled() || event.button !== 0) return;
         // Prevent the browser from starting/extending a native text selection while the
         // user drags in the saturation area — otherwise dragging over a page that already
         // has a selection (e.g. an editor) grows it and the picker's caller applies to it.

@@ -118,6 +118,19 @@ describe('NodeEditorMinimapComponent', () => {
             expect(host.navigated()).not.toEqual(first);
         });
 
+        it('does not navigate from a right or middle press, or follow it', () => {
+            for (const button of [1, 2]) {
+                control().dispatchEvent(new PointerEvent('pointerdown', {
+                    button, bubbles: true, cancelable: true, clientX: 40, clientY: 40,
+                }));
+                control().dispatchEvent(new PointerEvent('pointermove', {
+                    bubbles: true, cancelable: true, clientX: 160, clientY: 100,
+                }));
+            }
+
+            expect(host.navigated()).toBeNull();
+        });
+
         it('ignores movement when not dragging', () => {
             control().dispatchEvent(new PointerEvent('pointermove', {
                 bubbles: true, cancelable: true, clientX: 160, clientY: 100,

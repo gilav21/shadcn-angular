@@ -1625,6 +1625,41 @@ describe('DataTableComponent', () => {
         globalThis.dispatchEvent(touch('touchend', [], [finger(40)]));
     });
 
+    it.each([
+        { rows: 'unchanged', kept: undefined, endRow: 1 },
+        { rows: 'cut to one meanwhile', kept: 1, endRow: 0 },
+    ])('a cancelled touch range drag puts the previous selection and focus back, rows $rows', ({ kept, endRow }) => {
+        fixture.componentRef.setInput('enableCellRangeSelection', true);
+        fixture.detectChanges();
+        const doc = document as Document & { elementFromPoint?: (x: number, y: number) => Element | null };
+        // The press lands on an unselected cell: a hold on a selected one starts no drag.
+        doc.elementFromPoint = (x: number) => (x === 10 ? cellEl(1, 'name') : cellEl(2, 'name'));
+        const range = { startRow: 0, startCol: 'id', endRow: 1, endCol: 'id' };
+        component.focusedCell.set({ rowIndex: 0, columnKey: 'id' });
+        component.cellRange.set(range);
+        const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 10 });
+        const touch = (type: string, touches: object[], changedTouches: object[]): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches });
+
+        vi.useFakeTimers();
+        try {
+            component.scrollContainerRef()!.nativeElement.dispatchEvent(touch('touchstart', [finger(10)], [finger(10)]));
+            vi.advanceTimersByTime(500);
+        } finally {
+            vi.useRealTimers();
+        }
+        globalThis.dispatchEvent(touch('touchmove', [finger(40)], [finger(40)]));
+        expect(component.cellRange()).toEqual({ startRow: 1, startCol: 'name', endRow: 2, endCol: 'name' });
+        if (kept !== undefined) {
+            fixture.componentRef.setInput('data', component.data().slice(0, kept));
+            fixture.detectChanges();
+        }
+        globalThis.dispatchEvent(touch('touchcancel', [], [finger(40)]));
+
+        expect(component.cellRange()).toEqual({ ...range, endRow });
+        expect(component.focusedCell()).toEqual({ rowIndex: 0, columnKey: 'id' });
+    });
+
     it('starts a range drag on long-press when cell range selection is enabled', () => {
         fixture.componentRef.setInput('enableCellRangeSelection', true);
         fixture.detectChanges();
@@ -5513,13 +5548,30 @@ describe('DataTableComponent - Column resize drag', () => {
         fixture.detectChanges();
     });
 
+    it('starts no column resize from a right or middle press on the handle', () => {
+        // The first handle is the ID column's.
+        const handle = fixture.nativeElement.querySelector('[role="separator"]') as HTMLElement;
+        const drag = (button: number): void => {
+            handle.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 100, bubbles: true, cancelable: true }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true }));
+            document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+        };
+
+        drag(1);
+        drag(2);
+        expect(component.columnWidths()).toEqual({});
+
+        drag(0);
+        expect(component.columnWidths()['id']).toBeDefined();
+    });
+
     it('resizing a width-less column starts from its rendered width, or 150px when there is no container or header cell to measure', () => {
         const scoreCell = fixture.nativeElement.querySelector('[data-column="score"]') as HTMLElement;
         Object.defineProperty(scoreCell, 'offsetWidth', { configurable: true, value: 180 });
         let scoreCol = component.enhancedColumns().find((c) => c.accessorKey === 'score')!;
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), scoreCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         expect(component.columnWidths()['score']).toBe('240px');
 
         component.columnWidths.set({});
@@ -5527,8 +5579,8 @@ describe('DataTableComponent - Column resize drag', () => {
         vi.spyOn(component, 'scrollContainerRef').mockReturnValue(undefined as never);
         try {
             component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), scoreCol);
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             expect(component.columnWidths()['score']).toBe('210px');
         } finally {
             vi.restoreAllMocks();
@@ -5540,8 +5592,8 @@ describe('DataTableComponent - Column resize drag', () => {
         vi.spyOn(component, 'scrollContainerRef').mockReturnValue({ nativeElement: headerlessContainer } as never);
         try {
             component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), scoreCol);
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             expect(component.columnWidths()['score']).toBe('210px');
         } finally {
             vi.restoreAllMocks();
@@ -5554,10 +5606,10 @@ describe('DataTableComponent - Column resize drag', () => {
         const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
 
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
         expect(component.columnWidths()['id']).toBe('160px');
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         expect(resizeSpy).toHaveBeenCalledWith(expect.objectContaining({
             columnKey: 'id',
             newWidth: '160px',
@@ -5572,17 +5624,21 @@ describe('DataTableComponent - Column resize drag', () => {
         const resizeSpy = vi.fn();
         component.columnResize.subscribe(resizeSpy);
         const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
-        const touchStart = { touches: [{ clientX: 100 }], preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as TouchEvent;
+        const point = { identifier: 7, clientX: 100, clientY: 0 };
+        const touchStart = {
+            touches: [point], changedTouches: [point], targetTouches: [point],
+            preventDefault: vi.fn(), stopPropagation: vi.fn(),
+        } as unknown as TouchEvent;
 
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         component.onResizeTouchStart(touchStart, idCol);
-        document.dispatchEvent(new TouchEvent('touchend'));
+        document.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
         expect(resizeSpy).not.toHaveBeenCalled();
 
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 130 }));
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 130, bubbles: true }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         expect(resizeSpy).toHaveBeenCalledTimes(1);
         expect(resizeSpy).toHaveBeenCalledWith({ columnKey: 'id', oldWidth: '100px', newWidth: '130px' });
     });
@@ -5590,29 +5646,66 @@ describe('DataTableComponent - Column resize drag', () => {
     it('clamps the column width to its minWidth', () => {
         const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0 })); // -100 -> clamps
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0, bubbles: true })); // -100 -> clamps
         expect(component.columnWidths()['id']).toBe('60px');
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
-    it('touch drag resizes the column', () => {
+    const resting = { identifier: 1, clientX: 900, clientY: 0 };
+    const finger = (clientX: number, identifier = 7) => ({ identifier, clientX, clientY: 0 });
+    const touch = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            touches, changedTouches, targetTouches: changedTouches,
+        }) as unknown as TouchEvent;
+
+    it('a touch resize follows its own finger, with another resting and a second one on a handle', () => {
         const nameCol = component.enhancedColumns().find((c) => c.accessorKey === 'name')!;
-        const touchStart = {
-            touches: [{ clientX: 100 }],
-            preventDefault: vi.fn(),
-            stopPropagation: vi.fn(),
-        } as unknown as TouchEvent;
-        component.onResizeTouchStart(touchStart, nameCol);
+        const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
+        const second = finger(500, 9);
+        component.onResizeTouchStart(touch('touchstart', [resting, finger(100)], [finger(100)]), nameCol);
+        component.onResizeTouchStart(touch('touchstart', [resting, finger(100), second], [second]), idCol);
         expect(component.isResizingColumn(nameCol)).toBe(true);
 
-        const move = new TouchEvent('touchmove');
-        Object.defineProperty(move, 'touches', { value: [{ clientX: 250 }] });
+        const move = touch('touchmove', [resting, finger(250), second], [finger(250)]);
         document.dispatchEvent(move);
+        document.dispatchEvent(touch('touchend', [resting, finger(250)], [second]));
         // name starts at 200px, delta = 250 - 100 = +150 -> 350px
         expect(component.columnWidths()['name']).toBe('350px');
+        expect(move.defaultPrevented).toBe(true);
+        expect(component.isResizingColumn(nameCol)).toBe(true);
 
-        document.dispatchEvent(new TouchEvent('touchend'));
+        document.dispatchEvent(touch('touchend', [resting], [finger(250)]));
         expect(component.isResizingColumn(nameCol)).toBe(false);
+    });
+
+    it('a cancelled touch resize puts the width back and reports nothing', () => {
+        const resizeSpy = vi.fn();
+        component.columnResize.subscribe(resizeSpy);
+        const nameCol = component.enhancedColumns().find((c) => c.accessorKey === 'name')!;
+        component.onResizeTouchStart(touch('touchstart', [finger(100)], [finger(100)]), nameCol);
+        document.dispatchEvent(touch('touchmove', [finger(250)], [finger(250)]));
+        expect(component.columnWidths()['name']).toBe('350px');
+
+        document.dispatchEvent(touch('touchcancel', [], [finger(250)]));
+
+        expect(component.columnWidths()).toEqual({});
+        expect(component.isResizingColumn(nameCol)).toBe(false);
+        expect(document.body.style.cursor).toBe('');
+        expect(resizeSpy).not.toHaveBeenCalled();
+    });
+
+    it('a resize that replaces an unreleased one reports it first', () => {
+        const resizeSpy = vi.fn();
+        component.columnResize.subscribe(resizeSpy);
+        const [idCol, nameCol] = ['id', 'name'].map((key) => component.enhancedColumns().find((c) => c.accessorKey === key)!);
+
+        component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true }));
+        // The release is lost; the next press is on another column's handle.
+        component.onResizeStart(new MouseEvent('mousedown', { clientX: 300 }), nameCol);
+
+        expect(resizeSpy.mock.calls).toEqual([[{ columnKey: 'id', oldWidth: '100px', newWidth: '160px' }]]);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('resizeLineClass reflects active vs idle state', () => {
@@ -5620,7 +5713,7 @@ describe('DataTableComponent - Column resize drag', () => {
         expect(component.resizeLineClass(idCol)).toContain('bg-transparent');
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
         expect(component.resizeLineClass(idCol)).toContain('bg-primary/70');
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('onResizeDoubleClick prevents default/propagation and auto-fits the column', () => {
@@ -6873,21 +6966,61 @@ describe('DataTableComponent fill handle (B1)', () => {
         expect(component.isCellInFillPreview(2, 'n')).toBe(true);
         expect(component.isCellInFillPreview(3, 'n')).toBe(true);
         expect(component.isCellInFillPreview(2, 'label')).toBe(false);
-        component['_onFillEnd']();
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
-    it('extends the fill preview from a touch drag', () => {
-        const rowEl = fixture.debugElement.query(By.css('[data-row-index="2"]')).nativeElement as HTMLElement;
+    const finger = (clientY: number, identifier = 7) => ({ identifier, clientX: 5, clientY });
+    const resting = { identifier: 1, clientX: 900, clientY: 0 };
+    const touch = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
+    /** The row under a point is its `clientY`; a resting finger (y 0) is over row 0. */
+    const rowsByPoint = (): void => {
         const doc = document as Document & { elementFromPoint?: (x: number, y: number) => Element | null };
-        doc.elementFromPoint = () => rowEl;
+        doc.elementFromPoint = (...[, y]) => fixture.debugElement.query(By.css(`[data-row-index="${y}"]`)).nativeElement as HTMLElement;
         component.focusedCell.set({ rowIndex: 0, columnKey: 'n' });
-        component.onFillHandleStart(new MouseEvent('mousedown'));
-        const touchMove = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
-            touches: [{ clientX: 5, clientY: 5 }],
-        }) as unknown as TouchEvent;
-        document.dispatchEvent(touchMove);
-        expect(component['_fillPreviewEndRow']()).toBe(2);
-        component['_onFillEnd']();
+    };
+
+    it('a right or middle press on the fill handle writes no cell', () => {
+        rowsByPoint();
+        component.fillHandlePosition.set({ top: 12, left: 34 });
+        fixture.detectChanges();
+        const handle = fixture.nativeElement.querySelector('[data-slot="fill-handle"]') as HTMLElement;
+        const before = structuredClone(component.data());
+
+        for (const button of [1, 2]) {
+            handle.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, cancelable: true }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 5, clientY: 3, bubbles: true }));
+            expect(component.isCellInFillPreview(2, 'n')).toBe(false);
+            document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+        }
+
+        expect(component.data()).toEqual(before);
+    });
+
+    it('a touch fill drag follows its own finger and fills on that finger leaving', () => {
+        rowsByPoint();
+        const second = finger(1, 9);
+        component.onFillHandleStart(touch('touchstart', [resting, finger(0)], [finger(0)]));
+        component.onFillHandleStart(touch('touchstart', [resting, finger(0), second], [second]));
+
+        document.dispatchEvent(touch('touchmove', [resting, finger(3), second], [finger(3)]));
+        document.dispatchEvent(touch('touchend', [resting, finger(3)], [second]));
+        expect(component.isCellInFillPreview(3, 'n')).toBe(true);
+        expect(component.data().map((r) => r.n)).toEqual([1, 2, 0, 0]);
+
+        document.dispatchEvent(touch('touchend', [resting], [finger(3)]));
+        expect(component.data().map((r) => r.n)).toEqual([1, 1, 1, 1]);
+    });
+
+    it('a cancelled touch fill drag fills nothing', () => {
+        rowsByPoint();
+        component.onFillHandleStart(touch('touchstart', [finger(0)], [finger(0)]));
+        document.dispatchEvent(touch('touchmove', [finger(3)], [finger(3)]));
+
+        document.dispatchEvent(touch('touchcancel', [], [finger(3)]));
+
+        expect(component.isCellInFillPreview(3, 'n')).toBe(false);
+        expect(component.data().map((r) => r.n)).toEqual([1, 2, 0, 0]);
     });
 
     it('is a no-op with no fillSeries emitted when the column has no valueSetter', () => {
@@ -6921,17 +7054,6 @@ describe('DataTableComponent fill handle (B1)', () => {
         const spy = vi.spyOn(evt, 'preventDefault');
         component.onFillHandleStart(evt);
         expect(spy).not.toHaveBeenCalled();
-    });
-
-    it('_onFillMove ignores move events with no coordinate (empty touch list)', () => {
-        component.focusedCell.set({ rowIndex: 0, columnKey: 'n' });
-        component.onFillHandleStart(new MouseEvent('mousedown'));
-        const touchMove = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
-            touches: [],
-        }) as unknown as TouchEvent;
-        document.dispatchEvent(touchMove);
-        expect(component['_fillPreviewEndRow']()).toBe(0);
-        component['_onFillEnd']();
     });
 });
 

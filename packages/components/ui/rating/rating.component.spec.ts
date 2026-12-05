@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, ElementRef, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { FormsModule } from '@angular/forms';
+import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RatingComponent } from './rating.component';
 
@@ -463,11 +463,22 @@ describe('RatingComponent', () => {
             expect(r.hoverValue()).toBe(4);
         });
 
+        function root(): HTMLElement {
+            return fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
+        }
+        /** Puts a finger down on a star; the later events go to the row, where a real touch's target bubbles to. */
+        function press(index: number): void {
+            buttons()[index].dispatchEvent(touchEvent('touchstart', 0));
+        }
+        const starX = (index: number): number => {
+            const rect = buttons()[index].getBoundingClientRect();
+            return rect.left + rect.width / 2;
+        };
+
         it('tracks hover across touchmove using the closest star', () => {
             const r = rating();
-            const target = buttons()[2].getBoundingClientRect();
-            const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
-            root.dispatchEvent(touchEvent('touchmove', target.left + target.width / 2));
+            press(0);
+            root().dispatchEvent(touchEvent('touchmove', starX(2)));
             fixture.detectChanges();
             expect(r.hoverValue()).toBe(3);
         });
@@ -477,53 +488,88 @@ describe('RatingComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
             const r = rating();
-            const target = buttons()[2].getBoundingClientRect();
-            const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
-            root.dispatchEvent(touchEvent('touchmove', target.left + 1));
+            press(0);
+            root().dispatchEvent(touchEvent('touchmove', buttons()[2].getBoundingClientRect().left + 1));
             fixture.detectChanges();
             expect(r.hoverValue()).toBe(2.5);
         });
 
-        it('commits the value on touchend', () => {
+        it('commits the previewed value on touchend and keeps the tap click from following', () => {
             const r = rating();
-            r.hoverValue.set(4);
-            const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
-            root.dispatchEvent(touchEvent('touchend', 0));
+            press(3);
+            const end = touchEvent('touchend', 0);
+            root().dispatchEvent(end);
             fixture.detectChanges();
             expect(component.value()).toBe(4);
             expect(r.hoverValue()).toBeNull();
+            expect(end.defaultPrevented).toBe(true);
         });
 
         it('toggles off on touchend when committing the same value', async () => {
             component.value.set(2);
             fixture.detectChanges();
             await fixture.whenStable();
-            const r = rating();
-            r.hoverValue.set(2);
-            const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
-            root.dispatchEvent(touchEvent('touchend', 0));
+            press(1);
+            root().dispatchEvent(touchEvent('touchend', 0));
             fixture.detectChanges();
             expect(component.value()).toBe(0);
         });
 
-        it('ignores touchmove when disabled', async () => {
-            component.disabled.set(true);
+        it('a tap on a star glyph commits, though the preview redraws the glyph under the finger', () => {
+            Element.prototype.getBoundingClientRect = originalRect;
+            const box = buttons()[4].querySelector('svg')!.getBoundingClientRect();
+            const x = box.left + box.width / 2;
+            // What the finger really lands on; its events keep going there even once it is replaced.
+            const landed = document.elementFromPoint(x, box.top + box.height / 2)!;
+            expect(buttons()[4].contains(landed)).toBe(true);
+
+            landed.dispatchEvent(touchEvent('touchstart', x));
             fixture.detectChanges();
-            await fixture.whenStable();
+            landed.dispatchEvent(touchEvent('touchend', x));
+
+            expect(component.value()).toBe(5);
+        });
+
+        const resting = { identifier: 1, clientX: 500, clientY: 0 };
+        const finger = (clientX: number, identifier = 7) => ({ identifier, clientX, clientY: 0 });
+        const withFingers = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
+
+        it('a swipe follows its own finger, with another resting and a second one on the stars', () => {
             const r = rating();
-            const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
-            root.dispatchEvent(touchEvent('touchmove', 50));
+            const second = finger(starX(4), 9);
+            buttons()[0].dispatchEvent(withFingers('touchstart', [resting, finger(starX(0))], [finger(starX(0))]));
+            buttons()[4].dispatchEvent(withFingers('touchstart', [resting, finger(starX(0)), second], [second]));
+            expect(r.hoverValue()).toBe(1);
+
+            root().dispatchEvent(withFingers('touchmove', [resting, finger(starX(1)), second], [finger(starX(1))]));
+            root().dispatchEvent(withFingers('touchend', [resting, finger(starX(1))], [second]));
+            expect(r.hoverValue()).toBe(2);
+            expect(component.value()).toBe(3);
+
+            root().dispatchEvent(withFingers('touchend', [resting], [finger(starX(1))]));
+            expect(component.value()).toBe(2);
+        });
+
+        it('a cancelled swipe changes nothing and drops the preview', () => {
+            const r = rating();
+            press(0);
+            root().dispatchEvent(touchEvent('touchmove', starX(2)));
+            root().dispatchEvent(touchEvent('touchcancel', 0));
+
+            expect(component.value()).toBe(3);
             expect(r.hoverValue()).toBeNull();
         });
 
-        it('ignores touchend when disabled', async () => {
-            component.disabled.set(true);
+        it.each(['disabled', 'readonly'] as const)('a swipe neither previews nor commits while %s', async (state) => {
+            component[state].set(true);
             fixture.detectChanges();
             await fixture.whenStable();
             const r = rating();
-            r.hoverValue.set(3);
-            const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
-            root.dispatchEvent(touchEvent('touchend', 0));
+            press(2);
+            root().dispatchEvent(touchEvent('touchmove', starX(3)));
+            root().dispatchEvent(touchEvent('touchend', 0));
+            expect(r.hoverValue()).toBeNull();
             expect(component.value()).toBe(3);
         });
     });
@@ -594,6 +640,44 @@ describe('RatingComponent', () => {
             const root = fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
             expect(root.getAttribute('class') ?? '').toContain('my-custom-class');
         });
+    });
+});
+
+/** Reads the control's value in its template and listens to no output, so nothing else marks it for check. */
+@Component({
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `<ui-rating [formControl]="stars" /><output>{{ stars.value }}</output>`,
+    imports: [RatingComponent, ReactiveFormsModule],
+})
+class FormValueReaderHostComponent {
+    readonly stars = new FormControl(0, { nonNullable: true });
+}
+
+describe('RatingComponent — a form value read by an OnPush parent', () => {
+    it('is redrawn after every tap', async () => {
+        const fixture = TestBed.createComponent(FormValueReaderHostComponent);
+        const element = fixture.nativeElement as HTMLElement;
+        document.body.appendChild(element);
+        await fixture.whenStable();
+        const touch = (type: string, point: { clientX: number; clientY: number }): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: [point] });
+        const tap = async (index: number): Promise<void> => {
+            const star = element.querySelectorAll('button')[index];
+            const box = star.getBoundingClientRect();
+            const point = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+            star.dispatchEvent(touch('touchstart', point));
+            await fixture.whenStable();
+            star.dispatchEvent(touch('touchend', point));
+            await fixture.whenStable();
+        };
+
+        // The first tap also turns the control dirty and touched, which redraws the parent anyway.
+        await tap(2);
+        await tap(4);
+
+        expect(fixture.componentInstance.stars.value).toBe(5);
+        expect(element.querySelector('output')!.textContent).toBe('5');
+        element.remove();
     });
 });
 

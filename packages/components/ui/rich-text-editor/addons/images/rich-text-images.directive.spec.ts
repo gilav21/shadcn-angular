@@ -536,8 +536,8 @@ describe('RichTextImagesDirective', () => {
 
         overlayButton(fixture, resizer(fixture)!.handleLabel('se'))
             .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 0, clientY: 0 }));
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40, clientY: 40 }));
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40, clientY: 40, bubbles: true }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         expect([img.style.width, img.style.height]).toEqual(['140px', '112px']);
 
         cmp.undo();

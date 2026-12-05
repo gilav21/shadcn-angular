@@ -85,6 +85,16 @@ describe('ComparisonSliderComponent — pointer & resize interactions', () => {
         expect(component.position()).toBe(75);
     });
 
+    it('starts no drag from a right or middle press', () => {
+        for (const button of [1, 2]) {
+            root.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 100, clientY: 0, bubbles: true }));
+            globalThis.window.dispatchEvent(new MouseEvent('mousemove', { clientX: 300, clientY: 0 }));
+            globalThis.window.dispatchEvent(new MouseEvent('mouseup', { button }));
+        }
+
+        expect(component.position()).toBe(50);
+    });
+
     it('clamps pointer position beyond the right edge to 100', () => {
         root.dispatchEvent(new MouseEvent('mousedown', { clientX: 999, clientY: 0, bubbles: true }));
         expect(component.position()).toBe(100);
