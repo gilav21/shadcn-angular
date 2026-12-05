@@ -115,6 +115,9 @@ describe('BentoGridComponent controls inside a widget (browser)', () => {
         const grid = fixture.debugElement.children[0].componentInstance as BentoGridComponent;
         const button = root.querySelector<HTMLButtonElement>('.bento-item button')!;
         const field = root.querySelector('input')!;
+        // Every change, not just the final selection: two wrong toggles cancel out.
+        const changes: string[][] = [];
+        grid.selectionChange.subscribe(ids => changes.push(ids));
 
         button.focus();
         await userEvent.keyboard('{Enter} ');
@@ -124,10 +127,10 @@ describe('BentoGridComponent controls inside a widget (browser)', () => {
 
         expect((fixture.componentInstance.widget!.instance as CounterWidget).count).toBe(3);
         expect(field.value).toBe('a b');
-        expect(grid.selectedItemIds()).toEqual([]);
+        expect(changes).toEqual([]);
 
         root.querySelector<HTMLElement>('.bento-item')!.focus();
         await userEvent.keyboard('{Enter}');
-        expect(grid.selectedItemIds()).toEqual(['1']);
+        expect(changes).toEqual([['1']]);
     });
 });

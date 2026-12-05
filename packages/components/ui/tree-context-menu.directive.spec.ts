@@ -236,14 +236,15 @@ describe('TreeContextMenuDirective', () => {
     const { fixture, comp, treeEl, item } = setup();
     const tree = treeEl.querySelector<HTMLElement>('[role="tree"]') as HTMLElement;
     await userEvent.click(item('src').querySelector('button') as HTMLElement);
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    // The last row, so the tree's own middle (where the browser aims the menu key) is not it.
+    await userEvent.keyboard('{End}');
     fixture.detectChanges();
     expect(document.activeElement).toBe(tree);
 
     await userEvent.keyboard('{Shift>}{F10}{/Shift}');
 
-    expect(comp.events.map((e) => (e.node as { key: string }).key)).toEqual(['main']);
-    const row = (item('main').firstElementChild as HTMLElement).getBoundingClientRect();
+    expect(comp.events.map((e) => (e.node as { key: string }).key)).toEqual(['assets']);
+    const row = (item('assets').firstElementChild as HTMLElement).getBoundingClientRect();
     const [x, y] = vi.mocked(comp.menu.show).mock.calls[0];
     expect(x).toBeGreaterThanOrEqual(row.left);
     expect(x).toBeLessThanOrEqual(row.right);
