@@ -4258,12 +4258,12 @@
       "lines": 100
     },
     "rating/rating.component.spec.ts": {
-      "bytes": 28859,
-      "lines": 706
+      "bytes": 30700,
+      "lines": 744
     },
     "rating/rating.component.ts": {
-      "bytes": 15470,
-      "lines": 429
+      "bytes": 15772,
+      "lines": 434
     },
     "rating/rating.locales.ts": {
       "bytes": 1501,
