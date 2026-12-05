@@ -362,7 +362,7 @@ export class RichTextImageResizerComponent implements OnDestroy {
         event.stopPropagation();
 
         const t = this.target();
-        if (!t || isDragHeld(this.dragCleanup, event)) return;
+        if (!t || ('button' in event && event.button !== 0) || isDragHeld(this.dragCleanup, event)) return;
         // A resize still running lost its release: finish it, so that its size is recorded.
         if (this.dragCleanup) {
             this.dragCleanup();

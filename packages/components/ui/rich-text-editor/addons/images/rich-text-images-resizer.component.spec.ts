@@ -172,6 +172,19 @@ describe('RichTextImageResizerComponent', () => {
             expect([img.style.width, other.style.width]).toEqual(['150px', '']);
         });
 
+        it('starts no resize from a right or middle press', () => {
+            let ended = 0;
+            component.resizeEnd.subscribe(() => ended++);
+
+            for (const button of [1, 2]) {
+                component.startResize(new MouseEvent('mousedown', { button, clientX: 0, clientY: 0 }), 'se');
+                document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, bubbles: true }));
+                document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+            }
+
+            expect([img.style.width, ended]).toEqual(['', 0]);
+        });
+
         it('a resize that replaces an unreleased one reports it first', () => {
             let ended = 0;
             component.resizeEnd.subscribe(() => ended++);

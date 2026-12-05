@@ -23,6 +23,11 @@ export interface BrushSelection {
 
 type BrushMode = 'idle' | 'create' | 'move' | 'resize-start' | 'resize-end';
 
+/** A press of any mouse button but the primary one, which starts no brush. */
+function isOtherButton(evt: MouseEvent | TouchEvent): boolean {
+    return 'button' in evt && evt.button !== 0;
+}
+
 /**
  * Controlled zoom/pan/brush overlay for dense cartesian charts. Works in
  * pixel space along the x-axis; the host chart maps pixels↔domain via a scale.
@@ -290,6 +295,7 @@ export class ChartBrushComponent {
      * sets `touch-action: none`).
      */
     onCreateDown(evt: MouseEvent | TouchEvent): void {
+        if (isOtherButton(evt)) return;
         evt.preventDefault();
         const x = this.pressX(evt);
         if (x !== null) this.beginCreate(x, evt);
@@ -301,6 +307,7 @@ export class ChartBrushComponent {
      * track underneath and start a new selection via {@link onCreateDown}.
      */
     onMoveDown(evt: MouseEvent | TouchEvent): void {
+        if (isOtherButton(evt)) return;
         evt.preventDefault();
         evt.stopPropagation();
         const x = this.pressX(evt);
@@ -313,6 +320,7 @@ export class ChartBrushComponent {
      * also read as a band move or a new selection.
      */
     onResizeDown(evt: MouseEvent | TouchEvent, edge: 'start' | 'end'): void {
+        if (isOtherButton(evt)) return;
         evt.preventDefault();
         evt.stopPropagation();
         const x = this.pressX(evt);

@@ -165,6 +165,7 @@ export class NodeEditorMinimapComponent {
       this.dragging.set(false);
       return;
     }
+    if (event.button !== 0) return;
     this.dragging.set(true);
     this.navigateTo(event);
   }

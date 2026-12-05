@@ -954,7 +954,7 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
      * No-op while {@link editable} is false.
      */
     onResizeStart(event: MouseEvent | TouchEvent, item: DashboardItem, direction: ResizeDirection): void {
-        if (!this.editable()) return;
+        if (!this.editable() || ('button' in event && event.button !== 0)) return;
         event.preventDefault();
         event.stopPropagation();
         if (isDragHeld(this.resizeDragCleanup, event) || isDragHeld(this.touchDragCleanup, event)) return;

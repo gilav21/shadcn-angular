@@ -1372,9 +1372,10 @@ export class NodeEditorComponent {
       return;
     }
 
+    // Only the primary button draws a wire or drags a node; any press still selects.
     const port = this.portFromEvent(event);
     if (port) {
-      this.beginConnect(port, event);
+      if (event.button === 0) this.beginConnect(port, event);
       return;
     }
 
@@ -1389,7 +1390,7 @@ export class NodeEditorComponent {
 
     // A press on the consumer's own control inside a node view selects the
     // node but must NOT start a drag — otherwise the control cannot be used.
-    if (this.landedOnInteractive(event)) return;
+    if (event.button !== 0 || this.landedOnInteractive(event)) return;
     this.beginDrag(nodeId, event, collapseTo);
   }
 

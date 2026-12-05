@@ -6787,6 +6787,30 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
         expect(changes[0]).toContain(mouseWidth);
     });
 
+    it('a middle press starts no table column resize or cell drag', () => {
+        const table = seedTable();
+        const [a1] = Array.from(table.rows[0].cells);
+        const b2 = table.rows[1].cells[1];
+        const before = a1.style.width;
+        fixture.detectChanges();
+        const press = (point: { x: number; y: number }): void => {
+            const event = { button: 1, target: a1, clientX: point.x, clientY: point.y, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+            component.onEditorMouseMove(event as unknown as MouseEvent);
+            component.onEditorMouseDown(event as unknown as MouseEvent);
+        };
+        const border = onEndBorder(a1);
+
+        press(border);
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: border.x + 40, clientY: border.y }));
+        expect(a1.style.width).toBe(before);
+        window.dispatchEvent(new MouseEvent('mouseup', { button: 1 }));
+
+        press(centre(a1));
+        b2.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: centre(b2).x, clientY: centre(b2).y }));
+        expect(component.tableCellSelected()).toEqual([]);
+        document.dispatchEvent(new MouseEvent('mouseup', { button: 1, bubbles: true }));
+    });
+
     it('a finger on a cell leaves a running mouse column resize to finish', () => {
         const table = seedTable();
         const [a1] = Array.from(table.rows[0].cells);

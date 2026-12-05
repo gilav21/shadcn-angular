@@ -5548,6 +5548,23 @@ describe('DataTableComponent - Column resize drag', () => {
         fixture.detectChanges();
     });
 
+    it('starts no column resize from a right or middle press on the handle', () => {
+        // The first handle is the ID column's.
+        const handle = fixture.nativeElement.querySelector('[role="separator"]') as HTMLElement;
+        const drag = (button: number): void => {
+            handle.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 100, bubbles: true, cancelable: true }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true }));
+            document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+        };
+
+        drag(1);
+        drag(2);
+        expect(component.columnWidths()).toEqual({});
+
+        drag(0);
+        expect(component.columnWidths()['id']).toBeDefined();
+    });
+
     it('resizing a width-less column starts from its rendered width, or 150px when there is no container or header cell to measure', () => {
         const scoreCell = fixture.nativeElement.querySelector('[data-column="score"]') as HTMLElement;
         Object.defineProperty(scoreCell, 'offsetWidth', { configurable: true, value: 180 });
@@ -6962,6 +6979,23 @@ describe('DataTableComponent fill handle (B1)', () => {
         doc.elementFromPoint = (...[, y]) => fixture.debugElement.query(By.css(`[data-row-index="${y}"]`)).nativeElement as HTMLElement;
         component.focusedCell.set({ rowIndex: 0, columnKey: 'n' });
     };
+
+    it('a right or middle press on the fill handle writes no cell', () => {
+        rowsByPoint();
+        component.fillHandlePosition.set({ top: 12, left: 34 });
+        fixture.detectChanges();
+        const handle = fixture.nativeElement.querySelector('[data-slot="fill-handle"]') as HTMLElement;
+        const before = structuredClone(component.data());
+
+        for (const button of [1, 2]) {
+            handle.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, cancelable: true }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 5, clientY: 3, bubbles: true }));
+            expect(component.isCellInFillPreview(2, 'n')).toBe(false);
+            document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+        }
+
+        expect(component.data()).toEqual(before);
+    });
 
     it('a touch fill drag follows its own finger and fills on that finger leaving', () => {
         rowsByPoint();

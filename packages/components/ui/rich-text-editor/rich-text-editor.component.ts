@@ -4115,6 +4115,8 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         if (cell && this.handleModifiedCellClick(event, cell)) return;
 
         this.clearCellSelection();
+        // A right press returned above; no other button but the primary one starts a drag either.
+        if (event.button !== 0) return;
 
         if (this.startTableResize(event, cell, event.clientX, this.tableResizeCursor())) {
             return;

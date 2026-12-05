@@ -193,6 +193,14 @@ describe('CanvasPointerMachine', () => {
       expect(machine.viewport).toEqual({ x: -20, y: 30, zoom: 1 });
     });
 
+    it('does not pan from a right press while space is held', () => {
+      machine.setSpacePressed(true);
+
+      expect(down(machine, 100, 100, 'empty', 1, 2)).toBe(false);
+      expect(move(machine, 150, 120)).toBe(false);
+      expect(machine.viewport).toEqual({ x: 0, y: 0, zoom: 1 });
+    });
+
     it('stops treating item drags as pans once space is released', () => {
       machine.setSpacePressed(true);
       machine.setSpacePressed(false);

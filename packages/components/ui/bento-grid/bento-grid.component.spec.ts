@@ -815,6 +815,22 @@ describe('BentoGridComponent', () => {
             ]);
         });
 
+        it('starts no resize from a right or middle press on a grip', () => {
+            const grid = getGrid();
+            const grip = fixture.nativeElement.querySelector('.bento-item .cursor-e-resize') as HTMLElement;
+            const press = (button: number): void => {
+                grip.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 100, clientY: 100, bubbles: true, cancelable: true }));
+            };
+
+            press(1);
+            press(2);
+            expect(grid.resizingItemId()).toBeNull();
+
+            press(0);
+            expect(grid.resizingItemId()).toBe('1');
+            globalThis.window.dispatchEvent(new MouseEvent('mouseup'));
+        });
+
         it('onResizeStart does nothing when not editable, outside a bento-item, or for an item with no grid ancestor', () => {
             const grid = getGrid();
             const start = (target: EventTarget): void => {

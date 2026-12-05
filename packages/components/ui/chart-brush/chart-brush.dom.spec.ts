@@ -62,6 +62,27 @@ describe('ChartBrushComponent DOM handlers', () => {
         return evt;
     }
 
+    it('starts no brush from a right or middle press, on the track, the band or an edge', () => {
+        mouse(rects()[0], 'mousedown', 20);
+        mouse(window, 'mousemove', 80);
+        mouse(window, 'mouseup', 80);
+        fixture.detectChanges();
+        const emitted: (BrushSelection | null)[] = [];
+        component.selectionChange.subscribe(s => emitted.push(s));
+
+        expect(rects()).toHaveLength(4);
+        for (const rect of rects()) {
+            for (const button of [1, 2]) {
+                rect.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 40, clientY: 10, bubbles: true, cancelable: true }));
+                mouse(window, 'mousemove', 200);
+                mouse(window, 'mouseup', 200);
+            }
+        }
+
+        expect(emitted).toEqual([]);
+        expect(component.current()).toEqual({ start: 20, end: 80 });
+    });
+
     it('creates a selection from a mouse drag driven entirely through the DOM', () => {
         let emitted: BrushSelection | null | undefined;
         component.selectionChange.subscribe(s => (emitted = s));

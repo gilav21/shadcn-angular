@@ -3156,7 +3156,7 @@ export class DataTableComponent<T>
    */
   onFillHandleStart(event: MouseEvent | TouchEvent): void {
     const source = this.fillSourceRange();
-    if (!source) return;
+    if (!source || ("button" in event && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
     if (isDragHeld(this._fillDragCleanup, event)) return;
@@ -6564,6 +6564,7 @@ export class DataTableComponent<T>
    * viewport edge.
    */
   onResizeStart(event: MouseEvent, col: CellStyleColumn): void {
+    if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     this.startResize(event, col);
