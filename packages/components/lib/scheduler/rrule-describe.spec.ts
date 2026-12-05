@@ -61,6 +61,9 @@ const RULES: [rule: string, en: string, he: string][] = [
         'כל שנה ביום שני הראשון, כשהוא חל בימים 1, 2, 3, 4, 5, 6 ו-7'],
     ['FREQ=YEARLY;BYDAY=FR;BYMONTHDAY=13', 'Every year on every Friday, when it falls on day 13 of every month', 'כל שנה בכל יום שישי, כשהוא חל ביום 13 בכל חודש'],
     ['FREQ=YEARLY;BYDAY=FR;BYMONTH=3;BYMONTHDAY=13', 'Every year on Friday, when it falls on day 13 in March', 'כל שנה ביום שישי, כשהוא חל ביום 13 במרץ'],
+    // One plain weekday among ordinals matches in every month, so the month days still say which month.
+    ['FREQ=YEARLY;BYDAY=FR,1MO;BYMONTHDAY=13', 'Every year on the first Monday and every Friday, when they fall on day 13 of every month',
+        'כל שנה ביום שני הראשון ובכל יום שישי, כשהם חלים ביום 13 בכל חודש'],
     ['FREQ=YEARLY;BYMONTHDAY=1', 'Every year on day 1 of every month', 'כל שנה ביום 1 בכל חודש'],
     ['FREQ=DAILY;BYMONTHDAY=1,15', 'Every day on days 1 and 15 of every month', 'כל יום בימים 1 ו-15 בכל חודש'],
 
@@ -85,6 +88,8 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=DAILY;BYDAY=MO;BYSETPOS=1', 'Every day on Monday, the first of these each day', 'כל יום ביום שני, הראשון מביניהם בכל יום'],
     ['FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1', `Every week on ${WEEKDAYS_EN}, the last of these each week`, `כל שבוע בימים ${WEEKDAYS_HE}, האחרון מביניהם בכל שבוע`],
     ['FREQ=MONTHLY;BYMONTHDAY=3,1,2;BYSETPOS=-1', 'Every month on days 1, 2 and 3, the last of these each month', 'כל חודש בימים 1, 2 ו-3, האחרון מביניהם בכל חודש'],
+    ['FREQ=MONTHLY;BYMONTHDAY=1,2,3;BYSETPOS=-2', 'Every month on days 1, 2 and 3, the second-to-last of these each month',
+        'כל חודש בימים 1, 2 ו-3, זה שלפני האחרון מביניהם בכל חודש'],
     ['FREQ=MONTHLY;BYMONTH=6,1;BYSETPOS=1', 'Every month in January and June, the first of these each month', 'כל חודש בינואר וביוני, הראשון מביניהם בכל חודש'],
     ['FREQ=MONTHLY;BYDAY=2MO;BYSETPOS=1', 'Every month on the second Monday, the first of these each month', 'כל חודש ביום שני השני, הראשון מביניהם בכל חודש'],
     [
@@ -120,6 +125,7 @@ describe('describeRRule', () => {
         // Region tags reach their language; an unknown language falls back to English.
         expect(describeRRule('FREQ=DAILY', 'he-IL')).toBe('כל יום');
         expect(describeRRule('FREQ=DAILY', 'iw')).toBe('כל יום');
+        expect(describeRRule('FREQ=DAILY', 'he_IL')).toBe('כל יום');
         expect(describeRRule('FREQ=DAILY', 'sw')).toBe('Every day');
         expect(describeRRule('FREQ=DAILY')).toBe('Every day');
     });
@@ -173,6 +179,14 @@ describe('describeRRule', () => {
             ['FREQ=MONTHLY;BYDAY=-1FR', 'Every month on the last Friday'],
         ];
         for (const [rule, en] of cases) expect(describeRRule(rule, 'en', series), rule).toBe(en);
+        // DTSTART on Sunday 3 January 2027 off a Monday/Wednesday pattern: weeks starting on Monday put it in the
+        // week of 28 December, so 4 and 6 January are skipped; weeks starting on Sunday make them its own week.
+        const sunday = { start: '2027-01-03T09:00:00-05:00', timeZone: 'America/New_York' };
+        const firstWeek = (wkst: string): number => expandRecurrence([{ ...daily(sunday.start), rrule: `FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE${wkst}` }], [],
+            { start: Date.parse('2027-01-04T00:00:00Z'), end: Date.parse('2027-01-08T00:00:00Z') }).occurrences.length;
+        expect([firstWeek(''), firstWeek(';WKST=SU')]).toEqual([0, 2]);
+        expect(describeRRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE', 'en', sunday)).toBe('Every 2 weeks on Monday and Wednesday, weeks starting on Monday');
+        expect(describeRRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;WKST=SU', 'en', sunday)).toBe('Every 2 weeks on Monday and Wednesday, weeks starting on Sunday');
         expect(describeRRule('FREQ=YEARLY', 'he', series)).toBe('כל שנה ב-15 ביוני');
         // An all-day series keeps its UTC day, which is 14 June in New York.
         const allDay = { start: '2027-06-15T00:00:00Z', timeZone: 'America/New_York', allDay: true };

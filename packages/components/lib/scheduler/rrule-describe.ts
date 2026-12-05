@@ -1,7 +1,7 @@
 import { withStartDefaults } from './recurrence';
 import { parseRRule } from './rrule';
 import type { ByDay, Frequency, InstantInput, RRule, RRuleUntil, Weekday } from './types';
-import { fromZoned, toEpoch, zonedParts } from './zoned';
+import { fromZoned, toEpoch, weekdayOf, zonedParts } from './zoned';
 
 /** A calendar date, for the UNTIL phrase. */
 export interface TextDate {
@@ -194,7 +194,8 @@ const HE: RecurrenceTextLocale = {
         const among = isMondayToFriday(days) ? 'שני עד שישי' : heAnd(days.map(day => HE_DAYS[day]));
         return `ביום ${heAnd(positions.map(heOrdinal))} מבין הימים ${among}`;
     },
-    ofThese: (positions, freq) => `${heAnd(positions.map(heOrdinal))} מביניהם בכל ${HE_UNITS[freq][0]}`,
+    // A pronoun heads the relative clause "שלפני האחרון", which has no noun of its own here.
+    ofThese: (positions, freq) => `${heAnd(positions.map(n => (n === -2 ? 'זה שלפני האחרון' : heOrdinal(n))))} מביניהם בכל ${HE_UNITS[freq][0]}`,
     everyMonth: 'בכל חודש',
     fallsOn: (dayPhrase, dayCount, monthDays) => `${dayPhrase}, ${dayCount > 1 ? 'כשהם חלים' : 'כשהוא חל'} ${heMonthDays(monthDays)}`,
     yearlyOn: (month, day) => `ב-${day} ב${HE_MONTHS[month - 1]}`,
@@ -213,7 +214,7 @@ export const RECURRENCE_TEXT_LOCALES: Readonly<Record<string, RecurrenceTextLoca
 
 function localeFor(locale: string | RecurrenceTextLocale): RecurrenceTextLocale {
     if (typeof locale !== 'string') return locale;
-    return RECURRENCE_TEXT_LOCALES[locale.split('-')[0].toLowerCase()] ?? EN;
+    return RECURRENCE_TEXT_LOCALES[locale.split(/[-_]/)[0].toLowerCase()] ?? EN;
 }
 
 const dateOf = ({ year, month, day }: TextDate): TextDate => ({ year, month, day });
@@ -313,8 +314,9 @@ function isEveryWeekday(rule: RRule): boolean {
 /** The month phrase: BYMONTH, or "of every month" for month days a daily or yearly rule would otherwise leave unanchored. */
 function monthPhrase(rule: RRule, text: RecurrenceTextLocale): string {
     if (rule.byMonth) return text.inMonths(rule.byMonth);
-    // Beside a weekday ordinal ("the first Monday" of the year) "of every month" would make the ordinal read as monthly.
-    const ordinals = rule.byDay !== undefined && !isPlain(rule.byDay);
+    // Beside weekday ordinals only ("the first Monday" of the year) "of every month" would make them read as monthly;
+    // one plain weekday among them still matches in every month.
+    const ordinals = rule.byDay !== undefined && rule.byDay.every(({ ordinal }) => ordinal !== undefined);
     return rule.byMonthDay && !ordinals && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
 }
 
@@ -330,10 +332,11 @@ function sameWeeks(days: readonly Weekday[], a: Weekday, b: Weekday): boolean {
  * picks from a week (BYSETPOS) on weekdays that weeks starting on Sunday or on
  * Monday would group differently. "Every 2 weeks on Monday and Wednesday" is
  * the same under any of those, "every 2 weeks on Tuesday and Sunday" is not.
+ * DTSTART's weekday counts too: it always occurs, and its week is the first.
  */
-function weekStartMatters(rule: RRule): boolean {
+function weekStartMatters(rule: RRule, startDay: Weekday | undefined): boolean {
     if (rule.freq !== 'WEEKLY' || ((rule.interval ?? 1) === 1 && !rule.bySetPos)) return false;
-    const days = weekdaysOf(rule.byDay ?? []);
+    const days = [...weekdaysOf(rule.byDay ?? []), ...(startDay === undefined ? [] : [startDay])];
     const start = rule.wkst ?? 1;
     return ([0, 1] as const).some(assumed => !sameWeeks(days, start, assumed));
 }
@@ -367,10 +370,11 @@ function pattern(rule: RRule, text: RecurrenceTextLocale): string {
  */
 export function describeRRule(rule: RRule | string, locale: string | RecurrenceTextLocale = 'en', series?: DescribedSeries): string {
     const given = typeof rule === 'string' ? parseRRule(rule) : rule;
-    const parsed = normalized(series ? withStartDefaults(given, zonedParts(series.start, seriesZone(series))) : given);
+    const first = series && zonedParts(series.start, seriesZone(series));
+    const parsed = normalized(first ? withStartDefaults(given, first) : given);
     const text = localeFor(locale);
     const phrases = [pattern(parsed, text)];
-    if (weekStartMatters(parsed)) phrases.push(text.weekStartsOn(parsed.wkst ?? 1));
+    if (weekStartMatters(parsed, first && weekdayOf(first.year, first.month, first.day))) phrases.push(text.weekStartsOn(parsed.wkst ?? 1));
     if (parsed.count !== undefined) phrases.push(text.times(parsed.count));
     if (parsed.until) phrases.push(untilPhrase(parsed.until, text, series));
     return phrases.join(', ');
