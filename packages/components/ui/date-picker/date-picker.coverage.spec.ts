@@ -338,10 +338,10 @@ describe('DatePickerComponent CVA registration through forms', () => {
 describe('date pickers inside a form and a localized app', () => {
   const day = new Date(2024, 2, 9);
 
-  async function render() {
+  async function render(appLocale = 'de') {
     await TestBed.configureTestingModule({
       imports: [FormHost],
-      providers: [{ provide: UI_LOCALE_ID, useValue: signal('de') }],
+      providers: [{ provide: UI_LOCALE_ID, useValue: signal(appLocale) }],
     }).compileComponents();
     const fixture = TestBed.createComponent(FormHost);
     fixture.detectChanges();
@@ -364,7 +364,7 @@ describe('date pickers inside a form and a localized app', () => {
     expect(triggers().map((button) => button.disabled)).toEqual([false, false]);
   });
 
-  it.each([0, 1])('closes an open popup when its form control is disabled (picker %i)', async (index) => {
+  it.each([0, 1])('closes an open popup when the picker is disabled (picker %i)', async (index) => {
     const { fixture, host, triggers } = await render();
     const calendar = () => (fixture.nativeElement as HTMLElement).querySelector('ui-calendar');
 
@@ -377,15 +377,36 @@ describe('date pickers inside a form and a localized app', () => {
     expect(calendar()).toBeNull();
   });
 
-  it("names the month in the app's UI locale when none is given", async () => {
-    const { fixture, host, triggers } = await render();
+  it.each([DatePickerComponent, DateRangePickerComponent])(
+    'closes an open popup when its disabled input turns on (%s)',
+    async (picker) => {
+      const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+      fixture.detectChanges();
+      fixture.componentInstance.toggleOpen();
+      fixture.detectChanges();
+
+      fixture.componentRef.setInput('disabled', true);
+      await fixture.whenStable();
+
+      expect(fixture.componentInstance.isOpen()).toBe(false);
+    },
+  );
+
+  // The app locale is a dictionary key: not every spelling of it is a tag `Intl` accepts.
+  it.each([
+    ['de', 'Mär'],
+    ['de_DE', 'Mär'],
+    ['', 'Mar'],
+    ['pirate', 'Mar'],
+  ])("names the month by the app's UI locale %j when none is given", async (...[appLocale, month]) => {
+    const { fixture, host, triggers } = await render(appLocale);
 
     host.dateCtrl.setValue(day);
     host.rangeCtrl.setValue({ start: day, end: day });
     fixture.detectChanges();
 
     for (const button of triggers()) {
-      expect(button.textContent).toContain('März');
+      expect(button.textContent).toContain(month);
     }
   });
 });

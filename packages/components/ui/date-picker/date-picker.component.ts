@@ -22,6 +22,20 @@ export { DateRangePickerComponent } from './sub/date-range-picker.component';
 
 export type PopupPosition = { offsetX: number; actualSide: 'top' | 'bottom' };
 
+/**
+ * `locale`, else the app's `UI_LOCALE_ID`, as a tag dates can be formatted in. The
+ * app id is a dictionary key and may be `he_IL`, `''` or a made-up name.
+ */
+export function dateLocale(locale: string | undefined, appLocale: string): string {
+  const tag = (locale || appLocale).replaceAll('_', '-');
+  try {
+    return Intl.DateTimeFormat.supportedLocalesOf(tag)[0] ?? 'en';
+  } catch {
+    // Thrown for a string that is not a language tag at all.
+    return 'en';
+  }
+}
+
 export const DEFAULT_POPUP_POSITION: PopupPosition = { offsetX: 0, actualSide: 'bottom' };
 
 export function calculatePopupPosition(element: HTMLElement): PopupPosition {
@@ -162,6 +176,14 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private isFirstDateInput = true;
 
   constructor() {
+
+    // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
+
+    effect(() => {
+
+      if (this.isDisabled()) this.isOpen.set(false);
+
+    });
     // Non-modal layer: the stack gives Escape to the innermost open layer.
     bindOverlayLayer(() => this.isOpen(), {
       modal: false,
@@ -233,7 +255,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.topLayer = null;
   }
 
-  /** Opens or closes the calendar popup (the trigger's click handler); ignored while {@link disabled}. Opening re-runs the flip/shift positioning against the viewport. */
+  /** Opens or closes the calendar popup (the trigger's click handler); ignored while the input or the form disables the picker. Opening re-runs the flip/shift positioning against the viewport. */
   toggleOpen(): void {
     if (!this.isDisabled()) {
       this.isOpen.update(v => !v);
@@ -275,7 +297,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
 
   /**
    * Renders the trigger label: long month, numeric day and year in
-   * {@link locale}, plus 2-digit hour and minute when {@link showTime} is on.
+   * {@link locale} (or `UI_LOCALE_ID`), plus 2-digit hour and minute when {@link showTime} is on.
    * Exposed so a host template can reuse the exact same label formatting.
    */
   formatDate(date: Date): string {
@@ -285,7 +307,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
       day: 'numeric',
       ...(this.showTime() ? { hour: '2-digit', minute: '2-digit' } : {})
     };
-    return date.toLocaleDateString(this.locale() ?? this.globalLocale(), options);
+    return date.toLocaleDateString(dateLocale(this.locale(), this.globalLocale()), options);
   }
 
   /** `ControlValueAccessor`: sets the displayed date. Unlike the {@link date} input this *does* accept `null`, which clears the selection back to the {@link placeholder}. */
@@ -303,10 +325,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.onTouched = fn;
   }
 
-  /** `ControlValueAccessor`: `control.disable()` disables the trigger and closes an open popup. */
+  /** `ControlValueAccessor`: `control.disable()` disables the trigger. */
   setDisabledState(isDisabled: boolean): void {
     this.formDisabled.set(isDisabled);
-    if (isDisabled) this.isOpen.set(false);
   }
 }
 

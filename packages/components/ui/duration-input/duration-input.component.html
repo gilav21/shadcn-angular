@@ -31,7 +31,7 @@
       [attr.aria-valuemax]="segment.max"
       [attr.aria-valuetext]="segment.valueText"
       [attr.placeholder]="segment.isLeading ? '0' : '00'"
-      (input)="onSegmentInput(segment.unit, $any($event.target))"
+      (input)="onSegmentInput(segment.unit, $any($event.target).value, $any($event.target))"
       (keydown)="onSegmentKeydown(segment.unit, $event)"
     />
 

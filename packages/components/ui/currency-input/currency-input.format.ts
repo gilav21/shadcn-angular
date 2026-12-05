@@ -166,11 +166,19 @@ export function roundToCurrency(
   if (!Number.isFinite(value)) return value;
   // `Intl` rounds the decimal as written, as the display does. Scaling and
   // `Math.round` land halves like `10.075` or `-1.005` one unit short.
-  const rounded = new Intl.NumberFormat('en-US', {
-    useGrouping: false,
-    maximumFractionDigits: currencyScale(locale, currency),
-  }).format(value);
-  return Number.parseFloat(rounded);
+  return Number.parseFloat(roundingFormatter(currencyScale(locale, currency)).format(value));
+}
+
+const roundingFormatters = new Map<number, Intl.NumberFormat>();
+
+/** Plain ASCII decimals at `scale` places, cached for the same reason as {@link formatterFor}. */
+function roundingFormatter(scale: number): Intl.NumberFormat {
+  let formatter = roundingFormatters.get(scale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: scale });
+    roundingFormatters.set(scale, formatter);
+  }
+  return formatter;
 }
 
 /** The amount in minor units — cents, sen, fils — as a whole number. */

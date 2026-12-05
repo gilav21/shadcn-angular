@@ -18,7 +18,7 @@ import { cn } from '../../../lib/utils';
 import { UI_LOCALE_ID } from '../../../lib/i18n';
 import type { TopLayerHandle } from '../../../lib/top-layer';
 import { CalendarComponent, DateRange, TimeRange } from '../../calendar';
-import { DEFAULT_POPUP_POSITION, calculatePopupPosition, computePopupClasses, computePopupStyles, promotePopup, PopupPosition } from '../date-picker.component';
+import { DEFAULT_POPUP_POSITION, calculatePopupPosition, computePopupClasses, computePopupStyles, promotePopup, dateLocale, PopupPosition } from '../date-picker.component';
 
 /**
  * DateRangePickerComponent - For selecting a date range
@@ -90,6 +90,14 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private topLayer: TopLayerHandle | null = null;
 
   constructor() {
+
+    // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
+
+    effect(() => {
+
+      if (this.isDisabled()) this.isOpen.set(false);
+
+    });
     // Non-modal layer: the stack gives Escape to the innermost open layer.
     bindOverlayLayer(() => this.isOpen(), {
       modal: false,
@@ -154,7 +162,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
     this.topLayer = null;
   }
 
-  /** Opens or closes the calendar popup (the trigger's click handler); ignored while {@link disabled}. Opening re-runs the flip/shift positioning against the viewport. */
+  /** Opens or closes the calendar popup (the trigger's click handler); ignored while the input or the form disables the picker. Opening re-runs the flip/shift positioning against the viewport. */
   toggleOpen(): void {
     if (this.isDisabled()) return;
     this.isOpen.update(v => !v);
@@ -202,7 +210,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
 
   /**
    * Renders one end of the trigger label: short month, numeric day and year in
-   * {@link locale}, plus 2-digit hour and minute when {@link showTime} is on.
+   * {@link locale} (or `UI_LOCALE_ID`), plus 2-digit hour and minute when {@link showTime} is on.
    * The abbreviated month keeps both dates on one line; the single-date picker
    * uses the long month instead.
    */
@@ -213,7 +221,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
       year: 'numeric',
       ...(this.showTime() ? { hour: '2-digit', minute: '2-digit' } : {})
     };
-    return date.toLocaleDateString(this.locale() ?? this.globalLocale(), options);
+    return date.toLocaleDateString(dateLocale(this.locale(), this.globalLocale()), options);
   }
 
   /** `ControlValueAccessor`: sets both ends of the range; `null` resets to `{ start: null, end: null }` and restores the {@link placeholder}. Any times held for {@link timeRangeChange} are left as they were. */
@@ -235,9 +243,8 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
     this.onTouched = fn;
   }
 
-  /** `ControlValueAccessor`: `control.disable()` disables the trigger and closes an open popup. */
+  /** `ControlValueAccessor`: `control.disable()` disables the trigger. */
   setDisabledState(isDisabled: boolean): void {
     this.formDisabled.set(isDisabled);
-    if (isDisabled) this.isOpen.set(false);
   }
 }

@@ -1470,8 +1470,8 @@
       "lines": 195
     },
     "currency-input/currency-input.format.ts": {
-      "bytes": 7929,
-      "lines": 214
+      "bytes": 8303,
+      "lines": 222
     },
     "currency-input/currency-input.locales.ts": {
       "bytes": 962,
@@ -1798,12 +1798,12 @@
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 11590,
-      "lines": 312
+      "bytes": 12238,
+      "lines": 333
     },
     "date-picker/date-picker.coverage.spec.ts": {
-      "bytes": 20224,
-      "lines": 579
+      "bytes": 20983,
+      "lines": 600
     },
     "date-picker/date-picker.stories.ts": {
       "bytes": 2743,
@@ -1826,8 +1826,8 @@
       "lines": 46
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 9453,
-      "lines": 243
+      "bytes": 9632,
+      "lines": 250
     },
     "dialog/dialog.component.browser.spec.ts": {
       "bytes": 3776,
@@ -2086,7 +2086,7 @@
       "lines": 30
     },
     "duration-input/duration-input.component.html": {
-      "bytes": 1509,
+      "bytes": 1536,
       "lines": 42
     },
     "duration-input/duration-input.component.spec.ts": {
@@ -2094,8 +2094,8 @@
       "lines": 376
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 11866,
-      "lines": 325
+      "bytes": 11862,
+      "lines": 324
     },
     "duration-input/duration-input.format.spec.ts": {
       "bytes": 7677,
