@@ -160,8 +160,8 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
     /**
      * The ids currently selected, after every {@link toggleSelection} / {@link clearSelection}
      * and whenever {@link editable} going false clears a non-empty selection. In edit mode a
-     * click on a widget, or Enter / Space while the widget itself has focus, selects it; a click
-     * or key on a control inside the widget is that control's.
+     * pointer click anywhere on a widget, or Enter / Space while the widget itself has focus,
+     * selects it; Enter and Space on a control inside the widget are that control's.
      */
     readonly selectionChange = output<string[]>();
     /**
@@ -308,9 +308,12 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         this.selectionChange.emit(this.selectedItemIds());
     }
 
-    /** A click on a control inside the widget is the control's; one anywhere else selects the widget. */
+    /**
+     * A pointer press selects the widget wherever it lands, so one filled by a control can still
+     * be selected. A click with no press behind it (`detail` 0) is a key's, on a control's behalf.
+     */
     protected onItemClick(event: MouseEvent, id: string): void {
-        if (startedOnControl(event)) return;
+        if (event.detail === 0 && startedOnControl(event)) return;
         this.toggleSelection(id, event.ctrlKey || event.metaKey);
     }
 

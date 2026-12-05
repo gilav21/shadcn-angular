@@ -108,7 +108,7 @@ class WidgetHost {
 
 /** Only a real browser turns Enter and Space on a button into the click that bubbles to the widget. */
 describe('BentoGridComponent controls inside a widget (browser)', () => {
-    it('lets a control use its keys and clicks without selecting the widget', async () => {
+    it('leaves a control its keys, and selects the widget on a pointer click on that control', async () => {
         const fixture = TestBed.createComponent(WidgetHost);
         await fixture.whenStable();
         const root = fixture.nativeElement as HTMLElement;
@@ -121,16 +121,17 @@ describe('BentoGridComponent controls inside a widget (browser)', () => {
 
         button.focus();
         await userEvent.keyboard('{Enter} ');
-        await userEvent.click(button);
         field.focus();
         await userEvent.keyboard('a b{Enter}');
+        expect(changes).toEqual([]);
 
+        await userEvent.click(button);
         expect((fixture.componentInstance.widget!.instance as CounterWidget).count).toBe(3);
         expect(field.value).toBe('a b');
-        expect(changes).toEqual([]);
+        expect(changes).toEqual([['1']]);
 
         root.querySelector<HTMLElement>('.bento-item')!.focus();
         await userEvent.keyboard('{Enter}');
-        expect(changes).toEqual([['1']]);
+        expect(changes).toEqual([['1'], []]);
     });
 });

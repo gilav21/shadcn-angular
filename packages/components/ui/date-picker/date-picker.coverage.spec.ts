@@ -399,6 +399,27 @@ describe('date pickers inside a form and a localized app', () => {
     },
   );
 
+  it.each([
+    ['date', DatePickerComponent, 1],
+    ['date range', DateRangePickerComponent, 2],
+  ] as const)('returns focus to the %s trigger when a pick closes the popup', (...[, picker, picks]) => {
+    const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleOpen();
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+
+    for (let pick = 0; pick < picks; pick++) {
+      const day = host.querySelector<HTMLElement>('ui-calendar [role="gridcell"] button[tabindex="0"]')!;
+      day.focus();
+      day.click();
+      fixture.detectChanges();
+    }
+
+    expect(fixture.componentInstance.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(host.querySelector('button[aria-haspopup="dialog"]'));
+  });
+
   // The app locale is a dictionary key: not every spelling of it is a tag `Intl` accepts.
   it.each([
     ['de', 'Mär'],

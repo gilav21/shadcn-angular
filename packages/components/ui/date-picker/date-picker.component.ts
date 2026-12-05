@@ -210,6 +210,12 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     });
   }
 
+  /** The focused day goes away with the popup, so the trigger takes the focus back. */
+  private closeAfterPick(): void {
+    if (this.popupEl?.nativeElement.contains(document.activeElement)) this.triggerEl?.nativeElement.focus();
+    this.isOpen.set(false);
+  }
+
   /**
    * Focus inside a popup that goes away falls to the document, and the disabled trigger
    * cannot take it, so the element around them does.
@@ -286,7 +292,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.onChange(selectedDate);
     this.onTouched();
     if (!this.showTime()) {
-      this.isOpen.set(false);
+      this.closeAfterPick();
     }
   }
 

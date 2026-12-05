@@ -852,6 +852,15 @@ describe('CalendarComponent — the single time field over several dates', () =>
         range.fixture.detectChanges();
         expect(range.field()).toBe('');
 
+        // A selection set from outside spends it too: clearing that must not bring it back.
+        const preset = render('multi', []);
+        preset.type('14:00');
+        preset.fixture.componentInstance.selected.set([new Date(2023, 0, 3)]);
+        preset.fixture.detectChanges();
+        preset.fixture.componentInstance.selected.set([]);
+        preset.fixture.detectChanges();
+        expect(preset.field()).toBe('');
+
         const multi = render('multi', [new Date(2023, 0, 3, 7, 45)]);
         multi.pick(9);
         expect(multi.dates()).toEqual(['3 7:45', '9 7:45']);

@@ -1,2 +1,2 @@
 export * from './calendar.component';
-export { dateLocale, type CalendarYearRange } from './calendar.utils';
+export { dateLocale, type CalendarWeekStart, type CalendarYearRange } from './calendar.utils';

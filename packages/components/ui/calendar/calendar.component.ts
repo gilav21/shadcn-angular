@@ -94,16 +94,16 @@ export class CalendarComponent {
    */
   showYearSelect = input(false);
   /** The years the year select lists, both ends included. Overrides what {@link min} and {@link max} imply. */
-  yearRange = input<CalendarYearRange>();
+  readonly yearRange = input<CalendarYearRange>();
   /** Earliest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored. */
-  min = input<CalendarDateValue>(null);
+  readonly min = input<CalendarDateValue>(null);
   /** Latest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored. */
-  max = input<CalendarDateValue>(null);
+  readonly max = input<CalendarDateValue>(null);
   /**
    * Rejects individual days: return `true` to make a day unselectable. Called
    * with local midnight, on every change detection pass, so keep it cheap.
    */
-  disabledDate = input<(date: Date) => boolean>();
+  readonly disabledDate = input<(date: Date) => boolean>();
   /** Renders the `<input type="time">` footer below the day grid; see {@link timeMode}. */
   showTimeSelect = input(false);
   /**
@@ -178,7 +178,11 @@ export class CalendarComponent {
     effect(() => {
       const min = this.minDay();
       const max = this.maxDay();
-      if (this.selectionDates().length > 0) return;
+      if (this.selectionDates().length > 0) {
+        // A time waiting for a pick is spent once anything selects, a parent included.
+        untracked(() => this.pickTime.set(''));
+        return;
+      }
       untracked(() => this.viewDate.set(clampDay(this.viewDate(), min, max)));
     });
 
