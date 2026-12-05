@@ -363,7 +363,10 @@ describe('validateQuery', () => {
             codes(cond('d', 'equals', '2027-03-14 08:30')),
             codes(cond('name', 'in', ['ada', 4, true])),
             codes(cond('signupDate', 'between', [new Date(2027, 0, 1), '2027-02-01'])),
-        ]).toEqual([['missingValue'], ['missingValue'], ['invalidValue'], ['invalidValue'], [], ['invalidValue'], ['invalidValue'], [], [], ['invalidValue']]);
+            // Years 0–99 are those years: year 0 is a leap year, 1900 (which Date.UTC would read) is not.
+            codes(cond('signupDate', 'equals', '0000-02-29')),
+            codes(cond('signupDate', 'equals', '0100-02-29')),
+        ]).toEqual([['missingValue'], ['missingValue'], ['invalidValue'], ['invalidValue'], [], ['invalidValue'], ['invalidValue'], [], [], ['invalidValue'], [], ['invalidValue']]);
         expect(evaluateQuery(group('and', [cond('d', 'contains', '2027')]), { d: '2027-03-14' }, [looseDate])).toBe(true);
         expect(validateQuery(emptyQuery(), FIELDS)).toEqual([]);
     });

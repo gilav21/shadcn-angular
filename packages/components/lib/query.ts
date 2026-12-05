@@ -235,9 +235,19 @@ function asText(value: unknown): string {
 /** A day, alone or followed by a time: `2027-03-14`, `2027-03-14T22:41Z`, `2027-03-14 22:41`. */
 const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ]\d{2}:\d{2})/;
 
+/**
+ * UTC midnight of a proleptic-Gregorian day, overflow rolling into the next
+ * month or year. Unlike `Date.UTC`, years 0–99 are those years, not 1900–1999.
+ */
+export function utcDate(year: number, monthIndex: number, day: number): Date {
+    const date = new Date(0);
+    date.setUTCFullYear(year, monthIndex, day);
+    return date;
+}
+
 /** Whether year-month-day is a day the calendar has (no 2027-02-30). */
 function isCalendarDay(year: number, month: number, day: number): boolean {
-    const date = new Date(Date.UTC(year, month - 1, day));
+    const date = utcDate(year, month - 1, day);
     return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 

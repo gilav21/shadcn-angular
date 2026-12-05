@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateQuery, type QueryCondition, type QueryField, type QueryGroup, type QueryOperator, type QueryRule } from './query';
-import { QueryExportError, QueryFieldError, toJsonLogic, toMongo, toSql, type JsonLogic, type SqlDialect } from './query-export';
+import { QueryExportError, QueryFieldError, toJsonLogic, toMongo, toSql, type JsonLogic, type MongoFilter, type SqlDialect } from './query-export';
 
 const COUNTRIES = [
     'US', 'GB', 'DE', 'FR', 'IL', 'JP', 'BR', 'IN', 'CA', 'AU',
@@ -29,6 +29,34 @@ const CRM_QUERY = group('and', [
     cond('age', 'between', [18, 65]),
     group('or', [cond('country', 'in', ['GB', 'IL']), cond('signupDate', 'gt', '2027-03-14')], true),
 ]);
+
+/** Typed queries over FIELDS covering every operator; each exporter must agree with evaluateQuery on them. */
+const CRM_AGREEMENT_QUERIES: QueryGroup[] = [
+        CRM_QUERY,
+        group('or', [cond('name', 'startsWith', 'Gr'), cond('name', 'endsWith', 'כהן'), cond('name', 'equals', 'Linus')]),
+        group('and', [cond('name', 'notContains', 'a'), cond('name', 'isNotEmpty')]),
+        group('or', [cond('name', 'isEmpty'), cond('name', 'in', ['Adam', 'Barbara']), cond('name', 'notEquals', 'Linus')], true),
+        group('and', [cond('name', 'notIn', ['Adam'])]),
+        group('or', [cond('age', 'equals', 41), cond('age', 'lt', 10), cond('age', 'isEmpty')]),
+        group('and', [cond('age', 'gte', 30), cond('age', 'lte', 60), cond('age', 'notEquals', 45), cond('age', 'isNotEmpty')]),
+        group('and', [cond('age', 'gt', 30)], true),
+        group('or', [cond('signupDate', 'equals', '2027-03-14'), cond('signupDate', 'lt', '2027-03-05')]),
+        group('and', [cond('signupDate', 'between', ['2027-03-10', '2027-03-20']), cond('signupDate', 'notEquals', '2027-03-15')]),
+        group('or', [cond('signupDate', 'gte', '2027-03-25'), cond('signupDate', 'lte', '2027-03-02'), cond('signupDate', 'isEmpty')]),
+        group('and', [cond('signupDate', 'isNotEmpty')]),
+        group('or', [cond('active', 'isTrue')], true),
+        group('and', [cond('active', 'isFalse')]),
+        group('or', [cond('country', 'equals', 'US'), cond('country', 'isEmpty')]),
+        group('and', [cond('country', 'notEquals', 'GB'), cond('country', 'notIn', ['IL', 'JP']), cond('country', 'isNotEmpty')]),
+        group('or', [cond('tags', 'containsAny', ['vip', 'churned']), cond('tags', 'containsAll', ['lead', 'beta'])]),
+        group('or', [cond('tags', 'isEmpty')]),
+        group('and', [cond('tags', 'isNotEmpty'), group('and', [], true)]),
+        group('or', [cond('country', 'in', ['US', 'GB'])]),
+        group('or', [cond('tags', 'containsAll', ['vip'])]),
+    // The calendar's edges: no day follows 9999-12-31, and year 50 is year 50.
+    group('or', [cond('signupDate', 'lte', '9999-12-31'), cond('signupDate', 'equals', '0050-03-14')]),
+    group('or', [cond('signupDate', 'gt', '9999-12-31'), cond('signupDate', 'between', ['2027-03-20', '9999-12-31'])]),
+];
 
 describe('toSql', () => {
     it('emits placeholders for every value and quotes identifiers per dialect', () => {
@@ -75,6 +103,8 @@ describe('toSql', () => {
         expect(() => toSql(typo, FIELDS, { dialect: 'postgres' })).toThrow(QueryFieldError);
         expect(() => toSql(typo, FIELDS, { dialect: 'postgres' })).toThrow('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags');
         expect(() => toSql(group('and', [cond('age', 'between', [65, 18])]), FIELDS, { dialect: 'postgres' })).toThrow(QueryExportError);
+        // A bad field is a field error wherever it sits among the issues.
+        expect(() => toSql(group('and', [cond('age', 'equals'), cond('emial', 'equals', 'x')]), FIELDS, { dialect: 'postgres' })).toThrow(QueryFieldError);
     });
 
     it('translates every operator of every type; negative operators keep empty cells as the evaluator does', () => {
@@ -103,6 +133,12 @@ describe('toSql', () => {
         expect(sql(cond('signupDate', 'lt', '2027-03-14'))).toEqual({ sql: `(("signupDate" IS NOT NULL AND "signupDate" < $1))`, params: ['2027-03-14'] });
         expect(sql(cond('signupDate', 'lte', '2027-02-28'))).toEqual({ sql: `(("signupDate" IS NOT NULL AND "signupDate" < $1))`, params: ['2027-03-01'] });
         expect(sql(cond('signupDate', 'gte', '2027-03-14')).sql).toBe(`(("signupDate" IS NOT NULL AND "signupDate" >= $1))`);
+        // No day follows 9999-12-31: a range ending there is open, and nothing is after it. Year 50 stays year 50.
+        expect(sql(cond('signupDate', 'lte', '9999-12-31'))).toEqual({ sql: `(("signupDate" IS NOT NULL AND 1=1))`, params: [] });
+        expect(sql(cond('signupDate', 'gt', '9999-12-31'))).toEqual({ sql: `(("signupDate" IS NOT NULL AND 1=0))`, params: [] });
+        expect(sql(cond('signupDate', 'between', ['2027-01-01', '9999-12-31']))).toEqual({ sql: `(("signupDate" IS NOT NULL AND "signupDate" >= $1 AND 1=1))`, params: ['2027-01-01'] });
+        expect(sql(cond('signupDate', 'equals', '0050-03-14')).params).toEqual(['0050-03-14', '0050-03-15']);
+        expect(sql(cond('signupDate', 'equals', '0099-12-31'), 'mssql').params).toEqual(['00991231', '01000101']);
         expect(sql(cond('active', 'isTrue'))).toEqual({ sql: `(("active" IS NOT NULL AND "active" = TRUE))`, params: [] });
         expect(sql(cond('active', 'isFalse'), 'sqlite')).toEqual({ sql: `(("active" IS NOT NULL AND "active" = 0))`, params: [] });
         expect(sql(cond('country', 'equals', 'US'))).toEqual({ sql: `(("country" IS NOT NULL AND "country" = $1))`, params: ['US'] });
@@ -194,6 +230,9 @@ describe('toMongo', () => {
         expect(mongo(cond('signupDate', 'lte', '2027-03-14'))).toEqual({ $and: [{ signupDate: { $lt: day(15) } }] });
         expect(mongo(cond('signupDate', 'gte', '2027-03-14'))).toEqual({ $and: [{ signupDate: { $gte: day(14) } }] });
         expect(mongo(cond('signupDate', 'between', ['2027-03-01', '2027-03-14']))).toEqual({ $and: [{ signupDate: { $gte: day(1), $lt: day(15) } }] });
+        expect(mongo(cond('signupDate', 'lte', '9999-12-31'))).toEqual({ $and: [{ signupDate: { $type: 'date' } }] });
+        expect(mongo(cond('signupDate', 'gt', '9999-12-31'))).toEqual({ $and: [{ signupDate: { $in: [] } }] });
+        expect(mongo(cond('signupDate', 'equals', '0050-03-14'))).toEqual({ $and: [{ signupDate: { $gte: new Date('0050-03-14T00:00:00Z'), $lt: new Date('0050-03-15T00:00:00Z') } }] });
         expect(mongo(cond('active', 'isTrue'))).toEqual({ $and: [{ active: true }] });
         expect(mongo(cond('active', 'isFalse'))).toEqual({ $and: [{ active: false }] });
         expect(mongo(cond('country', 'equals', 'US'))).toEqual({ $and: [{ country: { $eq: 'US' } }] });
@@ -210,7 +249,106 @@ describe('toMongo', () => {
         expect(toMongo(group('or', [], true), FIELDS)).toEqual({});
         expect(() => toMongo(group('and', [cond('$where', 'equals', 'x')]), FIELDS)).toThrow(QueryFieldError);
     });
+
+    it('agrees with evaluateQuery on 100 BSON-shaped CRM records for every typed operator', () => {
+        const records = crmRecords(100).map(bsonShaped);
+        for (const query of CRM_AGREEMENT_QUERIES) {
+            const filter = toMongo(query, FIELDS);
+            const expected = records.map((r) => evaluateQuery(query, r, FIELDS));
+            expect(records.map((r) => matchMongo(filter, r)), JSON.stringify(query)).toEqual(expected);
+            expect(expected.some(Boolean) && !expected.every(Boolean), `discriminating: ${JSON.stringify(query)}`).toBe(true);
+        }
+    });
 });
+
+/**
+ * A reference MongoDB matcher for the operators `toMongo` emits, following the
+ * server's query semantics: a field condition on an array matches when any
+ * element (or the array itself) does; `null` matches a missing field;
+ * ordered operators compare within one BSON type only; `$ne`, `$nin` and
+ * `$not` are the negation of the positive match.
+ */
+function matchMongo(filter: MongoFilter, doc: Record<string, unknown>): boolean {
+    return Object.entries(filter).every(([key, cond]) => {
+        const subs = cond as MongoFilter[];
+        if (key === '$and') return subs.every((f) => matchMongo(f, doc));
+        if (key === '$or') return subs.some((f) => matchMongo(f, doc));
+        if (key === '$nor') return !subs.some((f) => matchMongo(f, doc));
+        return matchField(doc[key], cond);
+    });
+}
+
+function isOperatorObject(cond: unknown): cond is MongoFilter {
+    return typeof cond === 'object' && cond !== null && !(cond instanceof Date) && !Array.isArray(cond) && Object.keys(cond).every((k) => k.startsWith('$'));
+}
+
+function matchField(value: unknown, cond: unknown): boolean {
+    if (!isOperatorObject(cond)) return mongoEq(value, cond);
+    return Object.entries(cond).every(([op, arg]) => {
+        if (op === '$options') return true;
+        if (op === '$regex') return candidates(value).some((v) => typeof v === 'string' && new RegExp(String(arg), String(cond['$options'] ?? '')).test(v));
+        const operation = MONGO_OPS[op];
+        if (!operation) throw new Error('reference matcher: unsupported operator ' + op);
+        return operation(value, arg);
+    });
+}
+
+/** The values a field condition is tried against: an array's elements and the array itself. */
+const candidates = (value: unknown): unknown[] => (Array.isArray(value) ? [...value, value] : [value]);
+
+function bsonEquals(a: unknown, b: unknown): boolean {
+    if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+    return a === b;
+}
+
+function mongoEq(value: unknown, wanted: unknown): boolean {
+    if (wanted === null) return value == null;
+    return candidates(value).some((v) => bsonEquals(v, wanted));
+}
+
+/** An ordered comparison within one BSON type: numbers with numbers, dates with dates, strings with strings. */
+function ordered(test: (order: number) => boolean): (value: unknown, bound: unknown) => boolean {
+    const order = (a: unknown, b: unknown): number | null => {
+        if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
+        if (typeof a === 'number' && typeof b === 'number') return a - b;
+        if (typeof a === 'string' && typeof b === 'string') return a.localeCompare(b);
+        return null;
+    };
+    return (value, bound) => candidates(value).some((v) => {
+        const o = order(v, bound);
+        return o !== null && test(o);
+    });
+}
+
+const MONGO_OPS: Record<string, (value: unknown, arg: unknown) => boolean> = {
+    $eq: mongoEq,
+    $ne: (value, arg) => !mongoEq(value, arg),
+    $in: (value, arg) => (arg as unknown[]).some((x) => mongoEq(value, x)),
+    $nin: (value, arg) => !(arg as unknown[]).some((x) => mongoEq(value, x)),
+    $all: (value, arg) => (arg as unknown[]).every((x) => mongoEq(value, x)),
+    $gt: ordered((o) => o > 0),
+    $gte: ordered((o) => o >= 0),
+    $lt: ordered((o) => o < 0),
+    $lte: ordered((o) => o <= 0),
+    $not: (value, arg) => !matchField(value, arg),
+    $size: (value, arg) => Array.isArray(value) && value.length === arg,
+    $type: (value, arg) => arg === 'date' && candidates(value).some((v) => v instanceof Date),
+};
+
+/**
+ * The CRM records as a MongoDB collection holds them: numbers as numbers,
+ * days as BSON dates at noon UTC (the same calendar day in any zone within
+ * ±11 hours, since the evaluator reads a Date in the local calendar), and no
+ * placeholder text in typed fields — those are documented BSON-type limits.
+ */
+function bsonShaped(record: Record<string, unknown>): Record<string, unknown> {
+    const signup = record['signupDate'];
+    return {
+        ...record,
+        age: typeof record['age'] === 'number' ? record['age'] : null,
+        signupDate: typeof signup === 'string' && signup.length > 10 ? new Date(`${signup.slice(0, 10)}T12:00:00Z`) : null,
+    };
+}
 
 /**
  * A reference JSON Logic interpreter for the operations `toJsonLogic` emits,
@@ -332,27 +470,7 @@ describe('toJsonLogic', () => {
 
     it('agrees with evaluateQuery on 100 CRM records for every typed operator (text values in matching case)', () => {
         const queries: QueryGroup[] = [
-            CRM_QUERY,
-            group('or', [cond('name', 'startsWith', 'Gr'), cond('name', 'endsWith', 'כהן'), cond('name', 'equals', 'Linus')]),
-            group('and', [cond('name', 'notContains', 'a'), cond('name', 'isNotEmpty')]),
-            group('or', [cond('name', 'isEmpty'), cond('name', 'in', ['Adam', 'Barbara']), cond('name', 'notEquals', 'Linus')], true),
-            group('and', [cond('name', 'notIn', ['Adam'])]),
-            group('or', [cond('age', 'equals', 41), cond('age', 'lt', 10), cond('age', 'isEmpty')]),
-            group('and', [cond('age', 'gte', 30), cond('age', 'lte', 60), cond('age', 'notEquals', 45), cond('age', 'isNotEmpty')]),
-            group('and', [cond('age', 'gt', 30)], true),
-            group('or', [cond('signupDate', 'equals', '2027-03-14'), cond('signupDate', 'lt', '2027-03-05')]),
-            group('and', [cond('signupDate', 'between', ['2027-03-10', '2027-03-20']), cond('signupDate', 'notEquals', '2027-03-15')]),
-            group('or', [cond('signupDate', 'gte', '2027-03-25'), cond('signupDate', 'lte', '2027-03-02'), cond('signupDate', 'isEmpty')]),
-            group('and', [cond('signupDate', 'isNotEmpty')]),
-            group('or', [cond('active', 'isTrue')], true),
-            group('and', [cond('active', 'isFalse')]),
-            group('or', [cond('country', 'equals', 'US'), cond('country', 'isEmpty')]),
-            group('and', [cond('country', 'notEquals', 'GB'), cond('country', 'notIn', ['IL', 'JP']), cond('country', 'isNotEmpty')]),
-            group('or', [cond('tags', 'containsAny', ['vip', 'churned']), cond('tags', 'containsAll', ['lead', 'beta'])]),
-            group('or', [cond('tags', 'isEmpty')]),
-            group('and', [cond('tags', 'isNotEmpty'), group('and', [], true)]),
-            group('or', [cond('country', 'in', ['US', 'GB'])]),
-            group('or', [cond('tags', 'containsAll', ['vip'])]),
+            ...CRM_AGREEMENT_QUERIES,
             group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
             group('and', [cond('score', 'lte', '8.5')]),
             group('or', [cond('stars', 'equals', 0)]),
@@ -395,6 +513,9 @@ describe('toJsonLogic', () => {
                 expect(truthy(applyLogic(toJsonLogic(query), { v })), `${JSON.stringify(rule)} on ${JSON.stringify(v)}`).toBe(evaluateQuery(query, { v }, []));
             }
         }
+        // A string multiselect cell holds no option: containsAll must not test it for a substring.
+        const vip = toJsonLogic(group('and', [cond('tags', 'containsAll', ['vip'])]), FIELDS);
+        expect([truthy(applyLogic(vip, { tags: 'vip-gold' })), truthy(applyLogic(vip, { tags: ['vip-gold'] })), truthy(applyLogic(vip, { tags: ['vip'] }))]).toEqual([false, false, true]);
         // An object value would run as logic ({ var } reads another field): refused, declared field or not.
         expect(() => toJsonLogic(group('and', [cond('v', 'equals', { var: 'secret' })]))).toThrow(QueryExportError);
         expect(() => toJsonLogic(group('and', [cond('v', 'in', ['a', { var: 'secret' }])]))).toThrow(QueryExportError);

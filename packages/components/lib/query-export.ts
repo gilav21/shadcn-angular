@@ -9,6 +9,7 @@
 import {
     toQueryDay,
     toQueryNumber,
+    utcDate,
     validateQuery,
     type QueryCondition,
     type QueryField,
@@ -44,10 +45,10 @@ const FIELD_CODES: ReadonlySet<QueryIssue['code']> = new Set(['missingField', 'u
 function exportableFields(query: QueryGroup, fields: readonly QueryField[], allowUndeclared: boolean): ReadonlyMap<string, QueryField> {
     const issues = validateQuery(query, fields).filter((issue) => !(allowUndeclared && issue.code === 'unknownField'));
     const [first] = issues;
-    if (first) {
-        throw FIELD_CODES.has(first.code) ? new QueryFieldError(first.message, issues) : new QueryExportError(first.message, issues);
-    }
-    return new Map(fields.map((f) => [f.name, f]));
+    if (!first) return new Map(fields.map((f) => [f.name, f]));
+    // A bad field is reported as one wherever it sits among the issues, so a caller catching QueryFieldError sees it.
+    const fieldIssue = issues.find((issue) => FIELD_CODES.has(issue.code));
+    throw fieldIssue ? new QueryFieldError(fieldIssue.message, issues) : new QueryExportError(first.message, issues);
 }
 
 function untranslatable(field: QueryField, operator: QueryOperator, target: string): QueryExportError {
@@ -76,16 +77,24 @@ function ymdParts(ymd: string): [number, number, number] {
     return [y, m, d];
 }
 
-/** The day after `ymd`, so "on or before the 14th" can be "before the 15th" against a timestamp column. */
-function nextDay(ymd: string): string {
-    const [y, m, d] = ymdParts(ymd);
-    return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-}
-
 function utcDay(ymd: string): Date {
     const [y, m, d] = ymdParts(ymd);
-    return new Date(Date.UTC(y, m - 1, d));
+    return utcDate(y, m - 1, d);
 }
+
+/**
+ * The day after `ymd`, so "on or before the 14th" can be "before the 15th"
+ * against a timestamp column; none after 9999-12-31, the last day a value can
+ * name, so a range ending there has no upper bound.
+ */
+function nextDay(ymd: string): string | null {
+    if (ymd === LAST_DAY) return null;
+    const [y, m, d] = ymdParts(ymd);
+    const next = utcDate(y, m - 1, d + 1);
+    return `${String(next.getUTCFullYear()).padStart(4, '0')}-${next.toISOString().slice(5, 10)}`;
+}
+
+const LAST_DAY = '9999-12-31';
 
 /** A list value without duplicates; nothing when it is no list (an unvalidated, undeclared field's rule). */
 function list(value: unknown): unknown[] {
@@ -243,16 +252,25 @@ const SQL_NUMBER: Partial<Record<QueryOperator, SqlComparison>> = {
     },
 };
 
+/** On or before the value's day: before the next day, or no bound at all after the last day. */
+function sqlBeforeNext(col: string, value: unknown, ctx: SqlContext): string {
+    const next = nextDay(day(value));
+    return next === null ? '1=1' : `${col} < ${ctx.bindDay(next)}`;
+}
+
 /** A day against a date or timestamp column: half-open ranges of whole days, so any time within the day matches. */
 const SQL_DATE: Partial<Record<QueryOperator, SqlComparison>> = {
-    equals: (col, value, ctx) => `${col} >= ${ctx.bindDay(day(value))} AND ${col} < ${ctx.bindDay(nextDay(day(value)))}`,
+    equals: (col, value, ctx) => `${col} >= ${ctx.bindDay(day(value))} AND ${sqlBeforeNext(col, value, ctx)}`,
     lt: (col, value, ctx) => `${col} < ${ctx.bindDay(day(value))}`,
-    lte: (col, value, ctx) => `${col} < ${ctx.bindDay(nextDay(day(value)))}`,
-    gt: (col, value, ctx) => `${col} >= ${ctx.bindDay(nextDay(day(value)))}`,
+    lte: sqlBeforeNext,
+    gt: (col, value, ctx) => {
+        const next = nextDay(day(value));
+        return next === null ? '1=0' : `${col} >= ${ctx.bindDay(next)}`;
+    },
     gte: (col, value, ctx) => `${col} >= ${ctx.bindDay(day(value))}`,
     between: (col, value, ctx) => {
         const [from, to] = pair(value);
-        return `${col} >= ${ctx.bindDay(day(from))} AND ${col} < ${ctx.bindDay(nextDay(day(to)))}`;
+        return `${col} >= ${ctx.bindDay(day(from))} AND ${sqlBeforeNext(col, to, ctx)}`;
     },
 };
 
@@ -330,8 +348,12 @@ function groupSql(group: QueryGroup, index: ReadonlyMap<string, QueryField>, ctx
  * A parameterized SQL condition for a `WHERE` clause. Values only ever become
  * parameters; identifiers come only from `fields` (an undeclared field throws
  * {@link QueryFieldError}) and are quoted for the dialect. Text compares
- * case-insensitively (`LOWER`), dates by whole days against `YYYY-MM-DD`
- * parameters, and multiselect columns are arrays in Postgres and JSON arrays
+ * case-insensitively (`LOWER`), dates by whole days against day parameters
+ * (`YYYY-MM-DD`; `YYYYMMDD` on SQL Server, which reads that form the same
+ * under every DATEFORMAT), so a date field needs a date or timestamp column,
+ * not text: an ISO text column compares as text, and `'2027-03-14T08:00'` sorts
+ * before `'20270314'`. A range ending on 9999-12-31 has no upper bound.
+ * Multiselect columns are arrays in Postgres and JSON arrays
  * elsewhere. An empty group is `1=1`. An invalid query throws
  * {@link QueryExportError}.
  *
@@ -396,18 +418,27 @@ const MONGO_NUMBER: Partial<Record<QueryOperator, MongoComparison>> = {
     },
 };
 
-const dayRange = (value: unknown): { $gte: Date; $lt: Date } => ({ $gte: utcDay(day(value)), $lt: utcDay(nextDay(day(value))) });
+/** On or before the value's day; after the last day, any date (`$lt` and `$type` both match BSON dates only). */
+function mongoBeforeNext(value: unknown): MongoFilter {
+    const next = nextDay(day(value));
+    return next === null ? { $type: 'date' } : { $lt: utcDay(next) };
+}
+
+const dayRange = (value: unknown): MongoFilter => ({ $gte: utcDay(day(value)), ...mongoBeforeNext(value) });
 
 /** Dates compare as UTC midnights: how a zone-less day is conventionally stored as a BSON date. */
 const MONGO_DATE: Partial<Record<QueryOperator, MongoComparison>> = {
     equals: dayRange,
     lt: (value) => ({ $lt: utcDay(day(value)) }),
-    lte: (value) => ({ $lt: utcDay(nextDay(day(value))) }),
-    gt: (value) => ({ $gte: utcDay(nextDay(day(value))) }),
+    lte: mongoBeforeNext,
+    gt: (value) => {
+        const next = nextDay(day(value));
+        return next === null ? { $in: [] } : { $gte: utcDay(next) };
+    },
     gte: (value) => ({ $gte: utcDay(day(value)) }),
     between: (value) => {
         const [from, to] = pair(value);
-        return { $gte: utcDay(day(from)), $lt: utcDay(nextDay(day(to))) };
+        return { $gte: utcDay(day(from)), ...mongoBeforeNext(to) };
     },
 };
 
@@ -505,8 +536,7 @@ const present = (cell: JsonLogic, rule: JsonLogic): JsonLogic => ({ and: [{ '!='
  * declared field; this guards the unvalidated, undeclared ones.
  */
 function literal(value: unknown): JsonLogic {
-    const data: JsonLogic = Array.isArray(value) ? value.map(literal) : scalar(value);
-    return data;
+    return Array.isArray(value) ? value.map(literal) : scalar(value);
 }
 
 /** No null arrives here: validation refuses it on a declared field, and an undeclared one reads it as ''. */
@@ -523,7 +553,7 @@ type LogicGuard = (cell: JsonLogic, rule: JsonLogic) => JsonLogic;
 function logicOrdered(
     read: (v: unknown) => string | number | null,
     view: (cell: JsonLogic) => JsonLogic,
-    guard: LogicGuard = present,
+    guard: LogicGuard,
 ): Partial<Record<QueryOperator, LogicComparison>> {
     const compare = (op: string): LogicComparison => (cell, value) => {
         const wanted = read(value);
@@ -602,7 +632,8 @@ const LOGIC_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperato
     select: { equals: looseEquals, in: inList, isEmpty: blankText },
     multiselect: {
         containsAny: (cell, value) => ({ some: [cell, { in: [{ var: '' }, literal(list(value))] }] }),
-        containsAll: (cell, value) => ({ and: list(value).map((v) => ({ in: [literal(v), cell] })) }),
+        // `some` over the cell, as containsAny: `in` would test a string cell for a substring.
+        containsAll: (cell, value) => ({ and: list(value).map((v) => ({ some: [cell, { '===': [{ var: '' }, literal(v)] }] })) }),
         isEmpty: negate,
     },
 };
@@ -640,7 +671,7 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * empty; text equality compares two strings as text (`'1.0'` is not `'1'`);
  * `in`, `containsAny` and `containsAll` compare strictly, so `4` is not in
  * `['4']`; a multiselect cell must be an array (the evaluator also takes a
- * single value as a list of one); and a date cell is checked for a
+ * single value as a list of one, and a string cell holds no option); and a date cell is checked for a
  * `YYYY-MM-DD` shape, not for a real day. A value must be text, a number or a boolean (an object
  * would run as logic: {@link QueryExportError}). A field missing from `fields` is untyped (text);
  * with no `fields` at all, every field is. An empty group is `true`.
