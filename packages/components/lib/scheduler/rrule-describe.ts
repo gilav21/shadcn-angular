@@ -24,9 +24,13 @@ export interface TextTime {
 export interface DescribedSeries {
     /** DTSTART. */
     start: InstantInput;
-    /** The zone the rule's wall time is kept in. */
+    /** The zone the rule's wall time is kept in (ignored when `allDay`). */
     timeZone: string;
+    /** An all-day series: its days are UTC days, as `expandRecurrence` keeps them (`start` is that day's UTC midnight). */
+    allDay?: boolean;
 }
+
+const seriesZone = (series: DescribedSeries): string => (series.allDay ? 'UTC' : series.timeZone);
 
 /** "08:00", "12:59:59" (seconds only when there are some). */
 function clock({ hour, minute, second }: TextTime): string {
@@ -65,7 +69,7 @@ export interface RecurrenceTextLocale {
     yearlyOn(month: number, day: number): string;
     /** "in June and July". */
     inMonths(months: number[]): string;
-    /** WKST, said only where it changes the dates (a weekly rule with INTERVAL > 1 or BYSETPOS): "weeks starting on Monday". */
+    /** The week start, said where it decides the dates (see `describeRRule`): "weeks starting on Monday". */
     weekStartsOn(day: Weekday): string;
     /** "6 times". */
     times(count: number): string;
@@ -160,7 +164,7 @@ const heAnd = (items: string[]): string => joinList(items, item => (/^\d/.test(i
 
 function heOrdinal(n: number): string {
     if (n === -1) return 'האחרון';
-    if (n === -2) return 'הלפני האחרון';
+    if (n === -2) return 'שלפני האחרון';
     if (n < 0) return `ה-${-n} מהסוף`;
     return HE_ORDINALS[n - 1] ?? `ה-${n}`;
 }
@@ -229,7 +233,7 @@ function untilPhrase(until: RRuleUntil, text: RecurrenceTextLocale, series: Desc
         const local = until.kind === 'local' ? until : zonedParts(until.epoch, 'UTC');
         return text.until(dateOf(local), { hour: local.hour, minute: local.minute, second: local.second, utc: until.kind === 'utc' });
     }
-    const zone = series.timeZone;
+    const zone = seriesZone(series);
     const start = toEpoch(series.start);
     const first = zonedParts(start, zone);
     if (until.kind === 'date') {
@@ -314,14 +318,25 @@ function monthPhrase(rule: RRule, text: RecurrenceTextLocale): string {
     return rule.byMonthDay && !ordinals && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
 }
 
+/** Whether weeks starting on `a` and weeks starting on `b` put the weekdays `days` into the same groups. */
+function sameWeeks(days: readonly Weekday[], a: Weekday, b: Weekday): boolean {
+    const between = (day: Weekday, from: Weekday, to: Weekday): boolean => (day - from + 7) % 7 < (to - from + 7) % 7;
+    return !days.some(day => between(day, a, b)) || !days.some(day => between(day, b, a));
+}
+
 /**
- * WKST is said where it decides which days are grouped into one week: a
- * weekly rule skipping weeks with more than one weekday, or picking from a
- * week (BYSETPOS). A single weekday every N weeks can also land in another
- * week, but "every 2 weeks on Sunday" stays true either way.
+ * The week start (WKST, else the RFC's Monday) is said where it decides the
+ * dates and a reader could assume another: a weekly rule that skips weeks or
+ * picks from a week (BYSETPOS) on weekdays that weeks starting on Sunday or on
+ * Monday would group differently. "Every 2 weeks on Monday and Wednesday" is
+ * the same under any of those, "every 2 weeks on Tuesday and Sunday" is not.
  */
-const weekStartMatters = (rule: RRule): boolean =>
-    rule.freq === 'WEEKLY' && (((rule.interval ?? 1) > 1 && (rule.byDay?.length ?? 0) > 1) || !!rule.bySetPos);
+function weekStartMatters(rule: RRule): boolean {
+    if (rule.freq !== 'WEEKLY' || ((rule.interval ?? 1) === 1 && !rule.bySetPos)) return false;
+    const days = weekdaysOf(rule.byDay ?? []);
+    const start = rule.wkst ?? 1;
+    return ([0, 1] as const).some(assumed => !sameWeeks(days, start, assumed));
+}
 
 /** The sentence before WKST and COUNT/UNTIL. */
 function pattern(rule: RRule, text: RecurrenceTextLocale): string {
@@ -340,11 +355,11 @@ function pattern(rule: RRule, text: RecurrenceTextLocale): string {
  * A readable sentence for an RRULE, in English or Hebrew built in, or any
  * language through a `RecurrenceTextLocale`. A locale string resolves by its
  * language (`he-IL` → `he`), then English. BY* lists are read as sets. WKST is
- * said where it decides which days form a week. Pass the `series` (DTSTART
- * and zone) to name what DTSTART implies (the day of a monthly rule, the
- * weekday of a weekly one) and to read a DATE-TIME UNTIL as the date of the
- * last occurrence; without it, those days go unsaid and the UNTIL instant is
- * said with its time.
+ * said where it decides which days form a week, the RFC's Monday included.
+ * Pass the `series` (DTSTART, zone, all-day) to name what DTSTART implies (the
+ * day of a monthly rule, the weekday of a weekly one) and to read UNTIL as the
+ * last date the series can occur on, an inclusive bound; without it, those
+ * days go unsaid and a DATE-TIME UNTIL is said with its time.
  *
  * @example describeRRule('FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20270630') // 'Every 2 weeks on Monday and Wednesday, until June 30, 2027'
  * @example describeRRule('FREQ=DAILY;UNTIL=20270630T125959Z', 'en', { start: '2027-06-01T09:00:00-04:00', timeZone: 'America/New_York' }) // 'Every day, until June 29, 2027'
@@ -352,10 +367,10 @@ function pattern(rule: RRule, text: RecurrenceTextLocale): string {
  */
 export function describeRRule(rule: RRule | string, locale: string | RecurrenceTextLocale = 'en', series?: DescribedSeries): string {
     const given = typeof rule === 'string' ? parseRRule(rule) : rule;
-    const parsed = normalized(series ? withStartDefaults(given, zonedParts(series.start, series.timeZone)) : given);
+    const parsed = normalized(series ? withStartDefaults(given, zonedParts(series.start, seriesZone(series))) : given);
     const text = localeFor(locale);
     const phrases = [pattern(parsed, text)];
-    if (parsed.wkst !== undefined && weekStartMatters(parsed)) phrases.push(text.weekStartsOn(parsed.wkst));
+    if (weekStartMatters(parsed)) phrases.push(text.weekStartsOn(parsed.wkst ?? 1));
     if (parsed.count !== undefined) phrases.push(text.times(parsed.count));
     if (parsed.until) phrases.push(untilPhrase(parsed.until, text, series));
     return phrases.join(', ');

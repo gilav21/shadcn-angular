@@ -34,7 +34,7 @@ const RULES: [rule: string, en: string, he: string][] = [
 
     // In a day or a week a weekday happens once; in a month or a year a plain weekday is every such weekday.
     ['FREQ=WEEKLY;BYDAY=TH', 'Every week on Thursday', 'כל שבוע ביום חמישי'],
-    ['FREQ=WEEKLY;INTERVAL=3;BYDAY=FR,SU,TU', 'Every 3 weeks on Sunday, Tuesday and Friday', 'כל 3 שבועות בימים ראשון, שלישי ושישי'],
+    ['FREQ=WEEKLY;INTERVAL=3;BYDAY=FR,SU,TU', 'Every 3 weeks on Sunday, Tuesday and Friday, weeks starting on Monday', 'כל 3 שבועות בימים ראשון, שלישי ושישי, כשהשבוע מתחיל ביום שני'],
     ['FREQ=MONTHLY;BYDAY=MO', 'Every month on every Monday', 'כל חודש בכל יום שני'],
     // Without a series a DATE-TIME UNTIL is said with its time: its UTC date and local date can differ.
     ['FREQ=YEARLY;UNTIL=20291231T230000Z;BYDAY=TH;BYMONTH=11', 'Every year on every Thursday in November, until December 31, 2029 at 23:00 UTC',
@@ -45,7 +45,7 @@ const RULES: [rule: string, en: string, he: string][] = [
     ['FREQ=MONTHLY;BYDAY=2TU','Every month on the second Tuesday', 'כל חודש ביום שלישי השני'],
     ['FREQ=MONTHLY;INTERVAL=2;BYDAY=-1SU,1SU;COUNT=2', 'Every 2 months on the first Sunday and the last Sunday, twice',
         'כל חודשיים ביום ראשון הראשון וביום ראשון האחרון, פעמיים'],
-    ['FREQ=MONTHLY;BYDAY=-2MO', 'Every month on the second-to-last Monday', 'כל חודש ביום שני הלפני האחרון'],
+    ['FREQ=MONTHLY;BYDAY=-2MO', 'Every month on the second-to-last Monday', 'כל חודש ביום שני שלפני האחרון'],
     ['FREQ=YEARLY;BYDAY=20MO', 'Every year on the 20th Monday', 'כל שנה ביום שני ה-20'],
     ['FREQ=YEARLY;BYDAY=-23TU,21MO', 'Every year on the 21st Monday and the 23rd-to-last Tuesday', 'כל שנה ביום שני ה-21 וביום שלישי ה-23 מהסוף'],
     ['FREQ=YEARLY;BYDAY=11MO,-6FR,24SU,22TU', 'Every year on the 24th Sunday, the 11th Monday, the 22nd Tuesday and the 6th-to-last Friday',
@@ -94,7 +94,11 @@ const RULES: [rule: string, en: string, he: string][] = [
     ],
     ['FREQ=YEARLY;BYMONTH=1,6;BYSETPOS=-1,1', 'Every year in January and June, the first and last of these each year', 'כל שנה בינואר וביוני, הראשון והאחרון מביניהם בכל שנה'],
 
-    // WKST is said where it changes the dates, and only there.
+    // The week start (WKST, else Monday) is said where weeks starting on Sunday or Monday would group the days differently.
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SU', 'Every 2 weeks on Sunday and Tuesday, weeks starting on Monday', 'כל שבועיים בימים ראשון ושלישי, כשהשבוע מתחיל ביום שני'],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=FR,SA;WKST=SA', 'Every 2 weeks on Friday and Saturday, weeks starting on Saturday',
+        'כל שבועיים בימים שישי ושבת, כשהשבוע מתחיל ביום שבת'],
+    ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;WKST=SU', 'Every 2 weeks on Monday and Wednesday', 'כל שבועיים בימים שני ורביעי'],
     ['FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=MO', 'Every 2 weeks on Sunday and Tuesday, weeks starting on Monday, 4 times',
         'כל שבועיים בימים ראשון ושלישי, כשהשבוע מתחיל ביום שני, 4 פעמים'],
     ['FREQ=WEEKLY;BYDAY=MO,SU;BYSETPOS=1;WKST=MO', 'Every week on Sunday and Monday, the first of these each week, weeks starting on Monday',
@@ -169,6 +173,10 @@ describe('describeRRule', () => {
         ];
         for (const [rule, en] of cases) expect(describeRRule(rule, 'en', series), rule).toBe(en);
         expect(describeRRule('FREQ=YEARLY', 'he', series)).toBe('כל שנה ב-15 ביוני');
+        // An all-day series keeps its UTC day, which is 14 June in New York.
+        const allDay = { start: '2027-06-15T00:00:00Z', timeZone: 'America/New_York', allDay: true };
+        expect(describeRRule('FREQ=MONTHLY', 'en', allDay)).toBe('Every month on day 15');
+        expect(describeRRule('FREQ=MONTHLY;UNTIL=20270915', 'en', allDay)).toBe('Every month on day 15, until September 15, 2027');
     });
 
     it('takes a custom locale dictionary, overriding only what it needs', () => {
