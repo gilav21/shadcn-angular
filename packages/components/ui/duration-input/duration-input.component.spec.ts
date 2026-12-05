@@ -372,5 +372,10 @@ describe('DurationInputComponent rejected characters', () => {
         type('30');
         type('30a');
         expect([minutes.value, fixture.componentInstance.value()]).toEqual(['30', 1800]);
+
+        // Digits are left as typed, so the caret stays put while a segment is edited mid-text.
+        type('05');
+        type('5');
+        expect(minutes.value).toBe('5');
     });
 });

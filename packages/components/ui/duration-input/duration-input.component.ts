@@ -256,8 +256,9 @@ export class DurationInputComponent implements ControlValueAccessor {
     const digits = raw.replace(/\D/g, '');
     if (digits !== '') this.setSegment(unit, Number.parseInt(digits, 10));
     else if (raw === '') this.setSegment(unit, 0);
-    // The binding rewrites the field only when its text changes, so an ignored character would stay.
-    if (field) field.value = this.segments().find((segment) => segment.unit === unit)?.text ?? '';
+    // The binding rewrites the field only when its text changes, so an ignored character would
+    // stay. Accepted digits are left alone: rewriting them would move the caret.
+    if (field && digits !== raw) field.value = this.segments().find((segment) => segment.unit === unit)?.text ?? '';
   }
 
   /** Arrow keys step the segment under the caret, as a spinbutton does. */

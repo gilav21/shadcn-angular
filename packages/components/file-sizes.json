@@ -2090,12 +2090,12 @@
       "lines": 45
     },
     "duration-input/duration-input.component.spec.ts": {
-      "bytes": 13899,
-      "lines": 376
+      "bytes": 14076,
+      "lines": 381
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 11862,
-      "lines": 324
+      "bytes": 11956,
+      "lines": 325
     },
     "duration-input/duration-input.format.spec.ts": {
       "bytes": 7677,
