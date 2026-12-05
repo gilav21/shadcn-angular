@@ -593,3 +593,36 @@ fixed (commit 27fcb6b2), each with a test that is red on the earlier head:
 
 **DoD item 4 (SonarQube):** deferred to the lead's wave gate. Per the wave
 instructions this run ran no sonar commands.
+
+### 2026-12-05 — Task 8: mutation check on the final code (agent)
+
+The §2.4 list plus this run's fixes, applied one at a time to head 9e22c8dd by a
+script. Each mutation was run against the three suites (46 tests) and the file
+restored afterwards; the tree was clean afterwards.
+
+| Mutation | Result |
+|---|---|
+| Myers diagonal preference flipped (ties prefer right, `<` → `<=`) | KILLED (2) |
+| Myers diagonal preference reversed (`<` → `>`) | KILLED (4) |
+| Drop the common-prefix trim | KILLED (39) |
+| Context merge `<` instead of `<=` | KILLED (1) |
+| Skip CRLF normalisation (`split(/\n/)`) | KILLED (2) |
+| `ignoreWhitespace` alters the rendered text (equal rows show the old spelling) | KILLED (2) |
+| Remove the sr-only prefix | KILLED (1) |
+| Disable the auto-unified breakpoint | KILLED (1) |
+| Slide guard removed (a pure block may slide onto the next change) | KILLED (1) |
+| Word diffs do not share the `maxCost` budget | KILLED (1) |
+| Non-finite `maxCost` passed through | KILLED (1) |
+| Stale navigation retries not cancelled | KILLED (1) |
+| Virtual focus not retried (`FOCUS_ATTEMPTS = 0`) | KILLED (1) |
+
+13/13 killed. Current suites: 46/46. Coverage: `lib/text-diff.ts` 100%
+lines/branches; `ui/diff-viewer/**` 100% lines and branches (one function, the
+2-second "copied" reset timer, is not executed). e2e `diff-viewer` 1/1 passed.
+`docs:check` and `check:i18n` are clean.
+
+**Follow-up issues.** This wave opens no issues or PRs (the lead's rule), so the
+three follow-ups stay recorded in this log, under "Follow-ups" in the first
+2026-12-04 entry: the CLI engine swap (needs a CLI publish), the RTE
+revision-history diff, and the 3-way merge view. The lead should file them as
+issues on merge.
