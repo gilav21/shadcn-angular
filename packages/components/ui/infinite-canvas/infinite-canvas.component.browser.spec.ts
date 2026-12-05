@@ -10,7 +10,10 @@ import { InfiniteCanvasComponent } from './infinite-canvas.component';
         <div [attr.contenteditable]="embedded() ? true : null">
         <div [attr.contenteditable]="embedded() ? false : null" style="width: 400px; height: 300px">
             <ui-infinite-canvas>
-                <div data-slot="canvas-item"><button type="button" (click)="clicks.set(clicks() + 1)">Run</button></div>
+                <div data-slot="canvas-item">
+                    <button type="button" (click)="clicks.set(clicks() + 1)">Run</button>
+                    <input aria-label="Name" />
+                </div>
             </ui-infinite-canvas>
         </div>
         </div>
@@ -22,32 +25,57 @@ class Host {
     readonly clicks = signal(0);
 }
 
-/** Only a real browser turns Space on a button into a click, and drops it when the keydown is prevented. */
+async function renderCanvas() {
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    return {
+        fixture,
+        clicks: fixture.componentInstance.clicks,
+        canvas: element.querySelector<HTMLElement>('[data-slot="infinite-canvas"]')!,
+        field: element.querySelector('input')!,
+    };
+}
+
+/** Only a real browser turns Space on a button into a click, and drops it when the keys are prevented. */
 describe('InfiniteCanvasComponent keys from its content (browser)', () => {
-    it('leaves Space to a button reached by keyboard inside the canvas', async () => {
-        const fixture = TestBed.createComponent(Host);
-        await fixture.whenStable();
-
-        (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="infinite-canvas"]')!.focus();
+    it('arms space-to-pan on a focused button and still presses it once on release', async () => {
+        const { fixture, clicks, canvas } = await renderCanvas();
+        canvas.focus();
         await userEvent.tab();
-        await userEvent.keyboard(' ');
 
-        expect(fixture.componentInstance.clicks()).toBe(1);
-    });
-
-    it('arms space-to-pan, not a second press, after the button was clicked with the pointer', async () => {
-        const fixture = TestBed.createComponent(Host);
-        await fixture.whenStable();
-        const element = fixture.nativeElement as HTMLElement;
-        const canvas = element.querySelector<HTMLElement>('[data-slot="infinite-canvas"]')!;
-
-        await userEvent.click(element.querySelector('button')!);
         await userEvent.keyboard('{ >}');
         await fixture.whenStable();
-
         expect(canvas.dataset['panReady']).toBe('true');
         await userEvent.keyboard('{/ }');
-        expect(fixture.componentInstance.clicks()).toBe(1);
+
+        expect(clicks()).toBe(1);
+    });
+
+    it('does not press the focused button when the Space hold was used to pan', async () => {
+        const { clicks, canvas } = await renderCanvas();
+        canvas.focus();
+        await userEvent.tab();
+
+        await userEvent.keyboard('{ >}');
+        await userEvent.click(canvas);
+        await userEvent.keyboard('{/ }');
+        expect(clicks()).toBe(0);
+
+        await userEvent.keyboard(' ');
+        expect(clicks()).toBe(1);
+    });
+
+    it('leaves Space to a text field inside the canvas', async () => {
+        const { fixture, canvas, field } = await renderCanvas();
+        field.focus();
+
+        await userEvent.keyboard('a{ >}');
+        await fixture.whenStable();
+        expect(canvas.dataset['panReady']).toBe('false');
+        await userEvent.keyboard('{/ }b');
+
+        expect(field.value).toBe('a b');
     });
 
     it('still arms space-to-pan on itself when it sits inside an editable host', async () => {
