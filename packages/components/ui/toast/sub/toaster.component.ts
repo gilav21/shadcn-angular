@@ -122,6 +122,8 @@ export class ToasterComponent {
       'fixed z-[100] flex flex-col gap-2 p-4 w-full max-w-[calc(100vw-2rem)] sm:max-w-[420px]',
       verticalClasses[v],
       horizontalClasses[h],
+      // With nothing to show, the padded box must not sit between the pointer and the page.
+      this.toastService.toasts().length === 0 && 'pointer-events-none',
       this.class(),
     );
   });

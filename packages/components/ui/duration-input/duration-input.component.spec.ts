@@ -354,3 +354,36 @@ describe('DurationInputComponent', () => {
         });
     });
 });
+
+describe('DurationInputComponent rejected characters', () => {
+    it('leaves no character in a segment that its value does not hold', () => {
+        const fixture = TestBed.createComponent(DurationInputComponent);
+        fixture.detectChanges();
+        const minutes = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[data-unit="minutes"]')!;
+        const type = (text: string): void => {
+            minutes.value = text;
+            minutes.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+        };
+
+        type('a');
+        expect([minutes.value, fixture.componentInstance.value()]).toEqual(['', null]);
+
+        type('30');
+        type('30a');
+        expect([minutes.value, fixture.componentInstance.value()]).toEqual(['30', 1800]);
+
+        // Digits are left as typed, so the caret stays put while a segment is edited mid-text.
+        type('05');
+        type('5');
+        expect(minutes.value).toBe('5');
+
+        // A character rejected mid-segment leaves the caret where it was typed, padding included.
+        for (const [typed, after, text, caret] of [['1a2', 2, '12', 1], ['5a', 2, '05', 2]] as const) {
+            minutes.value = typed;
+            minutes.setSelectionRange(after, after);
+            minutes.dispatchEvent(new Event('input'));
+            expect([minutes.value, minutes.selectionStart]).toEqual([text, caret]);
+        }
+    });
+});

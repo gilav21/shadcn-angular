@@ -163,10 +163,22 @@ export function roundToCurrency(
   locale: string,
   currency: string,
 ): number {
-  const factor = 10 ** currencyScale(locale, currency);
-  // `Number.EPSILON` nudges the halfway cases that binary floats land just
-  // below — without it `1.005` rounds down, which reads as a bug in the till.
-  return Math.round((value + Number.EPSILON) * factor) / factor;
+  if (!Number.isFinite(value)) return value;
+  // `Intl` rounds the decimal as written, as the display does. Scaling and
+  // `Math.round` land halves like `10.075` or `-1.005` one unit short.
+  return Number.parseFloat(roundingFormatter(currencyScale(locale, currency)).format(value));
+}
+
+const roundingFormatters = new Map<number, Intl.NumberFormat>();
+
+/** Plain ASCII decimals at `scale` places, cached for the same reason as {@link formatterFor}. */
+function roundingFormatter(scale: number): Intl.NumberFormat {
+  let formatter = roundingFormatters.get(scale);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: scale });
+    roundingFormatters.set(scale, formatter);
+  }
+  return formatter;
 }
 
 /** The amount in minor units — cents, sen, fils — as a whole number. */
@@ -175,7 +187,9 @@ export function toMinorUnits(
   locale: string,
   currency: string,
 ): number {
-  return Math.round(value * 10 ** currencyScale(locale, currency));
+  const factor = 10 ** currencyScale(locale, currency);
+  // The outer round only clears float residue: the amount already has the currency's precision.
+  return Math.round(roundToCurrency(value, locale, currency) * factor);
 }
 
 /**

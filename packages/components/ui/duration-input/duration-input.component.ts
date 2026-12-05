@@ -252,13 +252,25 @@ export class DurationInputComponent implements ControlValueAccessor {
   }
 
   /** Digits typed into one segment. Anything else is ignored, not rejected. */
-  onSegmentInput(unit: DurationUnit, raw: string): void {
+  onSegmentInput(unit: DurationUnit, raw: string, field?: HTMLInputElement): void {
     const digits = raw.replace(/\D/g, '');
-    if (digits === '') {
-      this.setSegment(unit, 0);
-      return;
-    }
-    this.setSegment(unit, Number.parseInt(digits, 10));
+    if (digits !== '') this.setSegment(unit, Number.parseInt(digits, 10));
+    else if (raw === '') this.setSegment(unit, 0);
+    // The binding rewrites the field only when its text changes, so an ignored character would
+    // stay. Accepted digits are left alone: rewriting them would move the caret.
+    if (field && digits !== raw) this.dropRejected(unit, raw, field);
+  }
+
+  /**
+   * Rewrites `field` without its rejected characters. The caret keeps the digits that followed it
+   * after it, counted from the end because padding is added at the start.
+   */
+  private dropRejected(unit: DurationUnit, raw: string, field: HTMLInputElement): void {
+    const following = raw.slice(field.selectionStart ?? raw.length).replace(/\D/g, '').length;
+    const text = this.segments().find((segment) => segment.unit === unit)?.text ?? '';
+    field.value = text;
+    const caret = Math.max(0, text.length - following);
+    field.setSelectionRange(caret, caret);
   }
 
   /** Arrow keys step the segment under the caret, as a spinbutton does. */

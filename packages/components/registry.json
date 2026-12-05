@@ -622,6 +622,10 @@
       "date-picker/sub/date-range-picker.component.ts"
     ],
     "libFiles": [
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "overlay-stack.service.ts",
       "top-layer.ts"
     ],

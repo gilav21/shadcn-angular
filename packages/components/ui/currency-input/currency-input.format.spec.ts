@@ -145,6 +145,16 @@ describe('rounding to the currency', () => {
 });
 
 describe('minor units', () => {
+    // Halves that binary floats store just below the midpoint, in both signs.
+    it.each([
+        [10.075, 10.08, 1008],
+        [-1.005, -1.01, -101],
+        [Infinity, Infinity, Infinity],
+    ])('rounds %d the way the field displays it', (...[amount, rounded, minor]) => {
+        expect(roundToCurrency(amount, 'en-US', 'USD')).toBe(rounded);
+        expect(toMinorUnits(amount, 'en-US', 'USD')).toBe(minor);
+    });
+
     it('gives whole yen, because yen has no minor unit', () => {
         expect(toMinorUnits(12346, 'ja-JP', 'JPY')).toBe(12346);
     });
