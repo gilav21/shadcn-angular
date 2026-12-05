@@ -78,10 +78,28 @@ function resolvePromiseMessage<T>(message: ToastPromiseMessage<T>, value: T): st
   return typeof message === 'function' ? message(value) : message;
 }
 
+/** A longer delay overflows `setTimeout`, which would then fire at once. */
+const MAX_TIMER_DELAY = 2_147_483_647;
+
+const DEFAULT_DURATION = 5000;
+
+/** Whether `duration` runs out: `0`, a negative and a non-finite value all mean sticky. */
+function isTimed(duration: number): boolean {
+  return Number.isFinite(duration) && duration > 0;
+}
+
+/** The number a countdown starts from, or none for a toast without one. */
+function startingSeconds(showCountdown: boolean | undefined, duration: number): number | undefined {
+  return showCountdown && isTimed(duration) ? Math.ceil(duration / 1000) : undefined;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ToastService {
+  /** Every toast in arrival order, shown or still queued. */
   private readonly toastsSignal = signal<ToastData[]>([]);
-  toasts = this.toastsSignal.asReadonly();
+  private readonly maxVisible = signal(Number.POSITIVE_INFINITY);
+  /** The toasts on screen: the oldest ones, up to the {@link setMaxVisible} limit. */
+  readonly toasts = computed(() => this.toastsSignal().slice(0, this.maxVisible()));
 
   private counter = 0;
   private readonly timeoutIds = new Map<string, ReturnType<typeof setTimeout>>();
@@ -94,21 +112,21 @@ export class ToastService {
    * Queues a toast and returns its generated id (usable with {@link dismiss}).
    * Every call stacks a new entry — identical toasts are **not** coalesced, so
    * de-duplicate at the call site if a repeated event can fire in a loop. Auto-dismiss
-   * runs after `duration` ms (default 5000); pass `duration: 0` (or a negative value)
-   * for a sticky toast that only a close click or {@link dismiss} removes. With
-   * `showCountdown`, a 1s interval ticks `countdownSeconds` down from
-   * `ceil(duration / 1000)` and drives the progress bar. Nothing is capped or evicted:
-   * the visible stack grows with the queue.
+   * runs after `duration` ms on screen (default 5000); pass `duration: 0`, a negative
+   * or a non-finite value such as `Infinity` for a sticky toast that only a close click
+   * or {@link dismiss} removes. With `showCountdown`, a 1s interval ticks
+   * `countdownSeconds` down from `ceil(duration / 1000)` and drives the progress bar.
+   * Nothing is evicted: the visible stack grows unless {@link setMaxVisible} caps it,
+   * and then the overflow waits its turn.
    */
   toast(options: Omit<ToastData, 'id'>): string {
     const id = `toast-${++this.counter}`;
-    const duration = options.duration ?? 5000;
-    const countdownSeconds = options.showCountdown ? Math.ceil(duration / 1000) : undefined;
+    const duration = options.duration ?? DEFAULT_DURATION;
 
     this.toastsSignal.update(toasts => [...toasts, {
       ...options,
       id,
-      countdownSeconds,
+      countdownSeconds: startingSeconds(options.showCountdown, duration),
       createdAt: Date.now(),
     }]);
 
@@ -118,17 +136,41 @@ export class ToastService {
   }
 
   /**
-   * Starts a toast's auto-dismiss clock. While the service is {@link pause}d the clock is
-   * not started — the full duration is parked and {@link resume} arms it.
+   * Caps how many toasts are on screen at once; the rest queue in arrival order, their
+   * clocks not started until they are shown. `undefined`, or anything below 1, removes
+   * the cap. `ui-toaster`'s `maxVisible` input calls this.
    */
-  private scheduleLifetime(id: string, duration: number, showCountdown: boolean): void {
-    if (duration <= 0) return;
+  setMaxVisible(max: number | undefined): void {
+    this.maxVisible.set(max !== undefined && max >= 1 ? Math.floor(max) : Number.POSITIVE_INFINITY);
+    this.syncClocks();
+  }
 
-    if (this.paused) {
-      this.lifetimes.set(id, { showCountdown, remaining: duration, deadline: 0 });
-      return;
+  /** Gives a toast its auto-dismiss clock; {@link syncClocks} decides whether it runs yet. */
+  private scheduleLifetime(id: string, duration: number, showCountdown: boolean): void {
+    if (isTimed(duration)) {
+      const remaining = Math.min(duration, MAX_TIMER_DELAY);
+      this.lifetimes.set(id, { showCountdown, remaining, deadline: 0 });
     }
-    this.arm(id, duration, showCountdown);
+    this.syncClocks();
+  }
+
+  /**
+   * A clock runs exactly while its toast is on screen and the service is not paused.
+   * Stopping one keeps the time it had left.
+   */
+  private syncClocks(): void {
+    const shown = new Set(this.toasts().map(t => t.id));
+    const now = Date.now();
+    for (const [id, lifetime] of this.lifetimes) {
+      const wanted = !this.paused && shown.has(id);
+      if (wanted === this.timeoutIds.has(id)) continue;
+      if (wanted) {
+        this.arm(id, lifetime.remaining, lifetime.showCountdown);
+      } else {
+        this.stopTimers(id);
+        lifetime.remaining = Math.max(0, lifetime.deadline - now);
+      }
+    }
   }
 
   /**
@@ -176,13 +218,8 @@ export class ToastService {
    * raised while paused start frozen. Calling it again while paused does nothing.
    */
   pause(): void {
-    if (this.paused) return;
     this.paused = true;
-    const now = Date.now();
-    for (const [id, lifetime] of this.lifetimes) {
-      this.stopTimers(id);
-      lifetime.remaining = Math.max(0, lifetime.deadline - now);
-    }
+    this.syncClocks();
   }
 
   /**
@@ -190,11 +227,8 @@ export class ToastService {
    * and restarts the countdowns from the frozen second. Does nothing when not paused.
    */
   resume(): void {
-    if (!this.paused) return;
     this.paused = false;
-    for (const [id, lifetime] of this.lifetimes) {
-      this.arm(id, lifetime.remaining, lifetime.showCountdown);
-    }
+    this.syncClocks();
   }
 
   /**
@@ -220,15 +254,13 @@ export class ToastService {
     const next: ToastData = { ...current, ...patch, id };
     if (retimes) {
       next.createdAt = Date.now();
-      next.countdownSeconds = next.showCountdown
-        ? Math.ceil((next.duration ?? 5000) / 1000)
-        : undefined;
+      next.countdownSeconds = startingSeconds(next.showCountdown, next.duration ?? DEFAULT_DURATION);
     }
 
     this.toastsSignal.update(toasts => toasts.map(t => (t.id === id ? next : t)));
 
     if (retimes) {
-      this.scheduleLifetime(id, next.duration ?? 5000, next.showCountdown ?? false);
+      this.scheduleLifetime(id, next.duration ?? DEFAULT_DURATION, next.showCountdown ?? false);
     }
   }
 
@@ -288,7 +320,7 @@ export class ToastService {
    */
   promise<T>(promise: PromiseLike<T>, options: ToastPromiseOptions<T>): Promise<T> {
     const id = this.loading(options.loading, options.description);
-    const duration = options.duration ?? 5000;
+    const duration = options.duration ?? DEFAULT_DURATION;
 
     return Promise.resolve(promise).then(
       value => {
@@ -313,13 +345,14 @@ export class ToastService {
   }
 
   /**
-   * Removes one toast immediately and clears its auto-dismiss timer and countdown
-   * interval. Also what the close button and the auto-dismiss timeout call. Unknown
+   * Removes one toast, shown or queued, immediately, clears its auto-dismiss timer and
+   * countdown interval, and shows the next queued one. Also what the close button and the auto-dismiss timeout call. Unknown
    * ids are ignored; there is no exit animation, the toast leaves the DOM at once.
    */
   dismiss(id: string): void {
     this.clearLifetime(id);
     this.toastsSignal.update(toasts => toasts.filter(t => t.id !== id));
+    this.syncClocks();
   }
 
   /**
@@ -347,6 +380,12 @@ export class ToastService {
   },
 })
 export class ToastComponent {
+  /**
+   * Set when an `aria-live` region already surrounds the toast, as inside `ui-toaster`.
+   * A polite toast then declares no region of its own — one inserted together with its
+   * text is announced unreliably. A `destructive` toast stays an `alert`.
+   */
+  readonly inLiveRegion = input(false);
   /**
    * Visual style, which also sets the announcement politeness: `destructive` renders
    * `role="alert"` / `aria-live="assertive"`, while `default`, `success`, `info` and
@@ -406,12 +445,17 @@ export class ToastComponent {
 
   readonly classes = computed(() => cn(toastVariants({ variant: this.variant() }), this.class()));
 
-  readonly role = computed(() =>
-    this.variant() === 'destructive' ? 'alert' : 'status'
-  );
-  readonly ariaLive = computed(() =>
-    this.variant() === 'destructive' ? 'assertive' : 'polite'
-  );
+  readonly role = computed(() => {
+    if (this.variant() === 'destructive') return 'alert';
+    return this.inLiveRegion() ? null : 'status';
+  });
+  readonly ariaLive = computed(() => {
+    if (this.variant() === 'destructive') return 'assertive';
+    return this.inLiveRegion() ? null : 'polite';
+  });
+
+  /** A sticky toast has nothing to count down, so no bar. */
+  readonly showProgress = computed(() => this.showCountdown() && isTimed(this.duration() ?? 0));
 
   readonly progressPercent = computed(() => {
     const dur = this.duration();

@@ -10528,6 +10528,11 @@
               "description": "`aria-labelledby` for the visually hidden input, when an external element already labels the field."
             },
             {
+              "name": "characters",
+              "type": "InputOtpCharacters",
+              "description": "What the code is made of. `digits` rejects everything else; `alphanumeric` asks touch devices for a text keyboard. Unset, letters and digits are both accepted behind a numeric keypad."
+            },
+            {
               "name": "class",
               "type": "string",
               "description": "Extra classes merged onto the row that holds the slots, not onto an individual slot.",
@@ -10559,15 +10564,20 @@
             {
               "name": "value",
               "type": "string",
-              "description": "Two-way code. Typed input is stripped to alphanumerics, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
+              "description": "Two-way code. Typed input is stripped to {@link characters}, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
               "default": "''"
             }
           ],
           "outputs": [
             {
+              "name": "completed",
+              "type": "string",
+              "description": "The full code, once, when a user edit fills the last slot or a paste replaces every slot with a different code. Replacing a character of an already full code does not emit, and neither does a write from outside."
+            },
+            {
               "name": "value",
               "type": "string",
-              "description": "Two-way code. Typed input is stripped to alphanumerics, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
+              "description": "Two-way code. Typed input is stripped to {@link characters}, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
               "default": "''"
             }
           ],
@@ -19827,6 +19837,12 @@
               "description": "Total lifetime in ms. Purely presentational here — it is the denominator of the progress bar; the actual dismissal timer lives in `ToastService`."
             },
             {
+              "name": "inLiveRegion",
+              "type": "boolean",
+              "description": "Set when an `aria-live` region already surrounds the toast, as inside `ui-toaster`. A polite toast then declares no region of its own — one inserted together with its text is announced unreliably. A `destructive` toast stays an `alert`.",
+              "default": "false"
+            },
+            {
               "name": "loading",
               "type": "boolean | undefined",
               "description": "Renders a spinner ahead of the title. Set by `ToastService.loading()` / `promise()` while work is in flight.",
@@ -19882,6 +19898,11 @@
               "type": "\"start\" | \"center\" | \"end\"",
               "description": "Horizontal anchor of the stack (default `'end'`). `'start'`/`'end'` are direction-aware and flip under RTL. The stack is capped at `420px` wide and shrinks to the viewport on small screens.",
               "default": "'end'"
+            },
+            {
+              "name": "maxVisible",
+              "type": "number",
+              "description": "Most toasts on screen at once; the rest queue until one leaves. Unset, there is no limit. The limit lives on `ToastService`, so it applies to every toaster."
             },
             {
               "name": "vertical",

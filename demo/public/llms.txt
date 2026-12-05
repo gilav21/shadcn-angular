@@ -1752,7 +1752,7 @@ Transient notification messages that stack and auto-dismiss from a corner.
 - Category: feedback
 - Depends on: none
 - npm dependencies: none
-- Inputs: `action: { label: string; onClick: () => void }`, `class: string = ''`, `countdownSeconds: number | undefined`, `createdAt: number | undefined`, `description: string`, `duration: number | undefined`, `loading: boolean | undefined = false`, `locale: LocaleInput<CommonLocale>`, `showCountdown: boolean | undefined = false`, `title: string`, `variant: ToastVariant = 'default'`
+- Inputs: `action: { label: string; onClick: () => void }`, `class: string = ''`, `countdownSeconds: number | undefined`, `createdAt: number | undefined`, `description: string`, `duration: number | undefined`, `inLiveRegion: boolean = false`, `loading: boolean | undefined = false`, `locale: LocaleInput<CommonLocale>`, `showCountdown: boolean | undefined = false`, `title: string`, `variant: ToastVariant = 'default'`
 - Outputs: `closed: void`
 
 ```html
@@ -2006,8 +2006,8 @@ Segmented one-time-password input with individual slots and auto-advance.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<InputOtpLocale>`, `maxLength: number | undefined = DEFAULT_OTP_LENGTH`, `separator: number[] = [2]`, `value: string = ''`
-- Outputs: `value: string`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `characters: InputOtpCharacters`, `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<InputOtpLocale>`, `maxLength: number | undefined = DEFAULT_OTP_LENGTH`, `separator: number[] = [2]`, `value: string = ''`
+- Outputs: `completed: string`, `value: string`
 
 ```html
 <ui-input-otp />

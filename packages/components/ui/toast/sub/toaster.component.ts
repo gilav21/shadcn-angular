@@ -5,6 +5,7 @@ import {
   computed,
   afterRenderEffect,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   untracked,
@@ -36,6 +37,13 @@ export class ToasterComponent {
     afterRenderEffect(() => {
       const count = this.toastService.toasts().length;
       untracked(() => this.releaseStaleHolds(count));
+    });
+
+    effect((onCleanup) => {
+      const max = this.maxVisible();
+      if (max === undefined) return;
+      untracked(() => this.toastService.setMaxVisible(max));
+      onCleanup(() => this.toastService.setMaxVisible(undefined));
     });
 
     inject(DestroyRef).onDestroy(() => {
@@ -99,6 +107,12 @@ export class ToasterComponent {
    */
   horizontal = input<'start' | 'center' | 'end'>('end');
 
+  /**
+   * Most toasts on screen at once; the rest queue until one leaves. Unset, there is no
+   * limit. The limit lives on `ToastService`, so it applies to every toaster.
+   */
+  readonly maxVisible = input<number>();
+
   /** Extra classes merged onto the fixed stack, after the placement classes — e.g. `bottom-24` to clear a footer bar. */
   readonly class = input('');
 
@@ -119,11 +133,11 @@ export class ToasterComponent {
     };
 
     return cn(
-      'fixed z-[100] flex flex-col gap-2 p-4 w-full max-w-[calc(100vw-2rem)] sm:max-w-[420px]',
+      // The padding and gaps must not sit between the pointer and the page; each toast takes
+      // pointer events itself, and entering one still enters this box.
+      'pointer-events-none fixed z-[100] flex flex-col gap-2 p-4 w-full max-w-[calc(100vw-2rem)] sm:max-w-[420px]',
       verticalClasses[v],
       horizontalClasses[h],
-      // With nothing to show, the padded box must not sit between the pointer and the page.
-      this.toastService.toasts().length === 0 && 'pointer-events-none',
       this.class(),
     );
   });

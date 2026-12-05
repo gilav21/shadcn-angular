@@ -1,4 +1,4 @@
-<div [class]="classes()" [attr.data-slot]="'toast'" [attr.role]="role()" [attr.aria-live]="ariaLive()" [attr.dir]="dir()">
+<div [class]="classes()" [attr.data-slot]="'toast'" [attr.role]="role()" [attr.aria-live]="ariaLive()" aria-atomic="true" [attr.dir]="dir()">
   @if (loading()) {
     <div
       class="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent opacity-70"
@@ -19,8 +19,9 @@
       class="inline-flex h-8 shrink-0 items-center justify-center rounded-md border bg-transparent px-3 text-sm font-medium transition-colors hover:bg-secondary focus:outline-none focus:ring-1 focus:ring-ring disabled:pointer-events-none disabled:opacity-50 group-[.destructive]:border-muted/40 group-[.destructive]:hover:border-destructive/30 group-[.destructive]:hover:bg-destructive group-[.destructive]:hover:text-destructive-foreground group-[.destructive]:focus:ring-destructive"
       (click)="action()?.onClick()"
     >
-      {{ action()?.label }}@if (showCountdown() && countdownSeconds() !== null) {
-        <span class="ltr:ml-1 rtl:mr-1">({{ countdownSeconds() }}s)</span>
+      {{ action()?.label }}@if (showCountdown() && countdownSeconds() !== undefined) {
+        <!-- It changes every second, which would re-announce the toast each time. -->
+        <span aria-hidden="true" class="ltr:ml-1 rtl:mr-1">({{ countdownSeconds() }}s)</span>
       }
     </button>
   }
@@ -33,7 +34,7 @@
       <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
     </svg>
   </button>
-  @if (showCountdown() && duration()) {
+  @if (showProgress()) {
     <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/10" data-slot="toast-progress">
       <div
         class="h-full bg-current opacity-30 transition-[width] duration-1000 ease-linear"

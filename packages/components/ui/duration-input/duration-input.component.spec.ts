@@ -4,6 +4,7 @@ import { Component, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { DurationInputComponent } from './duration-input.component';
+import { provideUiLocale } from '../../lib/i18n';
 import type { DurationUnit } from './duration-input.format';
 
 /**
@@ -168,12 +169,55 @@ describe('DurationInputComponent', () => {
             expect(host.duration()).toBe(1800);
         });
 
-        it('treats an emptied segment as zero', async () => {
+        it.each([
+            ['Arabic-Indic', '\u0663\u0660'],
+            ['Persian', '\u06F3\u06F0'],
+            ['full-width', '\uFF13\uFF10'],
+        ])('reads %s digits', async (...[, typed]) => {
+            await typeInto('minutes', typed);
+
+            expect(host.duration()).toBe(1800);
+            expect(segment('minutes').value).toBe('30');
+        });
+
+        it('leaves an open IME composition alone and reads it when it ends', async () => {
+            const field = segment('minutes');
+            field.value = '\uFF13';
+            field.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', isComposing: true }));
+            await settle();
+            expect([field.value, host.duration()]).toEqual(['\uFF13', null]);
+
+            field.dispatchEvent(new CompositionEvent('compositionend'));
+            await settle();
+            expect(host.duration()).toBe(180);
+        });
+
+        it('counts an emptied segment as zero, and every segment emptied as no value', async () => {
+            host.duration.set(5400);
+            await settle();
+
+            await typeInto('minutes', '');
+            expect(host.duration()).toBe(3600);
+            expect(segment('minutes').value).toBe('');
+
+            await typeInto('hours', '');
+            expect(host.duration()).toBeNull();
+            expect(segments().map(field => field.value)).toEqual(['', '']);
+
+            // A fresh entry starts like one on a field that never held a value.
+            await typeInto('hours', '2');
+            expect(segment('minutes').value).toBe('00');
+        });
+
+        it('shows a value written from outside in full, whatever had been emptied', async () => {
             host.duration.set(5400);
             await settle();
             await typeInto('minutes', '');
 
-            expect(host.duration()).toBe(3600);
+            host.duration.set(7200);
+            await settle();
+
+            expect(segments().map(field => field.value)).toEqual(['2', '00']);
         });
     });
 
@@ -242,6 +286,17 @@ describe('DurationInputComponent', () => {
 
         afterEach(() => reactive.destroy());
 
+        it('renders the value the control was created with', async () => {
+            const initial = TestBed.createComponent(ReactiveHostComponent);
+            initial.componentInstance.control.setValue(5400);
+            initial.detectChanges();
+            await initial.whenStable();
+            initial.detectChanges();
+
+            expect(initial.nativeElement.querySelector('[data-unit="hours"]').value).toBe('1');
+            initial.destroy();
+        });
+
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue(5400);
             reactive.detectChanges();
@@ -292,6 +347,19 @@ describe('DurationInputComponent', () => {
             // A native fieldset, not a div wearing a group role.
             expect(group.tagName).toBe('FIELDSET');
             expect(group.getAttribute('aria-label')).toBe('Duration');
+        });
+
+        it('names each segment in the app language', async () => {
+            await TestBed.resetTestingModule();
+            TestBed.configureTestingModule({ providers: [provideUiLocale('de')] });
+            const german = TestBed.createComponent(DurationInputComponent);
+            german.componentRef.setInput('units', ['hours', 'minutes', 'seconds']);
+            german.detectChanges();
+
+            const names = [...(german.nativeElement as HTMLElement).querySelectorAll('input')]
+                .map(field => field.getAttribute('aria-label'));
+            expect(names).toEqual(['Stunden', 'Minuten', 'Sekunden']);
+            german.destroy();
         });
 
         it('makes every segment a spinbutton', () => {
