@@ -11,31 +11,35 @@
        description, and a browse-mode reader does not read the value twice. -->
   <span [id]="valueTextId" hidden>{{ valueText() }}</span>
 
-  @for (segment of segments(); track segment.unit; let last = $last) {
-    <input
-      type="text"
-      inputmode="numeric"
-      autocomplete="off"
-      class="bg-transparent py-1 text-center tabular-nums outline-none
-             disabled:cursor-not-allowed pointer-coarse:py-2.5"
-      [style.width.ch]="segment.width"
-      role="spinbutton"
-      [attr.data-slot]="'duration-input-segment'"
-      [attr.data-unit]="segment.unit"
-      [value]="segment.text"
-      [disabled]="isDisabled()"
-      [attr.aria-label]="segment.label"
-      [attr.aria-valuenow]="segment.value"
-      [attr.aria-valuemin]="0"
-      [attr.aria-valuemax]="segment.max"
-      [attr.aria-valuetext]="segment.valueText"
-      [attr.placeholder]="segment.isLeading ? '0' : '00'"
-      (input)="onSegmentInput(segment.unit, $any($event.target).value, $any($event.target))"
-      (keydown)="onSegmentKeydown(segment.unit, $event)"
-    />
+  <!-- A duration reads left to right in every script. Only the segments are given that
+       direction: on the fieldset it would also mirror a consumer's logical classes. -->
+  <span dir="ltr" class="inline-flex items-center [gap:inherit]">
+    @for (segment of segments(); track segment.unit; let last = $last) {
+      <input
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        class="bg-transparent py-1 text-center tabular-nums outline-none
+               disabled:cursor-not-allowed pointer-coarse:py-2.5"
+        [style.width.ch]="segment.width"
+        role="spinbutton"
+        [attr.data-slot]="'duration-input-segment'"
+        [attr.data-unit]="segment.unit"
+        [value]="segment.text"
+        [disabled]="isDisabled()"
+        [attr.aria-label]="segment.label"
+        [attr.aria-valuenow]="segment.value"
+        [attr.aria-valuemin]="0"
+        [attr.aria-valuemax]="segment.max"
+        [attr.aria-valuetext]="segment.valueText"
+        [attr.placeholder]="segment.isLeading ? '0' : '00'"
+        (input)="onSegmentInput(segment.unit, $any($event.target).value, $any($event.target))"
+        (keydown)="onSegmentKeydown(segment.unit, $event)"
+      />
 
-    @if (!last) {
-      <span aria-hidden="true" class="text-muted-foreground select-none">:</span>
+      @if (!last) {
+        <span aria-hidden="true" class="text-muted-foreground select-none">:</span>
+      }
     }
-  }
+  </span>
 </fieldset>

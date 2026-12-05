@@ -2078,24 +2078,24 @@
       "lines": 84
     },
     "duration-input/duration-input.component.browser.spec.ts": {
-      "bytes": 1186,
-      "lines": 25
+      "bytes": 1523,
+      "lines": 34
     },
     "duration-input/duration-input.component.css": {
       "bytes": 785,
       "lines": 30
     },
     "duration-input/duration-input.component.html": {
-      "bytes": 1524,
-      "lines": 41
+      "bytes": 1829,
+      "lines": 45
     },
     "duration-input/duration-input.component.spec.ts": {
       "bytes": 13899,
       "lines": 376
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 12001,
-      "lines": 325
+      "bytes": 11862,
+      "lines": 324
     },
     "duration-input/duration-input.format.spec.ts": {
       "bytes": 7677,

@@ -5,21 +5,30 @@ import { DurationInputComponent } from './duration-input.component';
 
 @Component({
     imports: [DurationInputComponent],
-    template: `<div dir="rtl"><ui-duration-input class="ps-8" /></div>`,
+    template: `
+        <div dir="rtl" style="width: 400px">
+            <ui-duration-input class="w-full ps-8" />
+            <div dir="ltr"><ui-duration-input /></div>
+        </div>
+    `,
 })
 class RtlHost {}
 
 /** Segment order is bidi layout, which only a browser performs. */
 describe('DurationInputComponent in a right-to-left page (browser)', () => {
-    it("reads hours then minutes from left to right, without flipping the box's own direction", async () => {
+    it("reads hours then minutes while the box keeps the page's direction", async () => {
         const fixture = TestBed.createComponent(RtlHost);
         await fixture.whenStable();
-        const left = (unit: string): number =>
-            (fixture.nativeElement as HTMLElement).querySelector(`[data-unit="${unit}"]`)!.getBoundingClientRect().left;
+        const boxes = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-slot="duration-input"]');
+        const rect = (box: HTMLElement, unit: string): DOMRect =>
+            box.querySelector(`[data-unit="${unit}"]`)!.getBoundingClientRect();
 
-        expect(left('hours')).toBeLessThan(left('minutes'));
-        // A consumer's start padding stays on the page's start side.
-        const box = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="duration-input"]')!;
-        expect(getComputedStyle(box).paddingRight).toBe('32px');
+        for (const box of boxes) {
+            expect(rect(box, 'hours').left).toBeLessThan(rect(box, 'minutes').left);
+        }
+        // A consumer's start padding and the segments both stay on the page's start side.
+        const [stretched] = boxes;
+        expect(getComputedStyle(stretched).paddingRight).toBe('32px');
+        expect(stretched.getBoundingClientRect().right - rect(stretched, 'minutes').right).toBeLessThan(40);
     });
 });
