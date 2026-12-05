@@ -5,18 +5,21 @@ import { DurationInputComponent } from './duration-input.component';
 
 @Component({
     imports: [DurationInputComponent],
-    template: `<div dir="rtl"><ui-duration-input /></div>`,
+    template: `<div dir="rtl"><ui-duration-input class="ms-4" /></div>`,
 })
 class RtlHost {}
 
 /** Segment order is bidi layout, which only a browser performs. */
 describe('DurationInputComponent in a right-to-left page (browser)', () => {
-    it('still reads hours then minutes from left to right', async () => {
+    it("reads hours then minutes from left to right, without flipping the box's own direction", async () => {
         const fixture = TestBed.createComponent(RtlHost);
         await fixture.whenStable();
         const left = (unit: string): number =>
             (fixture.nativeElement as HTMLElement).querySelector(`[data-unit="${unit}"]`)!.getBoundingClientRect().left;
 
         expect(left('hours')).toBeLessThan(left('minutes'));
+        // A consumer's start margin stays on the page's start side.
+        const box = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="duration-input"]')!;
+        expect(getComputedStyle(box).marginRight).toBe('16px');
     });
 });

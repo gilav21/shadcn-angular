@@ -25,8 +25,9 @@ import {
   type DurationUnit,
 } from './duration-input.format';
 
+/** `rtl:flex-row-reverse` keeps hours left of minutes; a `dir` here would also mirror a consumer's `ms-*`/`me-*`. */
 const durationInputWrapperVariants = cva(
-  'inline-flex w-fit items-center gap-0.5 border-input bg-transparent px-2 transition-colors focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] aria-disabled:pointer-events-none aria-disabled:opacity-50',
+  'inline-flex rtl:flex-row-reverse w-fit items-center gap-0.5 border-input bg-transparent px-2 transition-colors focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px] aria-disabled:pointer-events-none aria-disabled:opacity-50',
   {
     variants: {
       variant: {
