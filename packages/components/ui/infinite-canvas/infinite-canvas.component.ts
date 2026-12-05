@@ -75,6 +75,9 @@ function emptyItemContext<T extends CanvasItem>(): CanvasItemContext<T> {
   return { $implicit: undefined as unknown as T, index: 0 };
 }
 
+/** Elements that act on Space themselves, so the pan-ready hold must leave it to them. */
+const SPACE_CONTROLS = 'button, input, textarea, select, summary, [contenteditable]:not([contenteditable="false"])';
+
 /**
  * The infinite-canvas engine: an infinitely pannable and zoomable plane.
  *
@@ -508,6 +511,8 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
 
   onKeyDown(event: KeyboardEvent): void {
     if (event.key === ' ') {
+      // A control inside the canvas keeps its own Space: preventing it would swallow the click or the character.
+      if ((event.target as Element).closest(SPACE_CONTROLS)) return;
       this.setSpace(true);
       event.preventDefault();
       return;

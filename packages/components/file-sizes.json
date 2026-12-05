@@ -1114,8 +1114,8 @@
       "lines": 2
     },
     "collapsible/collapsible.component.browser.spec.ts": {
-      "bytes": 1724,
-      "lines": 39
+      "bytes": 2684,
+      "lines": 65
     },
     "collapsible/collapsible.component.spec.ts": {
       "bytes": 11190,
@@ -1138,8 +1138,8 @@
       "lines": 39
     },
     "collapsible/sub/collapsible-trigger.component.ts": {
-      "bytes": 4790,
-      "lines": 116
+      "bytes": 4852,
+      "lines": 117
     },
     "color-picker/color-picker.component.browser.spec.ts": {
       "bytes": 2479,
@@ -1662,7 +1662,7 @@
       "lines": 190
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 28040,
+      "bytes": 28057,
       "lines": 546
     },
     "data-table/data-table.component.css": {
@@ -3149,6 +3149,10 @@
       "bytes": 3911,
       "lines": 115
     },
+    "infinite-canvas/infinite-canvas.component.browser.spec.ts": {
+      "bytes": 1116,
+      "lines": 30
+    },
     "infinite-canvas/infinite-canvas.component.css": {
       "bytes": 1488,
       "lines": 51
@@ -3162,8 +3166,8 @@
       "lines": 413
     },
     "infinite-canvas/infinite-canvas.component.ts": {
-      "bytes": 27051,
-      "lines": 764
+      "bytes": 27443,
+      "lines": 769
     },
     "infinite-canvas/infinite-canvas.edge-renderer.spec.ts": {
       "bytes": 31824,

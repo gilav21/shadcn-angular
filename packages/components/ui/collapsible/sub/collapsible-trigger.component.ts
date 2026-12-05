@@ -32,8 +32,8 @@ function browserUsesKey(target: HTMLElement, key: string): boolean {
     <span
       #trigger
       (click)="onClick()"
-      (keydown.enter)="onKeydown($any($event))"
-      (keydown.space)="onKeydown($any($event))"
+      (keydown.enter)="onKeydown($event)"
+      (keydown.space)="onKeydown($event)"
       [class]="classes()"
       [attr.role]="ownsFocus() ? 'button' : null"
       [attr.tabindex]="ownsFocus() ? 0 : null"
@@ -98,10 +98,11 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
      * nothing with the key. Otherwise it is left alone: a native control's click bubbles here, so
      * toggling on the keydown too would open and close in one press.
      */
-    protected onKeydown(event: KeyboardEvent): void {
-        const target = event.target as HTMLElement;
-        if (browserUsesKey(target, event.key)) return;
-        if (target === event.currentTarget) event.preventDefault();
+    protected onKeydown(event: Event): void {
+        // A projected control that handled the key itself has already done its part.
+        if (event.defaultPrevented) return;
+        if (browserUsesKey(event.target as HTMLElement, (event as KeyboardEvent).key)) return;
+        event.preventDefault();
         this.onClick();
     }
 

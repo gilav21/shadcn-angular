@@ -529,7 +529,7 @@ describe('DataTableComponent column auto-fit by touch (browser)', () => {
 });
 
 describe('DataTableComponent group row keyboard (browser)', () => {
-    it('collapses the group once when Enter is pressed on its chevron button', async () => {
+    it.each(['{Enter}', ' '])('collapses the group once when %j is pressed on its chevron button', async (key) => {
         const fixture = TestBed.createComponent(DataTableComponent<TestData>);
         fixture.componentRef.setInput('data', TEST_DATA);
         fixture.componentRef.setInput('columns', TEST_COLUMNS);
@@ -538,7 +538,7 @@ describe('DataTableComponent group row keyboard (browser)', () => {
         const group = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-group-key="Admin"]')!;
 
         group.querySelector('button')!.focus();
-        await userEvent.keyboard('{Enter}');
+        await userEvent.keyboard(key);
         await fixture.whenStable();
 
         expect(group.getAttribute('aria-expanded')).toBe('false');
