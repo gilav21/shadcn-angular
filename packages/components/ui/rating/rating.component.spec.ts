@@ -515,21 +515,6 @@ describe('RatingComponent', () => {
             expect(component.value()).toBe(0);
         });
 
-        it('a tap on a star glyph commits, though the preview redraws the glyph under the finger', () => {
-            Element.prototype.getBoundingClientRect = originalRect;
-            const box = buttons()[4].querySelector('svg')!.getBoundingClientRect();
-            const x = box.left + box.width / 2;
-            // What the finger really lands on; its events keep going there even once it is replaced.
-            const landed = document.elementFromPoint(x, box.top + box.height / 2)!;
-            expect(buttons()[4].contains(landed)).toBe(true);
-
-            landed.dispatchEvent(touchEvent('touchstart', x));
-            fixture.detectChanges();
-            landed.dispatchEvent(touchEvent('touchend', x));
-
-            expect(component.value()).toBe(5);
-        });
-
         const resting = { identifier: 1, clientX: 500, clientY: 0 };
         const finger = (clientX: number, identifier = 7) => ({ identifier, clientX, clientY: 0 });
         const withFingers = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>

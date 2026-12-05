@@ -4362,16 +4362,16 @@
       "lines": 2
     },
     "rating/rating.component.browser.spec.ts": {
-      "bytes": 5071,
-      "lines": 122
+      "bytes": 6161,
+      "lines": 144
     },
     "rating/rating.component.html": {
       "bytes": 4017,
       "lines": 100
     },
     "rating/rating.component.spec.ts": {
-      "bytes": 30700,
-      "lines": 744
+      "bytes": 29922,
+      "lines": 729
     },
     "rating/rating.component.ts": {
       "bytes": 15772,
@@ -5846,16 +5846,16 @@
       "lines": 5
     },
     "sortable/sortable.component.browser.spec.ts": {
-      "bytes": 7385,
-      "lines": 174
+      "bytes": 9232,
+      "lines": 217
     },
     "sortable/sortable.component.html": {
       "bytes": 2409,
       "lines": 70
     },
     "sortable/sortable.component.spec.ts": {
-      "bytes": 82522,
-      "lines": 1746
+      "bytes": 80903,
+      "lines": 1707
     },
     "sortable/sortable.component.ts": {
       "bytes": 51469,
