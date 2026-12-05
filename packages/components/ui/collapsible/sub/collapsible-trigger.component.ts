@@ -10,10 +10,12 @@ import {
     viewChild,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { startedWithin, TEXT_ENTRY_SELECTOR } from '../../../lib/a11y';
 import { CollapsibleComponent } from '../collapsible.component';
 
 /** What counts as a control the user can already reach and operate on its own. */
-const INTERACTIVE = 'button, a[href], input, select, textarea, [role="button"], [tabindex]';
+const INTERACTIVE =
+    'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [tabindex]';
 
 /**
  * Whether the browser already acts on this key for this element, by clicking it or by taking
@@ -25,13 +27,20 @@ function browserUsesKey(target: HTMLElement, key: string): boolean {
     return target.matches('button, input, select, textarea, summary, [contenteditable]:not([contenteditable="false"])');
 }
 
+/**
+ * Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself;
+ * wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or
+ * tab stop of its own. Keys and clicks that type into a projected field never toggle, so an
+ * editable-only trigger is toggled by the pointer beside the field: give it a button too if
+ * keyboard users must reach it.
+ */
 @Component({
     selector: 'ui-collapsible-trigger',
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
     <span
       #trigger
-      (click)="onClick()"
+      (click)="onTriggerClick($event)"
       (keydown.enter)="onKeydown($event)"
       (keydown.space)="onKeydown($event)"
       [class]="classes()"
@@ -93,21 +102,29 @@ export class CollapsibleTriggerComponent implements AfterViewInit {
         this.projectsOwnControl.set(span.querySelector(INTERACTIVE) !== null);
     }
 
+    /** A click that places a caret in a projected field is editing, not toggling. */
+    protected onTriggerClick(event: Event): void {
+        if (startedWithin(event, TEXT_ENTRY_SELECTOR)) return;
+        this.onClick();
+    }
+
     /**
      * Enter and Space on the wrapper itself, or on a projected element where the browser does
      * nothing with the key. Otherwise it is left alone: a native control's click bubbles here, so
      * toggling on the keydown too would open and close in one press.
      */
     protected onKeydown(event: Event): void {
-        const target = event.target as HTMLElement;
-        if (browserUsesKey(target, (event as KeyboardEvent).key)) return;
-        if (target === event.currentTarget) event.preventDefault();
+        const target = event.composedPath()[0] as HTMLElement;
+        const key = (event as KeyboardEvent).key;
+        if (browserUsesKey(target, key)) return;
+        // Space would scroll the page; Enter elsewhere may still have to submit a form.
+        if (key === ' ' || target === event.currentTarget) event.preventDefault();
         this.onClick();
     }
 
     /**
-     * Toggles the enclosing `<ui-collapsible>`. Already bound to the trigger's click, Enter and
-     * Space; does nothing when the trigger is used outside a collapsible. Respects the parent's
+     * Toggles the enclosing `<ui-collapsible>`. The trigger's click (except one inside a
+     * projected text field), Enter and Space already call it; does nothing when the trigger is used outside a collapsible. Respects the parent's
      * `disabled` input, since it delegates to its `toggle()`.
      */
     onClick(): void {

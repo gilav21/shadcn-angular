@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { cn, isRtl } from '../../lib/utils';
+import { startedOnControl } from '../../lib/a11y';
 import {
     ContextMenuComponent,
     ContextMenuContentComponent,
@@ -156,7 +157,12 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
      * they cannot shrink), so the array may be shorter than the one you passed in.
      */
     readonly itemsChange = output<DashboardItem[]>();
-    /** The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection. */
+    /**
+     * The ids currently selected, after every {@link toggleSelection} / {@link clearSelection}
+     * and whenever {@link editable} going false clears a non-empty selection. In edit mode a
+     * click on a widget, or Enter / Space while the widget itself has focus, selects it; a click
+     * or key on a control inside the widget is that control's.
+     */
     readonly selectionChange = output<string[]>();
     /**
      * A widget dragged in from outside was dropped. `x`/`y` carry the target cell
@@ -300,6 +306,18 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
             return newIds;
         });
         this.selectionChange.emit(this.selectedItemIds());
+    }
+
+    /** A click on a control inside the widget is the control's; one anywhere else selects the widget. */
+    protected onItemClick(event: MouseEvent, id: string): void {
+        if (startedOnControl(event)) return;
+        this.toggleSelection(id, event.ctrlKey || event.metaKey);
+    }
+
+    /** Enter and Space select only when the widget itself has focus, never a control inside it. */
+    protected onItemKeydown(event: Event, id: string): void {
+        if (event.target !== event.currentTarget) return;
+        this.toggleSelection(id, false);
     }
 
     /** Drops the whole selection and emits an empty {@link selectionChange}. Unlike {@link toggleSelection} this runs even when {@link editable} is false. */

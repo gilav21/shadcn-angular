@@ -437,6 +437,9 @@
       "collapsible/sub/collapsible-content.component.ts",
       "collapsible/sub/collapsible-trigger.component.ts"
     ],
+    "libFiles": [
+      "a11y.ts"
+    ],
     "testFiles": [
       "collapsible/collapsible.component.spec.ts"
     ]
@@ -1325,6 +1328,7 @@
       "infinite-canvas/infinite-canvas.types.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -3438,6 +3442,7 @@
       "bento-grid/sub/bento-grid-item.component.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",

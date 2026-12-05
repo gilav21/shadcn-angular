@@ -325,6 +325,7 @@ export const registry = defineRegistry({
     description: 'Single region that toggles its content open and closed via a trigger.',
     tags: ['collapsible', 'collapse', 'expand', 'toggle', 'disclosure'],
     files: ['collapsible/collapsible.component.ts', 'collapsible/index.ts', 'collapsible/sub/collapsible-content.component.ts', 'collapsible/sub/collapsible-trigger.component.ts'],
+    libFiles: ['a11y.ts'],
     testFiles: ['collapsible/collapsible.component.spec.ts'],
   },
   'color-picker': {
@@ -582,7 +583,7 @@ export const registry = defineRegistry({
     description: 'Infinite pannable, zoomable plane that renders only the items in view.',
     tags: ['infinite-canvas', 'canvas', 'pan', 'zoom', 'virtualization', 'diagram'],
     files: ['infinite-canvas/index.ts', 'infinite-canvas/infinite-canvas-item.directive.ts', 'infinite-canvas/infinite-canvas.component.css', 'infinite-canvas/infinite-canvas.component.html', 'infinite-canvas/infinite-canvas.component.ts', 'infinite-canvas/infinite-canvas.edge-renderer.ts', 'infinite-canvas/infinite-canvas.item-layer.ts', 'infinite-canvas/infinite-canvas.item-pool.ts', 'infinite-canvas/infinite-canvas.locales.ts', 'infinite-canvas/infinite-canvas.pointer.ts', 'infinite-canvas/infinite-canvas.spatial-hash.ts', 'infinite-canvas/infinite-canvas.transform.ts', 'infinite-canvas/infinite-canvas.types.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     addons: ['infinite-canvas/node-editor'],
   },
   'input-mask': {
@@ -1171,7 +1172,7 @@ export const registry = defineRegistry({
     dependencies: ['component-outlet', 'context-menu'],
     testFiles: ['bento-grid/bento-grid.component.spec.ts'],
     files: ['bento-grid/bento-grid.component.css', 'bento-grid/bento-grid.component.html', 'bento-grid/bento-grid.component.ts', 'bento-grid/bento-grid.locales.ts', 'bento-grid/index.ts', 'bento-grid/sub/bento-grid-item.component.html', 'bento-grid/sub/bento-grid-item.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
   },
   'page-builder': {
     name: 'page-builder',

@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -135,5 +135,105 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
 
         expect(canvas.dataset['panReady']).toBe('true');
         await userEvent.keyboard('{/ }');
+    });
+});
+
+/** A web component with its field in a shadow root: `event.target` outside names only the host. */
+class ShadowFieldElement extends HTMLElement {
+    constructor() {
+        super();
+        this.attachShadow({ mode: 'open' }).innerHTML = '<input aria-label="Shadow" />';
+    }
+}
+if (!customElements.get('app-shadow-field')) customElements.define('app-shadow-field', ShadowFieldElement);
+
+@Component({
+    imports: [InfiniteCanvasComponent],
+    schemas: [CUSTOM_ELEMENTS_SCHEMA],
+    template: `
+        <div style="width: 400px; height: 300px">
+            <ui-infinite-canvas>
+                <button type="button" style="position: absolute; top: 8px; left: 8px" (click)="clicks = clicks + 1">Add</button>
+                <div data-slot="canvas-item" style="position: absolute; top: 80px; left: 8px">
+                    <input aria-label="Formula" />
+                    <div contenteditable="true" aria-label="Note"></div>
+                    <app-shadow-field></app-shadow-field>
+                    <button type="button">Run</button>
+                </div>
+            </ui-infinite-canvas>
+        </div>
+        <button type="button" data-testid="outside">Outside</button>
+    `,
+})
+class ContentKeysHost {
+    clicks = 0;
+}
+
+describe('InfiniteCanvasComponent and the controls it holds (browser)', () => {
+    async function render() {
+        const fixture = TestBed.createComponent(ContentKeysHost);
+        await fixture.whenStable();
+        const element = fixture.nativeElement as HTMLElement;
+        const instance = fixture.debugElement.children[0].children[0].componentInstance as InfiniteCanvasComponent;
+        const [overlay, run, outside] = Array.from(element.querySelectorAll('button'));
+        return {
+            fixture,
+            element,
+            overlay,
+            run,
+            outside,
+            canvas: element.querySelector<HTMLElement>('[data-slot="infinite-canvas"]')!,
+            view: () => ({ ...instance.viewport }),
+        };
+    }
+
+    it('leaves every key to a field, in the light DOM or a shadow root', async () => {
+        const { element, canvas, view } = await render();
+        const fields = [
+            element.querySelector('input')!,
+            element.querySelector<HTMLElement>('[contenteditable]')!,
+            element.querySelector('app-shadow-field')!.shadowRoot!.querySelector('input')!,
+        ];
+
+        for (const field of fields) {
+            field.focus();
+            await userEvent.keyboard('10-5 =+_{ArrowLeft}{ArrowUp}');
+            const typed = field instanceof HTMLInputElement ? field.value : field.textContent;
+            expect(typed?.replace(/\s/g, ' ')).toBe('10-5 =+_');
+        }
+        expect(view()).toEqual({ x: 0, y: 0, zoom: 1 });
+        expect(canvas.dataset['panReady']).toBe('false');
+    });
+
+    it('still pans from a button, which has no use for the arrows', async () => {
+        const { run, view } = await render();
+        run.focus();
+
+        await userEvent.keyboard('{ArrowRight}');
+
+        expect(view().x).toBe(-64);
+    });
+
+    it('releases space-to-pan when focus leaves from a control inside', async () => {
+        const { fixture, canvas, run, outside } = await render();
+        run.focus();
+        await userEvent.keyboard('{ >}');
+        await fixture.whenStable();
+        expect(canvas.dataset['panReady']).toBe('true');
+
+        outside.focus();
+        await fixture.whenStable();
+        expect(canvas.dataset['panReady']).toBe('false');
+        await userEvent.keyboard('{/ }');
+    });
+
+    it('clicks a button placed on the canvas outside any item', async () => {
+        const { fixture, overlay, view } = await render();
+        const fixtureClicks = (): number => fixture.componentInstance.clicks;
+
+        await userEvent.click(overlay);
+
+        expect(fixtureClicks()).toBe(1);
+        expect(view()).toEqual({ x: 0, y: 0, zoom: 1 });
     });
 });

@@ -2026,7 +2026,8 @@ export class NodeEditorComponent {
      * missed because every test drove the keyboard at the graph, never at a
      * field inside a node.
      */
-    if (isTypingTarget(event.target)) return;
+    // The composed path sees a field in a shadow root, where `target` names only its host.
+    if (isTypingTarget(event.composedPath()[0] ?? null)) return;
 
     if (this.handleGlobalKey(event) || this.handlePortKey(event) || this.handleNodeKey(event)) {
       event.preventDefault();

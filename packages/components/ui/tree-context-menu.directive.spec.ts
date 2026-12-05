@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -229,6 +230,25 @@ describe('TreeContextMenuDirective', () => {
       selected: false,
       element: item,
     });
+  });
+
+  it('opens for the active node, at its row, when the menu key is pressed on the tree', async () => {
+    const { fixture, comp, treeEl, item } = setup();
+    const tree = treeEl.querySelector<HTMLElement>('[role="tree"]') as HTMLElement;
+    await userEvent.click(item('src').querySelector('button') as HTMLElement);
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(tree);
+
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}');
+
+    expect(comp.events.map((e) => (e.node as { key: string }).key)).toEqual(['main']);
+    const row = (item('main').firstElementChild as HTMLElement).getBoundingClientRect();
+    const [x, y] = vi.mocked(comp.menu.show).mock.calls[0];
+    expect(x).toBeGreaterThanOrEqual(row.left);
+    expect(x).toBeLessThanOrEqual(row.right);
+    expect(y).toBeGreaterThanOrEqual(row.top);
+    expect(y).toBeLessThanOrEqual(row.bottom);
   });
 
   it('is a no-op when right-clicking outside any tree item', () => {

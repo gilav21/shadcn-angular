@@ -1236,7 +1236,7 @@
         {
           "name": "selectionChange",
           "type": "string[]",
-          "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection."
+          "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection. In edit mode a click on a widget, or Enter / Space while the widget itself has focus, selects it; a click or key on a control inside the widget is that control's."
         }
       ],
       "methods": []
@@ -3282,7 +3282,7 @@
       "file": "packages/components/ui/collapsible/sub/collapsible-trigger.component.ts",
       "kind": "component",
       "selector": "ui-collapsible-trigger",
-      "description": "",
+      "description": "Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself; wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or tab stop of its own. Keys and clicks that type into a projected field never toggle, so an editable-only trigger is toggled by the pointer beside the field: give it a button too if keyboard users must reach it.",
       "projectsContent": false,
       "inputs": [
         {
@@ -9143,7 +9143,7 @@
       "file": "packages/components/ui/infinite-canvas/infinite-canvas.component.ts",
       "kind": "component",
       "selector": "ui-infinite-canvas",
-      "description": "The infinite-canvas engine: an infinitely pannable and zoomable plane. It knows nothing about nodes, ports or connections — those belong to products built on top of it (`node-editor`, `whiteboard`, `mind-map`). What it owns is the hard part: the transform model, the pointer state machine, and (from phase 2) culling and recycling. ### Why the hot path looks the way it does The app is **zoneless**, so every signal write schedules a change-detection pass. Writing the viewport to a signal on `pointermove` would cost a full CD tick per frame and burn the frame budget before a pixel is drawn. So pan and zoom mutate one plain object and write `style.transform` directly from a `requestAnimationFrame` callback — Angular is not involved in a pan frame at all. That is what keeps panning smooth even when projected item components are expensive. `viewportChange` is therefore emitted when the interaction **settles**, not per frame. Read {@link viewport} for the live value. ```html <ui-infinite-canvas class=\"h-[600px] w-full\" #c=\"uiInfiniteCanvas\" /> <ui-button (click)=\"c.resetView()\">Reset</ui-button> ```",
+      "description": "The infinite-canvas engine: an infinitely pannable and zoomable plane. It knows nothing about nodes, ports or connections — those belong to products built on top of it (`node-editor`, `whiteboard`, `mind-map`). What it owns is the hard part: the transform model, the pointer state machine, and (from phase 2) culling and recycling. ### Why the hot path looks the way it does The app is **zoneless**, so every signal write schedules a change-detection pass. Writing the viewport to a signal on `pointermove` would cost a full CD tick per frame and burn the frame budget before a pixel is drawn. So pan and zoom mutate one plain object and write `style.transform` directly from a `requestAnimationFrame` callback — Angular is not involved in a pan frame at all. That is what keeps panning smooth even when projected item components are expensive. `viewportChange` is therefore emitted when the interaction **settles**, not per frame. Read {@link viewport} for the live value. ### Controls on the canvas Content keeps what it uses. A field (shadow-root ones included) or a widget that works with arrows keeps its keys, as does any control that has already called `preventDefault()`; arrows, `+`, `-` and `0` still drive the canvas from a button, link or checkbox. A press on a control is that control's, inside an item or projected outside one, while a press on anything else outside an item pans. ```html <ui-infinite-canvas class=\"h-[600px] w-full\" #c=\"uiInfiniteCanvas\" /> <ui-button (click)=\"c.resetView()\">Reset</ui-button> ```",
       "projectsContent": true,
       "inputs": [
         {

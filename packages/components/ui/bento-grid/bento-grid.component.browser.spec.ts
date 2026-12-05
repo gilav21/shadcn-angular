@@ -1,7 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, ComponentRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, it, expect } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 import { BentoGridComponent, DashboardItem } from './bento-grid.component';
 
 /**
@@ -83,5 +83,51 @@ describe('BentoGridComponent touch drag (browser)', () => {
         touch('touchend', handle, far, y);
         expect(fixture.componentInstance.emitted()?.[0]).toMatchObject({ id: '1', x: 4 });
         fixture.destroy();
+    });
+});
+
+@Component({
+    selector: 'app-counter-widget',
+    template: `
+        <button type="button" (click)="count = count + 1">Refresh</button>
+        <input aria-label="Filter" />
+    `,
+})
+class CounterWidget {
+    count = 0;
+}
+
+@Component({
+    template: `<ui-bento-grid [items]="items" [cols]="4" [editable]="true" (componentInit)="widget = $event.ref" />`,
+    imports: [BentoGridComponent],
+})
+class WidgetHost {
+    readonly items: DashboardItem[] = [{ id: '1', x: 1, y: 1, cols: 2, rows: 2, content: CounterWidget }];
+    widget?: ComponentRef<unknown>;
+}
+
+/** Only a real browser turns Enter and Space on a button into the click that bubbles to the widget. */
+describe('BentoGridComponent controls inside a widget (browser)', () => {
+    it('lets a control use its keys and clicks without selecting the widget', async () => {
+        const fixture = TestBed.createComponent(WidgetHost);
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+        const grid = fixture.debugElement.children[0].componentInstance as BentoGridComponent;
+        const button = root.querySelector<HTMLButtonElement>('.bento-item button')!;
+        const field = root.querySelector('input')!;
+
+        button.focus();
+        await userEvent.keyboard('{Enter} ');
+        await userEvent.click(button);
+        field.focus();
+        await userEvent.keyboard('a b{Enter}');
+
+        expect((fixture.componentInstance.widget!.instance as CounterWidget).count).toBe(3);
+        expect(field.value).toBe('a b');
+        expect(grid.selectedItemIds()).toEqual([]);
+
+        root.querySelector<HTMLElement>('.bento-item')!.focus();
+        await userEvent.keyboard('{Enter}');
+        expect(grid.selectedItemIds()).toEqual(['1']);
     });
 });
