@@ -527,9 +527,12 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     if (event.key !== ' ') return;
     // The release is what presses a focused button, which a hold used for panning must not do.
     if (this.spaceHoldPanned) event.preventDefault();
-    // Content that keeps the next keydown to itself still lets its keyup arrive here.
-    this.spaceHoldPanned = false;
-    this.setSpace(false);
+    this.endSpaceHold();
+  }
+
+  /** A release that happens once focus is outside the canvas never arrives here. */
+  onFocusOut(event: FocusEvent): void {
+    if (!this.rootRef().nativeElement.contains(event.relatedTarget as Node | null)) this.endSpaceHold();
   }
 
   // ------------------------------------------------------------------ helpers
@@ -625,6 +628,11 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     if (!event.repeat) this.spaceHoldPanned = false;
     this.setSpace(true);
     if (!pressable) event.preventDefault();
+  }
+
+  private endSpaceHold(): void {
+    this.spaceHoldPanned = false;
+    this.setSpace(false);
   }
 
   private setSpace(down: boolean): void {

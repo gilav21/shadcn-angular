@@ -55,12 +55,16 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
     });
 
     it('does not press the focused button when the Space hold was used to pan', async () => {
-        const { clicks, canvas, isolated } = await renderCanvas();
+        const { fixture, clicks, canvas, isolated } = await renderCanvas();
         canvas.focus();
         await userEvent.tab();
 
         await userEvent.keyboard('{ >}');
         await userEvent.click(canvas);
+        // Focus moving between controls inside the canvas does not end the hold.
+        isolated.focus();
+        await fixture.whenStable();
+        expect(canvas.dataset['panReady']).toBe('true');
         await userEvent.keyboard('{/ }');
         expect(clicks()).toBe(0);
 
@@ -71,21 +75,35 @@ describe('InfiniteCanvasComponent keys from its content (browser)', () => {
         expect(clicks()).toBe(1);
     });
 
-    it('presses the button again after a panned hold was released elsewhere', async () => {
-        const { clicks, canvas } = await renderCanvas();
+    it('presses a button again after a panned hold whose release it never saw', async () => {
+        const { fixture, clicks, canvas, isolated } = await renderCanvas();
+        isolated.addEventListener('keydown', (event) => event.stopPropagation());
         canvas.focus();
         await userEvent.tab();
         const button = document.activeElement as HTMLElement;
 
         await userEvent.keyboard('{ >}');
         await userEvent.click(canvas);
-        // Tabbing or switching window mid-hold: the canvas never sees the release.
+        // Tabbing or switching window mid-hold: the release happens outside the canvas.
         button.blur();
+        await fixture.whenStable();
+        expect(canvas.dataset['panReady']).toBe('false');
         await userEvent.keyboard('{/ }');
-        button.focus();
+        isolated.focus();
         await userEvent.keyboard(' ');
-
         expect(clicks()).toBe(1);
+
+        // Focus stays, but content keeps the release to itself.
+        const swallow = (event: Event) => event.stopPropagation();
+        button.focus();
+        await userEvent.keyboard('{ >}');
+        await userEvent.click(canvas);
+        button.addEventListener('keyup', swallow);
+        await userEvent.keyboard('{/ }');
+        button.removeEventListener('keyup', swallow);
+        const before = clicks();
+        await userEvent.keyboard(' ');
+        expect(clicks()).toBe(before + 1);
     });
 
     it('leaves Space to a text field inside the canvas', async () => {
