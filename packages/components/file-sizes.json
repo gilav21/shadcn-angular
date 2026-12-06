@@ -6890,7 +6890,7 @@
       "lines": 2
     },
     "virtual-scroll/virtual-scroll.axes.browser.spec.ts": {
-      "bytes": 6366,
+      "bytes": 6372,
       "lines": 147
     },
     "virtual-scroll/virtual-scroll.axes.spec.ts": {
@@ -6910,7 +6910,7 @@
       "lines": 90
     },
     "virtual-scroll/virtual-scroll.component.spec.ts": {
-      "bytes": 23945,
+      "bytes": 23957,
       "lines": 615
     },
     "virtual-scroll/virtual-scroll.component.ts": {
