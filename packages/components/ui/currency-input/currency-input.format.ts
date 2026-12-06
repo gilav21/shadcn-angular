@@ -135,19 +135,65 @@ export function parseCurrency(
     if (glyph !== String(digit)) text = text.split(glyph).join(String(digit));
   });
 
-  if (group !== '') text = text.split(group).join('');
-  if (decimal !== '.') text = text.split(decimal).join('.');
-
   const negative = /[-−]/.test(text) || /^\(.*\)$/.test(text.trim());
-  // Everything else — currency symbols, bidi marks, stray letters — goes.
-  text = text.replace(/[^\d.]/g, '');
+  // Everything but digits and separators — currency symbols, bidi marks, stray letters and any
+  // space the keyboard typed in place of the locale's own group — goes.
+  const kept = new Set(['.', ',', group, decimal]);
+  text = Array.from(text).filter(ch => /\d/.test(ch) || kept.has(ch)).join('');
 
-  // A second dot means the input is not a number, not that it is a big one.
-  if (text.split('.').length > 2) return null;
-
-  const parsed = Number.parseFloat(text);
+  const plain = plainDecimal(text, group, decimal);
+  if (plain === null) return null;
+  const parsed = Number.parseFloat(plain);
   if (!Number.isFinite(parsed)) return null;
   return negative ? -parsed : parsed;
+}
+
+/**
+ * Digits and separators as a plain `1234.5`, or `null` when they are not one number.
+ *
+ * The invariant: **a group separator is accepted only where the locale could have put
+ * one** (every group after the first is three digits, or two in lakh grouping, and the
+ * last is three). A separator anywhere else is read as the decimal point when it is the
+ * only one, and the text is rejected when it is not. Stripping every group separator
+ * wherever it sat read `12.50` as 1250 in `de-DE` and `12,50` as 1250 in `en-US`.
+ *
+ * A separator that is also valid grouping stays a group: `1.500` is fifteen hundred in
+ * `de-DE`, as it is when pasted from a formatted amount.
+ */
+function plainDecimal(text: string, group: string, decimal: string): string | null {
+  const pieces = text.split(decimal);
+  if (pieces.length > 2) return null;
+
+  const [whole] = pieces;
+  if (pieces.length === 2) {
+    // The locale's own decimal separator: what is left of it is the whole part, grouped or not.
+    const fraction = pieces[1];
+    if (!/^\d*$/.test(fraction)) return null;
+    const integer = ungrouped(whole, group);
+    return integer === null ? null : `${integer}.${fraction}`;
+  }
+
+  const integer = ungrouped(whole, group);
+  if (integer !== null) return integer;
+  // Not grouped like the locale: a lone separator of either kind is the decimal point.
+  const separators = Array.from(whole).filter(ch => !/\d/.test(ch));
+  if (separators.length !== 1) return null;
+  return whole.replace(separators[0], '.');
+}
+
+/** The digits of `whole` when its group separators sit where `group` could be, else `null`. */
+function ungrouped(whole: string, group: string): string | null {
+  if (/^\d*$/.test(whole)) return whole;
+  if (group === '') return null;
+  const parts = whole.split(group);
+  if (!parts.every(part => /^\d+$/.test(part))) return null;
+  const [first, ...rest] = parts;
+  const last = rest.at(-1);
+  if (last === undefined || last.length !== 3) return null;
+  const middles = rest.slice(0, -1);
+  const western = first.length <= 3 && middles.every(part => part.length === 3);
+  const lakh = first.length <= 2 && middles.every(part => part.length === 2);
+  return western || lakh ? parts.join('') : null;
 }
 
 /**

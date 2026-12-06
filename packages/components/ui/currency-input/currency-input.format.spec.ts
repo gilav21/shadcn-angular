@@ -106,6 +106,48 @@ describe('input that is not a number', () => {
     });
 });
 
+/**
+ * A group separator counts only where the locale could have put one; anywhere
+ * else a lone separator is the decimal point, whichever kind it is. Stripping
+ * every group separator read `12.50` as 1250 in German and `12,50` as 1250 in
+ * English, typed or pasted from another locale.
+ */
+describe('a separator out of place', () => {
+    it.each([
+        ['de-DE', 'EUR', '12.50', 12.5],
+        ['de-DE', 'EUR', '1.5', 1.5],
+        ['en-US', 'USD', '12,50', 12.5],
+        ['en-US', 'USD', '12,', 12],
+        ['fr-FR', 'EUR', '12.50', 12.5],
+        ['en-IN', 'INR', '12,34', 12.34],
+        // Four digits cannot be a first group, so the lone separator is the decimal point.
+        ['en-US', 'USD', '1234,567', 1234.567],
+    ])('%s reads %j as %d, a decimal point', (locale, currency, raw, expected) => {
+        expect(parseCurrency(raw, locale, currency)).toBe(expected);
+    });
+
+    it.each([
+        ['de-DE', 'EUR', '1.500', 1500],
+        ['de-DE', 'EUR', '1.234,5', 1234.5],
+        ['en-US', 'USD', '1,234.5', 1234.5],
+        ['en-IN', 'INR', '1,23,456.5', 123456.5],
+        // Typed with a keyboard's own space, not the locale's U+202F.
+        ['fr-FR', 'EUR', '1 234,5', 1234.5],
+    ])('%s keeps %j, which is grouped as the locale groups, as %d', (locale, currency, raw, expected) => {
+        expect(parseCurrency(raw, locale, currency)).toBe(expected);
+    });
+
+    it.each([
+        ['en-US', 'USD', '1,2,3'],
+        ['en-US', 'USD', '1,234.5,6'],
+        ['en-US', 'USD', '1,2345,678'],
+        ['de-DE', 'EUR', '1.2.3'],
+        ['de-DE', 'EUR', '1.234.5'],
+    ])('%s reads %j, which no locale writes, as nothing', (locale, currency, raw) => {
+        expect(parseCurrency(raw, locale, currency)).toBeNull();
+    });
+});
+
 describe('rounding to the currency', () => {
     /**
      * Asserted in MINOR units, not as a float.

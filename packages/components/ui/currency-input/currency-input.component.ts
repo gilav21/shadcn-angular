@@ -172,6 +172,11 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private readonly _focused = signal(false);
   /** What the person actually typed, held while the field has focus. */
   private readonly _editing = signal<string | null>(null);
+  /**
+   * Whether the person typed since the field was entered. Rounding and clamping settle
+   * an edit; tabbing through a value that was written in must leave it as it was.
+   */
+  private edited = false;
 
   readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 
@@ -215,6 +220,7 @@ export class CurrencyInputComponent implements ControlValueAccessor {
 
   /** Parses what was typed and publishes it, without rounding or clamping. */
   onInputChange(raw: string): void {
+    this.edited = true;
     this._editing.set(raw);
     this.commit(parseCurrency(raw, this.resolvedLocale(), this.currency()));
   }
@@ -228,7 +234,9 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   }
 
   /**
-   * Editing is over: round to the currency's scale, clamp, and reformat.
+   * Editing is over: round to the currency's scale, clamp, and reformat. Only
+   * when the person typed: tabbing through `1.005` must not turn it into `1.01`
+   * and dirty the form.
    *
    * All three wait for blur. Rounding `12.345` to `12.35` while someone is
    * still typing takes the field away from them.
@@ -236,15 +244,22 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   onBlur(): void {
     this._focused.set(false);
     this._editing.set(null);
-
-    const current = this._currentValue();
-    if (current !== null) {
-      const settled = this.clamp(
-        roundToCurrency(current, this.resolvedLocale(), this.currency()),
-      );
-      if (settled !== current) this.commit(settled);
-    }
+    this.settle();
     this.onTouched();
+  }
+
+  /**
+   * Enter ends the edit like leaving the field does, so the form it submits holds
+   * the rounded, clamped amount rather than the one on screen a moment ago. The
+   * field keeps focus and shows what it now holds.
+   */
+  onEnter(): void {
+    if (!this.edited) return;
+    this.settle();
+    const current = this._currentValue();
+    this._editing.set(
+      current === null ? '' : formatEditable(current, this.resolvedLocale(), this.currency()),
+    );
   }
 
   /** Renders a form value as-is — no rounding, no clamping, no emit. */
@@ -267,6 +282,16 @@ export class CurrencyInputComponent implements ControlValueAccessor {
 
   focus(): void {
     this.inputRef().focus();
+  }
+
+  /** Rounds and clamps an amount the person typed, publishing it only if that changed it. */
+  private settle(): void {
+    if (!this.edited) return;
+    this.edited = false;
+    const current = this._currentValue();
+    if (current === null) return;
+    const settled = this.clamp(roundToCurrency(current, this.resolvedLocale(), this.currency()));
+    if (settled !== current) this.commit(settled);
   }
 
   private clamp(value: number): number {
