@@ -1522,24 +1522,24 @@
       "lines": 9
     },
     "currency-input/currency-input.component.html": {
-      "bytes": 548,
+      "bytes": 538,
       "lines": 22
     },
     "currency-input/currency-input.component.spec.ts": {
-      "bytes": 15031,
-      "lines": 418
+      "bytes": 15729,
+      "lines": 435
     },
     "currency-input/currency-input.component.ts": {
-      "bytes": 11916,
-      "lines": 320
+      "bytes": 12084,
+      "lines": 321
     },
     "currency-input/currency-input.format.spec.ts": {
-      "bytes": 9541,
-      "lines": 250
+      "bytes": 9813,
+      "lines": 255
     },
     "currency-input/currency-input.format.ts": {
-      "bytes": 11920,
-      "lines": 298
+      "bytes": 12132,
+      "lines": 301
     },
     "currency-input/currency-input.locales.ts": {
       "bytes": 962,
