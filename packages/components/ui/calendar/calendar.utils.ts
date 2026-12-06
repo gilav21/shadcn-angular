@@ -38,6 +38,28 @@ export function isSameMonth(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
 }
 
+/** The time of day of `date` as `HH:mm`. */
+export function timeOfDay(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** A copy of `day` at `time` (`HH:mm`); an empty or unreadable time gives the start of the day. */
+export function atTime(day: Date, time: string): Date {
+  const [, hours, minutes] = /^(\d{2}):(\d{2})/.exec(time) ?? [];
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(hours ?? 0), Number(minutes ?? 0));
+}
+
+/**
+ * `range` with its ends in day order, as a new object. A range with an end missing is
+ * as given. Every reader of a range a form or a binding wrote goes through this once, so
+ * a range stored end-before-start looks the same everywhere.
+ */
+export function orderRange<T extends { start: Date | null; end: Date | null }>(range: T): T {
+  const { start, end } = range;
+  if (start && end && startOfDay(end) < startOfDay(start)) return { ...range, start: end, end: start };
+  return { ...range };
+}
+
 /** `date` moved into the `min`…`max` days; the same instance when it is already inside. */
 export function clampDay(date: Date, min: Date | null, max: Date | null): Date {
   if (min && startOfDay(date) < min) return min;

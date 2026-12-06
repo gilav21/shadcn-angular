@@ -7,6 +7,7 @@ import {
   signal,
   forwardRef,
   effect,
+  untracked,
   ElementRef,
   inject,
   ViewChild,
@@ -21,9 +22,12 @@ import type { TopLayerHandle } from '../../../lib/top-layer';
 import {
   CalendarComponent,
   DateRange,
-  TimeRange,
+  atTime,
   dateLocale,
+  orderRange,
+  timeOfDay,
   type CalendarDateValue,
+  type CalendarTime,
   type CalendarYearRange,
 } from '../../calendar';
 import { DEFAULT_POPUP_POSITION, calculatePopupPosition, computePopupClasses, computePopupStyles, promotePopup, PopupPosition } from '../date-picker.component';
@@ -62,8 +66,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private readonly formDisabled = signal(false);
   protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
   /**
-   * Adds the calendar's start/end time selectors (reported through
-   * {@link timeRangeChange}, kept separate from the dates) and appends 2-digit
+   * Adds the calendar's start/end time selectors (see {@link time}) and appends 2-digit
    * hours and minutes to both trigger labels. It also suppresses the
    * auto-close once both ends are picked, so the times can still be set.
    */
@@ -85,8 +88,17 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   readonly yearRange = input<CalendarYearRange>();
 
   readonly isOpen = signal(false);
+  /** The value: each end is its day combined with the time of its field, in day order. */
   readonly rangeValue = signal<DateRange>({ start: null, end: null });
-  readonly timeRange = signal<TimeRange>({ start: '', end: '' });
+  protected readonly timeValue = signal<CalendarTime>({ start: '', end: '' });
+  /**
+   * The `HH:mm` of the start and end fields, apart from the days, for `[(time)]` two-way
+   * binding with {@link timeChange}. Each end of the value is its day combined with its
+   * time (midnight while empty), whether or not {@link showTime} shows the fields. Only a
+   * non-empty initial value is applied; a range written through a form control brings its
+   * own times.
+   */
+  readonly time = input<CalendarTime>({ start: '', end: '' });
   /**
    * Emits the range on every calendar click — including the half-finished
    * `{ start, end: null }` state after the first click — so a consumer must
@@ -94,8 +106,10 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
    * `ControlValueAccessor` change callback.
    */
   readonly rangeChange = output<DateRange>();
-  /** Emits the `HH:mm` start/end times when {@link showTime} is on. Times are tracked separately from {@link rangeChange} and are never merged into the `Date` objects. */
-  readonly timeRangeChange = output<TimeRange>();
+  /** Emits the `HH:mm` start/end times on every change of the fields (the `[(time)]` half). The range changes with them and is emitted through {@link rangeChange} and the form control. */
+  readonly timeChange = output<CalendarTime>();
+
+  private isFirstTimeInput = true;
 
   private onChange: (value: DateRange) => void = () => { };
   private onTouched: () => void = () => { };
@@ -110,6 +124,13 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private topLayer: TopLayerHandle | null = null;
 
   constructor() {
+    effect(() => {
+      const timeInput = this.time();
+      const isInitialRun = this.isFirstTimeInput;
+      this.isFirstTimeInput = false;
+      if (isInitialRun && !timeInput.start && !timeInput.end) return;
+      untracked(() => this.applyTime(timeInput));
+    });
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
     effect(() => {
       if (!this.isDisabled()) return;
@@ -213,10 +234,8 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
    */
   onRangeSelect(value: unknown): void {
     if (value && typeof value === 'object' && 'start' in value) {
-      const range = value as DateRange;
-      this.rangeValue.set(range);
-      this.rangeChange.emit(range);
-      this.onChange(range);
+      const range = this.withTimes(value as DateRange, this.timeValue());
+      this.publish(range);
       this.onTouched();
 
       if (range.start && range.end && !this.showTime()) {
@@ -225,10 +244,36 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
     }
   }
 
-  /** Calendar time-selector handler: stores the times and re-emits them via {@link timeRangeChange}. It does not touch the dates, the form value, or the popup's open state. */
-  onTimeRangeChange(range: TimeRange): void {
-    this.timeRange.set(range);
-    this.timeRangeChange.emit(range);
+  /**
+   * Calendar time-selector handler: stores the times, emits {@link timeChange}, and moves
+   * the ends of the range to them, which is emitted like any other selection. It does not
+   * touch the popup's open state.
+   */
+  onTimeChange(time: CalendarTime): void {
+    this.timeValue.set(time);
+    this.timeChange.emit(time);
+    this.publish(this.withTimes(this.rangeValue(), time));
+    this.onTouched();
+  }
+
+  private publish(range: DateRange): void {
+    this.rangeValue.set(range);
+    this.rangeChange.emit(range);
+    this.onChange(range);
+  }
+
+  /** `range` with each end moved to its time of day. */
+  private withTimes(range: DateRange, time: CalendarTime): DateRange {
+    return {
+      start: range.start && atTime(range.start, time.start),
+      end: range.end && atTime(range.end, time.end),
+    };
+  }
+
+  /** Takes times from outside: the ends of the range move to them, silently like any input. */
+  private applyTime(time: CalendarTime): void {
+    this.timeValue.set(time);
+    this.rangeValue.set(this.withTimes(this.rangeValue(), time));
   }
 
   /**
@@ -260,16 +305,21 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
     return date.toLocaleDateString(dateLocale(this.locale(), this.globalLocale()), options);
   }
 
-  /** `ControlValueAccessor`: sets both ends of the range; `null` resets to `{ start: null, end: null }` and restores the {@link placeholder}. Any times held for {@link timeRangeChange} are left as they were. */
+  /**
+   * `ControlValueAccessor`: sets both ends of the range, which brings its own times; `null`
+   * resets to `{ start: null, end: null }` and empty times and restores the {@link placeholder}.
+   * A range written end-before-start is read start-to-end.
+   */
   writeValue(value: DateRange | null): void {
-    if (value) {
-      this.rangeValue.set(value);
-    } else {
-      this.rangeValue.set({ start: null, end: null });
-    }
+    const range = value ? orderRange(value) : { start: null, end: null };
+    this.rangeValue.set(range);
+    this.timeValue.set({
+      start: range.start ? timeOfDay(range.start) : '',
+      end: range.end ? timeOfDay(range.end) : '',
+    });
   }
 
-  /** `ControlValueAccessor`: the form value is the `DateRange` object only — never the times. It also fires for the intermediate `end: null` state, so validate completeness in the form. */
+  /** `ControlValueAccessor`: the form value is the `DateRange`, each end carrying its time. It also fires for the intermediate `end: null` state, so validate completeness in the form. */
   registerOnChange(fn: (value: DateRange) => void): void {
     this.onChange = fn;
   }

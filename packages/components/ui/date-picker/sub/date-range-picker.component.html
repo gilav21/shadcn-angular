@@ -34,7 +34,7 @@
         [selected]="rangeValue()"
         [showTimeSelect]="showTime()"
         timeMode="range"
-        [selectedTimeRange]="timeRange()"
+        [time]="timeValue()"
         [showMonthSelect]="true"
         [showYearSelect]="true"
         [locale]="locale()"
@@ -43,7 +43,7 @@
         [disabledDate]="disabledDate()"
         [yearRange]="yearRange()"
         (selectedChange)="onRangeSelect($event)"
-        (selectedTimeRangeChange)="onTimeRangeChange($event)"
+        (timeChange)="onTimeChange($event)"
       />
     </div>
   }

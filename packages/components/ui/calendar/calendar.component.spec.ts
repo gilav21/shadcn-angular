@@ -9,7 +9,7 @@ import {
     SelectItemComponent
 } from '../select';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { signal } from '@angular/core';
 import { provideUiLocale } from '../../lib/i18n';
 import type { CalendarLocale } from '../../lib/i18n/calendar.locales';
@@ -164,17 +164,59 @@ describe('CalendarComponent', () => {
         });
     });
 
-    describe('single-day time preservation', () => {
-        it('preserves the previously selected time when picking a new day', () => {
+    describe('days and time are kept apart', () => {
+        const at = (day: number, hours: number, minutes: number): Date => new Date(2023, 0, day, hours, minutes);
+
+        it('stores picked days at the start of their day, whatever time the written dates and the time fields hold', () => {
+            fixture.componentRef.setInput('showTimeSelect', true);
+            fixture.componentRef.setInput('timeMode', 'range');
+            fixture.componentRef.setInput('time', { start: '08:00', end: '16:00' });
+
             fixture.componentRef.setInput('mode', 'single');
-            fixture.componentRef.setInput('selected', new Date(2023, 0, 5, 14, 30));
+            fixture.componentRef.setInput('selected', at(5, 14, 30));
             fixture.detectChanges();
-            component.selectDay(new Date(2023, 0, 20));
+            component.selectDay(at(20, 9, 15));
+            expect(clock(component.selected() as Date)).toBe('20 0:0');
+
+            fixture.componentRef.setInput('mode', 'multi');
+            fixture.componentRef.setInput('selected', [at(3, 7, 45)]);
             fixture.detectChanges();
-            const val = component.selected() as Date;
-            expect(val.getDate()).toBe(20);
-            expect(val.getHours()).toBe(14);
-            expect(val.getMinutes()).toBe(30);
+            component.selectDay(at(9, 9, 15));
+            expect((component.selected() as Date[]).map(clock)).toEqual(['3 0:0', '9 0:0']);
+
+            fixture.componentRef.setInput('mode', 'range');
+            fixture.componentRef.setInput('selected', { start: at(10, 9, 0), end: null });
+            fixture.detectChanges();
+            component.selectDay(at(15, 17, 0));
+            const { start, end } = component.selected() as DateRange;
+            expect([clock(start), clock(end)]).toEqual(['10 0:0', '15 0:0']);
+            expect(component.time()).toEqual({ start: '08:00', end: '16:00' });
+        });
+
+        it('selects the day a written date falls on, ignoring its time', () => {
+            fixture.componentRef.setInput('selected', at(5, 23, 59));
+            fixture.detectChanges();
+            expect(component.isSelected(new Date(2023, 0, 5))).toBe(true);
+            expect(component.isSelected(new Date(2023, 0, 6))).toBe(false);
+        });
+    });
+
+    describe('a range written end-before-start', () => {
+        it('reads as start-to-end for the corners, the days between and the spoken labels, and is left as written', () => {
+            const written = { start: new Date(2023, 0, 20), end: new Date(2023, 0, 10) };
+            fixture.componentRef.setInput('mode', 'range');
+            fixture.componentRef.setInput('selected', written);
+            fixture.detectChanges();
+
+            const flags = (day: number): string => {
+                const date = new Date(2023, 0, day);
+                return [component.isRangeStart(date), component.isInRange(date), component.isRangeEnd(date)]
+                    .map(flag => (flag ? 'x' : '-')).join('');
+            };
+            expect([10, 15, 20].map(flags)).toEqual(['x--', '-x-', '--x']);
+            expect(dayButton(fixture.nativeElement, 10).getAttribute('aria-describedby')).toMatch(/-rangeStart$/);
+            expect(dayButton(fixture.nativeElement, 20).getAttribute('aria-describedby')).toMatch(/-rangeEnd$/);
+            expect(component.selected()).toBe(written);
         });
     });
 
@@ -194,146 +236,68 @@ describe('CalendarComponent', () => {
     });
 
     describe('selectDay argument immutability', () => {
+        it('neither mutates the Date it is given nor stores it', () => {
+            fixture.componentRef.setInput('mode', 'single');
+            fixture.detectChanges();
+
+            const cell = component.calendarDays().find(d => d !== null) as Date;
+            const gridDay = new Date(cell.getFullYear(), cell.getMonth(), cell.getDate(), 13, 5);
+            const before = gridDay.getTime();
+
+            component.selectDay(gridDay);
+            fixture.detectChanges();
+
+            expect(gridDay.getTime()).toBe(before);
+            expect(component.selected()).not.toBe(gridDay);
+        });
+
         it('does not mutate the start Date of a range it extends backwards', () => {
-            const start = new Date(2023, 0, 10);
+            const start = new Date(2023, 0, 10, 9, 30);
             fixture.componentRef.setInput('mode', 'range');
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('timeMode', 'range');
-            fixture.componentRef.setInput('selectedTimeRange', { start: '08:00', end: '16:00' });
             fixture.componentRef.setInput('selected', { start, end: null });
             fixture.detectChanges();
 
             component.selectDay(new Date(2023, 0, 5));
 
-            expect(start.getHours()).toBe(0);
-            expect((component.selected() as DateRange).end?.getHours()).toBe(16);
-        });
-
-        it('does not mutate the Date it is given when carrying a time over', () => {
-            fixture.componentRef.setInput('mode', 'single');
-            fixture.componentRef.setInput('selected', new Date(2023, 0, 5, 14, 30));
-            fixture.detectChanges();
-
-            const gridDay = new Date(2023, 0, 20);
-            component.selectDay(gridDay);
-            fixture.detectChanges();
-
-            expect(gridDay.getHours()).toBe(0);
-            expect(gridDay.getMinutes()).toBe(0);
-            expect(component.selected()).not.toBe(gridDay);
-            expect((component.selected() as Date).getHours()).toBe(14);
-        });
-
-        it('does not mutate a calendarDays() cell picked from the grid', () => {
-            fixture.componentRef.setInput('mode', 'single');
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('timeMode', 'range');
-            fixture.componentRef.setInput('selectedTimeRange', { start: '08:00', end: '16:00' });
-            fixture.detectChanges();
-
-            const cell = component.calendarDays().find(d => d !== null) as Date;
-            const cellTime = cell.getTime();
-
-            component.selectDay(cell);
-            fixture.detectChanges();
-
-            expect(cell.getTime()).toBe(cellTime);
-            expect(component.calendarDays().find(d => d !== null)?.getTime()).toBe(cellTime);
-            expect((component.selected() as Date).getHours()).toBe(8);
+            expect(start.getHours()).toBe(9);
+            expect(clock((component.selected() as DateRange).end)).toBe('10 0:0');
         });
     });
 
-    describe('updateTime without prior selection', () => {
-        it('applies time onto the viewed date when nothing is selected', () => {
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.detectChanges();
-            const input = fixture.debugElement.query(By.css('input[type="time"]')).nativeElement as HTMLInputElement;
-            input.value = '08:45';
-            input.dispatchEvent(new Event('change'));
-            fixture.detectChanges();
-            const val = component.selected() as Date;
-            expect(val.getHours()).toBe(8);
-            expect(val.getMinutes()).toBe(45);
-        });
-
-        it('ignores an empty time value', () => {
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.detectChanges();
-            const input = fixture.debugElement.query(By.css('input[type="time"]')).nativeElement as HTMLInputElement;
-            input.value = '';
-            input.dispatchEvent(new Event('change'));
-            fixture.detectChanges();
-            expect(component.selected()).toBeNull();
-        });
-    });
-
-    describe('time-range date selection applies times', () => {
-        beforeEach(() => {
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('timeMode', 'range');
-            fixture.componentRef.setInput('selectedTimeRange', { start: '08:00', end: '16:00' });
-        });
-
-        it('applies start time on a multi-mode pick', () => {
-            fixture.componentRef.setInput('mode', 'multi');
-            fixture.componentRef.setInput('selected', []);
-            fixture.detectChanges();
-            component.selectDay(new Date(2023, 0, 12));
-            fixture.detectChanges();
-            const arr = component.selected() as Date[];
-            expect(arr[0].getHours()).toBe(8);
-        });
-
-        it('applies start/end times across a reversed range pick', () => {
-            fixture.componentRef.setInput('mode', 'range');
-            fixture.componentRef.setInput('selected', { start: new Date(2023, 0, 15), end: null });
-            fixture.detectChanges();
-            component.selectDay(new Date(2023, 0, 10));
-            fixture.detectChanges();
-            const range = component.selected() as DateRange;
-            expect(range.start?.getDate()).toBe(10);
-            expect(range.start?.getHours()).toBe(8);
-            expect(range.end?.getDate()).toBe(15);
-            expect(range.end?.getHours()).toBe(16);
-        });
-    });
-
-    describe('updateEndTime in range mode', () => {
-        it('updates the end date time of the range', () => {
+    describe('the time fields', () => {
+        function render(timeMode: 'single' | 'range', time?: { start: string; end: string }) {
+            const fixture = TestBed.createComponent(CalendarComponent);
             fixture.componentRef.setInput('mode', 'range');
             fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('timeMode', 'range');
-            fixture.componentRef.setInput('selected', {
-                start: new Date(2023, 0, 10, 9, 0),
-                end: new Date(2023, 0, 15, 17, 0),
-            });
+            fixture.componentRef.setInput('timeMode', timeMode);
+            if (time) fixture.componentRef.setInput('time', time);
+            fixture.componentRef.setInput('selected', { start: new Date(2023, 0, 10), end: new Date(2023, 0, 15) });
             fixture.detectChanges();
-            const endInput = fixture.debugElement.query(By.css('input#end-time')).nativeElement as HTMLInputElement;
-            endInput.value = '18:45';
-            endInput.dispatchEvent(new Event('change'));
-            fixture.detectChanges();
-            const range = component.selected() as DateRange;
-            expect(range.end?.getHours()).toBe(18);
-            expect(range.end?.getMinutes()).toBe(45);
-        });
+            const host = fixture.nativeElement as HTMLElement;
+            const field = (id: string) => host.querySelector<HTMLInputElement>(`input#${id}`)!;
+            const type = (id: string, value: string): void => {
+                field(id).value = value;
+                field(id).dispatchEvent(new Event('change'));
+                fixture.detectChanges();
+            };
+            return { calendar: fixture.componentInstance, field, type };
+        }
 
-        it('records the end time without touching the single-mode date, which carries the start time', () => {
-            fixture.componentRef.setInput('mode', 'single');
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('timeMode', 'range');
-            fixture.componentRef.setInput('selected', new Date(2023, 0, 10, 9, 0));
-            fixture.detectChanges();
+        it('show the time, report what is typed or cleared, and leave the selected days alone', () => {
+            const single = render('single', { start: '09:15', end: '' });
+            const days = single.calendar.selected();
+            expect(single.field('time').value).toBe('09:15');
+            single.type('time', '14:30');
+            expect(single.calendar.time()).toEqual({ start: '14:30', end: '' });
+            single.type('time', '');
+            expect(single.calendar.time()).toEqual({ start: '', end: '' });
+            expect(single.calendar.selected()).toBe(days);
 
-            const endInput = fixture.debugElement.query(By.css('input#end-time')).nativeElement as HTMLInputElement;
-            endInput.value = '18:45';
-            endInput.dispatchEvent(new Event('change'));
-            fixture.detectChanges();
-
-            expect(component.selectedTimeRange().end).toBe('18:45');
-            expect(component.endTimeString()).toBe('18:45');
-            const selected = component.selected() as Date;
-            expect(selected.getHours()).toBe(9);
-            expect(selected.getMinutes()).toBe(0);
+            const range = render('range', { start: '08:00', end: '16:00' });
+            expect([range.field('start-time').value, range.field('end-time').value]).toEqual(['08:00', '16:00']);
+            range.type('end-time', '18:45');
+            range.type('start-time', '10:30');
+            expect(range.calendar.time()).toEqual({ start: '10:30', end: '18:45' });
         });
     });
 
@@ -394,28 +358,6 @@ describe('CalendarComponent', () => {
     });
 
     describe('Time Selection', () => {
-        it('should emit time change', () => {
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('selected', new Date(2023, 0, 1, 10, 0));
-            fixture.detectChanges();
-
-            const timeInput = fixture.debugElement.query(By.css('input[type="time"]'));
-            const inputEl = timeInput.nativeElement as HTMLInputElement;
-
-            expect(inputEl.value).toBe('10:00');
-
-            const spy = vi.spyOn(component.selected, 'set');
-
-            inputEl.value = '12:30';
-            inputEl.dispatchEvent(new Event('change'));
-            fixture.detectChanges();
-
-            expect(spy).toHaveBeenCalled();
-            const val = spy.mock.calls[0][0] as Date;
-            expect(val.getHours()).toBe(12);
-            expect(val.getMinutes()).toBe(30);
-        });
-
         it('should still show single time input when timeMode defaults to single', () => {
             fixture.componentRef.setInput('showTimeSelect', true);
             fixture.detectChanges();
@@ -429,9 +371,6 @@ describe('CalendarComponent', () => {
     });
 
     describe('coverage completion — parse/select/time edge paths', () => {
-        const timeEvent = (value: string): Event =>
-            ({ target: { value } } as unknown as Event);
-
         it('isSelected parses non-ISO strings, drops unparseable ones, and only matches start and end in range mode', () => {
             fixture.componentRef.setInput('mode', 'single');
             fixture.componentRef.setInput('selected', '2023/03/04');
@@ -442,7 +381,6 @@ describe('CalendarComponent', () => {
             fixture.componentRef.setInput('selected', 'not-a-real-date');
             fixture.detectChanges();
             expect(component.isSelected(new Date(2023, 2, 4))).toBe(false);
-            expect(component.selectedTimeString()).toBe('');
 
             fixture.componentRef.setInput('mode', 'multi');
             fixture.componentRef.setInput('selected', ['not-a-date', new Date(2023, 4, 8)]);
@@ -459,11 +397,6 @@ describe('CalendarComponent', () => {
             expect(component.isSelected(new Date(2023, 0, 15))).toBe(false);
             expect(component.isSelected(new Date(2023, 0, 10))).toBe(true);
             expect(component.isSelected(new Date(2023, 0, 20))).toBe(true);
-
-            fixture.componentRef.setInput('mode', 'unknown' as unknown as 'single');
-            fixture.componentRef.setInput('selected', new Date(2023, 0, 10));
-            fixture.detectChanges();
-            expect(component.isSelected(new Date(2023, 0, 10))).toBe(false);
         });
 
         it('getDayClasses marks days outside the current month as dimmed', () => {
@@ -488,32 +421,6 @@ describe('CalendarComponent', () => {
             expect(component.endTimeLabel()).toBe('End time');
         });
 
-        it('a range pick applies the start time when opening a fresh range and the end time on a forward end selection', () => {
-            fixture.componentRef.setInput('mode', 'range');
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('timeMode', 'range');
-            fixture.componentRef.setInput('selectedTimeRange', { start: '08:15', end: '16:45' });
-            fixture.componentRef.setInput('selected', { start: null, end: null });
-            fixture.detectChanges();
-            component.selectDay(new Date(2023, 0, 12));
-            fixture.detectChanges();
-            const fresh = component.selected() as DateRange;
-            expect(fresh.start?.getDate()).toBe(12);
-            expect(fresh.start?.getHours()).toBe(8);
-            expect(fresh.start?.getMinutes()).toBe(15);
-            expect(fresh.end).toBeNull();
-
-            fixture.componentRef.setInput('selected', { start: new Date(2023, 0, 10), end: null });
-            fixture.detectChanges();
-            component.selectDay(new Date(2023, 0, 20));
-            fixture.detectChanges();
-            const range = component.selected() as DateRange;
-            expect(range.start?.getDate()).toBe(10);
-            expect(range.end?.getDate()).toBe(20);
-            expect(range.end?.getHours()).toBe(16);
-            expect(range.end?.getMinutes()).toBe(45);
-        });
-
         it('a range pick from a null selection starts a fresh range', () => {
             fixture.componentRef.setInput('mode', 'range');
             fixture.componentRef.setInput('selected', null);
@@ -536,69 +443,6 @@ describe('CalendarComponent', () => {
             expect(arr[0].getDate()).toBe(7);
         });
 
-        it('applyTimeStringToDate is a no-op when the time string is empty', () => {
-            fixture.componentRef.setInput('mode', 'single');
-            fixture.componentRef.setInput('showTimeSelect', true);
-            fixture.componentRef.setInput('timeMode', 'range');
-            fixture.componentRef.setInput('selectedTimeRange', { start: '', end: '' });
-            fixture.detectChanges();
-            component.selectDay(new Date(2023, 0, 12, 5, 6));
-            fixture.detectChanges();
-            const val = component.selected() as Date;
-            expect(val.getDate()).toBe(12);
-            expect(val.getHours()).toBe(5);
-            expect(val.getMinutes()).toBe(6);
-        });
-
-        it('updateTime falls back to the viewed date when the selection is unparseable', () => {
-            fixture.componentRef.setInput('mode', 'single');
-            fixture.componentRef.setInput('selected', 'garbage-value');
-            fixture.detectChanges();
-            component.updateTime(timeEvent('07:22'));
-            fixture.detectChanges();
-            const val = component.selected() as Date;
-            expect(val.getHours()).toBe(7);
-            expect(val.getMinutes()).toBe(22);
-        });
-
-        it('updateStartTime and updateEndTime ignore an empty value', () => {
-            component.selectedTimeRange.set({ start: '08:00', end: '16:00' });
-            component.updateStartTime(timeEvent(''));
-            component.updateEndTime(timeEvent(''));
-            expect(component.selectedTimeRange()).toEqual({ start: '08:00', end: '16:00' });
-        });
-
-        it('updateStartTime in single mode applies onto the parsed selected date, or the viewed date without a selection', () => {
-            fixture.componentRef.setInput('mode', 'single');
-            fixture.componentRef.setInput('selected', new Date(2023, 0, 5, 9, 0));
-            fixture.detectChanges();
-            component.updateStartTime(timeEvent('10:30'));
-            fixture.detectChanges();
-            const val = component.selected() as Date;
-            expect(val.getDate()).toBe(5);
-            expect(val.getHours()).toBe(10);
-            expect(val.getMinutes()).toBe(30);
-
-            fixture.componentRef.setInput('selected', null);
-            fixture.detectChanges();
-            component.updateStartTime(timeEvent('11:15'));
-            fixture.detectChanges();
-            const viewed = component.selected() as Date;
-            expect(viewed.getHours()).toBe(11);
-            expect(viewed.getMinutes()).toBe(15);
-        });
-
-        it('updateStartTime and updateEndTime in range mode without a date only record the time string', () => {
-            fixture.componentRef.setInput('mode', 'range');
-            fixture.componentRef.setInput('selected', null);
-            fixture.detectChanges();
-            component.updateStartTime(timeEvent('09:45'));
-            component.updateEndTime(timeEvent('19:05'));
-            fixture.detectChanges();
-            expect(component.selectedTimeRange().start).toBe('09:45');
-            expect(component.selectedTimeRange().end).toBe('19:05');
-            expect(component.selected()).toBeNull();
-        });
     });
 
     describe('Time Range Selection', () => {
@@ -638,41 +482,6 @@ describe('CalendarComponent', () => {
             expect(endLabel.nativeElement.textContent).toContain('وقت النهاية');
         });
 
-        it('should bind start/end times to DateRange in range date mode', () => {
-            fixture.componentRef.setInput('mode', 'range');
-            const startDate = new Date(2023, 0, 10, 9, 0);
-            const endDate = new Date(2023, 0, 15, 17, 0);
-            fixture.componentRef.setInput('selected', { start: startDate, end: endDate });
-            fixture.detectChanges();
-
-            const startInput = fixture.debugElement.query(By.css('input#start-time'));
-            const endInput = fixture.debugElement.query(By.css('input#end-time'));
-
-            expect((startInput.nativeElement as HTMLInputElement).value).toBe('09:00');
-            expect((endInput.nativeElement as HTMLInputElement).value).toBe('17:00');
-        });
-
-        it('should update DateRange start date time when start time changes in range mode', () => {
-            fixture.componentRef.setInput('mode', 'range');
-            const startDate = new Date(2023, 0, 10, 9, 0);
-            const endDate = new Date(2023, 0, 15, 17, 0);
-            fixture.componentRef.setInput('selected', { start: startDate, end: endDate });
-            fixture.detectChanges();
-
-            const spy = vi.spyOn(component.selected, 'set');
-
-            const startInput = fixture.debugElement.query(By.css('input#start-time'));
-            const inputEl = startInput.nativeElement as HTMLInputElement;
-            inputEl.value = '10:30';
-            inputEl.dispatchEvent(new Event('change'));
-            fixture.detectChanges();
-
-            expect(spy).toHaveBeenCalled();
-            const val = spy.mock.calls[0][0] as DateRange;
-            expect(val.start?.getHours()).toBe(10);
-            expect(val.start?.getMinutes()).toBe(30);
-            expect(val.end?.getHours()).toBe(17);
-        });
     });
 });
 
@@ -795,78 +604,8 @@ const dayButton = (host: HTMLElement, day: number): HTMLButtonElement =>
 const clock = (date: Date | null): string | null =>
     date && `${date.getDate()} ${date.getHours()}:${date.getMinutes()}`;
 
-describe('CalendarComponent — the single time field over several dates', () => {
-    function render(mode: 'range' | 'multi', selected: unknown) {
-        const fixture = TestBed.createComponent(CalendarComponent);
-        fixture.componentRef.setInput('mode', mode);
-        fixture.componentRef.setInput('showTimeSelect', true);
-        fixture.componentRef.setInput('selected', selected);
-        fixture.detectChanges();
-        const host = fixture.nativeElement as HTMLElement;
-        const type = (value: string): void => {
-            const field = host.querySelector<HTMLInputElement>('input#time')!;
-            field.value = value;
-            field.dispatchEvent(new Event('change'));
-            fixture.detectChanges();
-        };
-        const pick = (day: number): void => {
-            dayButton(host, day).click();
-            fixture.detectChanges();
-        };
-        const range = () => {
-            const { start, end } = fixture.componentInstance.selected() as DateRange;
-            return [clock(start), clock(end)];
-        };
-        const dates = () => (fixture.componentInstance.selected() as Date[]).map(clock);
-        const field = () => host.querySelector<HTMLInputElement>('input#time')!.value;
-        return { fixture, type, pick, range, dates, field };
-    }
-
-    it('stamps every selected date and keeps the shape of the selection', () => {
-        const range = render('range', { start: new Date(2023, 0, 10), end: new Date(2023, 0, 15) });
-        range.type('14:30');
-        expect(range.range()).toEqual(['10 14:30', '15 14:30']);
-
-        const halfOpen = render('range', { start: new Date(2023, 0, 10), end: null });
-        halfOpen.type('14:30');
-        expect(halfOpen.range()).toEqual(['10 14:30', null]);
-
-        const multi = render('multi', [new Date(2023, 0, 3), new Date(2023, 0, 8)]);
-        multi.type('08:05');
-        expect(multi.dates()).toEqual(['3 8:5', '8 8:5']);
-        expect(multi.field()).toBe('08:05');
-    });
-
-    it('gives the field time to days picked afterwards, also when it was typed before any day', () => {
-        const range = render('range', null);
-        range.type('09:15');
-        expect(range.fixture.componentInstance.selected()).toBeNull();
-
-        const today = new Date().getDate();
-        const [first, second] = today === 1 ? [2, 3] : [1, 2];
-        range.pick(first);
-        range.pick(second);
-        expect(range.range()).toEqual([`${first} 9:15`, `${second} 9:15`]);
-        // Not setInput: it skips a value equal to the last one set that way.
-        range.fixture.componentInstance.selected.set(null);
-        range.fixture.detectChanges();
-        expect(range.field()).toBe('');
-
-        // A selection set from outside spends it too: clearing that must not bring it back.
-        const preset = render('multi', []);
-        preset.type('14:00');
-        preset.fixture.componentInstance.selected.set([new Date(2023, 0, 3)]);
-        preset.fixture.detectChanges();
-        preset.fixture.componentInstance.selected.set([]);
-        preset.fixture.detectChanges();
-        expect(preset.field()).toBe('');
-
-        const multi = render('multi', [new Date(2023, 0, 3, 7, 45)]);
-        multi.pick(9);
-        expect(multi.dates()).toEqual(['3 7:45', '9 7:45']);
-    });
-
-    it("closes a one-day range when the start's own day is picked again, whatever its time", () => {
+describe('CalendarComponent — a one-day range', () => {
+    it("closes when the start's own day is picked again, whatever time the start was written with", () => {
         const fixture = TestBed.createComponent(CalendarComponent);
         fixture.componentRef.setInput('mode', 'range');
         fixture.componentRef.setInput('selected', { start: new Date(2023, 2, 9, 14, 30), end: null });
@@ -876,7 +615,7 @@ describe('CalendarComponent — the single time field over several dates', () =>
         fixture.detectChanges();
 
         const { start, end } = fixture.componentInstance.selected() as DateRange;
-        expect([clock(start), clock(end)]).toEqual(['9 14:30', '9 14:30']);
+        expect([clock(start), clock(end)]).toEqual(['9 0:0', '9 0:0']);
         expect(dayButton(fixture.nativeElement, 9).getAttribute('aria-describedby')).toMatch(/-selected$/);
     });
 });

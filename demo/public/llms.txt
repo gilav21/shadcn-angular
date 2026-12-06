@@ -1037,8 +1037,8 @@ Month-grid date calendar for selecting single dates with localized weekdays.
 - Category: data-display
 - Depends on: `button`, `select`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `disabledDate: (date: Date) => boolean`, `locale: LocaleInput<CalendarLocale>`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `mode: CalendarMode = 'single'`, `rtl: boolean = false`, `selected: Date | DateRange | Date[] | string | string[] | null = null`, `selectedTimeRange: TimeRange = { start: '', end: '' }`, `showMonthSelect: boolean = false`, `showTimeSelect: boolean = false`, `showYearSelect: boolean = false`, `timeMode: CalendarTimeMode = 'single'`, `weekStartsOn: CalendarWeekStart = 0`, `yearRange: CalendarYearRange`
-- Outputs: `rtl: boolean`, `selected: Date | DateRange | Date[] | string | string[] | null`, `selectedTimeRange: TimeRange`
+- Inputs: `class: string = ''`, `disabledDate: (date: Date) => boolean`, `locale: LocaleInput<CalendarLocale>`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `mode: CalendarMode = 'single'`, `rtl: boolean = false`, `selected: Date | DateRange | Date[] | string | string[] | null = null`, `showMonthSelect: boolean = false`, `showTimeSelect: boolean = false`, `showYearSelect: boolean = false`, `time: CalendarTime = { start: '', end: '' }`, `timeMode: CalendarTimeMode = 'single'`, `weekStartsOn: CalendarWeekStart = 0`, `yearRange: CalendarYearRange`
+- Outputs: `rtl: boolean`, `selected: Date | DateRange | Date[] | string | string[] | null`, `time: CalendarTime`
 
 ```html
 <ui-calendar />
@@ -1856,8 +1856,8 @@ Popover date and date-range picker combining an input trigger with a calendar.
 - Category: form
 - Depends on: `calendar`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `disabledDate: (date: Date) => boolean`, `locale: string`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `placeholder: string`, `showTime: boolean = false`, `yearRange: CalendarYearRange`
-- Outputs: `dateChange: Date | null`
+- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `disabledDate: (date: Date) => boolean`, `locale: string`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `placeholder: string`, `showTime: boolean = false`, `time: string = ''`, `yearRange: CalendarYearRange`
+- Outputs: `dateChange: Date | null`, `timeChange: string`
 
 ```html
 <ui-date-picker />

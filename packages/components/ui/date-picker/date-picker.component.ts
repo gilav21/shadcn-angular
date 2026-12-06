@@ -7,6 +7,7 @@ import {
   signal,
   forwardRef,
   effect,
+  untracked,
   ElementRef,
   inject,
   ViewChild,
@@ -18,7 +19,15 @@ import { cn, getClippingRect } from '../../lib/utils';
 import { UI_LOCALE_ID, createLocaleSelector } from '../../lib/i18n';
 import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES } from '../../lib/i18n/calendar.locales';
 import { anchorToTopLayer, type TopLayerAlign, type TopLayerHandle } from '../../lib/top-layer';
-import { CalendarComponent, dateLocale, type CalendarDateValue, type CalendarYearRange } from '../calendar';
+import {
+  CalendarComponent,
+  atTime,
+  dateLocale,
+  timeOfDay,
+  type CalendarDateValue,
+  type CalendarTime,
+  type CalendarYearRange,
+} from '../calendar';
 export { DateRangePickerComponent } from './sub/date-range-picker.component';
 
 export type PopupPosition = { offsetX: number; actualSide: 'top' | 'bottom' };
@@ -157,9 +166,22 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   readonly date = input<Date | null>(null);
   /** Emits on every calendar selection (the `[(date)]` half). Fires alongside the `ControlValueAccessor` change callback, so forms and two-way binding stay in sync. */
   readonly dateChange = output<Date | null>();
+  /**
+   * The time of day of the value as `HH:mm`, apart from the day, for `[(time)]` two-way
+   * binding with {@link timeChange}. The value is always its day combined with this time
+   * (midnight while it is empty), whether or not {@link showTime} shows the field. Like
+   * {@link date}, only a non-empty initial value is applied; a value written through a form
+   * control brings its own time.
+   */
+  readonly time = input('');
+  /** Emits the `HH:mm` of the time field on every change (the `[(time)]` half). The value changes with it and is emitted through {@link dateChange} and the form control. */
+  readonly timeChange = output<string>();
 
   readonly isOpen = signal(false);
+  /** The value: the picked day at {@link timeValue}. */
   readonly internalValue = signal<Date | null>(null);
+  private readonly timeValue = signal('');
+  protected readonly calendarTime = computed<CalendarTime>(() => ({ start: this.timeValue(), end: '' }));
   private onChange: (value: Date | null) => void = () => { };
   private onTouched: () => void = () => { };
 
@@ -173,6 +195,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private topLayer: TopLayerHandle | null = null;
 
   private isFirstDateInput = true;
+  private isFirstTimeInput = true;
 
   constructor() {
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
@@ -194,7 +217,14 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
       const isInitialRun = this.isFirstDateInput;
       this.isFirstDateInput = false;
       if (dateInput === null && isInitialRun) return;
-      this.internalValue.set(dateInput);
+      untracked(() => this.write(dateInput));
+    });
+    effect(() => {
+      const timeInput = this.time();
+      const isInitialRun = this.isFirstTimeInput;
+      this.isFirstTimeInput = false;
+      if (timeInput === '' && isInitialRun) return;
+      untracked(() => this.applyTime(timeInput));
     });
     effect(() => {
       if (!this.isOpen()) {
@@ -284,17 +314,42 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
    * selection). The popup closes here unless {@link showTime} is set.
    */
   onDateSelect(value: unknown): void {
-    let selectedDate: Date | null = null;
-    if (value instanceof Date) {
-      selectedDate = value;
-    }
-    this.internalValue.set(selectedDate);
-    this.dateChange.emit(selectedDate);
-    this.onChange(selectedDate);
+    this.publish(value instanceof Date ? atTime(value, this.timeValue()) : null);
     this.onTouched();
     if (!this.showTime()) {
       this.closeAfterPick();
     }
+  }
+
+  /**
+   * Calendar `timeChange` handler: stores the time, emits {@link timeChange}, and moves a
+   * picked day to it, which is emitted like any other selection.
+   */
+  onTimeChange(time: CalendarTime): void {
+    this.timeValue.set(time.start);
+    this.timeChange.emit(time.start);
+    const day = this.internalValue();
+    if (day) this.publish(atTime(day, time.start));
+    this.onTouched();
+  }
+
+  private publish(value: Date | null): void {
+    this.internalValue.set(value);
+    this.dateChange.emit(value);
+    this.onChange(value);
+  }
+
+  /** Takes a value from outside: it brings its own time. */
+  private write(value: Date | null): void {
+    this.internalValue.set(value);
+    this.timeValue.set(value ? timeOfDay(value) : '');
+  }
+
+  /** Takes a time from outside: a picked day moves to it, silently like any input. */
+  private applyTime(time: string): void {
+    this.timeValue.set(time);
+    const day = this.internalValue();
+    if (day) this.internalValue.set(atTime(day, time));
   }
 
   /**
@@ -327,7 +382,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
 
   /** `ControlValueAccessor`: sets the displayed date. Unlike the {@link date} input this *does* accept `null`, which clears the selection back to the {@link placeholder}. */
   writeValue(value: Date | null): void {
-    this.internalValue.set(value);
+    this.write(value);
   }
 
   /** `ControlValueAccessor`: the callback fires on each calendar selection, with the same value as {@link dateChange}. */
