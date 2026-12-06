@@ -44,10 +44,14 @@ export function timeOfDay(date: Date): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** A copy of `day` at `time` (`H:mm` or `HH:mm`); an empty or unreadable time gives the start of the day. */
+/**
+ * A copy of `day` at `time` (`H:mm` or `HH:mm`); an empty, unreadable or out-of-range time
+ * (`24:00`, `12:60`) gives the start of the day, so the result is always on `day`.
+ */
 export function atTime(day: Date, time: string): Date {
   const [, hours, minutes] = /^(\d{1,2}):(\d{2})/.exec(time) ?? [];
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(hours ?? 0), Number(minutes ?? 0));
+  const valid = Number(hours) < 24 && Number(minutes) < 60;
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate(), valid ? Number(hours) : 0, valid ? Number(minutes) : 0);
 }
 
 /**

@@ -10,6 +10,8 @@ describe('calendar time helpers', () => {
     expect(at('14:30')).toBe('09/03/2024, 14:30:00');
     expect(at('06:05:59')).toBe('09/03/2024, 06:05:00');
     expect(at('9:30')).toBe('09/03/2024, 09:30:00');
+    expect(at('24:00')).toBe('09/03/2024, 00:00:00');
+    expect(at('12:60')).toBe('09/03/2024, 00:00:00');
     expect(at('')).toBe('09/03/2024, 00:00:00');
     expect(at('later')).toBe('09/03/2024, 00:00:00');
     expect(day.getHours()).toBe(17);
