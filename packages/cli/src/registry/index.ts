@@ -307,7 +307,7 @@ export const registry = defineRegistry({
     description: 'Sliding content slider with previous/next controls for cycling through items.',
     tags: ['carousel', 'slider', 'slideshow', 'gallery', 'swiper'],
     files: ['carousel/carousel.component.ts', 'carousel/carousel.locales.ts', 'carousel/index.ts', 'carousel/sub/carousel-content.component.ts', 'carousel/sub/carousel-item.component.ts', 'carousel/sub/carousel-next.component.ts', 'carousel/sub/carousel-previous.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['carousel/carousel.component.spec.ts'],
   },
   checkbox: {

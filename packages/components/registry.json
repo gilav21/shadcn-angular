@@ -387,6 +387,7 @@
       "carousel/sub/carousel-previous.component.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
