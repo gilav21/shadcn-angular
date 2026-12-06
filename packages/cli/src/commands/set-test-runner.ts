@@ -78,12 +78,19 @@ async function ensureShimForJest(
     return 'installed';
 }
 
-/** Remove the compat shim when switching to vitest (every spec now imports `vitest`). */
+/**
+ * Remove the compat shim when switching to vitest (every spec now imports
+ * `vitest`). A shim the user edited, or one this project did not install, stays.
+ */
 async function removeShimForVitest(
-    manifest: Manifest, libDir: string, dryRun: boolean,
+    manifest: Manifest, libDir: string, dryRun: boolean, warnings: string[],
 ): Promise<ShimAction> {
     const shimPath = path.join(libDir, VITEST_COMPAT_LIB_FILE);
     if (!await fs.pathExists(shimPath)) return 'unchanged';
+    if (fileStatus(manifest, VITEST_COMPAT_LIB_FILE, await fs.readFile(shimPath, 'utf-8')) !== 'clean') {
+        warnings.push(`Kept ${VITEST_COMPAT_LIB_FILE}: it was edited or not installed by the CLI. Delete it once nothing imports it.`);
+        return 'unchanged';
+    }
     if (!dryRun) {
         await fs.remove(shimPath);
         removeFiles(manifest, [VITEST_COMPAT_LIB_FILE]);
@@ -98,7 +105,7 @@ async function reconcileShim(
     if (runner === 'jest') {
         return hasSpecs ? ensureShimForJest(manifest, cwd, libDir, options, warnings) : 'unchanged';
     }
-    return removeShimForVitest(manifest, libDir, options.dryRun ?? false);
+    return removeShimForVitest(manifest, libDir, options.dryRun ?? false, warnings);
 }
 
 /**

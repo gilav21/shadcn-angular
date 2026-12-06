@@ -221,7 +221,7 @@ export class TimePickerComponent implements ControlValueAccessor {
   constructor() {
     // `value` is this effect's only dependency, hence `untracked` around the
     // segment reads.
-    // The creation value is never applied: that would clear what a form wrote
+    // The default `null` is not applied at creation: that would clear what a form wrote
     // before this first ran.
     effect(() => {
       const incoming = this.value();

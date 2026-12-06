@@ -178,7 +178,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
      * reads the stroke signals, and an effect that tracked them would re-run
      * on every point with a `value` that had not caught up yet.
      */
-    // The creation value is never applied: that would erase what a form wrote
+    // The default `null` is not applied at creation: that would erase what a form wrote
     // before this first ran.
     effect(() => {
       const incoming = this.value();

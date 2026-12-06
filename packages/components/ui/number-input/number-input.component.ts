@@ -155,7 +155,7 @@ export class NumberInputComponent implements ControlValueAccessor {
     private onTouched: () => void = () => { };
 
     constructor() {
-        // The creation value is never applied: that would overwrite what a form
+        // The default `null` is not applied at creation: that would overwrite what a form
         // wrote before this first ran.
         effect(() => {
             const next = this.value();
@@ -266,10 +266,18 @@ export class NumberInputComponent implements ControlValueAccessor {
         if (Object.is(value, this._currentValue())) return;
         this._typed.set(null);
         this._currentValue.set(value);
-        // NgModel does not rewrite a text it last saw before the keystroke being
-        // corrected, so the native field is written directly.
+        this.syncField();
+    }
+
+    /**
+     * NgModel skips a text it last saw before a keystroke, so a correction that
+     * restores it, or a later step to it, would leave the rejected number on
+     * screen. Whatever changes what is shown writes the native field itself.
+     */
+    private syncField(): void {
         const native = this.field()?.inputRef()?.nativeElement;
-        if (native) native.value = this.displayValue();
+        const shown = this.displayValue();
+        if (native && native.value !== shown) native.value = shown;
     }
 
     private updateValue(value: number | null): void {
@@ -283,6 +291,7 @@ export class NumberInputComponent implements ControlValueAccessor {
      */
     private commit(value: number | null): void {
         this._currentValue.set(value);
+        this.syncField();
         this.onChange(value);
         this.followed = value;
         this.value.set(value);

@@ -197,7 +197,7 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
-    // The creation value is never applied: that would overwrite what a form
+    // The default `null` is not applied at creation: that would overwrite what a form
     // wrote before this first ran.
     effect(() => {
       const next = this.value();

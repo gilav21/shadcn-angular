@@ -66,6 +66,19 @@ describe('setTestRunnerCore', () => {
         expect((await readConfig()).tests?.runner).toBe('vitest');
     });
 
+    it('keeps a shim the user edited when switching back to vitest', async () => {
+        await setTestRunnerCore('jest', dir, OPTIONS);
+        const shimPath = path.join(libDir, SHIM_REL);
+        const mine = (await fs.readFile(shimPath, 'utf-8')) + '\n// my own matcher\n';
+        await fs.writeFile(shimPath, mine);
+
+        const result = await setTestRunnerCore('vitest', dir, OPTIONS);
+
+        expect(result.shim).toBe('unchanged');
+        expect(result.warnings.join('\n')).toContain('vitest-compat');
+        expect(await fs.readFile(shimPath, 'utf-8')).toBe(mine);
+    });
+
     it('leaves an edited spec marked as edited, and a pristine one pristine', async () => {
         const edited = 'badge/badge.component.spec.ts';
         await fs.ensureDir(path.join(uiDir, 'badge'));

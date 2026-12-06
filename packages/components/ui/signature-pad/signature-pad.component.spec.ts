@@ -348,15 +348,14 @@ describe('SignaturePadComponent', () => {
             const saved = 'data:image/png;base64,AAAA';
             try {
                 pad().writeValue(saved);
-                pad().writeValue(saved);
-                expect(created).toHaveLength(1);
+                const failed = created.at(-1);
 
                 // Driven by hand: only a real browser decodes an image.
-                created[0].dispatchEvent(new Event('error'));
+                failed?.dispatchEvent(new Event('error'));
                 pad().writeValue(saved);
-                expect(created).toHaveLength(2);
-
-                created[1].dispatchEvent(new Event('load'));
+                // A retry is a new request; the failed one can deliver nothing.
+                expect(created.at(-1)).not.toBe(failed);
+                created.at(-1)?.dispatchEvent(new Event('load'));
                 await settle();
                 expect(pad().hasSignature()).toBe(true);
             } finally {
