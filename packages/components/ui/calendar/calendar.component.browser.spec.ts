@@ -28,13 +28,31 @@ describe('CalendarComponent time field layout (browser)', () => {
     }
 
     it('keeps the clock icon at the inline end, divided from the field on its inner side', () => {
-        const ltr = measure('en', 'single');
-        expect(ltr.icon.left).toBeGreaterThanOrEqual(ltr.slot.right - 0.5);
-        expect([ltr.borderLeft, ltr.borderRight]).toEqual(['1px', '0px']);
+        for (const timeMode of ['single', 'range'] as const) {
+            const ltr = measure('en', timeMode);
+            expect(ltr.icon.left).toBeGreaterThanOrEqual(ltr.slot.right - 0.5);
+            expect([ltr.borderLeft, ltr.borderRight]).toEqual(['1px', '0px']);
 
-        const rtl = measure('ar', 'single');
-        expect(rtl.icon.right).toBeLessThanOrEqual(rtl.slot.left + 0.5);
-        expect([rtl.borderLeft, rtl.borderRight]).toEqual(['0px', '1px']);
+            const rtl = measure('ar', timeMode);
+            expect(rtl.icon.right).toBeLessThanOrEqual(rtl.slot.left + 0.5);
+            expect([rtl.borderLeft, rtl.borderRight]).toEqual(['0px', '1px']);
+        }
+    });
+
+    it('focuses the time when the empty part of its field is pressed', async () => {
+        const fixture = TestBed.createComponent(CalendarComponent);
+        fixture.componentRef.setInput('showTimeSelect', true);
+        const host = fixture.nativeElement as HTMLElement;
+        document.body.appendChild(host);
+        fixture.detectChanges();
+        const input = host.querySelector<HTMLInputElement>('input[type="time"]')!;
+        const slot = input.parentElement!;
+
+        const { right, top, height } = input.getBoundingClientRect();
+        await userEvent.click(slot, { position: { x: right - slot.getBoundingClientRect().left + 8, y: height / 2 + (top - slot.getBoundingClientRect().top) } });
+
+        expect(document.activeElement).toBe(input);
+        host.remove();
     });
 
     it('puts the time at the inline start of the field, away from the icon', () => {

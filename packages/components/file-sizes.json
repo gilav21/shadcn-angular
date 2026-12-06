@@ -730,15 +730,15 @@
       "lines": 2
     },
     "calendar/calendar.component.browser.spec.ts": {
-      "bytes": 7924,
-      "lines": 163
+      "bytes": 8815,
+      "lines": 181
     },
     "calendar/calendar.component.css": {
       "bytes": 440,
       "lines": 19
     },
     "calendar/calendar.component.html": {
-      "bytes": 7953,
+      "bytes": 8001,
       "lines": 183
     },
     "calendar/calendar.component.spec.ts": {
