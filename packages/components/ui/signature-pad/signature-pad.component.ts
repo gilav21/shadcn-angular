@@ -445,8 +445,8 @@ export class SignaturePadComponent implements ControlValueAccessor {
   /**
    * The one path a user-driven change takes.
    *
-   * The emitted URL is remembered so the effect can tell this pad's own echo
-   * from a form genuinely writing a different signature in.
+   * The emitted URL is remembered twice: `followed` lets the effect ignore this
+   * pad's own echo, `held` keeps a form writing it back from redrawing it.
    */
   private commit(): void {
     const next = this.hasSignature() ? this.canvasRef().nativeElement.toDataURL('image/png') : null;

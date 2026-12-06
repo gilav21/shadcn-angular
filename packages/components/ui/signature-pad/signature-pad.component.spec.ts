@@ -62,7 +62,7 @@ describe('SignaturePadComponent', () => {
 
     /**
      * Gives the canvas a layout box on the instance. jsdom has no layout, so
-     * a pad there is 0�0 and every point would collapse onto the origin.
+     * a pad there is 0x0 and every point would collapse onto the origin.
      */
     function sizeCanvas(box: { width: number; height: number }): void {
         Object.defineProperty(canvas(), 'getBoundingClientRect', {
@@ -483,7 +483,7 @@ describe('SignaturePadComponent', () => {
 });
 
 describe('SignaturePadComponent where ResizeObserver does not exist', () => {
-    /** SSR and jsdom � where consumers' own tests run � have no ResizeObserver. */
+    /** SSR and jsdom — where consumers' own tests run — have no ResizeObserver. */
     it('sets up without reporting an error', async () => {
         const own = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
         Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: undefined });

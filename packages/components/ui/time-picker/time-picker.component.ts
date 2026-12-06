@@ -219,13 +219,8 @@ export class TimePickerComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
-    /*
-     * `untracked`, because the guard reads the segment signals to recognise
-     * an echo of our own commit — and an effect that tracked them would
-     * re-run whenever a segment changed, holding a `value` that had not
-     * caught up yet, and clear the field it had just filled in. The
-     * dependency this effect is meant to have is `value`, and only `value`.
-     */
+    // `value` is this effect's only dependency, hence `untracked` around the
+    // segment reads.
     // The creation value is never applied: that would clear what a form wrote
     // before this first ran.
     effect(() => {
@@ -233,15 +228,7 @@ export class TimePickerComponent implements ControlValueAccessor {
       if (incoming === this.followed) return;
       this.followed = incoming;
       untracked(() => {
-        /*
-         * A value the segments already represent is not a write to render.
-         *
-         * Without this, typing an hour and no minute wipes the hour: the
-         * commit emits `null` (an hour alone is not a time), `value` becomes
-         * `null`, and this effect renders that `null` straight back over the
-         * digit that was just typed. Only this path can carry an echo of our
-         * own commit — `writeValue` never does, so it renders unconditionally.
-         */
+        // A value the segments already show is not a write to render.
         if (incoming !== this.asValue()) this.render(incoming);
       });
     });

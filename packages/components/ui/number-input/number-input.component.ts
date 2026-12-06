@@ -124,6 +124,8 @@ export class NumberInputComponent implements ControlValueAccessor {
 
 
     readonly inputRef = viewChild.required<InputComponent>('inputRef');
+    /** The same field, readable before the view exists. */
+    private readonly field = viewChild<InputComponent>('inputRef');
 
     private readonly _currentValue = signal<number | null>(null);
     /**
@@ -264,6 +266,10 @@ export class NumberInputComponent implements ControlValueAccessor {
         if (Object.is(value, this._currentValue())) return;
         this._typed.set(null);
         this._currentValue.set(value);
+        // NgModel does not rewrite a text it last saw before the keystroke being
+        // corrected, so the native field is written directly.
+        const native = this.field()?.inputRef()?.nativeElement;
+        if (native) native.value = this.displayValue();
     }
 
     private updateValue(value: number | null): void {
