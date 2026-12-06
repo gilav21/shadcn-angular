@@ -43,20 +43,34 @@ test.describe('on a touch screen', () => {
 
 // UC-5: the keyboard context-menu key on a focused tree item opens the menu, and
 // focus moves into it. The browser turns the key into a contextmenu event on the
-// focused element; a synthesised key press does not reliably make Chromium do that
-// (never on some platforms), so the test covers the two halves it can: the tree
-// leaves the key to the browser, and the event the browser raises opens the menu.
+// focused element, but headless Chromium did not do that for a synthesised key on
+// Windows in any local run (nor through CDP's `showContextMenu` command, tried), and
+// once in CI. So the test covers the two halves it can: the tree leaves the key to
+// the browser, and the contextmenu event on the focused item opens the menu (the
+// menu focuses its first item whatever raised the event).
+interface KeyProbe {
+    f10: { prevented: boolean } | null;
+}
+
 test('Shift+F10 on a focused tree item opens the menu with its first item focused', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('root').getByText('app.ts').click();
-    await page.evaluate(() => {
-        document.addEventListener('keydown', (event) => {
-            (window as unknown as { keyLeftToBrowser: boolean }).keyLeftToBrowser = !event.defaultPrevented;
-        });
-    });
 
+    // Read after the whole dispatch, so a handler further along the path that cancels
+    // the key or stops it still shows; Shift's own keydown is not F10 and is ignored.
+    await page.evaluate(() => {
+        const probe = window as unknown as KeyProbe;
+        probe.f10 = null;
+        document.addEventListener(
+            'keydown',
+            (event) => {
+                if (event.key === 'F10') setTimeout(() => (probe.f10 = { prevented: event.defaultPrevented }));
+            },
+            { capture: true },
+        );
+    });
     await page.keyboard.press('Shift+F10');
-    expect(await page.evaluate(() => (window as unknown as { keyLeftToBrowser: boolean }).keyLeftToBrowser)).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as unknown as KeyProbe).f10)).toEqual({ prevented: false });
 
     await page.evaluate(() => {
         const focused = document.activeElement as HTMLElement;
@@ -69,7 +83,6 @@ test('Shift+F10 on a focused tree item opens the menu with its first item focuse
         }));
     });
 
-    const content = page.locator('[data-slot="context-menu-content"]');
-    await expect(content).toBeVisible();
+    await expect(page.locator('[data-slot="context-menu-content"]')).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
 });
