@@ -230,8 +230,12 @@ export class PhoneInputComponent implements ControlValueAccessor {
 
         // A pasted or autofilled `+` number has to be seen before the mask turns its dial code into digits of the national number.
         const host = this.host.nativeElement;
+        host.addEventListener('paste', this.onInternationalPaste, { capture: true });
         host.addEventListener('input', this.onInternationalInput, { capture: true });
-        inject(DestroyRef).onDestroy(() => host.removeEventListener('input', this.onInternationalInput, { capture: true }));
+        inject(DestroyRef).onDestroy(() => {
+            host.removeEventListener('paste', this.onInternationalPaste, { capture: true });
+            host.removeEventListener('input', this.onInternationalInput, { capture: true });
+        });
     }
 
     /** Classes for one row of the country dropdown, highlighting the row that matches the current selection so the active country is obvious on open. */
@@ -350,19 +354,37 @@ export class PhoneInputComponent implements ControlValueAccessor {
     }
 
     /**
-     * Capture-phase `input` handler: a `+` number that arrives whole (paste, autofill, drop) is
-     * placed with its own country. A `+` keyed in front of digits is an edit of the number and
-     * is left to the mask.
+     * Capture-phase `paste` handler: a `+` number on the clipboard replaces what the field holds
+     * and is placed with its own country. The paste is cancelled, so it never reaches the mask as
+     * digits of the national number, and what is pasted is read from the clipboard, not guessed
+     * from the field it would have been inserted into.
+     */
+    private readonly onInternationalPaste = (event: ClipboardEvent): void => {
+        const field = event.target;
+        if (!(field instanceof HTMLInputElement) || field.type !== 'tel') return;
+        const e164 = internationalForm(event.clipboardData?.getData('text') ?? '');
+        if (!e164 || !splitE164(e164, this.countries())) return;
+        event.preventDefault();
+        this.placeWholeNumber(field, e164);
+    };
+
+    /**
+     * Capture-phase `input` handler for a `+` number that arrives without a paste, which is what
+     * autofill does. A `+` keyed in front of digits is an edit of the number, and a paste has been
+     * dealt with by {@link onInternationalPaste}; both are left to the mask.
      */
     private readonly onInternationalInput = (event: Event): void => {
         const field = event.target;
         if (!(field instanceof HTMLInputElement) || field.type !== 'tel') return;
-        const { inputType, data } = event as Partial<InputEvent>;
-        if (inputType === 'insertText' || inputType?.startsWith('delete')) return;
-        // What arrived, not what the field now holds: a number pasted before digits already there is not part of them.
-        const e164 = internationalForm(data ?? field.value);
+        const { inputType } = event as Partial<InputEvent>;
+        if (inputType === 'insertText' || inputType === 'insertFromPaste' || inputType?.startsWith('delete')) return;
+        const e164 = internationalForm(field.value);
         if (!e164 || !splitE164(e164, this.countries())) return;
         event.stopPropagation();
+        this.placeWholeNumber(field, e164);
+    };
+
+    private placeWholeNumber(field: HTMLInputElement, e164: string): void {
         this.applyExternalValue(e164);
         // Once the new country's mask is rendered, the mask formats the digits and publishes them, even
         // when they are the ones already shown, which the model binding would not rewrite.
@@ -370,7 +392,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
             field.value = this._nationalNumber();
             field.dispatchEvent(new Event('input', { bubbles: true }));
         }, { injector: this.injector });
-    };
+    }
 
     /**
      * The one path a user-driven change takes: rebuild the E.164 string, notify

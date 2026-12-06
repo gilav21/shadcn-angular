@@ -52,37 +52,75 @@ async function formHost(initial: string | null = ''): Promise<ComponentFixture<F
     return fixture;
 }
 
+function paste(fixture: ComponentFixture<unknown>, text: string): ClipboardEvent {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text', text);
+    const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
+    numberField(fixture).dispatchEvent(event);
+    return event;
+}
+
+const country = (code: string) => DEFAULT_COUNTRIES.find(c => c.code === code)!;
+
 describe('PhoneInputComponent — a whole international number', () => {
-    it('is placed with its own country when pasted or autofilled, whatever the country shown', async () => {
+    it('is placed with its own country when pasted, whatever the country shown', async () => {
         const fixture = await formHost();
         const { control, phone } = fixture.componentInstance;
 
-        const field = await typeInto(fixture, '+1 (555) 123-4567');
+        expect(paste(fixture, '+1 (555) 123-4567').defaultPrevented).toBe(true);
+        await settle(fixture);
         expect(control.value).toBe('+15551234567');
-        expect(field.value).toBe('(555) 123-4567');
+        expect(numberField(fixture).value).toBe('(555) 123-4567');
 
-        await typeInto(fixture, '+44 7911 123456');
+        paste(fixture, '+44 7911 123456');
+        await settle(fixture);
         expect(control.value).toBe('+447911123456');
         expect(phone().selectedCountry().code).toBe('GB');
         expect(numberField(fixture).value).toBe('07911 123456');
+    });
 
-        // A number pasted before digits already in the field is the whole number, not a prefix of them.
-        field.value = '+33 (0)6 12 34 56 78(555) 12';
-        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: '+33 (0)6 12 34 56 78' }));
+    it('replaces the digits already in the field instead of joining them', async () => {
+        const fixture = await formHost();
+        const { control } = fixture.componentInstance;
+        await typeInto(fixture, '555 12');
+
+        paste(fixture, '+33 (0)6 12 34 56 78');
         await settle(fixture);
+
         expect(control.value).toBe('+33612345678');
         expect(numberField(fixture).value).toBe('06 12 34 56 78');
+    });
+
+    it('is formatted again when it is the number already shown', async () => {
+        const fixture = await formHost('+15551234567');
+        const field = numberField(fixture);
+        expect(field.value).toBe('(555) 123-4567');
+
+        paste(fixture, '+1 555 123 4567');
+        await settle(fixture);
+
+        expect(field.value).toBe('(555) 123-4567');
+        expect(fixture.componentInstance.control.value).toBe('+15551234567');
+    });
+
+    it('is placed the same way when a browser autofills it', async () => {
+        const fixture = await formHost();
+        const { control, phone } = fixture.componentInstance;
 
         await typeInto(fixture, '+44 7911 123456');
 
-        // The number already shown, pasted again, is formatted again.
-        await typeInto(fixture, '+44 7911 123456');
-        expect(numberField(fixture).value).toBe('07911 123456');
-
-        // A dial code no country has is just digits typed into the country shown.
-        await typeInto(fixture, '+999 123');
+        expect(control.value).toBe('+447911123456');
         expect(phone().selectedCountry().code).toBe('GB');
-        expect(control.value).toBe('+44999123');
+    });
+
+    it('is only digits of the number shown when its dial code belongs to no country', async () => {
+        const fixture = await formHost();
+        const { control, phone } = fixture.componentInstance;
+
+        await typeInto(fixture, '+999 123');
+
+        expect(phone().selectedCountry().code).toBe('US');
+        expect(control.value).toBe('+1999123');
     });
 
     it('is not what a plus keyed in front of digits makes', async () => {
@@ -101,41 +139,79 @@ describe('PhoneInputComponent — a whole international number', () => {
 });
 
 describe('PhoneInputComponent — the national trunk prefix', () => {
-    it('is left out of the value, put back when a value is shown, and kept where it belongs to the number', async () => {
+    it('is left out of the value when typed, and put back when a value is shown', async () => {
         const fixture = await formHost();
         const { control, phone } = fixture.componentInstance;
-        const country = (code: string) => DEFAULT_COUNTRIES.find(c => c.code === code)!;
-
         phone().selectCountry(country('FR'));
         await settle(fixture);
+
         await typeInto(fixture, '06 12 34 56 78');
         expect(control.value).toBe('+33612345678');
 
         control.setValue('+33698765432');
         await settle(fixture);
         expect(numberField(fixture).value).toBe('06 98 76 54 32');
+    });
 
+    it('is left out for a number typed as it is dialled in the United Kingdom', async () => {
+        const fixture = await formHost();
+        const { control, phone } = fixture.componentInstance;
         phone().selectCountry(country('GB'));
         await settle(fixture);
+
         await typeInto(fixture, '07911 123456');
+
         expect(control.value).toBe('+447911123456');
+    });
 
-        // The longest Austrian numbers have no room for the zero and are shown without it, not cut.
-        phone().selectCountry(country('AT'));
-        await settle(fixture);
-        control.setValue('+4367612345678');
-        await settle(fixture);
-        expect(numberField(fixture).value).toBe('6761 2345678');
-
-        // A dial code alone holds no number, so no stray zero is shown for it.
-        control.setValue('+33');
-        await settle(fixture);
-        expect(phone().nationalNumber()).toBe('');
-
+    it('stays in the number where it belongs to it', async () => {
+        const fixture = await formHost();
+        const { control, phone } = fixture.componentInstance;
         phone().selectCountry(country('IT'));
         await settle(fixture);
+
         await typeInto(fixture, '0612345678');
+
         expect(control.value).toBe('+390612345678');
+    });
+
+    it('is not shown for the longest numbers, which have no room for it', async () => {
+        const fixture = await formHost();
+        const { control, phone } = fixture.componentInstance;
+        phone().selectCountry(country('AT'));
+        await settle(fixture);
+
+        control.setValue('+4367612345678');
+        await settle(fixture);
+
+        expect(numberField(fixture).value).toBe('6761 2345678');
+    });
+
+    it('is shown where the mask has room for it, whatever kind of slot the mask is made of', async () => {
+        const fixture = await formHost();
+        const { control, countries } = fixture.componentInstance;
+        const custom = { code: 'XX', name: 'Testland', flag: '🏳️', dialCode: '+99', mask: '***-****', trunkPrefix: '0' };
+        countries.set([...DEFAULT_COUNTRIES, custom]);
+        await settle(fixture);
+        fixture.componentInstance.defaultCountry.set('XX');
+        await settle(fixture);
+
+        control.setValue('+99123456');
+        await settle(fixture);
+
+        expect(numberField(fixture).value).toBe('012-3456');
+    });
+
+    it('is not shown for a dial code alone', async () => {
+        const fixture = await formHost();
+        const { control, phone } = fixture.componentInstance;
+        phone().selectCountry(country('FR'));
+        await settle(fixture);
+
+        control.setValue('+33');
+        await settle(fixture);
+
+        expect(phone().nationalNumber()).toBe('');
     });
 });
 
