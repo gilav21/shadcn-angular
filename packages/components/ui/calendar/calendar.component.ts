@@ -29,6 +29,7 @@ import {
   dayForKey,
   isSameDay,
   isSameMonth,
+  orderRange,
   startOfDay,
   yearRangeFor,
   type CalendarWeekStart,
@@ -45,7 +46,11 @@ export interface DateRange {
   end: Date | null;
 }
 
-export interface TimeRange {
+/**
+ * The time of day the footer's fields hold, as `HH:mm`; `''` is a field left empty. It
+ * is kept apart from the days: the calendar never writes a time into a date it emits.
+ */
+export interface CalendarTime {
   start: string;
   end: string;
 }
@@ -80,7 +85,8 @@ export class CalendarComponent {
   class = input('');
   /**
    * Selection behaviour, which also dictates the shape carried by {@link selected}:
-   * `'single'` → `Date`, `'range'` → {@link DateRange}, `'multi'` → `Date[]`.
+   * `'single'` → `Date`, `'range'` → {@link DateRange}, `'multi'` → `Date[]`. Whatever the
+   * mode, only days are selected: the time of day is {@link time}.
    * Changing it at runtime does not convert an already-set value, so reset
    * {@link selected} alongside it.
    */
@@ -110,9 +116,8 @@ export class CalendarComponent {
   showTimeSelect = input(false);
   /**
    * Shape of the time footer when {@link showTimeSelect} is on: `'single'` shows one
-   * time field bound to {@link updateTime}, `'range'` shows start/end fields whose
-   * values are mirrored into {@link selectedTimeRange}. Ignored while
-   * {@link showTimeSelect} is `false`.
+   * time field, `'range'` shows start/end fields; both are held in {@link time}.
+   * Ignored while {@link showTimeSelect} is `false`.
    */
   timeMode = input<CalendarTimeMode>('single');
   /**
@@ -135,23 +140,22 @@ export class CalendarComponent {
   locale = input<LocaleInput<CalendarLocale>>();
   private readonly appLocale = inject(UI_LOCALE_ID);
   /**
-   * Two-way selection. Accepts `Date`s, `'YYYY-MM-DD'` strings, or arrays of either
-   * on the way in; always emits parsed `Date`s (or a {@link DateRange}) on the way
-   * out. The first non-null value also scrolls the calendar to that month — later
-   * changes do not move the view.
+   * Two-way selection, as days: `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the
+   * way in (a time of day on a `Date` is ignored); always emits `Date`s at the start of their
+   * day (or a {@link DateRange}) on the way out, and never a time. A range written end-before-start
+   * reads as start-to-end everywhere in the calendar. The first non-null value also scrolls the
+   * calendar to that month — later changes do not move the view.
    */
   selected = model<Date | DateRange | Date[] | string | string[] | null>(null);
   /**
-   * Two-way `HH:mm` pair backing the `timeMode: 'range'` footer. Acts as the
-   * time-of-day applied to days picked afterwards; days already in
-   * {@link selected} keep the time they were stored with.
+   * Two-way time of day of the footer shown by {@link showTimeSelect}, apart from {@link selected}:
+   * `start` is the one field of `timeMode: 'single'` and the first of `'range'`, `end` the second.
+   * The calendar only reports it; combine it with a day yourself (the date pickers do).
    */
-  selectedTimeRange = model<TimeRange>({ start: '', end: '' });
+  readonly time = model<CalendarTime>({ start: '', end: '' });
 
   private readonly viewDate = signal(new Date());
   private readonly focusedDay = signal<Date | null>(null);
-  /** A time typed into the single field while it had no date to go on; the next pick takes it. */
-  private readonly pickTime = signal('');
   private readonly changes = inject(ChangeDetectorRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -165,18 +169,10 @@ export class CalendarComponent {
 
   constructor() {
     effect(() => {
-      const val = this.selected();
-      if (val && !this.viewDateInitialized) {
-        let d: Date | null = null;
-        if (typeof val === 'string') d = this.parseDate(val);
-        else if (val instanceof Date) d = val;
-        else if (Array.isArray(val) && val.length > 0) d = this.parseDate(val[0]);
-        else if (typeof val === 'object' && val !== null && 'start' in val) d = (val).start;
-
-        if (d) {
-          this.viewDate.set(new Date(d));
-          this.viewDateInitialized = true;
-        }
+      const [first] = this.selectionDays();
+      if (first && !this.viewDateInitialized) {
+        this.viewDate.set(first);
+        this.viewDateInitialized = true;
       }
     }, { allowSignalWrites: true });
 
@@ -185,11 +181,7 @@ export class CalendarComponent {
       const min = this.minDay();
       const max = this.maxDay();
       const years = this.yearRange();
-      if (this.selectionDates().length > 0) {
-        // A time waiting for a pick is spent once anything selects, a parent included.
-        untracked(() => this.pickTime.set(''));
-        return;
-      }
+      if (this.selectionDays().length > 0) return;
       untracked(() => this.viewDate.set(clampDay(clampYear(this.viewDate(), years), min, max)));
     });
 
@@ -293,46 +285,42 @@ export class CalendarComponent {
     return Array.from({ length: Math.ceil(days.length / 7) }, (...[, week]) => days.slice(week * 7, week * 7 + 7));
   });
 
+  /** {@link selected} as the days `single` and `multi` hold, in order; none in `range`. */
+  private readonly pickedDays = computed<Date[]>(() => {
+    const val = this.selected();
+    if (this.mode() === 'range' || !val) return [];
+    const days = [val as CalendarDateValue | CalendarDateValue[]].flat().map((value) => this.toDay(value));
+    const picked = days.filter((day) => day !== null);
+    return this.mode() === 'single' ? picked.slice(0, 1) : picked;
+  });
+
+  /**
+   * {@link selected} as the days of a range, the ends in day order: a form may have written
+   * them the other way round, and every reader below sees them the same.
+   */
+  private readonly rangeDays = computed<DateRange>(() => {
+    const val = this.selected();
+    if (this.mode() !== 'range' || !val || typeof val !== 'object' || Array.isArray(val) || val instanceof Date) {
+      return { start: null, end: null };
+    }
+    return orderRange({ start: this.toDay(val.start), end: this.toDay(val.end) });
+  });
+
+  /** The selected days, whatever the {@link mode}: a range as its ends. */
+  private readonly selectionDays = computed<Date[]>(() => {
+    if (this.mode() !== 'range') return this.pickedDays();
+    const { start, end } = this.rangeDays();
+    return [start, end].filter((day) => day !== null);
+  });
+
   /** The one day of the grid that Tab reaches: the last focused, else the selected, else today, else the 1st. */
   private readonly tabStop = computed(() => {
     const view = this.viewDate();
-    const found = [this.focusedDay(), ...this.selectionDates(), new Date()]
+    const found = [this.focusedDay(), ...this.selectionDays(), new Date()]
       .find((day) => day !== null && isSameMonth(day, view))
       ?? new Date(view.getFullYear(), view.getMonth(), 1);
     const allowed = clampDay(found, this.minDay(), this.maxDay());
     return isSameMonth(allowed, view) ? allowed : found;
-  });
-
-  /** The single time field: the time of the first selected date. */
-  selectedTimeString = computed(() => this.formatTimeFromDate(this.selectionDates()[0] ?? null) || this.pickTime());
-
-  readonly startTimeString = computed(() => {
-    const val = this.selected();
-    const mode = this.mode();
-
-    if (mode === 'range') {
-      const range = val as DateRange | null;
-      return this.formatTimeFromDate(range?.start ?? null) || this.selectedTimeRange().start;
-    }
-
-    if (mode === 'single') {
-      const parsed = this.parseDate(val as CalendarDateValue);
-      return this.formatTimeFromDate(parsed) || this.selectedTimeRange().start;
-    }
-
-    return this.selectedTimeRange().start;
-  });
-
-  readonly endTimeString = computed(() => {
-    const val = this.selected();
-    const mode = this.mode();
-
-    if (mode === 'range') {
-      const range = val as DateRange | null;
-      return this.formatTimeFromDate(range?.end ?? null) || this.selectedTimeRange().end;
-    }
-
-    return this.selectedTimeRange().end;
   });
 
   /**
@@ -400,7 +388,7 @@ export class CalendarComponent {
     if (!this.isSelected(day)) return null;
     if (this.mode() !== 'range') return 'selected';
 
-    const { start, end } = this.selected() as DateRange;
+    const { start, end } = this.rangeDays();
     const opens = !!start && isSameDay(day, start);
     const closes = !!end && isSameDay(day, end);
     if (opens && closes) return 'selected';
@@ -455,20 +443,6 @@ export class CalendarComponent {
     return date && startOfDay(date);
   }
 
-  /** The dates of {@link selected} in the order of its shape, whatever the {@link mode}. */
-  private selectionDates(): Date[] {
-    const val = this.selected();
-    if (!val) return [];
-    let values: CalendarDateValue[];
-    if (this.mode() === 'range') {
-      const range = val as DateRange;
-      values = [range.start, range.end];
-    } else {
-      values = [val as CalendarDateValue | CalendarDateValue[]].flat();
-    }
-    return values.map((value) => this.parseDate(value)).filter((date) => date !== null);
-  }
-
   private parseDate(val: CalendarDateValue): Date | null {
     if (!val) return null;
     if (val instanceof Date) return val;
@@ -481,55 +455,23 @@ export class CalendarComponent {
   }
 
   /**
-   * Whether `day` is a selected date — compared by calendar day only, so the
-   * time-of-day carried by {@link selected} is ignored. In `'range'` mode only the
-   * two endpoints count; interior days report through {@link isInRange}.
+   * Whether `day` is a selected day. In `'range'` mode only the two endpoints
+   * count; interior days report through {@link isInRange}.
    */
   isSelected(day: Date): boolean {
-    const val = this.selected();
-    const mode = this.mode();
-
-    if (!val) return false;
-
-    if (mode === 'single') {
-      const d = this.parseDate(val as Date | string);
-      return d ? isSameDay(day, d) : false;
-    }
-
-    if (mode === 'multi') {
-      const arr = (val as (Date | string)[]);
-      return arr.some(v => {
-        const d = this.parseDate(v);
-        return d ? isSameDay(d, day) : false;
-      });
-    }
-
-    if (mode === 'range') {
-      const range = val as DateRange;
-      if (range.start && isSameDay(day, range.start)) return true;
-      if (range.end && isSameDay(day, range.end)) return true;
-      return false;
-    }
-
-    return false;
+    return this.selectionDays().some((selected) => isSameDay(selected, day));
   }
 
   /**
    * Whether `day` falls strictly between the range endpoints (endpoints themselves
    * return `false` — see {@link isSelected}). Always `false` outside `'range'` mode
-   * or while the range is half-open. Endpoints stored out of order are tolerated.
+   * or while the range is half-open.
    */
   isInRange(day: Date): boolean {
-    if (this.mode() !== 'range') return false;
-    const val = this.selected() as DateRange | null;
-    if (!val?.start || !val.end) return false;
-
-    // By calendar day: an endpoint carrying a time of day is still an endpoint, not a day inside.
-    const time = startOfDay(day).getTime();
-    const start = startOfDay(val.start).getTime();
-    const end = startOfDay(val.end).getTime();
-
-    return time > Math.min(start, end) && time < Math.max(start, end);
+    const { start, end } = this.rangeDays();
+    if (!start || !end) return false;
+    const time = startOfDay(day);
+    return time > start && time < end;
   }
 
   /**
@@ -538,9 +480,8 @@ export class CalendarComponent {
    * so a half-open range still renders as a lone rounded pill.
    */
   isRangeStart(day: Date): boolean {
-    if (this.mode() !== 'range') return false;
-    const val = this.selected() as DateRange | null;
-    return !!(val?.start && isSameDay(day, val.start) && val.end);
+    const { start, end } = this.rangeDays();
+    return !!(start && end && isSameDay(day, start));
   }
 
   /**
@@ -548,9 +489,8 @@ export class CalendarComponent {
    * corners, and likewise requires both endpoints to be set.
    */
   isRangeEnd(day: Date): boolean {
-    if (this.mode() !== 'range') return false;
-    const val = this.selected() as DateRange | null;
-    return !!(val?.end && isSameDay(day, val.end) && val.start);
+    const { start, end } = this.rangeDays();
+    return !!(start && end && isSameDay(day, end));
   }
 
   /**
@@ -558,211 +498,43 @@ export class CalendarComponent {
    * {@link selected}: single replaces, multi toggles, range fills start → end and
    * restarts once both ends are set (a day before the current start swaps the two,
    * and the start's own day closes a one-day range). A disabled day is ignored.
-   * With the single time field shown, the new date takes its time.
-   * The argument is never mutated: the stored value is a copy carrying the chosen
-   * time-of-day, so passing a `Date` you still hold a reference to — such as a cell
-   * of the `calendarDays()` grid — is safe.
+   * The day is stored at the start of its day, as a copy: the argument is never
+   * mutated, so passing a `Date` you still hold a reference to — such as a cell of
+   * the `calendarDays()` grid — is safe. The {@link time} is not part of it.
    */
   selectDay(date: Date): void {
     if (this.isDayDisabled(date)) return;
-    const day = new Date(date);
+    const day = startOfDay(date);
     const mode = this.mode();
-    const isTimeRange = this.showTimeSelect() && this.timeMode() === 'range';
-    let newVal: Date | DateRange | Date[];
 
     if (mode === 'single') {
-      newVal = this.selectSingleDay(day, isTimeRange);
+      this.selected.set(day);
     } else if (mode === 'multi') {
-      newVal = this.selectMultiDay(day, isTimeRange);
+      this.selected.set(this.toggled(day));
     } else {
-      newVal = this.selectRangeDay(day, isTimeRange);
+      this.selected.set(this.extendedRange(day));
     }
-
-    this.selected.set(newVal);
-    this.pickTime.set('');
   }
 
-  /** The time the single time field gives a newly picked day, or `''` without that field. */
-  private singleFieldTime(): string {
-    return this.showTimeSelect() && this.timeMode() === 'single' ? this.selectedTimeString() : '';
+  private toggled(day: Date): Date[] {
+    const picked = this.pickedDays();
+    return picked.some((selected) => isSameDay(selected, day))
+      ? picked.filter((selected) => !isSameDay(selected, day))
+      : [...picked, day];
   }
 
-  private selectSingleDay(day: Date, isTimeRange: boolean): Date {
-    if (isTimeRange) {
-      this.applyTimeStringToDate(day, this.selectedTimeRange().start);
-    } else {
-      const [current] = this.selectionDates();
-      if (current) {
-        day.setHours(current.getHours(), current.getMinutes());
-      } else {
-        this.applyTimeStringToDate(day, this.singleFieldTime());
-      }
-    }
-    return day;
-  }
-
-  private selectMultiDay(day: Date, isTimeRange: boolean): Date[] {
-    const currentSelected = this.selected();
-    const current = (currentSelected as (Date | string)[]) ?? [];
-    const parsedCurrent = current.map(v => this.parseDate(v)).filter(Boolean) as Date[];
-    const exists = parsedCurrent.some(d => isSameDay(d, day));
-
-    if (exists) {
-      return parsedCurrent.filter(d => !isSameDay(d, day));
-    }
-    this.applyTimeStringToDate(day, isTimeRange ? this.selectedTimeRange().start : this.singleFieldTime());
-    return [...parsedCurrent, day];
-  }
-
-  private selectRangeDay(day: Date, isTimeRange: boolean): DateRange {
-    const current = (this.selected() as DateRange | null) ?? { start: null, end: null };
-    const shared = this.singleFieldTime();
-    const times = isTimeRange ? this.selectedTimeRange() : { start: shared, end: shared };
-
-    if (!current.start || current.end) {
-      this.applyTimeStringToDate(day, times.start);
-      return { start: day, end: null };
-    }
-    // Which pick opens the range is decided by calendar day: a grid day is at midnight.
-    if (startOfDay(day) < startOfDay(current.start)) {
-      const end = new Date(current.start);
-      this.applyTimeStringToDate(day, times.start);
-      this.applyTimeStringToDate(end, times.end);
-      return { start: day, end };
-    }
-    this.applyTimeStringToDate(day, times.end);
-    // A one-day range with no end time of its own ends when it starts, not at the midnight before.
-    const hasEndTime = isTimeRange && times.end !== '';
-    if (!hasEndTime && day < current.start) return { start: current.start, end: new Date(current.start) };
-    return { start: current.start, end: day };
+  private extendedRange(day: Date): DateRange {
+    const { start, end } = this.rangeDays();
+    if (!start || end) return { start: day, end: null };
+    return day < start ? { start: day, end: start } : { start, end: day };
   }
 
   /**
-   * `(change)` handler for the single time field. Stamps the `HH:mm` value onto
-   * every date of the selection and keeps its shape. In `'single'` mode with
-   * nothing selected it selects the month being viewed at that time; in the
-   * other modes the time waits for the days picked next. A cleared field is
-   * ignored.
+   * `(change)` handler of a time field: stores what it holds in {@link time}, `start` for the
+   * single field and the first of the pair, `end` for the second. A cleared field stores `''`.
    */
-  updateTime(event: Event): void {
-    const val = (event.target as HTMLInputElement).value;
-    if (!val) return;
-
-    const mode = this.mode();
-    if (mode === 'single') {
-      this.stampSingleDate(val);
-      return;
-    }
-    const dates = this.selectionDates();
-    if (dates.length === 0) {
-      this.pickTime.set(val);
-      return;
-    }
-    const stamp = (date: Date): Date => {
-      const copy = new Date(date);
-      this.applyTimeStringToDate(copy, val);
-      return copy;
-    };
-    if (mode === 'multi') {
-      this.selected.set(dates.map(stamp));
-      return;
-    }
-    const range = this.selected() as DateRange;
-    this.selected.set({ start: range.start && stamp(range.start), end: range.end && stamp(range.end) });
-  }
-
-  /** The `'single'` mode date at `time`; without a selection, the viewed date unless it is disabled. */
-  private stampSingleDate(time: string): void {
-    const [current] = this.selectionDates();
-    const date = new Date(current ?? this.viewDate());
-    if (!current && this.isDayDisabled(date)) {
-      this.pickTime.set(time);
-      return;
-    }
-    this.applyTimeStringToDate(date, time);
-    this.selected.set(date);
-  }
-
-  /**
-   * `(change)` handler for the start field of the range time footer. Always records the
-   * raw `HH:mm` in {@link selectedTimeRange}, then stamps it onto the range start in
-   * `'range'` mode or onto the selected date in `'single'` mode; in `'multi'` mode it
-   * only affects days picked afterwards. A cleared field is ignored.
-   */
-  updateStartTime(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const val = input.value;
-    if (!val) return;
-
-    const currentRange = this.selectedTimeRange();
-    this.selectedTimeRange.set({ ...currentRange, start: val });
-
-    const [hours, minutes] = val.split(':').map(Number);
-    const mode = this.mode();
-    const currentSel = this.selected();
-
-    if (mode === 'range') {
-      const range = (currentSel as DateRange) ?? { start: null, end: null };
-      if (range.start) {
-        const newStart = new Date(range.start);
-        newStart.setHours(hours, minutes);
-        const newRange = { ...range, start: newStart };
-        this.selected.set(newRange);
-      }
-      return;
-    }
-
-    if (mode === 'single') {
-      this.stampSingleDate(val);
-    }
-  }
-
-  /**
-   * `(change)` handler for the end field of the range time footer. Counterpart to
-   * {@link updateStartTime}: records the `HH:mm` in {@link selectedTimeRange}, and
-   * stamps it onto the range end only in `'range'` mode with an end already picked.
-   *
-   * In `'single'` and `'multi'` mode it deliberately leaves {@link selected}
-   * alone: those selections are single `Date`s, which carry one time-of-day each
-   * — already claimed by the start field — so writing the end time onto them
-   * would overwrite the start time rather than record an end. The end of a
-   * single-day span lives in `selectedTimeRange().end`, which is what
-   * {@link endTimeString} reads back outside `'range'` mode.
-   */
-  updateEndTime(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const val = input.value;
-    if (!val) return;
-
-    const currentRange = this.selectedTimeRange();
-    this.selectedTimeRange.set({ ...currentRange, end: val });
-
-    const [hours, minutes] = val.split(':').map(Number);
-    const mode = this.mode();
-    const currentSel = this.selected();
-
-    if (mode === 'range') {
-      const range = (currentSel as DateRange) ?? { start: null, end: null };
-      if (range.end) {
-        const newEnd = new Date(range.end);
-        newEnd.setHours(hours, minutes);
-        const newRange = { ...range, end: newEnd };
-        this.selected.set(newRange);
-      }
-    }
-  }
-
-  private formatTimeFromDate(date: Date | null): string {
-    if (!date) return '';
-    const hours = date.getHours().toString().padStart(2, '0');
-    const minutes = date.getMinutes().toString().padStart(2, '0');
-    return `${hours}:${minutes}`;
-  }
-
-  private applyTimeStringToDate(date: Date, timeStr: string): void {
-    if (!timeStr) return;
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    date.setHours(hours, minutes);
+  protected setTime(event: Event, field: keyof CalendarTime): void {
+    this.time.set({ ...this.time(), [field]: (event.target as HTMLInputElement).value });
   }
 
   /** Moves the visible month back one, without touching {@link selected}. */

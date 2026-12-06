@@ -290,7 +290,7 @@ export const registry = defineRegistry({
     files: ['calendar/calendar.component.css', 'calendar/calendar.component.html', 'calendar/calendar.component.ts', 'calendar/calendar.utils.ts', 'calendar/index.ts'],
     libFiles: ['i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     dependencies: ['button', 'select'],
-    testFiles: ['calendar/calendar.component.spec.ts'],
+    testFiles: ['calendar/calendar.component.spec.ts', 'calendar/calendar.utils.spec.ts'],
   },
   card: {
     name: 'card',

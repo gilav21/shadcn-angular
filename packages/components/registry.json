@@ -330,7 +330,8 @@
       "select"
     ],
     "testFiles": [
-      "calendar/calendar.component.spec.ts"
+      "calendar/calendar.component.spec.ts",
+      "calendar/calendar.utils.spec.ts"
     ]
   },
   "card": {

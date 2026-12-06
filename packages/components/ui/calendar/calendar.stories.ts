@@ -1,5 +1,5 @@
 import { Meta, StoryObj } from '@storybook/angular';
-import { CalendarComponent, DateRange, TimeRange } from './calendar.component';
+import { CalendarComponent, DateRange, CalendarTime } from './calendar.component';
 import { resolveLocale, type LocaleInput } from '../../lib/i18n';
 import { CALENDAR_LOCALES, type CalendarLocale } from '../../lib/i18n/calendar.locales';
 
@@ -55,11 +55,11 @@ const meta: Meta<CalendarComponent> = {
         },
         selected: {
             control: 'object',
-            description: 'Current selection: a `Date`/ISO string in single mode, a `DateRange` in range mode, or an array in multi mode.',
+            description: 'Current selection, as days: a `Date`/ISO string in single mode, a `DateRange` in range mode, or an array in multi mode. Never carries a time.',
         },
-        selectedTimeRange: {
+        time: {
             control: 'object',
-            description: 'Current `{ start, end }` time-of-day strings (`HH:mm`) used when `timeMode` is `range`.',
+            description: 'Time of day of the footer, apart from the days: `{ start, end }` as `HH:mm`; `start` is the one field when `timeMode` is `single`.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
         min: { control: 'object', description: 'Earliest selectable day (`Date` or `YYYY-MM-DD`).' },
@@ -76,7 +76,7 @@ const meta: Meta<CalendarComponent> = {
         weekStartsOn: 0,
         locale: 'en',
         selected: null,
-        selectedTimeRange: { start: '', end: '' },
+        time: { start: '', end: '' },
         class: '',
     },
 };
@@ -88,7 +88,7 @@ const TEMPLATE = `
     <ui-calendar
         [mode]="mode" [showMonthSelect]="showMonthSelect" [showYearSelect]="showYearSelect"
         [showTimeSelect]="showTimeSelect" [timeMode]="timeMode" [weekStartsOn]="weekStartsOn"
-        [locale]="locale" [rtl]="rtl" [(selected)]="selected" [(selectedTimeRange)]="selectedTimeRange"
+        [locale]="locale" [rtl]="rtl" [(selected)]="selected" [(time)]="time"
         [min]="min" [max]="max" [disabledDate]="disabledDate" [yearRange]="yearRange"
         [class]="class || 'rounded-md border shadow'">
     </ui-calendar>`;
@@ -127,7 +127,7 @@ export const WithTimeSelect: Story = {
 };
 
 export const WithTimeRange: Story = {
-    args: { showTimeSelect: true, timeMode: 'range', selectedTimeRange: { start: '09:00', end: '17:00' } as TimeRange },
+    args: { showTimeSelect: true, timeMode: 'range', time: { start: '09:00', end: '17:00' } as CalendarTime },
     render,
 };
 

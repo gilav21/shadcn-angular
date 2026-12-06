@@ -10,7 +10,7 @@ import {
   calculatePopupPosition,
   computePopupStyles,
 } from './date-picker.component';
-import { CalendarComponent, DateRange, TimeRange } from '../calendar';
+import { CalendarComponent, DateRange, type CalendarTime } from '../calendar';
 
 /** Drain a captured requestAnimationFrame queue, running each callback once. */
 function flushRaf(queue: FrameRequestCallback[]): void {
@@ -236,8 +236,8 @@ describe('DatePickerComponent', () => {
     const d = new Date(2024, 2, 3);
     component.onDateSelect(d);
 
-    expect(component.internalValue()).toBe(d);
-    expect(emitted).toBe(d);
+    expect(component.internalValue()).toEqual(d);
+    expect(emitted).toEqual(d);
     expect(onChange).toHaveBeenCalledWith(d);
     expect(onTouched).toHaveBeenCalled();
     expect(component.isOpen()).toBe(false);
@@ -249,6 +249,67 @@ describe('DatePickerComponent', () => {
     component.toggleOpen();
     component.onDateSelect(new Date(2024, 2, 3));
     expect(component.isOpen()).toBe(true);
+  });
+
+  it('combines the picked day with the time, and moves a picked day when the time changes', () => {
+    const onChange = vi.fn();
+    const times: string[] = [];
+    component.registerOnChange(onChange);
+    component.timeChange.subscribe((v) => times.push(v));
+    const clock = (): string | undefined => component.internalValue()?.toLocaleString('en-GB');
+
+    component.onDateSelect(new Date(2024, 2, 3));
+    expect(clock()).toBe('03/03/2024, 00:00:00');
+
+    component.onTimeChange({ start: '14:30', end: '' });
+    expect(clock()).toBe('03/03/2024, 14:30:00');
+    expect(onChange).toHaveBeenLastCalledWith(component.internalValue());
+    expect(times).toEqual(['14:30']);
+
+    component.onDateSelect(new Date(2024, 2, 9));
+    expect(clock()).toBe('09/03/2024, 14:30:00');
+
+    component.onTimeChange({ start: '', end: '' });
+    expect(clock()).toBe('09/03/2024, 00:00:00');
+  });
+
+  it('combines a day picked and a time typed in the open popup into the value', () => {
+    fixture.componentRef.setInput('showTime', true);
+    fixture.detectChanges();
+    component.toggleOpen();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const field = host.querySelector<HTMLInputElement>('input#time')!;
+    field.value = '14:30';
+    field.dispatchEvent(new Event('change'));
+    [...host.querySelectorAll('button')].find((button) => button.textContent!.trim() === '12')!.click();
+
+    const now = new Date();
+    expect(component.internalValue()).toEqual(new Date(now.getFullYear(), now.getMonth(), 12, 14, 30));
+  });
+
+  it('takes the time of a written value, and a time written from outside moves the picked day', () => {
+    component.writeValue(new Date(2024, 2, 3, 9, 5));
+    expect(component['calendarTime']()).toEqual({ start: '09:05', end: '' });
+
+    fixture.componentRef.setInput('time', '18:45');
+    fixture.detectChanges();
+    expect(component.internalValue()).toEqual(new Date(2024, 2, 3, 18, 45));
+
+    component.writeValue(null);
+    expect(component['calendarTime']()).toEqual({ start: '', end: '' });
+  });
+
+  it('keeps what the time field holds when the parent echoes back the day it just emitted', () => {
+    const emitted: (Date | null)[] = [];
+    component.dateChange.subscribe((value) => emitted.push(value));
+
+    component.onDateSelect(new Date(2024, 2, 3));
+    fixture.componentRef.setInput('date', emitted[0]);
+    fixture.detectChanges();
+
+    expect(component['calendarTime']()).toEqual({ start: '', end: '' });
   });
 
   it('treats a non-Date selection as null', () => {
@@ -544,8 +605,8 @@ describe('DateRangePickerComponent', () => {
     };
     component.onRangeSelect(range);
 
-    expect(component.rangeValue()).toBe(range);
-    expect(emitted).toBe(range);
+    expect(component.rangeValue()).toEqual(range);
+    expect(emitted).toEqual(range);
     expect(onChange).toHaveBeenCalledWith(range);
     expect(onTouched).toHaveBeenCalled();
     expect(component.isOpen()).toBe(false);
@@ -574,13 +635,66 @@ describe('DateRangePickerComponent', () => {
     expect(emitted).toBeNull();
   });
 
-  it('propagates time range changes', () => {
-    let emitted: TimeRange | null = null;
-    component.timeRangeChange.subscribe((v) => (emitted = v));
-    const range: TimeRange = { start: '09:00', end: '17:00' };
-    component.onTimeRangeChange(range);
-    expect(component.timeRange()).toBe(range);
-    expect(emitted).toBe(range);
+  it('gives each end of the range the time of its field, and moves the ends when a time changes', () => {
+    const times: CalendarTime[] = [];
+    component.timeChange.subscribe((v) => times.push(v));
+    const ends = (): string[] =>
+      [component.rangeValue().start, component.rangeValue().end].map((end) => end?.toLocaleString('en-GB') ?? '');
+
+    component.onTimeChange({ start: '09:00', end: '17:00' });
+    component.onRangeSelect({ start: new Date(2024, 0, 1), end: new Date(2024, 0, 5) });
+    expect(ends()).toEqual(['01/01/2024, 09:00:00', '05/01/2024, 17:00:00']);
+
+    component.onTimeChange({ start: '10:30', end: '18:45' });
+    expect(ends()).toEqual(['01/01/2024, 10:30:00', '05/01/2024, 18:45:00']);
+    expect(times).toHaveLength(2);
+
+    component.onRangeSelect({ start: new Date(2024, 0, 8), end: null });
+    expect(ends()).toEqual(['08/01/2024, 10:30:00', '']);
+  });
+
+  it('never publishes a range that ends before it starts, nor one for a time typed before any day', () => {
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    const ends = (): string[] =>
+      [component.rangeValue().start, component.rangeValue().end].map((end) => end?.toLocaleString('en-GB') ?? '');
+
+    component.onTimeChange({ start: '09:00', end: '' });
+    expect(onChange).not.toHaveBeenCalled();
+
+    const day = new Date(2024, 0, 1);
+    component.onRangeSelect({ start: day, end: day });
+    expect(ends()).toEqual(['01/01/2024, 09:00:00', '01/01/2024, 09:00:00']);
+    expect(component.rangeValue().end).not.toBe(component.rangeValue().start);
+
+    component.onTimeChange({ start: '14:00', end: '09:00' });
+    expect(ends()).toEqual(['01/01/2024, 14:00:00', '01/01/2024, 14:00:00']);
+
+    component.onRangeSelect({ start: day, end: new Date(2024, 0, 5) });
+    expect(ends()).toEqual(['01/01/2024, 14:00:00', '05/01/2024, 09:00:00']);
+  });
+
+  it('combines the days picked and the times typed in the open popup into the ends of the range', () => {
+    fixture.componentRef.setInput('showTime', true);
+    fixture.detectChanges();
+    component.toggleOpen();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    for (const [id, value] of [['start-time', '09:00'], ['end-time', '17:30']]) {
+      const field = host.querySelector<HTMLInputElement>(`input#${id}`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('change'));
+    }
+    for (const day of ['3', '9']) {
+      [...host.querySelectorAll('button')].find((button) => button.textContent!.trim() === day)!.click();
+    }
+
+    const now = new Date();
+    expect(component.rangeValue()).toEqual({
+      start: new Date(now.getFullYear(), now.getMonth(), 3, 9, 0),
+      end: new Date(now.getFullYear(), now.getMonth(), 9, 17, 30),
+    });
   });
 
   it('stays open for clicks on its own trigger and closes for a click on another range picker', () => {
@@ -612,10 +726,18 @@ describe('DateRangePickerComponent', () => {
       end: new Date(2024, 0, 5),
     };
     component.writeValue(range);
-    expect(component.rangeValue()).toBe(range);
+    expect(component.rangeValue()).toEqual(range);
 
     component.writeValue(null);
     expect(component.rangeValue()).toEqual({ start: null, end: null });
+  });
+
+  it('reads a range written end-before-start as start-to-end, with the times of its ends', () => {
+    component.writeValue({ start: new Date(2024, 0, 5, 17, 0), end: new Date(2024, 0, 1, 9, 0) });
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('button')).nativeElement.textContent).toContain('Jan 1, 2024 - Jan 5, 2024');
+    expect(component['timeValue']()).toEqual({ start: '09:00', end: '17:00' });
   });
 
   it('renders the full range label in the button, and a partial one with an ellipsis', () => {

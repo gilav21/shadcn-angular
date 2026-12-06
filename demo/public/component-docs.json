@@ -2363,7 +2363,7 @@
             {
               "name": "mode",
               "type": "CalendarMode",
-              "description": "Selection behaviour, which also dictates the shape carried by {@link selected}: `'single'` → `Date`, `'range'` → {@link DateRange}, `'multi'` → `Date[]`. Changing it at runtime does not convert an already-set value, so reset {@link selected} alongside it.",
+              "description": "Selection behaviour, which also dictates the shape carried by {@link selected}: `'single'` → `Date`, `'range'` → {@link DateRange}, `'multi'` → `Date[]`. Whatever the mode, only days are selected: the time of day is {@link time}. Changing it at runtime does not convert an already-set value, so reset {@link selected} alongside it.",
               "default": "'single'"
             },
             {
@@ -2375,14 +2375,8 @@
             {
               "name": "selected",
               "type": "Date | DateRange | Date[] | string | string[] | null",
-              "description": "Two-way selection. Accepts `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in; always emits parsed `Date`s (or a {@link DateRange}) on the way out. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
+              "description": "Two-way selection, as days: `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in (a time of day on a `Date` is ignored); always emits `Date`s at the start of their day (or a {@link DateRange}) on the way out, and never a time. A range written end-before-start reads as start-to-end everywhere in the calendar. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
               "default": "null"
-            },
-            {
-              "name": "selectedTimeRange",
-              "type": "TimeRange",
-              "description": "Two-way `HH:mm` pair backing the `timeMode: 'range'` footer. Acts as the time-of-day applied to days picked afterwards; days already in {@link selected} keep the time they were stored with.",
-              "default": "{ start: '', end: '' }"
             },
             {
               "name": "showMonthSelect",
@@ -2403,9 +2397,15 @@
               "default": "false"
             },
             {
+              "name": "time",
+              "type": "CalendarTime",
+              "description": "Two-way time of day of the footer shown by {@link showTimeSelect}, apart from {@link selected}: `start` is the one field of `timeMode: 'single'` and the first of `'range'`, `end` the second. The calendar only reports it; combine it with a day yourself (the date pickers do).",
+              "default": "{ start: '', end: '' }"
+            },
+            {
               "name": "timeMode",
               "type": "CalendarTimeMode",
-              "description": "Shape of the time footer when {@link showTimeSelect} is on: `'single'` shows one time field bound to {@link updateTime}, `'range'` shows start/end fields whose values are mirrored into {@link selectedTimeRange}. Ignored while {@link showTimeSelect} is `false`.",
+              "description": "Shape of the time footer when {@link showTimeSelect} is on: `'single'` shows one time field, `'range'` shows start/end fields; both are held in {@link time}. Ignored while {@link showTimeSelect} is `false`.",
               "default": "'single'"
             },
             {
@@ -2430,13 +2430,13 @@
             {
               "name": "selected",
               "type": "Date | DateRange | Date[] | string | string[] | null",
-              "description": "Two-way selection. Accepts `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in; always emits parsed `Date`s (or a {@link DateRange}) on the way out. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
+              "description": "Two-way selection, as days: `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in (a time of day on a `Date` is ignored); always emits `Date`s at the start of their day (or a {@link DateRange}) on the way out, and never a time. A range written end-before-start reads as start-to-end everywhere in the calendar. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
               "default": "null"
             },
             {
-              "name": "selectedTimeRange",
-              "type": "TimeRange",
-              "description": "Two-way `HH:mm` pair backing the `timeMode: 'range'` footer. Acts as the time-of-day applied to days picked afterwards; days already in {@link selected} keep the time they were stored with.",
+              "name": "time",
+              "type": "CalendarTime",
+              "description": "Two-way time of day of the footer shown by {@link showTimeSelect}, apart from {@link selected}: `start` is the one field of `timeMode: 'single'` and the first of `'range'`, `end` the second. The calendar only reports it; combine it with a day yourself (the date pickers do).",
               "default": "{ start: '', end: '' }"
             }
           ],
@@ -6554,6 +6554,12 @@
               "default": "false"
             },
             {
+              "name": "time",
+              "type": "string",
+              "description": "The time of day of the value as `HH:mm`, apart from the day, for `[(time)]` two-way binding with {@link timeChange}. The value is always its day combined with this time (midnight while it is empty), whether or not {@link showTime} shows the field. Like {@link date}, only a non-empty initial value is applied; a value written through a form control brings its own time.",
+              "default": "''"
+            },
+            {
               "name": "yearRange",
               "type": "CalendarYearRange",
               "description": "The years the year select lists; derived from {@link min} and {@link max} when unset."
@@ -6564,6 +6570,11 @@
               "name": "dateChange",
               "type": "Date | null",
               "description": "Emits on every calendar selection (the `[(date)]` half). Fires alongside the `ControlValueAccessor` change callback, so forms and two-way binding stay in sync."
+            },
+            {
+              "name": "timeChange",
+              "type": "string",
+              "description": "Emits the `HH:mm` of the time field on every change (the `[(time)]` half). The value changes with it and is emitted through {@link dateChange} and the form control."
             }
           ],
           "methods": []
@@ -6617,8 +6628,14 @@
             {
               "name": "showTime",
               "type": "boolean",
-              "description": "Adds the calendar's start/end time selectors (reported through {@link timeRangeChange}, kept separate from the dates) and appends 2-digit hours and minutes to both trigger labels. It also suppresses the auto-close once both ends are picked, so the times can still be set.",
+              "description": "Adds the calendar's start/end time selectors (see {@link time}) and appends 2-digit hours and minutes to both trigger labels. It also suppresses the auto-close once both ends are picked, so the times can still be set.",
               "default": "false"
+            },
+            {
+              "name": "time",
+              "type": "CalendarTime",
+              "description": "The `HH:mm` of the start and end fields, apart from the days, for `[(time)]` two-way binding with {@link timeChange}. Each end of the value is its day combined with its time (midnight while empty), whether or not {@link showTime} shows the fields. Only a non-empty initial value is applied; a range written through a form control brings its own times.",
+              "default": "{ start: '', end: '' }"
             },
             {
               "name": "yearRange",
@@ -6633,9 +6650,9 @@
               "description": "Emits the range on every calendar click — including the half-finished `{ start, end: null }` state after the first click — so a consumer must check `end` before treating it as a complete range. Fires alongside the `ControlValueAccessor` change callback."
             },
             {
-              "name": "timeRangeChange",
-              "type": "TimeRange",
-              "description": "Emits the `HH:mm` start/end times when {@link showTime} is on. Times are tracked separately from {@link rangeChange} and are never merged into the `Date` objects."
+              "name": "timeChange",
+              "type": "CalendarTime",
+              "description": "Emits the `HH:mm` start/end times on every change of the fields (the `[(time)]` half). The range changes with them and is emitted through {@link rangeChange} and the form control."
             }
           ],
           "methods": []

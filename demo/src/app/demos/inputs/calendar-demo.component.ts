@@ -1,7 +1,7 @@
 // demo/src/app/demos/inputs/calendar-demo.component.ts
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
-import { CalendarComponent, type DateRange } from '../../../../../packages/components/ui';
+import { CalendarComponent, type CalendarTime, type DateRange } from '../../../../../packages/components/ui';
 import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
 
 const today = new Date();
@@ -68,6 +68,8 @@ const inDays = (days: number): Date => new Date(today.getFullYear(), today.getMo
             [showTimeSelect]="true"
             [selected]="timedSelection()"
             (selectedChange)="timedSelection.set($event)"
+            [time]="timedTime()"
+            (timeChange)="timedTime.set($event)"
             class="rounded-md border shadow"
           />
           <p class="text-sm text-muted-foreground max-w-full sm:max-w-[18rem]">{{ t().captions.timeApplied }}</p>
@@ -103,9 +105,12 @@ export class CalendarDemoComponent {
   /** Selection of the single-mode calendar that carries a time of day. */
   readonly timedSelection = signal<Date | DateRange | Date[] | string | string[] | null>(null);
 
-  /** Full date-and-time rendering of {@link timedSelection}, so the applied time is visible. */
+  protected readonly timedTime = signal<CalendarTime>({ start: '', end: '' });
+
+  /** The day of {@link timedSelection} and its time, which the calendar keeps as two values. */
   protected readonly timedSelectionLabel = computed(() => {
     const value = this.timedSelection();
-    return value instanceof Date ? value.toLocaleString(this.localeId()) : 'null';
+    if (!(value instanceof Date)) return 'null';
+    return `${value.toLocaleDateString(this.localeId())} ${this.timedTime().start}`.trim();
   });
 }

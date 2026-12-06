@@ -31,6 +31,8 @@
         mode="single"
         [selected]="internalValue()"
         [showTimeSelect]="showTime()"
+        [time]="calendarTime()"
+        (timeChange)="onTimeChange($event)"
         [showMonthSelect]="true"
         [showYearSelect]="true"
         [locale]="locale()"
