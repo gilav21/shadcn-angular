@@ -7,12 +7,11 @@ import {
     signal,
     inject,
     ElementRef,
-    AfterContentInit,
     OnDestroy,
-    ViewChild,
     InjectionToken,
     forwardRef,
 } from '@angular/core';
+import { ARROW_KEY_USERS_SELECTOR, startedWithin } from '../../lib/a11y';
 import { cn, isRtl } from '../../lib/utils';
 import { createMutationObserver, createResizeObserver } from '../../lib/observers';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
@@ -32,7 +31,6 @@ export const CAROUSEL = new InjectionToken<CarouselComponent>('CAROUSEL');
     providers: [{ provide: CAROUSEL, useExisting: forwardRef(() => CarouselComponent) }],
     template: `
     <div
-      #container
       [class]="classes()"
       [attr.data-slot]="'carousel'"
       [attr.data-orientation]="orientation()"
@@ -45,7 +43,7 @@ export const CAROUSEL = new InjectionToken<CarouselComponent>('CAROUSEL');
   `,
     host: { class: 'contents' },
 })
-export class CarouselComponent implements AfterContentInit, OnDestroy {
+export class CarouselComponent implements OnDestroy {
     /** Extra classes merged onto the `relative` root. Keep it positioned — the previous/next buttons are absolutely placed against it, and on desktop they sit just outside its edges. */
     class = input('');
     /**
@@ -68,16 +66,12 @@ export class CarouselComponent implements AfterContentInit, OnDestroy {
     rtl = signal(false);
     private readonly dirObserver: MutationObserver | null = null;
 
-    @ViewChild('container', { static: true }) containerEl!: ElementRef<HTMLElement>;
-
     canScrollPrev = signal(false);
     canScrollNext = signal(true);
     currentIndex = signal(0);
 
     private scrollContainer: HTMLElement | null = null;
-    private resizeObserver: ResizeObserver | null = null;
-    private scrollListener: (() => void) | null = null;
-    private setupTimer: ReturnType<typeof setTimeout> | null = null;
+    private releaseContent: (() => void) | null = null;
 
     constructor() {
         this.updateRtlState();
@@ -100,30 +94,41 @@ export class CarouselComponent implements AfterContentInit, OnDestroy {
         this.class()
     ));
 
-    ngAfterContentInit(): void {
-        this.setupTimer = setTimeout(() => {
-            this.scrollContainer = this.containerEl.nativeElement.querySelector('[data-slot="carousel-content"]');
-            if (this.scrollContainer) {
-                this.scrollListener = () => this.updateScrollState();
-                this.scrollContainer.addEventListener('scroll', this.scrollListener);
+    /**
+     * Called by `ui-carousel-content` once its scrolling track is in the page,
+     * whenever that is: the content may sit behind an `@if` and arrive late. The
+     * carousel follows the track's scrolling, its size, and slides being added or
+     * removed, and replaces any track it followed before.
+     */
+    attachContent(track: HTMLElement): void {
+        this.releaseContent?.();
+        this.scrollContainer = track;
 
-                this.resizeObserver = createResizeObserver(() => this.updateScrollState());
-                this.resizeObserver?.observe(this.scrollContainer);
-            }
-            this.updateRtlState();
-        }, 0);
+        const update = (): void => this.updateScrollState();
+        track.addEventListener('scroll', update);
+        const resizeObserver = createResizeObserver(update);
+        resizeObserver?.observe(track);
+        // A slide added or removed changes how far the track scrolls, not the size of its box.
+        const mutationObserver = createMutationObserver(update);
+        mutationObserver?.observe(track, { childList: true, subtree: true });
+
+        this.releaseContent = () => {
+            track.removeEventListener('scroll', update);
+            resizeObserver?.disconnect();
+            mutationObserver?.disconnect();
+            this.releaseContent = null;
+            this.scrollContainer = null;
+        };
+        this.updateRtlState();
+    }
+
+    /** Called by `ui-carousel-content` when it is destroyed; ignored for a track that has already been replaced. */
+    detachContent(track: HTMLElement): void {
+        if (this.scrollContainer === track) this.releaseContent?.();
     }
 
     ngOnDestroy(): void {
-        if (this.setupTimer) {
-            clearTimeout(this.setupTimer);
-            this.setupTimer = null;
-        }
-        if (this.scrollContainer && this.scrollListener) {
-            this.scrollContainer.removeEventListener('scroll', this.scrollListener);
-        }
-        this.scrollListener = null;
-        this.resizeObserver?.disconnect();
+        this.releaseContent?.();
         this.dirObserver?.disconnect();
     }
 
@@ -218,16 +223,32 @@ export class CarouselComponent implements AfterContentInit, OnDestroy {
         }
     }
 
-    /** Keyboard paging on the carousel region: Left/Right when horizontal, Up/Down when vertical. The default is prevented so the keys page the carousel instead of scrolling the page. */
+    /**
+     * Keyboard paging on the carousel region: Left/Right when horizontal, Up/Down
+     * when vertical. The default is prevented so the keys page the carousel
+     * instead of scrolling the page. A key follows the side it names, so in a
+     * right-to-left carousel ArrowLeft goes the way the left-hand button does.
+     * A key that comes from a field or widget inside a slide (a text box, a
+     * slider, a radio group) is that control's, and is left alone.
+     */
     onKeydown(event: KeyboardEvent): void {
-        const isHorizontal = this.orientation() === 'horizontal';
+        if (event.defaultPrevented || startedWithin(event, ARROW_KEY_USERS_SELECTOR)) return;
 
-        if ((isHorizontal && event.key === 'ArrowLeft') || (!isHorizontal && event.key === 'ArrowUp')) {
-            event.preventDefault();
-            this.scrollPrev();
-        } else if ((isHorizontal && event.key === 'ArrowRight') || (!isHorizontal && event.key === 'ArrowDown')) {
-            event.preventDefault();
-            this.scrollNext();
+        const step = this.stepForKey(event.key);
+        if (step === null) return;
+        event.preventDefault();
+        if (step === 'next') this.scrollNext();
+        else this.scrollPrev();
+    }
+
+    private stepForKey(key: string): 'previous' | 'next' | null {
+        if (this.orientation() === 'vertical') {
+            if (key === 'ArrowUp') return 'previous';
+            return key === 'ArrowDown' ? 'next' : null;
         }
+        const towardStart = this.rtl() ? 'ArrowRight' : 'ArrowLeft';
+        const towardEnd = this.rtl() ? 'ArrowLeft' : 'ArrowRight';
+        if (key === towardStart) return 'previous';
+        return key === towardEnd ? 'next' : null;
     }
 }

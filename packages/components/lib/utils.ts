@@ -31,9 +31,17 @@ export function stringifyValue(value: unknown): string {
 /**
  * Check if the current direction is RTL by reading the computed style of the element.
  * This allows components to detect RTL without needing an explicit input.
+ *
+ * A server has no computed styles (and no global getComputedStyle), so there the
+ * direction is the nearest dir attribute the page declares.
  */
 export function isRtl(el: HTMLElement): boolean {
-    return getComputedStyle(el).direction === 'rtl';
+    if (typeof globalThis.getComputedStyle === 'function') return getComputedStyle(el).direction === 'rtl';
+    for (let node: Element | null = el; node; node = node.parentElement) {
+        const dir = node.getAttribute('dir');
+        if (dir) return dir.toLowerCase() === 'rtl';
+    }
+    return false;
 }
 
 /**

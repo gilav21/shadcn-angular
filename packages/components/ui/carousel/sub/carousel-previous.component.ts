@@ -20,12 +20,12 @@ import { CAROUSEL } from '../carousel.component';
       [attr.data-slot]="'carousel-previous'"
       [disabled]="isDisabled()"
       (click)="onClick()"
-      [attr.aria-label]="t().previousSlide"
+      [attr.aria-label]="label()"
     >
       <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" [class]="iconClasses()">
         <path d="m15 18-6-6 6-6"/>
       </svg>
-      <span class="sr-only">{{ t().previousSlide }}</span>
+      <span class="sr-only">{{ label() }}</span>
     </button>
   `,
     host: { class: 'contents' },
@@ -47,6 +47,9 @@ export class CarouselPreviousComponent {
     isDisabled = computed(() =>
         this.isRtl() ? !this.carousel.canScrollNext() : !this.carousel.canScrollPrev()
     );
+
+    /** What the button does, which is what it is called: this button stays at the physical left, and in a right-to-left carousel the left is where the next slide is. */
+    readonly label = computed(() => (this.isRtl() ? this.t().nextSlide : this.t().previousSlide));
 
     /** Goes back one view, calling the parent's `scrollNext` instead when the layout is horizontal RTL — so "previous" always means the earlier slide. */
     onClick(): void {

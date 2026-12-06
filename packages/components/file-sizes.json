@@ -930,12 +930,12 @@
       "lines": 115
     },
     "carousel/carousel.component.spec.ts": {
-      "bytes": 26995,
-      "lines": 606
+      "bytes": 31118,
+      "lines": 702
     },
     "carousel/carousel.component.ts": {
-      "bytes": 9663,
-      "lines": 233
+      "bytes": 10583,
+      "lines": 254
     },
     "carousel/carousel.locales.ts": {
       "bytes": 2114,
@@ -950,20 +950,20 @@
       "lines": 6
     },
     "carousel/sub/carousel-content.component.ts": {
-      "bytes": 1285,
-      "lines": 41
+      "bytes": 1862,
+      "lines": 57
     },
     "carousel/sub/carousel-item.component.ts": {
       "bytes": 1787,
       "lines": 53
     },
     "carousel/sub/carousel-next.component.ts": {
-      "bytes": 3132,
-      "lines": 80
+      "bytes": 3396,
+      "lines": 83
     },
     "carousel/sub/carousel-previous.component.ts": {
-      "bytes": 3129,
-      "lines": 80
+      "bytes": 3379,
+      "lines": 83
     },
     "chart-brush/chart-brush.component.html": {
       "bytes": 1749,
@@ -3274,8 +3274,8 @@
       "lines": 422
     },
     "infinite-canvas/infinite-canvas.component.ts": {
-      "bytes": 30463,
-      "lines": 835
+      "bytes": 29963,
+      "lines": 819
     },
     "infinite-canvas/infinite-canvas.edge-renderer.spec.ts": {
       "bytes": 31824,
@@ -3670,12 +3670,12 @@
       "lines": 128
     },
     "masonry/masonry.component.spec.ts": {
-      "bytes": 8078,
-      "lines": 198
+      "bytes": 8687,
+      "lines": 211
     },
     "masonry/masonry.component.ts": {
-      "bytes": 7594,
-      "lines": 214
+      "bytes": 7944,
+      "lines": 218
     },
     "masonry/masonry.stories.ts": {
       "bytes": 3495,
@@ -6090,8 +6090,8 @@
       "lines": 47
     },
     "ssr-lifecycle.spec.ts": {
-      "bytes": 6325,
-      "lines": 152
+      "bytes": 8038,
+      "lines": 192
     },
     "stacked-bar-chart/index.ts": {
       "bytes": 92,
@@ -7008,8 +7008,8 @@
       "lines": 118
     },
     "a11y.ts": {
-      "bytes": 8056,
-      "lines": 212
+      "bytes": 8843,
+      "lines": 231
     },
     "addon-slots.spec.ts": {
       "bytes": 926,
@@ -7576,8 +7576,8 @@
       "lines": 670
     },
     "utils.ts": {
-      "bytes": 3283,
-      "lines": 82
+      "bytes": 3682,
+      "lines": 90
     }
   },
   "blocks": {

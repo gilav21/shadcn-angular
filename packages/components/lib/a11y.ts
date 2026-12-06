@@ -54,6 +54,25 @@ export const TEXT_ENTRY_SELECTOR = [
 ].join(',');
 
 /**
+ * Fields and widgets that use the arrow, paging and zoom keys themselves: the
+ * text fields of {@link TEXT_ENTRY_SELECTOR}, plus the pickers and widgets whose
+ * value or selection those keys move. A host that binds those keys for itself
+ * (a carousel paging, a canvas panning) leaves them alone while the event comes
+ * from one of these. A button, link or checkbox does nothing with them.
+ */
+export const ARROW_KEY_USERS_SELECTOR = [
+    TEXT_ENTRY_SELECTOR,
+    'input[type="radio"]',
+    'input[type="range"]',
+    'audio[controls]',
+    'video[controls]',
+    ...[
+        'textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'menu', 'menubar',
+        'tablist', 'radiogroup', 'radio', 'grid', 'tree',
+    ].map(role => `[role="${role}"]`),
+].join(',');
+
+/**
  * Controls that act on a click by themselves. `tabindex="-1"` does not make a
  * control: wrappers carry it only to be focused from code.
  */

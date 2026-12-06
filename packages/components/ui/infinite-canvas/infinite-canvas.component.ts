@@ -15,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { startedOnControl, startedWithin, TEXT_ENTRY_SELECTOR } from '../../lib/a11y';
+import { ARROW_KEY_USERS_SELECTOR, startedOnControl, startedWithin } from '../../lib/a11y';
 import { createResizeObserver } from '../../lib/observers';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { INFINITE_CANVAS_LOCALES, type InfiniteCanvasLocale } from './infinite-canvas.locales';
@@ -80,22 +80,6 @@ function emptyItemContext<T extends CanvasItem>(): CanvasItemContext<T> {
 const SPACE_PRESSES = 'button, summary, input:is([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"])';
 /** Controls that take Space as input; every other input matches here once {@link SPACE_PRESSES} is ruled out. */
 const SPACE_TYPES = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-/**
- * Fields and widgets that use the pan and zoom keys themselves. A button, link or checkbox does
- * nothing with them, so the canvas keeps those keys while one has focus.
- */
-const KEY_USERS = [
-  TEXT_ENTRY_SELECTOR,
-  'input[type="radio"]',
-  'input[type="range"]',
-  'audio[controls]',
-  'video[controls]',
-  ...[
-    'textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'menu', 'menubar',
-    'tablist', 'radiogroup', 'radio', 'grid', 'tree',
-  ].map(role => `[role="${role}"]`),
-].join(',');
-
 /**
  * The infinite-canvas engine: an infinitely pannable and zoomable plane.
  *
@@ -555,7 +539,7 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
       return;
     }
     // A control inside that uses the key, or has already acted on it, keeps it.
-    if (event.defaultPrevented || startedWithin(event, KEY_USERS)) return;
+    if (event.defaultPrevented || startedWithin(event, ARROW_KEY_USERS_SELECTOR)) return;
     if (this.applyKeyboardCommand(event)) event.preventDefault();
   }
 
