@@ -10,6 +10,10 @@ function rtlFromLocale(localeArg: LocaleInput<CalendarLocale> | undefined): bool
     return resolveLocale<CalendarLocale>(localeArg, CALENDAR_LOCALES, 'en').rtl ?? false;
 }
 
+const today = new Date();
+const inDays = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+const isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6;
+
 const meta: Meta<CalendarComponent> = {
     title: 'UI/Calendar',
     component: CalendarComponent,
@@ -58,6 +62,10 @@ const meta: Meta<CalendarComponent> = {
             description: 'Current `{ start, end }` time-of-day strings (`HH:mm`) used when `timeMode` is `range`.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        min: { control: 'object', description: 'Earliest selectable day (`Date` or `YYYY-MM-DD`).' },
+        max: { control: 'object', description: 'Latest selectable day (`Date` or `YYYY-MM-DD`).' },
+        disabledDate: { control: false, description: 'Predicate returning `true` for a day that cannot be selected.' },
+        yearRange: { control: 'object', description: '`{ from, to }` years offered by the year select. Derived from `min` / `max` when unset.' },
     },
     args: {
         mode: 'single',
@@ -81,6 +89,7 @@ const TEMPLATE = `
         [mode]="mode" [showMonthSelect]="showMonthSelect" [showYearSelect]="showYearSelect"
         [showTimeSelect]="showTimeSelect" [timeMode]="timeMode" [weekStartsOn]="weekStartsOn"
         [locale]="locale" [rtl]="rtl" [(selected)]="selected" [(selectedTimeRange)]="selectedTimeRange"
+        [min]="min" [max]="max" [disabledDate]="disabledDate" [yearRange]="yearRange"
         [class]="class || 'rounded-md border shadow'">
     </ui-calendar>`;
 
@@ -144,5 +153,27 @@ export const RTLArabic: Story = {
 
 export const RTLHebrew: Story = {
     args: { locale: 'he' },
+    render,
+};
+
+/** Only weekdays within the next two months can be picked; the year select follows the bounds. */
+export const ConstrainedDates: Story = {
+    args: { mode: 'range', min: inDays(0), max: inDays(60), disabledDate: isWeekend },
+    render,
+};
+
+export const CustomYearRange: Story = {
+    args: { yearRange: { from: today.getFullYear() - 5, to: today.getFullYear() + 5 } },
+    render,
+};
+
+/** One time field over a range: it stamps both ends. */
+export const RangeWithSingleTime: Story = {
+    args: {
+        mode: 'range',
+        showTimeSelect: true,
+        timeMode: 'single',
+        selected: { start: inDays(0), end: inDays(3) } as DateRange,
+    },
     render,
 };

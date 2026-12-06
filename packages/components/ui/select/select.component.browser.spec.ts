@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import {
     SelectComponent,
@@ -274,5 +274,102 @@ describe('Select option row height (real layout)', () => {
         const coarse = await rowHeights('');
         expect(coarse).toHaveLength(2);
         for (const height of coarse) expect(height).toBeGreaterThanOrEqual(44);
+    });
+});
+
+@Component({
+    template: `
+        <ui-select (valueChange)="selectedValue = $event">
+            <ui-select-trigger>
+                <ui-select-value placeholder="Select option" />
+            </ui-select-trigger>
+            <ui-select-content>
+                <ui-select-item value="option1">Option 1</ui-select-item>
+                <ui-select-item value="option2">Option 2</ui-select-item>
+                <ui-select-item value="option3">Option 3</ui-select-item>
+            </ui-select-content>
+        </ui-select>
+    `,
+    imports: [SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent],
+})
+class TabbingHost {
+    selectedValue = '';
+}
+
+describe('Select leaving by Tab (real keyboard)', () => {
+    let fixture: ComponentFixture<TabbingHost>;
+
+    afterEach(() => fixture.nativeElement.remove());
+
+    const mount = async (): Promise<void> => {
+        await TestBed.configureTestingModule({ imports: [TabbingHost] }).compileComponents();
+        fixture = TestBed.createComponent(TabbingHost);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        await fixture.whenStable();
+    };
+
+    it.each([
+        ['Tab', '{Tab}', 'next'],
+        ['Shift+Tab', '{Shift>}{Tab}{/Shift}', 'previous'],
+    ] as const)('closes on one real %s and moves focus on past the trigger without committing the focused item', async (...[, keys, direction]) => {
+        await mount();
+        const neighbours = { previous: document.createElement('button'), next: document.createElement('button') };
+        fixture.nativeElement.prepend(neighbours.previous);
+        fixture.nativeElement.appendChild(neighbours.next);
+        const trigger: HTMLButtonElement = fixture.debugElement.query(By.css('[data-slot="select-trigger"]')).nativeElement;
+        trigger.click();
+        fixture.detectChanges();
+
+        const item: HTMLElement = fixture.nativeElement.querySelector('[data-slot="select-item"]');
+        item.focus();
+
+        await userEvent.keyboard(keys);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="select-content"]')).toBeNull();
+        expect(document.activeElement).toBe(neighbours[direction]);
+        expect(fixture.componentInstance.selectedValue).toBe('');
+    });
+});
+
+@Component({
+    template: `<ui-select [options]="fruits" (valueChange)="selected = $event" placeholder="Select a fruit..." />`,
+    imports: [SelectComponent],
+})
+class FruitHost {
+    readonly fruits = ['Apple', 'Banana', 'Cherry', 'Date'];
+    selected: string | null | undefined = null;
+}
+
+describe('Select leaving a data-driven list by Tab (real keyboard)', () => {
+    let fixture: ComponentFixture<FruitHost>;
+    let component: FruitHost;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [FruitHost] }).compileComponents();
+        fixture = TestBed.createComponent(FruitHost);
+        component = fixture.componentInstance;
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => fixture.nativeElement.remove());
+
+    it('closes on one real Shift+Tab from a focused option and walks on before the trigger without committing it', async () => {
+        const previous = document.createElement('button');
+        fixture.nativeElement.prepend(previous);
+        const trigger = fixture.debugElement.query(By.css('button[role="combobox"]'));
+        trigger.nativeElement.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.debugElement.query(By.css('[role="option"]')).nativeElement.focus();
+
+        await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.css('[role="listbox"]'))).toBeNull();
+        expect(document.activeElement).toBe(previous);
+        expect(component.selected).toBeNull();
     });
 });

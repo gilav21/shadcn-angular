@@ -10,6 +10,7 @@ import {
   forwardRef,
   effect,
   untracked,
+  output,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
@@ -19,9 +20,13 @@ import { INPUT_OTP_LOCALES, type InputOtpLocale } from './input-otp.locales';
 /** Slot count used when {@link InputOTPComponent.maxLength} is left unset. */
 const DEFAULT_OTP_LENGTH = 6;
 
-/** What a user may type: alphanumerics, upper-cased, cut to the slot count. */
-function sanitizeCode(text: string, slotCount: number): string {
-  return text.replaceAll(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, slotCount);
+/** What a code is made of. */
+export type InputOtpCharacters = 'digits' | 'alphanumeric';
+
+/** What a user may type: digits or alphanumerics, upper-cased, cut to the slot count. */
+function sanitizeCode(text: string, slotCount: number, characters: InputOtpCharacters | undefined): string {
+  const rejected = characters === 'digits' ? /\D/g : /[^a-zA-Z0-9]/g;
+  return text.replace(rejected, '').toUpperCase().slice(0, slotCount);
 }
 
 /**
@@ -70,14 +75,17 @@ function sanitizeCode(text: string, slotCount: number): string {
       <input
         #hiddenInput
         type="text"
-        inputmode="numeric"
+        [attr.inputmode]="inputMode()"
+        autocapitalize="characters"
+        autocorrect="off"
+        spellcheck="false"
         [attr.maxlength]="slotCount()"
         [value]="value()"
         [disabled]="isDisabled()"
         [attr.aria-label]="resolvedAriaLabel()"
         [attr.aria-labelledby]="ariaLabelledby()"
         (input)="onInput($event)"
-        (compositionend)="onInput()"
+        (compositionend)="onInput($event)"
         (keydown)="onKeydown($event)"
         (select)="onSelect()"
         (paste)="onPaste($event)"
@@ -115,9 +123,21 @@ export class InputOTPComponent implements ControlValueAccessor {
   disabled = input(false);
   /** Zero-based slot indices after which a separator dot is drawn; the flanking slots get rounded outer corners. Default `[2]` splits a 6-digit code into 3+3. */
   separator = input<number[]>([2]);
+  /**
+   * What the code is made of. `digits` rejects everything else; `alphanumeric`
+   * asks touch devices for a text keyboard. Unset, letters and digits are both
+   * accepted behind a numeric keypad.
+   */
+  readonly characters = input<InputOtpCharacters>();
+  /**
+   * The full code, once, when a user edit fills the last slot, or changes a full
+   * code with a new one (paste, autofill). Retyping a character of a full code,
+   * undo and redo do not emit, and neither does a write from outside.
+   */
+  readonly completed = output<string>();
 
   /**
-   * Two-way code. Typed input is stripped to alphanumerics, upper-cased and
+   * Two-way code. Typed input is stripped to {@link characters}, upper-cased and
    * truncated to {@link maxLength}, so what is written back may differ from
    * what was typed. A write from a form (`formControlName`, `ngModel`) lands
    * here too and is rendered as-is, without sanitising.
@@ -142,6 +162,8 @@ export class InputOTPComponent implements ControlValueAccessor {
 
   /** Index of the highlighted slot — the one the next character replaces or fills — or `-1` while the field is not focused. */
   readonly activeIndex = computed(() => (this.focused() ? Math.min(this.caret(), this.slotCount() - 1) : -1));
+
+  protected readonly inputMode = computed(() => (this.characters() === 'alphanumeric' ? 'text' : 'numeric'));
 
   slots = computed(() => Array.from({ length: this.slotCount() }, (...[, i]) => i));
   separatorAfter = computed(() => this.separator().filter((index) => index < this.slotCount() - 1));
@@ -229,17 +251,40 @@ export class InputOTPComponent implements ControlValueAccessor {
       return;
     }
     const raw = field.value;
-    const next = sanitizeCode(raw, this.slotCount());
-    const caretAfter = sanitizeCode(raw.slice(0, field.selectionStart ?? raw.length), this.slotCount()).length;
+    const next = this.sanitize(raw);
+    const caretAfter = this.sanitize(raw.slice(0, field.selectionStart ?? raw.length)).length;
     field.value = next;
-    if (next !== this.value()) {
+    const previous = this.value();
+    if (next !== previous) {
       this.commit(next);
+      this.select(caretAfter);
+      if (this.completes(previous, next, event)) this.completed.emit(next);
+      return;
     }
     this.select(caretAfter);
   }
 
+  /**
+   * Whether `event` made a new full code. Over a full one, a typed character and
+   * undo or redo are corrections; autofill arrives as an event carrying neither.
+   */
+  private completes(previous: string, next: string, event: Event | undefined): boolean {
+    if (!this.isFull(next)) return false;
+    const typed = (event instanceof InputEvent || event instanceof CompositionEvent) && event.data?.length === 1;
+    const undone = event instanceof InputEvent && event.inputType.startsWith('history');
+    return !(typed || undone) || !this.isFull(previous);
+  }
+
+  private sanitize(text: string): string {
+    return sanitizeCode(text, this.slotCount(), this.characters());
+  }
+
+  private isFull(code: string): boolean {
+    return code.length >= this.slotCount();
+  }
+
   private isRejectedInsertion(event: InputEvent): boolean {
-    return event.inputType.startsWith('insert') && !!event.data && !sanitizeCode(event.data, this.slotCount());
+    return event.inputType.startsWith('insert') && !!event.data && !this.sanitize(event.data);
   }
 
   /**
@@ -250,13 +295,15 @@ export class InputOTPComponent implements ControlValueAccessor {
    */
   onPaste(event: ClipboardEvent): void {
     event.preventDefault();
-    const code = sanitizeCode(event.clipboardData?.getData('text') ?? '', this.slotCount());
+    const code = this.sanitize(event.clipboardData?.getData('text') ?? '');
     if (!code) return;
     this.hiddenInput.nativeElement.value = code;
-    if (code !== this.value()) {
+    const changed = code !== this.value();
+    if (changed) {
       this.commit(code);
     }
     this.select(code.length);
+    if (changed && this.isFull(code)) this.completed.emit(code);
   }
 
   /** Arrow keys, Home and End move the highlight (and with it the real selection) between slots; everything else, including any chord with Ctrl, Alt or Meta, is native. */

@@ -16,6 +16,9 @@
  * modes.
  */
 
+/** An editing host; `contenteditable="false"` is an island inside one, not a field. */
+const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
+
 /**
  * Elements that are focusable / expose a widget role, and therefore already
  * provide the interaction semantics a trigger wrapper would otherwise add.
@@ -36,6 +39,67 @@ const INTERACTIVE_SELECTOR = [
     '[role="switch"]',
     '[role="tab"]',
 ].join(',');
+
+/** Input types that are pressed, picked or dragged, not typed into. */
+const UNTYPED_INPUTS = ['button', 'submit', 'reset', 'image', 'checkbox', 'radio', 'file', 'color', 'range']
+    .map(type => `[type="${type}"]`)
+    .join(',');
+
+/** Fields where a click places a caret or opens a list, and keys are input. */
+export const TEXT_ENTRY_SELECTOR = [
+    `input:not(${UNTYPED_INPUTS})`,
+    'textarea',
+    'select',
+    EDITABLE_SELECTOR,
+].join(',');
+
+/**
+ * Controls that act on a click by themselves. `tabindex="-1"` does not make a
+ * control: wrappers carry it only to be focused from code.
+ */
+const CONTROL_SELECTOR = [
+    'a[href]',
+    'area[href]',
+    'button',
+    'input',
+    'select',
+    'textarea',
+    'summary',
+    'label',
+    'audio[controls]',
+    'video[controls]',
+    EDITABLE_SELECTOR,
+    '[tabindex]:not([tabindex="-1"])',
+    '[role="button"]',
+    '[role="link"]',
+    '[role="checkbox"]',
+    '[role="switch"]',
+    '[role="radio"]',
+    '[role="combobox"]',
+    '[role="menuitem"]',
+    '[role="option"]',
+    '[role="slider"]',
+    '[role="tab"]',
+].join(',');
+
+/**
+ * Whether anything from the element where `event` started up to, but not
+ * including, the element listening for it matches `selector`. It walks the
+ * composed path, so a field in a shadow root counts although `event.target`
+ * names only its host. Call it while the event is still being dispatched.
+ */
+export function startedWithin(event: Event, selector: string): boolean {
+    for (const node of event.composedPath()) {
+        if (node === event.currentTarget) return false;
+        if (node instanceof Element && node.matches(selector)) return true;
+    }
+    return false;
+}
+
+/** Whether `event` started on a control inside the listening element, so the control owns it. */
+export function startedOnControl(event: Event): boolean {
+    return startedWithin(event, CONTROL_SELECTOR);
+}
 
 /**
  * True when the *projected* content contains at least one interactive element —
@@ -70,7 +134,7 @@ const TABBABLE_CANDIDATES = [
     'textarea',
     'summary',
     '[tabindex]',
-    '[contenteditable]:not([contenteditable="false"])',
+    EDITABLE_SELECTOR,
     'audio[controls]',
     'video[controls]',
 ].join(',');

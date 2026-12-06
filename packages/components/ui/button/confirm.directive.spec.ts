@@ -202,7 +202,10 @@ describe('a uiConfirm dialog', () => {
 });
 
 describe('ConfirmDialogComponent used directly', () => {
-    afterEach(() => TestBed.resetTestingModule());
+    // A body, not an expression: jest rejects a hook that returns a value.
+    afterEach(() => {
+        TestBed.resetTestingModule();
+    });
 
     // Read off the content's input: the dialog overrides every text the content would show from it.
     it("hands its content the common words of a regional dictionary's language", () => {

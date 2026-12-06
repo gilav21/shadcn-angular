@@ -144,7 +144,7 @@ export class TreeComponent {
 
     classes = computed(() =>
         cn(
-            'text-sm outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-md',
+            'text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-md',
             this.class()
         )
     );
@@ -389,8 +389,11 @@ export class TreeComponent {
      * the two. There is no typeahead. It cancels only the keys it handles, and not those
      * pressed with Ctrl, Alt or Meta: Tab, F10 / Shift+F10 and the context-menu key stay the
      * browser's, so a keyboard user can leave the tree and open a menu on a focused node.
+     * A key that bubbles up from a control inside a node is that control's and is ignored.
      */
     onKeydown(event: KeyboardEvent): void {
+        if (event.target !== event.currentTarget) return;
+
         const items = this.getVisibleItems();
         if (items.length === 0) return;
 

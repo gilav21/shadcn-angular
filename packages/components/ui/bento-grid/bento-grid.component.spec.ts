@@ -1470,3 +1470,28 @@ describe('BentoGridComponent — locale', () => {
         fixture.destroy();
     });
 });
+
+describe('BentoGridComponent selecting a widget in edit mode', () => {
+    it('takes a pointer click anywhere and its own keys, and leaves a control inside its keys', () => {
+        const fixture = TestBed.createComponent(BentoGridComponent);
+        fixture.componentRef.setInput('items', [{ id: '1', x: 1, y: 1, cols: 1, rows: 1 }]);
+        fixture.componentRef.setInput('editable', true);
+        fixture.detectChanges();
+        const item = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.bento-item')!;
+        const control = item.appendChild(document.createElement('button'));
+        const changes: string[][] = [];
+        fixture.componentInstance.selectionChange.subscribe(ids => changes.push(ids));
+        const key = (target: HTMLElement, name: string) =>
+            target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+
+        // What a browser sends for Enter or Space on a button: its keydown, then a click with no press.
+        key(control, 'Enter');
+        key(control, ' ');
+        control.click();
+        expect(changes).toEqual([]);
+
+        control.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        key(item, 'Enter');
+        expect(changes).toEqual([['1'], []]);
+    });
+});

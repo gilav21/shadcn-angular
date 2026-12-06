@@ -25,6 +25,18 @@ export interface CalendarLocale extends LocaleMeta {
     monthLabel?: string;
     /** Accessible name of the year dropdown (`showYearSelect`). */
     yearLabel?: string;
+    /** Described to assistive technology on a selected day. */
+    selectedLabel?: string;
+    /** Described on the first day of a selected range. */
+    rangeStartLabel?: string;
+    /** Described on the last day of a selected range. */
+    rangeEndLabel?: string;
+    /** Described on a day between the ends of a selected range. */
+    inRangeLabel?: string;
+    /** Placeholder of `ui-date-picker`. */
+    datePlaceholder?: string;
+    /** Placeholder of `ui-date-range-picker`. */
+    dateRangePlaceholder?: string;
 }
 
 /**
@@ -48,6 +60,12 @@ export const CALENDAR_LOCALE_EN = {
     thisMonthLabel: 'This month',
     monthLabel: 'Month',
     yearLabel: 'Year',
+    selectedLabel: 'Selected',
+    rangeStartLabel: 'Range start',
+    rangeEndLabel: 'Range end',
+    inRangeLabel: 'In selected range',
+    datePlaceholder: 'Pick a date',
+    dateRangePlaceholder: 'Pick a date range',
 } satisfies Required<CalendarLocale>;
 
 export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
@@ -69,6 +87,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: 'החודש הנוכחי',
         monthLabel: 'חודש',
         yearLabel: 'שנה',
+        selectedLabel: 'נבחר',
+        rangeStartLabel: 'תחילת הטווח',
+        rangeEndLabel: 'סוף הטווח',
+        inRangeLabel: 'בטווח שנבחר',
+        datePlaceholder: 'בחר תאריך',
+        dateRangePlaceholder: 'בחר טווח תאריכים',
     },
     ar: {
         code: 'ar',
@@ -87,6 +111,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: 'هذا الشهر',
         monthLabel: 'الشهر',
         yearLabel: 'السنة',
+        selectedLabel: 'محدد',
+        rangeStartLabel: 'بداية النطاق',
+        rangeEndLabel: 'نهاية النطاق',
+        inRangeLabel: 'ضمن النطاق المحدد',
+        datePlaceholder: 'اختر تاريخًا',
+        dateRangePlaceholder: 'اختر نطاق التواريخ',
     },
     de: {
         code: 'de',
@@ -105,6 +135,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: 'Dieser Monat',
         monthLabel: 'Monat',
         yearLabel: 'Jahr',
+        selectedLabel: 'Ausgewählt',
+        rangeStartLabel: 'Beginn des Zeitraums',
+        rangeEndLabel: 'Ende des Zeitraums',
+        inRangeLabel: 'Im ausgewählten Zeitraum',
+        datePlaceholder: 'Datum wählen',
+        dateRangePlaceholder: 'Zeitraum wählen',
     },
     fr: {
         code: 'fr',
@@ -123,6 +159,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: 'Ce mois-ci',
         monthLabel: 'Mois',
         yearLabel: 'Année',
+        selectedLabel: 'Sélectionné',
+        rangeStartLabel: 'Début de la période',
+        rangeEndLabel: 'Fin de la période',
+        inRangeLabel: 'Dans la période sélectionnée',
+        datePlaceholder: 'Choisir une date',
+        dateRangePlaceholder: 'Choisir une période',
     },
     es: {
         code: 'es',
@@ -141,6 +183,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: 'Este mes',
         monthLabel: 'Mes',
         yearLabel: 'Año',
+        selectedLabel: 'Seleccionado',
+        rangeStartLabel: 'Inicio del intervalo',
+        rangeEndLabel: 'Fin del intervalo',
+        inRangeLabel: 'Dentro del intervalo seleccionado',
+        datePlaceholder: 'Elige una fecha',
+        dateRangePlaceholder: 'Elige un intervalo de fechas',
     },
     ja: {
         code: 'ja',
@@ -159,6 +207,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: '今月',
         monthLabel: '月',
         yearLabel: '年',
+        selectedLabel: '選択済み',
+        rangeStartLabel: '範囲の開始日',
+        rangeEndLabel: '範囲の終了日',
+        inRangeLabel: '選択範囲内',
+        datePlaceholder: '日付を選択',
+        dateRangePlaceholder: '期間を選択',
     },
     zh: {
         code: 'zh',
@@ -177,6 +231,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: '本月',
         monthLabel: '月份',
         yearLabel: '年份',
+        selectedLabel: '已选择',
+        rangeStartLabel: '范围开始',
+        rangeEndLabel: '范围结束',
+        inRangeLabel: '在所选范围内',
+        datePlaceholder: '选择日期',
+        dateRangePlaceholder: '选择日期范围',
     },
     ru: {
         code: 'ru',
@@ -195,6 +255,12 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: 'Этот месяц',
         monthLabel: 'Месяц',
         yearLabel: 'Год',
+        selectedLabel: 'Выбрано',
+        rangeStartLabel: 'Начало диапазона',
+        rangeEndLabel: 'Конец диапазона',
+        inRangeLabel: 'В выбранном диапазоне',
+        datePlaceholder: 'Выберите дату',
+        dateRangePlaceholder: 'Выберите период',
     },
     pt: {
         code: 'pt',
@@ -213,5 +279,11 @@ export const CALENDAR_LOCALES: Record<string, CalendarLocale> = {
         thisMonthLabel: 'Este mês',
         monthLabel: 'Mês',
         yearLabel: 'Ano',
+        selectedLabel: 'Selecionado',
+        rangeStartLabel: 'Início do intervalo',
+        rangeEndLabel: 'Fim do intervalo',
+        inRangeLabel: 'Dentro do intervalo selecionado',
+        datePlaceholder: 'Escolha uma data',
+        dateRangePlaceholder: 'Escolha um intervalo de datas',
     },
 };

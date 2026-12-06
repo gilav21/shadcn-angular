@@ -114,14 +114,17 @@ export class TreeItemComponent {
      */
     onExpandClick(event: MouseEvent): void {
         event.stopPropagation();
+        // A click focuses the button in some browsers, and the tree acts only on its own keys.
+        this.tree?.treeRoot()?.nativeElement.focus({ preventScroll: true });
         this.tree?.toggleExpanded(this.value());
     }
 
     /**
-     * Header row handler, bound to click as well as Enter/Space on the row. Moves the tree's
-     * focused key to this item and toggles its selection — a no-op for selection when the tree's
-     * `selectable` is `'none'`, in which case it only moves focus. Clicking a parent's label does
-     * not expand it; that is the chevron's job ({@link onExpandClick}).
+     * Header row click handler. Moves the tree's focused key to this item and toggles its
+     * selection — a no-op for selection when the tree's `selectable` is `'none'`, in which case
+     * it only moves focus. The row takes no DOM focus of its own, so the click focuses the tree
+     * root, which owns every key. Clicking a parent's label does not expand it; that is the
+     * chevron's job ({@link onExpandClick}).
      */
     onHeaderClick(): void {
         this.tree?.focusedKey.set(this.value());

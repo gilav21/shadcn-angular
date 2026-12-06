@@ -1,9 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, it, expect } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { cdp, userEvent } from 'vitest/browser';
 import { ToasterComponent } from './sub/toaster.component';
-import { ToastComponent } from './toast.component';
+import { ToastComponent, ToastService } from './toast.component';
 
 /** Browser-only: the toaster's placement is fixed-position geometry, which jsdom cannot lay out. */
 @Component({
@@ -140,5 +140,40 @@ describe('ToasterComponent with no toasts (browser)', () => {
         const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
 
         expect(container.contains(hit)).toBe(false);
+    });
+});
+
+describe('ToasterComponent around its toasts (browser)', () => {
+    afterEach(() => TestBed.inject(ToastService).dismissAll());
+
+    /** Hit testing and hover over the gaps are real-browser behaviour. */
+    it('lets the page take its padding and gaps, and still pauses while a toast is hovered', async () => {
+        const fixture = TestBed.createComponent(PlacementHost);
+        fixture.componentInstance.vertical.set('top');
+        fixture.componentInstance.horizontal.set('start');
+        const service = TestBed.inject(ToastService);
+        const pause = vi.spyOn(service, 'pause');
+        const resume = vi.spyOn(service, 'resume');
+        service.toast({ title: 'One', duration: 0 });
+        service.toast({ title: 'Two', duration: 0 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const container = fixture.nativeElement.querySelector('[data-slot="toaster"]') as HTMLElement;
+        const [first, second] = container.querySelectorAll<HTMLElement>('[data-slot="toast"]');
+        const box = first.getBoundingClientRect();
+        const middle = box.left + box.width / 2;
+        const hit = (y: number): Element | null => document.elementFromPoint(middle, y);
+
+        const gap = (box.bottom + second.getBoundingClientRect().top) / 2;
+        expect(container.contains(hit(gap))).toBe(false);
+        expect(container.contains(hit(box.top / 2))).toBe(false);
+        expect(first.contains(hit(box.top + box.height / 2))).toBe(true);
+
+        await userEvent.hover(first);
+        expect([pause.mock.calls.length, resume.mock.calls.length]).toEqual([1, 0]);
+        await userEvent.hover(second);
+        expect(pause.mock.calls.length - resume.mock.calls.length).toBe(1);
+        await userEvent.unhover(second);
+        await expect.poll(() => resume.mock.calls.length).toBe(pause.mock.calls.length);
     });
 });

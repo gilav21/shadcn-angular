@@ -4,11 +4,10 @@ import {
   computed,
   input,
   model,
-  type Signal,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ChartDataPoint, ChartSeries } from '../../lib/chart.types';
-import { createLocaleSelector, resolveLocale, type LocaleInput, type LocaleMeta } from '../../lib/i18n';
+import { createLocaleSelector, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { COMMON_LOCALES } from '../../lib/i18n/common.locales';
 import { DATA_TABLE_RANGE_CHART_LOCALES, type DataTableRangeChartLocale } from './data-table-range-chart.locales';
 import { BarChartComponent, BAR_CHART_LOCALES } from '../bar-chart';
@@ -73,10 +72,10 @@ export class DataTableRangeChartComponent {
   readonly locale = input<LocaleInput<DataTableRangeChartLocale>>();
   protected readonly t = createLocaleSelector(this.locale, DATA_TABLE_RANGE_CHART_LOCALES);
   /** What the dialog content (close button, direction) and each chart get as their locale. */
-  protected readonly contentLocale = this.inThisLanguage(COMMON_LOCALES);
-  protected readonly barLocale = this.inThisLanguage(BAR_CHART_LOCALES);
-  protected readonly pieLocale = this.inThisLanguage(PIE_CHART_LOCALES);
-  protected readonly stackedLocale = this.inThisLanguage(STACKED_BAR_CHART_LOCALES);
+  protected readonly contentLocale = localeForChild(this.t, COMMON_LOCALES);
+  protected readonly barLocale = localeForChild(this.t, BAR_CHART_LOCALES);
+  protected readonly pieLocale = localeForChild(this.t, PIE_CHART_LOCALES);
+  protected readonly stackedLocale = localeForChild(this.t, STACKED_BAR_CHART_LOCALES);
   /** Active chart type; two-way so consumers can preset/observe it. */
   readonly chartType = model<RangeChartType>('bar');
 
@@ -106,18 +105,6 @@ export class DataTableRangeChartComponent {
   readonly hasMultipleSeries = computed(() => (this.payload()?.series.length ?? 0) > 1);
 
   readonly chartTypes: readonly RangeChartType[] = ['bar', 'pie', 'stacked'];
-
-  /**
-   * `registry`'s words for this dialog's code: a region reads its language, an
-   * unknown code English. An object, so a child never falls back to the app's
-   * language, with this dialog's own code and direction.
-   */
-  private inThisLanguage<T extends LocaleMeta>(registry: Record<string, T>): Signal<T> {
-    return computed(() => {
-      const { code, rtl } = this.t();
-      return { ...resolveLocale(code, registry, 'en'), code, rtl };
-    });
-  }
 
   /**
    * Switches the visualisation by writing {@link chartType}, which propagates

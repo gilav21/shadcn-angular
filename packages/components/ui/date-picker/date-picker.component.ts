@@ -15,33 +15,13 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn, getClippingRect } from '../../lib/utils';
-import { UI_LOCALE_ID } from '../../lib/i18n';
+import { UI_LOCALE_ID, createLocaleSelector } from '../../lib/i18n';
+import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES } from '../../lib/i18n/calendar.locales';
 import { anchorToTopLayer, type TopLayerAlign, type TopLayerHandle } from '../../lib/top-layer';
-import { CalendarComponent } from '../calendar';
+import { CalendarComponent, dateLocale, type CalendarDateValue, type CalendarYearRange } from '../calendar';
 export { DateRangePickerComponent } from './sub/date-range-picker.component';
 
 export type PopupPosition = { offsetX: number; actualSide: 'top' | 'bottom' };
-
-/** `id` as a tag dates can be formatted in, or `undefined`: it may be `he_IL`, `''` or a made-up name. */
-function supportedTag(id: string): string | undefined {
-  try {
-    return Intl.DateTimeFormat.supportedLocalesOf(id.replaceAll('_', '-'))[0];
-  } catch {
-    // Thrown for a string that is not a language tag at all.
-    return undefined;
-  }
-}
-
-/**
- * The tag to label a picked date in: `locale` as written, else the app's
- * `UI_LOCALE_ID`, else English. The fallbacks are pinned to the Gregorian
- * calendar the grid shows, which `th` or `fa` would otherwise not use.
- */
-export function dateLocale(locale: string | undefined, appLocale: string): string {
-  const explicit = locale ? supportedTag(locale) : undefined;
-  if (explicit) return explicit;
-  return new Intl.Locale(supportedTag(appLocale) ?? 'en', { calendar: 'gregory' }).toString();
-}
 
 export const DEFAULT_POPUP_POSITION: PopupPosition = { offsetX: 0, actualSide: 'bottom' };
 
@@ -140,8 +120,8 @@ export function promotePopup(panel: HTMLElement, anchor: HTMLElement): TopLayerH
 export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   /** Merged onto the trigger button, whose default width is `w-full sm:w-[240px]` — use it to widen/narrow the field or restyle the border. The popup is unaffected. */
   readonly class = input('');
-  /** Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one. */
-  readonly placeholder = input('Pick a date');
+  /** Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one. Defaults to the locale dictionary's `datePlaceholder`. */
+  readonly placeholder = input<string>();
   /** Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}. */
   readonly disabled = input(false);
   private readonly formDisabled = signal(false);
@@ -156,6 +136,18 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   /** BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`. */
   readonly locale = input<string>();
   private readonly globalLocale = inject(UI_LOCALE_ID);
+  private readonly i18n = createLocaleSelector(this.locale, CALENDAR_LOCALES);
+  protected readonly placeholderText = computed(
+    () => this.placeholder() ?? this.i18n().datePlaceholder ?? CALENDAR_LOCALE_EN.datePlaceholder,
+  );
+  /** Earliest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `min`. */
+  readonly min = input<CalendarDateValue>(null);
+  /** Latest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `max`. */
+  readonly max = input<CalendarDateValue>(null);
+  /** Rejects individual days; see the calendar's `disabledDate`. */
+  readonly disabledDate = input<(date: Date) => boolean>();
+  /** The years the year select lists; derived from {@link min} and {@link max} when unset. */
+  readonly yearRange = input<CalendarYearRange>();
   /**
    * Initial/externally-set date, for `[(date)]` two-way binding with
    * {@link dateChange}. Pushing `null` clears the selection back to the
@@ -185,7 +177,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   constructor() {
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
     effect(() => {
-      if (this.isDisabled()) this.isOpen.set(false);
+      if (!this.isDisabled()) return;
+      this.keepFocusFromTheClosingPopup();
+      this.isOpen.set(false);
     });
     // Non-modal layer: the stack gives Escape to the innermost open layer.
     bindOverlayLayer(() => this.isOpen(), {
@@ -214,6 +208,24 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
         });
       });
     });
+  }
+
+  /** The focused day goes away with the popup, so the trigger takes the focus back. */
+  private closeAfterPick(): void {
+    if (this.popupEl?.nativeElement.contains(document.activeElement)) this.triggerEl?.nativeElement.focus();
+    this.isOpen.set(false);
+  }
+
+  /**
+   * Focus inside a popup that goes away falls to the document, and the disabled trigger
+   * cannot take it, so the element around them does.
+   */
+  private keepFocusFromTheClosingPopup(): void {
+    const holder = this.triggerEl?.nativeElement.parentElement;
+    if (!holder || !this.popupEl?.nativeElement.contains(document.activeElement)) return;
+    holder.tabIndex = -1;
+    holder.addEventListener('blur', () => holder.removeAttribute('tabindex'), { once: true });
+    holder.focus();
   }
 
   /** Releases the top-layer promotion when the component is torn down while open. */
@@ -281,7 +293,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.onChange(selectedDate);
     this.onTouched();
     if (!this.showTime()) {
-      this.isOpen.set(false);
+      this.closeAfterPick();
     }
   }
 

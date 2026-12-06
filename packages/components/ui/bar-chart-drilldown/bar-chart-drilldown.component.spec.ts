@@ -496,6 +496,7 @@ describe('BarChartDrilldownComponent zero baseline', () => {
         const ticks = component.axisTicks();
 
         expect(ticks.length).toBeGreaterThanOrEqual(2);
+        expect(component.dataRange()).toEqual({ min: ticks[0], max: ticks.at(-1) });
         for (const tick of ticks) {
             const pos = component.getTickPosition(tick);
             expect(pos).toBeGreaterThanOrEqual(area.top - 0.001);

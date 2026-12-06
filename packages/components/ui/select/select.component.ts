@@ -17,7 +17,8 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
-import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
+import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
 
 export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
@@ -158,6 +159,9 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     private readonly i18n = createLocaleBindings(this.locale, COMMON_LOCALES);
     protected readonly t = this.i18n.t;
     protected readonly dir = this.i18n.dir;
+    /** The trigger's loading spinner speaks this select's language. */
+    readonly spinnerLocale = localeForChild(this.i18n.t, SPINNER_LOCALES);
+
     /** Effective placeholder — explicit input wins; otherwise falls back to the locale. */
     readonly resolvedPlaceholder = computed(() => this.placeholder() ?? this.t().selectPlaceholder);
 

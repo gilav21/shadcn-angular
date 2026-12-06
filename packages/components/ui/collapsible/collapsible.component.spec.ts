@@ -294,3 +294,37 @@ describe('CollapsibleTriggerComponent focus ownership', () => {
         expect(el.getAttribute('data-state')).toBe('open');
     });
 });
+
+@Component({
+    imports: [CollapsibleComponent, CollapsibleTriggerComponent],
+    template: `
+        <ui-collapsible><ui-collapsible-trigger><span>Plain</span></ui-collapsible-trigger></ui-collapsible>
+        <ui-collapsible><ui-collapsible-trigger><a href="#">Link</a></ui-collapsible-trigger></ui-collapsible>
+        <ui-collapsible><ui-collapsible-trigger><input type="checkbox" aria-label="Box" /></ui-collapsible-trigger></ui-collapsible>
+        <ui-collapsible><ui-collapsible-trigger><div role="button" tabindex="0">Fake</div></ui-collapsible-trigger></ui-collapsible>
+    `,
+})
+class KeyedTriggersHost {}
+
+describe('CollapsibleTriggerComponent keys', () => {
+    it('toggles for a key the browser would not use itself, and stops Space from scrolling', () => {
+        const fixture = TestBed.createComponent(KeyedTriggersHost);
+        fixture.detectChanges();
+        const [plain, link, checkbox, fake] = Array.from(
+            (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-slot="collapsible-trigger"]'),
+        );
+        const press = (trigger: HTMLElement, selector: string | null, key: string) => {
+            const target = selector ? trigger.querySelector<HTMLElement>(selector)! : trigger;
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+            target.dispatchEvent(event);
+            fixture.detectChanges();
+            return [trigger.dataset['state'], event.defaultPrevented];
+        };
+
+        expect(press(plain, null, ' ')).toEqual(['open', true]);
+        expect(press(link, 'a', 'Enter')).toEqual(['closed', false]);
+        expect(press(link, 'a', ' ')).toEqual(['open', true]);
+        expect(press(checkbox, 'input', ' ')).toEqual(['closed', false]);
+        expect(press(fake, '[role="button"]', 'Enter')).toEqual(['open', false]);
+    });
+});

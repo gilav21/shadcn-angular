@@ -36,7 +36,7 @@ import { SkeletonComponent } from '../../skeleton';
       >
         <ng-content />
         @if (loading()) {
-          <ui-spinner size="xs" />
+          <ui-spinner size="xs" [locale]="select?.spinnerLocale()" />
         } @else {
           <svg
             [class]="chevronClasses()"

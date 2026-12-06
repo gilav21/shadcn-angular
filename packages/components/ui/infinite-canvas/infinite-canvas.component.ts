@@ -15,6 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
+import { startedOnControl, startedWithin, TEXT_ENTRY_SELECTOR } from '../../lib/a11y';
 import { createResizeObserver } from '../../lib/observers';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { INFINITE_CANVAS_LOCALES, type InfiniteCanvasLocale } from './infinite-canvas.locales';
@@ -79,6 +80,21 @@ function emptyItemContext<T extends CanvasItem>(): CanvasItemContext<T> {
 const SPACE_PRESSES = 'button, summary, input:is([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"])';
 /** Controls that take Space as input; every other input matches here once {@link SPACE_PRESSES} is ruled out. */
 const SPACE_TYPES = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+/**
+ * Fields and widgets that use the pan and zoom keys themselves. A button, link or checkbox does
+ * nothing with them, so the canvas keeps those keys while one has focus.
+ */
+const KEY_USERS = [
+  TEXT_ENTRY_SELECTOR,
+  'input[type="radio"]',
+  'input[type="range"]',
+  'audio[controls]',
+  'video[controls]',
+  ...[
+    'textbox', 'searchbox', 'combobox', 'listbox', 'slider', 'spinbutton', 'menu', 'menubar',
+    'tablist', 'radiogroup', 'radio', 'grid', 'tree',
+  ].map(role => `[role="${role}"]`),
+].join(',');
 
 /**
  * The infinite-canvas engine: an infinitely pannable and zoomable plane.
@@ -100,6 +116,15 @@ const SPACE_TYPES = 'input, textarea, select, [contenteditable]:not([contentedit
  *
  * `viewportChange` is therefore emitted when the interaction **settles**, not
  * per frame. Read {@link viewport} for the live value.
+ *
+ * ### Controls on the canvas
+ *
+ * Content keeps what it uses. A field (shadow-root ones included) or a widget
+ * that works with arrows keeps its keys, as does any control that has already
+ * called `preventDefault()`; arrows, `+`, `-` and `0` still drive the canvas
+ * from a button, link or checkbox. A press on a control is that control's,
+ * inside an item or projected outside one, while a press on anything else
+ * outside an item pans.
  *
  * @example Simple mode
  * ```html
@@ -481,10 +506,19 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     if (this.machine.mode === 'idle') this.endInteraction();
   }
 
-  /** Losing focus mid-drag must not leave the machine stuck in `panning`. */
-  onBlur(): void {
-    this.machine.setSpacePressed(false);
-    this.spacePressed.set(false);
+  /**
+   * Focus leaving the canvas — from the root or from a control inside it — ends a Space hold,
+   * whose release would not be heard. Focus moving within the canvas is not leaving. Only the
+   * root losing focus also ends a pointer interaction: a control inside can lose it because a
+   * pan scrolled its card out of the DOM, and that pan goes on.
+   */
+  onFocusOut(event: FocusEvent): void {
+    const root = this.rootRef().nativeElement;
+    const next = event.relatedTarget as Node | null;
+    if (next && root.contains(next)) return;
+
+    this.endSpaceHold();
+    if (event.target !== root) return;
 
     /*
      * Cancel whatever the mode, so tracked pointers go too.
@@ -520,6 +554,8 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
       this.onSpaceDown(event);
       return;
     }
+    // A control inside that uses the key, or has already acted on it, keeps it.
+    if (event.defaultPrevented || startedWithin(event, KEY_USERS)) return;
     if (this.applyKeyboardCommand(event)) event.preventDefault();
   }
 
@@ -530,17 +566,16 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     this.endSpaceHold();
   }
 
-  /** A release that happens once focus is outside the canvas never arrives here. */
-  onFocusOut(event: FocusEvent): void {
-    if (!this.rootRef().nativeElement.contains(event.relatedTarget as Node | null)) this.endSpaceHold();
-  }
-
   // ------------------------------------------------------------------ helpers
 
-  /** Whether a press landed on the plane rather than on a mounted item. */
+  /**
+   * Whether a press landed on the plane rather than on a mounted item or on a control, such as
+   * an overlay button projected outside any item. A press taken for a pan is prevented and
+   * captured, which would stop that control from ever being clicked.
+   */
   private isEmptySpace(event: PointerEvent): boolean {
     const target = event.target as Element | null;
-    return !target?.closest('[data-slot="canvas-item"]');
+    return !target?.closest('[data-slot="canvas-item"]') && !startedOnControl(event);
   }
 
   /** World bounds of every item, or `null` when there are none. */
@@ -621,7 +656,8 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
    * keydown, because preventing it would cancel the press.
    */
   private onSpaceDown(event: KeyboardEvent): void {
-    const target = event.target as Element;
+    // The composed path sees a field in a shadow root, where `target` names only its host.
+    const target = event.composedPath()[0] as Element;
     const pressable = target.matches(SPACE_PRESSES);
     if (!pressable && target.matches(SPACE_TYPES)) return;
     // Each fresh press starts clean: the last hold's keyup may have gone elsewhere.

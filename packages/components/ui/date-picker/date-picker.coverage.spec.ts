@@ -381,19 +381,48 @@ describe('date pickers inside a form and a localized app', () => {
     ['date', DatePickerComponent],
     ['date range', DateRangePickerComponent],
   ] as const)(
-    'closes an open %s popup when its disabled input turns on',
+    'closes an open %s popup when its disabled input turns on, keeping focus inside the picker',
     async (...[, picker]) => {
       const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
       fixture.detectChanges();
       fixture.componentInstance.toggleOpen();
       fixture.detectChanges();
+      const host: HTMLElement = fixture.nativeElement;
+      host.querySelector<HTMLElement>('ui-calendar button')!.focus();
 
       fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
       await fixture.whenStable();
 
       expect(fixture.componentInstance.isOpen()).toBe(false);
+      expect(host.contains(document.activeElement)).toBe(true);
+
+      const holder = document.activeElement as HTMLElement;
+      holder.blur();
+      expect(holder.hasAttribute('tabindex')).toBe(false);
     },
   );
+
+  it.each([
+    ['date', DatePickerComponent, 1],
+    ['date range', DateRangePickerComponent, 2],
+  ] as const)('returns focus to the %s trigger when a pick closes the popup', (...[, picker, picks]) => {
+    const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleOpen();
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+
+    for (let pick = 0; pick < picks; pick++) {
+      const day = host.querySelector<HTMLElement>('ui-calendar td button[tabindex="0"]')!;
+      day.focus();
+      day.click();
+      fixture.detectChanges();
+    }
+
+    expect(fixture.componentInstance.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(host.querySelector('button[aria-haspopup="dialog"]'));
+  });
 
   // The app locale is a dictionary key: not every spelling of it is a tag `Intl` accepts.
   it.each([
@@ -601,5 +630,54 @@ describe('DateRangePickerComponent', () => {
     component.writeValue({ start: new Date(2024, 0, 1), end: null });
     fixture.detectChanges();
     expect(btn.textContent).toContain('...');
+  });
+});
+
+describe('date pickers: placeholders, constraints and label calendar', () => {
+  const PICKERS = [DatePickerComponent, DateRangePickerComponent] as const;
+
+  function render(picker: (typeof PICKERS)[number], inputs: Record<string, unknown>) {
+    const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const trigger = () => host.querySelector('button')!.textContent!.trim();
+    return { fixture, host, trigger };
+  }
+
+  it('take their placeholder from the locale dictionary unless one is given', () => {
+    expect(PICKERS.map(picker => render(picker, {}).trigger())).toEqual(['Pick a date', 'Pick a date range']);
+    expect(PICKERS.map(picker => render(picker, { locale: 'de-DE' }).trigger())).toEqual(['Datum wählen', 'Zeitraum wählen']);
+    expect(PICKERS.map(picker => render(picker, { locale: 'de', placeholder: 'Wann?' }).trigger())).toEqual(['Wann?', 'Wann?']);
+  });
+
+  it.each(PICKERS)('hand min, max, disabledDate and yearRange to the calendar (%s)', (picker) => {
+    const { fixture, host } = render(picker, {
+      min: new Date(2024, 2, 5),
+      max: new Date(2024, 2, 25),
+      disabledDate: (date: Date) => date.getDate() === 12,
+      yearRange: { from: 2023, to: 2024 },
+    });
+    fixture.componentInstance.toggleOpen();
+    fixture.detectChanges();
+
+    const calendar = fixture.debugElement.query(By.directive(CalendarComponent)).componentInstance as CalendarComponent;
+    const days = [...host.querySelectorAll('[data-slot="calendar-day"]')];
+    const refused = days.filter(day => day.getAttribute('aria-disabled') === 'true').map(day => Number(day.textContent));
+    expect(refused).toEqual([1, 2, 3, 4, 12, 26, 27, 28, 29, 30, 31]);
+    expect(calendar.years()).toEqual([2024, 2023]);
+  });
+
+  it.each([
+    ['th', '2024'],
+    ['fa', 'مارس'],
+    // A calendar asked for in the tag is the consumer's choice.
+    ['th-u-ca-buddhist', '2567'],
+  ])('label a date picked under an explicit locale %j on the calendar it names, else Gregorian', (...[locale, expected]) => {
+    const { fixture, host } = render(DatePickerComponent, { locale, date: new Date(2024, 2, 9) });
+    fixture.detectChanges();
+
+    const label = host.querySelector('button')!.textContent!;
+    expect(label.replaceAll(/[٠-٩۰-۹]/g, digit => String(digit.codePointAt(0)! % 16))).toContain(expected);
   });
 });

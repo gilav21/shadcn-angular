@@ -9,6 +9,9 @@ import {
 } from '../../../../../packages/components/ui';
 import { DATE_PICKER_DEMO_LOCALES } from './date-picker-demo.locales';
 
+const today = new Date();
+const inDays = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+
 @Component({
   selector: 'app-date-picker-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -46,6 +49,15 @@ import { DATE_PICKER_DEMO_LOCALES } from './date-picker-demo.locales';
         </div>
 
         <div class="space-y-2">
+          <h3 class="text-lg font-medium">{{ t().sections.constrained }}</h3>
+          <p class="text-sm text-muted-foreground max-w-full sm:max-w-[18rem]">{{ t().captions.constrained }}</p>
+          <div class="flex flex-wrap gap-2">
+            <ui-date-picker [min]="firstDay" [max]="lastDay" [disabledDate]="isWeekend" />
+            <ui-date-range-picker [min]="firstDay" [max]="lastDay" [disabledDate]="isWeekend" />
+          </div>
+        </div>
+
+        <div class="space-y-2">
           <h3 class="text-lg font-medium">{{ t().sections.clearable }}</h3>
           <p class="text-sm text-muted-foreground">{{ t().captions.clearable }}</p>
           <ui-date-picker
@@ -74,6 +86,9 @@ import { DATE_PICKER_DEMO_LOCALES } from './date-picker-demo.locales';
 })
 export class DatePickerDemoComponent {
   private readonly localeId = inject(UI_LOCALE_ID);
+  protected readonly firstDay = inDays(0);
+  protected readonly lastDay = inDays(60);
+  protected readonly isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6;
   protected readonly t = computed(() => DATE_PICKER_DEMO_LOCALES[this.localeId()] ?? DATE_PICKER_DEMO_LOCALES['en']);
 
   /** Backs the clearable example; `null` puts the trigger back on its placeholder. */

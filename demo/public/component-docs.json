@@ -1433,7 +1433,7 @@
             {
               "name": "selectionChange",
               "type": "string[]",
-              "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection."
+              "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection. In edit mode a pointer click anywhere on a widget, or Enter / Space while the widget itself has focus, selects it; Enter and Space on a control inside the widget are that control's."
             }
           ],
           "methods": []
@@ -2330,7 +2330,7 @@
           "file": "packages/components/ui/calendar/calendar.component.ts",
           "kind": "component",
           "selector": "ui-calendar",
-          "description": "",
+          "description": "Month grid following the WAI-ARIA date picker pattern: one tab stop, arrow keys move by day and week, Home/End to the ends of the week, PageUp/PageDown by month and, with Shift, by year.",
           "inputs": [
             {
               "name": "class",
@@ -2339,9 +2339,26 @@
               "default": "''"
             },
             {
+              "name": "disabledDate",
+              "type": "(date: Date) => boolean",
+              "description": "Rejects individual days: return `true` to make a day unselectable. Called with local midnight, on every change detection pass, so keep it cheap."
+            },
+            {
               "name": "locale",
               "type": "LocaleInput<CalendarLocale>",
-              "description": "Locale id or inline {@link CalendarLocale} overrides for day/month names and control labels."
+              "description": "Locale id or inline {@link CalendarLocale} overrides for day/month names and control labels. Screen readers hear days and weekday headers as `Intl` names them for its `code`; for a language `Intl` lacks, in the app locale."
+            },
+            {
+              "name": "max",
+              "type": "CalendarDateValue",
+              "description": "Latest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored.",
+              "default": "null"
+            },
+            {
+              "name": "min",
+              "type": "CalendarDateValue",
+              "description": "Earliest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored.",
+              "default": "null"
             },
             {
               "name": "mode",
@@ -2382,7 +2399,7 @@
             {
               "name": "showYearSelect",
               "type": "boolean",
-              "description": "Replaces the static year caption with a `ui-select` year picker listing the current year back 100 years — years beyond that range are unreachable from the UI (navigate with {@link previousMonth} or set {@link selected} instead).",
+              "description": "Replaces the static year caption with a `ui-select` year picker. It lists {@link yearRange}, else the years of {@link min} to {@link max} (a missing end reaching 100 years from the other and always including the current year), else the current year back 100 years. With nothing selected the calendar opens within {@link yearRange}.",
               "default": "false"
             },
             {
@@ -2393,9 +2410,14 @@
             },
             {
               "name": "weekStartsOn",
-              "type": "0 | 1 | 2 | 3 | 4 | 5 | 6",
+              "type": "CalendarWeekStart",
               "description": "First column of the week as a `Date.getDay()` index — `0` = Sunday (default), `1` = Monday, … `6` = Saturday. Rotates both the weekday header and the leading blank cells of the grid.",
               "default": "0"
+            },
+            {
+              "name": "yearRange",
+              "type": "CalendarYearRange",
+              "description": "The years the year select lists, both ends included. Overrides what {@link min} and {@link max} imply."
             }
           ],
           "outputs": [
@@ -3752,7 +3774,7 @@
           "file": "packages/components/ui/collapsible/sub/collapsible-trigger.component.ts",
           "kind": "component",
           "selector": "ui-collapsible-trigger",
-          "description": "",
+          "description": "Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself; wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or tab stop of its own. Keys and clicks that type into a projected field never toggle, so an editable-only trigger is toggled by the pointer beside the field: give it a button too if keyboard users must reach it.",
           "inputs": [
             {
               "name": "class",
@@ -6499,21 +6521,42 @@
               "default": "false"
             },
             {
+              "name": "disabledDate",
+              "type": "(date: Date) => boolean",
+              "description": "Rejects individual days; see the calendar's `disabledDate`."
+            },
+            {
               "name": "locale",
               "type": "string",
               "description": "BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`."
             },
             {
+              "name": "max",
+              "type": "CalendarDateValue",
+              "description": "Latest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `max`.",
+              "default": "null"
+            },
+            {
+              "name": "min",
+              "type": "CalendarDateValue",
+              "description": "Earliest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `min`.",
+              "default": "null"
+            },
+            {
               "name": "placeholder",
               "type": "string",
-              "description": "Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one.",
-              "default": "'Pick a date'"
+              "description": "Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one. Defaults to the locale dictionary's `datePlaceholder`."
             },
             {
               "name": "showTime",
               "type": "boolean",
               "description": "Adds the calendar's time-of-day selector and includes 2-digit hours and minutes in the trigger label. Also changes dismissal: with time on, picking a day keeps the popup open so the time can still be set, instead of closing on selection (see {@link onDateSelect}).",
               "default": "false"
+            },
+            {
+              "name": "yearRange",
+              "type": "CalendarYearRange",
+              "description": "The years the year select lists; derived from {@link min} and {@link max} when unset."
             }
           ],
           "outputs": [
@@ -6545,21 +6588,42 @@
               "default": "false"
             },
             {
+              "name": "disabledDate",
+              "type": "(date: Date) => boolean",
+              "description": "Rejects individual days; see the calendar's `disabledDate`."
+            },
+            {
               "name": "locale",
               "type": "string",
               "description": "BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`."
             },
             {
+              "name": "max",
+              "type": "CalendarDateValue",
+              "description": "Latest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `max`.",
+              "default": "null"
+            },
+            {
+              "name": "min",
+              "type": "CalendarDateValue",
+              "description": "Earliest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `min`.",
+              "default": "null"
+            },
+            {
               "name": "placeholder",
               "type": "string",
-              "description": "Muted text on the trigger while no start date is chosen. Once only a start exists the label becomes `<start> - ...`; with both it is `<start> - <end>`.",
-              "default": "'Pick a date range'"
+              "description": "Muted text on the trigger while no start date is chosen. Once only a start exists the label becomes `<start> - ...`; with both it is `<start> - <end>`. Defaults to the locale dictionary's `dateRangePlaceholder`."
             },
             {
               "name": "showTime",
               "type": "boolean",
               "description": "Adds the calendar's start/end time selectors (reported through {@link timeRangeChange}, kept separate from the dates) and appends 2-digit hours and minutes to both trigger labels. It also suppresses the auto-close once both ends are picked, so the times can still be set.",
               "default": "false"
+            },
+            {
+              "name": "yearRange",
+              "type": "CalendarYearRange",
+              "description": "The years the year select lists; derived from {@link min} and {@link max} when unset."
             }
           ],
           "outputs": [
@@ -9036,7 +9100,7 @@
           "file": "packages/components/ui/infinite-canvas/infinite-canvas.component.ts",
           "kind": "component",
           "selector": "ui-infinite-canvas",
-          "description": "The infinite-canvas engine: an infinitely pannable and zoomable plane. It knows nothing about nodes, ports or connections — those belong to products built on top of it (`node-editor`, `whiteboard`, `mind-map`). What it owns is the hard part: the transform model, the pointer state machine, and (from phase 2) culling and recycling. ### Why the hot path looks the way it does The app is **zoneless**, so every signal write schedules a change-detection pass. Writing the viewport to a signal on `pointermove` would cost a full CD tick per frame and burn the frame budget before a pixel is drawn. So pan and zoom mutate one plain object and write `style.transform` directly from a `requestAnimationFrame` callback — Angular is not involved in a pan frame at all. That is what keeps panning smooth even when projected item components are expensive. `viewportChange` is therefore emitted when the interaction **settles**, not per frame. Read {@link viewport} for the live value. ```html <ui-infinite-canvas class=\"h-[600px] w-full\" #c=\"uiInfiniteCanvas\" /> <ui-button (click)=\"c.resetView()\">Reset</ui-button> ```",
+          "description": "The infinite-canvas engine: an infinitely pannable and zoomable plane. It knows nothing about nodes, ports or connections — those belong to products built on top of it (`node-editor`, `whiteboard`, `mind-map`). What it owns is the hard part: the transform model, the pointer state machine, and (from phase 2) culling and recycling. ### Why the hot path looks the way it does The app is **zoneless**, so every signal write schedules a change-detection pass. Writing the viewport to a signal on `pointermove` would cost a full CD tick per frame and burn the frame budget before a pixel is drawn. So pan and zoom mutate one plain object and write `style.transform` directly from a `requestAnimationFrame` callback — Angular is not involved in a pan frame at all. That is what keeps panning smooth even when projected item components are expensive. `viewportChange` is therefore emitted when the interaction **settles**, not per frame. Read {@link viewport} for the live value. ### Controls on the canvas Content keeps what it uses. A field (shadow-root ones included) or a widget that works with arrows keeps its keys, as does any control that has already called `preventDefault()`; arrows, `+`, `-` and `0` still drive the canvas from a button, link or checkbox. A press on a control is that control's, inside an item or projected outside one, while a press on anything else outside an item pans. ```html <ui-infinite-canvas class=\"h-[600px] w-full\" #c=\"uiInfiniteCanvas\" /> <ui-button (click)=\"c.resetView()\">Reset</ui-button> ```",
           "inputs": [
             {
               "name": "ariaLabel",
@@ -10464,6 +10528,11 @@
               "description": "`aria-labelledby` for the visually hidden input, when an external element already labels the field."
             },
             {
+              "name": "characters",
+              "type": "InputOtpCharacters",
+              "description": "What the code is made of. `digits` rejects everything else; `alphanumeric` asks touch devices for a text keyboard. Unset, letters and digits are both accepted behind a numeric keypad."
+            },
+            {
               "name": "class",
               "type": "string",
               "description": "Extra classes merged onto the row that holds the slots, not onto an individual slot.",
@@ -10495,15 +10564,20 @@
             {
               "name": "value",
               "type": "string",
-              "description": "Two-way code. Typed input is stripped to alphanumerics, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
+              "description": "Two-way code. Typed input is stripped to {@link characters}, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
               "default": "''"
             }
           ],
           "outputs": [
             {
+              "name": "completed",
+              "type": "string",
+              "description": "The full code, once, when a user edit fills the last slot, or changes a full code with a new one (paste, autofill). Retyping a character of a full code, undo and redo do not emit, and neither does a write from outside."
+            },
+            {
               "name": "value",
               "type": "string",
-              "description": "Two-way code. Typed input is stripped to alphanumerics, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
+              "description": "Two-way code. Typed input is stripped to {@link characters}, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
               "default": "''"
             }
           ],
@@ -19763,6 +19837,12 @@
               "description": "Total lifetime in ms. Purely presentational here — it is the denominator of the progress bar; the actual dismissal timer lives in `ToastService`."
             },
             {
+              "name": "inLiveRegion",
+              "type": "boolean",
+              "description": "Set when an `aria-live` region already surrounds the toast, as inside `ui-toaster`. A polite toast then declares no region of its own — one inserted together with its text is announced unreliably. A `destructive` toast stays an `alert`.",
+              "default": "false"
+            },
+            {
               "name": "loading",
               "type": "boolean | undefined",
               "description": "Renders a spinner ahead of the title. Set by `ToastService.loading()` / `promise()` while work is in flight.",
@@ -19818,6 +19898,11 @@
               "type": "\"start\" | \"center\" | \"end\"",
               "description": "Horizontal anchor of the stack (default `'end'`). `'start'`/`'end'` are direction-aware and flip under RTL. The stack is capped at `420px` wide and shrinks to the viewport on small screens.",
               "default": "'end'"
+            },
+            {
+              "name": "maxVisible",
+              "type": "number",
+              "description": "Most toasts on screen at once; the rest queue until one leaves. Unset, there is no limit. The limit lives on `ToastService`, so it applies to every toaster."
             },
             {
               "name": "vertical",

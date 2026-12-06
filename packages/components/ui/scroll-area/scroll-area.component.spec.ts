@@ -251,6 +251,27 @@ describe('ScrollAreaComponent', () => {
     expect(viewport.scrollTop).toBeCloseTo(scrolled);
   });
 
+  it('measures a thumb drag on the rendered track, scaled as the track is drawn', () => {
+    component.orientation.set('both');
+    fixture.detectChanges();
+    applyMetrics(bothDragMetrics);
+    const thumb = fixture.debugElement.query(By.css('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]'))
+      .nativeElement as HTMLElement;
+    const track = thumb.parentElement!;
+    // jsdom has no layout: a 100px track drawn at twice its size.
+    Object.defineProperty(track, 'offsetHeight', { configurable: true, get: () => 100 });
+    Object.defineProperty(track, 'clientHeight', { configurable: true, get: () => 100 });
+    track.getBoundingClientRect = () => new DOMRect(0, 0, 10, 200);
+    track.style.padding = '0px';
+
+    thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 95, clientY: 100 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 95, clientY: 118 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+    // 18px of a 200px track whose thumb takes a tenth, over 1692px of scroll.
+    expect(getViewport().scrollTop).toBeCloseTo(169.2);
+  });
+
   it('a drag whose mouseup never reached the window ends on a new grab or on a move with no button held', () => {
     component.orientation.set('both');
     fixture.detectChanges();
@@ -261,10 +282,10 @@ describe('ScrollAreaComponent', () => {
         .nativeElement as HTMLElement;
 
     try {
-      thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 95, clientY: 100 }));
+      thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 95, clientY: 100 }));
       globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 95, clientY: 150 }));
       // The mouseup is lost (released over an iframe); the user grabs the other thumb.
-      thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 195 }));
+      thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 10, clientY: 195 }));
       globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 30, clientY: 120 }));
 
       expect(viewport.scrollLeft).toBeCloseTo(200);

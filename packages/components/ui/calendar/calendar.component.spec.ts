@@ -41,10 +41,8 @@ describe('CalendarComponent', () => {
         fixture.componentRef.setInput('weekStartsOn', 1);
         fixture.detectChanges();
 
-        const grid = (fixture.nativeElement as HTMLElement)
-            .querySelector('[data-slot="calendar-filler"]')!.parentElement!;
-        const cells = [...grid.children].map(c =>
-            (c as HTMLElement).dataset['slot'] === 'calendar-filler' ? '' : c.textContent!.trim());
+        const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody td')]
+            .map(cell => cell.textContent!.trim());
         // 1 Feb 2024 is a Thursday: Monday-first weeks open with three fillers.
         expect(cells).toEqual(['', '', '', ...Array.from({ length: 29 }, (...[, i]) => String(i + 1))]);
     });
@@ -345,9 +343,7 @@ describe('CalendarComponent', () => {
             fixture.componentRef.setInput('selected', new Date(2024, 2, 1));
             fixture.detectChanges();
 
-            const dayBtn = fixture.debugElement.queryAll(By.css('ui-button'))
-                .find(b => b.nativeElement.textContent!.trim() === '15')!;
-            (dayBtn.nativeElement as HTMLElement).querySelector('button')!.click();
+            dayButton(fixture.nativeElement, 15).click();
             fixture.detectChanges();
 
             const val = component.selected() as Date;
@@ -688,7 +684,7 @@ describe('CalendarComponent — i18n integration', () => {
         const fixture = TestBed.createComponent(CalendarComponent);
         fixture.detectChanges();
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels).toEqual(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']);
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -703,7 +699,7 @@ describe('CalendarComponent — i18n integration', () => {
         const fixture = TestBed.createComponent(CalendarComponent);
         fixture.detectChanges();
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels).toContain('א׳');
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -719,7 +715,7 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.componentRef.setInput('locale', 'fr');
         fixture.detectChanges();
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels[0]).toBe('Di');
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -736,7 +732,7 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.detectChanges();
 
         const enDayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(enDayLabels[0]).toBe('Su');
 
@@ -744,7 +740,7 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.detectChanges();
 
         const arDayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(arDayLabels[0]).toBe('أح');
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -785,10 +781,280 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.detectChanges();
 
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels).toEqual(['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6']);
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
         expect(calendarDiv.attributes['dir']).toBe('rtl');
+    });
+});
+
+const dayButton = (host: HTMLElement, day: number): HTMLButtonElement =>
+    [...host.querySelectorAll('button')].find(button => button.textContent!.trim() === String(day))!;
+
+const clock = (date: Date | null): string | null =>
+    date && `${date.getDate()} ${date.getHours()}:${date.getMinutes()}`;
+
+describe('CalendarComponent — the single time field over several dates', () => {
+    function render(mode: 'range' | 'multi', selected: unknown) {
+        const fixture = TestBed.createComponent(CalendarComponent);
+        fixture.componentRef.setInput('mode', mode);
+        fixture.componentRef.setInput('showTimeSelect', true);
+        fixture.componentRef.setInput('selected', selected);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const type = (value: string): void => {
+            const field = host.querySelector<HTMLInputElement>('input#time')!;
+            field.value = value;
+            field.dispatchEvent(new Event('change'));
+            fixture.detectChanges();
+        };
+        const pick = (day: number): void => {
+            dayButton(host, day).click();
+            fixture.detectChanges();
+        };
+        const range = () => {
+            const { start, end } = fixture.componentInstance.selected() as DateRange;
+            return [clock(start), clock(end)];
+        };
+        const dates = () => (fixture.componentInstance.selected() as Date[]).map(clock);
+        const field = () => host.querySelector<HTMLInputElement>('input#time')!.value;
+        return { fixture, type, pick, range, dates, field };
+    }
+
+    it('stamps every selected date and keeps the shape of the selection', () => {
+        const range = render('range', { start: new Date(2023, 0, 10), end: new Date(2023, 0, 15) });
+        range.type('14:30');
+        expect(range.range()).toEqual(['10 14:30', '15 14:30']);
+
+        const halfOpen = render('range', { start: new Date(2023, 0, 10), end: null });
+        halfOpen.type('14:30');
+        expect(halfOpen.range()).toEqual(['10 14:30', null]);
+
+        const multi = render('multi', [new Date(2023, 0, 3), new Date(2023, 0, 8)]);
+        multi.type('08:05');
+        expect(multi.dates()).toEqual(['3 8:5', '8 8:5']);
+        expect(multi.field()).toBe('08:05');
+    });
+
+    it('gives the field time to days picked afterwards, also when it was typed before any day', () => {
+        const range = render('range', null);
+        range.type('09:15');
+        expect(range.fixture.componentInstance.selected()).toBeNull();
+
+        const today = new Date().getDate();
+        const [first, second] = today === 1 ? [2, 3] : [1, 2];
+        range.pick(first);
+        range.pick(second);
+        expect(range.range()).toEqual([`${first} 9:15`, `${second} 9:15`]);
+        // Not setInput: it skips a value equal to the last one set that way.
+        range.fixture.componentInstance.selected.set(null);
+        range.fixture.detectChanges();
+        expect(range.field()).toBe('');
+
+        // A selection set from outside spends it too: clearing that must not bring it back.
+        const preset = render('multi', []);
+        preset.type('14:00');
+        preset.fixture.componentInstance.selected.set([new Date(2023, 0, 3)]);
+        preset.fixture.detectChanges();
+        preset.fixture.componentInstance.selected.set([]);
+        preset.fixture.detectChanges();
+        expect(preset.field()).toBe('');
+
+        const multi = render('multi', [new Date(2023, 0, 3, 7, 45)]);
+        multi.pick(9);
+        expect(multi.dates()).toEqual(['3 7:45', '9 7:45']);
+    });
+
+    it("closes a one-day range when the start's own day is picked again, whatever its time", () => {
+        const fixture = TestBed.createComponent(CalendarComponent);
+        fixture.componentRef.setInput('mode', 'range');
+        fixture.componentRef.setInput('selected', { start: new Date(2023, 2, 9, 14, 30), end: null });
+        fixture.detectChanges();
+
+        dayButton(fixture.nativeElement, 9).click();
+        fixture.detectChanges();
+
+        const { start, end } = fixture.componentInstance.selected() as DateRange;
+        expect([clock(start), clock(end)]).toEqual(['9 14:30', '9 14:30']);
+        expect(dayButton(fixture.nativeElement, 9).getAttribute('aria-describedby')).toMatch(/-selected$/);
+    });
+});
+
+describe('CalendarComponent — constrained dates', () => {
+    function render(inputs: Record<string, unknown>) {
+        const fixture = TestBed.createComponent(CalendarComponent);
+        for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+        fixture.detectChanges();
+        return { fixture, host: fixture.nativeElement as HTMLElement, calendar: fixture.componentInstance };
+    }
+
+    it('refuses days before min, after max or rejected by disabledDate, by click and by time field', () => {
+        const { fixture, host, calendar } = render({
+            mode: 'multi',
+            selected: [new Date(2024, 2, 20)],
+            // A time of day on the bounds must not exclude the bound's own day.
+            min: new Date(2024, 2, 5, 15, 0),
+            max: '2024-03-25',
+            disabledDate: (date: Date) => date.getDate() === 12,
+        });
+
+        for (const day of [4, 5, 12, 25, 26]) {
+            dayButton(host, day).click();
+            fixture.detectChanges();
+        }
+
+        expect((calendar.selected() as Date[]).map(date => date.getDate())).toEqual([20, 5, 25]);
+        const refused = [4, 5, 12, 25, 26].map(day => dayButton(host, day).getAttribute('aria-disabled'));
+        expect(refused).toEqual(['true', null, 'true', null, 'true']);
+
+        const timed = render({ showTimeSelect: true, disabledDate: () => true });
+        const field = timed.host.querySelector<HTMLInputElement>('input#time')!;
+        field.value = '10:00';
+        field.dispatchEvent(new Event('change'));
+        expect(timed.calendar.selected()).toBeNull();
+    });
+
+    it('lists the years of yearRange, else of min and max, else the last hundred', () => {
+        const thisYear = new Date().getFullYear();
+        const span = (inputs: Record<string, unknown>) => {
+            const years = render(inputs).calendar.years();
+            return [years.at(-1), years[0]];
+        };
+
+        expect(span({})).toEqual([thisYear - 100, thisYear]);
+        expect(span({ min: new Date(2020, 0, 1), max: new Date(2040, 0, 1) })).toEqual([2020, 2040]);
+        // An open end reaches a hundred years from the given bound and never drops the current year.
+        expect(span({ min: new Date(thisYear, 0, 1) })).toEqual([thisYear, thisYear + 100]);
+        expect(span({ min: new Date(1800, 0, 1) })).toEqual([1800, thisYear]);
+        expect(span({ max: new Date(1990, 0, 1) })).toEqual([1890, 1990]);
+        expect(span({ max: new Date(thisYear + 150, 0, 1) })).toEqual([thisYear, thisYear + 150]);
+        expect(span({ min: new Date(2020, 0, 1), yearRange: { from: 2000, to: 2002 } })).toEqual([2000, 2002]);
+    });
+
+    it('opens on the closest allowed month when nothing is selected', () => {
+        const later = render({ min: new Date(2200, 4, 10) }).calendar;
+        expect([later.currentYear(), later.currentMonth()]).toEqual([2200, 4]);
+
+        const earlier = render({ max: new Date(1990, 7, 3) }).calendar;
+        expect([earlier.currentYear(), earlier.currentMonth()]).toEqual([1990, 7]);
+
+        const born = render({ yearRange: { from: 1920, to: 2010 } }).calendar;
+        expect([born.currentYear(), born.currentMonth()]).toEqual([2010, 11]);
+
+        const planned = render({ yearRange: { from: 2200, to: 2210 } }).calendar;
+        expect([planned.currentYear(), planned.currentMonth()]).toEqual([2200, 0]);
+    });
+});
+
+describe('CalendarComponent — what assistive technology reads', () => {
+    it('names each day with its full date and exposes selected, in-range and today state', () => {
+        const fixture = TestBed.createComponent(CalendarComponent);
+        fixture.componentRef.setInput('mode', 'range');
+        fixture.componentRef.setInput('selected', { start: new Date(2024, 2, 10), end: new Date(2024, 2, 12, 14, 30) });
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const read = (day: number) => {
+            const button = dayButton(host, day);
+            const description = button.getAttribute('aria-describedby');
+            return [
+                button.getAttribute('aria-label'),
+                button.closest('td')!.getAttribute('aria-selected'),
+                description && host.querySelector(`#${description}`)!.textContent!.trim(),
+            ];
+        };
+
+        expect(read(10)).toEqual(['Sunday, March 10, 2024', 'true', 'Range start']);
+        expect(read(11)).toEqual(['Monday, March 11, 2024', 'true', 'In selected range']);
+        expect(read(12)).toEqual(['Tuesday, March 12, 2024', 'true', 'Range end']);
+        expect(read(13)).toEqual(['Wednesday, March 13, 2024', 'false', null]);
+
+        const grid = host.querySelector('[role="grid"]')!;
+        expect([grid.getAttribute('aria-label'), grid.getAttribute('aria-multiselectable')]).toEqual(['March 2024', 'true']);
+        const headers = [...grid.querySelectorAll('th')].map(cell => cell.getAttribute('aria-label'));
+        expect(headers.slice(0, 2)).toEqual(['Sunday', 'Monday']);
+
+        fixture.componentRef.setInput('locale', 'de');
+        fixture.componentRef.setInput('mode', 'single');
+        fixture.componentRef.setInput('selected', new Date(2024, 2, 10));
+        fixture.detectChanges();
+        expect(read(10)).toEqual(['Sonntag, 10. März 2024', 'true', 'Ausgewählt']);
+
+        // A binding can hand over null, which reads as no locale.
+        fixture.componentRef.setInput('locale', null);
+        fixture.detectChanges();
+        expect(read(10)[0]).toBe('Sunday, March 10, 2024');
+
+        const today = new Date();
+        fixture.componentInstance.onYearChange(String(today.getFullYear()));
+        fixture.componentInstance.onMonthChange(String(today.getMonth()));
+        fixture.detectChanges();
+        const current = [...host.querySelectorAll('[aria-current="date"]')].map(button => button.textContent!.trim());
+        expect(current).toEqual([String(today.getDate())]);
+    });
+});
+
+describe('CalendarComponent grid keys', () => {
+    function render(inputs: Record<string, unknown>) {
+        const fixture = TestBed.createComponent(CalendarComponent);
+        for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const stop = (): HTMLElement => host.querySelector<HTMLElement>('[data-slot="calendar-day"][tabindex="0"]')!;
+        const press = (key: string, modifiers: KeyboardEventInit = {}): string => {
+            stop().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
+            fixture.detectChanges();
+            const calendar = fixture.componentInstance;
+            return `${calendar.currentYear()}-${calendar.currentMonth() + 1}-${stop().textContent!.trim()}`;
+        };
+        return { fixture, host, stop, press };
+    }
+
+    it('moves the tab stop by day, week, month and year, and leaves other keys alone', () => {
+        const { press } = render({ selected: new Date(2024, 2, 15), min: new Date(2024, 2, 5) });
+
+        expect(press('ArrowRight')).toBe('2024-3-16');
+        expect(press('ArrowDown')).toBe('2024-3-23');
+        expect(press('ArrowUp')).toBe('2024-3-16');
+        expect(press('ArrowLeft')).toBe('2024-3-15');
+        expect(press('Home')).toBe('2024-3-10');
+        expect(press('End')).toBe('2024-3-16');
+        expect(press('PageDown')).toBe('2024-4-16');
+        expect(press('PageUp')).toBe('2024-3-16');
+        expect(press('PageDown', { shiftKey: true })).toBe('2025-3-16');
+        expect(press('ArrowRight', { ctrlKey: true })).toBe('2025-3-16');
+        expect(press('a')).toBe('2025-3-16');
+        expect(press('PageUp', { shiftKey: true })).toBe('2024-3-16');
+        // Stops at min instead of walking past it.
+        expect(press('PageUp')).toBe('2024-3-5');
+    });
+
+    it('never moves against the key from a month outside the bounds', () => {
+        const { press } = render({ selected: new Date(2024, 3, 1), max: new Date(2024, 2, 20) });
+
+        expect(press('ArrowRight')).toBe('2024-4-1');
+        expect(press('PageDown')).toBe('2024-4-1');
+        expect(press('ArrowLeft')).toBe('2024-3-20');
+    });
+
+    it('selects a first day when the single time field has no time yet', () => {
+        const { fixture, stop } = render({ showTimeSelect: true });
+
+        stop().click();
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.selected()).toBeInstanceOf(Date);
+    });
+});
+
+describe('CalendarComponent with an app locale that is no language tag', () => {
+    it('still names its days', async () => {
+        await TestBed.configureTestingModule({ imports: [CalendarComponent], providers: [provideUiLocale('x')] }).compileComponents();
+        const fixture = TestBed.createComponent(CalendarComponent);
+        fixture.componentRef.setInput('selected', new Date(2024, 2, 15));
+        fixture.detectChanges();
+
+        const day = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="calendar-day"][tabindex="0"]')!;
+        expect(day.getAttribute('aria-label')).toContain('2024');
     });
 });

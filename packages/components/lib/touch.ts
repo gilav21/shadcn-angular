@@ -567,6 +567,35 @@ export function isDragHeld(cleanup: (() => void) | null | undefined, press: Mous
     return Array.from(press.touches).some(isFinger) && !Array.from(press.changedTouches ?? []).some(isFinger);
 }
 
+/** The `MouseEvent.buttons` bit of each `MouseEvent.button`: the middle and right bits are swapped. */
+const BUTTONS_BIT: readonly number[] = [1, 4, 2, 8, 16];
+
+/**
+ * The mouse listeners of a drag. One started by a press ends with the
+ * `mouseup` of that button, or, because that event can be swallowed (a context
+ * menu, a release the window never sees), with a move on which the button is no
+ * longer held.
+ */
+function mouseDragListeners(
+    start: MouseEvent | TouchEvent | undefined,
+    onMove: (clientX: number, clientY: number, event: MouseEvent) => void,
+    end: (event: MouseEvent) => void,
+): { readonly move: (event: MouseEvent) => void; readonly up: (event: MouseEvent) => void } {
+    const press = start && !('touches' in start) ? start : undefined;
+    // Only a press that reports its button as held can be trusted to report it
+    // as gone: a synthetic event reports no buttons at all.
+    const held = press ? press.buttons & (BUTTONS_BIT[press.button] ?? 0) : 0;
+    return {
+        move: (event) => {
+            if (held && (event.buttons & held) === 0) end(event);
+            else onMove(event.clientX, event.clientY, event);
+        },
+        up: (event) => {
+            if (!press || event.button === press.button) end(event);
+        },
+    };
+}
+
 /**
  * Unified pointer tracking — handles both mouse and touch move/up events
  * for drag operations. Attaches to `window` so the pointer can leave
@@ -575,8 +604,12 @@ export function isDragHeld(cleanup: (() => void) | null | undefined, press: Mous
  * Pass the `mousedown` or `touchstart` that began the drag as `start` and the
  * drag follows that pointer alone: a mouse drag ignores fingers, and a touch
  * drag follows the finger that grabbed, ignoring the mouse and every other
- * finger. It ends when that finger leaves the screen. Without `start`, any
- * pointer moves it and the first release ends it.
+ * finger. It ends when that finger leaves the screen, or when the mouse button
+ * that was pressed is released — releasing another button changes nothing.
+ * Should that release never arrive, the next move without the button ends the
+ * drag, with that `mousemove` as `onEnd`'s event and no `onMove` for it; a test
+ * that starts a drag with `buttons` set must keep it set on its moves.
+ * Without `start`, any pointer moves it and the first release ends it.
  *
  * @returns A cleanup function to remove all listeners.
  */
@@ -595,7 +628,7 @@ export function onPointerDrag(
         cleanup();
         onEnd(event);
     };
-    const handleMouseMove = (e: MouseEvent): void => onMove(e.clientX, e.clientY, e);
+    const mouse = mouseDragListeners(start, onMove, end);
     const handleTouchMove = (e: TouchEvent): void => {
         const touch = findFinger(e.touches);
         if (!touch) {
@@ -613,8 +646,8 @@ export function onPointerDrag(
     };
 
     if (!byTouch) {
-        globalThis.window?.addEventListener('mousemove', handleMouseMove);
-        globalThis.window?.addEventListener('mouseup', end);
+        globalThis.window?.addEventListener('mousemove', mouse.move);
+        globalThis.window?.addEventListener('mouseup', mouse.up);
     }
     if (!byMouse) {
         globalThis.window?.addEventListener('touchmove', handleTouchMove, { passive: false });
@@ -623,8 +656,8 @@ export function onPointerDrag(
     }
 
     const cleanup = (): void => {
-        globalThis.window?.removeEventListener('mousemove', handleMouseMove);
-        globalThis.window?.removeEventListener('mouseup', end);
+        globalThis.window?.removeEventListener('mousemove', mouse.move);
+        globalThis.window?.removeEventListener('mouseup', mouse.up);
         globalThis.window?.removeEventListener('touchmove', handleTouchMove);
         globalThis.window?.removeEventListener('touchend', handleTouchEnd);
         globalThis.window?.removeEventListener('touchcancel', handleTouchEnd);

@@ -134,6 +134,16 @@ describe('ToastComponent — progress bar', () => {
         const bar = fixture.debugElement.query(By.css('[data-slot="toast-progress"]'));
         expect(bar).toBeNull();
     });
+
+    it('shows no countdown on a sticky toast', async () => {
+        const fixture = await make({
+            showCountdown: true,
+            duration: Infinity,
+            action: { label: 'Undo', onClick: () => undefined },
+        });
+        expect(fixture.debugElement.query(By.css('[data-slot="toast-progress"]'))).toBeNull();
+        expect(fixture.nativeElement.textContent).not.toContain('(');
+    });
 });
 
 describe('ToasterComponent', () => {

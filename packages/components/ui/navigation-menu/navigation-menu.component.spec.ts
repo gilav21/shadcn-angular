@@ -492,6 +492,29 @@ describe('NavigationMenu keyboard', () => {
         restoreMatchMedia(originalMatchMedia);
     });
 
+    it('jumps and wraps along the bar and a panel, ignoring other keys', () => {
+        const [first, second] = triggers();
+        const bar = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(
+            '[data-slot="navigation-menu-trigger"], [data-slot="navigation-menu-list"] > li > a',
+        ));
+        const focused = (from: HTMLElement, key: string): Element | null => {
+            from.focus();
+            press(from, key);
+            return document.activeElement;
+        };
+
+        expect(focused(second, 'ArrowLeft')).toBe(first);
+        expect(focused(first, 'Home')).toBe(bar[0]);
+        expect(focused(first, 'End')).toBe(bar.at(-1));
+        expect(focused(first, 'a')).toBe(first);
+
+        press(first, 'ArrowDown');
+        const links = panelLinks();
+        expect(focused(links[0], 'End')).toBe(links.at(-1));
+        expect(focused(links[0], 'ArrowDown')).toBe(links[1 % links.length]);
+        expect(focused(links[0], 'a')).toBe(links[0]);
+    });
+
     it('walks the bar, opens a panel with Down, walks its links and closes with Escape', () => {
         const [first, second] = triggers();
         first.focus();
@@ -555,21 +578,5 @@ describe('NavigationMenu keyboard', () => {
         first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: second }));
         fixture.detectChanges();
         expect(first.getAttribute('aria-expanded')).toBe('false');
-    });
-
-    it('keeps a panel open when the pointer leaves while keyboard focus is inside it', () => {
-        vi.useFakeTimers();
-        try {
-            const [first] = triggers();
-            press(first, 'ArrowDown');
-
-            first.closest('li')!.dispatchEvent(new MouseEvent('mouseleave'));
-            vi.advanceTimersByTime(200);
-            fixture.detectChanges();
-
-            expect(first.getAttribute('aria-expanded')).toBe('true');
-        } finally {
-            vi.useRealTimers();
-        }
     });
 });

@@ -205,6 +205,17 @@ describe('NodeEditorComponent', () => {
             expect(host.selection().nodes).toEqual([]);
         });
 
+        it('keeps the selection when the plane is pressed to pan or to open a menu', async () => {
+            pointer(nodeEl('a'), 'pointerdown', { clientX: 10, clientY: 10 });
+            await settle();
+            for (const button of [1, 2]) {
+                pointer(root, 'pointerdown', { button, clientX: 800, clientY: 500 });
+                pointer(root, 'pointerup', { button, clientX: 800, clientY: 500 });
+                await settle();
+            }
+            expect(host.selection().nodes).toEqual(['a']);
+        });
+
         it('marks the selected card, so selection is visible and not just modelled', async () => {
             pointer(nodeEl('a'), 'pointerdown', { clientX: 10, clientY: 10 });
             await settle();

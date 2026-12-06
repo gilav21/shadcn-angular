@@ -1600,6 +1600,7 @@ function collectDirSpecs(dir: string, uiDir: string, specs: Set<string>): void {
 }
 
 const VITEST_IMPORT_RE = /from\s+['"]vitest['"]/;
+const BROWSER_MODE_IMPORT_RE = /from\s+['"](?:vitest\/browser|@vitest\/browser[^'"]*)['"]/;
 const VI_UNSHIMMABLE_RE = /\bvi\.(mock|doMock|unmock|doUnmock|hoisted|importActual|importMock)\s*\(/;
 const FAKE_TIMER_OPTIONS_RE = /\bvi\.useFakeTimers\s*\(\s*\{/;
 
@@ -1614,6 +1615,9 @@ export function lintPortableSpec(specFile: string, content: string): string[] {
     const problems: string[] = [];
     if (!VITEST_IMPORT_RE.test(content)) {
         problems.push(`  ${specFile}: missing an explicit \`from 'vitest'\` import (globals reliance breaks jest consumers)`);
+    }
+    if (BROWSER_MODE_IMPORT_RE.test(content)) {
+        problems.push(`  ${specFile}: vitest browser mode only loads in a real browser run — move those cases to *${BROWSER_SPEC_SUFFIX}`);
     }
     const unshimmable = VI_UNSHIMMABLE_RE.exec(content);
     if (unshimmable) {

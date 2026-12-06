@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { FileUploadComponent } from './file-upload.component';
 import type { CropResult } from './file-upload.types';
 import {
@@ -18,10 +18,18 @@ import {
  * `file-upload.component.spec.ts` and `file-upload.dom.spec.ts` are the
  * untouched backward-compatibility gate. The crop specs that decode real
  * image pixels live in `file-upload.crop.browser.spec.ts`: jsdom has no
- * canvas, `createImageBitmap` or `URL.createObjectURL`.
+ * canvas or `createImageBitmap`. Dragging the crop box needs neither.
  *
  * The component stays transport-agnostic throughout: nothing here uploads.
  */
+
+// jsdom has no object-URL APIs; the crop panel previews the held image with one.
+const urlApi = URL as unknown as {
+    createObjectURL?: (blob: unknown) => string;
+    revokeObjectURL?: (url: string) => void;
+};
+urlApi.createObjectURL ??= () => 'blob:mock';
+urlApi.revokeObjectURL ??= () => undefined;
 
 // ── DataTransfer fakes ───────────────────────────────────────────
 
@@ -315,5 +323,36 @@ describe('FileUploadComponent — inline crop', () => {
 
         expect(upload.isCropOpen()).toBe(false);
         expect(upload.files().map(f => f.file.name)).toEqual(['doc.pdf']);
+    });
+
+    it('a mouse drag moves the crop box, and a drag on its handle resizes it', () => {
+        TestBed.configureTestingModule({ imports: [FeaturesHostComponent] });
+        const fixture = TestBed.createComponent(FeaturesHostComponent);
+        fixture.componentInstance.cropImages.set(true);
+        fixture.detectChanges();
+        const upload: FileUploadComponent = fixture.debugElement.query(By.directive(FileUploadComponent)).componentInstance;
+        const part = (slot: string): HTMLElement => fixture.nativeElement.querySelector(`[data-slot="${slot}"]`);
+        const drag = (target: HTMLElement, dx: number, dy: number): void => {
+            target.dispatchEvent(new MouseEvent('mousedown', { clientX: 10, clientY: 10, bubbles: true, cancelable: true }));
+            globalThis.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 10 + dx, clientY: 10 + dy }));
+            globalThis.dispatchEvent(new MouseEvent('mouseup'));
+            fixture.detectChanges();
+        };
+
+        upload.addFiles([new File(['x'], 'photo.png', { type: 'image/png' })]);
+        fixture.detectChanges();
+        const image = part('file-upload-crop-frame').querySelector('img')!;
+        Object.defineProperties(image, { naturalWidth: { value: 400 }, naturalHeight: { value: 200 } });
+        image.dispatchEvent(new Event('load'));
+        upload.setCropRect({ x: 0, y: 0, width: 100, height: 100 });
+        fixture.detectChanges();
+
+        // The 400px-wide image is shown 200px wide, so a pointer pixel is two image pixels.
+        vi.spyOn(part('file-upload-crop-frame'), 'getBoundingClientRect').mockReturnValue({ width: 200 } as DOMRect);
+        drag(part('file-upload-crop-box'), 20, 10);
+        drag(part('file-upload-crop-handle'), 50, 20);
+
+        const { left, top, width, height } = part('file-upload-crop-box').style;
+        expect({ left, top, width, height }).toEqual({ left: '10%', top: '10%', width: '50%', height: '70%' });
     });
 });

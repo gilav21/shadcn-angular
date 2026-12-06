@@ -231,6 +231,32 @@ describe('TreeContextMenuDirective', () => {
     });
   });
 
+  it('opens for the active node on a menu-key gesture, and for none on a right click or a hidden node', async () => {
+    const { fixture, comp, treeEl, item } = setup();
+    const tree = treeEl.querySelector<HTMLElement>('[role="tree"]') as HTMLElement;
+    const press = async (target: HTMLElement | null): Promise<void> => {
+      target?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const row = (id: string): HTMLElement => item(id).firstElementChild as HTMLElement;
+    const expander = (): HTMLElement => item('src').querySelector('button') as HTMLElement;
+    // The menu key reaches the focused root as a contextmenu with the primary button.
+    const menu = (button: number): number => {
+      tree.dispatchEvent(new MouseEvent('contextmenu', { button, bubbles: true, cancelable: true }));
+      return comp.events.length;
+    };
+
+    await press(expander());
+    await press(row('main'));
+    expect(menu(0)).toBe(1);
+    expect(comp.events[0].node).toMatchObject({ key: 'main' });
+    expect(menu(2)).toBe(1);
+
+    await press(expander());
+    expect(menu(0)).toBe(1);
+  });
+
   it('is a no-op when right-clicking outside any tree item', () => {
     const { comp, treeEl } = setup();
     const outside = treeEl.querySelector<HTMLElement>('.not-an-item span') as HTMLElement;

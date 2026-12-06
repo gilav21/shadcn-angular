@@ -315,6 +315,7 @@
       "calendar/calendar.component.css",
       "calendar/calendar.component.html",
       "calendar/calendar.component.ts",
+      "calendar/calendar.utils.ts",
       "calendar/index.ts"
     ],
     "libFiles": [
@@ -435,6 +436,9 @@
       "collapsible/index.ts",
       "collapsible/sub/collapsible-content.component.ts",
       "collapsible/sub/collapsible-trigger.component.ts"
+    ],
+    "libFiles": [
+      "a11y.ts"
     ],
     "testFiles": [
       "collapsible/collapsible.component.spec.ts"
@@ -622,6 +626,7 @@
       "date-picker/sub/date-range-picker.component.ts"
     ],
     "libFiles": [
+      "i18n/calendar.locales.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -950,7 +955,6 @@
       "data-table/data-table-grid-semantics.spec.ts",
       "data-table/data-table-key-scope.spec.ts",
       "data-table/data-table-paste.spec.ts",
-      "data-table/data-table-pinned-resize.spec.ts",
       "data-table/data-table-query.spec.ts",
       "data-table/data-table-roving-focus.spec.ts",
       "data-table/data-table-view-state.spec.ts",
@@ -1324,6 +1328,7 @@
       "infinite-canvas/infinite-canvas.types.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -3437,6 +3442,7 @@
       "bento-grid/sub/bento-grid-item.component.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -4014,6 +4020,7 @@
       "shortcut-bindings-dialog/shortcut-bindings-dialog.locales.ts"
     ],
     "libFiles": [
+      "i18n/common.locales.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",

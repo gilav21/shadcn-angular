@@ -4,6 +4,9 @@ import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
 import { CalendarComponent, type DateRange } from '../../../../../packages/components/ui';
 import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
 
+const today = new Date();
+const inDays = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+
 @Component({
   selector: 'app-calendar-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +46,18 @@ import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
           <ui-calendar mode="range" [showTimeSelect]="true" timeMode="range" class="rounded-md border shadow" />
         </div>
         <div class="space-y-2">
+          <h3 class="font-medium">{{ t().modes.constrained }}</h3>
+          <ui-calendar
+            mode="range"
+            [showYearSelect]="true"
+            [min]="firstDay"
+            [max]="lastDay"
+            [disabledDate]="isWeekend"
+            class="rounded-md border shadow"
+          />
+          <p class="text-sm text-muted-foreground max-w-full sm:max-w-[18rem]">{{ t().captions.constrained }}</p>
+        </div>
+        <div class="space-y-2">
           <h3 class="font-medium">{{ t().modes.startMonString }}</h3>
           <ui-calendar mode="single" [weekStartsOn]="1" selected="2024-01-01" class="rounded-md border shadow" />
         </div>
@@ -78,6 +93,9 @@ import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
 })
 export class CalendarDemoComponent {
   private readonly localeId = inject(UI_LOCALE_ID);
+  protected readonly firstDay = inDays(0);
+  protected readonly lastDay = inDays(60);
+  protected readonly isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6;
   protected readonly t = computed(
     () => CALENDAR_DEMO_LOCALES[this.localeId()] ?? CALENDAR_DEMO_LOCALES['en'],
   );

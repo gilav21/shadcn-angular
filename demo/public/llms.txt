@@ -1037,7 +1037,7 @@ Month-grid date calendar for selecting single dates with localized weekdays.
 - Category: data-display
 - Depends on: `button`, `select`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `locale: LocaleInput<CalendarLocale>`, `mode: CalendarMode = 'single'`, `rtl: boolean = false`, `selected: Date | DateRange | Date[] | string | string[] | null = null`, `selectedTimeRange: TimeRange = { start: '', end: '' }`, `showMonthSelect: boolean = false`, `showTimeSelect: boolean = false`, `showYearSelect: boolean = false`, `timeMode: CalendarTimeMode = 'single'`, `weekStartsOn: 0 | 1 | 2 | 3 | 4 | 5 | 6 = 0`
+- Inputs: `class: string = ''`, `disabledDate: (date: Date) => boolean`, `locale: LocaleInput<CalendarLocale>`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `mode: CalendarMode = 'single'`, `rtl: boolean = false`, `selected: Date | DateRange | Date[] | string | string[] | null = null`, `selectedTimeRange: TimeRange = { start: '', end: '' }`, `showMonthSelect: boolean = false`, `showTimeSelect: boolean = false`, `showYearSelect: boolean = false`, `timeMode: CalendarTimeMode = 'single'`, `weekStartsOn: CalendarWeekStart = 0`, `yearRange: CalendarYearRange`
 - Outputs: `rtl: boolean`, `selected: Date | DateRange | Date[] | string | string[] | null`, `selectedTimeRange: TimeRange`
 
 ```html
@@ -1752,7 +1752,7 @@ Transient notification messages that stack and auto-dismiss from a corner.
 - Category: feedback
 - Depends on: none
 - npm dependencies: none
-- Inputs: `action: { label: string; onClick: () => void }`, `class: string = ''`, `countdownSeconds: number | undefined`, `createdAt: number | undefined`, `description: string`, `duration: number | undefined`, `loading: boolean | undefined = false`, `locale: LocaleInput<CommonLocale>`, `showCountdown: boolean | undefined = false`, `title: string`, `variant: ToastVariant = 'default'`
+- Inputs: `action: { label: string; onClick: () => void }`, `class: string = ''`, `countdownSeconds: number | undefined`, `createdAt: number | undefined`, `description: string`, `duration: number | undefined`, `inLiveRegion: boolean = false`, `loading: boolean | undefined = false`, `locale: LocaleInput<CommonLocale>`, `showCountdown: boolean | undefined = false`, `title: string`, `variant: ToastVariant = 'default'`
 - Outputs: `closed: void`
 
 ```html
@@ -1856,7 +1856,7 @@ Popover date and date-range picker combining an input trigger with a calendar.
 - Category: form
 - Depends on: `calendar`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `locale: string`, `placeholder: string = 'Pick a date'`, `showTime: boolean = false`
+- Inputs: `class: string = ''`, `date: Date | null = null`, `disabled: boolean = false`, `disabledDate: (date: Date) => boolean`, `locale: string`, `max: CalendarDateValue = null`, `min: CalendarDateValue = null`, `placeholder: string`, `showTime: boolean = false`, `yearRange: CalendarYearRange`
 - Outputs: `dateChange: Date | null`
 
 ```html
@@ -2006,8 +2006,8 @@ Segmented one-time-password input with individual slots and auto-advance.
 - Category: form
 - Depends on: none
 - npm dependencies: none
-- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<InputOtpLocale>`, `maxLength: number | undefined = DEFAULT_OTP_LENGTH`, `separator: number[] = [2]`, `value: string = ''`
-- Outputs: `value: string`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `characters: InputOtpCharacters`, `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<InputOtpLocale>`, `maxLength: number | undefined = DEFAULT_OTP_LENGTH`, `separator: number[] = [2]`, `value: string = ''`
+- Outputs: `completed: string`, `value: string`
 
 ```html
 <ui-input-otp />

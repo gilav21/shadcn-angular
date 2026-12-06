@@ -2435,9 +2435,8 @@ describe('RichTextEditorComponent — formatting, blocks & lists', () => {
     });
 
     it('names every table-drag listener in its teardown', () => {
-        // A mouse cell selection arms listeners on `document`. Torn down before
-        // the button is released, an unremoved one holds a .bind(this) reference
-        // and pins the whole component alive.
+        // A mouse cell selection arms listeners on the window. Torn down before
+        // the button is released, unremoved ones pin the whole component alive.
         //
         // Asserted against the source rather than by counting live listeners:
         // in this harness the handlers self-remove during teardown, which masks
@@ -2446,8 +2445,8 @@ describe('RichTextEditorComponent — formatting, blocks & lists', () => {
             (component as unknown as { releaseTableDragListeners(): void }).releaseTableDragListeners,
         );
 
-        for (const bound of ['onTableCellSelectMoveBound', 'onTableCellSelectUpBound']) {
-            expect(teardown).toContain(bound);
+        for (const cleanup of ['tableResizeCleanup', 'tableCellDragCleanup', 'tableCellMouseCleanup']) {
+            expect(teardown).toContain(cleanup);
         }
     });
 
@@ -6634,6 +6633,30 @@ describe('RichTextEditorComponent — table mouse, resize & cell selection', () 
         expect(component.tableCellSelected().every(c => c.classList.contains('rte-cell-selected'))).toBe(true);
     });
 
+    it('a cell drag outlives another button and ends on a move once its own is up unreported', () => {
+        const table = seedTable();
+        const [a1, a2, , , b2] = table.querySelectorAll('td');
+        const move = (cell: Element, buttons: number): void => {
+            const rect = cell.getBoundingClientRect();
+            document.dispatchEvent(new MouseEvent('mousemove', {
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.top + rect.height / 2,
+                buttons,
+                bubbles: true,
+            }));
+        };
+        a1.dispatchEvent(new MouseEvent('mousedown', { button: 0, buttons: 1, bubbles: true, cancelable: true }));
+
+        document.dispatchEvent(new MouseEvent('mouseup', { button: 2, buttons: 1, bubbles: true }));
+        move(a2, 1);
+        expect(component.tableCellSelected()).toHaveLength(2);
+
+        // The context menu swallowed the release: hovering must not extend.
+        move(b2, 0);
+        move(b2, 1);
+        expect(component.tableCellSelected()).toHaveLength(2);
+    });
+
     it('hovering near a cell right border sets the col-resize cursor', () => {
         const table = seedTable();
         const a1 = table.querySelectorAll('td')[0] as HTMLTableCellElement;
@@ -9454,12 +9477,14 @@ describe('RichTextEditorComponent — targeted branch coverage top-up', () => {
         doc.execCommand = saved;
     });
 
-    it('queryEditorCommandState returns false when queryCommandState is unavailable', () => {
-        const doc = document as unknown as { queryCommandState?: unknown };
-        const saved = doc.queryCommandState;
-        delete doc.queryCommandState;
-        expect(priv().queryEditorCommandState('bold')).toBe(false);
-        doc.queryCommandState = saved;
+    it('queryEditorCommandState returns undefined when queryCommandState is unavailable', () => {
+        // Shadowed, not deleted: a browser keeps the method on Document.prototype.
+        Object.defineProperty(document, 'queryCommandState', { value: undefined, configurable: true });
+        try {
+            expect(priv().queryEditorCommandState('bold')).toBeUndefined();
+        } finally {
+            delete (document as unknown as { queryCommandState?: unknown }).queryCommandState;
+        }
     });
 
     it('overlayAnchor falls back to the content root when no container is present', () => {

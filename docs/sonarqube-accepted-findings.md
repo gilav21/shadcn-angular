@@ -63,7 +63,7 @@ interactive role (it contains its own nested controls):
 | `virtual-scroll` container | Same `scrollable-region-focusable` case as `scroll-area`: an `overflow-auto` viewport with a `(scroll)` handler that drives the windowing. Without `tabindex="0"` a keyboard-only user cannot scroll the list at all (WCAG 2.1.1) — axe fails the story. It is a scroll container, not a control, so no interactive role applies. |
 | `file-viewer` content pane | Same: the `flex-1 overflow-auto` pane that scrolls the rendered document (PDF/DOCX/PPTX/image). Keyboard users reach it only via `tabindex="0"`; axe's `scrollable-region-focusable` requires it. |
 | `dock` container | Same: the dock strip is `overflow-x-auto` (it scrolls horizontally when the items exceed `max-w-[calc(100vw-2rem)]`), so axe requires the container to be focusable. The dock items themselves are separately focusable controls; the container is only a scrollport. |
-| `tree-item` header | An interactive composite: it carries `(click)` + `(keydown.enter)` + `(keydown.space)` activation and is the tree's per-item focus target, but it **contains** the expand-toggle `<button>`. It therefore can't be a native `<button>` (interactive nesting is invalid HTML) and can't take `role="button"` (a `button` role supports no focusable descendants — axe reports `nested-interactive`, a real WCAG 4.1.2 failure). The `tabindex="0"` is what makes its keyboard handlers reachable; removing it would strip keyboard activation from every tree item. |
+| `tree-item` header (`MouseEventWithoutKeyboardEquivalent`, `S6819`) | A pointer target only, `role="presentation"` (S6819 asks for `<img alt="">`, which cannot hold the row's content). The tree root holds DOM focus and names the active node in `aria-activedescendant` (the WAI-ARIA tree pattern), so every key is handled there. A key handler or `tabindex` on the row made one press toggle the node twice, which is the bug this shape fixes. |
 | `infinite-canvas` root | The engine's pannable/zoomable plane. It is a genuinely interactive widget — it owns `(pointerdown/move/up)`, `(wheel)` and `(keydown)` handlers, and arrow keys pan while `+`/`-` zoom — so `tabindex="0"` is what makes the whole component keyboard-operable at all (its spec's UC-12). No native control fits: it **contains** the consumer's projected item components, which have their own buttons and form controls, so a native `<button>` or `role="button"` would be invalid interactive nesting (axe `nested-interactive`, a real WCAG 4.1.2 failure). `role="application"` would satisfy "interactive" but is worse: it suppresses browse mode over every projected item, harming the accessibility of the consumer's own content. It is therefore a focusable labelled `role="region"`, the same shape as the scrollport cases above. |
 
 ## `Web:S6819` dialog — drawer
@@ -204,7 +204,7 @@ are marked **Reviewed / Safe** (via `scripts/sonar-hotspots-safe.mjs`):
 | Rule | Count | Why safe |
 | --- | --- | --- |
 | `S2245` (insecure randomness) | 29 | `Math.random()` drives **visual animations** only (confetti, particles, meteors, …) — never a security/cryptographic context. |
-| `S4036` (OS command from PATH) | 8 | The **dev CLI** and the maintainer tooling (`check-completeness`, `new-component`, `release-cli`, `release-package`, `package-build`, `migrate-core`, `check-fixture-pristine`) intentionally invoke `git`/`npm`/`npx` from `PATH`; every command is a fixed literal and no argument is attacker-controlled. Resolving these to absolute paths is not possible across the platforms the CLI supports. |
+| `S4036` (OS command from PATH) | 9 | The **dev CLI** and the maintainer tooling (`check-completeness`, `new-component`, `release-cli`, `release-package`, `package-build`, `migrate-core`, `check-fixture-pristine`, `baselines-lib`) intentionally invoke `git`/`npm`/`npx` from `PATH`; every command is a fixed literal and no argument is attacker-controlled. Resolving these to absolute paths is not possible across the platforms the CLI supports. |
 
 Result: Security Hotspots reviewed = 100%, 0 to-review.
 
@@ -391,3 +391,11 @@ event, and no non-deprecated property carries it. Without the check, confirming
 a Japanese or Chinese candidate with Enter would also commit the chip. The
 matching ESLint rule is switched off for that file in `eslint.config.mjs`.
 Scoped to that one file.
+
+## `Web:S6842` — `role="grid"` on the calendar's `<table>`
+
+`calendar.component.html` is a `<table role="grid">`, the markup the WAI-ARIA
+date picker pattern prescribes. The role says the table is one widget: a single
+tab stop, arrow keys between days, `aria-selected` on the cells. Dropping it
+would announce a data table; replacing the table with `div`s brings back
+`Web:S6819` for every row and cell. Scoped to that one file.

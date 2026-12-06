@@ -397,6 +397,16 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
     }
 
     /**
+     * Enter / Space on the bordered container. A key from the text box or a chip's remove button
+     * is that control's: moving focus here would cancel the button's press. It still stops at the
+     * container, so nothing outside the autocomplete acts on it too.
+     */
+    protected onContainerKeydown(event: Event): void {
+        if (event.target === event.currentTarget) this.onContainerClick(event);
+        else event.stopPropagation();
+    }
+
+    /**
      * Click / Enter / Space on the bordered container: forwards focus to the
      * text box so clicking the chip whitespace starts typing. Always stops
      * propagation — when {@link isDisabled} it also calls `preventDefault()`, which
@@ -561,11 +571,14 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * Chip "x" handler for {@link multiple} mode. Drops every selection matching
      * the item by {@link getValue} and emits {@link valueChange}. Stops
      * propagation so the click does not reach the container and re-open the
-     * dropdown. Not guarded by {@link isDisabled} — but the chip buttons are only
-     * reachable when the control is interactive.
+     * dropdown. A keyboard press moves focus to the text box, since its own
+     * button is about to be removed; a pointer press does not, which would raise
+     * the on-screen keyboard. The chip buttons are disabled with the control.
      */
     removeItem(item: T, event: Event): void {
         event.stopPropagation();
+        // A click the keyboard produced counts no pointer presses.
+        if ((event as MouseEvent).detail === 0) this.inputEl()?.nativeElement.focus();
         const val = this.getValue(item);
         const newValues = this.internalValue().filter(v => this.getValue(v) !== val);
         this.updateValue(newValues);
