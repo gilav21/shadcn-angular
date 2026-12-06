@@ -188,8 +188,8 @@ function ungrouped(whole: string, group: string): string | null {
   const parts = whole.split(group);
   if (!parts.every(part => /^\d+$/.test(part))) return null;
   const [first, ...rest] = parts;
-  const last = rest.at(-1);
-  if (last === undefined || last.length !== 3) return null;
+  const last = rest.at(-1) ?? '';
+  if (last.length !== 3) return null;
   const middles = rest.slice(0, -1);
   const western = first.length <= 3 && middles.every(part => part.length === 3);
   const lakh = first.length <= 2 && middles.every(part => part.length === 2);
