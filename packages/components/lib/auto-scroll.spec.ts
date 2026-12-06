@@ -41,17 +41,33 @@ function makeFakeWindow(elementAt: (x: number, y: number) => Element | null): Wi
     return win;
 }
 
-function makeScrollableEl(rect: DOMRect, scrollH = 2000, scrollW = 2000): HTMLElement {
+interface ScrollerOptions {
+    /** Content size; the defaults leave plenty to scroll on both axes. */
+    readonly scrollWidth?: number;
+    readonly scrollHeight?: number;
+    /** Where it is scrolled to; the defaults sit mid-way, so it can still move either way. */
+    readonly scrollLeft?: number;
+    readonly scrollTop?: number;
+    readonly overflowX?: string;
+    readonly overflowY?: string;
+    readonly direction?: string;
+    readonly parent?: HTMLElement;
+}
+
+function makeScrollableEl(rect: DOMRect, options: ScrollerOptions = {}): HTMLElement {
     const el = {
-        scrollHeight: scrollH,
+        scrollHeight: options.scrollHeight ?? 2000,
         clientHeight: rect.height,
-        scrollWidth: scrollW,
+        scrollWidth: options.scrollWidth ?? 2000,
         clientWidth: rect.width,
+        scrollTop: options.scrollTop ?? 300,
+        scrollLeft: options.scrollLeft ?? 300,
         ownerDocument: {
             defaultView: {
                 getComputedStyle: (): CSSStyleDeclaration => ({
-                    overflowX: 'auto',
-                    overflowY: 'auto',
+                    overflowX: options.overflowX ?? 'auto',
+                    overflowY: options.overflowY ?? 'auto',
+                    direction: options.direction ?? 'ltr',
                 } as CSSStyleDeclaration),
             },
         },
@@ -59,7 +75,7 @@ function makeScrollableEl(rect: DOMRect, scrollH = 2000, scrollW = 2000): HTMLEl
         scrollBy(opts: { left: number; top: number }): void {
             scrollCalls.push({ target: el as unknown as HTMLElement, left: opts.left, top: opts.top });
         },
-        parentElement: null,
+        parentElement: options.parent ?? null,
     } as unknown as HTMLElement;
     Object.setPrototypeOf(el, HTMLElement.prototype);
     return el;
@@ -103,6 +119,7 @@ describe('startAutoScroll', () => {
         scroller.update(200, 10);
         flushFrames(1);
 
+        expect(scrollCalls[0].target).toBe(container);
         expect(scrollCalls[0].top).toBeLessThan(0);
     });
 
@@ -210,5 +227,73 @@ describe('startAutoScroll', () => {
         scroller.update(200, 280);
         flushFrames(1);
         expect(scrollCalls.length).toBeGreaterThan(0);
+    });
+
+    it('hands a drag along an axis the element under the pointer does not scroll to the scroller around it', () => {
+        // A tall column inside a wide board: the column scrolls only vertically,
+        // and its right edge is the board's right edge.
+        const board = makeScrollableEl(new DOMRect(0, 0, 400, 300), { overflowY: 'visible', scrollHeight: 300 });
+        const column = makeScrollableEl(new DOMRect(300, 0, 100, 300), { overflowX: 'visible', scrollWidth: 100, parent: board });
+        const win = makeFakeWindow(() => column);
+        const scroller = startAutoScroll({ win, edge: 40, maxSpeed: 10 });
+
+        scroller.update(395, 150);
+        flushFrames(1);
+
+        expect(scrollCalls).toEqual([{ target: board, left: expect.any(Number), top: 0 }]);
+        expect(scrollCalls[0].left).toBeGreaterThan(0);
+    });
+
+    it('leaves alone an element that clips an axis without offering to scroll it', () => {
+        const clipped = makeScrollableEl(new DOMRect(100, 100, 300, 300), { overflowX: 'hidden', scrollWidth: 900, scrollLeft: 100 });
+        const win = makeFakeWindow(() => clipped);
+        const scroller = startAutoScroll({ win, edge: 40, maxSpeed: 10 });
+
+        scroller.update(395, 250);
+        flushFrames(1);
+
+        expect(scrollCalls).toHaveLength(0);
+    });
+
+    it('hands a drag on to the scroller around one that has reached its end, and back when it can move again', () => {
+        const outer = makeScrollableEl(new DOMRect(0, 0, 400, 300));
+        const inner = makeScrollableEl(new DOMRect(0, 0, 400, 300), { scrollTop: 1700, scrollHeight: 2000, parent: outer });
+        const win = makeFakeWindow(() => inner);
+        const scroller = startAutoScroll({ win, edge: 40, maxSpeed: 10 });
+
+        scroller.update(200, 290);
+        flushFrames(1);
+        expect(scrollCalls.map(call => call.target)).toEqual([outer]);
+
+        (inner as { scrollTop: number }).scrollTop = 1000;
+        scrollCalls = [];
+        flushFrames(1);
+        expect(scrollCalls.map(call => call.target)).toEqual([inner]);
+    });
+
+    it('treats a right-to-left scroller by the way it really scrolls: start at 0, the end at negative offsets', () => {
+        const rtl = { direction: 'rtl', scrollLeft: 0 };
+        const atStart = makeScrollableEl(new DOMRect(300, 100, 400, 300), rtl);
+        const win = makeFakeWindow(() => atStart);
+        const scroller = startAutoScroll({ win, edge: 40, maxSpeed: 10 });
+
+        // Right edge of a scroller at its start: that is back toward the start, so nothing to do.
+        scroller.update(695, 250);
+        flushFrames(1);
+        expect(scrollCalls).toHaveLength(0);
+
+        // Left edge: onward to the end.
+        scroller.update(305, 250);
+        flushFrames(1);
+        expect(scrollCalls[0].left).toBeLessThan(0);
+
+        // At the far end, the left edge has nowhere to go and the right edge is the way back.
+        (atStart as { scrollLeft: number }).scrollLeft = -1600;
+        scrollCalls = [];
+        flushFrames(1);
+        expect(scrollCalls).toHaveLength(0);
+        scroller.update(695, 250);
+        flushFrames(1);
+        expect(scrollCalls[0].left).toBeGreaterThan(0);
     });
 });
