@@ -145,8 +145,8 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * strokes draw on top of it and the committed image contains both.
    */
   private backdrop: HTMLImageElement | null = null;
-  /** The last value this pad emitted, so its own echo is recognisable. */
-  private lastEmitted: string | null = null;
+  /** The value the pad holds, emitted or written in, so an echo or a stale image load is recognisable. */
+  private held: string | null = null;
   private activePointerId: number | null = null;
 
   /** The strokes, normalised to the pad. Resolution-independent by design. */
@@ -173,8 +173,13 @@ export class SignaturePadComponent implements ControlValueAccessor {
      * reads the stroke signals, and an effect that tracked them would re-run
      * on every point with a `value` that had not caught up yet.
      */
+    // Only a change of `value` is followed. Re-applying the one it had at
+    // creation would erase what a form wrote before this first ran.
+    let seen = this.value();
     effect(() => {
       const incoming = this.value();
+      if (incoming === seen) return;
+      seen = incoming;
       untracked(() => this.adopt(incoming));
     });
   }
@@ -318,7 +323,8 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * the live strokes with a flat image and quietly make Undo useless.
    */
   private adopt(value: string | null): void {
-    if (value === this.lastEmitted) return;
+    if (value === this.held) return;
+    this.held = value;
 
     if (value === null) {
       this._strokes.set([]);
@@ -329,6 +335,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
 
     const image = new Image();
     image.addEventListener('load', () => {
+      if (this.held !== value) return;
       this.backdrop = image;
       this._strokes.set([]);
       this.paint();
@@ -436,7 +443,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
    */
   private commit(): void {
     const next = this.hasSignature() ? this.canvasRef().nativeElement.toDataURL('image/png') : null;
-    this.lastEmitted = next;
+    this.held = next;
     this.onChange(next);
     this.value.set(next);
   }

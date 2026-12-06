@@ -4,7 +4,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { getConfig, writeConfig, isTestRunner, TEST_RUNNERS, type TestRunner } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { readManifest, writeManifest, recordFile, removeFiles, type Manifest } from '../core/manifest.js';
+import { readManifest, writeManifest, recordFile, removeFiles, fileStatus, type Manifest } from '../core/manifest.js';
 import { fetchLibContent, type FetchOptions } from '../core/fetch.js';
 import { rewriteVitestToShim, rewriteShimToVitest, VITEST_COMPAT_LIB_FILE } from '../utils/test-transform.js';
 import { hasJestGlobals } from '../utils/test-runner.js';
@@ -33,9 +33,9 @@ function installedSpecKeys(manifest: Manifest): string[] {
 /**
  * Rewrite each installed spec's import to the target runner, in place. The
  * transform is surgical (only the `vitest`/shim specifier) and idempotent, so a
- * spec already on the target runner is left untouched. The manifest baseline is
- * advanced to the rewritten content — the switch is a sanctioned project-wide
- * transform, not a user edit.
+ * spec already on the target runner is left untouched. The switch is not a user
+ * edit, so an unedited spec's baseline advances to the rewritten content; an
+ * edited one keeps its baseline, or `update` would replace it as unedited.
  */
 async function rewriteInstalledSpecs(
     manifest: Manifest, uiDir: string, runner: TestRunner, utilsAlias: string, dryRun: boolean,
@@ -52,7 +52,9 @@ async function rewriteInstalledSpecs(
         rewritten.push(key);
         if (!dryRun) {
             await fs.writeFile(abs, next);
-            recordFile(manifest, key, next, manifest.files[key].component);
+            if (fileStatus(manifest, key, current) === 'clean') {
+                recordFile(manifest, key, next, manifest.files[key].component);
+            }
         }
     }
     return rewritten;

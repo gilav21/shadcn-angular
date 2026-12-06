@@ -5,6 +5,7 @@ import {
     model,
     computed,
     signal,
+    untracked,
     forwardRef,
     viewChild,
     effect,
@@ -125,11 +126,18 @@ export class NumberInputComponent implements ControlValueAccessor {
     readonly inputRef = viewChild.required<InputComponent>('inputRef');
 
     private readonly _currentValue = signal<number | null>(null);
+    /**
+     * The text as typed, until editing ends. Writing the parsed number back
+     * mid-typing loses characters: `-0` parses to a zero that prints as `0`.
+     */
+    private readonly _typed = signal<string | null>(null);
     private readonly _formDisabled = signal(false);
 
     readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 
     readonly displayValue = computed(() => {
+        const typed = this._typed();
+        if (typed !== null) return typed;
         const v = this._currentValue();
         return v === null ? '' : String(v);
     });
@@ -143,8 +151,14 @@ export class NumberInputComponent implements ControlValueAccessor {
     private onTouched: () => void = () => { };
 
     constructor() {
+        // Only a change of `value` is followed. Re-applying the one it had at
+        // creation would overwrite what a form wrote before this first ran.
+        let seen = this.value();
         effect(() => {
-            this._currentValue.set(this.value());
+            const next = this.value();
+            if (Object.is(next, seen)) return;
+            seen = next;
+            untracked(() => this.show(next));
         });
         effect(() => {
             const nativeInput = this.inputRef().inputRef()?.nativeElement;
@@ -162,11 +176,13 @@ export class NumberInputComponent implements ControlValueAccessor {
 
     /** Parses raw typed text (empty or unparsable becomes `null`) and publishes it. Deliberately does not clamp — {@link onBlur} does that once editing ends. */
     onInputChange(raw: string): void {
+        this._typed.set(raw);
         this.commit(this.parseValue(raw));
     }
 
     /** Clamps the typed value into {@link min}/{@link max}, emitting only if that actually changed it, then marks the control touched. */
     onBlur(): void {
+        this._typed.set(null);
         const clamped = this.clamp(this._currentValue());
         if (clamped !== this._currentValue()) {
             this.commit(clamped);
@@ -197,12 +213,13 @@ export class NumberInputComponent implements ControlValueAccessor {
 
     private stepBy(direction: 1 | -1): void {
         const grid = { min: this.min(), max: this.max(), step: this.step() };
+        this._typed.set(null);
         this.updateValue(stepFrom(this._currentValue() ?? 0, direction, 1, grid));
     }
 
     /** Pushes a form value in as-is — `null` empties the field — without clamping to {@link min}/{@link max} and without emitting {@link valueChange}. */
     writeValue(value: number | null): void {
-        this._currentValue.set(value);
+        this.show(value);
     }
 
     /** Stores the form's change callback, invoked alongside {@link valueChange} on every user-driven change. */
@@ -239,6 +256,13 @@ export class NumberInputComponent implements ControlValueAccessor {
         if (minVal !== undefined) result = Math.max(result, minVal);
         if (maxVal !== undefined) result = Math.min(result, maxVal);
         return result;
+    }
+
+    /** Renders a value from outside. One the field already holds keeps the typed text. */
+    private show(value: number | null): void {
+        if (Object.is(value, this._currentValue())) return;
+        this._typed.set(null);
+        this._currentValue.set(value);
     }
 
     private updateValue(value: number | null): void {

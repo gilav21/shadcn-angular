@@ -16,7 +16,7 @@ export const RADIUS_NAMED: Record<string, string> = {
 
 /** Validates a raw CSS length value (rem or px). Returns true if safe to use. */
 export function isValidRadiusValue(value: string): boolean {
-    return /^[\d.]+(?:rem|px)$/.test(value) && !value.includes(';') && !value.includes('}');
+    return /^(?:\d+(?:\.\d+)?|\.\d+)(?:rem|px)$/.test(value);
 }
 
 /**

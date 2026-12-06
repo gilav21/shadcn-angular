@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTestRunnerCore } from './set-test-runner.js';
 import { getConfig, type Config } from '../utils/config.js';
+import { fileStatus, hashContent, readManifest } from '../core/manifest.js';
 
 const SPEC_REL = 'button/button.component.spec.ts';
 const SPEC_SRC = "import { describe, it, expect, vi } from 'vitest';\n\ndescribe('button', () => { it('works', () => expect(1).toBe(1)); });\n";
@@ -63,6 +64,24 @@ describe('setTestRunnerCore', () => {
         expect(await readSpec()).toContain("from 'vitest'");
         expect(await shimExists()).toBe(false);
         expect((await readConfig()).tests?.runner).toBe('vitest');
+    });
+
+    it('leaves an edited spec marked as edited, and a pristine one pristine', async () => {
+        const edited = 'badge/badge.component.spec.ts';
+        await fs.ensureDir(path.join(uiDir, 'badge'));
+        await fs.writeFile(path.join(uiDir, edited), SPEC_SRC.replace("it('works'", "it('is edited'"));
+        const baseline = { sha256: hashContent(SPEC_SRC), component: 'button' };
+        await fs.writeJson(path.join(dir, 'components.lock.json'), {
+            version: 2,
+            files: { [SPEC_REL]: baseline, [edited]: { ...baseline, component: 'badge' } },
+        });
+        const statusOf = async (key: string): Promise<string> =>
+            fileStatus(await readManifest(dir), key, await fs.readFile(path.join(uiDir, key), 'utf-8'));
+
+        for (const runner of ['jest', 'vitest', 'jest'] as const) {
+            await setTestRunnerCore(runner, dir, OPTIONS);
+            expect([runner, await statusOf(SPEC_REL), await statusOf(edited)]).toEqual([runner, 'clean', 'modified']);
+        }
     });
 
     it('is idempotent — switching to the current runner rewrites nothing', async () => {

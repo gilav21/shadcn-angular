@@ -517,9 +517,13 @@ describe('NumberInputComponent — signal-forms readiness', () => {
         expect(fixture.componentInstance.form.value.qty).toBe(13);
     });
 
-    it('T-4: writeValue from the form updates the rendered value', async () => {
+    it('T-4: shows the value the form starts with, and each one written later', async () => {
         const fixture = TestBed.createComponent(FormGroupNumberHost);
+        fixture.componentInstance.form.setValue({ qty: 3 });
         fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(rendered(fixture)).toBe('3');
 
         fixture.componentInstance.form.setValue({ qty: 5 });
         fixture.detectChanges();

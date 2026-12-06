@@ -262,7 +262,7 @@ async function migrateOneMove(
     if (!move) return;
     const result = await performInstall({
         components: [move.toComponent], overwrite: [move.toComponent],
-        cwd, config, options: { ...options, yes: true, overwrite: true },
+        cwd, config, options: { ...options, yes: true },
     });
     const problems = describeProblems(result);
     if (problems.length > 0) {

@@ -223,8 +223,13 @@ export class TimePickerComponent implements ControlValueAccessor {
      * caught up yet, and clear the field it had just filled in. The
      * dependency this effect is meant to have is `value`, and only `value`.
      */
+    // Only a change of `value` is followed. Re-applying the one it had at
+    // creation would clear what a form wrote before this first ran.
+    let seen = this.value();
     effect(() => {
       const incoming = this.value();
+      if (incoming === seen) return;
+      seen = incoming;
       untracked(() => {
         /*
          * A value the segments already represent is not a write to render.

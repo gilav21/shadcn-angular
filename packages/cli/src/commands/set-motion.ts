@@ -46,8 +46,9 @@ export async function setMotionCore(level: number, cwd: string): Promise<string>
 }
 
 export async function setMotion(level: string, cwd = process.cwd()): Promise<void> {
-    const levelNum = Number.parseInt(level, 10);
-    if (Number.isNaN(levelNum) || !(levelNum in MOTION_MULTIPLIERS)) {
+    // Not parseInt: it reads `1.5`, the expressive multiplier, as level 1.
+    const levelNum = /^\d+$/.test(level) ? Number(level) : Number.NaN;
+    if (!(levelNum in MOTION_MULTIPLIERS)) {
         console.error(chalk.red(`Error: motion level must be 0, 1, or 2. Got: "${level}"`));
         process.exit(1);
     }

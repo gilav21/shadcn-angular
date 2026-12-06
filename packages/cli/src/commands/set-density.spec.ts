@@ -124,6 +124,16 @@ describe('setDensityCore() — per-component density', () => {
         expect(written).toContain('--density-button: 1.25;');
     });
 
+    it('writes nothing when any component in the list is unknown', async () => {
+        mockFs.readFile = vi.fn(() => Promise.resolve(makeCss()));
+        mockFs.writeFile = vi.fn(() => Promise.resolve());
+
+        for (const unknown of ['bogus', 'constructor']) {
+            await expect(setDensityCore(1, ['card', unknown], '/project')).rejects.toThrow(`Unknown component "${unknown}"`);
+        }
+        expect(mockFs.writeFile).not.toHaveBeenCalled();
+    });
+
     it('appends a per-component var if not present in the file', async () => {
         mockFs.readFile = vi.fn(() => Promise.resolve(makeCss()));
         mockFs.writeFile = vi.fn(() => Promise.resolve());

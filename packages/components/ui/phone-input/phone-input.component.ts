@@ -5,7 +5,9 @@ import {
     model,
     computed,
     signal,
+    linkedSignal,
     effect,
+    untracked,
     forwardRef,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
@@ -148,6 +150,14 @@ export class PhoneInputComponent implements ControlValueAccessor {
     private readonly _searchQuery = signal('');
     readonly searchQuery = this._searchQuery.asReadonly();
 
+    /**
+     * The number the field holds, whichever side gave it. {@link value} alone is
+     * stale after a form write, and re-applying it would undo that write.
+     */
+    private readonly _number = linkedSignal(() => this.value());
+    /** Dial code carried by that number, or `null` when it carried none. */
+    private numberDialCode: string | null = null;
+
     readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 
     readonly effectivePlaceholder = computed(
@@ -176,15 +186,17 @@ export class PhoneInputComponent implements ControlValueAccessor {
     constructor() {
         effect(() => {
             if (this._userPickedCountry()) return;
-            const code = this.defaultCountry();
-            const found = findCountryByCode(this.countries(), code);
-            this._selectedCountry.set(found ?? this.countries()[0]);
+            const found = findCountryByCode(this.countries(), this.defaultCountry()) ?? this.countries()[0];
+            // A default picks among the countries sharing a number's dial code; it never changes the code.
+            if (this.numberDialCode !== null && found.dialCode !== this.numberDialCode) return;
+            this._selectedCountry.set(found);
         });
 
         effect(() => {
-            const val = this.value();
-            if (val !== null) {
-                this.applyExternalValue(val);
+            const number = this._number();
+            this.countries();
+            if (number !== null) {
+                untracked(() => this.applyExternalValue(number));
             }
         });
     }
@@ -234,6 +246,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
      * dial code. `null` or `''` clears the number but keeps the current country.
      */
     writeValue(value: string | null): void {
+        this._number.set(value ?? '');
         this.applyExternalValue(value ?? '');
     }
 
@@ -254,10 +267,12 @@ export class PhoneInputComponent implements ControlValueAccessor {
 
     private applyExternalValue(value: string): void {
         if (!value) {
+            this.numberDialCode = null;
             this._nationalNumber.set('');
             return;
         }
         const { country, national } = parseE164(value, this.countries(), this._selectedCountry());
+        this.numberDialCode = value.startsWith(country.dialCode) ? country.dialCode : null;
         this._selectedCountry.set(country);
         this._nationalNumber.set(national);
     }
@@ -270,6 +285,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
     private emitValue(): void {
         const e164 = buildE164(this._selectedCountry().dialCode, this._nationalNumber());
         this.onChange(e164);
+        this._number.set(e164);
         this.value.set(e164);
     }
 }

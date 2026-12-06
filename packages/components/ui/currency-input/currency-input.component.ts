@@ -195,8 +195,13 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
+    // Only a change of `value` is followed. Re-applying the one it had at
+    // creation would overwrite what a form wrote before this first ran.
+    let seen = this.value();
     effect(() => {
       const next = this.value();
+      if (next === seen) return;
+      seen = next;
       /*
        * A programmatic write while someone is typing does not yank the field
        * out from under them — §2.2, "must not fight the user". The value is

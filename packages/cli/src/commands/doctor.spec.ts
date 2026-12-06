@@ -240,9 +240,12 @@ describe('doctorFixCore', () => {
       buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
     );
 
+    // Only the relocated component may be written over: a global overwrite would
+    // also clobber the user's edits in its dependencies.
     expect(performInstall).toHaveBeenCalledWith(expect.objectContaining({
       components: ['page-renderer'],
-      options: expect.objectContaining({ yes: true, overwrite: true }),
+      overwrite: ['page-renderer'],
+      options: { branch: 'master', yes: true },
     }));
     expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(actions.some(a =>
