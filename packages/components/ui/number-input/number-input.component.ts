@@ -132,6 +132,8 @@ export class NumberInputComponent implements ControlValueAccessor {
      */
     private readonly _typed = signal<string | null>(null);
     private readonly _formDisabled = signal(false);
+    /** The last `value` this component published or followed; only another one is a write from outside. */
+    private followed: number | null = null;
 
     readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 
@@ -151,13 +153,12 @@ export class NumberInputComponent implements ControlValueAccessor {
     private onTouched: () => void = () => { };
 
     constructor() {
-        // Only a change of `value` is followed. Re-applying the one it had at
-        // creation would overwrite what a form wrote before this first ran.
-        let seen = this.value();
+        // The creation value is never applied: that would overwrite what a form
+        // wrote before this first ran.
         effect(() => {
             const next = this.value();
-            if (Object.is(next, seen)) return;
-            seen = next;
+            if (Object.is(next, this.followed)) return;
+            this.followed = next;
             untracked(() => this.show(next));
         });
         effect(() => {
@@ -277,6 +278,7 @@ export class NumberInputComponent implements ControlValueAccessor {
     private commit(value: number | null): void {
         this._currentValue.set(value);
         this.onChange(value);
+        this.followed = value;
         this.value.set(value);
     }
 }

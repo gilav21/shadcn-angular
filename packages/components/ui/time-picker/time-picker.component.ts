@@ -164,6 +164,8 @@ export class TimePickerComponent implements ControlValueAccessor {
   private readonly _seconds = signal<number>(0);
   private readonly _period = signal<DayPeriod>('am');
   private readonly _formDisabled = signal(false);
+  /** The last `value` this component published or followed; only another one is a write from outside. */
+  private followed: string | null = null;
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
   /**
@@ -223,13 +225,12 @@ export class TimePickerComponent implements ControlValueAccessor {
      * caught up yet, and clear the field it had just filled in. The
      * dependency this effect is meant to have is `value`, and only `value`.
      */
-    // Only a change of `value` is followed. Re-applying the one it had at
-    // creation would clear what a form wrote before this first ran.
-    let seen = this.value();
+    // The creation value is never applied: that would clear what a form wrote
+    // before this first ran.
     effect(() => {
       const incoming = this.value();
-      if (incoming === seen) return;
-      seen = incoming;
+      if (incoming === this.followed) return;
+      this.followed = incoming;
       untracked(() => {
         /*
          * A value the segments already represent is not a write to render.
@@ -423,6 +424,7 @@ export class TimePickerComponent implements ControlValueAccessor {
   private commit(): void {
     const next = this.asValue();
     this.onChange(next);
+    this.followed = next;
     this.value.set(next);
   }
 

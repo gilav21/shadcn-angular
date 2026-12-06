@@ -5,6 +5,7 @@ import path from 'node:path';
 import { resolveRadiusValue } from './set-radius.js';
 import { setMotion } from './set-motion.js';
 import { setDensity } from './set-density.js';
+import { parseLevel } from '../utils/level.js';
 
 const CSS = ':root {\n    --motion: 1;\n    --density: 1;\n}\n';
 
@@ -34,6 +35,10 @@ describe('token command arguments', () => {
         for (const value of ['1.2.3rem', '..px', '1.rem', 'rem']) {
             expect(() => resolveRadiusValue(value), value).toThrow('Invalid radius value');
         }
+    });
+
+    it('reads a level only from whole digits', () => {
+        expect(['0', '2', '1.5', '2.9', '', '1e0', '-1'].map(parseLevel)).toEqual([0, 2, NaN, NaN, NaN, NaN, NaN]);
     });
 
     it('refuses a fractional level or an empty component list instead of applying something else', async () => {

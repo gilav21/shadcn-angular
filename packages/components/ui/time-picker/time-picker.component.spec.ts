@@ -411,6 +411,26 @@ describe('TimePickerComponent', () => {
             preset.destroy();
         });
 
+        it('keeps a correction written back while the typed time is being published', async () => {
+            const { control } = reactive.componentInstance;
+            control.valueChanges.subscribe(value => {
+                if (value !== null) control.setValue('09:00', { emitEvent: false });
+            });
+            const segments: HTMLInputElement[] = [
+                ...reactive.nativeElement.querySelectorAll('[data-slot="time-picker-segment"]'),
+            ];
+
+            for (const [index, text] of ['14', '30'].entries()) {
+                segments[index].value = text;
+                segments[index].dispatchEvent(new Event('input', { bubbles: true }));
+                reactive.detectChanges();
+                await reactive.whenStable();
+            }
+            reactive.detectChanges();
+
+            expect(segments.map(segment => segment.value)).toEqual(['09', '00']);
+        });
+
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue('14:30');
             reactive.detectChanges();

@@ -145,8 +145,13 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * strokes draw on top of it and the committed image contains both.
    */
   private backdrop: HTMLImageElement | null = null;
-  /** The value the pad holds, emitted or written in, so an echo or a stale image load is recognisable. */
-  private held: string | null = null;
+  /**
+   * The value the pad holds, emitted or written in, so an echo or a stale image
+   * load is recognisable. `undefined` after a failed load: any write is taken.
+   */
+  private held: string | null | undefined = null;
+  /** The last `value` this component published or followed; only another one is a write from outside. */
+  private followed: string | null = null;
   private activePointerId: number | null = null;
 
   /** The strokes, normalised to the pad. Resolution-independent by design. */
@@ -173,13 +178,12 @@ export class SignaturePadComponent implements ControlValueAccessor {
      * reads the stroke signals, and an effect that tracked them would re-run
      * on every point with a `value` that had not caught up yet.
      */
-    // Only a change of `value` is followed. Re-applying the one it had at
-    // creation would erase what a form wrote before this first ran.
-    let seen = this.value();
+    // The creation value is never applied: that would erase what a form wrote
+    // before this first ran.
     effect(() => {
       const incoming = this.value();
-      if (incoming === seen) return;
-      seen = incoming;
+      if (incoming === this.followed) return;
+      this.followed = incoming;
       untracked(() => this.adopt(incoming));
     });
   }
@@ -340,6 +344,9 @@ export class SignaturePadComponent implements ControlValueAccessor {
       this._strokes.set([]);
       this.paint();
     });
+    image.addEventListener('error', () => {
+      if (this.held === value) this.held = undefined;
+    });
     image.src = value;
   }
 
@@ -445,6 +452,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
     const next = this.hasSignature() ? this.canvasRef().nativeElement.toDataURL('image/png') : null;
     this.held = next;
     this.onChange(next);
+    this.followed = next;
     this.value.set(next);
   }
 }

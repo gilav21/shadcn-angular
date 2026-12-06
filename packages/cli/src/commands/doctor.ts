@@ -260,14 +260,22 @@ async function migrateOneMove(
     move: StaleEntry['move'], cwd: string, config: Config, options: AddOptions, targetDir: string, actions: string[],
 ): Promise<void> {
     if (!move) return;
+    // No `overwrite`: a copy that differs from upstream is the user's, and is declined.
     const result = await performInstall({
-        components: [move.toComponent], overwrite: [move.toComponent],
+        components: [move.toComponent],
         cwd, config, options: { ...options, yes: true },
     });
     const problems = describeProblems(result);
+    if (result.declined.includes(move.toComponent)) {
+        problems.push(
+            `Warning: your ${move.toComponent} differs from upstream. Run \`add ${move.toComponent} --overwrite\` ` +
+            'to replace it, then repeat the fix.',
+        );
+    }
+    const warnings = result.warnings.map(warning => `Warning: ${warning}`);
     if (problems.length > 0) {
         // The replacement did not fully arrive: keep the old file and its imports.
-        actions.push(`Did not migrate ${move.fromFile} → ${move.toComponent}: the new component was not fully installed.`, ...problems);
+        actions.push(`Did not migrate ${move.fromFile} → ${move.toComponent}: the new component was not fully installed.`, ...problems, ...warnings);
         return;
     }
     const rewritten = await rewriteMovedImports(cwd, move);
@@ -277,6 +285,7 @@ async function migrateOneMove(
         (result.installed.length ? ` (installed ${move.toComponent})` : '') +
         (rewritten.length ? `; re-pointed ${rewritten.length} import(s)` : '') +
         `; removed the old file.`,
+        ...warnings,
     );
 }
 

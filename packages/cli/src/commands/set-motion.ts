@@ -3,6 +3,7 @@ import ora from 'ora';
 import { getConfig } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { setRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { parseLevel } from '../utils/level.js';
 
 /** Motion level → multiplier map. */
 export const MOTION_MULTIPLIERS: Record<number, number> = {
@@ -46,8 +47,7 @@ export async function setMotionCore(level: number, cwd: string): Promise<string>
 }
 
 export async function setMotion(level: string, cwd = process.cwd()): Promise<void> {
-    // Not parseInt: it reads `1.5`, the expressive multiplier, as level 1.
-    const levelNum = /^\d+$/.test(level) ? Number(level) : Number.NaN;
+    const levelNum = parseLevel(level);
     if (!(levelNum in MOTION_MULTIPLIERS)) {
         console.error(chalk.red(`Error: motion level must be 0, 1, or 2. Got: "${level}"`));
         process.exit(1);

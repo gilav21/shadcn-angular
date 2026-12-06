@@ -240,13 +240,12 @@ describe('doctorFixCore', () => {
       buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
     );
 
-    // Only the relocated component may be written over: a global overwrite would
-    // also clobber the user's edits in its dependencies.
-    expect(performInstall).toHaveBeenCalledWith(expect.objectContaining({
-      components: ['page-renderer'],
-      overwrite: ['page-renderer'],
+    // Nothing is authorised for overwriting: an edited copy of the new component
+    // or of a dependency must survive the migration.
+    expect(performInstall).toHaveBeenCalledWith({
+      components: ['page-renderer'], cwd: '/proj', config: cfg,
       options: { branch: 'master', yes: true },
-    }));
+    });
     expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(actions.some(a =>
       a.includes('Migrated page-builder/page-renderer.component.ts → page-renderer')
@@ -266,7 +265,10 @@ describe('doctorFixCore', () => {
     expect(actions).toContain('Warning: button/button.component.html — ECONNRESET');
   });
 
-  it('does not delete the old file of a relocated component whose replacement failed to install', async () => {
+  it.each([
+    ['failed to install', { failures: [{ stage: 'component' as const, component: 'page-renderer' as const, file: 'page-renderer/page-renderer.component.ts', message: 'ECONNRESET' }], declined: [] }],
+    ['is the user\'s own, differing copy', { failures: [], declined: ['page-renderer' as const] }],
+  ])('does not delete the old file of a relocated component whose replacement %s', async (...[, outcome]) => {
     const move = {
       fromFile: 'page-builder/page-renderer.component.ts',
       toComponent: 'page-renderer' as const,
@@ -275,8 +277,7 @@ describe('doctorFixCore', () => {
     };
     asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
     asMock(performInstall).mockResolvedValueOnce({
-      installed: [], skipped: [], declined: [], pruned: [], warnings: [], unchecked: [],
-      failures: [{ stage: 'component', component: 'page-renderer', file: 'page-renderer/page-renderer.component.ts', message: 'ECONNRESET' }],
+      installed: [], skipped: [], pruned: [], warnings: [], unchecked: [], ...outcome,
     });
 
     const actions = await doctorFixCore(

@@ -123,6 +123,43 @@ describe('SignaturePadComponent (browser)', () => {
         preset.destroy();
     });
 
+    it('stays blank when a finished stroke is rejected from strokeEnd', async () => {
+        pad().strokeEnd.subscribe(() => pad().writeValue(null));
+
+        await draw([
+            [10, 10],
+            [40, 40],
+        ]);
+        // The committed image, had it been taken back, would have loaded before this one.
+        await new Promise<void>(resolve => {
+            const probe = new Image();
+            probe.addEventListener('load', () => resolve());
+            probe.src = host.signature()!;
+        });
+        await settle();
+
+        expect(pad().hasSignature()).toBe(false);
+    });
+
+    it('tries a saved signature again after it failed to load', async () => {
+        const created: HTMLImageElement[] = [];
+        const NativeImage = Image;
+        vi.stubGlobal('Image', class extends NativeImage {
+            constructor() {
+                super();
+                created.push(this);
+            }
+        });
+        const broken = 'data:image/png;base64,AAAA';
+
+        pad().writeValue(broken);
+        await new Promise(resolve => created[0].addEventListener('error', resolve));
+        pad().writeValue(broken);
+        vi.unstubAllGlobals();
+
+        expect(created).toHaveLength(2);
+    });
+
     it('records a stroke', async () => {
         await draw([
             [10, 10],

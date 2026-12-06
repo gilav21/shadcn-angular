@@ -3,6 +3,7 @@ import ora from 'ora';
 import { getConfig } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { setRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { parseLevel } from '../utils/level.js';
 
 /** Density level → multiplier map. */
 export const DENSITY_MULTIPLIERS: Record<number, number> = {
@@ -62,9 +63,14 @@ export async function setDensityCore(
         throw new Error('Project not initialized — run shadcn-angular init first.');
     }
 
+    // An empty list is not "no list": it must not change the global density.
+    if (components?.length === 0) {
+        throw new Error('No component named. Leave the list out to set the global density.');
+    }
+
     const cssPath = await resolveTokenCssPath(resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css)));
 
-    if (components && components.length > 0) {
+    if (components) {
         // Every name is checked before the first write, so a typo changes nothing.
         const unknown = components.find(name => !Object.hasOwn(COMPONENT_DENSITY_VARS, name));
         if (unknown !== undefined) {
@@ -91,21 +97,13 @@ export async function setDensity(
     options: SetDensityOptions,
     cwd = process.cwd(),
 ): Promise<void> {
-    const levelNum = /^\d+$/.test(level) ? Number(level) : Number.NaN;
+    const levelNum = parseLevel(level);
     if (Number.isNaN(levelNum) || levelNum < 1 || levelNum > 5) {
         console.error(chalk.red(`Error: density level must be an integer 1–5. Got: "${level}"`));
         process.exit(1);
     }
 
-    const components = options.component !== undefined
-        ? options.component.split(',').map(s => s.trim()).filter(Boolean)
-        : undefined;
-    // An empty list would otherwise fall through to changing the global density.
-    if (components?.length === 0) {
-        console.error(chalk.red(`Error: --component names no component. Got: "${options.component}"`));
-        process.exit(1);
-    }
-
+    const components = options.component?.split(',').map(s => s.trim()).filter(Boolean);
     const spinner = ora('Updating density…').start();
     try {
         const message = await setDensityCore(levelNum, components, cwd);

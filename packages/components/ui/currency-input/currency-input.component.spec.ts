@@ -158,6 +158,23 @@ describe('CurrencyInputComponent', () => {
             preset.destroy();
         });
 
+        it('keeps a correction written back while the typed value is being published', async () => {
+            const { control } = reactive.componentInstance;
+            control.valueChanges.subscribe(value => {
+                if (value === 250) control.setValue(100, { emitEvent: false });
+            });
+            const field: HTMLInputElement = reactive.nativeElement.querySelector('input');
+
+            field.dispatchEvent(new Event('focusin', { bubbles: true }));
+            field.value = '250';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            await reactiveSettle();
+            field.dispatchEvent(new Event('focusout', { bubbles: true }));
+            await reactiveSettle();
+
+            await vi.waitFor(() => expect(field.value).toBe('$100.00'));
+        });
+
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue(42);
             await reactiveSettle();

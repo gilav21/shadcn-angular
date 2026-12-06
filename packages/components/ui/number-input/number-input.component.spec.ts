@@ -59,6 +59,29 @@ describe('NumberInputComponent', () => {
         expect(emitted).toEqual([]);
     });
 
+    // The two ways a correction arrives: a `(valueChange)` handler setting the model
+    // back, and a `valueChanges` subscriber writing through the form.
+    it.each<[string, (control: NumberInputComponent) => void]>([
+        ['the two-way value', control => {
+            control.value.subscribe(value => { if (value === 250) control.value.set(5); });
+        }],
+        ['a form write', control => {
+            control.registerOnChange(value => { if (value === 250) control.writeValue(5); });
+        }],
+    ])('keeps a correction made through %s while the typed value is being published', async (...[, rejectTooBig]) => {
+        fixture.componentRef.setInput('value', 5);
+        fixture.detectChanges();
+        rejectTooBig(component);
+
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        input.value = '250';
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.displayValue()).toBe('5');
+    });
+
     it('should parse empty string as null', () => {
         const emitted: (number | null)[] = [];
         component.value.subscribe((v: number | null) => emitted.push(v));

@@ -131,6 +131,7 @@ describe('setDensityCore() — per-component density', () => {
         for (const unknown of ['bogus', 'constructor']) {
             await expect(setDensityCore(1, ['card', unknown], '/project')).rejects.toThrow(`Unknown component "${unknown}"`);
         }
+        await expect(setDensityCore(1, [], '/project')).rejects.toThrow('No component named');
         expect(mockFs.writeFile).not.toHaveBeenCalled();
     });
 

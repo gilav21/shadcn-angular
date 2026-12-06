@@ -491,6 +491,18 @@ describe('PhoneInputComponent — the country of a number written in', () => {
         expect(shown()).toEqual(['GB', '7911123456']);
     });
 
+    it('keeps the dial code of a typed number, also after it is cleared', async () => {
+        const { host, settle, type, shown } = await mount('');
+        await type('5551234567');
+
+        host.country.set('GB');
+        await settle();
+        expect(shown()).toEqual(['US', '5551234567']);
+
+        await type('');
+        expect(shown()).toEqual(['US', '']);
+    });
+
     it('lets defaultCountry choose among the countries sharing that dial code', async () => {
         const { shown } = await mount('+14165550123', 'CA');
 
