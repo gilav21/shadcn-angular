@@ -4,8 +4,9 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { getConfig, writeConfig, isTestRunner, TEST_RUNNERS, type TestRunner } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { readManifest, writeManifest, recordFile, removeFiles, type Manifest } from '../core/manifest.js';
+import { readManifest, writeManifest, recordFile, removeFiles, fileStatus, type Manifest } from '../core/manifest.js';
 import { fetchLibContent, type FetchOptions } from '../core/fetch.js';
+import { isPristineLib } from '../core/lib-reconcile.js';
 import { rewriteVitestToShim, rewriteShimToVitest, VITEST_COMPAT_LIB_FILE } from '../utils/test-transform.js';
 import { hasJestGlobals } from '../utils/test-runner.js';
 
@@ -33,9 +34,9 @@ function installedSpecKeys(manifest: Manifest): string[] {
 /**
  * Rewrite each installed spec's import to the target runner, in place. The
  * transform is surgical (only the `vitest`/shim specifier) and idempotent, so a
- * spec already on the target runner is left untouched. The manifest baseline is
- * advanced to the rewritten content — the switch is a sanctioned project-wide
- * transform, not a user edit.
+ * spec already on the target runner is left untouched. The switch is not a user
+ * edit, so an unedited spec's baseline advances to the rewritten content; an
+ * edited one keeps its baseline, or `update` would replace it as unedited.
  */
 async function rewriteInstalledSpecs(
     manifest: Manifest, uiDir: string, runner: TestRunner, utilsAlias: string, dryRun: boolean,
@@ -52,7 +53,9 @@ async function rewriteInstalledSpecs(
         rewritten.push(key);
         if (!dryRun) {
             await fs.writeFile(abs, next);
-            recordFile(manifest, key, next, manifest.files[key].component);
+            if (fileStatus(manifest, key, current) === 'clean') {
+                recordFile(manifest, key, next, manifest.files[key].component);
+            }
         }
     }
     return rewritten;
@@ -76,12 +79,22 @@ async function ensureShimForJest(
     return 'installed';
 }
 
-/** Remove the compat shim when switching to vitest (every spec now imports `vitest`). */
+/**
+ * Remove the compat shim when switching to vitest (every spec now imports
+ * `vitest`). A shim the user edited stays; one the CLI installed does not need
+ * a manifest entry to be recognised, as in `install.ts`.
+ */
 async function removeShimForVitest(
-    manifest: Manifest, libDir: string, dryRun: boolean,
+    manifest: Manifest, libDir: string, dryRun: boolean, warnings: string[],
 ): Promise<ShimAction> {
     const shimPath = path.join(libDir, VITEST_COMPAT_LIB_FILE);
     if (!await fs.pathExists(shimPath)) return 'unchanged';
+    const local = await fs.readFile(shimPath, 'utf-8');
+    const status = fileStatus(manifest, VITEST_COMPAT_LIB_FILE, local);
+    if (status === 'modified' || (status === 'untracked' && !isPristineLib(VITEST_COMPAT_LIB_FILE, local))) {
+        warnings.push(`Kept ${VITEST_COMPAT_LIB_FILE}: it was edited. Delete it once nothing imports it.`);
+        return 'unchanged';
+    }
     if (!dryRun) {
         await fs.remove(shimPath);
         removeFiles(manifest, [VITEST_COMPAT_LIB_FILE]);
@@ -96,7 +109,7 @@ async function reconcileShim(
     if (runner === 'jest') {
         return hasSpecs ? ensureShimForJest(manifest, cwd, libDir, options, warnings) : 'unchanged';
     }
-    return removeShimForVitest(manifest, libDir, options.dryRun ?? false);
+    return removeShimForVitest(manifest, libDir, options.dryRun ?? false, warnings);
 }
 
 /**

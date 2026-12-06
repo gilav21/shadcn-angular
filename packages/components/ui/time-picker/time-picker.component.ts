@@ -164,6 +164,8 @@ export class TimePickerComponent implements ControlValueAccessor {
   private readonly _seconds = signal<number>(0);
   private readonly _period = signal<DayPeriod>('am');
   private readonly _formDisabled = signal(false);
+  /** The last `value` this component published or followed; only another one is a write from outside. */
+  private followed: string | null = null;
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
   /**
@@ -198,7 +200,8 @@ export class TimePickerComponent implements ControlValueAccessor {
    * `hour12: false`, which some engines render as "24:05" at midnight.
    */
   readonly valueText = computed(() => {
-    const parts = parseTimeValue(this.value());
+    // What the segments show: `value` does not hear of a form write.
+    const parts = parseTimeValue(this.asValue());
     if (parts === null) return '';
     const at = new Date(Date.UTC(1970, 0, 1, parts.hours, parts.minutes, parts.seconds));
     return formatDate(at, this.resolvedLocale(), {
@@ -216,25 +219,17 @@ export class TimePickerComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
-    /*
-     * `untracked`, because the guard reads the segment signals to recognise
-     * an echo of our own commit — and an effect that tracked them would
-     * re-run whenever a segment changed, holding a `value` that had not
-     * caught up yet, and clear the field it had just filled in. The
-     * dependency this effect is meant to have is `value`, and only `value`.
-     */
+    // `value` is this effect's only dependency, hence `untracked` around the
+    // segment reads.
+    // The default `null` is not applied at creation: that would clear what a form wrote
+    // before this first ran.
     effect(() => {
       const incoming = this.value();
+      if (incoming === this.followed) return;
+      this.followed = incoming;
       untracked(() => {
-        /*
-         * A value the segments already represent is not a write to render.
-         *
-         * Without this, typing an hour and no minute wipes the hour: the
-         * commit emits `null` (an hour alone is not a time), `value` becomes
-         * `null`, and this effect renders that `null` straight back over the
-         * digit that was just typed. Only this path can carry an echo of our
-         * own commit — `writeValue` never does, so it renders unconditionally.
-         */
+        // A value the segments already show is not a write to render: typing an
+        // hour without a minute commits `null`, and rendering that would wipe the hour.
         if (incoming !== this.asValue()) this.render(incoming);
       });
     });
@@ -418,6 +413,7 @@ export class TimePickerComponent implements ControlValueAccessor {
   private commit(): void {
     const next = this.asValue();
     this.onChange(next);
+    this.followed = next;
     this.value.set(next);
   }
 

@@ -145,8 +145,13 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * strokes draw on top of it and the committed image contains both.
    */
   private backdrop: HTMLImageElement | null = null;
-  /** The last value this pad emitted, so its own echo is recognisable. */
-  private lastEmitted: string | null = null;
+  /**
+   * The value the pad holds, emitted or written in, so an echo or a stale image
+   * load is recognisable. `undefined` after a failed load: any write is taken.
+   */
+  private held: string | null | undefined = null;
+  /** The last `value` this component published or followed; only another one is a write from outside. */
+  private followed: string | null = null;
   private activePointerId: number | null = null;
 
   /** The strokes, normalised to the pad. Resolution-independent by design. */
@@ -172,9 +177,14 @@ export class SignaturePadComponent implements ControlValueAccessor {
      * `untracked`, for the reason `time-picker` found the hard way: the paint
      * reads the stroke signals, and an effect that tracked them would re-run
      * on every point with a `value` that had not caught up yet.
+     *
+     * The default `null` is not applied at creation: that would erase what a
+     * form wrote before this first ran.
      */
     effect(() => {
       const incoming = this.value();
+      if (incoming === this.followed) return;
+      this.followed = incoming;
       untracked(() => this.adopt(incoming));
     });
   }
@@ -318,7 +328,8 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * the live strokes with a flat image and quietly make Undo useless.
    */
   private adopt(value: string | null): void {
-    if (value === this.lastEmitted) return;
+    if (value === this.held) return;
+    this.held = value;
 
     if (value === null) {
       this._strokes.set([]);
@@ -329,9 +340,13 @@ export class SignaturePadComponent implements ControlValueAccessor {
 
     const image = new Image();
     image.addEventListener('load', () => {
+      if (this.held !== value) return;
       this.backdrop = image;
       this._strokes.set([]);
       this.paint();
+    });
+    image.addEventListener('error', () => {
+      if (this.held === value) this.held = undefined;
     });
     image.src = value;
   }
@@ -431,13 +446,14 @@ export class SignaturePadComponent implements ControlValueAccessor {
   /**
    * The one path a user-driven change takes.
    *
-   * The emitted URL is remembered so the effect can tell this pad's own echo
-   * from a form genuinely writing a different signature in.
+   * The emitted URL is remembered twice: `followed` lets the effect ignore this
+   * pad's own echo, `held` keeps a form writing it back from redrawing it.
    */
   private commit(): void {
     const next = this.hasSignature() ? this.canvasRef().nativeElement.toDataURL('image/png') : null;
-    this.lastEmitted = next;
+    this.held = next;
     this.onChange(next);
+    this.followed = next;
     this.value.set(next);
   }
 }

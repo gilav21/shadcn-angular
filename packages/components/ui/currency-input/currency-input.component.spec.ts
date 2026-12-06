@@ -3,7 +3,7 @@
 // The conformance half of these tests (T-value-model, T-cva-roundtrip,
 // T-no-feedback-loop) is the contract every control in this bundle is born
 // with; the rest is money.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Component, signal, type ModelSignal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -147,6 +147,33 @@ describe('CurrencyInputComponent', () => {
         });
 
         afterEach(() => reactive.destroy());
+
+        it('renders what the control already holds when the field is created', async () => {
+            const preset = TestBed.createComponent(ReactiveHostComponent);
+            preset.componentInstance.control.setValue(1234.5);
+            preset.detectChanges();
+
+            // Two `ngModel` layers write on their own ticks before the native field has it.
+            await vi.waitFor(() => expect(preset.nativeElement.querySelector('input').value).toBe('$1,234.50'));
+            preset.destroy();
+        });
+
+        it('keeps a correction written back while the typed value is being published', async () => {
+            const { control } = reactive.componentInstance;
+            control.valueChanges.subscribe(value => {
+                if (value === 250) control.setValue(100, { emitEvent: false });
+            });
+            const field: HTMLInputElement = reactive.nativeElement.querySelector('input');
+
+            field.dispatchEvent(new Event('focusin', { bubbles: true }));
+            field.value = '250';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            await reactiveSettle();
+            field.dispatchEvent(new Event('focusout', { bubbles: true }));
+            await reactiveSettle();
+
+            await vi.waitFor(() => expect(field.value).toBe('$100.00'));
+        });
 
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue(42);

@@ -397,6 +397,41 @@ describe('TimePickerComponent', () => {
 
         afterEach(() => reactive.destroy());
 
+        it('renders what the control already holds when the field is created', async () => {
+            const preset = TestBed.createComponent(ReactiveHostComponent);
+            preset.componentInstance.control.setValue('14:30');
+            preset.detectChanges();
+            await preset.whenStable();
+            preset.detectChanges();
+
+            const segments: HTMLInputElement[] = [
+                ...preset.nativeElement.querySelectorAll('[data-slot="time-picker-segment"]'),
+            ];
+            expect(segments.map(segment => segment.value)).toEqual(['14', '30']);
+            expect(describedText(preset.nativeElement.querySelector('[aria-describedby]'))).toBe('14:30');
+            preset.destroy();
+        });
+
+        it('keeps a correction written back while the typed time is being published', async () => {
+            const { control } = reactive.componentInstance;
+            control.valueChanges.subscribe(value => {
+                if (value !== null) control.setValue('09:00', { emitEvent: false });
+            });
+            const segments: HTMLInputElement[] = [
+                ...reactive.nativeElement.querySelectorAll('[data-slot="time-picker-segment"]'),
+            ];
+
+            for (const [index, text] of ['14', '30'].entries()) {
+                segments[index].value = text;
+                segments[index].dispatchEvent(new Event('input', { bubbles: true }));
+                reactive.detectChanges();
+                await reactive.whenStable();
+            }
+            reactive.detectChanges();
+
+            expect(segments.map(segment => segment.value)).toEqual(['09', '00']);
+        });
+
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue('14:30');
             reactive.detectChanges();

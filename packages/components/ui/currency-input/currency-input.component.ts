@@ -167,6 +167,8 @@ export class CurrencyInputComponent implements ControlValueAccessor {
    */
   private readonly _currentValue = signal<number | null>(null);
   private readonly _formDisabled = signal(false);
+  /** The last `value` this component published or followed; only another one is a write from outside. */
+  private followed: number | null = null;
   private readonly _focused = signal(false);
   /** What the person actually typed, held while the field has focus. */
   private readonly _editing = signal<string | null>(null);
@@ -195,8 +197,12 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
+    // The default `null` is not applied at creation: that would overwrite what a form
+    // wrote before this first ran.
     effect(() => {
       const next = this.value();
+      if (Object.is(next, this.followed)) return;
+      this.followed = next;
       /*
        * A programmatic write while someone is typing does not yank the field
        * out from under them — §2.2, "must not fight the user". The value is
@@ -279,6 +285,7 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private commit(value: number | null): void {
     this._currentValue.set(value);
     this.onChange(value);
+    this.followed = value;
     this.value.set(value);
   }
 }

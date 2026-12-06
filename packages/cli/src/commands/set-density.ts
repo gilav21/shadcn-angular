@@ -3,6 +3,7 @@ import ora from 'ora';
 import { getConfig } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { setRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { parseLevel } from '../utils/level.js';
 
 /** Density level → multiplier map. */
 export const DENSITY_MULTIPLIERS: Record<number, number> = {
@@ -65,14 +66,15 @@ export async function setDensityCore(
     const cssPath = await resolveTokenCssPath(resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css)));
 
     if (components && components.length > 0) {
+        // Every name is checked before the first write, so a typo changes nothing.
+        const unknown = components.find(name => !Object.hasOwn(COMPONENT_DENSITY_VARS, name));
+        if (unknown !== undefined) {
+            throw new Error(
+                `Unknown component "${unknown}". Valid components: ${Object.keys(COMPONENT_DENSITY_VARS).join(', ')}`,
+            );
+        }
         for (const name of components) {
-            const varName = COMPONENT_DENSITY_VARS[name];
-            if (!varName) {
-                throw new Error(
-                    `Unknown component "${name}". Valid components: ${Object.keys(COMPONENT_DENSITY_VARS).join(', ')}`,
-                );
-            }
-            await setRootVar(cssPath, varName, String(multiplier));
+            await setRootVar(cssPath, COMPONENT_DENSITY_VARS[name], String(multiplier));
         }
         return `Set density level ${level} (${multiplier}) for: ${components.join(', ')}`;
     }
@@ -90,16 +92,18 @@ export async function setDensity(
     options: SetDensityOptions,
     cwd = process.cwd(),
 ): Promise<void> {
-    const levelNum = Number.parseInt(level, 10);
+    const levelNum = parseLevel(level);
     if (Number.isNaN(levelNum) || levelNum < 1 || levelNum > 5) {
         console.error(chalk.red(`Error: density level must be an integer 1–5. Got: "${level}"`));
         process.exit(1);
     }
 
-    const components = options.component
-        ? options.component.split(',').map(s => s.trim()).filter(Boolean)
-        : undefined;
-
+    const components = options.component?.split(',').map(s => s.trim()).filter(Boolean);
+    // A `--component` that names nothing is a typo, not a request for the global density.
+    if (components?.length === 0) {
+        console.error(chalk.red('Error: --component names no component. Leave it out to set the global density.'));
+        process.exit(1);
+    }
     const spinner = ora('Updating density…').start();
     try {
         const message = await setDensityCore(levelNum, components, cwd);

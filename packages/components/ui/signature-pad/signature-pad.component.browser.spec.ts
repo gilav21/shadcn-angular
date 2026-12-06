@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { SignaturePadComponent } from './signature-pad.component';
 
 @Component({
@@ -18,6 +19,14 @@ class HostComponent {
 /** A saved signature as a form would hold it: a real (1x1) PNG data URL. */
 const SAVED_PNG =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+@Component({
+    imports: [SignaturePadComponent, ReactiveFormsModule],
+    template: `<ui-signature-pad [formControl]="control" />`,
+})
+class PresetHostComponent {
+    readonly control = new FormControl<string | null>(SAVED_PNG);
+}
 
 describe('SignaturePadComponent (browser)', () => {
     let fixture: ComponentFixture<HostComponent>;
@@ -80,6 +89,56 @@ describe('SignaturePadComponent (browser)', () => {
 
         expect(emissions).toBe(0);
         expect(host.signature()).toBeNull();
+    });
+
+    it('is erased by a null write after a saved signature was loaded into it', async () => {
+        pad().writeValue(SAVED_PNG);
+        await vi.waitFor(() => expect(pad().hasSignature()).toBe(true));
+
+        pad().writeValue(null);
+
+        expect(pad().hasSignature()).toBe(false);
+    });
+
+    it('does not restore a saved signature whose image loads after the value was cleared', async () => {
+        const loaded = new Promise<void>(resolve => {
+            const probe = new Image();
+            probe.addEventListener('load', () => resolve());
+            pad().writeValue(SAVED_PNG);
+            pad().writeValue(null);
+            probe.src = SAVED_PNG;
+        });
+        await loaded;
+        await settle();
+
+        expect(pad().hasSignature()).toBe(false);
+    });
+
+    it('shows the signature a form already holds when the pad is created', async () => {
+        const preset = TestBed.createComponent(PresetHostComponent);
+        preset.detectChanges();
+        const created = preset.debugElement.children[0].componentInstance as SignaturePadComponent;
+
+        await vi.waitFor(() => expect(created.hasSignature()).toBe(true));
+        preset.destroy();
+    });
+
+    it('stays blank when a finished stroke is rejected from strokeEnd', async () => {
+        pad().strokeEnd.subscribe(() => pad().writeValue(null));
+
+        await draw([
+            [10, 10],
+            [40, 40],
+        ]);
+        // The committed image, had it been taken back, would have loaded before this one.
+        await new Promise<void>(resolve => {
+            const probe = new Image();
+            probe.addEventListener('load', () => resolve());
+            probe.src = host.signature()!;
+        });
+        await settle();
+
+        expect(pad().hasSignature()).toBe(false);
     });
 
     it('records a stroke', async () => {
