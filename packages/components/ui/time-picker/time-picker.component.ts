@@ -243,9 +243,10 @@ export class TimePickerComponent implements ControlValueAccessor {
   /**
    * An `input` event of one segment's field. A single digit typed there goes to the segment's
    * typing buffer ({@link typeDigit}), so `0` then `9` is nine whatever the field showed before;
-   * a deletion empties the segment, as in a native time field (not `14` to `1`, `0`, `00`).
-   * Anything else (a paste, a composition, a field filled by script) is read whole by
-   * {@link onSegmentInput}.
+   * a single character that is not a digit is dropped and the buffer kept; a deletion empties the
+   * segment, as in a native time field (not `14` to `1`, `0`, `00`; seconds read as `00`, which
+   * is what an empty one means). Anything else (a paste, a field filled by script) is read whole
+   * by {@link onSegmentInput}. Segments do not move on by themselves after two digits.
    */
   protected onFieldInput(kind: TimeSegmentKind, event: Event): void {
     const field = event.target as HTMLInputElement;
@@ -256,12 +257,13 @@ export class TimePickerComponent implements ControlValueAccessor {
       field.value = this.describe(kind, this.layout()).text;
       return;
     }
-    const digit = inputType === 'insertText' ? this.typedDigit(event as InputEvent) : null;
-    if (digit === null) {
+    const typed = this.typedCharacter(event, inputType);
+    if (typed === null) {
       this.onSegmentInput(kind, field.value, field);
       return;
     }
-    this.typeDigit(kind, digit);
+    const digit = parseSegmentDigits(typed, this.layout().digits);
+    if (digit !== null) this.typeDigit(kind, digit);
     field.value = this.shownWhileTyping(kind);
   }
 
@@ -276,9 +278,17 @@ export class TimePickerComponent implements ControlValueAccessor {
     (event.target as HTMLInputElement).value = this.describe(kind, this.layout()).text;
   }
 
-  private typedDigit(event: InputEvent): number | null {
-    const data = event.data ?? '';
-    return [...data].length === 1 ? parseSegmentDigits(data, this.layout().digits) : null;
+  /**
+   * The one character a keystroke added, or `null` when the event is not a keystroke (a paste puts
+   * in several). A soft keyboard may report each key as part of a composition, whose data is the
+   * whole composing text so far, so its last character is the key.
+   */
+  private typedCharacter(event: Event, inputType: string): string | null {
+    if (!(event instanceof InputEvent)) return null;
+    const characters = [...(event.data ?? '')];
+    if (inputType === 'insertText' && characters.length === 1) return characters[0];
+    if (inputType === 'insertCompositionText') return characters.at(-1) ?? null;
+    return null;
   }
 
   /**

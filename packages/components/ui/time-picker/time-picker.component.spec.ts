@@ -351,6 +351,35 @@ describe('TimePickerComponent', () => {
             expect(segment('minute').value).toBe('05');
         });
 
+        it('reads a key a soft keyboard reports as part of a composition the same way', async () => {
+            const field = segment('hour');
+            field.focus();
+            for (const composing of ['2', '23']) {
+                field.value = composing;
+                field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: composing }));
+                await settle();
+            }
+
+            // 2 then 23 on screen is 2 then 3: a pair past 12 starts over, not 23 clamped to 12.
+            expect(field.value).toBe('3');
+        });
+
+        it('drops a character that is not a digit and keeps the 0 that is waiting', async () => {
+            await key('hour', '0');
+            await key('hour', ':');
+            expect(segment('hour').value).toBe('0');
+            expect(host.time()).toBeNull();
+
+            await key('hour', '9');
+            expect(segment('hour').value).toBe('9');
+
+            // Nor does it end the pair being typed: 1, :, 2 is twelve.
+            await key('hour', '1');
+            await key('hour', ':');
+            await key('hour', '2');
+            expect(segment('hour').value).toBe('12');
+        });
+
         it('does not read 0, 5, 1 as the one number 051', async () => {
             await key('minute', '0');
             await key('minute', '5');
