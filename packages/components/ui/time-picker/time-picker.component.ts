@@ -166,6 +166,11 @@ export class TimePickerComponent implements ControlValueAccessor {
   private readonly _formDisabled = signal(false);
   /** The last `value` this component published or followed; only another one is a write from outside. */
   private followed: string | null = null;
+  /**
+   * The digits typed into one segment since it was focused, as a native time field keeps them:
+   * what a keystroke means depends on the one before it, not on the text the field shows.
+   */
+  private typing: { readonly kind: TimeSegmentKind; readonly digits: string } | null = null;
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
   /**
@@ -236,7 +241,72 @@ export class TimePickerComponent implements ControlValueAccessor {
   }
 
   /**
-   * Digits typed into one segment, read through the locale's own glyphs.
+   * An `input` event of one segment's field. A single digit typed there goes to the segment's
+   * typing buffer ({@link typeDigit}), so `0` then `9` is nine whatever the field showed before;
+   * a deletion empties the segment, as in a native time field (not `14` to `1`, `0`, `00`).
+   * Anything else (a paste, a composition, a field filled by script) is read whole by
+   * {@link onSegmentInput}.
+   */
+  protected onFieldInput(kind: TimeSegmentKind, event: Event): void {
+    const field = event.target as HTMLInputElement;
+    const inputType = event instanceof InputEvent ? event.inputType : '';
+    if (inputType.startsWith('delete')) {
+      this.typing = null;
+      this.clear(kind);
+      field.value = this.describe(kind, this.layout()).text;
+      return;
+    }
+    const digit = inputType === 'insertText' ? this.typedDigit(event as InputEvent) : null;
+    if (digit === null) {
+      this.onSegmentInput(kind, field.value, field);
+      return;
+    }
+    this.typeDigit(kind, digit);
+    field.value = this.shownWhileTyping(kind);
+  }
+
+  /** Selecting what is there shows that the next digit replaces it. */
+  protected onSegmentFocus(event: FocusEvent): void {
+    (event.target as HTMLInputElement).select();
+  }
+
+  /** Leaving a segment shows what it holds, so a digit still waiting for its partner does not stay on screen. */
+  protected onSegmentBlur(kind: TimeSegmentKind, event: FocusEvent): void {
+    this.typing = null;
+    (event.target as HTMLInputElement).value = this.describe(kind, this.layout()).text;
+  }
+
+  private typedDigit(event: InputEvent): number | null {
+    const data = event.data ?? '';
+    return [...data].length === 1 ? parseSegmentDigits(data, this.layout().digits) : null;
+  }
+
+  /**
+   * One digit into the buffer. Two digits fill a segment; a third, or a pair beyond the
+   * segment's maximum (`2` then `3` in a 12-hour hour), starts over from the new digit.
+   */
+  private typeDigit(kind: TimeSegmentKind, digit: number): void {
+    const bounds = segmentBounds(kind, this.layout().hour12);
+    const held = this.typing?.kind === kind ? this.typing.digits : '';
+    const joined = `${held}${digit}`;
+    const digits = held.length < 2 && Number(joined) <= bounds.max ? joined : String(digit);
+    this.typing = { kind, digits };
+    // A first 0 in a segment that has no 0 (a 12-hour hour) waits for the digit that follows it.
+    if (Number(digits) >= bounds.min) this.apply(kind, Number(digits));
+  }
+
+  private shownWhileTyping(kind: TimeSegmentKind): string {
+    const layout = this.layout();
+    const typing = this.typing;
+    if (typing?.kind === kind && Number(typing.digits) < segmentBounds(kind, layout.hour12).min) {
+      return segmentDisplay(Number(typing.digits), kind, layout);
+    }
+    return this.describe(kind, layout).text;
+  }
+
+  /**
+   * Digits put into one segment as a whole (a paste, an input method, a script), read through
+   * the locale's own glyphs.
    *
    * A segment holds two digits, so a longer run keeps its last two, as a native
    * time field does. The field is then written back from the model: when the
@@ -244,6 +314,7 @@ export class TimePickerComponent implements ControlValueAccessor {
    * change and would leave the stray keystrokes on screen (`59` + `4` = `594`).
    */
   onSegmentInput(kind: TimeSegmentKind, raw: string, field?: HTMLInputElement): void {
+    this.typing = null;
     const typed = parseSegmentDigits(raw, this.layout().digits);
     if (typed !== null) {
       const bounds = segmentBounds(kind, this.layout().hour12);
@@ -262,15 +333,22 @@ export class TimePickerComponent implements ControlValueAccessor {
     if (step === 0) return;
 
     event.preventDefault();
+    this.typing = null;
     const layout = this.layout();
     if (kind === 'dayPeriod') {
       this.togglePeriod();
       return;
     }
 
+    this.apply(kind, this.steppedValue(kind, step, layout));
+    if (event.target instanceof HTMLInputElement) event.target.value = this.describe(kind, layout).text;
+  }
+
+  /** An empty segment starts at the end the arrow points away from: up gives its minimum, down its maximum. */
+  private steppedValue(kind: Exclude<TimeSegmentKind, 'dayPeriod'>, step: number, layout: TimeLayout): number {
     const bounds = segmentBounds(kind, layout.hour12);
-    const current = this.describe(kind, layout).value;
-    this.apply(kind, stepSegment(current, step, bounds));
+    if (this.rawOf(kind) !== null) return stepSegment(this.describe(kind, layout).value, step, bounds);
+    return step > 0 ? bounds.min : bounds.max;
   }
 
   /** The meridiem is a two-state control, so activating it flips it. */
@@ -389,6 +467,7 @@ export class TimePickerComponent implements ControlValueAccessor {
    * from looking like a user typing — Risk R-3.
    */
   private render(value: string | null): void {
+    this.typing = null;
     const parts = parseTimeValue(value);
     if (parts === null) {
       this._hours.set(null);
