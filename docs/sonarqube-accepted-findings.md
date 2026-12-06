@@ -391,3 +391,11 @@ event, and no non-deprecated property carries it. Without the check, confirming
 a Japanese or Chinese candidate with Enter would also commit the chip. The
 matching ESLint rule is switched off for that file in `eslint.config.mjs`.
 Scoped to that one file.
+
+## `Web:S6842` — `role="grid"` on the calendar's `<table>`
+
+`calendar.component.html` is a `<table role="grid">`, the markup the WAI-ARIA
+date picker pattern prescribes. The role says the table is one widget: a single
+tab stop, arrow keys between days, `aria-selected` on the cells. Dropping it
+would announce a data table; replacing the table with `div`s brings back
+`Web:S6819` for every row and cell. Scoped to that one file.
