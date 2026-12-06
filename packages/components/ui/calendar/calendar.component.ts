@@ -24,6 +24,7 @@ import {
 } from '../select';
 import {
   clampDay,
+  clampYear,
   dateLocale,
   dayForKey,
   isSameDay,
@@ -90,7 +91,8 @@ export class CalendarComponent {
    * Replaces the static year caption with a `ui-select` year picker. It lists
    * {@link yearRange}, else the years of {@link min} to {@link max} (a missing
    * end reaching 100 years from the other and always including the current
-   * year), else the current year back 100 years.
+   * year), else the current year back 100 years. With nothing selected the
+   * calendar opens within {@link yearRange}.
    */
   showYearSelect = input(false);
   /** The years the year select lists, both ends included. Overrides what {@link min} and {@link max} imply. */
@@ -174,16 +176,17 @@ export class CalendarComponent {
       }
     }, { allowSignalWrites: true });
 
-    // With no date to show a month for, open on the closest month that has a day to pick.
+    // With no date to show a month for, open on the closest month, within the listed years, that has a day to pick.
     effect(() => {
       const min = this.minDay();
       const max = this.maxDay();
+      const years = this.yearRange();
       if (this.selectionDates().length > 0) {
         // A time waiting for a pick is spent once anything selects, a parent included.
         untracked(() => this.pickTime.set(''));
         return;
       }
-      untracked(() => this.viewDate.set(clampDay(this.viewDate(), min, max)));
+      untracked(() => this.viewDate.set(clampDay(clampYear(this.viewDate(), years), min, max)));
     });
 
     effect(() => {
@@ -418,7 +421,10 @@ export class CalendarComponent {
     if (!target) return;
     event.preventDefault();
     event.stopPropagation();
-    this.focusDay(clampDay(target, this.minDay(), this.maxDay()));
+    const allowed = clampDay(target, this.minDay(), this.maxDay());
+    // From a day outside the bounds clamping can point backwards, and a key never moves against itself.
+    if (Math.sign(allowed.getTime() - day.getTime()) !== Math.sign(target.getTime() - day.getTime())) return;
+    this.focusDay(allowed);
   }
 
   private focusDay(day: Date): void {

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Component, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { DurationInputComponent } from './duration-input.component';
 import { provideUiLocale } from '../../lib/i18n';
 import type { DurationUnit } from './duration-input.format';
@@ -327,6 +328,9 @@ describe('DurationInputComponent', () => {
                 if (value !== null && value > 3600) control.setValue(3600);
             });
             const hours: HTMLInputElement = reactive.nativeElement.querySelector('[data-unit="hours"]');
+            const published: (number | null)[] = [];
+            reactive.debugElement.query(By.directive(DurationInputComponent)).componentInstance
+                .value.subscribe((value: number | null) => published.push(value));
 
             hours.value = '2';
             hours.dispatchEvent(new Event('input'));
@@ -334,7 +338,7 @@ describe('DurationInputComponent', () => {
             await reactive.whenStable();
             reactive.detectChanges();
 
-            expect([control.value, hours.value]).toEqual([3600, '1']);
+            expect([control.value, hours.value, published]).toEqual([3600, '1', [3600]]);
         });
 
         it('disables every segment when the form disables the control', async () => {

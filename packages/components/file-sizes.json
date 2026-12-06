@@ -742,20 +742,20 @@
       "lines": 177
     },
     "calendar/calendar.component.spec.ts": {
-      "bytes": 48780,
-      "lines": 1046
+      "bytes": 49452,
+      "lines": 1060
     },
     "calendar/calendar.component.ts": {
-      "bytes": 29749,
-      "lines": 779
+      "bytes": 30160,
+      "lines": 785
     },
     "calendar/calendar.stories.ts": {
       "bytes": 6779,
       "lines": 179
     },
     "calendar/calendar.utils.ts": {
-      "bytes": 4157,
-      "lines": 104
+      "bytes": 4512,
+      "lines": 111
     },
     "calendar/index.ts": {
       "bytes": 133,
@@ -1882,12 +1882,12 @@
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 13481,
-      "lines": 347
+      "bytes": 13576,
+      "lines": 348
     },
     "date-picker/date-picker.coverage.spec.ts": {
-      "bytes": 24803,
-      "lines": 679
+      "bytes": 24944,
+      "lines": 683
     },
     "date-picker/date-picker.stories.ts": {
       "bytes": 3892,
@@ -1910,8 +1910,8 @@
       "lines": 50
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 11369,
-      "lines": 285
+      "bytes": 11464,
+      "lines": 286
     },
     "dialog/dialog.component.browser.spec.ts": {
       "bytes": 3776,
@@ -2174,11 +2174,11 @@
       "lines": 48
     },
     "duration-input/duration-input.component.spec.ts": {
-      "bytes": 18580,
-      "lines": 485
+      "bytes": 18879,
+      "lines": 489
     },
     "duration-input/duration-input.component.ts": {
-      "bytes": 16456,
+      "bytes": 16433,
       "lines": 431
     },
     "duration-input/duration-input.format.spec.ts": {
@@ -3426,12 +3426,12 @@
       "lines": 9
     },
     "input-otp/input-otp.component.spec.ts": {
-      "bytes": 18581,
-      "lines": 469
+      "bytes": 18780,
+      "lines": 474
     },
     "input-otp/input-otp.component.ts": {
-      "bytes": 15153,
-      "lines": 370
+      "bytes": 15657,
+      "lines": 382
     },
     "input-otp/input-otp.locales.ts": {
       "bytes": 990,

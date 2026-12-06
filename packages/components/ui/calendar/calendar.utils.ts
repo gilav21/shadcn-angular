@@ -45,6 +45,13 @@ export function clampDay(date: Date, min: Date | null, max: Date | null): Date {
   return date;
 }
 
+/** `date` moved into the years of `range`: to its first January or its last December. */
+export function clampYear(date: Date, range: CalendarYearRange | undefined): Date {
+  if (range && date.getFullYear() < range.from) return new Date(range.from, 0, 1);
+  if (range && date.getFullYear() > range.to) return new Date(range.to, 11, 1);
+  return date;
+}
+
 function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }

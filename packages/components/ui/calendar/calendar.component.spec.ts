@@ -938,6 +938,12 @@ describe('CalendarComponent — constrained dates', () => {
 
         const earlier = render({ max: new Date(1990, 7, 3) }).calendar;
         expect([earlier.currentYear(), earlier.currentMonth()]).toEqual([1990, 7]);
+
+        const born = render({ yearRange: { from: 1920, to: 2010 } }).calendar;
+        expect([born.currentYear(), born.currentMonth()]).toEqual([2010, 11]);
+
+        const planned = render({ yearRange: { from: 2200, to: 2210 } }).calendar;
+        expect([planned.currentYear(), planned.currentMonth()]).toEqual([2200, 0]);
     });
 });
 
@@ -1021,6 +1027,14 @@ describe('CalendarComponent grid keys', () => {
         expect(press('PageUp', { shiftKey: true })).toBe('2024-3-16');
         // Stops at min instead of walking past it.
         expect(press('PageUp')).toBe('2024-3-5');
+    });
+
+    it('never moves against the key from a month outside the bounds', () => {
+        const { press } = render({ selected: new Date(2024, 3, 1), max: new Date(2024, 2, 20) });
+
+        expect(press('ArrowRight')).toBe('2024-4-1');
+        expect(press('PageDown')).toBe('2024-4-1');
+        expect(press('ArrowLeft')).toBe('2024-3-20');
     });
 
     it('selects a first day when the single time field has no time yet', () => {

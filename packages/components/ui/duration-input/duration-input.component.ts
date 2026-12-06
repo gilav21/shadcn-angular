@@ -425,7 +425,7 @@ export class DurationInputComponent implements ControlValueAccessor {
   private commit(value: number | null): void {
     this._currentValue.set(value);
     this.onChange(value);
-    // A form subscriber may have written a corrected value back; publishing ours would undo it.
-    if (this._currentValue() === value) this.value.set(value);
+    // A form subscriber may have written a corrected value back, so publish what is held now.
+    this.value.set(this._currentValue());
   }
 }

@@ -130,9 +130,9 @@ export class InputOTPComponent implements ControlValueAccessor {
    */
   readonly characters = input<InputOtpCharacters>();
   /**
-   * The full code, once, when a user edit fills the last slot or a paste
-   * replaces every slot with a different code. Replacing a character of an
-   * already full code does not emit, and neither does a write from outside.
+   * The full code, once, when a user edit fills the last slot, or a different
+   * code arrives whole (paste, autofill) over a full one. Retyping a single
+   * character of a full code does not emit, and neither does a write from outside.
    */
   readonly completed = output<string>();
 
@@ -254,14 +254,26 @@ export class InputOTPComponent implements ControlValueAccessor {
     const next = this.sanitize(raw);
     const caretAfter = this.sanitize(raw.slice(0, field.selectionStart ?? raw.length)).length;
     field.value = next;
-    const wasFull = this.isFull(this.value());
-    if (next !== this.value()) {
+    const previous = this.value();
+    if (next !== previous) {
       this.commit(next);
       this.select(caretAfter);
-      if (!wasFull && this.isFull(next)) this.completed.emit(next);
+      if (this.completes(previous, next)) this.completed.emit(next);
       return;
     }
     this.select(caretAfter);
+  }
+
+  /**
+   * Whether this edit made a new full code: it filled the last slot, or changed
+   * more than the one slot a keystroke can change in a full field (autofill
+   * arrives as an ordinary input event).
+   */
+  private completes(previous: string, next: string): boolean {
+    if (!this.isFull(next)) return false;
+    if (!this.isFull(previous)) return true;
+    const before = previous.toUpperCase();
+    return Array.from(next).filter((character, slot) => character !== before[slot]).length > 1;
   }
 
   private sanitize(text: string): string {

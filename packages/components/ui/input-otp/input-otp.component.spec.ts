@@ -444,6 +444,11 @@ describe('InputOTPComponent editing', () => {
         input('1234');
         expect(otp.value()).toBe('1234');
         expect(otp.completed).toEqual(['1234']);
+
+        // Autofill writes a whole code over the full one; a keystroke changes one slot of it.
+        input('9876');
+        input('9875');
+        expect(otp.completed).toEqual(['1234', '9876']);
     });
 
     it('replaces the code with a pasted one, and follows a value written while focused', () => {

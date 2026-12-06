@@ -2399,7 +2399,7 @@
             {
               "name": "showYearSelect",
               "type": "boolean",
-              "description": "Replaces the static year caption with a `ui-select` year picker. It lists {@link yearRange}, else the years of {@link min} to {@link max} (a missing end reaching 100 years from the other and always including the current year), else the current year back 100 years.",
+              "description": "Replaces the static year caption with a `ui-select` year picker. It lists {@link yearRange}, else the years of {@link min} to {@link max} (a missing end reaching 100 years from the other and always including the current year), else the current year back 100 years. With nothing selected the calendar opens within {@link yearRange}.",
               "default": "false"
             },
             {
@@ -10572,7 +10572,7 @@
             {
               "name": "completed",
               "type": "string",
-              "description": "The full code, once, when a user edit fills the last slot or a paste replaces every slot with a different code. Replacing a character of an already full code does not emit, and neither does a write from outside."
+              "description": "The full code, once, when a user edit fills the last slot, or a different code arrives whole (paste, autofill) over a full one. Retyping a single character of a full code does not emit, and neither does a write from outside."
             },
             {
               "name": "value",

@@ -396,6 +396,10 @@ describe('date pickers inside a form and a localized app', () => {
 
       expect(fixture.componentInstance.isOpen()).toBe(false);
       expect(host.contains(document.activeElement)).toBe(true);
+
+      const holder = document.activeElement as HTMLElement;
+      holder.blur();
+      expect(holder.hasAttribute('tabindex')).toBe(false);
     },
   );
 

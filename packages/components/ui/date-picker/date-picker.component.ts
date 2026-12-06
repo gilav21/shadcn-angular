@@ -224,6 +224,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     const holder = this.triggerEl?.nativeElement.parentElement;
     if (!holder || !this.popupEl?.nativeElement.contains(document.activeElement)) return;
     holder.tabIndex = -1;
+    holder.addEventListener('blur', () => holder.removeAttribute('tabindex'), { once: true });
     holder.focus();
   }
 
