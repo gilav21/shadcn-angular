@@ -400,7 +400,7 @@ export class CalendarComponent {
     if (!this.isSelected(day)) return null;
     if (this.mode() !== 'range') return 'selected';
 
-    const { start, end } = this.rangeEnds();
+    const { start, end } = this.selected() as DateRange;
     const opens = !!start && isSameDay(day, start);
     const closes = !!end && isSameDay(day, end);
     if (opens && closes) return 'selected';
@@ -509,20 +509,16 @@ export class CalendarComponent {
    * or while the range is half-open. Endpoints stored out of order are tolerated.
    */
   isInRange(day: Date): boolean {
-    const { start, end } = this.rangeEnds();
-    if (!start || !end) return false;
+    if (this.mode() !== 'range') return false;
+    const val = this.selected() as DateRange | null;
+    if (!val?.start || !val.end) return false;
 
     // By calendar day: an endpoint carrying a time of day is still an endpoint, not a day inside.
-    const time = startOfDay(day);
-    return time > startOfDay(start) && time < startOfDay(end);
-  }
+    const time = startOfDay(day).getTime();
+    const start = startOfDay(val.start).getTime();
+    const end = startOfDay(val.end).getTime();
 
-  /** The selected range with its ends in day order: a form may write them the other way round. */
-  private rangeEnds(): DateRange {
-    const val = this.mode() === 'range' ? (this.selected() as DateRange | null) : null;
-    const start = val?.start ?? null;
-    const end = val?.end ?? null;
-    return start && end && startOfDay(end) < startOfDay(start) ? { start: end, end: start } : { start, end };
+    return time > Math.min(start, end) && time < Math.max(start, end);
   }
 
   /**
@@ -531,8 +527,9 @@ export class CalendarComponent {
    * so a half-open range still renders as a lone rounded pill.
    */
   isRangeStart(day: Date): boolean {
-    const { start, end } = this.rangeEnds();
-    return !!(start && end && isSameDay(day, start));
+    if (this.mode() !== 'range') return false;
+    const val = this.selected() as DateRange | null;
+    return !!(val?.start && isSameDay(day, val.start) && val.end);
   }
 
   /**
@@ -540,8 +537,9 @@ export class CalendarComponent {
    * corners, and likewise requires both endpoints to be set.
    */
   isRangeEnd(day: Date): boolean {
-    const { start, end } = this.rangeEnds();
-    return !!(start && end && isSameDay(day, end));
+    if (this.mode() !== 'range') return false;
+    const val = this.selected() as DateRange | null;
+    return !!(val?.end && isSameDay(day, val.end) && val.start);
   }
 
   /**

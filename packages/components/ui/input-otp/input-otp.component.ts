@@ -131,8 +131,8 @@ export class InputOTPComponent implements ControlValueAccessor {
   readonly characters = input<InputOtpCharacters>();
   /**
    * The full code, once, when a user edit fills the last slot, or changes a full
-   * code by anything but typing one character (paste, autofill). Retyping a
-   * character of a full code does not emit, and neither does a write from outside.
+   * code with a new one (paste, autofill). Retyping a character of a full code,
+   * undo and redo do not emit, and neither does a write from outside.
    */
   readonly completed = output<string>();
 
@@ -265,13 +265,14 @@ export class InputOTPComponent implements ControlValueAccessor {
   }
 
   /**
-   * Whether `event` made a new full code. Over a full one only a typed character
-   * is a correction; autofill arrives as an event carrying no character at all.
+   * Whether `event` made a new full code. Over a full one, a typed character and
+   * undo or redo are corrections; autofill arrives as an event carrying neither.
    */
   private completes(previous: string, next: string, event: Event | undefined): boolean {
     if (!this.isFull(next)) return false;
     const typed = (event instanceof InputEvent || event instanceof CompositionEvent) && event.data?.length === 1;
-    return !typed || !this.isFull(previous);
+    const undone = event instanceof InputEvent && event.inputType.startsWith('history');
+    return !(typed || undone) || !this.isFull(previous);
   }
 
   private sanitize(text: string): string {

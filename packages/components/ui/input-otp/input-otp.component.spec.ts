@@ -446,13 +446,15 @@ describe('InputOTPComponent editing', () => {
         expect(otp.completed).toEqual(['1234']);
 
         // Autofill writes a whole code over the full one, even one a single digit apart;
-        // a typed or composed character only corrects it.
+        // a typed or composed character, or undoing it, only corrects it.
         input('9876');
         input('9877');
         input('9878', { inputType: 'insertText', data: '8' });
         otp.field.value = '9870';
         otp.field.dispatchEvent(new CompositionEvent('compositionend', { data: '0' }));
         expect(otp.value()).toBe('9870');
+        input('9878', { inputType: 'historyUndo' });
+        expect(otp.value()).toBe('9878');
         expect(otp.completed).toEqual(['1234', '9876', '9877']);
     });
 

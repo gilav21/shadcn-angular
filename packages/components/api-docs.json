@@ -9446,7 +9446,7 @@
         {
           "name": "completed",
           "type": "string",
-          "description": "The full code, once, when a user edit fills the last slot, or changes a full code by anything but typing one character (paste, autofill). Retyping a character of a full code does not emit, and neither does a write from outside."
+          "description": "The full code, once, when a user edit fills the last slot, or changes a full code with a new one (paste, autofill). Retyping a character of a full code, undo and redo do not emit, and neither does a write from outside."
         },
         {
           "name": "value",
