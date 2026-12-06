@@ -2056,7 +2056,7 @@ International phone number input with country selector and format masking.
 - Category: form
 - Depends on: `input`, `input-group`, `input-mask`, `popover`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `countries: PhoneCountry[] = DEFAULT_COUNTRIES`, `defaultCountry: string = 'US'`, `disabled: boolean = false`, `locale: LocaleInput<PhoneInputLocale>`, `placeholder: string | undefined`, `value: string | null = null`, `variant: PhoneInputVariant = 'outline'`
+- Inputs: `ariaLabel: string | undefined`, `class: string = ''`, `countries: PhoneCountry[] = DEFAULT_COUNTRIES`, `defaultCountry: string = 'US'`, `disabled: boolean = false`, `elementId: string | undefined`, `locale: LocaleInput<PhoneInputLocale>`, `placeholder: string | undefined`, `value: string | null = null`, `variant: PhoneInputVariant = 'outline'`
 - Outputs: `value: string | null`
 
 ```html

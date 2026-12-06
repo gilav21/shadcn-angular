@@ -151,7 +151,7 @@ describe('PhoneInputComponent writeValue', () => {
     it('should parse E.164 into country and national number', () => {
         component.writeValue('+4915123456789');
         expect(component.selectedCountry().code).toBe('DE');
-        expect(component.nationalNumber()).toBe('15123456789');
+        expect(component.nationalNumber()).toBe('015123456789');
     });
 
     it('should keep current country when dial code is ambiguous and current matches', () => {
@@ -269,7 +269,7 @@ describe('PhoneInputComponent with ngModel', () => {
         fixture.detectChanges();
 
         const phoneInput = fixture.debugElement.children[0].componentInstance as PhoneInputComponent;
-        expect(phoneInput.nationalNumber()).toBe('15123456789');
+        expect(phoneInput.nationalNumber()).toBe('015123456789');
     });
 });
 

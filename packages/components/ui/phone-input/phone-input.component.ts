@@ -1,12 +1,16 @@
 import {
     Component,
     ChangeDetectionStrategy,
+    DestroyRef,
+    ElementRef,
     input,
     model,
     computed,
     signal,
     effect,
     forwardRef,
+    inject,
+    untracked,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR, FormsModule } from '@angular/forms';
 import { cn } from '../../lib/utils';
@@ -43,13 +47,16 @@ export type PhoneInputVariant = 'outline' | 'underline' | 'ghost';
  * ```
  */
 
-function buildE164(dialCode: string, masked: string): string {
-    const digits = masked.replaceAll(/\D/g, '');
-    return digits ? `${dialCode}${digits}` : '';
+function buildE164(country: PhoneCountry, masked: string): string {
+    let digits = masked.replaceAll(/\D/g, '');
+    const trunk = country.trunkPrefix;
+    if (trunk && digits.startsWith(trunk)) digits = digits.slice(trunk.length);
+    return digits ? `${country.dialCode}${digits}` : '';
 }
 
-function findCountryByCode(countries: PhoneCountry[], code: string): PhoneCountry | undefined {
-    return countries.find(c => c.code === code);
+/** The digits as a person types them inside `country`: with its trunk prefix, which E.164 leaves out. */
+function toNationalDigits(country: PhoneCountry, internationalDigits: string): string {
+    return `${country.trunkPrefix ?? ''}${internationalDigits}`;
 }
 
 function findCountryByLongestDialCode(value: string, countries: PhoneCountry[]): PhoneCountry | undefined {
@@ -64,16 +71,17 @@ function findCountryByLongestDialCode(value: string, countries: PhoneCountry[]):
     return bestMatch;
 }
 
-function parseE164(value: string, countries: PhoneCountry[], currentCountry: PhoneCountry): { country: PhoneCountry; national: string } {
-    if (!value.startsWith('+')) {
-        return { country: currentCountry, national: value };
-    }
+/** Splits `+<dial code><digits>` at the longest dial code `countries` knows; `null` for anything else. */
+function splitE164(value: string, countries: PhoneCountry[]): { dialCode: string; digits: string } | null {
+    if (!value.startsWith('+')) return null;
     const match = findCountryByLongestDialCode(value, countries);
-    if (!match) return { country: currentCountry, national: value };
-    if (match.dialCode === currentCountry.dialCode) {
-        return { country: currentCountry, national: value.slice(currentCountry.dialCode.length) };
-    }
-    return { country: match, national: value.slice(match.dialCode.length) };
+    return match ? { dialCode: match.dialCode, digits: value.slice(match.dialCode.length) } : null;
+}
+
+/** `+<digits>` of whatever a person pasted or autofilled (`+1 (555) 123-4567`), or `null` when it does not start with a plus. */
+function internationalForm(text: string): string | null {
+    const trimmed = text.trimStart();
+    return trimmed.startsWith('+') ? `+${trimmed.replaceAll(/\D/g, '')}` : null;
 }
 
 @Component({
@@ -116,6 +124,10 @@ export class PhoneInputComponent implements ControlValueAccessor {
     readonly variant = input<PhoneInputVariant>('outline');
     /** Country list shown in the dropdown. Defaults to {@link DEFAULT_COUNTRIES}. */
     readonly countries = input<PhoneCountry[]>(DEFAULT_COUNTRIES);
+    /** `id` of the number field, so an external `<label for>` can reach it. */
+    readonly elementId = input<string | undefined>(undefined);
+    /** Accessible name of the number field, for use without a visible label. */
+    readonly ariaLabel = input<string | undefined>(undefined);
     /**
      * The phone number as an E.164 string, as a two-way `model()`. Use it for
      * binding without forms.
@@ -145,6 +157,12 @@ export class PhoneInputComponent implements ControlValueAccessor {
 
     private readonly _formDisabled = signal(false);
     private readonly _userPickedCountry = signal(false);
+    private readonly _countryPickerOpen = signal(false);
+    readonly countryPickerOpen = this._countryPickerOpen.asReadonly();
+    /** The last value this component published, so reading it back through {@link value} is not mistaken for a write from outside. */
+    private lastEmitted: string | undefined;
+    private isFirstValueRun = true;
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly _searchQuery = signal('');
     readonly searchQuery = this._searchQuery.asReadonly();
 
@@ -174,19 +192,29 @@ export class PhoneInputComponent implements ControlValueAccessor {
     private onTouched: () => void = () => { };
 
     constructor() {
+        // The value comes first: when it and `defaultCountry` change in the same tick, the new number
+        // picks its country with the new default, and the effect below then finds nothing to move.
         effect(() => {
-            if (this._userPickedCountry()) return;
-            const code = this.defaultCountry();
-            const found = findCountryByCode(this.countries(), code);
-            this._selectedCountry.set(found ?? this.countries()[0]);
+            const val = this.value();
+            const isFirstRun = this.isFirstValueRun;
+            this.isFirstValueRun = false;
+            if (isFirstRun && val === null) return;
+            untracked(() => {
+                const isEcho = this.lastEmitted !== undefined && val === this.lastEmitted;
+                if (!isEcho) this.applyExternalValue(val ?? '');
+            });
         });
 
         effect(() => {
-            const val = this.value();
-            if (val !== null) {
-                this.applyExternalValue(val);
-            }
+            this.defaultCountry();
+            this.countries();
+            untracked(() => this._selectedCountry.set(this.resolveCountry(this.heldDialCode())));
         });
+
+        // A pasted or autofilled `+` number has to be seen before the mask turns its dial code into digits of the national number.
+        const host = this.host.nativeElement;
+        host.addEventListener('input', this.onInternationalInput, { capture: true });
+        inject(DestroyRef).onDestroy(() => host.removeEventListener('input', this.onInternationalInput, { capture: true }));
     }
 
     /** Classes for one row of the country dropdown, highlighting the row that matches the current selection so the active country is obvious on open. */
@@ -201,15 +229,22 @@ export class PhoneInputComponent implements ControlValueAccessor {
     /**
      * Picks a country from the dropdown. Clears the national number — a number
      * entered under the old dial code is not valid under the new one — resets the
-     * search box, and emits the (now empty) value. It also pins the selection, so
-     * later {@link defaultCountry} changes no longer override the user's choice.
+     * search box, closes the dropdown, and emits the (now empty) value. It also pins
+     * the selection, so later {@link defaultCountry} changes no longer override the
+     * user's choice.
      */
     selectCountry(country: PhoneCountry): void {
         this._userPickedCountry.set(true);
         this._selectedCountry.set(country);
         this._searchQuery.set('');
+        this._countryPickerOpen.set(false);
         this._nationalNumber.set('');
         this.emitValue();
+    }
+
+    /** Follows the country dropdown opening and closing, so picking a country can close it. */
+    onCountryPickerOpenChange(open: boolean): void {
+        this._countryPickerOpen.set(open);
     }
 
     /** Updates the dropdown filter from the search box; matching is case-insensitive against both country name and dial code. */
@@ -223,8 +258,14 @@ export class PhoneInputComponent implements ControlValueAccessor {
         this.emitValue();
     }
 
-    /** Marks the control as touched when the number field loses focus, so a `required` validation message appears at the usual time. */
-    onBlur(): void {
+    /**
+     * Marks the control as touched when focus leaves the component, so a `required` validation
+     * message appears at the usual time. Moving between the country button and the number field
+     * stays inside it and does not count.
+     */
+    onBlur(event: FocusEvent): void {
+        const next = event.relatedTarget;
+        if (next instanceof Node && this.host.nativeElement.contains(next)) return;
         this.onTouched();
     }
 
@@ -252,15 +293,54 @@ export class PhoneInputComponent implements ControlValueAccessor {
         this._formDisabled.set(isDisabled);
     }
 
+    /**
+     * The country a number under `dialCode` (any number when `null`) is shown with. One rule for
+     * the creation, a later write, a changed `defaultCountry` and a replaced `countries` list:
+     * a number keeps its dial code, so only countries sharing it qualify; among them the user's
+     * own pick wins, then `defaultCountry`, then the first. The pick is looked up by code in the
+     * current list, so a replaced list brings its own country objects without moving the selection.
+     */
+    private resolveCountry(dialCode: string | null): PhoneCountry {
+        const all = this.countries();
+        const sharing = dialCode ? all.filter(c => c.dialCode === dialCode) : all;
+        const pool = sharing.length > 0 ? sharing : all;
+        const current = this._selectedCountry().code;
+        const picked = this._userPickedCountry() ? pool.find(c => c.code === current) : undefined;
+        return picked ?? pool.find(c => c.code === this.defaultCountry()) ?? pool[0] ?? this._selectedCountry();
+    }
+
+    /** The dial code the shown number is tied to; none while the field is empty, so an empty field may follow `defaultCountry`. */
+    private heldDialCode(): string | null {
+        return /\d/.test(this._nationalNumber()) ? this._selectedCountry().dialCode : null;
+    }
+
     private applyExternalValue(value: string): void {
         if (!value) {
             this._nationalNumber.set('');
             return;
         }
-        const { country, national } = parseE164(value, this.countries(), this._selectedCountry());
+        const split = splitE164(value, this.countries());
+        if (!split) {
+            this._nationalNumber.set(value);
+            return;
+        }
+        const country = this.resolveCountry(split.dialCode);
+        if (country.code !== this._selectedCountry().code) this._userPickedCountry.set(false);
         this._selectedCountry.set(country);
-        this._nationalNumber.set(national);
+        this._nationalNumber.set(toNationalDigits(country, split.digits));
     }
+
+    /** Capture-phase `input` handler: a `+` number typed into the number field is placed whole, with its own country. */
+    private readonly onInternationalInput = (event: Event): void => {
+        const field = event.target;
+        if (!(field instanceof HTMLInputElement) || field.type !== 'tel') return;
+        const e164 = internationalForm(field.value);
+        if (!e164 || !splitE164(e164, this.countries())) return;
+        event.stopImmediatePropagation();
+        this.applyExternalValue(e164);
+        field.value = this._nationalNumber();
+        this.emitValue();
+    };
 
     /**
      * The one path a user-driven change takes: rebuild the E.164 string, notify
@@ -268,7 +348,8 @@ export class PhoneInputComponent implements ControlValueAccessor {
      * `valueChange` exactly once.
      */
     private emitValue(): void {
-        const e164 = buildE164(this._selectedCountry().dialCode, this._nationalNumber());
+        const e164 = buildE164(this._selectedCountry(), this._nationalNumber());
+        this.lastEmitted = e164;
         this.onChange(e164);
         this.value.set(e164);
     }

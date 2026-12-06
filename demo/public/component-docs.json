@@ -12756,6 +12756,11 @@
           "description": "",
           "inputs": [
             {
+              "name": "ariaLabel",
+              "type": "string | undefined",
+              "description": "Accessible name of the number field, for use without a visible label."
+            },
+            {
               "name": "class",
               "type": "string",
               "description": "Extra CSS classes for the outer wrapper (the `ui-input-group`).",
@@ -12778,6 +12783,11 @@
               "type": "boolean",
               "description": "Disables both the country selector and the number input.",
               "default": "false"
+            },
+            {
+              "name": "elementId",
+              "type": "string | undefined",
+              "description": "`id` of the number field, so an external `<label for>` can reach it."
             },
             {
               "name": "locale",

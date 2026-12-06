@@ -777,7 +777,7 @@ export const registry = defineRegistry({
     files: ['phone-input/index.ts', 'phone-input/phone-input-data.ts', 'phone-input/phone-input.component.html', 'phone-input/phone-input.component.ts', 'phone-input/phone-input.locales.ts'],
     libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'input-group.token.ts'],
     dependencies: ['input', 'input-group', 'input-mask', 'popover'],
-    testFiles: ['phone-input/phone-input.component.spec.ts', 'phone-input/phone-input.coverage.spec.ts'],
+    testFiles: ['phone-input/phone-input.component.number.spec.ts', 'phone-input/phone-input.component.spec.ts', 'phone-input/phone-input.coverage.spec.ts'],
   },
   popover: {
     name: 'popover',
