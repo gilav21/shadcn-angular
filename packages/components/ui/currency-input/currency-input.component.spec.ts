@@ -299,6 +299,33 @@ describe('CurrencyInputComponent', () => {
             expect(field().value).toBe('100');
         });
 
+        it('leaves a value written in while the field is being edited alone when it is left', async () => {
+            host.max.set(100);
+            await settle();
+            await type('1.234', { blur: false });
+
+            host.amount.set(500);
+            await settle();
+            await blurField();
+
+            expect(host.amount()).toBe(500);
+        });
+
+        it('leaves Enter that confirms an input method candidate to the input method, and text that is no amount to its owner', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+            await settle();
+            expect(host.amount()).toBe(250);
+
+            await type('abc', { blur: false });
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            await settle();
+            expect(field().value).toBe('abc');
+        });
+
         it('leaves a value that was written in alone when the field is only tabbed through', async () => {
             host.max.set(100);
             host.amount.set(1.005);

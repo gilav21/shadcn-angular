@@ -17,6 +17,6 @@
     [ariaLabel]="resolvedAriaLabel()"
     [ngModel]="displayValue()"
     (ngModelChange)="onInputChange($event)"
-    (keydown.enter)="onEnter()"
+    (keydown.enter)="onEnter($any($event))"
   />
 </div>

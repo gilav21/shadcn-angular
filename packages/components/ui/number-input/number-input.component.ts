@@ -137,8 +137,9 @@ export class NumberInputComponent implements ControlValueAccessor {
     /** The last `value` this component published or followed; only another one is a write from outside. */
     private followed: number | null = null;
     /**
-     * Whether the person typed since the field was entered. Clamping settles an
-     * edit; tabbing through a value that was written in must leave it as it was.
+     * Whether the value is one the person typed. Clamping settles an edit; a value
+     * that was written in, or one tabbed through, must be left as it is, so a write
+     * from outside ends the edit.
      */
     private edited = false;
 
@@ -208,20 +209,22 @@ export class NumberInputComponent implements ControlValueAccessor {
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
             this.decrement();
-        } else if (event.key === 'Enter') {
+        } else if (event.key === 'Enter' && !event.isComposing) {
             this.settle();
         }
     }
 
-    /** Clamps a typed value into range, publishing it only if that changed it, and shows the number it settled on. */
+    /** Clamps a typed value into range, publishing it only if that changed it, and shows the number it settled on (`7`, not the `007` that was typed). */
     private settle(): void {
         if (!this.edited) return;
         this.edited = false;
         const current = this._currentValue();
-        const clamped = this.clamp(current);
-        if (clamped === current) return;
+        // Text that is no number stays for its owner to correct.
+        if (current === null) return;
         this._typed.set(null);
-        this.commit(clamped);
+        const clamped = this.clamp(current);
+        if (clamped === current) this.syncField();
+        else this.commit(clamped);
     }
 
     /** Steps up to the next grid point of {@link step} (see there), treating a `null` value as `0`, within {@link min}/{@link max}. Also bound to the wheel and ArrowUp. */
@@ -284,6 +287,7 @@ export class NumberInputComponent implements ControlValueAccessor {
     /** Renders a value from outside. One the field already holds keeps the typed text. */
     private show(value: number | null): void {
         if (Object.is(value, this._currentValue())) return;
+        this.edited = false;
         this._typed.set(null);
         this._currentValue.set(value);
         this.syncField();

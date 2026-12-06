@@ -173,8 +173,9 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   /** What the person actually typed, held while the field has focus. */
   private readonly _editing = signal<string | null>(null);
   /**
-   * Whether the person typed since the field was entered. Rounding and clamping settle
-   * an edit; tabbing through a value that was written in must leave it as it was.
+   * Whether the value is one the person typed. Rounding and clamping settle an edit;
+   * a value that was written in, or one tabbed through, must be left as it is, so a
+   * write from outside ends the edit.
    */
   private edited = false;
 
@@ -214,6 +215,7 @@ export class CurrencyInputComponent implements ControlValueAccessor {
        * still recorded; only the visible text is left alone until blur.
        */
       this._currentValue.set(next);
+      this.edited = false;
     });
     this.destroyRef.onDestroy(() => this._editing.set(null));
   }
@@ -253,18 +255,20 @@ export class CurrencyInputComponent implements ControlValueAccessor {
    * the rounded, clamped amount rather than the one on screen a moment ago. The
    * field keeps focus and shows what it now holds.
    */
-  onEnter(): void {
-    if (!this.edited) return;
+  onEnter(event: KeyboardEvent): void {
+    // Enter that confirms an input method's candidate is the method's, not the field's.
+    if (event.isComposing || !this.edited) return;
     this.settle();
     const current = this._currentValue();
-    this._editing.set(
-      current === null ? '' : formatEditable(current, this.resolvedLocale(), this.currency()),
-    );
+    // Text that is no amount stays for its owner to correct; blur is where it is dropped.
+    if (current === null) return;
+    this._editing.set(formatEditable(current, this.resolvedLocale(), this.currency()));
   }
 
   /** Renders a form value as-is — no rounding, no clamping, no emit. */
   writeValue(value: number | null): void {
     this._currentValue.set(value);
+    this.edited = false;
   }
 
   registerOnChange(fn: (value: number | null) => void): void {

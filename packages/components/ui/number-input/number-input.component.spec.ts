@@ -217,6 +217,47 @@ describe('NumberInputComponent', () => {
         expect(input.value).toBe('100');
     });
 
+    it('shows the number Enter settled on, not the text that was typed', async () => {
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        input.value = '007';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.value()).toBe(7);
+        expect(input.value).toBe('7');
+    });
+
+    it('leaves Enter that confirms an input method candidate alone, and a value written in while editing', async () => {
+        const emitted: (number | null)[] = [];
+        component.value.subscribe((v: number | null) => emitted.push(v));
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        fixture.componentRef.setInput('max', 100);
+        fixture.detectChanges();
+        input.value = '250';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+        fixture.detectChanges();
+        expect(component.value()).toBe(250);
+
+        component.writeValue(500);
+        fixture.detectChanges();
+        input.focus();
+        input.blur();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        // Nothing was settled: the 250 that was typed is the last thing published, and 500 is what is shown.
+        expect(emitted).toEqual([250]);
+        expect(component.displayValue()).toBe('500');
+    });
+
     it('leaves a value that was written in alone when the field is only tabbed through', async () => {
         const emitted: (number | null)[] = [];
         component.value.subscribe((v: number | null) => emitted.push(v));

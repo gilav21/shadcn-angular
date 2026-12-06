@@ -140,12 +140,21 @@ export function parseCurrency(
   // space the keyboard typed in place of the locale's own group — goes.
   const kept = new Set(['.', ',', group, decimal]);
   text = Array.from(text).filter(ch => /\d/.test(ch) || kept.has(ch)).join('');
+  // A separator still waiting for its digits (`12,345,` on the way to `12,345,678`) adds nothing to the amount.
+  text = untilLastDigit(text);
 
   const plain = plainDecimal(text, group, decimal);
   if (plain === null) return null;
   const parsed = Number.parseFloat(plain);
   if (!Number.isFinite(parsed)) return null;
   return negative ? -parsed : parsed;
+}
+
+/** `text` without the separators after its last digit. */
+function untilLastDigit(text: string): string {
+  let end = text.length;
+  while (end > 0 && !/\d/.test(text[end - 1])) end--;
+  return text.slice(0, end);
 }
 
 /**
@@ -158,9 +167,30 @@ export function parseCurrency(
  * wherever it sat read `12.50` as 1250 in `de-DE` and `12,50` as 1250 in `en-US`.
  *
  * A separator that is also valid grouping stays a group: `1.500` is fifteen hundred in
- * `de-DE`, as it is when pasted from a formatted amount.
+ * `de-DE`, as it is when pasted from a formatted amount. An amount written with both
+ * kinds the other way round (`1,234.5` pasted into a German field) is read the way its
+ * own writer meant it.
  */
 function plainDecimal(text: string, group: string, decimal: string): string | null {
+  return localeReading(text, group, decimal) ?? writtenWithBothKinds(text);
+}
+
+/**
+ * An amount that carries both `.` and `,` (or the locale's own group): the one that comes
+ * last, and only once, is the decimal point, and the other must group the digits before it.
+ */
+function writtenWithBothKinds(text: string): string | null {
+  const separators = Array.from(text).filter(ch => !/\d/.test(ch));
+  const decimal = separators.at(-1);
+  if (decimal === undefined || new Set(separators).size !== 2) return null;
+  const pieces = text.split(decimal);
+  if (pieces.length !== 2 || !/^\d*$/.test(pieces[1])) return null;
+  const group = separators.find(ch => ch !== decimal) ?? '';
+  const integer = ungrouped(pieces[0], group);
+  return integer === null ? null : `${integer}.${pieces[1]}`;
+}
+
+function localeReading(text: string, group: string, decimal: string): string | null {
   const pieces = text.split(decimal);
   if (pieces.length > 2) return null;
 

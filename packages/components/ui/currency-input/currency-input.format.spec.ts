@@ -133,7 +133,19 @@ describe('a separator out of place', () => {
         ['en-IN', 'INR', '1,23,456.5', 123456.5],
         // Typed with a keyboard's own space, not the locale's U+202F.
         ['fr-FR', 'EUR', '1 234,5', 1234.5],
+        // A separator still waiting for its digits, on the way to 12,345,678.
+        ['en-US', 'USD', '12,345,', 12345],
+        ['de-DE', 'EUR', '1.234.', 1234],
     ])('%s keeps %j, which is grouped as the locale groups, as %d', (locale, currency, raw, expected) => {
+        expect(parseCurrency(raw, locale, currency)).toBe(expected);
+    });
+
+    // The amount as another locale writes it, pasted: the separator that comes last, once, is the decimal point.
+    it.each([
+        ['de-DE', 'EUR', '1,234.5', 1234.5],
+        ['en-US', 'USD', '1.234,5', 1234.5],
+        ['fr-FR', 'EUR', '1 234.5', 1234.5],
+    ])('%s reads %j, written the other way round, as %d', (locale, currency, raw, expected) => {
         expect(parseCurrency(raw, locale, currency)).toBe(expected);
     });
 
@@ -141,6 +153,7 @@ describe('a separator out of place', () => {
         ['en-US', 'USD', '1,2,3'],
         ['en-US', 'USD', '1,234.5,6'],
         ['en-US', 'USD', '1,2345,678'],
+        ['en-US', 'USD', '1.234,567,8'],
         ['de-DE', 'EUR', '1.2.3'],
         ['de-DE', 'EUR', '1.234.5'],
     ])('%s reads %j, which no locale writes, as nothing', (locale, currency, raw) => {
