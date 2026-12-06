@@ -288,6 +288,8 @@ describe('doctorFixCore', () => {
     expect(fs.remove).not.toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(rewriteMovedImports).not.toHaveBeenCalled();
     expect(actions.some(a => a.startsWith('Did not migrate'))).toBe(true);
+    // The advice must not send the user to a command that clobbers edited dependencies.
+    expect(actions.join('\n')).not.toContain('--overwrite');
   });
 
   it('prunes stale files and drops them from the lockfile', async () => {

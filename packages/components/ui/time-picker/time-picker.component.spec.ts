@@ -408,6 +408,7 @@ describe('TimePickerComponent', () => {
                 ...preset.nativeElement.querySelectorAll('[data-slot="time-picker-segment"]'),
             ];
             expect(segments.map(segment => segment.value)).toEqual(['14', '30']);
+            expect(describedText(preset.nativeElement.querySelector('[aria-describedby]'))).toBe('14:30');
             preset.destroy();
         });
 

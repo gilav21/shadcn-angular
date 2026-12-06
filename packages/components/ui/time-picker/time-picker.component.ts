@@ -200,7 +200,8 @@ export class TimePickerComponent implements ControlValueAccessor {
    * `hour12: false`, which some engines render as "24:05" at midnight.
    */
   readonly valueText = computed(() => {
-    const parts = parseTimeValue(this.value());
+    // What the segments show: `value` does not hear of a form write.
+    const parts = parseTimeValue(this.asValue());
     if (parts === null) return '';
     const at = new Date(Date.UTC(1970, 0, 1, parts.hours, parts.minutes, parts.seconds));
     return formatDate(at, this.resolvedLocale(), {

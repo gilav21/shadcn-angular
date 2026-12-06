@@ -158,6 +158,8 @@ export class PhoneInputComponent implements ControlValueAccessor {
      * stale after a form write, and re-applying it would undo that write.
      */
     private number: string | null = null;
+    /** An emission a form write replaced while it was being published; its echo is not applied. */
+    private overruled: string | null = null;
     /** Dial code carried by that number, or `null` when it carried none. */
     private numberDialCode: string | null = null;
 
@@ -199,15 +201,19 @@ export class PhoneInputComponent implements ControlValueAccessor {
         // formatted text back into digits.
         effect(() => {
             const next = this.value();
-            if (next !== null) {
+            const stale = next === this.overruled;
+            this.overruled = null;
+            if (next !== null && !stale) {
                 untracked(() => this.take(next));
             }
         });
 
-        // A new list may split the same number differently.
+        // A new list carries its own country objects, and may split the same number differently.
         effect(() => {
-            this.countries();
+            const countries = this.countries();
             untracked(() => {
+                const same = findCountryByCode(countries, this._selectedCountry().code);
+                if (same) this._selectedCountry.set(same);
                 if (this.number !== null) this.applyExternalValue(this.number);
             });
         });
@@ -303,6 +309,8 @@ export class PhoneInputComponent implements ControlValueAccessor {
         this.number = e164;
         this.numberDialCode = e164 ? this._selectedCountry().dialCode : null;
         this.onChange(e164);
+        // Only a change of `value` echoes, so only then is there one to skip.
+        if (this.number !== e164 && this.value() !== e164) this.overruled = e164;
         this.value.set(e164);
     }
 }

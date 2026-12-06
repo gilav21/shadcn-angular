@@ -478,7 +478,11 @@ describe('PhoneInputComponent — the country of a number written in', () => {
             field.dispatchEvent(new Event('input', { bubbles: true }));
             await settle();
         };
-        return { host: host.componentInstance, settle, type, shown: () => [phone.selectedCountry().code, phone.nationalNumber()] };
+        return {
+            host: host.componentInstance, settle, type,
+            selected: () => phone.selectedCountry(),
+            shown: () => [phone.selectedCountry().code, phone.nationalNumber()],
+        };
     }
 
     it('keeps the dial code of the number, whatever defaultCountry is or becomes', async () => {
@@ -501,6 +505,26 @@ describe('PhoneInputComponent — the country of a number written in', () => {
 
         await type('');
         expect(shown()).toEqual(['US', '']);
+    });
+
+    it('keeps a correction written back while the typed number is being published', async () => {
+        const { host, type, shown } = await mount('');
+        host.control.valueChanges.subscribe(value => {
+            if (value === '+15551234567') host.control.setValue('+15550000000', { emitEvent: false });
+        });
+
+        await type('5551234567');
+
+        expect(shown()).toEqual(['US', '5550000000']);
+    });
+
+    it('takes the country entries of a replaced list', async () => {
+        const { host, settle, selected } = await mount('+447911123456');
+
+        host.countries.set(DEFAULT_COUNTRIES.map(country => ({ ...country, name: `new ${country.code}` })));
+        await settle();
+
+        expect(selected().name).toBe('new GB');
     });
 
     it('lets defaultCountry choose among the countries sharing that dial code', async () => {

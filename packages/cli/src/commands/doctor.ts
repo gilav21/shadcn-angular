@@ -267,9 +267,10 @@ async function migrateOneMove(
     });
     const problems = describeProblems(result);
     if (result.declined.includes(move.toComponent)) {
+        // Not `add --overwrite`: that also replaces every edited dependency.
         problems.push(
-            `Warning: your ${move.toComponent} differs from upstream. Run \`add ${move.toComponent} --overwrite\` ` +
-            'to replace it, then repeat the fix.',
+            `Warning: your ${move.toComponent} differs from upstream. Move it aside, repeat the fix, ` +
+            'then reapply your changes.',
         );
     }
     const warnings = result.warnings.map(warning => `Warning: ${warning}`);
