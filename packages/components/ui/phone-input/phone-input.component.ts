@@ -49,16 +49,26 @@ export type PhoneInputVariant = 'outline' | 'underline' | 'ghost';
  * ```
  */
 
-function buildE164(country: PhoneCountry, masked: string): string {
-    let digits = masked.replaceAll(/\D/g, '');
+/** `digits` without the trunk prefix of `country`: E.164 never carries it, even where a person writes it (`+33 (0)6 12 34 56 78`). */
+function withoutTrunk(country: PhoneCountry, digits: string): string {
     const trunk = country.trunkPrefix;
-    if (trunk && digits.startsWith(trunk)) digits = digits.slice(trunk.length);
+    return trunk && digits.startsWith(trunk) ? digits.slice(trunk.length) : digits;
+}
+
+function buildE164(country: PhoneCountry, masked: string): string {
+    const digits = withoutTrunk(country, masked.replaceAll(/\D/g, ''));
     return digits ? `${country.dialCode}${digits}` : '';
 }
 
-/** The digits as a person types them inside `country`: with its trunk prefix, which E.164 leaves out. */
+/**
+ * The digits as a person types them inside `country`: with its trunk prefix, which E.164 leaves
+ * out, unless the mask has no room for it (the longest numbers are shown as they are, never cut).
+ */
 function toNationalDigits(country: PhoneCountry, internationalDigits: string): string {
-    return `${country.trunkPrefix ?? ''}${internationalDigits}`;
+    const digits = withoutTrunk(country, internationalDigits);
+    const withTrunk = `${country.trunkPrefix ?? ''}${digits}`;
+    const room = [...country.mask].filter(ch => ch === '0' || ch === '9').length;
+    return withTrunk.length <= room ? withTrunk : digits;
 }
 
 function findCountryByLongestDialCode(value: string, countries: PhoneCountry[]): PhoneCountry | undefined {
@@ -345,9 +355,10 @@ export class PhoneInputComponent implements ControlValueAccessor {
     private readonly onInternationalInput = (event: Event): void => {
         const field = event.target;
         if (!(field instanceof HTMLInputElement) || field.type !== 'tel') return;
-        const { inputType } = event as Partial<InputEvent>;
+        const { inputType, data } = event as Partial<InputEvent>;
         if (inputType === 'insertText' || inputType?.startsWith('delete')) return;
-        const e164 = internationalForm(field.value);
+        // What arrived, not what the field now holds: a number pasted before digits already there is not part of them.
+        const e164 = internationalForm(data ?? field.value);
         if (!e164 || !splitE164(e164, this.countries())) return;
         event.stopPropagation();
         this.applyExternalValue(e164);

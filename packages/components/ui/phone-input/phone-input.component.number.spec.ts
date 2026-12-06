@@ -66,6 +66,15 @@ describe('PhoneInputComponent — a whole international number', () => {
         expect(phone().selectedCountry().code).toBe('GB');
         expect(numberField(fixture).value).toBe('07911 123456');
 
+        // A number pasted before digits already in the field is the whole number, not a prefix of them.
+        field.value = '+33 (0)6 12 34 56 78(555) 12';
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: '+33 (0)6 12 34 56 78' }));
+        await settle(fixture);
+        expect(control.value).toBe('+33612345678');
+        expect(numberField(fixture).value).toBe('06 12 34 56 78');
+
+        await typeInto(fixture, '+44 7911 123456');
+
         // The number already shown, pasted again, is formatted again.
         await typeInto(fixture, '+44 7911 123456');
         expect(numberField(fixture).value).toBe('07911 123456');
@@ -110,6 +119,13 @@ describe('PhoneInputComponent — the national trunk prefix', () => {
         await settle(fixture);
         await typeInto(fixture, '07911 123456');
         expect(control.value).toBe('+447911123456');
+
+        // The longest Austrian numbers have no room for the zero and are shown without it, not cut.
+        phone().selectCountry(country('AT'));
+        await settle(fixture);
+        control.setValue('+4367612345678');
+        await settle(fixture);
+        expect(numberField(fixture).value).toBe('6761 2345678');
 
         phone().selectCountry(country('IT'));
         await settle(fixture);

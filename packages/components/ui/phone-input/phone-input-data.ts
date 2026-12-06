@@ -8,8 +8,11 @@ export interface PhoneCountry {
     /**
      * The digit(s) a national number starts with when dialled inside the country but that
      * are dropped in international form, such as the `0` of `06 12 34 56 78` in France. It is
-     * stripped when the E.164 value is built and put back when a value is shown. Leave it out
-     * where the leading digit belongs to the number (Italy keeps its zero).
+     * stripped when the E.164 value is built and put back when a value is shown, unless the mask
+     * has no room for it. Set it only where the mask and placeholder are the domestic form that
+     * starts with it; leave it out where the leading digit belongs to the number (Italy keeps its
+     * zero) or the mask is the international form (India, Brazil and Argentina take the national
+     * number as the mask shows it).
      */
     trunkPrefix?: string;
 }
