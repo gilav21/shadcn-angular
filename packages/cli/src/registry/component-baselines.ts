@@ -3279,6 +3279,7 @@ export const COMPONENT_BASELINES: readonly string[] = [
   "8bde5e57e90b6e47c92324aaff8e36106af59b310eaf27c29d942b78dce94e83",
   "8bdf18e6212ee97ecc864f8dd98ac67a65fe72edf9837a1a8b6d90fa2c8c6df2",
   "8bf25cfe4bf8fcc666b33623cf29db9c2f9468d815fe4896a508d01ccfcd4dfc",
+  "8c01db3407b731d02cc6aff1b0aec9bd0800463b7ee0a89518478ba703bce82e",
   "8c08eced470cb7ff9ee42cbe2c8217cac56a671068f5cbacd882496d450abcff",
   "8c0eda1746338bcc1dd2706ccf862cfb98c7ed18e1eca5f9a0063f55fbd1d0ea",
   "8c0f858690db814a0aeec7376c30425c45a6ad843fefb6d5c90f66a55161f0da",
