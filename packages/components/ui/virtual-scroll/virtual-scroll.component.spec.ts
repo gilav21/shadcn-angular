@@ -455,10 +455,12 @@ describe('VirtualScrollComponent', () => {
     });
 
     it('asks the browser to measure the rows on screen again when the estimate re-bases the sizes', () => {
+        asPrivate(getVs()).handleResizes([resizeEntry('0', 120)]);
+        fixture.detectChanges();
         const row = fixture.nativeElement.querySelector('.virtual-item');
         const observedBefore = observedElements.length;
 
-        // 55px rows still fill the same 11 rows, so no element is added or removed.
+        // The same 10 rows fill the viewport at 55px, so no element is added or removed.
         host.minItemHeight.set(55);
         fixture.detectChanges();
 

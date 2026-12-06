@@ -6894,12 +6894,12 @@
       "lines": 147
     },
     "virtual-scroll/virtual-scroll.axes.spec.ts": {
-      "bytes": 18989,
-      "lines": 504
+      "bytes": 19636,
+      "lines": 517
     },
     "virtual-scroll/virtual-scroll.axis.ts": {
-      "bytes": 6113,
-      "lines": 155
+      "bytes": 6508,
+      "lines": 163
     },
     "virtual-scroll/virtual-scroll.component.css": {
       "bytes": 31,
@@ -6910,12 +6910,12 @@
       "lines": 90
     },
     "virtual-scroll/virtual-scroll.component.spec.ts": {
-      "bytes": 23840,
-      "lines": 613
+      "bytes": 23945,
+      "lines": 615
     },
     "virtual-scroll/virtual-scroll.component.ts": {
-      "bytes": 27320,
-      "lines": 713
+      "bytes": 27724,
+      "lines": 721
     },
     "virtual-scroll/virtual-scroll.runway.spec.ts": {
       "bytes": 3102,

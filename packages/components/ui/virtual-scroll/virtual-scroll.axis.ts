@@ -25,6 +25,8 @@ export class VirtualAxis {
     private readonly sizes = new Map<number, number>();
     /** What each stored size was measured on: a size belongs to that item and no other. */
     private readonly owners = new Map<number, unknown>();
+    /** The estimate the corrections are measured against. */
+    private basis: number | undefined;
 
     constructor(chunkSize = 500) {
         this.chunkSize = chunkSize;
@@ -48,6 +50,7 @@ export class VirtualAxis {
 
         this.sizes.set(index, measured);
         this.owners.set(index, owner);
+        this.basis = estimate;
         const chunk = Math.floor(index / this.chunkSize);
         this.corrections.set(chunk, (this.corrections.get(chunk) ?? 0) + delta);
         return delta;
@@ -59,19 +62,24 @@ export class VirtualAxis {
      * thing it was measured on, so a filtered, sorted or prepended list never
      * hands a row another row's height, and an appended page keeps everything.
      * The per-chunk corrections are rebuilt against `estimate`, so changing it
-     * leaves the totals consistent with the sizes that remain.
+     * leaves the totals consistent with the sizes that remain. Returns whether
+     * anything moved: a size was dropped, or the estimate under stored sizes changed.
      */
-    retain(owner: (index: number) => unknown, estimate: number): void {
+    retain(owner: (index: number) => unknown, estimate: number): boolean {
+        let changed = this.sizes.size > 0 && estimate !== this.basis;
+        this.basis = estimate;
         this.corrections.clear();
         for (const [index, size] of this.sizes) {
             if (this.owners.get(index) !== owner(index)) {
                 this.sizes.delete(index);
                 this.owners.delete(index);
+                changed = true;
                 continue;
             }
             const chunk = Math.floor(index / this.chunkSize);
             this.corrections.set(chunk, (this.corrections.get(chunk) ?? 0) + size - estimate);
         }
+        return changed;
     }
 
     /** Forgets every measurement: the axis is not in use, or the list it measured is gone. */

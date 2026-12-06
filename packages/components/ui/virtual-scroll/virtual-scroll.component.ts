@@ -321,8 +321,9 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
    * filter, a sort, a prepend) or the estimate changes, what no longer fits is
    * dropped and the totals are rebuilt. Everything that reads an axis reads this
    * first; it is a pure function of its inputs, so reading it again is free. Its
-   * value is a generation that moves each time it re-runs, which is what tells
-   * the readers (and the observer effect) that the sizes changed under them.
+   * value is a generation that moves when stored sizes were dropped or re-based,
+   * which is what tells the readers (and the observer effect) that the sizes
+   * changed under them; an appended page moves nothing.
    */
   private readonly measurementsInSync = computed(() => {
     // Tracked up front: with nothing measured yet `retain` asks no owner, and the list would go unwatched.
@@ -331,24 +332,27 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     const rowEstimate = this.minItemHeight();
     const columnEstimate = this.minItemWidth();
 
+    let changed = false;
     if (columns !== this.syncedColumns) {
       // Every row is a different set of cells now, whatever its first cell is.
       this.rowAxis.reset();
       this.columnAxis.reset();
       this.syncedColumns = columns;
+      changed = true;
     }
 
     if (this.isGrid()) {
-      this.rowAxis.retain(row => this.rowOwner(row), rowEstimate);
-      this.columnAxis.retain(column => this.columnOwner(column), columnEstimate);
+      changed = this.rowAxis.retain(row => this.rowOwner(row), rowEstimate) || changed;
+      changed = this.columnAxis.retain(column => this.columnOwner(column), columnEstimate) || changed;
     } else if (this.isHorizontal()) {
-      this.columnAxis.retain(column => this.columnOwner(column), columnEstimate);
+      changed = this.columnAxis.retain(column => this.columnOwner(column), columnEstimate) || changed;
       this.rowAxis.reset();
     } else {
-      this.rowAxis.retain(row => this.rowOwner(row), rowEstimate);
+      changed = this.rowAxis.retain(row => this.rowOwner(row), rowEstimate) || changed;
       this.columnAxis.reset();
     }
-    return ++this.syncGeneration;
+    if (changed) this.syncGeneration++;
+    return this.syncGeneration;
   });
 
   private syncedColumns = 1;
@@ -368,9 +372,13 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     return this.ownerOf(this.items()[this.isGrid() ? row * this.gridColumns() : row]);
   }
 
-  /** What a column measurement is of: the item that opens the column. */
+  /**
+   * What a column measurement is of: in a list, the item itself; in a grid, the
+   * column, which is the same column whichever rows the data puts under it (a new
+   * column count resets everything on its own).
+   */
   private columnOwner(column: number): unknown {
-    return this.ownerOf(this.items()[column]);
+    return this.isGrid() ? column : this.ownerOf(this.items()[column]);
   }
 
   /** The one dependency every axis reader tracks: the list is in sync, and no measurement has landed since. */
