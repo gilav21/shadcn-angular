@@ -113,7 +113,7 @@ const FOREIGN_DIGITS: readonly (readonly string[])[] = ['arab', 'arabext', 'full
 
 /** `text` with every digit this field reads written as ASCII. One character stays one character. */
 function asciiDigits(text: string, locale: string): string {
-  return [localeDigits(locale), ...FOREIGN_DIGITS].reduce(toAsciiDigits, text);
+  return [localeDigits(locale), ...FOREIGN_DIGITS].reduce((read, digits) => toAsciiDigits(read, digits), text);
 }
 
 /**

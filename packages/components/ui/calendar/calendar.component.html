@@ -64,25 +64,27 @@
     </ui-button>
   </div>
 
-  <div
+  <table
     role="grid"
+    class="-mx-0.5 -mb-1 mt-4 w-[calc(100%+0.25rem)] border-collapse"
     [attr.aria-label]="currentMonthName() + ' ' + currentYear()"
     [attr.aria-multiselectable]="mode() === 'single' ? null : 'true'"
   >
-    <!-- Day names -->
-    <div role="row" class="mt-4 grid grid-cols-7 text-center text-xs text-muted-foreground">
-      @for (day of orderedDayNames(); track $index) {
-        <div role="columnheader" class="py-2" [attr.aria-label]="weekdayNames()[$index]">{{ day }}</div>
-      }
-    </div>
+    <thead class="text-center text-xs text-muted-foreground">
+      <tr>
+        @for (day of orderedDayNames(); track $index) {
+          <th scope="col" class="py-2 text-center font-normal" [attr.aria-label]="weekdayNames()[$index]">{{ day }}</th>
+        }
+      </tr>
+    </thead>
 
-    <!-- Days grid -->
-    <div role="rowgroup" class="flex flex-col gap-1">
+    <tbody>
       @for (week of weeks(); track $index) {
-        <div role="row" class="grid grid-cols-7 gap-1">
+        <tr>
           @for (day of week; track day?.getTime() ?? $index) {
             @if (day) {
-              <div role="gridcell" class="flex" [attr.aria-selected]="dayState(day) !== null">
+              <td class="px-0.5 pb-1 pt-0 align-top" [attr.aria-selected]="dayState(day) !== null">
+                <div class="flex">
                 <button
                   type="button"
                   data-slot="calendar-day"
@@ -98,15 +100,18 @@
                 >
                   {{ day.getDate() }}
                 </button>
-              </div>
+                </div>
+              </td>
             } @else {
-              <div role="gridcell" data-slot="calendar-filler"></div>
+              <td class="px-0.5 pb-1 pt-0 align-top">
+                <div data-slot="calendar-filler"></div>
+              </td>
             }
           }
-        </div>
+        </tr>
       }
-    </div>
-  </div>
+    </tbody>
+  </table>
 
   @for (state of dayStates; track state) {
     <span hidden [id]="stateIdPrefix + '-' + state">{{ stateLabels()[state] }}</span>

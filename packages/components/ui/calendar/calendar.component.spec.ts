@@ -41,7 +41,7 @@ describe('CalendarComponent', () => {
         fixture.componentRef.setInput('weekStartsOn', 1);
         fixture.detectChanges();
 
-        const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('[role="gridcell"]')]
+        const cells = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody td')]
             .map(cell => cell.textContent!.trim());
         // 1 Feb 2024 is a Thursday: Monday-first weeks open with three fillers.
         expect(cells).toEqual(['', '', '', ...Array.from({ length: 29 }, (...[, i]) => String(i + 1))]);
@@ -684,7 +684,7 @@ describe('CalendarComponent — i18n integration', () => {
         const fixture = TestBed.createComponent(CalendarComponent);
         fixture.detectChanges();
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels).toEqual(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']);
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -699,7 +699,7 @@ describe('CalendarComponent — i18n integration', () => {
         const fixture = TestBed.createComponent(CalendarComponent);
         fixture.detectChanges();
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels).toContain('א׳');
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -715,7 +715,7 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.componentRef.setInput('locale', 'fr');
         fixture.detectChanges();
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels[0]).toBe('Di');
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -732,7 +732,7 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.detectChanges();
 
         const enDayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(enDayLabels[0]).toBe('Su');
 
@@ -740,7 +740,7 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.detectChanges();
 
         const arDayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(arDayLabels[0]).toBe('أح');
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -781,7 +781,7 @@ describe('CalendarComponent — i18n integration', () => {
         fixture.detectChanges();
 
         const dayLabels = fixture.debugElement
-            .queryAll(By.css('.text-muted-foreground > div'))
+            .queryAll(By.css('thead th'))
             .map(d => d.nativeElement.textContent.trim());
         expect(dayLabels).toEqual(['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6']);
         const calendarDiv = fixture.debugElement.query(By.css('[data-slot="calendar"]'));
@@ -953,7 +953,7 @@ describe('CalendarComponent — what assistive technology reads', () => {
             const description = button.getAttribute('aria-describedby');
             return [
                 button.getAttribute('aria-label'),
-                button.closest('[role="gridcell"]')!.getAttribute('aria-selected'),
+                button.closest('td')!.getAttribute('aria-selected'),
                 description && host.querySelector(`#${description}`)!.textContent!.trim(),
             ];
         };
@@ -965,7 +965,7 @@ describe('CalendarComponent — what assistive technology reads', () => {
 
         const grid = host.querySelector('[role="grid"]')!;
         expect([grid.getAttribute('aria-label'), grid.getAttribute('aria-multiselectable')]).toEqual(['March 2024', 'true']);
-        const headers = [...grid.querySelectorAll('[role="columnheader"]')].map(cell => cell.getAttribute('aria-label'));
+        const headers = [...grid.querySelectorAll('th')].map(cell => cell.getAttribute('aria-label'));
         expect(headers.slice(0, 2)).toEqual(['Sunday', 'Monday']);
 
         fixture.componentRef.setInput('locale', 'de');

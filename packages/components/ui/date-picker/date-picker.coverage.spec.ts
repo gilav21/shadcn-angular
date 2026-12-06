@@ -410,7 +410,7 @@ describe('date pickers inside a form and a localized app', () => {
     const host: HTMLElement = fixture.nativeElement;
 
     for (let pick = 0; pick < picks; pick++) {
-      const day = host.querySelector<HTMLElement>('ui-calendar [role="gridcell"] button[tabindex="0"]')!;
+      const day = host.querySelector<HTMLElement>('ui-calendar td button[tabindex="0"]')!;
       day.focus();
       day.click();
       fixture.detectChanges();
