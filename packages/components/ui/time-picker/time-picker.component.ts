@@ -70,7 +70,6 @@ const SEGMENT_LABEL: Record<TimeSegmentKind, string> = {
   dayPeriod: 'AM or PM',
 };
 
-/** Which way an arrow key moves a segment; 0 for a key this control ignores. */
 /** The deletions a person makes; the others (`deleteCompositionText`) are an input method swapping the text it is composing. */
 const USER_DELETIONS: ReadonlySet<string> = new Set([
   'deleteContentBackward',
@@ -79,6 +78,7 @@ const USER_DELETIONS: ReadonlySet<string> = new Set([
   'deleteByDrag',
 ]);
 
+/** Which way an arrow key moves a segment; 0 for a key this control ignores. */
 function stepFor(key: string): number {
   if (key === 'ArrowUp') return 1;
   if (key === 'ArrowDown') return -1;
