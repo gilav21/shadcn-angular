@@ -75,7 +75,10 @@ describe('SignaturePadComponent (browser)', () => {
         await settle();
     });
 
-    afterEach(() => fixture.destroy());
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        fixture.destroy();
+    });
 
     /** Risk R-3 — a form writing in must not look like a user drawing. */
     it('does NOT emit when a value is written in from outside', async () => {
@@ -155,7 +158,6 @@ describe('SignaturePadComponent (browser)', () => {
         pad().writeValue(broken);
         await new Promise(resolve => created[0].addEventListener('error', resolve));
         pad().writeValue(broken);
-        vi.unstubAllGlobals();
 
         expect(created).toHaveLength(2);
     });

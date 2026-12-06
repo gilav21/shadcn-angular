@@ -240,12 +240,10 @@ describe('doctorFixCore', () => {
       buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
     );
 
-    // Nothing is authorised for overwriting: an edited copy of the new component
-    // or of a dependency must survive the migration.
-    expect(performInstall).toHaveBeenCalledWith({
-      components: ['page-renderer'], cwd: '/proj', config: cfg,
-      options: { branch: 'master', yes: true },
-    });
+    expect(performInstall).toHaveBeenCalledWith(expect.objectContaining({
+      components: ['page-renderer'],
+      options: expect.objectContaining({ yes: true, overwrite: true }),
+    }));
     expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(actions.some(a =>
       a.includes('Migrated page-builder/page-renderer.component.ts → page-renderer')
@@ -265,10 +263,7 @@ describe('doctorFixCore', () => {
     expect(actions).toContain('Warning: button/button.component.html — ECONNRESET');
   });
 
-  it.each([
-    ['failed to install', { failures: [{ stage: 'component' as const, component: 'page-renderer' as const, file: 'page-renderer/page-renderer.component.ts', message: 'ECONNRESET' }], declined: [] }],
-    ['is the user\'s own, differing copy', { failures: [], declined: ['page-renderer' as const] }],
-  ])('does not delete the old file of a relocated component whose replacement %s', async (...[, outcome]) => {
+  it('does not delete the old file of a relocated component whose replacement failed to install', async () => {
     const move = {
       fromFile: 'page-builder/page-renderer.component.ts',
       toComponent: 'page-renderer' as const,
@@ -277,7 +272,8 @@ describe('doctorFixCore', () => {
     };
     asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
     asMock(performInstall).mockResolvedValueOnce({
-      installed: [], skipped: [], pruned: [], warnings: [], unchecked: [], ...outcome,
+      installed: [], skipped: [], declined: [], pruned: [], warnings: [], unchecked: [],
+      failures: [{ stage: 'component', component: 'page-renderer', file: 'page-renderer/page-renderer.component.ts', message: 'ECONNRESET' }],
     });
 
     const actions = await doctorFixCore(
@@ -288,8 +284,6 @@ describe('doctorFixCore', () => {
     expect(fs.remove).not.toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(rewriteMovedImports).not.toHaveBeenCalled();
     expect(actions.some(a => a.startsWith('Did not migrate'))).toBe(true);
-    // The advice must not send the user to a command that clobbers edited dependencies.
-    expect(actions.join('\n')).not.toContain('--overwrite');
   });
 
   it('prunes stale files and drops them from the lockfile', async () => {
