@@ -128,7 +128,7 @@
                 <input
                   type="time"
                   [attr.dir]="dir()"
-                  class="bg-transparent text-sm outline-none [&::-webkit-calendar-picker-indicator]:hidden"
+                  class="min-w-0 max-w-full bg-transparent text-sm outline-none [&::-webkit-calendar-picker-indicator]:hidden"
                   [value]="startTimeString()"
                   (change)="updateStartTime($event)"
                   id="start-time"
@@ -146,7 +146,7 @@
                 <input
                   type="time"
                   [attr.dir]="dir()"
-                  class="bg-transparent text-sm outline-none [&::-webkit-calendar-picker-indicator]:hidden"
+                  class="min-w-0 max-w-full bg-transparent text-sm outline-none [&::-webkit-calendar-picker-indicator]:hidden"
                   [value]="endTimeString()"
                   (change)="updateEndTime($event)"
                   id="end-time"
@@ -166,7 +166,7 @@
               <input
                 type="time"
                 [attr.dir]="dir()"
-                class="bg-transparent text-sm outline-none [&::-webkit-calendar-picker-indicator]:hidden"
+                class="min-w-0 max-w-full bg-transparent text-sm outline-none [&::-webkit-calendar-picker-indicator]:hidden"
                 [value]="selectedTimeString()"
                 (change)="updateTime($event)"
                 id="time"

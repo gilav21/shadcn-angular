@@ -423,8 +423,8 @@ export class CalendarComponent {
    * field's wrapper, which is not an interactive element.
    */
   protected focusPressedTimeField(event: MouseEvent): void {
-    const field = (event.target as Element).closest('[data-slot="calendar-time-field"]');
-    const input = field?.querySelector('input');
+    if (!(event.target instanceof Element)) return;
+    const input = event.target.closest('[data-slot="calendar-time-field"]')?.querySelector('input');
     if (input && event.target !== input) input.focus();
   }
 

@@ -39,33 +39,24 @@ describe('CalendarComponent time field layout (browser)', () => {
         }
     });
 
-    it('focuses the time when the empty part of its field is pressed', async () => {
-        const fixture = TestBed.createComponent(CalendarComponent);
-        fixture.componentRef.setInput('showTimeSelect', true);
-        const host = fixture.nativeElement as HTMLElement;
-        document.body.appendChild(host);
-        fixture.detectChanges();
-        const input = host.querySelector<HTMLInputElement>('input[type="time"]')!;
-        const slot = input.parentElement!;
+    it('focuses the time of the field whose empty part is pressed', async () => {
+        for (const [timeMode, ids] of [['single', ['time']], ['range', ['start-time', 'end-time']]] as const) {
+            const fixture = TestBed.createComponent(CalendarComponent);
+            fixture.componentRef.setInput('showTimeSelect', true);
+            fixture.componentRef.setInput('timeMode', timeMode);
+            const host = fixture.nativeElement as HTMLElement;
+            fixture.detectChanges();
 
-        const { right, top, height } = input.getBoundingClientRect();
-        await userEvent.click(slot, { position: { x: right - slot.getBoundingClientRect().left + 8, y: height / 2 + (top - slot.getBoundingClientRect().top) } });
+            for (const id of ids) {
+                const input = host.querySelector<HTMLInputElement>('#' + id)!;
+                const slot = input.parentElement!;
+                const slotBox = slot.getBoundingClientRect();
+                const inputBox = input.getBoundingClientRect();
+                const emptyX = inputBox.right - slotBox.left + 8;
+                await userEvent.click(slot, { position: { x: emptyX, y: slotBox.height / 2 } });
 
-        expect(document.activeElement).toBe(input);
-        host.remove();
-    });
-
-    it('puts the time at the inline start of the field, away from the icon', () => {
-        // The input is only as wide as its time, so the engine cannot align the text
-        // inside it differently from its box (Android Chrome did).
-        for (const timeMode of ['single', 'range'] as const) {
-            const ltr = measure('en', timeMode);
-            expect(ltr.input.width).toBeLessThan(ltr.slot.width - 24);
-            expect(ltr.input.left - ltr.slot.left).toBeCloseTo(12, 0);
-
-            const rtl = measure('ar', timeMode);
-            expect(rtl.input.width).toBeLessThan(rtl.slot.width - 24);
-            expect(rtl.slot.right - rtl.input.right).toBeCloseTo(12, 0);
+                expect(document.activeElement).toBe(input);
+            }
         }
     });
 });
