@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 
+interface KeyProbe {
+    f10: { reached: boolean; prevented: boolean } | null;
+}
+
 test('tree-context-menu opens the menu on a tree item right-click and reports the node', async ({ page }) => {
     await page.goto('/');
 
@@ -49,10 +53,6 @@ test.describe('on a touch screen', () => {
 // the browser, and the contextmenu event on the focused tree opens the menu (the
 // menu focuses its first item whatever raised the event). Chromium delivers that
 // event as a PointerEvent with no pointer type, which is what is dispatched here.
-interface KeyProbe {
-    f10: { reached: boolean; prevented: boolean } | null;
-}
-
 test('leaves Shift+F10 to the browser, and the contextmenu event on the focused tree opens the menu', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('root').getByText('app.ts').click();
@@ -72,7 +72,10 @@ test('leaves Shift+F10 to the browser, and the contextmenu event on the focused 
         document.addEventListener(
             'keydown',
             (event) => {
-                if (event.key === 'F10') setTimeout(() => (probe.f10 = { reached, prevented: event.defaultPrevented }));
+                if (event.key !== 'F10') return;
+                setTimeout(() => {
+                    probe.f10 = { reached, prevented: event.defaultPrevented };
+                });
             },
             { capture: true },
         );
@@ -94,4 +97,7 @@ test('leaves Shift+F10 to the browser, and the contextmenu event on the focused 
 
     await expect(page.locator('[data-slot="context-menu-content"]')).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+    // The node the tree had active when the key was pressed, not whichever item the pointer left behind.
+    await expect(page.getByTestId('node')).toContainText('app');
+    await expect(page.getByTestId('opened')).toHaveText('1');
 });
