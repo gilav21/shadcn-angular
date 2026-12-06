@@ -14,7 +14,7 @@
     >
       @for (rowEntry of visibleCellRows(); track rowEntry.row) {
         <div
-          class="virtual-row flex"
+          class="virtual-row flex w-max min-w-full"
           [attr.data-row]="rowEntry.row"
           [style.padding-inline-start.px]="paddingStart()"
           [style.padding-inline-end.px]="paddingEnd()"
@@ -37,18 +37,18 @@
     </div>
   } @else if (isHorizontal()) {
     <div
-      class="flex flex-row h-full min-w-full"
+      class="flex flex-row h-full w-max min-w-full"
       [style.padding-inline-start.px]="paddingStart()"
       [style.padding-inline-end.px]="paddingEnd()"
     >
-      @for (item of visibleItems(); track trackByFn(item)) {
+      @for (row of visibleItems(); track trackByFn(row)) {
         <div
           class="virtual-item shrink-0 h-full"
-          [attr.data-index]="item._virtualIndex"
+          [attr.data-index]="row.index"
           #itemEl
         >
           <ng-container
-            *ngTemplateOutlet="itemTemplate()!; context: { $implicit: item, index: item._virtualIndex }"
+            *ngTemplateOutlet="itemTemplate()!; context: { $implicit: row.item, index: row.index }"
           />
         </div>
       }
@@ -59,14 +59,14 @@
       [style.padding-top.px]="paddingTop()"
       [style.padding-bottom.px]="paddingBottom()"
     >
-      @for (item of visibleItems(); track trackByFn(item)) {
+      @for (row of visibleItems(); track trackByFn(row)) {
         <div
           class="virtual-item w-full"
-          [attr.data-index]="item._virtualIndex"
+          [attr.data-index]="row.index"
           #itemEl
         >
           <ng-container
-            *ngTemplateOutlet="itemTemplate()!; context: { $implicit: item, index: item._virtualIndex }"
+            *ngTemplateOutlet="itemTemplate()!; context: { $implicit: row.item, index: row.index }"
           />
         </div>
       }
@@ -74,8 +74,10 @@
   }
 
   @if (loading()) {
-    <div [class]="loadingClasses()">
-      <ng-container *ngTemplateOutlet="loadingTemplate() || defaultLoading" />
+    <div class="sticky bottom-0 start-0 h-0" data-slot="virtual-scroll-loading">
+      <div [class]="loadingClasses()">
+        <ng-container *ngTemplateOutlet="loadingTemplate() || defaultLoading" />
+      </div>
     </div>
   }
 

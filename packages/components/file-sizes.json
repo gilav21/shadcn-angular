@@ -6894,32 +6894,32 @@
       "lines": 2
     },
     "virtual-scroll/virtual-scroll.axes.browser.spec.ts": {
-      "bytes": 1841,
-      "lines": 38
+      "bytes": 6372,
+      "lines": 147
     },
     "virtual-scroll/virtual-scroll.axes.spec.ts": {
-      "bytes": 17243,
-      "lines": 467
+      "bytes": 19636,
+      "lines": 517
     },
     "virtual-scroll/virtual-scroll.axis.ts": {
-      "bytes": 4618,
-      "lines": 123
+      "bytes": 6508,
+      "lines": 163
     },
     "virtual-scroll/virtual-scroll.component.css": {
       "bytes": 31,
       "lines": 3
     },
     "virtual-scroll/virtual-scroll.component.html": {
-      "bytes": 2709,
-      "lines": 88
+      "bytes": 2798,
+      "lines": 90
     },
     "virtual-scroll/virtual-scroll.component.spec.ts": {
-      "bytes": 19883,
-      "lines": 522
+      "bytes": 23957,
+      "lines": 615
     },
     "virtual-scroll/virtual-scroll.component.ts": {
-      "bytes": 23194,
-      "lines": 625
+      "bytes": 27724,
+      "lines": 721
     },
     "virtual-scroll/virtual-scroll.runway.spec.ts": {
       "bytes": 3102,
@@ -7032,12 +7032,12 @@
       "lines": 55
     },
     "auto-scroll.spec.ts": {
-      "bytes": 7305,
-      "lines": 214
+      "bytes": 11844,
+      "lines": 311
     },
     "auto-scroll.ts": {
-      "bytes": 5050,
-      "lines": 144
+      "bytes": 7065,
+      "lines": 179
     },
     "caret-context.spec.ts": {
       "bytes": 1510,

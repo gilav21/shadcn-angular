@@ -17,7 +17,8 @@ export const LIB_BASELINES: Readonly<Record<string, readonly string[]>> = {
     "1f57d4a9111287905b0b8df4788d1ea08e79a2eb6edc5f5c3fde3d3f9e5ba54c"
   ],
   "auto-scroll.ts": [
-    "64a704e12b6556ea1de5cc3d10407739a8c8c247700de5131d3ce911b49cae06"
+    "64a704e12b6556ea1de5cc3d10407739a8c8c247700de5131d3ce911b49cae06",
+    "e18af8bbe33f2cef69830a1d4456be042b9c6d5524e279dbdbb64b707eb2f4a1"
   ],
   "calendar-locales.ts": [
     "430395c6eeaaee0e6897bb66438df418f73ea9e35fd5d75b744d16dcb5f8fa40"
