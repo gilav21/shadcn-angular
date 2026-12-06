@@ -66,8 +66,10 @@ function buildE164(country: PhoneCountry, masked: string): string {
  */
 function toNationalDigits(country: PhoneCountry, internationalDigits: string): string {
     const digits = withoutTrunk(country, internationalDigits);
+    if (!digits) return '';
     const withTrunk = `${country.trunkPrefix ?? ''}${digits}`;
-    const room = [...country.mask].filter(ch => ch === '0' || ch === '9').length;
+    // The slots of `InputMaskDirective`: digits (`0`, `9`), letters (`a`) and either (`*`).
+    const room = [...country.mask].filter(ch => '09a*'.includes(ch)).length;
     return withTrunk.length <= room ? withTrunk : digits;
 }
 

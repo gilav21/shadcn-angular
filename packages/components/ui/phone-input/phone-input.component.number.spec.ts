@@ -127,6 +127,11 @@ describe('PhoneInputComponent — the national trunk prefix', () => {
         await settle(fixture);
         expect(numberField(fixture).value).toBe('6761 2345678');
 
+        // A dial code alone holds no number, so no stray zero is shown for it.
+        control.setValue('+33');
+        await settle(fixture);
+        expect(phone().nationalNumber()).toBe('');
+
         phone().selectCountry(country('IT'));
         await settle(fixture);
         await typeInto(fixture, '0612345678');
