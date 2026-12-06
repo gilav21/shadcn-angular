@@ -17,7 +17,7 @@ export interface PhoneCountry {
 export const DEFAULT_COUNTRIES: PhoneCountry[] = [
     { code: 'US', name: 'United States', flag: '🇺🇸', dialCode: '+1', mask: '(000) 000-0000', placeholder: '(555) 000-0000' },
     { code: 'CA', name: 'Canada', flag: '🇨🇦', dialCode: '+1', mask: '(000) 000-0000', placeholder: '(555) 000-0000' },
-    { code: 'GB', name: 'United Kingdom', flag: '🇬🇧', dialCode: '+44', mask: '0000 000000', placeholder: '7911 123456' },
+    { code: 'GB', name: 'United Kingdom', flag: '🇬🇧', dialCode: '+44', mask: '00000 000000', placeholder: '07911 123456', trunkPrefix: '0' },
     { code: 'AU', name: 'Australia', flag: '🇦🇺', dialCode: '+61', mask: '0000 000 000', placeholder: '0412 345 678', trunkPrefix: '0' },
     { code: 'DE', name: 'Germany', flag: '🇩🇪', dialCode: '+49', mask: '00000 0000000', placeholder: '01512 3456789', trunkPrefix: '0' },
     { code: 'FR', name: 'France', flag: '🇫🇷', dialCode: '+33', mask: '00 00 00 00 00', placeholder: '06 12 34 56 78', trunkPrefix: '0' },

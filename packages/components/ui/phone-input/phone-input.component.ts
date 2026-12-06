@@ -3,6 +3,8 @@ import {
     ChangeDetectionStrategy,
     DestroyRef,
     ElementRef,
+    Injector,
+    afterNextRender,
     input,
     model,
     computed,
@@ -163,6 +165,7 @@ export class PhoneInputComponent implements ControlValueAccessor {
     private lastEmitted: string | undefined;
     private isFirstValueRun = true;
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly injector = inject(Injector);
     private readonly _searchQuery = signal('');
     readonly searchQuery = this._searchQuery.asReadonly();
 
@@ -201,6 +204,8 @@ export class PhoneInputComponent implements ControlValueAccessor {
             if (isFirstRun && val === null) return;
             untracked(() => {
                 const isEcho = this.lastEmitted !== undefined && val === this.lastEmitted;
+                // An echo is read once: the same value written later is a write from outside.
+                this.lastEmitted = undefined;
                 if (!isEcho) this.applyExternalValue(val ?? '');
             });
         });
@@ -306,7 +311,9 @@ export class PhoneInputComponent implements ControlValueAccessor {
         const pool = sharing.length > 0 ? sharing : all;
         const current = this._selectedCountry().code;
         const picked = this._userPickedCountry() ? pool.find(c => c.code === current) : undefined;
-        return picked ?? pool.find(c => c.code === this.defaultCountry()) ?? pool[0] ?? this._selectedCountry();
+        // A number under a dial code that the default does not share stays with the country it has.
+        const keep = dialCode ? pool.find(c => c.code === current) : undefined;
+        return picked ?? pool.find(c => c.code === this.defaultCountry()) ?? keep ?? pool[0] ?? this._selectedCountry();
     }
 
     /** The dial code the shown number is tied to; none while the field is empty, so an empty field may follow `defaultCountry`. */
@@ -330,16 +337,26 @@ export class PhoneInputComponent implements ControlValueAccessor {
         this._nationalNumber.set(toNationalDigits(country, split.digits));
     }
 
-    /** Capture-phase `input` handler: a `+` number typed into the number field is placed whole, with its own country. */
+    /**
+     * Capture-phase `input` handler: a `+` number that arrives whole (paste, autofill, drop) is
+     * placed with its own country. A `+` keyed in front of digits is an edit of the number and
+     * is left to the mask.
+     */
     private readonly onInternationalInput = (event: Event): void => {
         const field = event.target;
         if (!(field instanceof HTMLInputElement) || field.type !== 'tel') return;
+        const { inputType } = event as Partial<InputEvent>;
+        if (inputType === 'insertText' || inputType?.startsWith('delete')) return;
         const e164 = internationalForm(field.value);
         if (!e164 || !splitE164(e164, this.countries())) return;
-        event.stopImmediatePropagation();
+        event.stopPropagation();
         this.applyExternalValue(e164);
-        field.value = this._nationalNumber();
-        this.emitValue();
+        // Once the new country's mask is rendered, the mask formats the digits and publishes them, even
+        // when they are the ones already shown, which the model binding would not rewrite.
+        afterNextRender(() => {
+            field.value = this._nationalNumber();
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        }, { injector: this.injector });
     };
 
     /**

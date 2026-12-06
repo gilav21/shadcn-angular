@@ -64,12 +64,30 @@ describe('PhoneInputComponent — a whole international number', () => {
         await typeInto(fixture, '+44 7911 123456');
         expect(control.value).toBe('+447911123456');
         expect(phone().selectedCountry().code).toBe('GB');
-        expect(numberField(fixture).value).toBe('7911 123456');
+        expect(numberField(fixture).value).toBe('07911 123456');
+
+        // The number already shown, pasted again, is formatted again.
+        await typeInto(fixture, '+44 7911 123456');
+        expect(numberField(fixture).value).toBe('07911 123456');
 
         // A dial code no country has is just digits typed into the country shown.
         await typeInto(fixture, '+999 123');
         expect(phone().selectedCountry().code).toBe('GB');
         expect(control.value).toBe('+44999123');
+    });
+
+    it('is not what a plus keyed in front of digits makes', async () => {
+        const fixture = await formHost();
+        const { control, phone } = fixture.componentInstance;
+        await typeInto(fixture, '4155550123');
+
+        const field = numberField(fixture);
+        field.value = '+4155550123';
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: '+' }));
+        await settle(fixture);
+
+        expect(phone().selectedCountry().code).toBe('US');
+        expect(control.value).toBe('+14155550123');
     });
 });
 
@@ -80,6 +98,7 @@ describe('PhoneInputComponent — the national trunk prefix', () => {
         const country = (code: string) => DEFAULT_COUNTRIES.find(c => c.code === code)!;
 
         phone().selectCountry(country('FR'));
+        await settle(fixture);
         await typeInto(fixture, '06 12 34 56 78');
         expect(control.value).toBe('+33612345678');
 
@@ -87,7 +106,13 @@ describe('PhoneInputComponent — the national trunk prefix', () => {
         await settle(fixture);
         expect(numberField(fixture).value).toBe('06 98 76 54 32');
 
+        phone().selectCountry(country('GB'));
+        await settle(fixture);
+        await typeInto(fixture, '07911 123456');
+        expect(control.value).toBe('+447911123456');
+
         phone().selectCountry(country('IT'));
+        await settle(fixture);
         await typeInto(fixture, '0612345678');
         expect(control.value).toBe('+390612345678');
     });
@@ -99,7 +124,7 @@ describe('PhoneInputComponent — which country a number is shown with', () => {
         const { control, phone } = fixture.componentInstance;
 
         expect(phone().selectedCountry().code).toBe('GB');
-        expect(numberField(fixture).value).toBe('7911 123456');
+        expect(numberField(fixture).value).toBe('07911 123456');
 
         await typeInto(fixture, '7911 12345');
         expect(control.value).toBe('+44791112345');
@@ -113,7 +138,7 @@ describe('PhoneInputComponent — which country a number is shown with', () => {
         control.setValue('+447911123456');
         await settle(fixture);
         expect(phone().selectedCountry().code).toBe('GB');
-        expect(numberField(fixture).value).toBe('7911 123456');
+        expect(numberField(fixture).value).toBe('07911 123456');
 
         control.setValue('', { emitEvent: false });
         phone().writeValue('');
@@ -122,7 +147,7 @@ describe('PhoneInputComponent — which country a number is shown with', () => {
         });
         await typeInto(fixture, '7911 000000');
         subscription.unsubscribe();
-        expect(numberField(fixture).value).toBe('7911 999999');
+        expect(numberField(fixture).value).toBe('07911 999999');
     });
 
     it('lets a number choose among the countries sharing its dial code by defaultCountry and the pick', async () => {
@@ -137,6 +162,7 @@ describe('PhoneInputComponent — which country a number is shown with', () => {
 
         const us = DEFAULT_COUNTRIES.find(c => c.code === 'US')!;
         phone().selectCountry(us);
+        await settle(fixture);
         defaultCountry.set('CA');
         control.setValue('+15557654321');
         await settle(fixture);
@@ -163,6 +189,7 @@ describe('PhoneInputComponent — which country a number is shown with', () => {
         const fixture = await formHost();
         const { phone, countries } = fixture.componentInstance;
         phone().selectCountry(DEFAULT_COUNTRIES.find(c => c.code === 'DE')!);
+        await settle(fixture);
 
         const relabelled = DEFAULT_COUNTRIES.map(c => ({ ...c, name: `${c.name} (new)` }));
         countries.set(relabelled);
@@ -190,6 +217,15 @@ describe('PhoneInputComponent — the value binding', () => {
         value.set(null);
         await settle(fixture);
         expect(numberField(fixture).value).toBe('');
+
+        // The number the user typed, set again after a reset, is a write like any other.
+        await typeInto(fixture, '(555) 111-2222');
+        expect(value()).toBe('+15551112222');
+        value.set(null);
+        await settle(fixture);
+        value.set('+15551112222');
+        await settle(fixture);
+        expect(numberField(fixture).value).toBe('(555) 111-2222');
     });
 });
 
