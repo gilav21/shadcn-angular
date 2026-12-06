@@ -445,10 +445,15 @@ describe('InputOTPComponent editing', () => {
         expect(otp.value()).toBe('1234');
         expect(otp.completed).toEqual(['1234']);
 
-        // Autofill writes a whole code over the full one; a keystroke changes one slot of it.
+        // Autofill writes a whole code over the full one, even one a single digit apart;
+        // a typed or composed character only corrects it.
         input('9876');
-        input('9875');
-        expect(otp.completed).toEqual(['1234', '9876']);
+        input('9877');
+        input('9878', { inputType: 'insertText', data: '8' });
+        otp.field.value = '9870';
+        otp.field.dispatchEvent(new CompositionEvent('compositionend', { data: '0' }));
+        expect(otp.value()).toBe('9870');
+        expect(otp.completed).toEqual(['1234', '9876', '9877']);
     });
 
     it('replaces the code with a pasted one, and follows a value written while focused', () => {

@@ -477,6 +477,8 @@ describe('DurationInputComponent rejected characters', () => {
         type('05');
         type('5');
         expect(minutes.value).toBe('5');
+        minutes.dispatchEvent(new Event('blur'));
+        expect(minutes.value).toBe('05');
 
         // A character rejected mid-segment leaves the caret where it was typed, padding included.
         for (const [typed, after, text, caret] of [['1a2', 2, '12', 1], ['5a', 2, '05', 2]] as const) {

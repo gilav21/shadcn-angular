@@ -742,12 +742,12 @@
       "lines": 177
     },
     "calendar/calendar.component.spec.ts": {
-      "bytes": 49452,
-      "lines": 1060
+      "bytes": 49951,
+      "lines": 1067
     },
     "calendar/calendar.component.ts": {
-      "bytes": 30160,
-      "lines": 785
+      "bytes": 30388,
+      "lines": 791
     },
     "calendar/calendar.stories.ts": {
       "bytes": 6779,
@@ -2170,12 +2170,12 @@
       "lines": 32
     },
     "duration-input/duration-input.component.html": {
-      "bytes": 1929,
-      "lines": 48
+      "bytes": 2099,
+      "lines": 51
     },
     "duration-input/duration-input.component.spec.ts": {
-      "bytes": 18879,
-      "lines": 489
+      "bytes": 18971,
+      "lines": 491
     },
     "duration-input/duration-input.component.ts": {
       "bytes": 16433,
@@ -3426,12 +3426,12 @@
       "lines": 9
     },
     "input-otp/input-otp.component.spec.ts": {
-      "bytes": 18780,
-      "lines": 474
+      "bytes": 19069,
+      "lines": 479
     },
     "input-otp/input-otp.component.ts": {
-      "bytes": 15657,
-      "lines": 382
+      "bytes": 15637,
+      "lines": 380
     },
     "input-otp/input-otp.locales.ts": {
       "bytes": 990,

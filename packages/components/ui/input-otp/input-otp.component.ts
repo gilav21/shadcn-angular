@@ -85,7 +85,7 @@ function sanitizeCode(text: string, slotCount: number, characters: InputOtpChara
         [attr.aria-label]="resolvedAriaLabel()"
         [attr.aria-labelledby]="ariaLabelledby()"
         (input)="onInput($event)"
-        (compositionend)="onInput()"
+        (compositionend)="onInput($event)"
         (keydown)="onKeydown($event)"
         (select)="onSelect()"
         (paste)="onPaste($event)"
@@ -130,8 +130,8 @@ export class InputOTPComponent implements ControlValueAccessor {
    */
   readonly characters = input<InputOtpCharacters>();
   /**
-   * The full code, once, when a user edit fills the last slot, or a different
-   * code arrives whole (paste, autofill) over a full one. Retyping a single
+   * The full code, once, when a user edit fills the last slot, or changes a full
+   * code by anything but typing one character (paste, autofill). Retyping a
    * character of a full code does not emit, and neither does a write from outside.
    */
   readonly completed = output<string>();
@@ -258,22 +258,20 @@ export class InputOTPComponent implements ControlValueAccessor {
     if (next !== previous) {
       this.commit(next);
       this.select(caretAfter);
-      if (this.completes(previous, next)) this.completed.emit(next);
+      if (this.completes(previous, next, event)) this.completed.emit(next);
       return;
     }
     this.select(caretAfter);
   }
 
   /**
-   * Whether this edit made a new full code: it filled the last slot, or changed
-   * more than the one slot a keystroke can change in a full field (autofill
-   * arrives as an ordinary input event).
+   * Whether `event` made a new full code. Over a full one only a typed character
+   * is a correction; autofill arrives as an event carrying no character at all.
    */
-  private completes(previous: string, next: string): boolean {
+  private completes(previous: string, next: string, event: Event | undefined): boolean {
     if (!this.isFull(next)) return false;
-    if (!this.isFull(previous)) return true;
-    const before = previous.toUpperCase();
-    return Array.from(next).filter((character, slot) => character !== before[slot]).length > 1;
+    const typed = (event instanceof InputEvent || event instanceof CompositionEvent) && event.data?.length === 1;
+    return !typed || !this.isFull(previous);
   }
 
   private sanitize(text: string): string {

@@ -15,7 +15,9 @@
        direction: on the fieldset it would also mirror a consumer's logical classes. -->
   <span dir="ltr" class="inline-flex items-center [gap:inherit]">
     @for (segment of segments(); track segment.unit; let last = $last) {
+      <!-- Leaving shows the held text: a digit retyped over itself changes no value, so keeps no padding. -->
       <input
+        #field
         type="text"
         inputmode="numeric"
         autocomplete="off"
@@ -34,6 +36,7 @@
         [attr.aria-valuetext]="segment.valueText"
         [attr.placeholder]="segment.isLeading ? '0' : '00'"
         (focus)="selectSegment($event)"
+        (blur)="field.value = segment.text"
         (click)="selectSegment($event)"
         (input)="onFieldInput(segment.unit, $event)"
         (compositionend)="onFieldInput(segment.unit, $event)"

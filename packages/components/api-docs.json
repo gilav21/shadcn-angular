@@ -2137,7 +2137,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<CalendarLocale>",
-          "description": "Locale id or inline {@link CalendarLocale} overrides for day/month names and control labels."
+          "description": "Locale id or inline {@link CalendarLocale} overrides for day/month names and control labels. Screen readers hear days and weekday headers as `Intl` names them for its `code`; for a language `Intl` lacks, in the app locale."
         },
         {
           "name": "max",
@@ -9446,7 +9446,7 @@
         {
           "name": "completed",
           "type": "string",
-          "description": "The full code, once, when a user edit fills the last slot, or a different code arrives whole (paste, autofill) over a full one. Retyping a single character of a full code does not emit, and neither does a write from outside."
+          "description": "The full code, once, when a user edit fills the last slot, or changes a full code by anything but typing one character (paste, autofill). Retyping a character of a full code does not emit, and neither does a write from outside."
         },
         {
           "name": "value",

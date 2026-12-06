@@ -969,6 +969,13 @@ describe('CalendarComponent — what assistive technology reads', () => {
         expect(read(12)).toEqual(['Tuesday, March 12, 2024', 'true', 'Range end']);
         expect(read(13)).toEqual(['Wednesday, March 13, 2024', 'false', null]);
 
+        // A form may store the ends the other way round.
+        fixture.componentRef.setInput('selected', { start: new Date(2024, 2, 12), end: new Date(2024, 2, 10) });
+        fixture.detectChanges();
+        expect([read(10)[2], read(11)[2], read(12)[2]]).toEqual(['Range start', 'In selected range', 'Range end']);
+        expect(fixture.componentInstance.isRangeStart(new Date(2024, 2, 10))).toBe(true);
+        expect(fixture.componentInstance.isRangeEnd(new Date(2024, 2, 12))).toBe(true);
+
         const grid = host.querySelector('[role="grid"]')!;
         expect([grid.getAttribute('aria-label'), grid.getAttribute('aria-multiselectable')]).toEqual(['March 2024', 'true']);
         const headers = [...grid.querySelectorAll('th')].map(cell => cell.getAttribute('aria-label'));
