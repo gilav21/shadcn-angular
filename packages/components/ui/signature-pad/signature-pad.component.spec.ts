@@ -3,7 +3,7 @@
 // Drawing is driven with real PointerEvents at a real canvas. A test that
 // called `onPointerDown` directly would prove the method works and say nothing
 // about whether the template ever reaches it.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Component, ErrorHandler, signal, type ModelSignal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -62,7 +62,7 @@ describe('SignaturePadComponent', () => {
 
     /**
      * Gives the canvas a layout box on the instance. jsdom has no layout, so
-     * a pad there is 0ª0 and every point would collapse onto the origin.
+     * a pad there is 0ï¿½0 and every point would collapse onto the origin.
      */
     function sizeCanvas(box: { width: number; height: number }): void {
         Object.defineProperty(canvas(), 'getBoundingClientRect', {
@@ -335,6 +335,34 @@ describe('SignaturePadComponent', () => {
 
             expect(pad().strokes()).toEqual([]);
         });
+
+        it('loads a saved signature again only after it failed to load', async () => {
+            const created: HTMLImageElement[] = [];
+            const NativeImage = Image;
+            vi.stubGlobal('Image', class extends NativeImage {
+                constructor() {
+                    super();
+                    created.push(this);
+                }
+            });
+            const saved = 'data:image/png;base64,AAAA';
+            try {
+                pad().writeValue(saved);
+                pad().writeValue(saved);
+                expect(created).toHaveLength(1);
+
+                // Driven by hand: only a real browser decodes an image.
+                created[0].dispatchEvent(new Event('error'));
+                pad().writeValue(saved);
+                expect(created).toHaveLength(2);
+
+                created[1].dispatchEvent(new Event('load'));
+                await settle();
+                expect(pad().hasSignature()).toBe(true);
+            } finally {
+                vi.unstubAllGlobals();
+            }
+        });
     });
 
     /** R-4: the bitmap follows the box, so a resize must re-measure the pad. */
@@ -455,7 +483,7 @@ describe('SignaturePadComponent', () => {
 });
 
 describe('SignaturePadComponent where ResizeObserver does not exist', () => {
-    /** SSR and jsdom — where consumers' own tests run — have no ResizeObserver. */
+    /** SSR and jsdom ï¿½ where consumers' own tests run ï¿½ have no ResizeObserver. */
     it('sets up without reporting an error', async () => {
         const own = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
         Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: undefined });

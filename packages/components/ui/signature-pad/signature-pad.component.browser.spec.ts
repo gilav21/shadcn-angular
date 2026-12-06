@@ -75,10 +75,7 @@ describe('SignaturePadComponent (browser)', () => {
         await settle();
     });
 
-    afterEach(() => {
-        vi.unstubAllGlobals();
-        fixture.destroy();
-    });
+    afterEach(() => fixture.destroy());
 
     /** Risk R-3 — a form writing in must not look like a user drawing. */
     it('does NOT emit when a value is written in from outside', async () => {
@@ -142,24 +139,6 @@ describe('SignaturePadComponent (browser)', () => {
         await settle();
 
         expect(pad().hasSignature()).toBe(false);
-    });
-
-    it('tries a saved signature again after it failed to load', async () => {
-        const created: HTMLImageElement[] = [];
-        const NativeImage = Image;
-        vi.stubGlobal('Image', class extends NativeImage {
-            constructor() {
-                super();
-                created.push(this);
-            }
-        });
-        const broken = 'data:image/png;base64,AAAA';
-
-        pad().writeValue(broken);
-        await new Promise(resolve => created[0].addEventListener('error', resolve));
-        pad().writeValue(broken);
-
-        expect(created).toHaveLength(2);
     });
 
     it('records a stroke', async () => {
