@@ -160,6 +160,11 @@ describe('PhoneInputComponent — which country a number is shown with', () => {
         expect(phone().selectedCountry().code).toBe('CA');
         expect(control.value).toBe('+15551234567');
 
+        // A default no country of this dial code has leaves the one shown where it is.
+        defaultCountry.set('DE');
+        await settle(fixture);
+        expect(phone().selectedCountry().code).toBe('CA');
+
         const us = DEFAULT_COUNTRIES.find(c => c.code === 'US')!;
         phone().selectCountry(us);
         await settle(fixture);
