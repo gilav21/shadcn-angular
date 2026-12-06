@@ -1526,12 +1526,12 @@
       "lines": 21
     },
     "currency-input/currency-input.component.spec.ts": {
-      "bytes": 11546,
-      "lines": 335
+      "bytes": 12883,
+      "lines": 362
     },
     "currency-input/currency-input.component.ts": {
-      "bytes": 10240,
-      "lines": 284
+      "bytes": 10616,
+      "lines": 291
     },
     "currency-input/currency-input.format.spec.ts": {
       "bytes": 7139,
@@ -3893,6 +3893,10 @@
       "bytes": 42,
       "lines": 1
     },
+    "number-input/number-input.component.browser.spec.ts": {
+      "bytes": 4013,
+      "lines": 98
+    },
     "number-input/number-input.component.css": {
       "bytes": 189,
       "lines": 8
@@ -3902,12 +3906,12 @@
       "lines": 19
     },
     "number-input/number-input.component.spec.ts": {
-      "bytes": 21275,
-      "lines": 576
+      "bytes": 22476,
+      "lines": 603
     },
     "number-input/number-input.component.ts": {
-      "bytes": 10758,
-      "lines": 258
+      "bytes": 12522,
+      "lines": 299
     },
     "number-input/number-input.stories.ts": {
       "bytes": 3004,
@@ -5786,8 +5790,8 @@
       "lines": 3
     },
     "signature-pad/signature-pad.component.browser.spec.ts": {
-      "bytes": 6393,
-      "lines": 180
+      "bytes": 8484,
+      "lines": 239
     },
     "signature-pad/signature-pad.component.css": {
       "bytes": 589,
@@ -5798,12 +5802,12 @@
       "lines": 60
     },
     "signature-pad/signature-pad.component.spec.ts": {
-      "bytes": 16820,
-      "lines": 479
+      "bytes": 17917,
+      "lines": 506
     },
     "signature-pad/signature-pad.component.ts": {
-      "bytes": 15223,
-      "lines": 443
+      "bytes": 15876,
+      "lines": 459
     },
     "signature-pad/signature-pad.locales.ts": {
       "bytes": 1533,
@@ -6458,12 +6462,12 @@
       "lines": 60
     },
     "time-picker/time-picker.component.spec.ts": {
-      "bytes": 21460,
-      "lines": 573
+      "bytes": 23109,
+      "lines": 608
     },
     "time-picker/time-picker.component.ts": {
-      "bytes": 15416,
-      "lines": 431
+      "bytes": 15243,
+      "lines": 427
     },
     "time-picker/time-picker.format.spec.ts": {
       "bytes": 9138,
