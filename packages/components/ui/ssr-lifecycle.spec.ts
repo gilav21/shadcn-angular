@@ -37,7 +37,7 @@ const otherDocument = (): Document => document.implementation.createHTMLDocument
 class CarouselHost {}
 
 @Component({
-    template: `<div dir="rtl"><ui-carousel><ui-carousel-content><ui-carousel-item>One</ui-carousel-item></ui-carousel-content></ui-carousel></div>`,
+    template: `<div dir="rtl"><div dir="auto"><ui-carousel><ui-carousel-content><ui-carousel-item>One</ui-carousel-item></ui-carousel-content></ui-carousel></div></div>`,
     imports: [CarouselComponent, CarouselContentComponent, CarouselItemComponent],
 })
 class RtlCarouselHost {}
@@ -105,7 +105,7 @@ describe('Carousel', () => {
 });
 
 describe('Carousel direction', () => {
-    it('is read from the dir attribute where there are no computed styles, as on the server', () => {
+    it('is read from the nearest rtl or ltr dir attribute where there are no computed styles, as on the server', () => {
         vi.stubGlobal('getComputedStyle', undefined);
         vi.stubGlobal('MutationObserver', undefined);
         TestBed.configureTestingModule({ imports: [RtlCarouselHost] });

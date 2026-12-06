@@ -415,6 +415,38 @@ describe('Carousel content that arrives or changes after the carousel', () => {
     });
 });
 
+describe('Carousel content that is removed and comes back', () => {
+    it('lets go of the removed track and follows the one that replaces it', async () => {
+        await TestBed.configureTestingModule({ imports: [LateContentHost] }).compileComponents();
+        const fixture = TestBed.createComponent(LateContentHost);
+        fixture.componentInstance.shown.set(true);
+        fixture.detectChanges();
+        await flushSetup(fixture);
+        const carousel = getCarousel(fixture);
+        const oldTrack = getScrollEl(fixture);
+        const removeSpy = vi.spyOn(oldTrack, 'removeEventListener');
+
+        fixture.componentInstance.shown.set(false);
+        fixture.detectChanges();
+        expect(removeSpy).toHaveBeenCalledWith('scroll', expect.any(Function));
+
+        fixture.componentInstance.shown.set(true);
+        fixture.detectChanges();
+        await flushSetup(fixture);
+        const newTrack = getScrollEl(fixture);
+        expect(newTrack).not.toBe(oldTrack);
+        setMetrics(newTrack, { scrollLeft: 50, scrollWidth: 300, clientWidth: 100 });
+        newTrack.dispatchEvent(new Event('scroll'));
+        expect(carousel.canScrollPrev()).toBe(true);
+
+        // The old content going away after the new one attached must not drop the new track.
+        carousel.detachContent(oldTrack);
+        setMetrics(newTrack, { scrollLeft: 0 });
+        newTrack.dispatchEvent(new Event('scroll'));
+        expect(carousel.canScrollPrev()).toBe(false);
+    });
+});
+
 describe('Carousel keys', () => {
     let fixture: ComponentFixture<ControlsHost>;
     let scrollBy: ReturnType<typeof vi.fn>;
@@ -444,6 +476,15 @@ describe('Carousel keys', () => {
 
         expect(press('.inner').defaultPrevented).toBe(true);
         expect(scrollBy).toHaveBeenCalledWith({ left: 100, behavior: 'smooth' });
+    });
+
+    it('leaves a key with Alt, Ctrl or Meta held to the browser (Alt+Arrow is Back/Forward)', () => {
+        for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+            const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, [modifier]: true });
+            fixture.nativeElement.querySelector('.inner').dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(false);
+        }
+        expect(scrollBy).not.toHaveBeenCalled();
     });
 });
 

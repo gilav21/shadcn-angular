@@ -135,8 +135,8 @@ export class CarouselComponent implements OnDestroy {
     /**
      * Recomputes `canScrollPrev`, `canScrollNext` and `currentIndex` from the
      * content element's live scroll metrics. Wired to the content's scroll and
-     * resize events; call it manually after adding or removing slides outside
-     * those triggers. `currentIndex` assumes uniformly sized slides, since it is
+     * resize events and to slides being added or removed; call it manually for
+     * any other change to the track. `currentIndex` assumes uniformly sized slides, since it is
      * derived from the first slide's dimensions.
      */
     updateScrollState(): void {
@@ -183,7 +183,7 @@ export class CarouselComponent implements OnDestroy {
         }
     }
 
-    /** Smooth-scrolls back by one full viewport of the content, flipping sign in RTL. A no-op before the content element has been located (one tick after content init). */
+    /** Smooth-scrolls back by one full viewport of the content, flipping sign in RTL. A no-op while there is no `ui-carousel-content` in the page (it may sit behind an `@if` and attach late). */
     scrollPrev(): void {
         if (!this.scrollContainer) return;
 
@@ -229,10 +229,11 @@ export class CarouselComponent implements OnDestroy {
      * instead of scrolling the page. A key follows the side it names, so in a
      * right-to-left carousel ArrowLeft goes the way the left-hand button does.
      * A key that comes from a field or widget inside a slide (a text box, a
-     * slider, a radio group) is that control's, and is left alone.
+     * slider, a radio group) is that control's, and is left alone, and so is a
+     * key with Alt, Ctrl or Meta held (Alt+Arrow is the browser's Back/Forward).
      */
     onKeydown(event: KeyboardEvent): void {
-        if (event.defaultPrevented || startedWithin(event, ARROW_KEY_USERS_SELECTOR)) return;
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || startedWithin(event, ARROW_KEY_USERS_SELECTOR)) return;
 
         const step = this.stepForKey(event.key);
         if (step === null) return;
