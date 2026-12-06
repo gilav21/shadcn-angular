@@ -38,14 +38,15 @@ export function isSameMonth(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
 }
 
-/** The time of day of `date` as `HH:mm`. */
+/** The time of day of `date` as `HH:mm`; an invalid date has none (`''`). */
 export function timeOfDay(date: Date): string {
+  if (Number.isNaN(date.getTime())) return '';
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-/** A copy of `day` at `time` (`HH:mm`); an empty or unreadable time gives the start of the day. */
+/** A copy of `day` at `time` (`H:mm` or `HH:mm`); an empty or unreadable time gives the start of the day. */
 export function atTime(day: Date, time: string): Date {
-  const [, hours, minutes] = /^(\d{2}):(\d{2})/.exec(time) ?? [];
+  const [, hours, minutes] = /^(\d{1,2}):(\d{2})/.exec(time) ?? [];
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(hours ?? 0), Number(minutes ?? 0));
 }
 

@@ -152,7 +152,7 @@ export class CalendarComponent {
    * `start` is the one field of `timeMode: 'single'` and the first of `'range'`, `end` the second.
    * The calendar only reports it; combine it with a day yourself (the date pickers do).
    */
-  time = model<CalendarTime>({ start: '', end: '' });
+  readonly time = model<CalendarTime>({ start: '', end: '' });
 
   private readonly viewDate = signal(new Date());
   private readonly focusedDay = signal<Date | null>(null);

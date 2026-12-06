@@ -271,7 +271,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private withTimes(range: DateRange, time: CalendarTime): DateRange {
     const start = range.start && atTime(range.start, time.start);
     const end = range.end && atTime(range.end, time.end);
-    return { start, end: start && end && end < start ? start : end };
+    return { start, end: start && end && end < start ? new Date(start) : end };
   }
 
   /** Takes times from outside: the ends of the range move to them, silently like any input. */

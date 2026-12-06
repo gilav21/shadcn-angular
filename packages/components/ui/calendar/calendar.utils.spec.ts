@@ -9,6 +9,7 @@ describe('calendar time helpers', () => {
 
     expect(at('14:30')).toBe('09/03/2024, 14:30:00');
     expect(at('06:05:59')).toBe('09/03/2024, 06:05:00');
+    expect(at('9:30')).toBe('09/03/2024, 09:30:00');
     expect(at('')).toBe('09/03/2024, 00:00:00');
     expect(at('later')).toBe('09/03/2024, 00:00:00');
     expect(day.getHours()).toBe(17);
@@ -17,6 +18,7 @@ describe('calendar time helpers', () => {
   it('reads the time of a date back as zero-padded HH:mm, whatever its seconds', () => {
     expect(timeOfDay(new Date(2024, 2, 9, 6, 5, 59))).toBe('06:05');
     expect(timeOfDay(atTime(day, '23:59'))).toBe('23:59');
+    expect(timeOfDay(new Date(Number.NaN))).toBe('');
   });
 });
 

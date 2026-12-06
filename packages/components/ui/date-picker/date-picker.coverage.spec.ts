@@ -665,6 +665,7 @@ describe('DateRangePickerComponent', () => {
     const day = new Date(2024, 0, 1);
     component.onRangeSelect({ start: day, end: day });
     expect(ends()).toEqual(['01/01/2024, 09:00:00', '01/01/2024, 09:00:00']);
+    expect(component.rangeValue().end).not.toBe(component.rangeValue().start);
 
     component.onTimeChange({ start: '14:00', end: '09:00' });
     expect(ends()).toEqual(['01/01/2024, 14:00:00', '01/01/2024, 14:00:00']);
