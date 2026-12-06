@@ -42,11 +42,32 @@ test.describe('on a touch screen', () => {
 });
 
 // UC-5: the keyboard context-menu key on a focused tree item opens the menu, and
-// focus moves into it.
+// focus moves into it. The browser turns the key into a contextmenu event on the
+// focused element; a synthesised key press does not reliably make Chromium do that
+// (never on some platforms), so the test covers the two halves it can: the tree
+// leaves the key to the browser, and the event the browser raises opens the menu.
 test('Shift+F10 on a focused tree item opens the menu with its first item focused', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('root').getByText('app.ts').click();
+    await page.evaluate(() => {
+        document.addEventListener('keydown', (event) => {
+            (window as unknown as { keyLeftToBrowser: boolean }).keyLeftToBrowser = !event.defaultPrevented;
+        });
+    });
+
     await page.keyboard.press('Shift+F10');
+    expect(await page.evaluate(() => (window as unknown as { keyLeftToBrowser: boolean }).keyLeftToBrowser)).toBe(true);
+
+    await page.evaluate(() => {
+        const focused = document.activeElement as HTMLElement;
+        const box = focused.getBoundingClientRect();
+        focused.dispatchEvent(new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            clientX: box.left + box.width / 2,
+            clientY: box.top + box.height / 2,
+        }));
+    });
 
     const content = page.locator('[data-slot="context-menu-content"]');
     await expect(content).toBeVisible();
