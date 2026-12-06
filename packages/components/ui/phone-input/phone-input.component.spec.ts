@@ -120,7 +120,7 @@ describe('PhoneInputComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(telInput.value).toBe('2071 234567');
+        expect(telInput.value).toBe('20712 34567');
     });
 
     it('should use country placeholder when no placeholder input is given', () => {
@@ -151,7 +151,7 @@ describe('PhoneInputComponent writeValue', () => {
     it('should parse E.164 into country and national number', () => {
         component.writeValue('+4915123456789');
         expect(component.selectedCountry().code).toBe('DE');
-        expect(component.nationalNumber()).toBe('15123456789');
+        expect(component.nationalNumber()).toBe('015123456789');
     });
 
     it('should keep current country when dial code is ambiguous and current matches', () => {
@@ -162,7 +162,7 @@ describe('PhoneInputComponent writeValue', () => {
 
     it('clears the number but keeps the country on a null writeValue', () => {
         component.writeValue('+442071234567');
-        expect(component.nationalNumber()).toBe('2071234567');
+        expect(component.nationalNumber()).toBe('02071234567');
 
         component.writeValue(null);
         expect(component.nationalNumber()).toBe('');
@@ -269,7 +269,7 @@ describe('PhoneInputComponent with ngModel', () => {
         fixture.detectChanges();
 
         const phoneInput = fixture.debugElement.children[0].componentInstance as PhoneInputComponent;
-        expect(phoneInput.nationalNumber()).toBe('15123456789');
+        expect(phoneInput.nationalNumber()).toBe('015123456789');
     });
 });
 
@@ -358,7 +358,7 @@ describe('PhoneInputComponent — signal-forms readiness', () => {
         fixture.componentInstance.phone.set('+442071234567');
         fixture.detectChanges();
 
-        expect(componentOf(fixture).nationalNumber()).toBe('2071234567');
+        expect(componentOf(fixture).nationalNumber()).toBe('02071234567');
         expect(componentOf(fixture).selectedCountry().dialCode).toBe('+44');
     });
 
@@ -379,7 +379,7 @@ describe('PhoneInputComponent — signal-forms readiness', () => {
         fixture.componentInstance.form.setValue({ phone: '+442071234567' });
         fixture.detectChanges();
 
-        expect(componentOf(fixture).nationalNumber()).toBe('2071234567');
+        expect(componentOf(fixture).nationalNumber()).toBe('02071234567');
         expect(fixture.componentInstance.emissions).toEqual([]);
     });
 

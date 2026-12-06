@@ -4170,24 +4170,28 @@
       "lines": 3
     },
     "phone-input/phone-input-data.ts": {
-      "bytes": 4545,
-      "lines": 46
+      "bytes": 5546,
+      "lines": 56
     },
     "phone-input/phone-input.component.browser.spec.ts": {
       "bytes": 1292,
       "lines": 31
     },
     "phone-input/phone-input.component.html": {
-      "bytes": 2778,
-      "lines": 67
+      "bytes": 2983,
+      "lines": 70
+    },
+    "phone-input/phone-input.component.number.spec.ts": {
+      "bytes": 15725,
+      "lines": 387
     },
     "phone-input/phone-input.component.spec.ts": {
-      "bytes": 17312,
+      "bytes": 17317,
       "lines": 450
     },
     "phone-input/phone-input.component.ts": {
-      "bytes": 10973,
-      "lines": 275
+      "bytes": 18420,
+      "lines": 408
     },
     "phone-input/phone-input.coverage.spec.ts": {
       "bytes": 3214,
@@ -4198,8 +4202,8 @@
       "lines": 25
     },
     "phone-input/phone-input.stories.ts": {
-      "bytes": 4035,
-      "lines": 104
+      "bytes": 4762,
+      "lines": 124
     },
     "pie-chart-drilldown/index.ts": {
       "bytes": 96,

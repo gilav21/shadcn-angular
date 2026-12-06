@@ -346,7 +346,7 @@ describe('T-5: converted controls round-trip through a Signal Forms FieldTree', 
 
         fixture.componentInstance.field().value.set('+442071234567');
         await settle(fixture);
-        expect(control.nationalNumber()).toBe('2071234567');
+        expect(control.nationalNumber()).toBe('02071234567');
 
         control.onNationalChange('5551234567');
         await settle(fixture);

@@ -1990,6 +1990,7 @@
       "popover"
     ],
     "testFiles": [
+      "phone-input/phone-input.component.number.spec.ts",
       "phone-input/phone-input.component.spec.ts",
       "phone-input/phone-input.coverage.spec.ts"
     ]
