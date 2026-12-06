@@ -71,6 +71,14 @@ const SEGMENT_LABEL: Record<TimeSegmentKind, string> = {
 };
 
 /** Which way an arrow key moves a segment; 0 for a key this control ignores. */
+/** The deletions a person makes; the others (`deleteCompositionText`) are an input method swapping the text it is composing. */
+const USER_DELETIONS: ReadonlySet<string> = new Set([
+  'deleteContentBackward',
+  'deleteContentForward',
+  'deleteByCut',
+  'deleteByDrag',
+]);
+
 function stepFor(key: string): number {
   if (key === 'ArrowUp') return 1;
   if (key === 'ArrowDown') return -1;
@@ -251,7 +259,7 @@ export class TimePickerComponent implements ControlValueAccessor {
   protected onFieldInput(kind: TimeSegmentKind, event: Event): void {
     const field = event.target as HTMLInputElement;
     const inputType = event instanceof InputEvent ? event.inputType : '';
-    if (inputType.startsWith('delete')) {
+    if (USER_DELETIONS.has(inputType)) {
       this.typing = null;
       this.clear(kind);
       field.value = this.describe(kind, this.layout()).text;
@@ -301,7 +309,8 @@ export class TimePickerComponent implements ControlValueAccessor {
     const joined = `${held}${digit}`;
     const digits = held.length < 2 && Number(joined) <= bounds.max ? joined : String(digit);
     this.typing = { kind, digits };
-    // A first 0 in a segment that has no 0 (a 12-hour hour) waits for the digit that follows it.
+    // A first 0 in a segment that has no 0 (a 12-hour hour) waits for the digit that follows it:
+    // the field shows it, the value keeps the previous hour, and leaving the segment drops it.
     if (Number(digits) >= bounds.min) this.apply(kind, Number(digits));
   }
 

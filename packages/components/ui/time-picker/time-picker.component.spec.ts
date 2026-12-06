@@ -380,6 +380,43 @@ describe('TimePickerComponent', () => {
             expect(segment('hour').value).toBe('12');
         });
 
+        it('leaves an input method swapping its composing text alone: that is not a deletion', async () => {
+            host.locale.set('en-GB');
+            host.time.set('14:30');
+            await settle();
+            const field = segment('hour');
+            field.focus();
+            field.value = '1';
+            // Chromium blanks the inputType of a synthetic event it does not know to be a composition one.
+            const swap = new InputEvent('input', { bubbles: true });
+            Object.defineProperty(swap, 'inputType', { value: 'deleteCompositionText' });
+            field.dispatchEvent(swap);
+            await settle();
+
+            expect(host.time()).toBe('01:30');
+        });
+
+        it('reads the digits of the locale key by key', async () => {
+            host.locale.set('ar-EG');
+            await settle();
+
+            await key('hour', '٠');
+            await key('hour', '٩');
+
+            expect(segment('hour').value).toBe('٩');
+        });
+
+        it('reads an emptied seconds segment as 00, which is what an empty one means', async () => {
+            host.withSeconds.set(true);
+            host.time.set('09:05:42');
+            await settle();
+
+            await backspace('second');
+
+            expect(segment('second').value).toBe('00');
+            expect(host.time()).toBe('09:05:00');
+        });
+
         it('does not read 0, 5, 1 as the one number 051', async () => {
             await key('minute', '0');
             await key('minute', '5');
