@@ -6462,16 +6462,16 @@
       "lines": 30
     },
     "time-picker/time-picker.component.html": {
-      "bytes": 2212,
-      "lines": 60
+      "bytes": 2322,
+      "lines": 62
     },
     "time-picker/time-picker.component.spec.ts": {
-      "bytes": 23109,
-      "lines": 608
+      "bytes": 27486,
+      "lines": 724
     },
     "time-picker/time-picker.component.ts": {
-      "bytes": 15243,
-      "lines": 427
+      "bytes": 18903,
+      "lines": 506
     },
     "time-picker/time-picker.format.spec.ts": {
       "bytes": 9138,
