@@ -252,7 +252,8 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   onTimeChange(time: CalendarTime): void {
     this.timeValue.set(time);
     this.timeChange.emit(time);
-    this.publish(this.withTimes(this.rangeValue(), time));
+    const { start, end } = this.rangeValue();
+    if (start || end) this.publish(this.withTimes({ start, end }, time));
     this.onTouched();
   }
 
@@ -262,12 +263,15 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
     this.onChange(range);
   }
 
-  /** `range` with each end moved to its time of day. */
+  /**
+   * `range` with each end moved to its time of day. A range never comes out inverted: on a
+   * single day an end time earlier than the start time (an empty end time is midnight) lifts
+   * the end to the start.
+   */
   private withTimes(range: DateRange, time: CalendarTime): DateRange {
-    return {
-      start: range.start && atTime(range.start, time.start),
-      end: range.end && atTime(range.end, time.end),
-    };
+    const start = range.start && atTime(range.start, time.start);
+    const end = range.end && atTime(range.end, time.end);
+    return { start, end: start && end && end < start ? start : end };
   }
 
   /** Takes times from outside: the ends of the range move to them, silently like any input. */

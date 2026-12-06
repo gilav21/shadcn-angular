@@ -536,6 +536,7 @@ export class CalendarComponent {
   protected setTime(event: Event, field: keyof CalendarTime): void {
     this.time.set({ ...this.time(), [field]: (event.target as HTMLInputElement).value });
   }
+
   /** Moves the visible month back one, without touching {@link selected}. */
   previousMonth(): void {
     const current = this.viewDate();

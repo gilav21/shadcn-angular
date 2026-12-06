@@ -41,7 +41,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'Constrained dates',
     },
     captions: {
-      timeApplied: 'Try it: pick a day, then change the time below — the value keeps the hour and minute you set.',
+      timeApplied: 'Try it: pick a day, then change the time below — the day and the time are kept as two separate values.',
       constrained: 'Weekdays in the next two months. Use the arrow keys, Home, End and Page Up/Down to move between days.',
     },
     selectedValueLabel: 'Selected:',
@@ -59,7 +59,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'תאריכים מוגבלים',
     },
     captions: {
-      timeApplied: 'נסה: בחר יום ואז שנה את השעה למטה — הערך שומר על השעה והדקה שהגדרת.',
+      timeApplied: 'נסה: בחר יום ואז שנה את השעה למטה — היום והשעה נשמרים כשני ערכים נפרדים.',
       constrained: 'ימי חול בחודשיים הקרובים. אפשר לנוע בין הימים במקשי החצים, Home,‏ End ו-Page Up/Down.',
     },
     selectedValueLabel: 'נבחר:',
@@ -77,7 +77,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'تواريخ مقيّدة',
     },
     captions: {
-      timeApplied: 'جرّب: اختر يومًا ثم غيّر الوقت بالأسفل — تحتفظ القيمة بالساعة والدقيقة اللتين ضبطتهما.',
+      timeApplied: 'جرّب: اختر يومًا ثم غيّر الوقت بالأسفل — اليوم والوقت قيمتان منفصلتان.',
       constrained: 'أيام العمل خلال الشهرين القادمين. تنقّل بين الأيام بمفاتيح الأسهم وHome وEnd وPage Up/Down.',
     },
     selectedValueLabel: 'المحدد:',
@@ -95,7 +95,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'Eingeschränkte Daten',
     },
     captions: {
-      timeApplied: 'Ausprobieren: einen Tag wählen, dann unten die Uhrzeit ändern — der Wert behält die gesetzte Stunde und Minute.',
+      timeApplied: 'Ausprobieren: einen Tag wählen, dann unten die Uhrzeit ändern — Tag und Uhrzeit sind zwei getrennte Werte.',
       constrained: 'Werktage der nächsten zwei Monate. Mit Pfeiltasten, Pos1, Ende und Bild auf/ab zwischen den Tagen wechseln.',
     },
     selectedValueLabel: 'Ausgewählt:',
@@ -113,7 +113,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'Dates limitées',
     },
     captions: {
-      timeApplied: 'Essayez : choisissez un jour, puis modifiez l\'heure en dessous — la valeur conserve l\'heure et la minute définies.',
+      timeApplied: 'Essayez : choisissez un jour, puis modifiez l\'heure en dessous — le jour et l\'heure sont deux valeurs distinctes.',
       constrained: 'Jours de semaine des deux prochains mois. Les flèches, Origine, Fin et Page préc./suiv. déplacent d\'un jour à l\'autre.',
     },
     selectedValueLabel: 'Sélectionné :',
@@ -131,7 +131,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'Fechas restringidas',
     },
     captions: {
-      timeApplied: 'Pruébalo: elige un día y luego cambia la hora de abajo — el valor conserva la hora y el minuto que fijaste.',
+      timeApplied: 'Pruébalo: elige un día y luego cambia la hora de abajo — el día y la hora son dos valores separados.',
       constrained: 'Días laborables de los próximos dos meses. Muévete con las flechas, Inicio, Fin y Re Pág/Av Pág.',
     },
     selectedValueLabel: 'Seleccionado:',
@@ -149,7 +149,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: '日付の制限',
     },
     captions: {
-      timeApplied: 'お試しください: 日付を選び、下の時刻を変更すると、値は設定した時と分を保持します。',
+      timeApplied: 'お試しください: 日付を選び、下の時刻を変更すると、日付と時刻は別々の値として保持されます。',
       constrained: '今後 2 か月の平日のみ選択できます。矢印キー、Home、End、Page Up/Down で日付を移動します。',
     },
     selectedValueLabel: '選択中:',
@@ -167,7 +167,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: '受限日期',
     },
     captions: {
-      timeApplied: '试一试：先选一天，再修改下方的时间——取值会保留你设置的时和分。',
+      timeApplied: '试一试：先选一天，再修改下方的时间——日期和时间是两个独立的值。',
       constrained: '仅可选择未来两个月内的工作日。使用方向键、Home、End 和 Page Up/Down 在日期间移动。',
     },
     selectedValueLabel: '已选择:',
@@ -185,7 +185,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'Ограниченные даты',
     },
     captions: {
-      timeApplied: 'Попробуйте: выберите день, затем измените время ниже — значение сохранит заданные часы и минуты.',
+      timeApplied: 'Попробуйте: выберите день, затем измените время ниже — день и время хранятся как два отдельных значения.',
       constrained: 'Будни ближайших двух месяцев. Перемещайтесь стрелками, Home, End и Page Up/Down.',
     },
     selectedValueLabel: 'Выбрано:',
@@ -203,7 +203,7 @@ export const CALENDAR_DEMO_LOCALES: Record<string, CalendarDemoLocale> = {
       constrained: 'Datas restritas',
     },
     captions: {
-      timeApplied: 'Experimente: escolha um dia e depois altere a hora abaixo — o valor mantém a hora e o minuto definidos.',
+      timeApplied: 'Experimente: escolha um dia e depois altere a hora abaixo — o dia e a hora são dois valores separados.',
       constrained: 'Dias úteis dos próximos dois meses. Use as setas, Home, End e Page Up/Down para mudar de dia.',
     },
     selectedValueLabel: 'Selecionado:',

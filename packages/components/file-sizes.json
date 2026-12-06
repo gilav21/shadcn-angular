@@ -746,8 +746,8 @@
       "lines": 799
     },
     "calendar/calendar.component.ts": {
-      "bytes": 22915,
-      "lines": 570
+      "bytes": 22940,
+      "lines": 572
     },
     "calendar/calendar.stories.ts": {
       "bytes": 6794,
@@ -1886,12 +1886,12 @@
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 15645,
-      "lines": 403
+      "bytes": 15934,
+      "lines": 407
     },
     "date-picker/date-picker.coverage.spec.ts": {
-      "bytes": 27357,
-      "lines": 734
+      "bytes": 30265,
+      "lines": 804
     },
     "date-picker/date-picker.stories.ts": {
       "bytes": 3892,
@@ -1914,8 +1914,8 @@
       "lines": 50
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 13247,
-      "lines": 336
+      "bytes": 13536,
+      "lines": 340
     },
     "dialog/dialog.component.browser.spec.ts": {
       "bytes": 3776,

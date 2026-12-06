@@ -301,6 +301,17 @@ describe('DatePickerComponent', () => {
     expect(component['calendarTime']()).toEqual({ start: '', end: '' });
   });
 
+  it('keeps what the time field holds when the parent echoes back the day it just emitted', () => {
+    const emitted: (Date | null)[] = [];
+    component.dateChange.subscribe((value) => emitted.push(value));
+
+    component.onDateSelect(new Date(2024, 2, 3));
+    fixture.componentRef.setInput('date', emitted[0]);
+    fixture.detectChanges();
+
+    expect(component['calendarTime']()).toEqual({ start: '', end: '' });
+  });
+
   it('treats a non-Date selection as null', () => {
     component.internalValue.set(new Date(2024, 2, 3));
     component.onDateSelect('not-a-date');
@@ -640,6 +651,26 @@ describe('DateRangePickerComponent', () => {
 
     component.onRangeSelect({ start: new Date(2024, 0, 8), end: null });
     expect(ends()).toEqual(['08/01/2024, 10:30:00', '']);
+  });
+
+  it('never publishes a range that ends before it starts, nor one for a time typed before any day', () => {
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    const ends = (): string[] =>
+      [component.rangeValue().start, component.rangeValue().end].map((end) => end?.toLocaleString('en-GB') ?? '');
+
+    component.onTimeChange({ start: '09:00', end: '' });
+    expect(onChange).not.toHaveBeenCalled();
+
+    const day = new Date(2024, 0, 1);
+    component.onRangeSelect({ start: day, end: day });
+    expect(ends()).toEqual(['01/01/2024, 09:00:00', '01/01/2024, 09:00:00']);
+
+    component.onTimeChange({ start: '14:00', end: '09:00' });
+    expect(ends()).toEqual(['01/01/2024, 14:00:00', '01/01/2024, 14:00:00']);
+
+    component.onRangeSelect({ start: day, end: new Date(2024, 0, 5) });
+    expect(ends()).toEqual(['01/01/2024, 14:00:00', '05/01/2024, 09:00:00']);
   });
 
   it('combines the days picked and the times typed in the open popup into the ends of the range', () => {
