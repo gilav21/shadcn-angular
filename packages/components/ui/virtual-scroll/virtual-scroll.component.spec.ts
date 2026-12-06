@@ -570,7 +570,7 @@ class Task {
             <ui-virtual-scroll [items]="tasks" [minItemHeight]="50">
                 <ng-template uiVirtualItem let-task let-index="index">
                     <label class="task" style="height: 50px;" [attr.data-task]="index">
-                        <input type="checkbox" [(ngModel)]="task.selected" />{{ task.label() }}
+                        <input type="checkbox" [(ngModel)]="$any(task).selected" />{{ $any(task).label() }}
                     </label>
                 </ng-template>
             </ui-virtual-scroll>

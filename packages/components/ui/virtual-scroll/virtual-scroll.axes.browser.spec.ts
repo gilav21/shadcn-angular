@@ -52,7 +52,7 @@ describe('VirtualScrollComponent scroll axis (browser)', () => {
                 [loading]="loading()"
             >
                 <ng-template uiVirtualItem let-item>
-                    <div style="width:100px; height:50px" [attr.data-cell]="item.id"></div>
+                    <div style="width:100px; height:50px" [attr.data-cell]="$any(item).id"></div>
                 </ng-template>
             </ui-virtual-scroll>
         </div>
