@@ -131,8 +131,14 @@ describe('setDensityCore() — per-component density', () => {
         for (const unknown of ['bogus', 'constructor']) {
             await expect(setDensityCore(1, ['card', unknown], '/project')).rejects.toThrow(`Unknown component "${unknown}"`);
         }
-        await expect(setDensityCore(1, [], '/project')).rejects.toThrow('No component named');
         expect(mockFs.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('treats an empty component list as none, so an MCP client sending [] sets the global density', async () => {
+        mockFs.readFile = vi.fn(() => Promise.resolve(makeCss()));
+        mockFs.writeFile = vi.fn(() => Promise.resolve());
+
+        await expect(setDensityCore(1, [], '/project')).resolves.toContain('global');
     });
 
     it('appends a per-component var if not present in the file', async () => {

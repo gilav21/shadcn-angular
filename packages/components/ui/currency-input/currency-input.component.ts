@@ -201,7 +201,7 @@ export class CurrencyInputComponent implements ControlValueAccessor {
     // wrote before this first ran.
     effect(() => {
       const next = this.value();
-      if (next === this.followed) return;
+      if (Object.is(next, this.followed)) return;
       this.followed = next;
       /*
        * A programmatic write while someone is typing does not yank the field

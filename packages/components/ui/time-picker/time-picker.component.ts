@@ -228,7 +228,8 @@ export class TimePickerComponent implements ControlValueAccessor {
       if (incoming === this.followed) return;
       this.followed = incoming;
       untracked(() => {
-        // A value the segments already show is not a write to render.
+        // A value the segments already show is not a write to render: typing an
+        // hour without a minute commits `null`, and rendering that would wipe the hour.
         if (incoming !== this.asValue()) this.render(incoming);
       });
     });

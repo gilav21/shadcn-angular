@@ -79,6 +79,21 @@ describe('setTestRunnerCore', () => {
         expect(await fs.readFile(shimPath, 'utf-8')).toBe(mine);
     });
 
+    it('removes a pristine shim the manifest never recorded, and keeps an unrecognised one', async () => {
+        await setTestRunnerCore('jest', dir, OPTIONS);
+        const manifestPath = path.join(dir, 'components.lock.json');
+        const manifest = await fs.readJson(manifestPath);
+        delete manifest.files[SHIM_REL];
+        await fs.writeJson(manifestPath, manifest);
+
+        expect((await setTestRunnerCore('vitest', dir, OPTIONS)).shim).toBe('removed');
+
+        await setTestRunnerCore('jest', dir, OPTIONS);
+        await fs.writeJson(manifestPath, manifest);
+        await fs.appendFile(path.join(libDir, SHIM_REL), '\n// mine\n');
+        expect((await setTestRunnerCore('vitest', dir, OPTIONS)).shim).toBe('unchanged');
+    });
+
     it('leaves an edited spec marked as edited, and a pristine one pristine', async () => {
         const edited = 'badge/badge.component.spec.ts';
         await fs.ensureDir(path.join(uiDir, 'badge'));

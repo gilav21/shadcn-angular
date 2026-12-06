@@ -38,7 +38,8 @@ describe('token command arguments', () => {
     });
 
     it('reads a level only from whole digits', () => {
-        expect(['0', '2', '1.5', '2.9', '', '1e0', '-1'].map(parseLevel)).toEqual([0, 2, NaN, NaN, NaN, NaN, NaN]);
+        expect(['0', '2', ' 3 ', '+4', '1.5', '2.9', '', '1e0', '-1'].map(parseLevel))
+            .toEqual([0, 2, 3, 4, NaN, NaN, NaN, NaN, NaN]);
     });
 
     it('refuses a fractional level or an empty component list instead of applying something else', async () => {

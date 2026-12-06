@@ -6,6 +6,7 @@ import { getConfig, writeConfig, isTestRunner, TEST_RUNNERS, type TestRunner } f
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { readManifest, writeManifest, recordFile, removeFiles, fileStatus, type Manifest } from '../core/manifest.js';
 import { fetchLibContent, type FetchOptions } from '../core/fetch.js';
+import { isPristineLib } from '../core/lib-reconcile.js';
 import { rewriteVitestToShim, rewriteShimToVitest, VITEST_COMPAT_LIB_FILE } from '../utils/test-transform.js';
 import { hasJestGlobals } from '../utils/test-runner.js';
 
@@ -80,15 +81,18 @@ async function ensureShimForJest(
 
 /**
  * Remove the compat shim when switching to vitest (every spec now imports
- * `vitest`). A shim the user edited, or one this project did not install, stays.
+ * `vitest`). A shim the user edited stays; one the CLI installed does not need
+ * a manifest entry to be recognised, as in `install.ts`.
  */
 async function removeShimForVitest(
     manifest: Manifest, libDir: string, dryRun: boolean, warnings: string[],
 ): Promise<ShimAction> {
     const shimPath = path.join(libDir, VITEST_COMPAT_LIB_FILE);
     if (!await fs.pathExists(shimPath)) return 'unchanged';
-    if (fileStatus(manifest, VITEST_COMPAT_LIB_FILE, await fs.readFile(shimPath, 'utf-8')) !== 'clean') {
-        warnings.push(`Kept ${VITEST_COMPAT_LIB_FILE}: it was edited or not installed by the CLI. Delete it once nothing imports it.`);
+    const local = await fs.readFile(shimPath, 'utf-8');
+    const status = fileStatus(manifest, VITEST_COMPAT_LIB_FILE, local);
+    if (status === 'modified' || (status === 'untracked' && !isPristineLib(VITEST_COMPAT_LIB_FILE, local))) {
+        warnings.push(`Kept ${VITEST_COMPAT_LIB_FILE}: it was edited. Delete it once nothing imports it.`);
         return 'unchanged';
     }
     if (!dryRun) {

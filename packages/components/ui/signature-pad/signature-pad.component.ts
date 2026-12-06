@@ -177,9 +177,10 @@ export class SignaturePadComponent implements ControlValueAccessor {
      * `untracked`, for the reason `time-picker` found the hard way: the paint
      * reads the stroke signals, and an effect that tracked them would re-run
      * on every point with a `value` that had not caught up yet.
+     *
+     * The default `null` is not applied at creation: that would erase what a
+     * form wrote before this first ran.
      */
-    // The default `null` is not applied at creation: that would erase what a form wrote
-    // before this first ran.
     effect(() => {
       const incoming = this.value();
       if (incoming === this.followed) return;
