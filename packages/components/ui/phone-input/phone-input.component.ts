@@ -369,15 +369,15 @@ export class PhoneInputComponent implements ControlValueAccessor {
     };
 
     /**
-     * Capture-phase `input` handler for a `+` number that arrives without a paste, which is what
-     * autofill does. A `+` keyed in front of digits is an edit of the number, and a paste has been
-     * dealt with by {@link onInternationalPaste}; both are left to the mask.
+     * Capture-phase `input` handler for a `+` number that arrives without a paste: autofill and a
+     * drop. Typing, composing and undoing are edits of the number, and a paste has been dealt
+     * with by {@link onInternationalPaste}; all of them are left to the mask.
      */
     private readonly onInternationalInput = (event: Event): void => {
         const field = event.target;
         if (!(field instanceof HTMLInputElement) || field.type !== 'tel') return;
         const { inputType } = event as Partial<InputEvent>;
-        if (inputType === 'insertText' || inputType === 'insertFromPaste' || inputType?.startsWith('delete')) return;
+        if (inputType !== undefined && inputType !== 'insertReplacementText' && inputType !== 'insertFromDrop') return;
         const e164 = internationalForm(field.value);
         if (!e164 || !splitE164(e164, this.countries())) return;
         event.stopPropagation();

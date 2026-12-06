@@ -123,18 +123,20 @@ describe('PhoneInputComponent — a whole international number', () => {
         expect(control.value).toBe('+1999123');
     });
 
-    it('is not what a plus keyed in front of digits makes', async () => {
+    it('is not what a plus keyed or composed in front of digits makes', async () => {
         const fixture = await formHost();
         const { control, phone } = fixture.componentInstance;
         await typeInto(fixture, '4155550123');
 
-        const field = numberField(fixture);
-        field.value = '+4155550123';
-        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: '+' }));
-        await settle(fixture);
+        for (const inputType of ['insertText', 'insertCompositionText']) {
+            const field = numberField(fixture);
+            field.value = '+4155550123';
+            field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data: '+' }));
+            await settle(fixture);
 
-        expect(phone().selectedCountry().code).toBe('US');
-        expect(control.value).toBe('+14155550123');
+            expect(phone().selectedCountry().code).toBe('US');
+            expect(control.value).toBe('+14155550123');
+        }
     });
 });
 

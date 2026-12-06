@@ -4182,15 +4182,15 @@
       "lines": 70
     },
     "phone-input/phone-input.component.number.spec.ts": {
-      "bytes": 15618,
-      "lines": 385
+      "bytes": 15725,
+      "lines": 387
     },
     "phone-input/phone-input.component.spec.ts": {
       "bytes": 17317,
       "lines": 450
     },
     "phone-input/phone-input.component.ts": {
-      "bytes": 18421,
+      "bytes": 18420,
       "lines": 408
     },
     "phone-input/phone-input.coverage.spec.ts": {
