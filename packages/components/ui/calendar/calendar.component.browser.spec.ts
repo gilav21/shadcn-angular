@@ -5,33 +5,59 @@ import { CalendarComponent } from './calendar.component';
 
 /**
  * Real-layout checks for the calendar's time field. The clock icon's side and
- * its divider come from `ltr:`/`rtl:` variants, which only a browser resolves.
+ * its divider come from the ltr: and rtl: variants, which only a browser resolves.
  */
 describe('CalendarComponent time field layout (browser)', () => {
-    function measure(locale: string) {
+    function measure(locale: string, timeMode: 'single' | 'range') {
         const fixture = TestBed.createComponent(CalendarComponent);
         fixture.componentRef.setInput('locale', locale);
         fixture.componentRef.setInput('showTimeSelect', true);
+        fixture.componentRef.setInput('timeMode', timeMode);
         fixture.detectChanges();
-        const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('input#time')!;
-        const icon = input.nextElementSibling as HTMLElement;
+        const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('input[type="time"]')!;
+        const slot = input.parentElement!;
+        const icon = slot.nextElementSibling as HTMLElement;
         const style = getComputedStyle(icon);
         return {
             input: input.getBoundingClientRect(),
+            slot: slot.getBoundingClientRect(),
             icon: icon.getBoundingClientRect(),
             borderLeft: style.borderLeftWidth,
             borderRight: style.borderRightWidth,
         };
     }
 
-    it('keeps the clock icon at the inline end, divided from the input on its inner side', () => {
-        const ltr = measure('en');
-        expect(ltr.icon.left).toBeGreaterThanOrEqual(ltr.input.right - 0.5);
-        expect([ltr.borderLeft, ltr.borderRight]).toEqual(['1px', '0px']);
+    it('keeps the clock icon at the inline end, divided from the field on its inner side', () => {
+        for (const timeMode of ['single', 'range'] as const) {
+            const ltr = measure('en', timeMode);
+            expect(ltr.icon.left).toBeGreaterThanOrEqual(ltr.slot.right - 0.5);
+            expect([ltr.borderLeft, ltr.borderRight]).toEqual(['1px', '0px']);
 
-        const rtl = measure('ar');
-        expect(rtl.icon.right).toBeLessThanOrEqual(rtl.input.left + 0.5);
-        expect([rtl.borderLeft, rtl.borderRight]).toEqual(['0px', '1px']);
+            const rtl = measure('ar', timeMode);
+            expect(rtl.icon.right).toBeLessThanOrEqual(rtl.slot.left + 0.5);
+            expect([rtl.borderLeft, rtl.borderRight]).toEqual(['0px', '1px']);
+        }
+    });
+
+    it('focuses the time of the field whose empty part is pressed', async () => {
+        for (const [timeMode, ids] of [['single', ['time']], ['range', ['start-time', 'end-time']]] as const) {
+            const fixture = TestBed.createComponent(CalendarComponent);
+            fixture.componentRef.setInput('showTimeSelect', true);
+            fixture.componentRef.setInput('timeMode', timeMode);
+            const host = fixture.nativeElement as HTMLElement;
+            fixture.detectChanges();
+
+            for (const id of ids) {
+                const input = host.querySelector<HTMLInputElement>('#' + id)!;
+                const slot = input.parentElement!;
+                const slotBox = slot.getBoundingClientRect();
+                const inputBox = input.getBoundingClientRect();
+                const emptyX = inputBox.right - slotBox.left + 8;
+                await userEvent.click(slot, { position: { x: emptyX, y: slotBox.height / 2 } });
+
+                expect(document.activeElement).toBe(input);
+            }
+        }
     });
 });
 

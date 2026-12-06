@@ -73,7 +73,7 @@ let calendarIdCounter = 0;
   ],
   templateUrl: './calendar.component.html',
   styleUrl: './calendar.component.css',
-  host: { class: 'contents' },
+  host: { class: 'contents', '(click)': 'focusPressedTimeField($event)' },
 })
 export class CalendarComponent {
   /** Extra classes merged onto the calendar's bordered container (`p-3 … inline-block`). */
@@ -415,6 +415,17 @@ export class CalendarComponent {
 
   protected onDayFocus(day: Date): void {
     this.focusedDay.set(day);
+  }
+
+  /**
+   * The time input is only as wide as its time, so a press on the rest of its field would
+   * land on nothing. Handled here, on the host, rather than as a click listener on the
+   * field's wrapper, which is not an interactive element.
+   */
+  protected focusPressedTimeField(event: MouseEvent): void {
+    if (!(event.target instanceof Element)) return;
+    const input = event.target.closest('[data-slot="calendar-time-field"]')?.querySelector('input');
+    if (input && event.target !== input) input.focus();
   }
 
   /** Grid navigation. The horizontal arrows follow the direction the grid is laid out in. */
