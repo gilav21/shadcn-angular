@@ -119,6 +119,9 @@ describe('a separator out of place', () => {
         ['en-US', 'USD', '12,50', 12.5],
         ['en-US', 'USD', '12,', 12],
         ['fr-FR', 'EUR', '12.50', 12.5],
+        // No locale groups a leading 0: this is five tenths, not five hundred.
+        ['de-DE', 'EUR', '0.500', 0.5],
+        ['en-US', 'USD', '0,125', 0.125],
         ['en-IN', 'INR', '12,34', 12.34],
         // Four digits cannot be a first group, so the lone separator is the decimal point.
         ['en-US', 'USD', '1234,567', 1234.567],
@@ -154,6 +157,8 @@ describe('a separator out of place', () => {
         ['en-US', 'USD', '1,234.5,6'],
         ['en-US', 'USD', '1,2345,678'],
         ['en-US', 'USD', '1.234,567,8'],
+        // The locale's own group glyph out of place is no decimal point.
+        ['fr-FR', 'EUR', '12 5'],
         ['de-DE', 'EUR', '1.2.3'],
         ['de-DE', 'EUR', '1.234.5'],
     ])('%s reads %j, which no locale writes, as nothing', (locale, currency, raw) => {

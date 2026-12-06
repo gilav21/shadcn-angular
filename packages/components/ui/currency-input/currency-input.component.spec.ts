@@ -292,11 +292,28 @@ describe('CurrencyInputComponent', () => {
             await type('250', { blur: false });
             expect(host.amount()).toBe(250);
 
+            // Another key, even with the amount out of range, settles nothing.
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+            await settle();
+            expect(host.amount()).toBe(250);
+
             field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
             await settle();
 
             expect(host.amount()).toBe(100);
             expect(field().value).toBe('100');
+        });
+
+        it('keeps the edit when a form writes back the value the field already holds', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+
+            const control = fixture.debugElement.children[0].componentInstance as CurrencyInputComponent;
+            control.writeValue(250);
+            await blurField();
+
+            expect(host.amount()).toBe(100);
         });
 
         it('leaves a value written in while the field is being edited alone when it is left', async () => {

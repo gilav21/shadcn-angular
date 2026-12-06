@@ -255,9 +255,9 @@ export class CurrencyInputComponent implements ControlValueAccessor {
    * the rounded, clamped amount rather than the one on screen a moment ago. The
    * field keeps focus and shows what it now holds.
    */
-  onEnter(event: KeyboardEvent): void {
+  onKeydown(event: KeyboardEvent): void {
     // Enter that confirms an input method's candidate is the method's, not the field's.
-    if (event.isComposing || !this.edited) return;
+    if (event.key !== 'Enter' || event.isComposing || !this.edited) return;
     this.settle();
     const current = this._currentValue();
     // Text that is no amount stays for its owner to correct; blur is where it is dropped.
@@ -267,8 +267,9 @@ export class CurrencyInputComponent implements ControlValueAccessor {
 
   /** Renders a form value as-is — no rounding, no clamping, no emit. */
   writeValue(value: number | null): void {
+    // A form writing back the value the field already holds is not a new one: the edit stands.
+    if (!Object.is(value, this._currentValue())) this.edited = false;
     this._currentValue.set(value);
-    this.edited = false;
   }
 
   registerOnChange(fn: (value: number | null) => void): void {

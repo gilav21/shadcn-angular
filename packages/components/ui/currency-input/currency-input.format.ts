@@ -205,9 +205,10 @@ function localeReading(text: string, group: string, decimal: string): string | n
 
   const integer = ungrouped(whole, group);
   if (integer !== null) return integer;
-  // Not grouped like the locale: a lone separator of either kind is the decimal point.
+  // Not grouped like the locale: a lone `.` or `,` is the decimal point. The locale's own group glyph
+  // out of place (a U+202F inside `12 5`) is no decimal point of anyone's.
   const separators = Array.from(whole).filter(ch => !/\d/.test(ch));
-  if (separators.length !== 1) return null;
+  if (separators.length !== 1 || !/[.,]/.test(separators[0])) return null;
   return whole.replace(separators[0], '.');
 }
 
@@ -218,6 +219,8 @@ function ungrouped(whole: string, group: string): string | null {
   const parts = whole.split(group);
   if (!parts.every(part => /^\d+$/.test(part))) return null;
   const [first, ...rest] = parts;
+  // No locale writes `0,500` for five hundred.
+  if (first.startsWith('0')) return null;
   const last = rest.at(-1) ?? '';
   if (last.length !== 3) return null;
   const middles = rest.slice(0, -1);
