@@ -261,10 +261,10 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
 
     effect((onCleanup) => {
       const els = this.itemElements();
-      // A new estimate re-baselines the stored sizes; observing again makes the
-      // browser report every rendered row once more, so they are re-measured.
-      this.minItemHeight();
-      this.minItemWidth();
+      // When the stored sizes are re-based (a new list, a new estimate) the rows
+      // that keep their elements must be measured again, and the browser only
+      // reports an element it is asked to observe afresh.
+      this.measurementsInSync();
       els.forEach(el => this.resizeObserver?.observe(el.nativeElement));
       onCleanup(() => {
         this.resizeObserver?.disconnect();
@@ -302,12 +302,12 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
   /**
    * How far the viewport is scrolled from its inline start. The browser reports
    * `scrollLeft` as 0 at the start and increasingly NEGATIVE toward the end in a
-   * right-to-left list, so every inline offset the maths uses goes through here
-   * and stays a plain distance, whichever way the text runs.
+   * right-to-left list (and never negative in a left-to-right one), so its
+   * magnitude is the distance whichever way the text runs. Every inline offset
+   * the maths uses goes through here.
    */
   private inlineScroll(container: HTMLElement): number {
-    if (this.orientation() === 'vertical') return 0;
-    return Math.max(0, isRtl(container) ? -container.scrollLeft : container.scrollLeft);
+    return this.orientation() === 'vertical' ? 0 : Math.abs(container.scrollLeft);
   }
 
   /** The `scrollLeft` that is `distance` from the inline start. */
@@ -320,7 +320,9 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
    * belongs to the item it was measured on, so when `items` is replaced (a
    * filter, a sort, a prepend) or the estimate changes, what no longer fits is
    * dropped and the totals are rebuilt. Everything that reads an axis reads this
-   * first; it is a pure function of its inputs, so reading it again is free.
+   * first; it is a pure function of its inputs, so reading it again is free. Its
+   * value is a generation that moves each time it re-runs, which is what tells
+   * the readers (and the observer effect) that the sizes changed under them.
    */
   private readonly measurementsInSync = computed(() => {
     // Tracked up front: with nothing measured yet `retain` asks no owner, and the list would go unwatched.
@@ -346,18 +348,29 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
       this.rowAxis.retain(row => this.rowOwner(row), rowEstimate);
       this.columnAxis.reset();
     }
+    return ++this.syncGeneration;
   });
 
   private syncedColumns = 1;
+  private syncGeneration = 0;
+
+  /**
+   * What a measurement is of: the item's `id` when it has one, so a refetch that
+   * hands back new objects for the same rows keeps what was measured; else the
+   * item itself.
+   */
+  private ownerOf(item: T | undefined): unknown {
+    return (item as VirtualItem | undefined)?.id ?? item;
+  }
 
   /** What a row measurement is of: the row's first item. */
   private rowOwner(row: number): unknown {
-    return this.items()[this.isGrid() ? row * this.gridColumns() : row];
+    return this.ownerOf(this.items()[this.isGrid() ? row * this.gridColumns() : row]);
   }
 
   /** What a column measurement is of: the item that opens the column. */
   private columnOwner(column: number): unknown {
-    return this.items()[column];
+    return this.ownerOf(this.items()[column]);
   }
 
   /** The one dependency every axis reader tracks: the list is in sync, and no measurement has landed since. */

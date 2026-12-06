@@ -77,15 +77,17 @@ function resizeEntry(index: string | undefined, blockSize: number): ResizeObserv
 // callback so specs can invoke the item-resize and container-resize paths.
 let savedResizeObserver: typeof ResizeObserver | undefined;
 let roCallbacks: ResizeObserverCallback[] = [];
+let observedElements: Element[] = [];
 
 beforeEach(() => {
     savedResizeObserver = globalThis.ResizeObserver;
     roCallbacks = [];
+    observedElements = [];
     class StubResizeObserver {
         constructor(cb: ResizeObserverCallback) {
             roCallbacks.push(cb);
         }
-        observe(): void { /* no layout in jsdom */ }
+        observe(el: Element): void { observedElements.push(el); }
         unobserve(): void { /* no layout in jsdom */ }
         disconnect(): void { /* no layout in jsdom */ }
     }
@@ -417,7 +419,7 @@ describe('VirtualScrollComponent', () => {
         expect(vsComponent.paddingBottom()).toBeGreaterThan(before);
     });
 
-    it('drops the heights measured on rows that are no longer in the list', () => {
+    it('keeps the heights measured on the rows it is still showing, and measures the others afresh', () => {
         const priv = asPrivate(getVs());
         priv.handleResizes(Array.from({ length: 10 }, (...[, i]) => resizeEntry(String(i), 120)));
         expect(priv.getOffsetForIndex(5)).toBe(600);
@@ -427,12 +429,18 @@ describe('VirtualScrollComponent', () => {
         fixture.detectChanges();
         expect(priv.getOffsetForIndex(5)).toBe(600);
 
-        // A filtered or re-sorted list is made of other rows, which are not 120px.
-        host.items.set(createItems(100).slice(50, 60));
+        // A refetch hands back new objects for the same rows.
+        host.items.update(items => items.map(item => ({ ...item })));
+        fixture.detectChanges();
+        expect(priv.getOffsetForIndex(5)).toBe(600);
+
+        // A re-sorted list is other rows at the same places, which are not 120px:
+        // the spacers follow at once.
+        host.items.set(createItems(120).map(item => ({ ...item, id: item.id + 1000 })));
         fixture.detectChanges();
 
         expect(priv.getOffsetForIndex(5)).toBe(250);
-        expect(getVs().paddingBottom()).toBe(0);
+        expect(getVs().paddingBottom()).toBe(120 * 50 - 11 * 50);
     });
 
     it('re-bases the measured heights on a new estimate, so the scrollable extent stays the sum of the rows', () => {
@@ -444,6 +452,18 @@ describe('VirtualScrollComponent', () => {
 
         // 100 rows of 20px, 20 of them rendered (15 in view + the 5-row buffer).
         expect(getVs().paddingBottom()).toBe(100 * 20 - 20 * 20);
+    });
+
+    it('asks the browser to measure the rows on screen again when the estimate re-bases the sizes', () => {
+        const row = fixture.nativeElement.querySelector('.virtual-item');
+        const observedBefore = observedElements.length;
+
+        // 55px rows still fill the same 11 rows, so no element is added or removed.
+        host.minItemHeight.set(55);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('.virtual-item')).toBe(row);
+        expect(observedElements.slice(observedBefore)).toContain(row);
     });
 
     it('should report zero scroll progress when there is no container', () => {

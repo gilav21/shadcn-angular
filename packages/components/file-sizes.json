@@ -6910,12 +6910,12 @@
       "lines": 90
     },
     "virtual-scroll/virtual-scroll.component.spec.ts": {
-      "bytes": 22875,
-      "lines": 593
+      "bytes": 23840,
+      "lines": 613
     },
     "virtual-scroll/virtual-scroll.component.ts": {
-      "bytes": 26730,
-      "lines": 700
+      "bytes": 27320,
+      "lines": 713
     },
     "virtual-scroll/virtual-scroll.runway.spec.ts": {
       "bytes": 3102,
@@ -7028,8 +7028,8 @@
       "lines": 55
     },
     "auto-scroll.spec.ts": {
-      "bytes": 11273,
-      "lines": 299
+      "bytes": 11844,
+      "lines": 311
     },
     "auto-scroll.ts": {
       "bytes": 7065,

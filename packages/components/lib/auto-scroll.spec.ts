@@ -271,6 +271,18 @@ describe('startAutoScroll', () => {
         expect(scrollCalls.map(call => call.target)).toEqual([inner]);
     });
 
+    it('scrolls the page when the pointer is at the viewport edge and the scroller under it has reached its end', () => {
+        const list = makeScrollableEl(new DOMRect(0, 500, 400, 260), { scrollTop: 1740, scrollHeight: 2000 });
+        const win = makeFakeWindow(() => list);
+        const scroller = startAutoScroll({ win, edge: 40, maxSpeed: 10 });
+
+        scroller.update(200, 755);
+        flushFrames(1);
+
+        expect(scrollCalls).toEqual([{ target: win, left: 0, top: expect.any(Number) }]);
+        expect(scrollCalls[0].top).toBeGreaterThan(0);
+    });
+
     it('treats a right-to-left scroller by the way it really scrolls: start at 0, the end at negative offsets', () => {
         const rtl = { direction: 'rtl', scrollLeft: 0 };
         const atStart = makeScrollableEl(new DOMRect(300, 100, 400, 300), rtl);
