@@ -46,38 +46,47 @@ test.describe('on a touch screen', () => {
 // focused element, but headless Chromium did not do that for a synthesised key on
 // Windows in any local run (nor through CDP's `showContextMenu` command, tried), and
 // once in CI. So the test covers the two halves it can: the tree leaves the key to
-// the browser, and the contextmenu event on the focused item opens the menu (the
-// menu focuses its first item whatever raised the event).
+// the browser, and the contextmenu event on the focused tree opens the menu (the
+// menu focuses its first item whatever raised the event). Chromium delivers that
+// event as a PointerEvent with no pointer type, which is what is dispatched here.
 interface KeyProbe {
-    f10: { prevented: boolean } | null;
+    f10: { reached: boolean; prevented: boolean } | null;
 }
 
-test('Shift+F10 on a focused tree item opens the menu with its first item focused', async ({ page }) => {
+test('leaves Shift+F10 to the browser, and the contextmenu event on the focused tree opens the menu', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('root').getByText('app.ts').click();
+    await expect(page.locator('[role="tree"]')).toBeFocused();
 
-    // Read after the whole dispatch, so a handler further along the path that cancels
-    // the key or stops it still shows; Shift's own keydown is not F10 and is ignored.
+    // The capture listener sees the key before the tree; the timeout reads it after the
+    // whole dispatch, so cancelling it later in the path shows as prevented, and a
+    // handler that stops it before the bubble listener below shows as not reached.
+    // Shift's own keydown is not F10 and is ignored.
     await page.evaluate(() => {
         const probe = window as unknown as KeyProbe;
         probe.f10 = null;
+        let reached = false;
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'F10') reached = true;
+        });
         document.addEventListener(
             'keydown',
             (event) => {
-                if (event.key === 'F10') setTimeout(() => (probe.f10 = { prevented: event.defaultPrevented }));
+                if (event.key === 'F10') setTimeout(() => (probe.f10 = { reached, prevented: event.defaultPrevented }));
             },
             { capture: true },
         );
     });
     await page.keyboard.press('Shift+F10');
-    await expect.poll(() => page.evaluate(() => (window as unknown as KeyProbe).f10)).toEqual({ prevented: false });
+    await expect.poll(() => page.evaluate(() => (window as unknown as KeyProbe).f10)).toEqual({ reached: true, prevented: false });
 
     await page.evaluate(() => {
         const focused = document.activeElement as HTMLElement;
         const box = focused.getBoundingClientRect();
-        focused.dispatchEvent(new MouseEvent('contextmenu', {
+        focused.dispatchEvent(new PointerEvent('contextmenu', {
             bubbles: true,
             cancelable: true,
+            pointerType: '',
             clientX: box.left + box.width / 2,
             clientY: box.top + box.height / 2,
         }));
