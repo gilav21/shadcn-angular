@@ -344,7 +344,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     // The parent echoing back the day this picker just emitted brings nothing new: the time
     // field keeps what the user left in it, so `[(date)]` and `[(time)]` stay in step.
     const held = this.internalValue();
-    if (value && held && value.getTime() === held.getTime()) return;
+    if (value && value.getTime() === held?.getTime()) return;
     this.internalValue.set(value);
     this.timeValue.set(value ? timeOfDay(value) : '');
   }
