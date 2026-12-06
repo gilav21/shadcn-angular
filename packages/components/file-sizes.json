@@ -930,12 +930,12 @@
       "lines": 115
     },
     "carousel/carousel.component.spec.ts": {
-      "bytes": 31118,
-      "lines": 702
+      "bytes": 33101,
+      "lines": 743
     },
     "carousel/carousel.component.ts": {
-      "bytes": 10583,
-      "lines": 254
+      "bytes": 10766,
+      "lines": 255
     },
     "carousel/carousel.locales.ts": {
       "bytes": 2114,
@@ -6090,7 +6090,7 @@
       "lines": 47
     },
     "ssr-lifecycle.spec.ts": {
-      "bytes": 8038,
+      "bytes": 8079,
       "lines": 192
     },
     "stacked-bar-chart/index.ts": {
@@ -7576,7 +7576,7 @@
       "lines": 670
     },
     "utils.ts": {
-      "bytes": 3682,
+      "bytes": 3776,
       "lines": 90
     }
   },
