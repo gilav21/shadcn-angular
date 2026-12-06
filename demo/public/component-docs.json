@@ -12770,7 +12770,7 @@
             {
               "name": "defaultCountry",
               "type": "string",
-              "description": "ISO 3166-1 alpha-2 code of the initially selected country. Defaults to `'US'`.",
+              "description": "ISO 3166-1 alpha-2 code of the initially selected country. Defaults to `'US'`. A number the field already holds keeps its dial code: a change here is not applied to it, and clearing the number keeps the country it had.",
               "default": "'US'"
             },
             {
