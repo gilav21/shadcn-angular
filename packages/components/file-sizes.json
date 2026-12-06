@@ -738,7 +738,7 @@
       "lines": 19
     },
     "calendar/calendar.component.html": {
-      "bytes": 8001,
+      "bytes": 8085,
       "lines": 183
     },
     "calendar/calendar.component.spec.ts": {
@@ -746,8 +746,8 @@
       "lines": 1060
     },
     "calendar/calendar.component.ts": {
-      "bytes": 30308,
-      "lines": 789
+      "bytes": 30863,
+      "lines": 800
     },
     "calendar/calendar.stories.ts": {
       "bytes": 6779,

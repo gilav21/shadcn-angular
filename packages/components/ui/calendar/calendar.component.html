@@ -124,7 +124,7 @@
           <div class="flex flex-col gap-2">
             <label class="text-sm font-medium" for="start-time">{{ startTimeLabel() }}</label>
             <div class="flex items-center rounded-md border border-input focus-within:ring-1 focus-within:ring-ring">
-              <label class="flex min-w-0 flex-1 cursor-text px-3 py-1">
+              <div class="flex min-w-0 flex-1 cursor-text px-3 py-1" data-slot="calendar-time-field">
                 <input
                   type="time"
                   [attr.dir]="dir()"
@@ -133,7 +133,7 @@
                   (change)="updateStartTime($event)"
                   id="start-time"
                 />
-              </label>
+              </div>
               <div class="flex items-center justify-center px-3 py-2 ltr:border-l rtl:border-r border-input bg-muted/50 text-muted-foreground">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               </div>
@@ -142,7 +142,7 @@
           <div class="flex flex-col gap-2">
             <label class="text-sm font-medium" for="end-time">{{ endTimeLabel() }}</label>
             <div class="flex items-center rounded-md border border-input focus-within:ring-1 focus-within:ring-ring">
-              <label class="flex min-w-0 flex-1 cursor-text px-3 py-1">
+              <div class="flex min-w-0 flex-1 cursor-text px-3 py-1" data-slot="calendar-time-field">
                 <input
                   type="time"
                   [attr.dir]="dir()"
@@ -151,7 +151,7 @@
                   (change)="updateEndTime($event)"
                   id="end-time"
                 />
-              </label>
+              </div>
               <div class="flex items-center justify-center px-3 py-2 ltr:border-l rtl:border-r border-input bg-muted/50 text-muted-foreground">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               </div>
@@ -162,7 +162,7 @@
         <div class="flex flex-col gap-2">
           <label class="text-sm font-medium" for="time">{{ timeLabel() }}</label>
           <div class="flex items-center rounded-md border border-input focus-within:ring-1 focus-within:ring-ring">
-            <label class="flex min-w-0 flex-1 cursor-text px-3 py-1">
+            <div class="flex min-w-0 flex-1 cursor-text px-3 py-1" data-slot="calendar-time-field">
               <input
                 type="time"
                 [attr.dir]="dir()"
@@ -171,7 +171,7 @@
                 (change)="updateTime($event)"
                 id="time"
               />
-            </label>
+            </div>
             <div class="flex items-center justify-center px-3 py-2 ltr:border-l rtl:border-r border-input bg-muted/50 text-muted-foreground">
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             </div>
