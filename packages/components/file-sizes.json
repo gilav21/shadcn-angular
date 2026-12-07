@@ -3902,16 +3902,16 @@
       "lines": 8
     },
     "number-input/number-input.component.html": {
-      "bytes": 452,
-      "lines": 19
+      "bytes": 512,
+      "lines": 21
     },
     "number-input/number-input.component.spec.ts": {
-      "bytes": 25616,
-      "lines": 680
+      "bytes": 26353,
+      "lines": 695
     },
     "number-input/number-input.component.ts": {
-      "bytes": 13744,
-      "lines": 323
+      "bytes": 14101,
+      "lines": 327
     },
     "number-input/number-input.stories.ts": {
       "bytes": 3004,
@@ -6462,15 +6462,15 @@
       "lines": 30
     },
     "time-picker/time-picker.component.html": {
-      "bytes": 2322,
+      "bytes": 2344,
       "lines": 62
     },
     "time-picker/time-picker.component.spec.ts": {
-      "bytes": 30044,
-      "lines": 790
+      "bytes": 31349,
+      "lines": 818
     },
     "time-picker/time-picker.component.ts": {
-      "bytes": 19953,
+      "bytes": 20017,
       "lines": 525
     },
     "time-picker/time-picker.format.spec.ts": {
@@ -6482,8 +6482,8 @@
       "lines": 244
     },
     "time-picker/time-picker.locales.ts": {
-      "bytes": 923,
-      "lines": 24
+      "bytes": 2105,
+      "lines": 32
     },
     "time-picker/time-picker.stories.ts": {
       "bytes": 4014,
