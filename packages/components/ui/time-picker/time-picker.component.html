@@ -22,7 +22,7 @@
                disabled:cursor-not-allowed pointer-coarse:min-h-11 pointer-coarse:px-2"
         [attr.data-slot]="'time-picker-period'"
         [disabled]="isDisabled()"
-        [attr.aria-label]="segment.label"
+        [attr.aria-label]="segment.label + ': ' + segment.text"
         (click)="togglePeriod()"
         (keydown)="onSegmentKeydown(segment.kind, $event)"
       >
