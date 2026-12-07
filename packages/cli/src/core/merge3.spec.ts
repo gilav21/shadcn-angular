@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { countConflictBlocks, merge3 } from './merge3.js';
+import { countConflictMarkers, merge3 } from './merge3.js';
 
 /**
  * `merge3(base, ours, theirs)` is a pure, zero-IO line-based 3-way merge.
@@ -239,15 +239,19 @@ describe('merge3', () => {
   });
 });
 
-describe('countConflictBlocks', () => {
+describe('countConflictMarkers', () => {
   it('counts what merge3 wrote, one per conflict', () => {
     const merged = merge3('a\nb\nc\nd\ne\n', 'a\nO1\nc\nO2\ne\n', 'a\nT1\nc\nT2\ne\n');
     expect(merged.conflicts).toBe(2);
-    expect(countConflictBlocks(merged.content)).toBe(2);
+    expect(countConflictMarkers(merged.content)).toBe(2);
   });
 
-  it('does not count a closing line that has no opening before it, or an opening never closed', () => {
-    expect(countConflictBlocks('x\n>>>>>>> theirs\ny\n')).toBe(0);
-    expect(countConflictBlocks('x\n<<<<<<< ours\ny\n')).toBe(0);
+  it('still counts a block the person half-resolved, whichever marker they deleted', () => {
+    expect(countConflictMarkers('x\nmine\n=======\ntheirs\n>>>>>>> theirs\ny\n')).toBe(1);
+    expect(countConflictMarkers('x\n<<<<<<< ours\nmine\n=======\ntheirs\ny\n')).toBe(1);
+  });
+
+  it('is zero for a file with none of the markers, and for a bare separator line', () => {
+    expect(countConflictMarkers('Title\n=======\nbody\n')).toBe(0);
   });
 });

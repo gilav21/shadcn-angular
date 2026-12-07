@@ -77,7 +77,7 @@ export async function diff(components: string[], options: DiffOptions): Promise<
     reportOutcome({ differing, unknown, unchecked });
 }
 
-/** "Up to date" is claimed only when every requested component was actually compared. */
+/** "Up to date" is claimed only when no requested name was unknown and no comparison failed. */
 function reportOutcome(counts: { differing: number; unknown: number; unchecked: number }): void {
     const { differing, unknown, unchecked } = counts;
     if (differing > 0) console.log(chalk.dim(`\n${differing} component(s) have differences.`));

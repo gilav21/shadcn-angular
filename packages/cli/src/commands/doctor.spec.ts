@@ -281,11 +281,11 @@ describe('doctorFixCore', () => {
       && a.includes('re-pointed 1 import(s)'))).toBe(true);
   });
 
-  /** bento-grid on disk as `diskContent`, with the lockfile recording `baseline` for each of its files. */
-  function bentoGridInstalled(baseline: string, diskContent: string): void {
+  /** bento-grid on disk as `diskContent`; the lockfile records `baseline` for each file, or nothing when it is null. */
+  function bentoGridInstalled(baseline: string | null, diskContent: string): void {
     const files = registry['bento-grid'].files;
     const manifest: Manifest = { version: 2, files: {} };
-    for (const f of files) manifest.files[f] = { sha256: hashContent(baseline), component: 'bento-grid' };
+    if (baseline !== null) for (const f of files) manifest.files[f] = { sha256: hashContent(baseline), component: 'bento-grid' };
     asMock(fs.pathExists).mockImplementation(async (p: string) => {
       const norm = String(p).replaceAll('\\', '/');
       return norm.endsWith('components.lock.json') || files.some(f => norm.endsWith('/' + f));
@@ -305,9 +305,14 @@ describe('doctorFixCore', () => {
     asMock(collectStaleReport)
       .mockResolvedValueOnce({ entries: [{ file: move.fromFile, action: 'migrate', move }] })
       .mockResolvedValueOnce({ entries: [] });
-    asMock(performInstall).mockResolvedValueOnce({
-      installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], warnings: [], failures: [], unchecked: [],
-    });
+    asMock(performInstall)
+      .mockResolvedValueOnce({
+        installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], warnings: [], failures: [], unchecked: [],
+      })
+      // The second pass finds the new component already there, so it installs only the refreshed dependency.
+      .mockResolvedValueOnce({
+        installed: ['bento-grid'], skipped: ['page-renderer'], declined: [], pruned: [], warnings: [], failures: [], unchecked: [],
+      });
 
     const actions = await doctorFixCore(
       '/proj', cfg, { branch: 'master' },
@@ -318,17 +323,20 @@ describe('doctorFixCore', () => {
     expect(calls.map(c => c.overwrite)).toEqual([undefined, ['bento-grid']]);
     expect(calls.every(c => c.options.overwrite === undefined)).toBe(true);
     expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
-    expect(actions.some(a => a.startsWith('Migrated'))).toBe(true);
+    expect(actions.some(a => a.startsWith('Migrated') && a.includes('(installed page-renderer)'))).toBe(true);
   });
 
-  it('keeps the old file when a dependency of the new component was edited, and never advises --overwrite', async () => {
+  it.each([
+    ['was edited', 'ORIGINAL'],
+    ['has no recorded baseline (an edit nobody recorded)', null],
+  ])('keeps the old file when a dependency of the new component %s, and never advises --overwrite', async (...[, baseline]: [string, string | null]) => {
     const move = {
       fromFile: 'page-builder/page-renderer.component.ts',
       toComponent: 'page-renderer' as const,
       fromImport: 'page-builder/page-renderer.component',
       toImport: 'page-renderer',
     };
-    bentoGridInstalled('ORIGINAL', 'LOCAL EDIT');
+    bentoGridInstalled(baseline, 'LOCAL EDIT');
     asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
     asMock(performInstall).mockResolvedValueOnce({
       installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], failures: [], unchecked: [],
@@ -347,7 +355,7 @@ describe('doctorFixCore', () => {
     expect(rewriteMovedImports).not.toHaveBeenCalled();
     expect(asMock(performInstall)).toHaveBeenCalledTimes(1);
     expect(actions.some(a => a.startsWith('Did not migrate'))).toBe(true);
-    expect(actions.some(a => a.includes('bento-grid') && a.includes('update bento-grid'))).toBe(true);
+    expect(actions.some(a => a.includes('bento-grid') && a.includes('update bento-grid') && a.includes('yourself'))).toBe(true);
     expect(actions.some(a => a.includes('Skipped bento-grid/index.ts') && a.includes('merge the upstream version by hand'))).toBe(true);
     expect(actions.filter(a => a.includes('--overwrite'))).toEqual([]);
   });

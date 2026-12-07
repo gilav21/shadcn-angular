@@ -243,20 +243,18 @@ export function merge3(base: string, ours: string, theirs: string): Merge3Result
 }
 
 /**
- * How many of the CLI's own unresolved conflict blocks a text still holds: a block is an
- * opening `<<<<<<< ours` line followed by its closing `>>>>>>> theirs` line. A file the user
- * has not yet resolved must never be mistaken for ordinary local edits.
+ * How many conflicts the CLI's own markers still mark in a text: the larger of its opening
+ * (`<<<<<<< ours`) and closing (`>>>>>>> theirs`) lines, so a block the person half-resolved,
+ * deleting one marker and forgetting the other, still counts. A file that has not been resolved
+ * must never be mistaken for ordinary local edits.
  */
-export function countConflictBlocks(text: string): number {
-    let open = false;
-    let blocks = 0;
+export function countConflictMarkers(text: string): number {
+    let opening = 0;
+    let closing = 0;
     for (const raw of text.split('\n')) {
         const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-        if (line === MARKER_OURS) open = true;
-        else if (open && line === MARKER_THEIRS) {
-            open = false;
-            blocks++;
-        }
+        if (line === MARKER_OURS) opening++;
+        else if (line === MARKER_THEIRS) closing++;
     }
-    return blocks;
+    return Math.max(opening, closing);
 }

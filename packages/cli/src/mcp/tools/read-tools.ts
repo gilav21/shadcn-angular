@@ -13,9 +13,17 @@ import { getLocalComponentsDir } from '../../utils/paths.js';
 import { json, err } from './result.js';
 import { sourceInputSchema, resolveSource } from './options.js';
 
-/** The project's config, so a tool describes the registry the project is pinned to. */
+/**
+ * The project's config, so a tool describes the registry the project is pinned to. Discovery
+ * only needs the registry, so a config it cannot use is not a reason to refuse it: the tools
+ * that act on the project (status, install plan) read the config themselves and say what is wrong.
+ */
 async function projectConfig(cwd: string): Promise<Config | undefined> {
-    return (await getConfig(cwd)) ?? undefined;
+    try {
+        return (await getConfig(cwd)) ?? undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function registerSearchTools(server: ToolHost, cwd: string): void {
@@ -87,7 +95,7 @@ function registerDetailTools(server: ToolHost, cwd: string): void {
         inputSchema: { name: z.string(), ...sourceInputSchema },
         annotations: { readOnlyHint: true },
     }, async ({ name, ...source }) => {
-        const config = (await getConfig(cwd)) ?? getDefaultConfig();
+        const config = (await projectConfig(cwd)) ?? getDefaultConfig();
         const options = await resolveSource(source, config);
         if (!isComponentName(name)) return err(`Unknown component: ${name}`);
         const prefix = getPrefix(config);
@@ -104,7 +112,7 @@ function registerDetailTools(server: ToolHost, cwd: string): void {
         inputSchema: { name: z.string(), ...sourceInputSchema },
         annotations: { readOnlyHint: true },
     }, async ({ name, ...source }) => {
-        const config = (await getConfig(cwd)) ?? getDefaultConfig();
+        const config = (await projectConfig(cwd)) ?? getDefaultConfig();
         const options = await resolveSource(source, config);
         if (!isComponentName(name)) return err(`Unknown component: ${name}`);
         const storyFile = findStoryFile(name);

@@ -194,11 +194,15 @@ function doctorWarning(warning: string): string {
     return `Warning: ${kept}`;
 }
 
-/** Components the install left as the person has them, with the way to bring upstream in without losing the edits. */
-function describeDeclined(declined: readonly string[]): string[] {
+/**
+ * Components the install left as the person has them. Repeating the fix cannot change that: a
+ * component carrying their edits differs from upstream however well it was merged, so the advice
+ * is to finish the move by hand.
+ */
+function describeDeclined(declined: readonly string[], fromFile: string): string[] {
     if (declined.length === 0) return [];
     const names = declined.join(', ');
-    return [`Warning: ${names} differ from upstream and were left as they are. Run \`update ${names}\` to merge upstream into your edits (they are kept), then repeat this fix.`];
+    return [`Warning: ${names} differ from upstream and were left as they are (your edits are kept). Run \`update ${names}\` to merge upstream into them, then move ${fromFile} to the new component yourself: re-point its imports and delete it. Repeating this fix will not do that while they carry your edits.`];
 }
 
 /** An incomplete install as action lines, so `doctor --fix` never loses the cause of a failed file. */
@@ -247,16 +251,20 @@ export async function doctorFixCore(
     return actions;
 }
 
-/** The components whose installed files the person has not edited (they differ from upstream only by age). */
-async function uneditedAmong(names: readonly ComponentName[], cwd: string, config: Config): Promise<ComponentName[]> {
+/**
+ * The components that may be overwritten because nothing of the person's is in them: every file
+ * matches the lockfile baseline. A file with no baseline is not that, it may be an edit nobody
+ * recorded.
+ */
+async function refreshableAmong(names: readonly ComponentName[], cwd: string, config: Config): Promise<ComponentName[]> {
     if (names.length === 0) return [];
     const manifest = await readManifest(cwd);
     const targets = resolveInstallTargets(cwd, config);
-    const unedited: ComponentName[] = [];
+    const refreshable: ComponentName[] = [];
     for (const name of names) {
-        if (await worstLocalStatus(manifest, targetDirFor(targets, kindOf(name)), name) !== 'modified') unedited.push(name);
+        if (await worstLocalStatus(manifest, targetDirFor(targets, kindOf(name)), name) === 'clean') refreshable.push(name);
     }
-    return unedited;
+    return refreshable;
 }
 
 /**
@@ -277,9 +285,19 @@ async function migrateOneMove(
     // refreshed (a second pass naming it), an edited one stays declined and blocks the move.
     const request = { components: [move.toComponent], cwd, config, options: { ...options, yes: true } };
     let result = await performInstall(request);
-    const outdated = await uneditedAmong(result.declined, cwd, config);
-    if (outdated.length > 0) result = await performInstall({ ...request, overwrite: outdated });
-    const problems = [...describeProblems(result), ...describeDeclined(result.declined)];
+    const outdated = await refreshableAmong(result.declined, cwd, config);
+    if (outdated.length > 0) {
+        const first = result;
+        result = await performInstall({ ...request, overwrite: outdated });
+        // The second pass re-examines the whole closure, so its failures stand for both; what the
+        // first one installed and warned about already happened.
+        result = {
+            ...result,
+            installed: [...first.installed, ...result.installed],
+            warnings: [...new Set([...first.warnings, ...result.warnings])],
+        };
+    }
+    const problems = [...describeProblems(result), ...describeDeclined(result.declined, move.fromFile)];
     const warnings = result.warnings.map(doctorWarning);
     if (problems.length > 0) {
         // The replacement did not fully arrive: keep the old file and its imports.
@@ -290,7 +308,7 @@ async function migrateOneMove(
     await fs.remove(path.join(targetDir, move.fromFile));
     actions.push(
         `Migrated ${move.fromFile} → ${move.toComponent} component` +
-        (result.installed.length ? ` (installed ${move.toComponent})` : '') +
+        (result.installed.includes(move.toComponent) ? ` (installed ${move.toComponent})` : '') +
         (rewritten.length ? `; re-pointed ${rewritten.length} import(s)` : '') +
         `; removed the old file.`,
         ...warnings,

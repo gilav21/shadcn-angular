@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'node:path';
-import { countConflictBlocks, merge3 } from './merge3.js';
+import { countConflictMarkers, merge3 } from './merge3.js';
 import { fetchAtRef } from './ref.js';
 import { type FetchOptions, type SourceKind } from './fetch.js';
 import {
@@ -54,7 +54,7 @@ export function classifyMerge(inputs: MergeInputs): MergeDecision {
     if (forceWholeFile) return { content: theirs, outcome: 'overwritten', conflicts: 0 };
     // Markers from an earlier conflicted merge are not edits to merge over: re-merging would
     // read the file as "ours changed, theirs unchanged" and report a clean merge.
-    const unresolved = countConflictBlocks(ours);
+    const unresolved = countConflictMarkers(ours);
     if (unresolved > 0) return { content: null, outcome: 'unresolved', conflicts: unresolved };
     if (base === null) return { content: null, outcome: 'fellback-kept', conflicts: 0 };
     const { content, conflicts } = merge3(base, ours, theirs);
