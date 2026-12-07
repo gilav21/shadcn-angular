@@ -125,6 +125,8 @@ describe('a separator out of place', () => {
         ['en-IN', 'INR', '12,34', 12.34],
         // Four digits cannot be a first group, so the lone separator is the decimal point.
         ['en-US', 'USD', '1234,567', 1234.567],
+        // No ASCII separator of its own: a typed comma is read as in en-US.
+        ['ar-EG', 'EGP', '12,50', 12.5],
     ])('%s reads %j as %d, a decimal point', (locale, currency, raw, expected) => {
         expect(parseCurrency(raw, locale, currency)).toBe(expected);
     });

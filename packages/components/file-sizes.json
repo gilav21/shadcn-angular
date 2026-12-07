@@ -1534,12 +1534,12 @@
       "lines": 322
     },
     "currency-input/currency-input.format.spec.ts": {
-      "bytes": 10174,
-      "lines": 260
+      "bytes": 10292,
+      "lines": 262
     },
     "currency-input/currency-input.format.ts": {
-      "bytes": 12596,
-      "lines": 309
+      "bytes": 12814,
+      "lines": 312
     },
     "currency-input/currency-input.locales.ts": {
       "bytes": 962,

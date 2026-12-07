@@ -112,7 +112,7 @@ export function parseCurrency(
   locale: string,
   currency: string,
 ): number | null {
-  const { group, decimal, digits, symbol } = currencyParts(locale, currency);
+  const { group: localeGroup, decimal: localeDecimal, digits, symbol } = currencyParts(locale, currency);
 
   let text = raw.trim();
   if (text === '') return null;
@@ -140,8 +140,11 @@ export function parseCurrency(
   });
 
   // A locale that writes neither separator in ASCII (ar, fa) has no reading of its own for a typed `,` or `.`:
-  // they mean what they mean everywhere else, `,` groups and `.` is the decimal point.
-  if (!/[.,]/.test(group + decimal)) text = text.replaceAll(',', group).replaceAll('.', decimal);
+  // its own glyphs become the ASCII ones, and then the text reads as it does everywhere else.
+  const asciiSeparators = !/[.,]/.test(localeGroup + localeDecimal);
+  const group = asciiSeparators ? ',' : localeGroup;
+  const decimal = asciiSeparators ? '.' : localeDecimal;
+  if (asciiSeparators) text = text.split(localeGroup).join(group).split(localeDecimal).join(decimal);
 
   const negative = /[-−]/.test(text) || /^\(.*\)$/.test(text.trim());
   // Everything but digits and separators — currency symbols, bidi marks, stray letters and any
