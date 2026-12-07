@@ -240,14 +240,44 @@ describe('doctorFixCore', () => {
       buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
     );
 
-    expect(performInstall).toHaveBeenCalledWith(expect.objectContaining({
-      components: ['page-renderer'],
-      options: expect.objectContaining({ yes: true, overwrite: true }),
-    }));
+    // Whole-file overwrite would write the new component's dependencies over the person's edits too.
+    const call = asMock(performInstall).mock.calls.at(-1)![0];
+    expect(call.components).toEqual(['page-renderer']);
+    expect(call.overwrite).toBeUndefined();
+    expect(call.options.overwrite).toBeUndefined();
     expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(actions.some(a =>
       a.includes('Migrated page-builder/page-renderer.component.ts → page-renderer')
       && a.includes('re-pointed 1 import(s)'))).toBe(true);
+  });
+
+  it('keeps the old file when a dependency of the new component was edited, and never advises --overwrite', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
+    asMock(performInstall).mockResolvedValueOnce({
+      installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], failures: [], unchecked: [],
+      warnings: [
+        'Skipped bento-grid/index.ts: locally edited and no recorded baseline to 3-way merge — re-run with --overwrite to take the upstream version (your changes are kept).',
+        'Lib file i18n/index.ts differs from remote (run doctor_fix or update --overwrite to refresh)',
+      ],
+    });
+
+    const actions = await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    expect(fs.remove).not.toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
+    expect(rewriteMovedImports).not.toHaveBeenCalled();
+    expect(actions.some(a => a.startsWith('Did not migrate'))).toBe(true);
+    expect(actions.some(a => a.includes('bento-grid') && a.includes('update bento-grid'))).toBe(true);
+    expect(actions.some(a => a.includes('Skipped bento-grid/index.ts') && a.includes('merge the upstream version by hand'))).toBe(true);
+    expect(actions.filter(a => a.includes('--overwrite'))).toEqual([]);
   });
 
   it('keeps the cause of a failed file in the actions instead of dropping it', async () => {

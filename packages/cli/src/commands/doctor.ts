@@ -201,6 +201,25 @@ export function buildFixPlan(report: DoctorReport): DoctorFixPlan {
     };
 }
 
+/**
+ * An install warning as a doctor action line. The install's own advice to re-run with
+ * `--overwrite` is dropped here: this command never writes over what a person edited, and
+ * that flag would, so the advice would send them to the loss it exists to prevent.
+ */
+function doctorWarning(warning: string): string {
+  const kept = warning
+    .replace(' — re-run with --overwrite to take the upstream version (your changes are kept).', ' — your changes are kept; merge the upstream version by hand.')
+    .replace(' (run doctor_fix or update --overwrite to refresh)', ' (your changes are kept; merge the upstream version by hand)');
+  return `Warning: ${kept}`;
+}
+
+/** Components the install left as the person has them, with the way to bring upstream in without losing the edits. */
+function describeDeclined(declined: readonly string[]): string[] {
+  if (declined.length === 0) return [];
+  const names = declined.join(', ');
+  return [`Warning: ${names} differ from upstream and were left as they are. Run \`update ${names}\` to merge upstream into your edits (they are kept), then repeat this fix.`];
+}
+
 /** An incomplete install as action lines, so `doctor --fix` never loses the cause of a failed file. */
 function describeProblems(result: Pick<InstallResult, 'failures' | 'unchecked'>): string[] {
     return [
@@ -230,7 +249,7 @@ export async function doctorFixCore(
         });
         actions.push(`Re-installed ${result.installed.length} component(s): ${result.installed.join(', ')}`);
         if (result.pruned.length > 0) actions.push(`Pruned ${result.pruned.length} obsolete file(s): ${result.pruned.join(', ')}`);
-        for (const warning of result.warnings) actions.push(`Warning: ${warning}`);
+        for (const warning of result.warnings) actions.push(doctorWarning(warning));
         actions.push(...describeProblems(result));
     }
     if (plan.npmDeps.length > 0) {
@@ -241,7 +260,7 @@ export async function doctorFixCore(
         const libDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.utils));
         const { refreshed, warnings } = await refreshLibFiles(plan.refreshLib, libDir, cwd, options);
         if (refreshed.length > 0) actions.push(`Refreshed ${refreshed.length} lib file(s): ${refreshed.join(', ')}`);
-        for (const warning of warnings) actions.push(`Warning: ${warning}`);
+        for (const warning of warnings) actions.push(doctorWarning(warning));
     }
     await applyStaleActions(cwd, config, options, actions);
     return actions;
@@ -260,14 +279,17 @@ async function migrateOneMove(
     move: StaleEntry['move'], cwd: string, config: Config, options: AddOptions, targetDir: string, actions: string[],
 ): Promise<void> {
     if (!move) return;
+    // No overwrite: the new component's closure can hold components the person edited, and an
+    // overwrite writes the whole closure, not just the component that moved.
     const result = await performInstall({
-        components: [move.toComponent], overwrite: [move.toComponent],
-        cwd, config, options: { ...options, yes: true, overwrite: true },
+        components: [move.toComponent],
+        cwd, config, options: { ...options, yes: true },
     });
-    const problems = describeProblems(result);
+    const problems = [...describeProblems(result), ...describeDeclined(result.declined)];
+    const warnings = result.warnings.map(doctorWarning);
     if (problems.length > 0) {
         // The replacement did not fully arrive: keep the old file and its imports.
-        actions.push(`Did not migrate ${move.fromFile} → ${move.toComponent}: the new component was not fully installed.`, ...problems);
+        actions.push(`Did not migrate ${move.fromFile} → ${move.toComponent}: the new component was not fully installed.`, ...problems, ...warnings);
         return;
     }
     const rewritten = await rewriteMovedImports(cwd, move);
@@ -277,6 +299,7 @@ async function migrateOneMove(
         (result.installed.length ? ` (installed ${move.toComponent})` : '') +
         (rewritten.length ? `; re-pointed ${rewritten.length} import(s)` : '') +
         `; removed the old file.`,
+        ...warnings,
     );
 }
 
