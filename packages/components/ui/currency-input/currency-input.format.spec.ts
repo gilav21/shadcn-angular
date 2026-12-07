@@ -134,6 +134,8 @@ describe('a separator out of place', () => {
         ['de-DE', 'EUR', '1.234,5', 1234.5],
         ['en-US', 'USD', '1,234.5', 1234.5],
         ['en-IN', 'INR', '1,23,456.5', 123456.5],
+        // A locale with no ASCII separator of its own reads the ASCII ones as everywhere else.
+        ['ar-EG', 'EGP', '1,234', 1234],
         // Typed with a keyboard's own space, not the locale's U+202F.
         ['fr-FR', 'EUR', '1 234,5', 1234.5],
         // The symbol first, a no-break space after it and another as the group: the space after the symbol is no group.

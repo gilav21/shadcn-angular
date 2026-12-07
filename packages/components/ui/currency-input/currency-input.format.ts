@@ -139,6 +139,10 @@ export function parseCurrency(
     if (glyph !== String(digit)) text = text.split(glyph).join(String(digit));
   });
 
+  // A locale that writes neither separator in ASCII (ar, fa) has no reading of its own for a typed `,` or `.`:
+  // they mean what they mean everywhere else, `,` groups and `.` is the decimal point.
+  if (!/[.,]/.test(group + decimal)) text = text.replaceAll(',', group).replaceAll('.', decimal);
+
   const negative = /[-−]/.test(text) || /^\(.*\)$/.test(text.trim());
   // Everything but digits and separators — currency symbols, bidi marks, stray letters and any
   // space the keyboard typed in place of the locale's own group — goes.

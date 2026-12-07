@@ -328,7 +328,7 @@ describe('CurrencyInputComponent', () => {
             expect(host.amount()).toBe(500);
         });
 
-        it('leaves Enter that confirms an input method candidate to the input method, and text that is no amount to its owner', async () => {
+        it('leaves Enter that confirms an input method candidate to the input method', async () => {
             host.max.set(100);
             await settle();
             await type('250', { blur: false });
@@ -336,7 +336,11 @@ describe('CurrencyInputComponent', () => {
             field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
             await settle();
             expect(host.amount()).toBe(250);
+        });
 
+        it('leaves text that is no amount to its owner when Enter is pressed', async () => {
+            host.max.set(100);
+            await settle();
             await type('abc', { blur: false });
             field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
             await settle();
