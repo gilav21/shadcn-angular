@@ -392,13 +392,30 @@ describe('SignaturePadComponent', () => {
             ]);
             expect(pad().strokes()).toEqual([]);
             expect(host.signature()).toBeNull();
+            expect(canvas().getAttribute('aria-busy')).toBe('true');
 
             created.at(-1)?.dispatchEvent(new Event('load'));
+            await settle();
+            expect(canvas().hasAttribute('aria-busy')).toBe(false);
             await draw([
                 [10, 10],
                 [40, 40],
             ]);
             expect(pad().strokes()).toHaveLength(1);
+        });
+
+        it('keeps a saved signature written in while a stroke is under way', async () => {
+            const created = stubImages();
+            canvas().dispatchEvent(pointer('pointerdown', 10, 10));
+            canvas().dispatchEvent(pointer('pointermove', 40, 40));
+
+            pad().writeValue(SAVED_PNG);
+            canvas().dispatchEvent(pointer('pointerup', 40, 40));
+            created.at(-1)?.dispatchEvent(new Event('load'));
+            await settle();
+
+            expect(pad().hasSignature()).toBe(true);
+            expect(host.signature()).toBeNull();
         });
 
         it('shows nothing of the previous signature when the next one fails to load', async () => {

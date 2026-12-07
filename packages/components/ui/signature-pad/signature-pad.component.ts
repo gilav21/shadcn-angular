@@ -156,7 +156,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * A written-in image is on its way. Drawing waits for it: a stroke committed
    * meanwhile would replace the held value, and the saved signature with it.
    */
-  private loading = false;
+  protected readonly loading = signal(false);
   private activePointerId: number | null = null;
 
   /** The strokes, normalised to the pad. Resolution-independent by design. */
@@ -230,7 +230,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * purpose, so this is the only way to reach the other formats.
    *
    * `'image/jpeg'` has no transparency, so the ink is put on white paper, or on
-   * black when the pen colour is light enough to vanish on white.
+   * black when the ink on the pad is light enough to vanish on white.
    *
    * @publicApi
    */
@@ -251,7 +251,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
   }
 
   onPointerDown(event: PointerEvent): void {
-    if (this.isDisabled() || this.loading) return;
+    if (this.isDisabled() || this.loading()) return;
 
     /*
      * A second finger abandons the stroke rather than continuing it.
@@ -343,7 +343,9 @@ export class SignaturePadComponent implements ControlValueAccessor {
   private adopt(value: string | null): void {
     if (value === this.held) return;
     this.held = value;
-    this.loading = value !== null;
+    this.loading.set(value !== null);
+    // A stroke under way belongs to the signature that was just replaced; letting it end would commit over the newcomer.
+    this.activePointerId = null;
     this._strokes.set([]);
     this.backdrop.set(null);
     this.paint();
@@ -352,13 +354,13 @@ export class SignaturePadComponent implements ControlValueAccessor {
     const image = new Image();
     image.addEventListener('load', () => {
       if (this.held !== value) return;
-      this.loading = false;
+      this.loading.set(false);
       this.backdrop.set(image);
       this.paint();
     });
     image.addEventListener('error', () => {
       if (this.held !== value) return;
-      this.loading = false;
+      this.loading.set(false);
       this.held = undefined;
     });
     image.src = value;
@@ -377,24 +379,30 @@ export class SignaturePadComponent implements ControlValueAccessor {
     flat.height = source.height;
     const context = flat.getContext('2d');
     if (context === null) return source;
-    context.fillStyle = this.isLightInk() ? '#000000' : '#ffffff';
+    context.fillStyle = this.isLightInk(source) ? '#000000' : '#ffffff';
     context.fillRect(0, 0, flat.width, flat.height);
     context.drawImage(source, 0, 0);
     return flat;
   }
 
-  /** Whether the pen colour is light enough to vanish on white. */
-  private isLightInk(): boolean {
-    const probe = document.createElement('canvas');
-    probe.width = 1;
-    probe.height = 1;
-    const context = probe.getContext('2d', { willReadFrequently: true });
-    if (context === null) return false;
-    // The canvas resolves any CSS colour the browser knows; one it does not keeps the black it started with.
-    context.fillStyle = this.resolvedPenColor();
-    context.fillRect(0, 0, 1, 1);
-    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-    return (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255 > 0.5;
+  /**
+   * Whether the ink on the canvas is light enough to vanish on white.
+   *
+   * Read from the pixels, not the pen colour: a loaded-in image carries ink of
+   * its own, and the pen may have been a different colour when it was drawn.
+   */
+  private isLightInk(source: HTMLCanvasElement): boolean {
+    const context = source.getContext('2d', { willReadFrequently: true });
+    if (context === null || source.width === 0 || source.height === 0) return false;
+    const { data } = context.getImageData(0, 0, source.width, source.height);
+    let weight = 0;
+    let light = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      const alpha = data[at + 3];
+      weight += alpha;
+      light += alpha * (0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2]);
+    }
+    return weight > 0 && light / weight / 255 > 0.5;
   }
 
   private abandon(): void {
@@ -498,7 +506,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
    */
   private commit(): void {
     const next = this.hasSignature() ? this.canvasRef().nativeElement.toDataURL('image/png') : null;
-    this.loading = false;
+    this.loading.set(false);
     this.held = next;
     this.onChange(next);
     this.followed = next;

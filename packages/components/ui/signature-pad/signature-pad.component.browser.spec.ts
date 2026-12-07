@@ -51,6 +51,20 @@ describe('SignaturePadComponent (browser)', () => {
         return inked;
     }
 
+    /** Brightness (0-255) of the bottom-right pixel of an image, which no stroke in these tests reaches. */
+    async function cornerOf(url: string): Promise<number> {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const probe = document.createElement('canvas');
+        probe.width = image.naturalWidth;
+        probe.height = image.naturalHeight;
+        const context = probe.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const [red, green, blue] = context.getImageData(probe.width - 2, probe.height - 2, 1, 1).data;
+        return (red + green + blue) / 3;
+    }
+
     async function settle(): Promise<void> {
         fixture.detectChanges();
         await fixture.whenStable();
@@ -232,7 +246,9 @@ describe('SignaturePadComponent (browser)', () => {
     it.each([
         ['dark ink', '#111827', 255],
         ['light ink', '#f9fafb', 0],
+        ['the text colour of a dark theme', 'currentColor', 0],
     ])('puts %s on a paper it shows against in a JPEG', async (...[, ink, paper]) => {
+        fixture.nativeElement.style.color = '#f9fafb';
         host.pen.set(ink);
         await settle();
         await draw([
@@ -240,16 +256,21 @@ describe('SignaturePadComponent (browser)', () => {
             [40, 40],
         ]);
 
-        const flat = new Image();
-        flat.src = pad().toDataURL('image/jpeg')!;
-        await flat.decode();
-        const probe = document.createElement('canvas');
-        probe.width = flat.naturalWidth;
-        probe.height = flat.naturalHeight;
-        const context = probe.getContext('2d')!;
-        context.drawImage(flat, 0, 0);
-        const [red, green, blue] = context.getImageData(probe.width - 2, probe.height - 2, 1, 1).data;
-        expect([red, green, blue].every(channel => Math.abs(channel - paper) < 8)).toBe(true);
+        expect(await cornerOf(pad().toDataURL('image/jpeg')!)).toBeCloseTo(paper, -1);
+    });
+
+    it('puts the ink of a loaded-in signature on a paper it shows against, whatever the pen is', async () => {
+        const saved = document.createElement('canvas');
+        saved.width = 40;
+        saved.height = 20;
+        const ink = saved.getContext('2d')!;
+        ink.fillStyle = '#111827';
+        ink.fillRect(0, 0, 20, 10);
+        fixture.nativeElement.style.color = '#f9fafb';
+        pad().writeValue(saved.toDataURL('image/png'));
+        await vi.waitFor(() => expect(inkedPixels()).toBeGreaterThan(0));
+
+        expect(await cornerOf(pad().toDataURL('image/jpeg')!)).toBeCloseTo(255, -1);
     });
 
     it('offers a JPEG without changing the value type', async () => {

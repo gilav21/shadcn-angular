@@ -20,6 +20,7 @@
     [attr.data-slot]="'signature-pad-canvas'"
     [attr.role]="'img'"
     [attr.aria-label]="ariaLabel() ?? t().signature"
+    [attr.aria-busy]="loading() || null"
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
     (pointerup)="onPointerUp($event)"
