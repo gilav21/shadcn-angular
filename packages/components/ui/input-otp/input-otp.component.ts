@@ -23,10 +23,34 @@ const DEFAULT_OTP_LENGTH = 6;
 /** What a code is made of. */
 export type InputOtpCharacters = 'digits' | 'alphanumeric';
 
+/**
+ * The value, 0 to 9, of a decimal digit from any script.
+ *
+ * Unicode keeps every script's digits in one unbroken run of ten per set, zero
+ * first, so the distance from the start of the run is the value.
+ */
+function digitValue(digit: string): number {
+  const codePoint = digit.codePointAt(0) ?? 0;
+  let start = codePoint;
+  while (/\p{Nd}/u.test(String.fromCodePoint(start - 1))) start--;
+  return (codePoint - start) % 10;
+}
+
+/**
+ * Digits and Latin letters as the keyboard of any language produces them.
+ *
+ * An Arabic, Persian, Hindi or full-width keyboard types `٣`, `۳` or `３`, which
+ * is the digit three and must be read as one. NFKC folds the full-width forms
+ * (and full-width letters); the other scripts' digits it leaves alone.
+ */
+function foldToAscii(text: string): string {
+  return text.normalize('NFKC').replace(/\p{Nd}/gu, digit => String(digitValue(digit)));
+}
+
 /** What a user may type: digits or alphanumerics, upper-cased, cut to the slot count. */
 function sanitizeCode(text: string, slotCount: number, characters: InputOtpCharacters | undefined): string {
   const rejected = characters === 'digits' ? /\D/g : /[^a-zA-Z0-9]/g;
-  return text.replace(rejected, '').toUpperCase().slice(0, slotCount);
+  return foldToAscii(text).replace(rejected, '').toUpperCase().slice(0, slotCount);
 }
 
 /**

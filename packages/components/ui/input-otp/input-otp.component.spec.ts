@@ -458,6 +458,34 @@ describe('InputOTPComponent editing', () => {
         expect(otp.completed).toEqual(['1234', '9876', '9877']);
     });
 
+    it.each([
+        ['Arabic-Indic', '٣٤٥٦'],
+        ['Persian', '۳۴۵۶'],
+        ['full-width', '３４５６'],
+    ])('reads %s digits, typed key by key, as the digits they are', (...[, typed]) => {
+        const otp = mount('');
+
+        for (const glyph of typed) {
+            otp.field.value += glyph;
+            otp.field.setSelectionRange(otp.field.value.length, otp.field.value.length);
+            otp.field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: glyph }));
+            otp.settle();
+        }
+
+        expect([otp.field.value, otp.value(), otp.completed]).toEqual(['3456', '3456', ['3456']]);
+    });
+
+    it('reads full-width letters, pasted into an alphanumeric code, as the Latin ones', () => {
+        const otp = mount('');
+        const event = new Event('paste', { cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: { getData: () => 'ＡｂＣ１' } });
+
+        otp.field.dispatchEvent(event);
+        otp.settle();
+
+        expect(otp.value()).toBe('ABC1');
+    });
+
     it('replaces the code with a pasted one, and follows a value written while focused', () => {
         const otp = mount('12');
         const paste = (text: string): void => {
