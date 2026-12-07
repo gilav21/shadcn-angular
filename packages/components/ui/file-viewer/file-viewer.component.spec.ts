@@ -1093,6 +1093,27 @@ describe('FileViewerComponent rendering internals', () => {
             expect(headOnly).not.toContain('marker-end');
         });
 
+        it('gives every connector arrowhead markers of its own, so each keeps its own colour', () => {
+            const connector = (color: string): string => api.renderSlideConnector({
+                type: 'connector', x: 0, y: 0, width: 50, height: 30, color, headEnd: true, tailEnd: true,
+            });
+            const referenced = (svg: string): Record<string, string> => ({
+                end: /marker-end="url\(#([^)]+)\)"/.exec(svg)![1],
+                start: /marker-start="url\(#([^)]+)\)"/.exec(svg)![1],
+            });
+            const red = connector('#ff0000');
+            const blue = connector('#0000ff');
+
+            const ids = [...Object.values(referenced(red)), ...Object.values(referenced(blue))];
+            expect(new Set(ids).size).toBe(4);
+            for (const [svg, color] of [[red, '#ff0000'], [blue, '#0000ff']]) {
+                for (const id of Object.values(referenced(svg))) {
+                    expect(svg).toContain(`<marker id="${id}"`);
+                    expect(new RegExp(`<marker id="${id}"[^>]*><polygon[^>]*fill="${color}"`).test(svg)).toBe(true);
+                }
+            }
+        });
+
         it('slide table without column widths omits the colgroup', () => {
             const html = api.renderSlideTable({ type: 'table', x: 0, y: 0, width: 10, height: 10, rows: [] });
             expect(html).not.toContain('<colgroup>');

@@ -23,6 +23,19 @@ import { cva, type VariantProps } from 'class-variance-authority';
 /** `KeyboardEvent.keyCode` an IME reports while it owns the key. */
 const IME_KEY_CODE = 229;
 
+/** A list pasted from a spreadsheet or a file separates its items with these, whatever separators are configured. */
+const PASTED_BREAKS = ['\n', '\r', '\t'];
+
+/** `text` cut at every character in `separators`. */
+function splitOn(text: string, separators: ReadonlySet<string>): string[] {
+  const parts = [''];
+  for (const char of text) {
+    if (separators.has(char)) parts.push('');
+    else parts[parts.length - 1] += char;
+  }
+  return parts;
+}
+
 const chipListVariants = cva(
   'w-full flex-wrap flex items-center px-1 transition-[color,box-shadow] outline-none has-[input:focus-visible]:ring-[3px]',
   {
@@ -227,6 +240,34 @@ export class ChipListComponent implements ControlValueAccessor {
       this.onChange(this.chips());
       this.chipRemoved.emit(removed);
     }
+  }
+
+  /**
+   * A pasted list is a list of chips: the text pasted into the field is cut at
+   * every {@link separatorKeys} character in it (and at a newline or tab), and
+   * each part, the last included, goes through {@link addChip}, so trimming and
+   * duplicates are decided in one place. Waiting for a separator after the last
+   * item would leave `red, green, blue` as two chips and a draft. What was in
+   * the field after the caret stays there.
+   *
+   * Text with no separator in it, or a list with no single-character separator
+   * configured, is left to the browser.
+   */
+  onPaste(event: ClipboardEvent): void {
+    const separators = new Set(this.separatorKeys().filter(key => key.length === 1));
+    if (separators.size === 0) return;
+    for (const lineBreak of PASTED_BREAKS) separators.add(lineBreak);
+
+    const pasted = event.clipboardData?.getData('text') ?? '';
+    if (!Array.from(pasted).some(char => separators.has(char))) return;
+    event.preventDefault();
+
+    const draft = this.inputValue();
+    const field = event.target instanceof HTMLInputElement ? event.target : null;
+    const before = draft.slice(0, field?.selectionStart ?? draft.length);
+    const after = draft.slice(field?.selectionEnd ?? draft.length);
+    for (const part of splitOn(before + pasted, separators)) this.addChip(part);
+    this.inputValue.set(after);
   }
 
   /**
