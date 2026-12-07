@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test';
 
+interface KeyProbe {
+    f10: { reached: boolean; prevented: boolean } | null;
+}
+
 test('tree-context-menu opens the menu on a tree item right-click and reports the node', async ({ page }) => {
     await page.goto('/');
 
@@ -42,13 +46,58 @@ test.describe('on a touch screen', () => {
 });
 
 // UC-5: the keyboard context-menu key on a focused tree item opens the menu, and
-// focus moves into it.
-test('Shift+F10 on a focused tree item opens the menu with its first item focused', async ({ page }) => {
+// focus moves into it. The browser turns the key into a contextmenu event on the
+// focused element, but headless Chromium did not do that for a synthesised key on
+// Windows in any local run (nor through CDP's `showContextMenu` command, tried), and
+// once in CI. So the test covers the two halves it can: the tree leaves the key to
+// the browser, and the contextmenu event on the focused tree opens the menu (the
+// menu focuses its first item whatever raised the event). Chromium delivers that
+// event as a PointerEvent with no pointer type, which is what is dispatched here.
+test('leaves Shift+F10 to the browser, and the contextmenu event on the focused tree opens the menu', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('root').getByText('app.ts').click();
-    await page.keyboard.press('Shift+F10');
+    await expect(page.locator('[role="tree"]')).toBeFocused();
 
-    const content = page.locator('[data-slot="context-menu-content"]');
-    await expect(content).toBeVisible();
+    // The capture listener sees the key before the tree; the timeout reads it after the
+    // whole dispatch, so cancelling it later in the path shows as prevented, and a
+    // handler that stops it before the bubble listener below shows as not reached.
+    // Shift's own keydown is not F10 and is ignored.
+    await page.evaluate(() => {
+        const probe = window as unknown as KeyProbe;
+        probe.f10 = null;
+        let reached = false;
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'F10') reached = true;
+        });
+        document.addEventListener(
+            'keydown',
+            (event) => {
+                if (event.key !== 'F10') return;
+                setTimeout(() => {
+                    probe.f10 = { reached, prevented: event.defaultPrevented };
+                });
+            },
+            { capture: true },
+        );
+    });
+    await page.keyboard.press('Shift+F10');
+    await expect.poll(() => page.evaluate(() => (window as unknown as KeyProbe).f10)).toEqual({ reached: true, prevented: false });
+
+    await page.evaluate(() => {
+        const focused = document.activeElement as HTMLElement;
+        const box = focused.getBoundingClientRect();
+        focused.dispatchEvent(new PointerEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            pointerType: '',
+            clientX: box.left + box.width / 2,
+            clientY: box.top + box.height / 2,
+        }));
+    });
+
+    await expect(page.locator('[data-slot="context-menu-content"]')).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+    // The node the tree had active when the key was pressed, not whichever item the pointer left behind.
+    await expect(page.getByTestId('node')).toContainText('app');
+    await expect(page.getByTestId('opened')).toHaveText('1');
 });
