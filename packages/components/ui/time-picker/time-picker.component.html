@@ -41,12 +41,14 @@
         [value]="segment.text"
         [disabled]="isDisabled()"
         [attr.aria-label]="segment.label"
-        [attr.aria-valuenow]="segment.value"
+        [attr.aria-valuenow]="segment.text === '' ? null : segment.value"
         [attr.aria-valuemin]="segment.min"
         [attr.aria-valuemax]="segment.max"
-        [attr.aria-valuetext]="segment.text + ' ' + segment.label"
+        [attr.aria-valuetext]="segment.text === '' ? null : segment.text + ' ' + segment.label"
         placeholder="--"
-        (input)="onSegmentInput(segment.kind, $any($event.target).value, $any($event.target))"
+        (input)="onFieldInput(segment.kind, $event)"
+        (focus)="onSegmentFocus($event)"
+        (blur)="onSegmentBlur(segment.kind, $event)"
         (keydown)="onSegmentKeydown(segment.kind, $event)"
       />
     }
