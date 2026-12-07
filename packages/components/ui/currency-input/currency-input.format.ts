@@ -129,6 +129,10 @@ export function parseCurrency(
   // Bidi marks travel with right-to-left currency formatting.
   text = text.replace(/[‎‏؜]/g, '');
 
+  // What stood between the symbol and the amount (a U+00A0 in `kr 1 234,56`) is no group, even
+  // where the locale's own group is a space.
+  text = text.trim();
+
   // Locale numerals first, so the separator and sign work below apply to
   // ASCII regardless of what was typed.
   digits.forEach((glyph, digit) => {

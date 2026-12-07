@@ -56,9 +56,10 @@ export type CurrencyInputVariant = 'outline' | 'underline' | 'ghost';
  * costs more than the drift.
  *
  * The drift is bounded instead of ignored: {@link CurrencyInputComponent.onBlur}
- * rounds to the currency's own scale, so an amount can never carry more
- * precision than the currency has — which is where accumulated float error
- * becomes visible. {@link minorUnits} is there for consumers who want the
+ * rounds a typed amount to the currency's own scale, so an amount a person
+ * enters can never carry more precision than the currency has — which is where
+ * accumulated float error becomes visible. A value written in by a form is shown
+ * rounded but kept as it was written, until the person edits it. {@link minorUnits} is there for consumers who want the
  * integer.
  *
  * ### Formatting happens at rest, never mid-keystroke
@@ -116,9 +117,9 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   readonly currency = input<string>('USD');
   /** BCP-47 tag. Falls back to the app-wide `UI_LOCALE_ID`. */
   readonly locale = input<string>();
-  /** Lower bound, enforced on blur so typing is never interrupted. */
+  /** Lower bound, enforced on a typed amount when the edit ends (blur or Enter) so typing is never interrupted. A value written in by a form is not clamped. */
   readonly min = input<number | undefined>(undefined);
-  /** Upper bound, enforced on blur. */
+  /** Upper bound, enforced on a typed amount when the edit ends (blur or Enter). A value written in by a form is not clamped. */
   readonly max = input<number | undefined>(undefined);
   /** OR-ed with the state a reactive form pushes via `setDisabledState`. */
   readonly disabled = input<boolean>(false);

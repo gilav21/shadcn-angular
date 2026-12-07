@@ -84,9 +84,9 @@ export class NumberInputComponent implements ControlValueAccessor {
      * value — the rendered value is {@link displayValue}.
      */
     readonly value = model<number | null>(null);
-    /** Lower bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing below it is allowed until the field loses focus. */
+    /** Lower bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing below it is allowed until then; a value written in by a form is not clamped. */
     readonly min = input<number | undefined>(undefined);
-    /** Upper bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing above it is allowed until the field loses focus. */
+    /** Upper bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing above it is allowed until then; a value written in by a form is not clamped. */
     readonly max = input<number | undefined>(undefined);
     /**
      * Grid spacing for {@link increment}/{@link decrement}, the arrow keys and

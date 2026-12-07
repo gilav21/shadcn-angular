@@ -136,6 +136,9 @@ describe('a separator out of place', () => {
         ['en-IN', 'INR', '1,23,456.5', 123456.5],
         // Typed with a keyboard's own space, not the locale's U+202F.
         ['fr-FR', 'EUR', '1 234,5', 1234.5],
+        // The symbol first, a no-break space after it and another as the group: the space after the symbol is no group.
+        ['nb-NO', 'NOK', 'kr 1 234,56', 1234.56],
+        ['pl-PL', 'PLN', 'zł 1 234,5', 1234.5],
         // A separator still waiting for its digits, on the way to 12,345,678.
         ['en-US', 'USD', '12,345,', 12345],
         ['de-DE', 'EUR', '1.234.', 1234],
