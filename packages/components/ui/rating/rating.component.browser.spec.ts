@@ -165,5 +165,9 @@ describe('RatingComponent half-star gradients (browser)', () => {
         const gradientIds = [...(fixture.nativeElement as HTMLElement).querySelectorAll('linearGradient')].map(g => g.id);
         expect(gradientIds).toHaveLength(2);
         expect(new Set(gradientIds).size).toBe(2);
+
+        const referencedIds = [...(fixture.nativeElement as HTMLElement).querySelectorAll('polygon[fill^="url("]')]
+            .map(p => p.getAttribute('fill')!.slice('url(#'.length, -1));
+        expect(referencedIds).toEqual(gradientIds);
     });
 });
