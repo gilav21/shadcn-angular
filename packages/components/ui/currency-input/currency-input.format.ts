@@ -144,7 +144,9 @@ export function parseCurrency(
   const asciiSeparators = !/[.,]/.test(localeGroup + localeDecimal);
   const group = asciiSeparators ? ',' : localeGroup;
   const decimal = asciiSeparators ? '.' : localeDecimal;
-  if (asciiSeparators) text = text.split(localeGroup).join(group).split(localeDecimal).join(decimal);
+  // A locale that does not group has an empty glyph, and splitting on it would put a comma between every character.
+  if (asciiSeparators && localeGroup !== '') text = text.split(localeGroup).join(group);
+  if (asciiSeparators && localeDecimal !== '') text = text.split(localeDecimal).join(decimal);
 
   const negative = /[-−]/.test(text) || /^\(.*\)$/.test(text.trim());
   // Everything but digits and separators — currency symbols, bidi marks, stray letters and any
