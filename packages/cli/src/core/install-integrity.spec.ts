@@ -342,6 +342,19 @@ describe('project-wide steps that fail', () => {
     });
 });
 
+describe('a file still holding conflict markers', () => {
+    it('is left as it is, and the install says so instead of passing it off as updated', async () => {
+        const name = define({ name: 'int-marked', files: ['int-marked/a.ts'] });
+        const marked = '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n';
+        write(path.join(ui, 'int-marked/a.ts'), marked);
+
+        const result = await install({ components: [name], overwrite: [name] });
+
+        expect(read(path.join(ui, 'int-marked/a.ts'))).toBe(marked);
+        expect(result.warnings).toContainEqual(expect.stringContaining('int-marked/a.ts: it still holds conflict markers'));
+    });
+});
+
 describe('previewComponentMerges (update --dry-run)', () => {
     const emptyScan = (): Parameters<typeof previewComponentMerges>[1] => ({
         toInstall: [], toSkip: [], conflicting: [], peerFilesToUpdate: new Set<string>(),

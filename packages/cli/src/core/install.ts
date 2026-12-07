@@ -148,6 +148,7 @@ async function writeFileSet(
             const outcome = await mergeWriteFile(file, await mergeContextFor(file, component, ctx, kind, stage === 'test'));
             outcomes.push(outcome);
             if (outcome === 'fellback-kept') warnFellBack(file, ctx.warnings);
+            if (outcome === 'unresolved') ctx.warnings.push(`Skipped ${file}: it still holds conflict markers, so nothing was written. Resolve them and run the command again.`);
         } catch (err: unknown) {
             ctx.failures.push({ stage, component: component.name, file, message: messageOf(err) });
             failed++;

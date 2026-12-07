@@ -326,6 +326,54 @@ describe('doctorFixCore', () => {
     expect(actions.some(a => a.startsWith('Migrated') && a.includes('(installed page-renderer)'))).toBe(true);
   });
 
+  it('keeps the old file when the first pass failed on something the second does not retry', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    bentoGridInstalled('OLD UPSTREAM', 'OLD UPSTREAM');
+    asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
+    asMock(performInstall).mockResolvedValueOnce({
+      installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], warnings: [], unchecked: [],
+      failures: [{ stage: 'lib', component: null, file: 'color.ts', message: 'fetch failed' }],
+    });
+
+    const actions = await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    expect(fs.remove).not.toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
+    expect(actions).toContain('Warning: color.ts — fetch failed');
+  });
+
+  it('moves past a dependency the person customised when upstream has not changed it since', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    bentoGridInstalled('REMOTE', 'LOCAL EDIT'); // the baseline is what upstream still ships
+    asMock(collectStaleReport)
+      .mockResolvedValueOnce({ entries: [{ file: move.fromFile, action: 'migrate', move }] })
+      .mockResolvedValueOnce({ entries: [] });
+    asMock(performInstall).mockResolvedValueOnce({
+      installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], warnings: [], failures: [], unchecked: [],
+    });
+
+    const actions = await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    expect(asMock(performInstall)).toHaveBeenCalledTimes(1);
+    expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
+    expect(actions.some(a => a.startsWith('Migrated'))).toBe(true);
+  });
+
   it.each([
     ['was edited', 'ORIGINAL'],
     ['has no recorded baseline (an edit nobody recorded)', null],
@@ -341,7 +389,7 @@ describe('doctorFixCore', () => {
     asMock(performInstall).mockResolvedValueOnce({
       installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], failures: [], unchecked: [],
       warnings: [
-        'Skipped bento-grid/index.ts: locally edited and no recorded baseline to 3-way merge — re-run with --overwrite to take the upstream version (your changes are kept).',
+        'Skipped bento-grid/index.ts: locally edited and no recorded baseline to 3-way merge — your changes are kept. Re-running with --overwrite would replace them with the upstream version.',
         'Lib file i18n/index.ts differs from remote (run doctor_fix or update --overwrite to refresh)',
       ],
     });

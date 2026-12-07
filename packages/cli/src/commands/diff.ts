@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { getConfig, getPrefix } from '../utils/config.js';
-import { getComponentNames, isComponentName, type ComponentName } from '../registry/index.js';
-import { resolveInstallTargets } from '../core/plan.js';
+import { isComponentName, type ComponentName } from '../registry/index.js';
+import { installedComponents, resolveInstallTargets } from '../core/plan.js';
 import { diffComponentFiles, type FileDiff } from '../core/diff-core.js';
 
 interface DiffOptions {
@@ -47,7 +47,7 @@ export async function diff(components: string[], options: DiffOptions): Promise<
 
     const names = components.length > 0
         ? components as ComponentName[]
-        : getComponentNames();
+        : await installedComponents(targets);
 
     let differing = 0;
     let unknown = 0;

@@ -8,7 +8,8 @@ import {
     detectConflicts, installedComponents, kindOf, printBreakingChanges, resolveInstallTargets, targetDirFor,
     type AddOptions,
 } from '../core/plan.js';
-import { readManifest, writeManifest, removeFiles, fileStatus, type FileStatus, type Manifest } from '../core/manifest.js';
+import { readManifest, writeManifest, removeFiles, fileStatus, hashContent, type FileStatus, type Manifest } from '../core/manifest.js';
+import { fetchAndTransform } from '../core/fetch.js';
 import { scanLayouts } from '../core/layout.js';
 import { performInstall, type InstallResult } from '../core/install.js';
 import { FELL_BACK_ADVICE, LIB_DIFFERS_ADVICE } from '../core/install-advice.js';
@@ -195,10 +196,9 @@ function doctorWarning(warning: string): string {
 }
 
 /**
- * Components the install left as the person has them. The advice names only the read-only
- * `diff`: what `update` would do to them depends on the project's overwrite setting and on
- * whether a baseline was recorded, so recommending it could cost the very edits being protected.
- * Repeating the fix cannot finish the move while they differ from upstream.
+ * Components whose edits hold a migration back. The advice names only the read-only `diff`: what
+ * `update` would do to them depends on the project's overwrite setting and on whether a baseline
+ * was recorded, so recommending it could cost the very edits being protected.
  */
 function describeDeclined(declined: readonly string[], fromFile: string): string[] {
     if (declined.length === 0) return [];
@@ -252,19 +252,44 @@ export async function doctorFixCore(
 }
 
 /**
- * The components that may be overwritten because nothing of the person's is in them: every file
- * matches the lockfile baseline. A file with no baseline is not that, it may be an edit nobody
- * recorded.
+ * What a migration may do about the components its install declined. `refresh`: nothing of the
+ * person's is in them (every file matches the lockfile baseline), they are only outdated.
+ * `blocking`: upstream has moved past what they were built on, or nothing records what that was.
+ * The rest carry the person's edits on top of what upstream ships today, so the move proceeds
+ * around them, as `add` would.
  */
-async function refreshableAmong(names: readonly ComponentName[], cwd: string, config: Config): Promise<ComponentName[]> {
-    if (names.length === 0) return [];
+async function sortDeclined(
+    names: readonly ComponentName[], cwd: string, config: Config, options: AddOptions,
+): Promise<{ refresh: ComponentName[]; blocking: ComponentName[] }> {
+    const refresh: ComponentName[] = [];
+    const blocking: ComponentName[] = [];
+    if (names.length === 0) return { refresh, blocking };
     const manifest = await readManifest(cwd);
     const targets = resolveInstallTargets(cwd, config);
-    const refreshable: ComponentName[] = [];
     for (const name of names) {
-        if (await worstLocalStatus(manifest, targetDirFor(targets, kindOf(name)), name) === 'clean') refreshable.push(name);
+        const dir = targetDirFor(targets, kindOf(name));
+        if (await worstLocalStatus(manifest, dir, name) === 'clean') refresh.push(name);
+        else if (!await builtOnCurrentUpstream(manifest, dir, name, config, options)) blocking.push(name);
     }
-    return refreshable;
+    return { refresh, blocking };
+}
+
+/** True when every file of `name` is present and its recorded baseline is what upstream ships now. */
+async function builtOnCurrentUpstream(
+    manifest: Manifest, dir: string, name: ComponentName, config: Config, options: AddOptions,
+): Promise<boolean> {
+    for (const file of registry[name].files) {
+        const baseline = manifest.files[file]?.sha256;
+        if (!baseline || !await fs.pathExists(path.join(dir, file))) return false;
+        try {
+            const upstream = await fetchAndTransform(file, options, config.aliases.utils, getPrefix(config), kindOf(name));
+            if (hashContent(upstream) !== baseline) return false;
+        } catch {
+            // An upstream that cannot be fetched cannot vouch for the file.
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -280,24 +305,25 @@ async function migrateOneMove(
     move: StaleEntry['move'], cwd: string, config: Config, options: AddOptions, targetDir: string, actions: string[],
 ): Promise<void> {
     if (!move) return;
-    // An overwrite writes the whole closure, so the first pass overwrites nothing and the
-    // components it declined are sorted by the manifest: only an unedited, merely outdated one is
-    // refreshed (a second pass naming it), an edited one stays declined and blocks the move.
+    // An overwrite writes the whole closure, so the first pass overwrites nothing; a second one
+    // then names only the declined components that are merely outdated.
     const request = { components: [move.toComponent], cwd, config, options: { ...options, yes: true } };
     let result = await performInstall(request);
-    const outdated = await refreshableAmong(result.declined, cwd, config);
-    if (outdated.length > 0) {
+    const { refresh, blocking } = await sortDeclined(result.declined, cwd, config, options);
+    if (refresh.length > 0) {
         const first = result;
-        result = await performInstall({ ...request, overwrite: outdated });
-        // The second pass re-examines the whole closure, so its failures stand for both; what the
-        // first one installed and warned about already happened.
+        const second = await performInstall({ ...request, overwrite: refresh });
+        // The second pass does not retry what it finds already present, so a lib or npm failure of
+        // the first one is still a failure of this move.
         result = {
-            ...result,
-            installed: [...first.installed, ...result.installed],
-            warnings: [...new Set([...first.warnings, ...result.warnings])],
+            ...second,
+            installed: [...first.installed, ...second.installed],
+            warnings: [...new Set([...first.warnings, ...second.warnings])],
+            failures: [...first.failures, ...second.failures],
+            unchecked: [...first.unchecked, ...second.unchecked],
         };
     }
-    const problems = [...describeProblems(result), ...describeDeclined(result.declined, move.fromFile)];
+    const problems = [...new Set([...describeProblems(result), ...describeDeclined(blocking, move.fromFile)])];
     const warnings = result.warnings.map(doctorWarning);
     if (problems.length > 0) {
         // The replacement did not fully arrive: keep the old file and its imports.

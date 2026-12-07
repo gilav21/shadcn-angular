@@ -3,6 +3,7 @@ import chalk from 'chalk';
 import { diff } from './diff.js';
 import { getConfig, getDefaultConfig } from '../utils/config.js';
 import { diffComponentFiles } from '../core/diff-core.js';
+import { installedComponents } from '../core/plan.js';
 
 chalk.level = 0;
 
@@ -11,12 +12,17 @@ vi.mock('../utils/config.js', async (importOriginal) => ({
     getConfig: vi.fn(),
 }));
 vi.mock('../core/diff-core.js', () => ({ diffComponentFiles: vi.fn() }));
+vi.mock('../core/plan.js', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../core/plan.js')>(),
+    installedComponents: vi.fn(),
+}));
 
 describe('diff', () => {
     let logged: string[];
 
     beforeEach(() => {
         logged = [];
+        vi.clearAllMocks();
         vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
             logged.push(args.map(String).join(' '));
         });
@@ -61,6 +67,15 @@ describe('diff', () => {
         expect(out).not.toContain('have differences');
         expect(out).not.toContain('up to date');
         expect(process.exitCode).toBe(1);
+    });
+
+    it('compares what is installed, not the whole registry, when no name is given', async () => {
+        vi.mocked(installedComponents).mockResolvedValue(['button']);
+        vi.mocked(diffComponentFiles).mockResolvedValue(nothingChanged);
+
+        await diff([], { branch: 'master' });
+
+        expect(vi.mocked(diffComponentFiles).mock.calls.map(c => c[0])).toEqual(['button']);
     });
 
     it('reports a real difference without failing', async () => {
