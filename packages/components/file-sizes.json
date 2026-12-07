@@ -1530,16 +1530,16 @@
       "lines": 435
     },
     "currency-input/currency-input.component.ts": {
-      "bytes": 12084,
-      "lines": 321
+      "bytes": 12399,
+      "lines": 322
     },
     "currency-input/currency-input.format.spec.ts": {
-      "bytes": 9813,
-      "lines": 255
+      "bytes": 10037,
+      "lines": 258
     },
     "currency-input/currency-input.format.ts": {
-      "bytes": 12132,
-      "lines": 301
+      "bytes": 12297,
+      "lines": 305
     },
     "currency-input/currency-input.locales.ts": {
       "bytes": 962,
@@ -3910,7 +3910,7 @@
       "lines": 680
     },
     "number-input/number-input.component.ts": {
-      "bytes": 13598,
+      "bytes": 13744,
       "lines": 323
     },
     "number-input/number-input.stories.ts": {
