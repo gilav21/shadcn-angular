@@ -4,12 +4,12 @@ import chalk from 'chalk';
 import ora from 'ora';
 import prompts from 'prompts';
 import { getConfig, getPrefix, type Config, type TestRunner } from '../utils/config.js';
-import { registry, getComponentNames, isComponentName, type ComponentName } from '../registry/index.js';
+import { registry, isComponentName, type ComponentName } from '../registry/index.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { resolveDependencies } from '../core/resolve.js';
 import {
     detectConflicts, collectBreakingChanges, collectSuggestedAddons, printBreakingChanges,
-    resolveInstallTargets, kindOf, targetDirFor,
+    installedComponents, resolveInstallTargets, kindOf, targetDirFor,
     type AddOptions, type ConflictCheckResult, type InstallTargets,
 } from '../core/plan.js';
 import { performInstall, previewComponentMerges, type InstallResult, type MergePreview } from '../core/install.js';
@@ -29,12 +29,7 @@ export async function resolveUpdateTargets(
         if (invalid.length) throw new Error(`Unknown component(s): ${invalid.join(', ')}`);
         return names as ComponentName[];
     }
-    const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
-    const installed: ComponentName[] = [];
-    for (const name of getComponentNames()) {
-        if (await fs.pathExists(path.join(targetDir, registry[name].files[0]))) installed.push(name);
-    }
-    return installed;
+    return installedComponents(resolveInstallTargets(cwd, config));
 }
 
 export interface ClosurePartition {

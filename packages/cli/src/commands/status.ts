@@ -6,9 +6,9 @@ import { readRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
 import { DENSITY_MULTIPLIERS, COMPONENT_DENSITY_VARS } from './set-density.js';
 import { MOTION_MULTIPLIERS, MOTION_LABELS } from './set-motion.js';
 import { RADIUS_NAMED } from './set-radius.js';
-import { collectDoctorReport, installedComponents } from './doctor.js';
+import { collectDoctorReport } from './doctor.js';
 import { baseColors, themeColors, type BaseColor, type ThemeColor } from '../templates/styles.js';
-import type { AddOptions } from '../core/plan.js';
+import { installedComponents, resolveInstallTargets, type AddOptions } from '../core/plan.js';
 
 export interface StatusReport {
     tokens: {
@@ -147,8 +147,7 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
     const css = await readCss(cssPath);
 
     const report = await collectDoctorReport(cwd, config, opts);
-    const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
-    const installed = await installedComponents(targetDir);
+    const installed = await installedComponents(resolveInstallTargets(cwd, config));
 
     return {
         tokens: buildTokens(css, config.tailwind.theme),

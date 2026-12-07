@@ -2,9 +2,12 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import chalk from 'chalk';
 import { getConfig, getPrefix, type Config } from '../utils/config.js';
-import { registry, getComponentNames, type ComponentName } from '../registry/index.js';
+import { registry, type ComponentName } from '../registry/index.js';
 import { resolveProjectPath, aliasToProjectPath, PATH_GUARD } from '../utils/paths.js';
-import { detectConflicts, printBreakingChanges, resolveInstallTargets, type AddOptions } from '../core/plan.js';
+import {
+    detectConflicts, installedComponents, kindOf, printBreakingChanges, resolveInstallTargets, targetDirFor,
+    type AddOptions,
+} from '../core/plan.js';
 import { readManifest, writeManifest, removeFiles, fileStatus, type FileStatus, type Manifest } from '../core/manifest.js';
 import { scanLayouts } from '../core/layout.js';
 import { performInstall, type InstallResult } from '../core/install.js';
@@ -60,30 +63,6 @@ export function classifyDrift(
     return { userEdited, updateAvailable };
 }
 
-/**
- * Components with at least one of their registry files present under the target
- * directory. Detecting by ANY file (not just `files[0]`) is deliberate: when a
- * component's file set changes across versions — its entry file renamed or
- * moved, files added — keying solely on the current `files[0]` makes a stale
- * older install invisible to `doctor`, so it is reported as neither
- * update-available nor missing and the consumer keeps shipping stale code with
- * a clean bill of health (report B6b). Detecting by any file makes the stale
- * install visible; `classifyComponent` then flags the missing/changed files for
- * reinstall.
- */
-export async function installedComponents(targetDir: string): Promise<ComponentName[]> {
-    const names: ComponentName[] = [];
-    for (const name of getComponentNames()) {
-        for (const file of registry[name].files) {
-            if (await fs.pathExists(path.join(targetDir, file))) {
-                names.push(name);
-                break;
-            }
-        }
-    }
-    return names;
-}
-
 async function collectMissingNpmDeps(installed: ComponentName[], cwd: string): Promise<string[]> {
     const required = new Set<string>();
     for (const name of installed) {
@@ -103,11 +82,12 @@ async function collectMissingNpmDeps(installed: ComponentName[], cwd: string): P
 export async function collectDoctorReport(
     cwd: string, config: Config, options: AddOptions,
 ): Promise<DoctorReport> {
-    const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
-    const installed = await installedComponents(targetDir);
+    const targets = resolveInstallTargets(cwd, config);
+    const targetDir = targets.uiDir;
+    const installed = await installedComponents(targets);
 
     const { conflicting, toInstall, unchecked } = await detectConflicts(
-        new Set(installed), resolveInstallTargets(cwd, config), options, config.aliases.utils, getPrefix(config),
+        new Set(installed), targets, options, config.aliases.utils, getPrefix(config),
     );
     // Among installed components: "toInstall" means some files are missing
     // (partial install); "conflicting" means local files differ from remote.
@@ -118,7 +98,7 @@ export async function collectDoctorReport(
     const manifest = await readManifest(cwd);
     const localStatus: Record<string, FileStatus> = {};
     for (const name of modified) {
-        localStatus[name] = await worstLocalStatus(manifest, targetDir, name);
+        localStatus[name] = await worstLocalStatus(manifest, targetDirFor(targets, kindOf(name)), name);
     }
     const { userEdited, updateAvailable } = classifyDrift(modified, localStatus);
     const { legacy } = await scanLayouts(targetDir, getPrefix(config));
@@ -399,7 +379,6 @@ async function isProtectedExplicit(
 export async function refreshLibCore(
     cwd: string, config: Config, options: AddOptions, input: RefreshLibInput,
 ): Promise<RefreshLibResult> {
-    const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
     const libDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.utils));
     const manifest = await readManifest(cwd);
 
@@ -408,7 +387,7 @@ export async function refreshLibCore(
     if (input.files && input.files.length > 0) {
         ({ targets, protectedFiles } = await splitExplicitFiles(input.files, libDir, manifest, options, input.force));
     } else {
-        const installed = await installedComponents(targetDir);
+        const installed = await installedComponents(resolveInstallTargets(cwd, config));
         const drift = await collectLibDrift(libDir, installed, manifest, options);
         targets = [...new Set([...drift.stale, ...drift.missing, ...(input.force ? drift.userEdited : [])])];
         protectedFiles = input.force ? [] : drift.userEdited;

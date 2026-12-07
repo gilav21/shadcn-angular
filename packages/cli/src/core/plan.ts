@@ -5,7 +5,7 @@ import { fetchAndTransform, normalizeContent, type FetchOptions, type SourceKind
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 import { getBlocksAlias, type Config } from '../utils/config.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
-import { registry, type BreakingChange, type ComponentName } from '../registry/index.js';
+import { registry, getComponentNames, type BreakingChange, type ComponentName } from '../registry/index.js';
 
 export interface AddOptions extends FetchOptions {
     yes?: boolean;
@@ -67,6 +67,29 @@ export function kindOf(name: ComponentName): SourceKind {
 
 export function targetDirFor(targets: InstallTargets, kind: SourceKind): string {
     return kind === 'block' ? targets.blocksDir : targets.uiDir;
+}
+
+/**
+ * Registry entries with at least one of their files present, each looked for in the
+ * directory its kind lives in (a block is not under the ui directory). Detecting by ANY
+ * file (not just `files[0]`) is deliberate: when a component's file set changes across
+ * versions — its entry file renamed or moved, files added — keying solely on the current
+ * `files[0]` makes a stale older install invisible, so it is reported as neither
+ * update-available nor missing and the consumer keeps shipping stale code with a clean bill
+ * of health (report B6b).
+ */
+export async function installedComponents(targets: InstallTargets): Promise<ComponentName[]> {
+    const names: ComponentName[] = [];
+    for (const name of getComponentNames()) {
+        const dir = targetDirFor(targets, kindOf(name));
+        for (const file of registry[name].files) {
+            if (await fs.pathExists(path.join(dir, file))) {
+                names.push(name);
+                break;
+            }
+        }
+    }
+    return names;
 }
 
 /** Cache key for a fetched file: a component and a block may declare the same relative path. */

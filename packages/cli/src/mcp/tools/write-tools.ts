@@ -5,7 +5,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { isComponentName, type ComponentName } from '../../registry/index.js';
 import { performInstall } from '../../core/install.js';
-import { collectBreakingChanges } from '../../core/plan.js';
+import { collectBreakingChanges, resolveInstallTargets } from '../../core/plan.js';
 import { resolvePreset, PresetError } from '../../core/presets.js';
 import { hasUnresolvedConflicts } from '../../core/merge.js';
 import { scanStaleSelectors } from '../../core/codemod.js';
@@ -284,11 +284,11 @@ function registerDiffTool(server: ToolHost, cwd: string): void {
         const options = await resolveSource(source, config);
         const invalid = validateNames(names);
         if (invalid.length) return err(`Unknown component(s): ${invalid.join(', ')}`);
-        const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
+        const targets = resolveInstallTargets(cwd, config);
         const resolvedMode = mode ?? 'summary';
         const out: ComponentDiff[] = [];
         for (const name of names as ComponentName[]) {
-            out.push(await diffComponentFiles(name, targetDir, options, config.aliases.utils, getPrefix(config), resolvedMode));
+            out.push(await diffComponentFiles(name, targets, options, config.aliases.utils, getPrefix(config), resolvedMode));
         }
         if (resolvedMode === 'full') capFullDiffs(out, DIFF_FULL_MAX_BYTES);
         return json(out);

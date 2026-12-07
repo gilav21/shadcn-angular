@@ -69,6 +69,14 @@ describe('resolveUpdateTargets', () => {
     expect(targets).not.toContain('card');
   });
 
+  it('detects an installed block, which lives in the blocks directory', async () => {
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) =>
+      String(p).replaceAll('\\', '/').includes('/components/blocks/login/'));
+    const config = { ...getDefaultConfig(), aliases: { ...getDefaultConfig().aliases, blocks: '@/components/blocks' } };
+    const targets = await resolveUpdateTargets([], '/proj', config);
+    expect(targets).toEqual(['login']);
+  });
+
   it('rejects unknown component names', async () => {
     await expect(resolveUpdateTargets(['not-real'], '/proj', getDefaultConfig())).rejects.toThrow(/Unknown/);
   });

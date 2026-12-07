@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import fs from 'fs-extra';
 import {
-  collectDoctorReport, classifyDrift, buildFixPlan, doctorFixCore, installedComponents,
+  collectDoctorReport, classifyDrift, buildFixPlan, doctorFixCore,
   doctor, refreshLibCore, type DoctorReport,
 } from './doctor.js';
 import { registry, getComponentNames } from '../registry/index.js';
 import { getConfig, getDefaultConfig, type Config } from '../utils/config.js';
 import { performInstall } from '../core/install.js';
+import { installedComponents } from '../core/plan.js';
 import { fetchAndTransform } from '../core/fetch.js';
 import { installPackages } from '../utils/package-manager.js';
 import { scanLayouts } from '../core/layout.js';
@@ -116,8 +117,18 @@ describe('installedComponents', () => {
     (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
       async (p: string) => String(p).replaceAll('\\', '/').endsWith(laterFile),
     );
-    const installed = await installedComponents('/proj/ui');
+    const installed = await installedComponents({ uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
     expect(installed).toContain(multi);
+  });
+
+  it('finds a block in the blocks directory, and does not look for it in the ui directory', async () => {
+    const block = getComponentNames().find(n => registry[n].type === 'block')!;
+    const blockFile = registry[block].files[0];
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async (p: string) => String(p).replaceAll('\\', '/') === `/proj/blocks/${blockFile}`,
+    );
+    const installed = await installedComponents({ uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
+    expect(installed).toEqual([block]);
   });
 });
 

@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { getConfig, getPrefix } from '../utils/config.js';
 import { getComponentNames, isComponentName, type ComponentName } from '../registry/index.js';
-import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
+import { resolveInstallTargets } from '../core/plan.js';
 import { diffComponentFiles, type FileDiff } from '../core/diff-core.js';
 
 interface DiffOptions {
@@ -42,8 +42,7 @@ export async function diff(components: string[], options: DiffOptions): Promise<
         options.registry = config.registry;
     }
 
-    const uiBasePath = aliasToProjectPath(config.aliases.ui || 'src/components/ui');
-    const targetDir = resolveProjectPath(cwd, uiBasePath);
+    const targets = resolveInstallTargets(cwd, config);
     const utilsAlias = config.aliases.utils;
 
     const names = components.length > 0
@@ -59,7 +58,7 @@ export async function diff(components: string[], options: DiffOptions): Promise<
         }
 
         const cd = await diffComponentFiles(
-            name, targetDir,
+            name, targets,
             { branch: options.branch, remote: options.remote, registry: options.registry },
             utilsAlias, getPrefix(config),
         );
