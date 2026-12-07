@@ -69,6 +69,21 @@ describe('classifyMerge', () => {
     expect(d.conflicts).toBe(0);
   });
 
+  it.each([['LF', '\n'], ['CRLF', '\r\n']])(
+    'keeps reporting a conflict, and writes nothing, for a file still holding its markers (%s)',
+    (...[, eol]: [string, string]) => {
+      const base = 'a\nb\nc\n';
+      const theirs = 'a\nTHEIRS\nc\n';
+      const first = classifyMerge({ ours: 'a\nOURS\nc\n', theirs, base, isClean: false, forceWholeFile: false });
+      const onDisk = (first.content ?? '').replaceAll('\n', eol);
+      // The recorded baseline is now THEIRS, so a naive re-merge sees "only ours changed".
+      const again = classifyMerge({ ours: onDisk, theirs, base: theirs, isClean: false, forceWholeFile: false });
+      expect(again).toEqual({ content: null, outcome: 'merged-conflict', conflicts: 1 });
+      const forced = classifyMerge({ ours: onDisk, theirs, base: theirs, isClean: false, forceWholeFile: true });
+      expect(forced.outcome).toBe('overwritten');
+    },
+  );
+
   it('merges with conflict markers when edit and upstream change overlap', () => {
     const base = 'a\nb\nc\n';
     const ours = 'a\nOURS\nc\n';

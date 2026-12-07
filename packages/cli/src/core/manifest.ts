@@ -57,18 +57,32 @@ function warnLegacyManifest(data: Partial<Manifest>): void {
     );
 }
 
+/**
+ * Read the lockfile. Only a MISSING file is an empty manifest: one that exists but cannot
+ * be read (a git conflict marker, a truncated write, the wrong shape) throws, because the
+ * next command would otherwise save an empty manifest over it and lose every recorded
+ * baseline and ref.
+ */
 export async function readManifest(cwd: string): Promise<Manifest> {
     const p = path.join(cwd, MANIFEST_FILENAME);
     if (!await fs.pathExists(p)) return emptyManifest();
+    let data: Partial<Manifest>;
     try {
-        const data = await fs.readJson(p) as Partial<Manifest>;
-        // eslint-disable-next-line sonarjs/different-types-comparison -- data is runtime JSON; files may be null even though Partial<Manifest> excludes null
-        if (!data || typeof data.files !== 'object' || data.files === null) return emptyManifest();
-        warnLegacyManifest(data);
-        return { version: data.version ?? MANIFEST_VERSION, files: data.files, components: readComponents(data) };
-    } catch {
-        return emptyManifest();
+        data = await fs.readJson(p) as Partial<Manifest>;
+    } catch (error) {
+        throw new Error(damagedManifestMessage(error instanceof Error ? error.message : String(error)));
     }
+    // eslint-disable-next-line sonarjs/different-types-comparison -- data is runtime JSON; files may be null even though Partial<Manifest> excludes null
+    if (!data || typeof data.files !== 'object' || data.files === null) {
+        throw new Error(damagedManifestMessage('it has no "files" object'));
+    }
+    warnLegacyManifest(data);
+    return { version: data.version ?? MANIFEST_VERSION, files: data.files, components: readComponents(data) };
+}
+
+function damagedManifestMessage(reason: string): string {
+    return `${MANIFEST_FILENAME} is damaged (${reason}). Fix it (resolve any git conflict markers) or delete it to start over; ` +
+        'the CLI will not overwrite it.';
 }
 
 function sortByKey<T>(record: Record<string, T>): Record<string, T> {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { merge3 } from './merge3.js';
+import { countConflictBlocks, merge3 } from './merge3.js';
 
 /**
  * `merge3(base, ours, theirs)` is a pure, zero-IO line-based 3-way merge.
@@ -236,5 +236,18 @@ describe('merge3', () => {
     const r = merge3(base, ours, theirs);
     expect(r.conflicts).toBe(0);
     expect(r.content).toBe('﻿a\nB\nc\n');
+  });
+});
+
+describe('countConflictBlocks', () => {
+  it('counts what merge3 wrote, one per conflict', () => {
+    const merged = merge3('a\nb\nc\nd\ne\n', 'a\nO1\nc\nO2\ne\n', 'a\nT1\nc\nT2\ne\n');
+    expect(merged.conflicts).toBe(2);
+    expect(countConflictBlocks(merged.content)).toBe(2);
+  });
+
+  it('does not count a closing line that has no opening before it, or an opening never closed', () => {
+    expect(countConflictBlocks('x\n>>>>>>> theirs\ny\n')).toBe(0);
+    expect(countConflictBlocks('x\n<<<<<<< ours\ny\n')).toBe(0);
   });
 });

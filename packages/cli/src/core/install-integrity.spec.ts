@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
+import fsExtra from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
 import { performInstall, planInstall, previewComponentMerges } from './install.js';
@@ -326,9 +327,9 @@ describe('project-wide steps that fail', () => {
             expected: { stage: 'npm', component: null, file: null, message: expect.stringContaining('ENOTFOUND registry.npmjs.org') },
         },
         {
-            // A directory where the lockfile belongs: the write fails, as it does on a read-only checkout.
+            // The lockfile reads fine but cannot be written, as on a read-only checkout.
             step: 'the lockfile write',
-            arrange: () => fs.mkdirSync(path.join(project, 'components.lock.json')),
+            arrange: () => vi.spyOn(fsExtra, 'writeJson').mockRejectedValue(new Error('EACCES: permission denied')),
             expected: { stage: 'lockfile', component: null, file: null, message: expect.stringContaining('components.lock.json') },
         },
     ])('is recorded as one failure of the right stage: $step', async ({ arrange, expected }) => {
