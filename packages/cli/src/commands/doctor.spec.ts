@@ -566,6 +566,20 @@ describe('doctor (command)', () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
+  it('--fix exits 1 and names the component it could not check when the registry is unreachable', async () => {
+    asMock(fs.pathExists).mockImplementation(buttonOnDisk);
+    asMock(fetchAndTransform).mockRejectedValue(new Error('fetch failed'));
+    try {
+      await expect(doctor({ branch: 'master', fix: true })).rejects.toThrow(ProcessExitError);
+    } finally {
+      asMock(fetchAndTransform).mockResolvedValue('REMOTE');
+    }
+    expect(output()).not.toContain('Nothing to repair');
+    expect(output()).toContain('Could not check (registry unreachable):');
+    expect(output()).toContain('button');
+    expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
   it('--fix never touches user-edited components and exits 0', async () => {
     asMock(fs.pathExists).mockImplementation(async (p: string) =>
       String(p).endsWith('components.lock.json') || buttonOnDisk(p));

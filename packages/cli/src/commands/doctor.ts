@@ -452,16 +452,20 @@ export interface DoctorOptions extends AddOptions {
 }
 
 async function runFix(
-    cwd: string, config: Config, options: DoctorOptions, plan: DoctorFixPlan,
+    cwd: string, config: Config, options: DoctorOptions, report: DoctorReport,
 ): Promise<void> {
+    const plan = buildFixPlan(report);
     if (!plan.hasActions) {
-        if (plan.legacy.length === 0) {
+        // "Nothing to repair" holds only when nothing is wrong beyond edits kept on purpose: a
+        // component that could not be checked is a problem --fix cannot act on, not a clean bill.
+        if (cleanExceptUserEdits(report)) {
             console.log(chalk.green('\nNothing to repair — only locally modified components remain (protected).'));
             printFixPlan(plan);
             return;
         }
         console.log(chalk.yellow('\nNothing doctor --fix can repair automatically.'));
         printFixPlan(plan);
+        printSection('Could not check (registry unreachable):', report.unchecked, chalk.red);
         process.exit(1);
     }
     const actions = await doctorFixCore(cwd, config, options, plan);
@@ -503,7 +507,7 @@ export async function doctor(options: DoctorOptions): Promise<void> {
         return;
     }
     if (options.fix) {
-        await runFix(cwd, config, options, buildFixPlan(report));
+        await runFix(cwd, config, options, report);
         return;
     }
     printReport(report);

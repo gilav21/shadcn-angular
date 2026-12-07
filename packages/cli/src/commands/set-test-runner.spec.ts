@@ -54,6 +54,15 @@ describe('setTestRunnerCore', () => {
         expect((await readConfig()).tests).toEqual({ include: true, runner: 'jest' });
     });
 
+    it('does not opt a project into shipping specs just by choosing a runner', async () => {
+        await fs.remove(path.join(dir, 'components.lock.json'));
+        await fs.remove(path.join(uiDir, SPEC_REL));
+
+        await setTestRunnerCore('jest', dir, OPTIONS);
+
+        expect((await readConfig()).tests).toEqual({ include: false, runner: 'jest' });
+    });
+
     it('round-trips jest → vitest: rewrites back, removes the shim', async () => {
         await setTestRunnerCore('jest', dir, OPTIONS);
         const result = await setTestRunnerCore('vitest', dir, OPTIONS);

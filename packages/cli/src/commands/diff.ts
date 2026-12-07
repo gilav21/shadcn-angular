@@ -49,11 +49,14 @@ export async function diff(components: string[], options: DiffOptions): Promise<
         ? components as ComponentName[]
         : getComponentNames();
 
-    let totalDiffs = 0;
+    let differing = 0;
+    let unknown = 0;
+    let unchecked = 0;
 
     for (const name of names) {
         if (!isComponentName(name)) {
             console.log(chalk.red(`Unknown component: ${name}`));
+            unknown++;
             continue;
         }
 
@@ -64,15 +67,23 @@ export async function diff(components: string[], options: DiffOptions): Promise<
         );
 
         if (cd.hasChanges) {
-            totalDiffs++;
             console.log(chalk.bold.cyan(`\n${name}:`));
             printFileDiffs(cd.files);
+            if (cd.files.some(f => f.error)) unchecked++;
+            if (cd.files.some(f => f.diff)) differing++;
         }
     }
 
-    if (totalDiffs === 0) {
+    reportOutcome({ differing, unknown, unchecked });
+}
+
+/** "Up to date" is claimed only when every requested component was actually compared. */
+function reportOutcome(counts: { differing: number; unknown: number; unchecked: number }): void {
+    const { differing, unknown, unchecked } = counts;
+    if (differing > 0) console.log(chalk.dim(`\n${differing} component(s) have differences.`));
+    if (unchecked > 0) console.log(chalk.red(`\n${unchecked} component(s) could not be compared with the registry.`));
+    if (differing + unknown + unchecked === 0) {
         console.log(chalk.green('\nAll installed components are up to date.'));
-    } else {
-        console.log(chalk.dim(`\n${totalDiffs} component(s) have differences.`));
     }
+    if (unknown + unchecked > 0) process.exitCode = 1;
 }

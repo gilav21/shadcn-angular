@@ -41,7 +41,12 @@ export interface StatusReport {
         userEdited: string[];
         updateAvailable: string[];
         legacy: string[];
+        /** Installed components whose registry copy could not be fetched, so nothing is known about them. */
+        unchecked: string[];
         missingNpmDeps: string[];
+        /** Shared lib files that components need but are absent or behind the registry. */
+        libMissing: string[];
+        libStale: string[];
         healthy: boolean;
     };
     config: {
@@ -157,7 +162,10 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
             userEdited: report.userEdited,
             updateAvailable: report.updateAvailable,
             legacy: report.legacy,
+            unchecked: report.unchecked,
             missingNpmDeps: report.missingNpmDeps,
+            libMissing: report.libMissing,
+            libStale: report.libStale,
             healthy: report.ok,
         },
         config: {
@@ -203,7 +211,10 @@ function printComponents(components: StatusReport['components']): void {
     listLine('Locally modified (your edits)', components.userEdited, chalk.yellow);
     listLine('Update available', components.updateAvailable, chalk.cyan);
     listLine('Legacy layout — run `migrate`', components.legacy, chalk.magenta);
+    listLine('Could not check (registry unreachable)', components.unchecked, chalk.red);
     listLine('Missing npm deps', components.missingNpmDeps, chalk.red);
+    listLine('Shared lib files missing', components.libMissing, chalk.yellow);
+    listLine('Shared lib files behind the registry', components.libStale, chalk.cyan);
 }
 
 function printConfig(config: StatusReport['config']): void {

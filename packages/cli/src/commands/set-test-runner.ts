@@ -136,7 +136,7 @@ export async function setTestRunnerCore(
     );
 
     if (!dryRun) {
-        config.tests = { include: config.tests?.include ?? true, runner };
+        config.tests = { include: config.tests?.include ?? installedSpecKeys(manifest).length > 0, runner };
         await writeConfig(cwd, config);
         await writeManifest(cwd, manifest);
     }

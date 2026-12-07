@@ -24,13 +24,53 @@ describe('diff', () => {
         vi.mocked(diffComponentFiles).mockResolvedValue({ name: 'button', hasChanges: false, files: [] });
     });
 
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+        vi.restoreAllMocks();
+        process.exitCode = undefined;
+    });
 
-    it('diff reports Unknown component for an inherited name and continues', async () => {
+    const nothingChanged = { name: 'button', hasChanges: false, files: [] };
+
+    it('diff reports Unknown component for an inherited name, still compares the rest, and fails', async () => {
         await diff(['hasOwnProperty', 'button'], { branch: 'master' });
 
         expect(logged).toContain('Unknown component: hasOwnProperty');
         expect(vi.mocked(diffComponentFiles).mock.calls.map(c => c[0])).toEqual(['button']);
+        expect(logged.join('\n')).not.toContain('up to date');
+        expect(process.exitCode).toBe(1);
+    });
+
+    it('says everything is up to date, and succeeds, only when every component was compared', async () => {
+        vi.mocked(diffComponentFiles).mockResolvedValue(nothingChanged);
+
+        await diff(['button'], { branch: 'master' });
+
         expect(logged.join('\n')).toContain('All installed components are up to date.');
+        expect(process.exitCode).toBeUndefined();
+    });
+
+    it('fails, and does not count it as a difference, when the registry copy could not be fetched', async () => {
+        vi.mocked(diffComponentFiles).mockResolvedValue({
+            name: 'button', hasChanges: true, files: [{ file: 'button/button.component.ts', diff: null, error: 'offline' }],
+        });
+
+        await diff(['button'], { branch: 'master' });
+
+        const out = logged.join('\n');
+        expect(out).toContain('1 component(s) could not be compared with the registry.');
+        expect(out).not.toContain('have differences');
+        expect(out).not.toContain('up to date');
+        expect(process.exitCode).toBe(1);
+    });
+
+    it('reports a real difference without failing', async () => {
+        vi.mocked(diffComponentFiles).mockResolvedValue({
+            name: 'button', hasChanges: true, files: [{ file: 'button/button.component.ts', diff: '@@ -1 +1 @@\n-a\n+b' }],
+        });
+
+        await diff(['button'], { branch: 'master' });
+
+        expect(logged.join('\n')).toContain('1 component(s) have differences.');
+        expect(process.exitCode).toBeUndefined();
     });
 });

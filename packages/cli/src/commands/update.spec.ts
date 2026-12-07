@@ -284,6 +284,21 @@ describe('update (command)', () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
+  it('--dry-run previews an update that needs new dependencies without --yes, and writes nothing', async () => {
+    asMock(scanLayouts).mockResolvedValue({ legacy: [], current: ['button'] });
+    asMock(detectConflicts).mockResolvedValue(conflictResult({ toInstall: ['ripple'], conflicting: ['button'] }));
+
+    await update(['button'], opts({ dryRun: true }));
+
+    const universe = asMock(detectConflicts).mock.calls[0][0] as Set<ComponentName>;
+    expect(universe.has('ripple')).toBe(true);
+    expect(output()).toContain('require new dependencies not yet installed');
+    expect(output()).toContain('A real run needs --yes');
+    expect(output()).toContain('[Dry Run] No changes written.');
+    expect(performInstall).not.toHaveBeenCalled();
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
   it('adds newly-required dependencies to the write set under --yes', async () => {
     asMock(scanLayouts).mockResolvedValue({ legacy: [], current: ['button'] });
     asMock(detectConflicts).mockResolvedValue(conflictResult({

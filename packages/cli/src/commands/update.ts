@@ -148,10 +148,18 @@ function abortIfLegacy(legacyInClosure: ComponentName[]): void {
     process.exit(1);
 }
 
+/**
+ * New dependencies need consent (`--yes`), but a dry run installs nothing, so it previews
+ * them instead of refusing: a preview that demands the flag that makes it a real run is no preview.
+ */
 function abortIfNewDepsWithoutConsent(newlyRequired: ComponentName[], options: AddOptions): void {
     if (newlyRequired.length === 0 || options.yes) return;
     console.log(chalk.yellow('\nThese updates require new dependencies not yet installed:'));
     for (const n of newlyRequired) console.log(chalk.yellow('  + ') + n);
+    if (options.dryRun) {
+        console.log(chalk.dim('\nA real run needs --yes to install them (skipping would break the build).'));
+        return;
+    }
     console.log(chalk.dim('\nRe-run with --yes to install them (skipping would break the build).'));
     process.exit(1);
 }
@@ -339,7 +347,7 @@ export async function update(names: string[], options: AddOptions): Promise<void
     const { alreadyInstalled, newlyRequired } = partitionClosure(targets, installedSet, closure);
     abortIfNewDepsWithoutConsent(newlyRequired, options);
 
-    const universe = new Set<ComponentName>([...alreadyInstalled, ...(options.yes ? newlyRequired : [])]);
+    const universe = new Set<ComponentName>([...alreadyInstalled, ...(options.yes || options.dryRun ? newlyRequired : [])]);
     const conflicts = await detectUpdates(universe, installTargets, options, config);
 
     printUnchecked(conflicts.unchecked);
