@@ -1522,31 +1522,31 @@
       "lines": 9
     },
     "currency-input/currency-input.component.html": {
-      "bytes": 504,
-      "lines": 21
+      "bytes": 538,
+      "lines": 22
     },
     "currency-input/currency-input.component.spec.ts": {
-      "bytes": 12883,
-      "lines": 362
+      "bytes": 15852,
+      "lines": 439
     },
     "currency-input/currency-input.component.ts": {
-      "bytes": 10616,
-      "lines": 291
+      "bytes": 12399,
+      "lines": 322
     },
     "currency-input/currency-input.format.spec.ts": {
-      "bytes": 7139,
-      "lines": 195
+      "bytes": 10292,
+      "lines": 262
     },
     "currency-input/currency-input.format.ts": {
-      "bytes": 8303,
-      "lines": 222
+      "bytes": 13013,
+      "lines": 314
     },
     "currency-input/currency-input.locales.ts": {
       "bytes": 962,
       "lines": 24
     },
     "currency-input/currency-input.stories.ts": {
-      "bytes": 5200,
+      "bytes": 5447,
       "lines": 137
     },
     "currency-input/index.ts": {
@@ -3906,12 +3906,12 @@
       "lines": 19
     },
     "number-input/number-input.component.spec.ts": {
-      "bytes": 22476,
-      "lines": 603
+      "bytes": 25616,
+      "lines": 680
     },
     "number-input/number-input.component.ts": {
-      "bytes": 12522,
-      "lines": 299
+      "bytes": 13744,
+      "lines": 323
     },
     "number-input/number-input.stories.ts": {
       "bytes": 3004,

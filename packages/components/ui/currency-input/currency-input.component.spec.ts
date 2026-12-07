@@ -285,6 +285,83 @@ describe('CurrencyInputComponent', () => {
             expect(host.amount()).toBe(100);
         });
 
+        /** A form submitted by Enter reads the value before any blur: it must already be the settled one. */
+        it('settles on Enter, as leaving the field does, and shows what it settled on', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+            expect(host.amount()).toBe(250);
+
+            // Another key, even with the amount out of range, settles nothing.
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+            await settle();
+            expect(host.amount()).toBe(250);
+
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            await settle();
+
+            expect(host.amount()).toBe(100);
+            expect(field().value).toBe('100');
+        });
+
+        it('keeps the edit when a form writes back the value the field already holds', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+
+            const control = fixture.debugElement.children[0].componentInstance as CurrencyInputComponent;
+            control.writeValue(250);
+            await blurField();
+
+            expect(host.amount()).toBe(100);
+        });
+
+        it('leaves a value written in while the field is being edited alone when it is left', async () => {
+            host.max.set(100);
+            await settle();
+            await type('1.234', { blur: false });
+
+            host.amount.set(500);
+            await settle();
+            await blurField();
+
+            expect(host.amount()).toBe(500);
+        });
+
+        it('leaves Enter that confirms an input method candidate to the input method', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+            await settle();
+            expect(host.amount()).toBe(250);
+        });
+
+        it('leaves text that is no amount to its owner when Enter is pressed', async () => {
+            host.max.set(100);
+            await settle();
+            await type('abc', { blur: false });
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            await settle();
+            expect(field().value).toBe('abc');
+        });
+
+        it('leaves a value that was written in alone when the field is only tabbed through', async () => {
+            host.max.set(100);
+            host.amount.set(1.005);
+            await settle();
+            await focusField();
+            await blurField();
+            expect(host.amount()).toBeCloseTo(1.005, 9);
+
+            host.amount.set(500);
+            await settle();
+            await focusField();
+            await blurField();
+            expect(host.amount()).toBe(500);
+        });
+
         /** Typing past a bound has to be allowed, or `250` is unreachable via `2`, `5`, `0`. */
         it('allows a value outside the bounds while still typing', async () => {
             host.max.set(100);

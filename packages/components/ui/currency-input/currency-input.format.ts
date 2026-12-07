@@ -112,7 +112,7 @@ export function parseCurrency(
   locale: string,
   currency: string,
 ): number | null {
-  const { group, decimal, digits, symbol } = currencyParts(locale, currency);
+  const { group: localeGroup, decimal: localeDecimal, digits, symbol } = currencyParts(locale, currency);
 
   let text = raw.trim();
   if (text === '') return null;
@@ -129,25 +129,117 @@ export function parseCurrency(
   // Bidi marks travel with right-to-left currency formatting.
   text = text.replace(/[‎‏؜]/g, '');
 
+  // What stood between the symbol and the amount (a U+00A0 in `kr 1 234,56`) is no group, even
+  // where the locale's own group is a space.
+  text = text.trim();
+
   // Locale numerals first, so the separator and sign work below apply to
   // ASCII regardless of what was typed.
   digits.forEach((glyph, digit) => {
     if (glyph !== String(digit)) text = text.split(glyph).join(String(digit));
   });
 
-  if (group !== '') text = text.split(group).join('');
-  if (decimal !== '.') text = text.split(decimal).join('.');
+  // A locale that writes neither separator in ASCII (ar, fa) has no reading of its own for a typed `,` or `.`:
+  // its own glyphs become the ASCII ones, and then the text reads as it does everywhere else.
+  const asciiSeparators = !/[.,]/.test(localeGroup + localeDecimal);
+  const group = asciiSeparators ? ',' : localeGroup;
+  const decimal = asciiSeparators ? '.' : localeDecimal;
+  // A locale that does not group has an empty glyph, and splitting on it would put a comma between every character.
+  if (asciiSeparators && localeGroup !== '') text = text.split(localeGroup).join(group);
+  if (asciiSeparators && localeDecimal !== '') text = text.split(localeDecimal).join(decimal);
 
   const negative = /[-−]/.test(text) || /^\(.*\)$/.test(text.trim());
-  // Everything else — currency symbols, bidi marks, stray letters — goes.
-  text = text.replace(/[^\d.]/g, '');
+  // Everything but digits and separators — currency symbols, bidi marks, stray letters and any
+  // space the keyboard typed in place of the locale's own group — goes.
+  const kept = new Set(['.', ',', group, decimal]);
+  text = Array.from(text).filter(ch => /\d/.test(ch) || kept.has(ch)).join('');
+  // A separator still waiting for its digits (`12,345,` on the way to `12,345,678`) adds nothing to the amount.
+  text = untilLastDigit(text);
 
-  // A second dot means the input is not a number, not that it is a big one.
-  if (text.split('.').length > 2) return null;
-
-  const parsed = Number.parseFloat(text);
+  const plain = plainDecimal(text, group, decimal);
+  if (plain === null) return null;
+  const parsed = Number.parseFloat(plain);
   if (!Number.isFinite(parsed)) return null;
   return negative ? -parsed : parsed;
+}
+
+/** `text` without the separators after its last digit. */
+function untilLastDigit(text: string): string {
+  let end = text.length;
+  while (end > 0 && !/\d/.test(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+/**
+ * Digits and separators as a plain `1234.5`, or `null` when they are not one number.
+ *
+ * The invariant: **a group separator is accepted only where the locale could have put
+ * one** (every group after the first is three digits, or two in lakh grouping, and the
+ * last is three). A separator anywhere else is read as the decimal point when it is the
+ * only one, and the text is rejected when it is not. Stripping every group separator
+ * wherever it sat read `12.50` as 1250 in `de-DE` and `12,50` as 1250 in `en-US`.
+ *
+ * A separator that is also valid grouping stays a group: `1.500` is fifteen hundred in
+ * `de-DE`, as it is when pasted from a formatted amount. An amount written with both
+ * kinds the other way round (`1,234.5` pasted into a German field) is read the way its
+ * own writer meant it.
+ */
+function plainDecimal(text: string, group: string, decimal: string): string | null {
+  return localeReading(text, group, decimal) ?? writtenWithBothKinds(text);
+}
+
+/**
+ * An amount that carries both `.` and `,` (or the locale's own group): the one that comes
+ * last, and only once, is the decimal point, and the other must group the digits before it.
+ */
+function writtenWithBothKinds(text: string): string | null {
+  const separators = Array.from(text).filter(ch => !/\d/.test(ch));
+  const decimal = separators.at(-1);
+  if (decimal === undefined || new Set(separators).size !== 2) return null;
+  const pieces = text.split(decimal);
+  if (pieces.length !== 2 || !/^\d*$/.test(pieces[1])) return null;
+  const group = separators.find(ch => ch !== decimal) ?? '';
+  const integer = ungrouped(pieces[0], group);
+  return integer === null ? null : `${integer}.${pieces[1]}`;
+}
+
+function localeReading(text: string, group: string, decimal: string): string | null {
+  const pieces = text.split(decimal);
+  if (pieces.length > 2) return null;
+
+  const [whole] = pieces;
+  if (pieces.length === 2) {
+    // The locale's own decimal separator: what is left of it is the whole part, grouped or not.
+    const fraction = pieces[1];
+    if (!/^\d*$/.test(fraction)) return null;
+    const integer = ungrouped(whole, group);
+    return integer === null ? null : `${integer}.${fraction}`;
+  }
+
+  const integer = ungrouped(whole, group);
+  if (integer !== null) return integer;
+  // Not grouped like the locale: a lone `.` or `,` is the decimal point. The locale's own group glyph
+  // out of place (a U+202F inside `12 5`) is no decimal point of anyone's.
+  const separators = Array.from(whole).filter(ch => !/\d/.test(ch));
+  if (separators.length !== 1 || !/[.,]/.test(separators[0])) return null;
+  return whole.replace(separators[0], '.');
+}
+
+/** The digits of `whole` when its group separators sit where `group` could be, else `null`. */
+function ungrouped(whole: string, group: string): string | null {
+  if (/^\d*$/.test(whole)) return whole;
+  if (group === '') return null;
+  const parts = whole.split(group);
+  if (!parts.every(part => /^\d+$/.test(part))) return null;
+  const [first, ...rest] = parts;
+  // No locale writes `0,500` for five hundred.
+  if (first.startsWith('0')) return null;
+  const last = rest.at(-1) ?? '';
+  if (last.length !== 3) return null;
+  const middles = rest.slice(0, -1);
+  const western = first.length <= 3 && middles.every(part => part.length === 3);
+  const lakh = first.length <= 2 && middles.every(part => part.length === 2);
+  return western || lakh ? parts.join('') : null;
 }
 
 /**

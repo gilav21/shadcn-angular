@@ -36,7 +36,7 @@ export const CURRENCY_INPUT_DEMO_LOCALES: Record<string, CurrencyInputDemoLocale
       'Yen has no decimal places and Kuwaiti dinar has three. Neither is assumed.',
     boundsHeading: 'Bounds',
     boundsDescription:
-      'Applied on blur, so typing past one is allowed until the edit ends.',
+      'Applied to a typed amount when the edit ends (blur or Enter), so typing past one is allowed until then.',
     formHeading: 'In a form',
     formDescription: 'The value is in major units; read minor units when the integer is wanted.',
     amountLabel: 'Amount',

@@ -112,7 +112,7 @@ export class CurrencyInputDemoComponent {
      *
      * The value itself is major units — `19.99`, not `1999` — because a
      * consumer binding to a field their API calls `price` expects the former.
-     * Rounding to the currency's own scale on blur is what keeps the float
+     * Rounding a typed amount to the currency's own scale is what keeps the float
      * from drifting anywhere visible.
      */
     protected readonly minorUnits = computed(() => {

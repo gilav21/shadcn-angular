@@ -12,7 +12,7 @@ const meta: Meta<CurrencyInputComponent> = {
                     'An amount of money, written the way the reader\'s locale writes it.',
                     '',
                     'The value is in **major units** — `12.34` means twelve dollars thirty-four,',
-                    'not 1234 cents — and is rounded on blur to the number of decimal places the',
+                    'not 1234 cents — and a typed amount is rounded, when the edit ends, to the number of decimal places the',
                     'currency actually has: two for USD, none for JPY, three for KWD. Read',
                     '`minorUnits()` when the integer is wanted.',
                     '',
@@ -27,8 +27,8 @@ const meta: Meta<CurrencyInputComponent> = {
         value: { control: 'number', description: 'Amount in major units, or `null` when empty.' },
         currency: { control: 'text', description: 'ISO 4217 code — drives the symbol, the decimal places and the parsing.' },
         locale: { control: 'text', description: 'BCP-47 tag. Falls back to the app-wide locale.' },
-        min: { control: 'number', description: 'Lower bound, enforced on blur.' },
-        max: { control: 'number', description: 'Upper bound, enforced on blur.' },
+        min: { control: 'number', description: 'Lower bound, applied to a typed amount when the edit ends (blur or Enter).' },
+        max: { control: 'number', description: 'Upper bound, applied to a typed amount when the edit ends (blur or Enter).' },
         disabled: { control: 'boolean', description: 'Disables the field.' },
         placeholder: { control: 'text', description: 'Shown while the value is `null`.' },
         ariaLabel: { control: 'text', description: 'Accessible name for the field.' },
@@ -114,7 +114,7 @@ export const Bounded: Story = {
     parameters: {
         docs: {
             description: {
-                story: 'Bounds are applied on blur, so typing past one is allowed until the edit ends — otherwise `250` would be unreachable by typing `2`, `5`, `0`.',
+                story: 'Bounds apply to an amount that is typed, when the edit ends (blur or Enter), so typing past one is allowed meanwhile — otherwise `250` would be unreachable by typing `2`, `5`, `0`. A value written in by a form, like the initial 250 here, is shown as it is and not clamped.',
             },
         },
     },
