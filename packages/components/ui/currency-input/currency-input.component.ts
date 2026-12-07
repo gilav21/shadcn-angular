@@ -59,8 +59,8 @@ export type CurrencyInputVariant = 'outline' | 'underline' | 'ghost';
  * rounds a typed amount to the currency's own scale, so an amount a person
  * enters can never carry more precision than the currency has — which is where
  * accumulated float error becomes visible. A value written in by a form is shown
- * rounded but kept as it was written, until the person edits it. {@link minorUnits} is there for consumers who want the
- * integer.
+ * rounded but kept as it was written, until the person edits it.
+ * {@link minorUnits} is there for consumers who want the integer.
  *
  * ### Formatting happens at rest, never mid-keystroke
  *
