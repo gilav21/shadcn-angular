@@ -121,6 +121,25 @@ describe('installedComponents', () => {
     expect(installed).toContain(multi);
   });
 
+  it('relies on every registry entry shipping at least one file no other entry ships', () => {
+    const owners = new Map<string, number>();
+    for (const name of getComponentNames()) for (const f of registry[name].files) owners.set(f, (owners.get(f) ?? 0) + 1);
+    const withoutOwnFile = getComponentNames().filter(n => registry[n].files.every(f => owners.get(f)! > 1));
+    expect(withoutOwnFile).toEqual([]);
+  });
+
+  it('does not read an addon as installed because it shares files with its installed base', async () => {
+    const base = registry['rich-text-editor'].files;
+    expect(registry['rich-text-editor/history'].files.some(f => base.includes(f))).toBe(true);
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async (p: string) => base.some(f => String(p).replaceAll('\\', '/').endsWith('/' + f)),
+    );
+    const installed = await installedComponents({ uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
+    expect(installed).toContain('rich-text-editor');
+    expect(installed).not.toContain('rich-text-editor/history');
+    expect(installed).not.toContain('rich-text-editor/slash-commands');
+  });
+
   it('finds a block in the blocks directory, and does not look for it in the ui directory', async () => {
     const block = getComponentNames().find(n => registry[n].type === 'block')!;
     const blockFile = registry[block].files[0];
@@ -262,6 +281,46 @@ describe('doctorFixCore', () => {
       && a.includes('re-pointed 1 import(s)'))).toBe(true);
   });
 
+  /** bento-grid on disk as `diskContent`, with the lockfile recording `baseline` for each of its files. */
+  function bentoGridInstalled(baseline: string, diskContent: string): void {
+    const files = registry['bento-grid'].files;
+    const manifest: Manifest = { version: 2, files: {} };
+    for (const f of files) manifest.files[f] = { sha256: hashContent(baseline), component: 'bento-grid' };
+    asMock(fs.pathExists).mockImplementation(async (p: string) => {
+      const norm = String(p).replaceAll('\\', '/');
+      return norm.endsWith('components.lock.json') || files.some(f => norm.endsWith('/' + f));
+    });
+    asMock(fs.readJson).mockResolvedValue(manifest);
+    asMock(fs.readFile).mockResolvedValue(diskContent);
+  }
+
+  it('refreshes an outdated, unedited dependency of the new component so the move can finish', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    bentoGridInstalled('OLD UPSTREAM', 'OLD UPSTREAM');
+    asMock(collectStaleReport)
+      .mockResolvedValueOnce({ entries: [{ file: move.fromFile, action: 'migrate', move }] })
+      .mockResolvedValueOnce({ entries: [] });
+    asMock(performInstall).mockResolvedValueOnce({
+      installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], warnings: [], failures: [], unchecked: [],
+    });
+
+    const actions = await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    const calls = asMock(performInstall).mock.calls.map(c => c[0]);
+    expect(calls.map(c => c.overwrite)).toEqual([undefined, ['bento-grid']]);
+    expect(calls.every(c => c.options.overwrite === undefined)).toBe(true);
+    expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
+    expect(actions.some(a => a.startsWith('Migrated'))).toBe(true);
+  });
+
   it('keeps the old file when a dependency of the new component was edited, and never advises --overwrite', async () => {
     const move = {
       fromFile: 'page-builder/page-renderer.component.ts',
@@ -269,6 +328,7 @@ describe('doctorFixCore', () => {
       fromImport: 'page-builder/page-renderer.component',
       toImport: 'page-renderer',
     };
+    bentoGridInstalled('ORIGINAL', 'LOCAL EDIT');
     asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
     asMock(performInstall).mockResolvedValueOnce({
       installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], failures: [], unchecked: [],
@@ -285,6 +345,7 @@ describe('doctorFixCore', () => {
 
     expect(fs.remove).not.toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(rewriteMovedImports).not.toHaveBeenCalled();
+    expect(asMock(performInstall)).toHaveBeenCalledTimes(1);
     expect(actions.some(a => a.startsWith('Did not migrate'))).toBe(true);
     expect(actions.some(a => a.includes('bento-grid') && a.includes('update bento-grid'))).toBe(true);
     expect(actions.some(a => a.includes('Skipped bento-grid/index.ts') && a.includes('merge the upstream version by hand'))).toBe(true);

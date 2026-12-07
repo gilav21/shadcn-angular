@@ -257,6 +257,7 @@ const PREVIEW_LABELS: Readonly<Partial<Record<MergePreview['outcome'], string>>>
     // `error` is printed with its reason; see printMergePreview.
     'merged-clean': 'would merge cleanly',
     'merged-conflict': 'WOULD CONFLICT (<<<<<<< markers)',
+    unresolved: 'STILL CONFLICTED (resolve the <<<<<<< markers first; nothing is written)',
     'fellback-kept': 'would keep your file (no baseline)',
     overwritten: 'would overwrite (local edits discarded)',
     refreshed: 'would refresh (unedited)',
@@ -274,7 +275,7 @@ function printMergePreview(previews: MergePreview[]): void {
             continue;
         }
         const label = PREVIEW_LABELS[p.outcome] ?? p.outcome;
-        const color = p.outcome === 'merged-conflict' ? chalk.red : chalk.dim;
+        const color = p.outcome === 'merged-conflict' || p.outcome === 'unresolved' ? chalk.red : chalk.dim;
         console.log(color(`  ${label}: ${p.file}`));
     }
 }

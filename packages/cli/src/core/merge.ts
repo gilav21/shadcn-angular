@@ -23,6 +23,7 @@ export type MergeOutcome =
     | 'overwritten' // forced whole-file write of an edited file (--overwrite)
     | 'merged-clean' // 3-way merged, no conflicts
     | 'merged-conflict' // 3-way merged WITH git conflict markers
+    | 'unresolved' // OURS still holds the CLI's own conflict markers → kept; baseline and ref stay put
     | 'fellback-kept'; // edited + no BASE + not forced → kept OURS, warn
 
 export interface MergeInputs {
@@ -54,7 +55,7 @@ export function classifyMerge(inputs: MergeInputs): MergeDecision {
     // Markers from an earlier conflicted merge are not edits to merge over: re-merging would
     // read the file as "ours changed, theirs unchanged" and report a clean merge.
     const unresolved = countConflictBlocks(ours);
-    if (unresolved > 0) return { content: null, outcome: 'merged-conflict', conflicts: unresolved };
+    if (unresolved > 0) return { content: null, outcome: 'unresolved', conflicts: unresolved };
     if (base === null) return { content: null, outcome: 'fellback-kept', conflicts: 0 };
     const { content, conflicts } = merge3(base, ours, theirs);
     return { content, outcome: conflicts > 0 ? 'merged-conflict' : 'merged-clean', conflicts };
@@ -116,6 +117,7 @@ const TALLY_BUCKET: Record<MergeOutcome, keyof MergeReport> = {
     'skipped': 'skipped',
     'merged-clean': 'mergedClean',
     'merged-conflict': 'mergedConflicted',
+    'unresolved': 'mergedConflicted',
     'fellback-kept': 'fellBack',
 };
 
@@ -135,7 +137,7 @@ function tally(report: MergeReport, file: string, outcome: MergeOutcome): void {
  * ref-granularity open decision).
  */
 export function shouldAdvanceRef(outcomes: readonly MergeOutcome[], failed: number): boolean {
-    return failed === 0 && outcomes.length > 0 && !outcomes.includes('fellback-kept');
+    return failed === 0 && outcomes.length > 0 && !outcomes.includes('fellback-kept') && !outcomes.includes('unresolved');
 }
 
 export interface MergeWriteContext {
@@ -238,8 +240,9 @@ export async function mergeWriteFile(file: string, ctx: MergeWriteContext): Prom
     // up to at the now-advanced ref — NOT the (possibly merged) disk content. If
     // we recorded the merged result, the next update would see the file as
     // `clean` (== baseline) and fast-path-overwrite the user's merged edits.
-    // `fellback-kept` keeps its old baseline (the ref didn't advance).
-    if (decision.outcome !== 'fellback-kept') {
+    // `fellback-kept` and `unresolved` keep their old baseline: the upstream never reached the file,
+    // and recording it would make a later merge treat it as already there.
+    if (decision.outcome !== 'fellback-kept' && decision.outcome !== 'unresolved') {
         recordFile(ctx.manifest, file, ctx.theirs, ctx.component);
     }
     tally(ctx.report, file, decision.outcome);

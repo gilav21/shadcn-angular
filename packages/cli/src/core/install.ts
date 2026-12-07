@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { fetchAndTransform, fetchLibContent, normalizeContent, type SourceKind } from './fetch.js';
+import { FELL_BACK_ADVICE, LIB_DIFFERS_ADVICE } from './install-advice.js';
 import { resolveDependencies } from './resolve.js';
 import {
     detectConflicts, summarizePlan, resolveInstallTargets, kindOf, targetDirFor, contentKey,
@@ -118,8 +119,7 @@ async function mergeContextFor(
 /** One-line notice when a file is skipped because it's edited and has no baseline to merge. */
 function warnFellBack(file: string, warnings: string[]): void {
     warnings.push(
-        `Skipped ${file}: locally edited and no recorded baseline to 3-way merge — ` +
-        `re-run with --overwrite to take the upstream version (your changes are kept).`,
+        `Skipped ${file}: locally edited and no recorded baseline to 3-way merge${FELL_BACK_ADVICE}`,
     );
 }
 
@@ -186,7 +186,7 @@ async function installSingleLibFile(libFile: string, targetPath: string, options
             return;
         }
         if (!upToDate) {
-            reporter.warnings.push(`Lib file ${libFile} differs from remote (run doctor_fix or update --overwrite to refresh)`);
+            reporter.warnings.push(`Lib file ${libFile} differs from remote${LIB_DIFFERS_ADVICE}`);
         }
     } catch (err: unknown) {
         reporter.failures.push({ stage: 'lib', component: null, file: libFile, message: messageOf(err) });

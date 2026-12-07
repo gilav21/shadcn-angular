@@ -80,9 +80,10 @@ export function targetDirFor(targets: InstallTargets, kind: SourceKind): string 
  */
 export async function installedComponents(targets: InstallTargets): Promise<ComponentName[]> {
     const names: ComponentName[] = [];
+    const owners = fileOwners();
     for (const name of getComponentNames()) {
         const dir = targetDirFor(targets, kindOf(name));
-        for (const file of registry[name].files) {
+        for (const file of evidenceFiles(name, owners)) {
             if (await fs.pathExists(path.join(dir, file))) {
                 names.push(name);
                 break;
@@ -90,6 +91,24 @@ export async function installedComponents(targets: InstallTargets): Promise<Comp
         }
     }
     return names;
+}
+
+/** How many registry entries ship each file; an addon ships some of its base's files. */
+function fileOwners(): Map<string, number> {
+    const owners = new Map<string, number>();
+    for (const name of getComponentNames()) {
+        for (const file of registry[name].files) owners.set(file, (owners.get(file) ?? 0) + 1);
+    }
+    return owners;
+}
+
+/**
+ * The files whose presence proves `name` is installed. A file another entry ships too proves
+ * only that one of them is: a project with just the base editor must not read as having every
+ * addon installed. Every entry ships a file of its own (asserted in the doctor spec).
+ */
+function evidenceFiles(name: ComponentName, owners: ReadonlyMap<string, number>): readonly string[] {
+    return registry[name].files.filter(file => owners.get(file) === 1);
 }
 
 /** Cache key for a fetched file: a component and a block may declare the same relative path. */

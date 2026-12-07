@@ -11,6 +11,7 @@ import {
 import { readManifest, writeManifest, removeFiles, fileStatus, type FileStatus, type Manifest } from '../core/manifest.js';
 import { scanLayouts } from '../core/layout.js';
 import { performInstall, type InstallResult } from '../core/install.js';
+import { FELL_BACK_ADVICE, LIB_DIFFERS_ADVICE } from '../core/install-advice.js';
 import { collectLibDrift, refreshLibFiles, classifyLibFile } from '../core/lib-reconcile.js';
 import { printBreakingUsages } from '../core/breaking-scan.js';
 import { collectStaleReport, rewriteMovedImports, type StaleEntry } from '../core/clean-reinstall.js';
@@ -187,17 +188,17 @@ export function buildFixPlan(report: DoctorReport): DoctorFixPlan {
  * that flag would, so the advice would send them to the loss it exists to prevent.
  */
 function doctorWarning(warning: string): string {
-  const kept = warning
-    .replace(' — re-run with --overwrite to take the upstream version (your changes are kept).', ' — your changes are kept; merge the upstream version by hand.')
-    .replace(' (run doctor_fix or update --overwrite to refresh)', ' (your changes are kept; merge the upstream version by hand)');
-  return `Warning: ${kept}`;
+    const kept = warning
+        .replace(FELL_BACK_ADVICE, ' — your changes are kept; merge the upstream version by hand.')
+        .replace(LIB_DIFFERS_ADVICE, ' (your changes are kept; merge the upstream version by hand)');
+    return `Warning: ${kept}`;
 }
 
 /** Components the install left as the person has them, with the way to bring upstream in without losing the edits. */
 function describeDeclined(declined: readonly string[]): string[] {
-  if (declined.length === 0) return [];
-  const names = declined.join(', ');
-  return [`Warning: ${names} differ from upstream and were left as they are. Run \`update ${names}\` to merge upstream into your edits (they are kept), then repeat this fix.`];
+    if (declined.length === 0) return [];
+    const names = declined.join(', ');
+    return [`Warning: ${names} differ from upstream and were left as they are. Run \`update ${names}\` to merge upstream into your edits (they are kept), then repeat this fix.`];
 }
 
 /** An incomplete install as action lines, so `doctor --fix` never loses the cause of a failed file. */
@@ -246,6 +247,18 @@ export async function doctorFixCore(
     return actions;
 }
 
+/** The components whose installed files the person has not edited (they differ from upstream only by age). */
+async function uneditedAmong(names: readonly ComponentName[], cwd: string, config: Config): Promise<ComponentName[]> {
+    if (names.length === 0) return [];
+    const manifest = await readManifest(cwd);
+    const targets = resolveInstallTargets(cwd, config);
+    const unedited: ComponentName[] = [];
+    for (const name of names) {
+        if (await worstLocalStatus(manifest, targetDirFor(targets, kindOf(name)), name) !== 'modified') unedited.push(name);
+    }
+    return unedited;
+}
+
 /**
  * Migrate relocated components (install the new component, re-point consumer
  * imports, prune the old file) and delete pristine stale files the registry no
@@ -259,12 +272,13 @@ async function migrateOneMove(
     move: StaleEntry['move'], cwd: string, config: Config, options: AddOptions, targetDir: string, actions: string[],
 ): Promise<void> {
     if (!move) return;
-    // No overwrite: the new component's closure can hold components the person edited, and an
-    // overwrite writes the whole closure, not just the component that moved.
-    const result = await performInstall({
-        components: [move.toComponent],
-        cwd, config, options: { ...options, yes: true },
-    });
+    // An overwrite writes the whole closure, so the first pass overwrites nothing and the
+    // components it declined are sorted by the manifest: only an unedited, merely outdated one is
+    // refreshed (a second pass naming it), an edited one stays declined and blocks the move.
+    const request = { components: [move.toComponent], cwd, config, options: { ...options, yes: true } };
+    let result = await performInstall(request);
+    const outdated = await uneditedAmong(result.declined, cwd, config);
+    if (outdated.length > 0) result = await performInstall({ ...request, overwrite: outdated });
     const problems = [...describeProblems(result), ...describeDeclined(result.declined)];
     const warnings = result.warnings.map(doctorWarning);
     if (problems.length > 0) {

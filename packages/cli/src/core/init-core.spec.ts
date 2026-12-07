@@ -93,6 +93,17 @@ describe('initProject', () => {
     expect(res.created).toContain('tailwind.css');
   });
 
+  it('refuses a damaged lockfile before it writes anything', async () => {
+    vi.mocked(fs.pathExists).mockResolvedValueOnce(true);
+    vi.mocked(fs.readJson).mockRejectedValueOnce(new SyntaxError('Unexpected token <'));
+    await expect(initProject({
+      cwd: '/proj', config: getDefaultConfig(), createShortcutRegistry: false,
+      fetchOptions: { branch: 'master' },
+    })).rejects.toThrow(/components\.lock\.json is damaged/);
+    expect(fs.writeJson).not.toHaveBeenCalled();
+    expect(fs.writeFile).not.toHaveBeenCalled();
+  });
+
   it('creates the shortcut registry artifacts when requested', async () => {
     const res = await initProject({
       cwd: '/proj', config: getDefaultConfig(), createShortcutRegistry: true,
