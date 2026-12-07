@@ -195,14 +195,14 @@ function doctorWarning(warning: string): string {
 }
 
 /**
- * Components the install left as the person has them. Repeating the fix cannot change that: a
- * component carrying their edits differs from upstream however well it was merged, so the advice
- * is to finish the move by hand.
+ * Components the install left as the person has them. The advice names only the read-only
+ * `diff`: what `update` would do to them depends on the project's overwrite setting and on
+ * whether a baseline was recorded, so recommending it could cost the very edits being protected.
+ * Repeating the fix cannot finish the move while they differ from upstream.
  */
 function describeDeclined(declined: readonly string[], fromFile: string): string[] {
     if (declined.length === 0) return [];
-    const names = declined.join(', ');
-    return [`Warning: ${names} differ from upstream and were left as they are (your edits are kept). Run \`update ${names}\` to merge upstream into them, then move ${fromFile} to the new component yourself: re-point its imports and delete it. Repeating this fix will not do that while they carry your edits.`];
+    return [`Warning: ${declined.join(', ')} differ from upstream and were left as they are. See what upstream changed with \`diff ${declined.join(' ')}\`, bring in what you need, then move ${fromFile} to the new component yourself: re-point its imports and delete it.`];
 }
 
 /** An incomplete install as action lines, so `doctor --fix` never loses the cause of a failed file. */

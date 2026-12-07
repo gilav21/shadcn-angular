@@ -355,7 +355,9 @@ describe('doctorFixCore', () => {
     expect(rewriteMovedImports).not.toHaveBeenCalled();
     expect(asMock(performInstall)).toHaveBeenCalledTimes(1);
     expect(actions.some(a => a.startsWith('Did not migrate'))).toBe(true);
-    expect(actions.some(a => a.includes('bento-grid') && a.includes('update bento-grid') && a.includes('yourself'))).toBe(true);
+    expect(actions.some(a => a.includes('`diff bento-grid`') && a.includes('yourself'))).toBe(true);
+    // `update` can overwrite these edits (config.update.overwrite), so it is never recommended.
+    expect(actions.filter(a => a.includes('`update '))).toEqual([]);
     expect(actions.some(a => a.includes('Skipped bento-grid/index.ts') && a.includes('merge the upstream version by hand'))).toBe(true);
     expect(actions.filter(a => a.includes('--overwrite'))).toEqual([]);
   });
