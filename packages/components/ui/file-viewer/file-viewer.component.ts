@@ -83,6 +83,13 @@ const HEADING_CLASSES: Record<number, string> = {
     host: { class: 'contents' },
 })
 export class FileViewerComponent implements AfterContentInit, OnDestroy {
+    /**
+     * Numbers every connector's arrowhead markers across all viewers. `url(#id)`
+     * resolves against the whole document, so a marker id shared by two
+     * connectors (or two viewers on a page) gives both the first one's colour.
+     */
+    private static markerSequence = 0;
+
     /** Extra classes merged onto the bordered viewer frame; the height comes from {@link height}, not from here. */
     readonly class = input('');
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
@@ -1378,8 +1385,9 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
         const svgH = h + pad * 2;
 
         const dashAttr = this.getConnectorDashAttr(conn.dashStyle);
-        const markerDefs = this.getConnectorMarkerDefs(conn, color);
-        const markerAttrs = this.getConnectorMarkerAttrs(conn);
+        const markerId = `pptx-arrow-${FileViewerComponent.markerSequence++}`;
+        const markerDefs = this.getConnectorMarkerDefs(conn, color, markerId);
+        const markerAttrs = this.getConnectorMarkerAttrs(conn, markerId);
 
         const pathD = this.buildConnectorPath(conn.connectorType, w, h, conn.flipH, conn.flipV, pad);
 
@@ -1461,23 +1469,23 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
         }
     }
 
-    private getConnectorMarkerDefs(conn: PptxConnectorElement, color: string): string {
+    private getConnectorMarkerDefs(conn: PptxConnectorElement, color: string, markerId: string): string {
         if (!conn.headEnd && !conn.tailEnd) return '';
         let defs = '<defs>';
         if (conn.tailEnd) {
-            defs += `<marker id="arrow-end" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="${color}"/></marker>`;
+            defs += `<marker id="${markerId}-end" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="${color}"/></marker>`;
         }
         if (conn.headEnd) {
-            defs += `<marker id="arrow-start" markerWidth="10" markerHeight="7" refX="0" refY="3.5" orient="auto"><polygon points="10 0, 0 3.5, 10 7" fill="${color}"/></marker>`;
+            defs += `<marker id="${markerId}-start" markerWidth="10" markerHeight="7" refX="0" refY="3.5" orient="auto"><polygon points="10 0, 0 3.5, 10 7" fill="${color}"/></marker>`;
         }
         defs += '</defs>';
         return defs;
     }
 
-    private getConnectorMarkerAttrs(conn: PptxConnectorElement): string {
+    private getConnectorMarkerAttrs(conn: PptxConnectorElement, markerId: string): string {
         let attrs = '';
-        if (conn.tailEnd) attrs += ' marker-end="url(#arrow-end)"';
-        if (conn.headEnd) attrs += ' marker-start="url(#arrow-start)"';
+        if (conn.tailEnd) attrs += ` marker-end="url(#${markerId}-end)"`;
+        if (conn.headEnd) attrs += ` marker-start="url(#${markerId}-start)"`;
         return attrs;
     }
 
