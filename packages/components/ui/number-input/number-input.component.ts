@@ -106,6 +106,10 @@ export class NumberInputComponent implements ControlValueAccessor {
     readonly disabled = input<boolean>(false);
     /** Placeholder shown while the value is `null`. */
     readonly placeholder = input<string>('0');
+    /** Accessible name of the field. Unset, name it with an external `<label for>` via {@link elementId}. */
+    readonly ariaLabel = input<string | undefined>(undefined);
+    /** Id of the inner `<input>`, so a `<label for>` outside the component reaches it; an `id` on the host does not. */
+    readonly elementId = input<string | undefined>(undefined);
     /** Extra classes merged onto the wrapper that frames the field and the stepper buttons, not onto the inner `<input>`. */
     readonly class = input('');
     /** Border/shape treatment of the wrapper. The inner `ui-input` renders borderless because this component itself provides `UI_INPUT_GROUP`. */

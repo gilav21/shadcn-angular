@@ -748,8 +748,14 @@ describe('TimePickerComponent', () => {
             expect(segment('hour').getAttribute('aria-valuemax')).toBe('23');
         });
 
-        it('names the meridiem button', () => {
-            expect(period()!.getAttribute('aria-label')).toBe('AM or PM');
+        it('names the meridiem button, and says which period is selected', async () => {
+            host.time.set('14:30');
+            await settle();
+            expect(period()!.getAttribute('aria-label')).toBe('AM or PM: PM');
+
+            period()!.click();
+            await settle();
+            expect(period()!.getAttribute('aria-label')).toBe('AM or PM: AM');
         });
 
         it('asks for a numeric keypad without being a number field', () => {
@@ -785,6 +791,28 @@ describe('TimePickerComponent without a locale input', () => {
         expect(group.dataset['locale']).toBe('en-GB');
         // en-GB is a 24-hour locale, so no meridiem toggle.
         expect(fixture.nativeElement.querySelector('[data-slot="time-picker-period"]')).toBeNull();
+        fixture.destroy();
+    });
+});
+
+describe('TimePickerComponent in another UI language', () => {
+    it('names the segments in the language of the app, not the one the time is formatted in', async () => {
+        const { provideUiLocale } = await import('../../lib/i18n');
+        await TestBed.configureTestingModule({
+            imports: [HostComponent],
+            providers: [provideUiLocale('de')],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(HostComponent);
+        fixture.componentInstance.withSeconds.set(true);
+        fixture.componentInstance.time.set('14:30:05');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        const root: HTMLElement = fixture.nativeElement;
+        const names = [...root.querySelectorAll('[data-slot="time-picker-segment"], [data-slot="time-picker-period"]')]
+            .map(part => part.getAttribute('aria-label'));
+        expect(names).toEqual(['Stunde', 'Minute', 'Sekunde', 'Vormittag oder Nachmittag: PM']);
         fixture.destroy();
     });
 });

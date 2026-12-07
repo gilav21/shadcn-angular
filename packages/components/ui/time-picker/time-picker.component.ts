@@ -14,7 +14,7 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 import { formatDate, resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
-import { TIME_PICKER_LOCALES } from './time-picker.locales';
+import { TIME_PICKER_LOCALES, type TimePickerLocale } from './time-picker.locales';
 import {
   dayPeriodFor,
   displayHour,
@@ -62,13 +62,13 @@ export interface TimeSegment {
 /** Gives each instance's value-text element a document-unique id. */
 let timePickerInstances = 0;
 
-/** How a segment is named to a screen reader, in the app's own language. */
-const SEGMENT_LABEL: Record<TimeSegmentKind, string> = {
+/** Which dictionary entry names each segment to a screen reader. */
+const SEGMENT_NAME = {
   hour: 'hour',
   minute: 'minute',
   second: 'second',
-  dayPeriod: 'AM or PM',
-};
+  dayPeriod: 'period',
+} as const satisfies Record<TimeSegmentKind, keyof TimePickerLocale>;
 
 /** The deletions a person makes; the others (`deleteCompositionText`) are an input method swapping the text it is composing. */
 const USER_DELETIONS: ReadonlySet<string> = new Set([
@@ -433,7 +433,7 @@ export class TimePickerComponent implements ControlValueAccessor {
         value: period === 'am' ? 0 : 1,
         min: 0,
         max: 1,
-        label: SEGMENT_LABEL[kind],
+        label: this.t()[SEGMENT_NAME[kind]],
       };
     }
 
@@ -447,7 +447,7 @@ export class TimePickerComponent implements ControlValueAccessor {
       value: shown ?? bounds.min,
       min: bounds.min,
       max: bounds.max,
-      label: SEGMENT_LABEL[kind],
+      label: this.t()[SEGMENT_NAME[kind]],
     };
   }
 

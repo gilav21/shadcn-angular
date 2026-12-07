@@ -29,6 +29,21 @@ describe('NumberInputComponent', () => {
         expect(input.type).toBe('number');
     });
 
+    it('can be named by an aria-label, and by a label outside it that points at elementId', () => {
+        fixture.componentRef.setInput('ariaLabel', 'Quantity');
+        fixture.componentRef.setInput('elementId', 'qty');
+        fixture.detectChanges();
+        const outside = document.createElement('label');
+        outside.htmlFor = 'qty';
+        outside.textContent = 'How many';
+        document.body.append(fixture.nativeElement, outside);
+
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        expect(input.getAttribute('aria-label')).toBe('Quantity');
+        expect(Array.from(input.labels ?? [], label => label.textContent)).toEqual(['How many']);
+        outside.remove();
+    });
+
     it('should clamp increment at max, and stay silent because nothing changed', () => {
         const emitted: (number | null)[] = [];
         component.value.subscribe((v: number | null) => emitted.push(v));
