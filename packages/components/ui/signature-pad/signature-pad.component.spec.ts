@@ -37,6 +37,10 @@ class ReactiveHostComponent {
     readonly control = new FormControl<string | null>(null);
 }
 
+/** A saved signature as a form would hold it: a real (1x1) PNG data URL. */
+const SAVED_PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
 describe('SignaturePadComponent', () => {
     let fixture: ComponentFixture<HostComponent>;
     let host: HostComponent;
@@ -324,6 +328,8 @@ describe('SignaturePadComponent', () => {
     });
 
     describe('a value written in from outside', () => {
+        afterEach(() => vi.unstubAllGlobals());
+
         it('erases the drawing when the value is reset to null', async () => {
             await draw([
                 [10, 10],
@@ -361,6 +367,59 @@ describe('SignaturePadComponent', () => {
             } finally {
                 vi.unstubAllGlobals();
             }
+        });
+
+        // Images are driven by hand: only a real browser decodes one.
+        function stubImages(): HTMLImageElement[] {
+            const created: HTMLImageElement[] = [];
+            const NativeImage = Image;
+            vi.stubGlobal('Image', class extends NativeImage {
+                constructor() {
+                    super();
+                    created.push(this);
+                }
+            });
+            return created;
+        }
+
+        it('waits for a saved signature that is still loading rather than drawing over it', async () => {
+            const created = stubImages();
+            pad().writeValue(SAVED_PNG);
+
+            await draw([
+                [10, 10],
+                [40, 40],
+            ]);
+            expect(pad().strokes()).toEqual([]);
+            expect(host.signature()).toBeNull();
+
+            created.at(-1)?.dispatchEvent(new Event('load'));
+            await draw([
+                [10, 10],
+                [40, 40],
+            ]);
+            expect(pad().strokes()).toHaveLength(1);
+        });
+
+        it('shows nothing of the previous signature when the next one fails to load', async () => {
+            const created = stubImages();
+            pad().writeValue(SAVED_PNG);
+            created.at(-1)?.dispatchEvent(new Event('load'));
+            expect(pad().hasSignature()).toBe(true);
+
+            pad().writeValue('data:image/png;base64,BBBB');
+            created.at(-1)?.dispatchEvent(new Event('error'));
+            await settle();
+
+            expect(pad().hasSignature()).toBe(false);
+        });
+
+        it('takes a property that is not there for a blank pad, not for a URL called "undefined"', () => {
+            const created = stubImages();
+
+            pad().writeValue(undefined);
+
+            expect(created).toEqual([]);
         });
     });
 

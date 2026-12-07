@@ -10,10 +10,11 @@ import { SignaturePadComponent } from './signature-pad.component';
 
 @Component({
     imports: [SignaturePadComponent],
-    template: `<ui-signature-pad [(value)]="signature" />`,
+    template: `<ui-signature-pad [(value)]="signature" [penColor]="pen()" />`,
 })
 class HostComponent {
     readonly signature = signal<string | null>(null);
+    readonly pen = signal('currentColor');
 }
 
 /** A saved signature as a form would hold it: a real (1x1) PNG data URL. */
@@ -38,6 +39,16 @@ describe('SignaturePadComponent (browser)', () => {
 
     function canvas(): HTMLCanvasElement {
         return fixture.nativeElement.querySelector('[data-slot="signature-pad-canvas"]');
+    }
+
+    function inkedPixels(): number {
+        const surface = canvas();
+        const { data } = surface.getContext('2d')!.getImageData(0, 0, surface.width, surface.height);
+        let inked = 0;
+        for (let alpha = 3; alpha < data.length; alpha += 4) {
+            if (data[alpha] > 0) inked++;
+        }
+        return inked;
     }
 
     async function settle(): Promise<void> {
@@ -114,6 +125,17 @@ describe('SignaturePadComponent (browser)', () => {
         expect(pad().hasSignature()).toBe(false);
     });
 
+    it('shows none of the previous signature when the next one is a broken image', async () => {
+        pad().writeValue(SAVED_PNG);
+        await vi.waitFor(() => expect(inkedPixels()).toBeGreaterThan(0));
+
+        pad().writeValue('data:image/png;base64,AAAA');
+        await settle();
+
+        expect(pad().hasSignature()).toBe(false);
+        expect(inkedPixels()).toBe(0);
+    });
+
     it('shows the signature a form already holds when the pad is created', async () => {
         const preset = TestBed.createComponent(PresetHostComponent);
         preset.detectChanges();
@@ -185,16 +207,6 @@ describe('SignaturePadComponent (browser)', () => {
     });
 
     it('paints the ink onto the canvas and erases it on clear', async () => {
-        const inkedPixels = (): number => {
-            const surface = canvas();
-            const { data } = surface.getContext('2d')!.getImageData(0, 0, surface.width, surface.height);
-            let inked = 0;
-            for (let alpha = 3; alpha < data.length; alpha += 4) {
-                if (data[alpha] > 0) inked++;
-            }
-            return inked;
-        };
-
         await draw([
             [10, 10],
             [80, 40],
@@ -214,6 +226,30 @@ describe('SignaturePadComponent (browser)', () => {
         ]);
 
         expect(host.signature()).toMatch(/^data:image\/png;base64,/);
+    });
+
+    /** JPEG has no alpha: the ink has to land on a paper it can be read on, whatever the theme. */
+    it.each([
+        ['dark ink', '#111827', 255],
+        ['light ink', '#f9fafb', 0],
+    ])('puts %s on a paper it shows against in a JPEG', async (...[, ink, paper]) => {
+        host.pen.set(ink);
+        await settle();
+        await draw([
+            [10, 10],
+            [40, 40],
+        ]);
+
+        const flat = new Image();
+        flat.src = pad().toDataURL('image/jpeg')!;
+        await flat.decode();
+        const probe = document.createElement('canvas');
+        probe.width = flat.naturalWidth;
+        probe.height = flat.naturalHeight;
+        const context = probe.getContext('2d')!;
+        context.drawImage(flat, 0, 0);
+        const [red, green, blue] = context.getImageData(probe.width - 2, probe.height - 2, 1, 1).data;
+        expect([red, green, blue].every(channel => Math.abs(channel - paper) < 8)).toBe(true);
     });
 
     it('offers a JPEG without changing the value type', async () => {
