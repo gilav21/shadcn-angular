@@ -44,6 +44,9 @@ describe('file-upload.utils — cropImageFile', () => {
         const cropped = await cropImageFile(new File([gif], 'my.holiday.gif', { type: 'image/gif' }), { x: 0, y: 0, width: 1, height: 1 });
 
         expect([cropped.name, cropped.type]).toEqual(['my.holiday.png', 'image/png']);
+
+        const dated = await cropImageFile(new File([gif], 'scan 2024.01.05', { type: 'image/gif' }), { x: 0, y: 0, width: 1, height: 1 });
+        expect(dated.name).toBe('scan 2024.01.05.png');
     });
 });
 
@@ -316,7 +319,7 @@ describe('FileUploadComponent — inline crop', () => {
         expect(badge.textContent).toContain('2');
     });
 
-    it('keeps the cropAspect ratio when a resize runs past the image', async () => {
+    it('keeps the cropAspect ratio when a resize runs past the image or down to nothing', async () => {
         host.cropAspect.set(1);
         fixture.detectChanges();
         upload.addFiles([await pngFile()]);
@@ -334,6 +337,13 @@ describe('FileUploadComponent — inline crop', () => {
         globalThis.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
         frame.remove();
         expect(upload.cropRect()).toMatchObject({ width: 200, height: 200 });
+
+        host.cropAspect.set(2);
+        fixture.detectChanges();
+        for (let press = 0; press < 30; press++) {
+            upload.onCropKeydown(new KeyboardEvent('keydown', { key: '-', shiftKey: true, cancelable: true }));
+        }
+        expect(upload.cropRect()).toMatchObject({ width: 2, height: 1 });
     });
 
     it('cannot apply a crop before the image has been measured', async () => {
@@ -347,6 +357,20 @@ describe('FileUploadComponent — inline crop', () => {
         expect(apply.disabled).toBe(true);
         expect(upload.files()).toHaveLength(0);
         expect(upload.isCropOpen()).toBe(true);
+    });
+
+    it('queues an image the browser cannot show as it is, and says the crop failed', async () => {
+        const broken = new File(['not an image'], 'photo.heic', { type: 'image/heic' });
+        upload.addFiles([broken]);
+        fixture.detectChanges();
+        const img: HTMLImageElement = fixture.nativeElement.querySelector('[data-slot="file-upload-crop-frame"] img');
+        await new Promise(resolve => img.addEventListener('error', resolve, { once: true }));
+        fixture.detectChanges();
+
+        await upload.applyCrop();
+
+        expect(upload.files().map(f => f.file)).toEqual([broken]);
+        expect(host.errors.at(-1)).toContain('crop');
     });
 
     it.each([

@@ -162,6 +162,10 @@ export class FileUploadComponent {
   /** The selected region, in the SOURCE image's pixels. */
   readonly cropRect = this._cropRect.asReadonly();
 
+  /** `true` from the panel opening until its `<img>` has loaded or failed. */
+  private readonly _cropPending = signal(false);
+  protected readonly cropPending = this._cropPending.asReadonly();
+
   private readonly _isCropping = signal(false);
   /** `true` while {@link applyCrop} is re-encoding — the Apply button's busy state. */
   readonly isCropping = this._isCropping.asReadonly();
@@ -361,6 +365,7 @@ export class FileUploadComponent {
     this._cropPreview.set(URL.createObjectURL(next));
     this._cropNatural.set({ width: 0, height: 0 });
     this._cropRect.set({ x: 0, y: 0, width: 0, height: 0 });
+    this._cropPending.set(true);
   }
 
   /**
@@ -374,6 +379,12 @@ export class FileUploadComponent {
     const natural = { width: img.naturalWidth, height: img.naturalHeight };
     this._cropNatural.set(natural);
     this._cropRect.set(initialCropRect(natural, this.cropAspect()));
+    this._cropPending.set(false);
+  }
+
+  /** `(error)` handler for the same `<img>`: lets {@link applyCrop} report an image the browser cannot show. */
+  onCropImageError(): void {
+    this._cropPending.set(false);
   }
 
   /** Replaces the selection, clamped inside the image. Use it to drive the crop from your own UI. */
@@ -388,19 +399,20 @@ export class FileUploadComponent {
    * and reports it on {@link fileError} — a crop that cannot run must not lose
    * the user's file.
    *
-   * Does nothing until the image has been measured. A result arriving after
+   * Does nothing while the image is still loading; one the browser cannot show
+   * takes the same fallback as a failed re-encode. A result arriving after
    * {@link skipCrop}, {@link cancelCrop} or {@link clearFiles} is discarded.
    */
   async applyCrop(): Promise<void> {
     const original = this._cropFile();
-    // With no measured image the selection is empty, and would encode as a blank 1x1.
-    if (!original || this._isCropping() || !this.cropBoxStyle()) return;
+    // Before the image is measured the selection is empty, and would encode as a blank 1x1.
+    if (!original || this._isCropping() || this._cropPending()) return;
 
     this._isCropping.set(true);
     const panel = this._cropPreview();
     const rect = clampCropRect(this._cropRect(), this._cropNatural());
-    // `null` stands for a failed re-encode, reported below.
-    const file = await cropImageFile(original, rect).catch(() => null);
+    // `null` stands for an image that could not be shown or re-encoded, reported below.
+    const file = this.cropBoxStyle() ? await cropImageFile(original, rect).catch(() => null) : null;
     this._isCropping.set(false);
     // The object URL is new for every panel, so a different one means this image was dealt with meanwhile.
     if (this._cropPreview() !== panel) return;
@@ -588,6 +600,7 @@ export class FileUploadComponent {
     const name = file.name.toLowerCase();
     const mime = file.type.toLowerCase();
     return acceptedTypes.length === 0 || acceptedTypes.some((type) => {
+      if (type === '*/*') return true;
       if (type.startsWith('.')) {
         return name.endsWith(type);
       }

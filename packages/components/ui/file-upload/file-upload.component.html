@@ -153,6 +153,7 @@
             class="block w-full"
             draggable="false"
             (load)="onCropImageLoad($event)"
+            (error)="onCropImageError()"
           />
         }
         @if (cropBoxStyle(); as box) {
@@ -202,7 +203,7 @@
         <ui-button type="button" variant="outline" (clicked)="skipCrop()">
           {{ t().cropSkip }}
         </ui-button>
-        <ui-button type="button" [disabled]="isCropping() || !cropBoxStyle()" (clicked)="applyCrop()">
+        <ui-button type="button" [disabled]="isCropping() || cropPending()" (clicked)="applyCrop()">
           {{ t().cropApply }}
         </ui-button>
       </div>

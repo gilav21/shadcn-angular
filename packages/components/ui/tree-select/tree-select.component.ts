@@ -12,6 +12,7 @@ import {
   InjectionToken,
   inject,
   isSignal,
+  untracked,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
@@ -163,7 +164,6 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
       if (isOpen && tree) {
         setTimeout(() => {
-          this.reveal(tree, val);
           tree.focus(val);
         }, 50);
       }
@@ -171,9 +171,17 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
     // The tree keeps its own selection: left alone, a form write or reset keeps
     // the old node marked, and clicking that node would then clear the value.
+    // The ancestors open while the panel is still closed, so the popover places
+    // it at its real height; reading isOpen opens them again on every open.
     effect(() => {
+      this.isOpen();
       const val = this.internalValue();
-      this.tree()?.selectedKeys.set(new Set(val ? [val] : []));
+      const nodes = this.nodes();
+      const tree = this.tree();
+      if (!tree) return;
+      tree.selectedKeys.set(new Set(val ? [val] : []));
+      // Untracked, or collapsing a branch by hand would re-run this and reopen it.
+      untracked(() => this.reveal(tree, nodes, val));
     });
 
     effect(() => {
@@ -272,8 +280,8 @@ export class TreeSelectComponent implements ControlValueAccessor {
   }
 
   /** Expands the ancestors of `key`, so the node can be seen and focused. */
-  private reveal(tree: TreeComponent, key: string | null): void {
-    const path = key ? this.findPath(this.nodes(), key) : null;
+  private reveal(tree: TreeComponent, nodes: TreeNode[], key: string | null): void {
+    const path = key ? this.findPath(nodes, key) : null;
     if (!path || path.length < 2) return;
     const ancestors = path.slice(0, -1).map((node) => node.key);
     tree.expandAll([...new Set([...tree.expandedKeys(), ...ancestors])]);

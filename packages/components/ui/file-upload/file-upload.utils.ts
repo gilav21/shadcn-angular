@@ -184,7 +184,8 @@ export function fitAspect(
     natural: { width: number; height: number },
 ): CropRect {
     if (aspect === null || aspect <= 0) return rect;
-    const width = Math.min(rect.width, natural.width, natural.height * aspect);
+    // The floor keeps both sides at 1px or more, where clampCropRect would otherwise square the box.
+    const width = Math.min(Math.max(rect.width, 1, aspect), natural.width, natural.height * aspect);
     return { ...rect, width, height: width / aspect };
 }
 
@@ -255,10 +256,13 @@ export async function cropImageFile(file: File, rect: CropRect): Promise<File> {
     }
 }
 
+/** Only these are replaced: a dot elsewhere in a name (`scan 2024.01.05`) is part of it. */
+const IMAGE_EXTENSION = /\.(?:avif|bmp|gif|heic|ico|jfif|jpe?g|png|svg|tiff?|webp)$/i;
+
 /** `file.name`, with the extension of `type` when the canvas had to answer in another format. */
 function nameFor(file: File, type: string): string {
     if (type === file.type) return file.name;
-    return `${file.name.replace(/\.[^.]*$/, '')}.${type.slice('image/'.length)}`;
+    return `${file.name.replace(IMAGE_EXTENSION, '')}.${type.slice('image/'.length)}`;
 }
 
 function encodableType(type: string): string {

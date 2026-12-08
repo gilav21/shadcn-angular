@@ -174,6 +174,11 @@ describe('FileUploadComponent', () => {
             ]);
 
             expect(component.files.map(f => f.file.name)).toEqual(['photo.png', 'doc.pdf']);
+
+            component.accept.set('*/*');
+            fixture.detectChanges();
+            uploadComponent.addFiles([createMockFile('notes.txt', 10, 'text/plain')]);
+            expect(component.files).toHaveLength(3);
         });
 
         it('names a size beyond gigabytes in terabytes', () => {

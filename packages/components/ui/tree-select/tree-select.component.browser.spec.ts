@@ -179,6 +179,19 @@ describe('TreeSelect — the tree shows the control value', () => {
         expect(item('Vacation')).toBeDefined();
     });
 
+    it('places the panel at its revealed height, inside the viewport', async () => {
+        const first: HTMLElement = fixture.nativeElement.querySelector('ui-tree-select');
+        Object.assign(first.style, { position: 'fixed', display: 'block', width: '220px', bottom: '120px', left: '8px' });
+        host.first.setValue('resume');
+        fixture.detectChanges();
+
+        await open();
+        await waitFrames(4);
+
+        const panel = document.querySelector('[data-slot="popover-content"]')!.getBoundingClientRect();
+        expect(panel.bottom).toBeLessThanOrEqual(window.innerHeight);
+    });
+
     it('points each trigger at its own popup', () => {
         const controlled = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('button[role="combobox"]'))
             .map(button => button.getAttribute('aria-controls')!);
