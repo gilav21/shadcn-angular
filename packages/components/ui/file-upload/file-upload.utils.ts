@@ -257,7 +257,7 @@ export async function cropImageFile(file: File, rect: CropRect): Promise<File> {
 }
 
 /** Only these are replaced: a dot elsewhere in a name (`scan 2024.01.05`) is part of it. */
-const IMAGE_EXTENSION = /\.(?:avif|bmp|gif|heic|ico|jfif|jpe?g|png|svg|tiff?|webp)$/i;
+const IMAGE_EXTENSION = /\.(?:a?png|avif|bmp|gif|hei[cf]|ico|jfif|jpe?g?|svg|tiff?|webp)$/i;
 
 /** `file.name`, with the extension of `type` when the canvas had to answer in another format. */
 function nameFor(file: File, type: string): string {

@@ -208,7 +208,7 @@ export class FileUploadComponent {
       'relative flex min-h-[100px] sm:min-h-[150px] cursor-pointer items-center justify-center rounded-lg border-2 border-dashed p-4 sm:p-6 transition-colors',
       'hover:border-primary/50 hover:bg-accent/50',
       // The control is the visually hidden input inside, so its keyboard focus has to show here.
-      'has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-ring has-[>input:focus-visible]:ring-offset-2',
+      'has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-ring has-[>input:focus-visible]:ring-offset-2 ring-offset-background',
       this.isDragging() && 'border-primary bg-accent',
       this.isDisabled() && 'cursor-not-allowed opacity-50'
     )

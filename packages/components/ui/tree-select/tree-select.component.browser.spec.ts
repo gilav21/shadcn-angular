@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -108,13 +108,13 @@ describe('TreeSelect top-layer escape', () => {
 
 @Component({
     template: `
-    <ui-tree-select [nodes]="nodes" [formControl]="first" />
-    <ui-tree-select [nodes]="nodes" />
+    <ui-tree-select [nodes]="nodes()" [formControl]="first" />
+    <ui-tree-select [nodes]="nodes()" />
   `,
     imports: [TreeSelectComponent, ReactiveFormsModule]
 })
 class FormTreeSelectHostComponent {
-    nodes = SAMPLE_NODES;
+    nodes = signal(SAMPLE_NODES);
     first = new FormControl<string | null>(null);
 }
 
@@ -177,6 +177,13 @@ describe('TreeSelect — the tree shows the control value', () => {
 
         expect(item('Resume.pdf')?.getAttribute('aria-selected')).toBe('true');
         expect(item('Vacation')).toBeDefined();
+
+        item('Documents')!.querySelector<HTMLButtonElement>('button')!.click();
+        host.nodes.set([...SAMPLE_NODES]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(item('Documents')!.getAttribute('aria-expanded')).toBe('false');
     });
 
     it('places the panel at its revealed height, inside the viewport', async () => {
@@ -189,7 +196,7 @@ describe('TreeSelect — the tree shows the control value', () => {
         await waitFrames(4);
 
         const panel = document.querySelector('[data-slot="popover-content"]')!.getBoundingClientRect();
-        expect(panel.bottom).toBeLessThanOrEqual(window.innerHeight);
+        expect(panel.bottom).toBeLessThanOrEqual(globalThis.innerHeight);
     });
 
     it('points each trigger at its own popup', () => {

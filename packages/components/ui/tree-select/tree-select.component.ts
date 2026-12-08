@@ -145,6 +145,16 @@ export class TreeSelectComponent implements ControlValueAccessor {
     return this.findPath(this.nodes(), val)?.at(-1) ?? null;
   });
 
+  /** Keys above the selected node. Equal while they are, however often {@link nodes} is rebuilt. */
+  private readonly ancestorKeys = computed(
+    () => {
+      const val = this.internalValue();
+      const path = val ? this.findPath(this.nodes(), val) : null;
+      return path?.slice(0, -1).map((node) => node.key) ?? [];
+    },
+    { equal: (a, b) => a.length === b.length && a.every((key, i) => key === b[i]) },
+  );
+
   triggerClasses = computed(() => cn(
     'flex w-full items-center justify-between rounded-md border border-input bg-background text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
     this.class()
@@ -171,17 +181,21 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
     // The tree keeps its own selection: left alone, a form write or reset keeps
     // the old node marked, and clicking that node would then clear the value.
-    // The ancestors open while the panel is still closed, so the popover places
-    // it at its real height; reading isOpen opens them again on every open.
+    effect(() => {
+      const val = this.internalValue();
+      this.tree()?.selectedKeys.set(new Set(val ? [val] : []));
+    });
+
+    // Opens the selected node's ancestors while the panel is still closed, so the
+    // popover places it at its real height; reading isOpen repeats it on every open.
     effect(() => {
       this.isOpen();
-      const val = this.internalValue();
-      const nodes = this.nodes();
+      this.internalValue();
+      const ancestors = this.ancestorKeys();
       const tree = this.tree();
-      if (!tree) return;
-      tree.selectedKeys.set(new Set(val ? [val] : []));
+      if (!tree || ancestors.length === 0) return;
       // Untracked, or collapsing a branch by hand would re-run this and reopen it.
-      untracked(() => this.reveal(tree, nodes, val));
+      untracked(() => tree.expandAll([...new Set([...tree.expandedKeys(), ...ancestors])]));
     });
 
     effect(() => {
@@ -277,14 +291,6 @@ export class TreeSelectComponent implements ControlValueAccessor {
   private closePopover(): void {
     this.isOpen.set(false);
     this.onTouched();
-  }
-
-  /** Expands the ancestors of `key`, so the node can be seen and focused. */
-  private reveal(tree: TreeComponent, nodes: TreeNode[], key: string | null): void {
-    const path = key ? this.findPath(nodes, key) : null;
-    if (!path || path.length < 2) return;
-    const ancestors = path.slice(0, -1).map((node) => node.key);
-    tree.expandAll([...new Set([...tree.expandedKeys(), ...ancestors])]);
   }
 
   /** The nodes from a root down to the one with `key`, or `null` when there is none. */
