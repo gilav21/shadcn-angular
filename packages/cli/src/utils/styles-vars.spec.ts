@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
-import { readRootVar, readBlockVar, resolveTokenCssPath } from './styles-vars.js';
+import { readRootVar, readBlockVar, resolveTokenCssPath, setRootVar, setTokenVars } from './styles-vars.js';
 
 const CSS = `
 @import "tailwindcss";
@@ -45,6 +45,10 @@ describe('readRootVar', () => {
         expect(readRootVar(':root { --primary-foreground: red; }', '--foreground')).toBeNull();
     });
 
+    it('reads the later of two declarations, which is the one in effect', () => {
+        expect(readRootVar(':root { --radius: 1rem; --radius: 2rem; }', '--radius')).toBe('2rem');
+    });
+
     it('returns null for a missing var', () => {
         expect(readRootVar(CSS, '--nonexistent')).toBeNull();
     });
@@ -83,9 +87,9 @@ describe('resolveTokenCssPath', () => {
         await fs.remove(dir);
     });
 
-    it('returns the configured file when it contains a :root block', async () => {
+    it('returns the configured file when its :root holds the palette', async () => {
         const configured = path.join(dir, 'styles.scss');
-        await fs.writeFile(configured, ':root { --density: 1; }');
+        await fs.writeFile(configured, ':root { --background: white; --primary: black; }');
         await fs.writeFile(path.join(dir, 'tailwind.css'), ':root { --density: 2; }');
         expect(await resolveTokenCssPath(configured)).toBe(configured);
     });
@@ -105,6 +109,21 @@ describe('resolveTokenCssPath', () => {
         expect(await resolveTokenCssPath(configured)).toBe(sibling);
     });
 
+    it('passes over a :root that holds only your own variables', async () => {
+        const configured = path.join(dir, 'styles.scss');
+        const sibling = path.join(dir, 'tailwind.css');
+        await fs.writeFile(configured, '@import "./tailwind.css";\n:root { --header-height: 64px; --background: white; }\n');
+        await fs.writeFile(sibling, ':root { --density: 1; }');
+        expect(await resolveTokenCssPath(configured)).toBe(sibling);
+    });
+
+    it('keeps the configured file when the sibling has no :root block', async () => {
+        const configured = path.join(dir, 'styles.scss');
+        await fs.writeFile(configured, ':root { --radius: 1rem; }');
+        await fs.writeFile(path.join(dir, 'tailwind.css'), '@import "tailwindcss";\n');
+        expect(await resolveTokenCssPath(configured)).toBe(configured);
+    });
+
     it('returns the configured file when no sibling tailwind.css exists', async () => {
         const configured = path.join(dir, 'styles.scss');
         await fs.writeFile(configured, '@import "something";\n');
@@ -115,5 +134,60 @@ describe('resolveTokenCssPath', () => {
         const configured = path.join(dir, 'tailwind.css');
         await fs.writeFile(configured, '@import "tailwindcss";\n');
         expect(await resolveTokenCssPath(configured)).toBe(configured);
+    });
+});
+
+describe('setting variables in a stylesheet', () => {
+    let dir: string;
+    let file: string;
+
+    beforeEach(async () => {
+        dir = await fs.mkdtemp(path.join(os.tmpdir(), 'styles-vars-'));
+        file = path.join(dir, 'tailwind.css');
+    });
+
+    afterEach(async () => {
+        await fs.remove(dir);
+    });
+
+    it.each([
+        ['a live value below a commented-out copy of it',
+            ':root {\n    /* --radius: 0.5rem; */\n    --radius: 1rem;\n}\n', '--radius',
+            ':root {\n    /* --radius: 0.5rem; */\n    --radius: 0;\n}\n'],
+        ['a live value below a SCSS line comment',
+            ':root {\n    // --radius: 0.5rem;\n    --radius: 1rem;\n}\n', '--radius',
+            ':root {\n    // --radius: 0.5rem;\n    --radius: 0;\n}\n'],
+        ['a block whose last declaration has no semicolon',
+            ':root {\n    --radius: 1rem /* corners */\n}\n', '--motion',
+            ':root {\n    --radius: 1rem; /* corners */\n    --motion: 0;\n}\n'],
+        ['a block with braces inside a comment',
+            ':root {\n    /* steps: {sm} */\n    --radius: 1rem;\n}\n', '--motion',
+            ':root {\n    /* steps: {sm} */\n    --radius: 1rem;\n    --motion: 0;\n}\n'],
+        ['a variable that is only there commented out',
+            ':root {\n    /* --density-card:   1; */\n}\n', '--density-card',
+            ':root {\n    --density-card:   0;\n}\n'],
+        ['every declaration of a variable declared twice',
+            ':root {\n    --radius: 1rem;\n    --radius: 2rem;\n}\n', '--radius',
+            ':root {\n    --radius: 0;\n    --radius: 0;\n}\n'],
+        ['a block with a nested rule of its own',
+            ':root {\n    --radius: 1rem;\n    @media print {\n        --radius: 4px;\n    }\n}\n', '--radius',
+            ':root {\n    --radius: 0;\n    @media print {\n        --radius: 4px;\n    }\n}\n'],
+    ])('edits %s', async (...[, before, name, after]) => {
+        await fs.writeFile(file, before);
+        await setRootVar(file, name, '0');
+        expect(await fs.readFile(file, 'utf-8')).toBe(after);
+    });
+
+    it('writes the token file and says when your own stylesheet still overrides the value', async () => {
+        const configured = path.join(dir, 'styles.scss');
+        const own = '@import "./tailwind.css";\n:root { --header-height: 64px; --radius: 4px; }\n';
+        await fs.writeFile(configured, own);
+        await fs.writeFile(file, ':root {\n    --radius: 1rem;\n}\n');
+
+        const note = await setTokenVars(configured, { '--radius': '0' });
+
+        expect(await fs.readFile(file, 'utf-8')).toBe(':root {\n    --radius: 0;\n}\n');
+        expect(await fs.readFile(configured, 'utf-8')).toBe(own);
+        expect(note).toContain('styles.scss also sets --radius');
     });
 });

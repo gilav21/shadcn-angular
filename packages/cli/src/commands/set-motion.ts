@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { getConfig } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { setRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { setTokenVars } from '../utils/styles-vars.js';
 import { parseLevel } from '../utils/level.js';
 
 /** Motion level → multiplier map. */
@@ -39,11 +39,11 @@ export async function setMotionCore(level: number, cwd: string): Promise<string>
         throw new Error('Project not initialized — run shadcn-angular init first.');
     }
 
-    const cssPath = await resolveTokenCssPath(resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css)));
-    await setRootVar(cssPath, '--motion', String(multiplier));
+    const configuredPath = resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css));
+    const note = await setTokenVars(configuredPath, { '--motion': String(multiplier) });
 
     const label = MOTION_LABELS[level];
-    return `Set --motion to ${multiplier} (${label})`;
+    return `Set --motion to ${multiplier} (${label})${note}`;
 }
 
 export async function setMotion(level: string, cwd = process.cwd()): Promise<void> {

@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { getConfig } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { setRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { setTokenVars } from '../utils/styles-vars.js';
 import { parseLevel } from '../utils/level.js';
 
 /** Density level → multiplier map. */
@@ -63,7 +63,7 @@ export async function setDensityCore(
         throw new Error('Project not initialized — run shadcn-angular init first.');
     }
 
-    const cssPath = await resolveTokenCssPath(resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css)));
+    const configuredPath = resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css));
 
     if (components && components.length > 0) {
         // Every name is checked before the first write, so a typo changes nothing.
@@ -73,14 +73,13 @@ export async function setDensityCore(
                 `Unknown component "${unknown}". Valid components: ${Object.keys(COMPONENT_DENSITY_VARS).join(', ')}`,
             );
         }
-        for (const name of components) {
-            await setRootVar(cssPath, COMPONENT_DENSITY_VARS[name], String(multiplier));
-        }
-        return `Set density level ${level} (${multiplier}) for: ${components.join(', ')}`;
+        const vars = Object.fromEntries(components.map(name => [COMPONENT_DENSITY_VARS[name], String(multiplier)]));
+        const note = await setTokenVars(configuredPath, vars);
+        return `Set density level ${level} (${multiplier}) for: ${components.join(', ')}${note}`;
     }
 
-    await setRootVar(cssPath, '--density', String(multiplier));
-    return `Set global density level ${level} (${multiplier})`;
+    const note = await setTokenVars(configuredPath, { '--density': String(multiplier) });
+    return `Set global density level ${level} (${multiplier})${note}`;
 }
 
 interface SetDensityOptions {
