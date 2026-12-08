@@ -97,7 +97,10 @@ export async function installedComponents(targets: InstallTargets): Promise<Comp
 function fileOwners(): Map<string, number> {
     const owners = new Map<string, number>();
     for (const name of getComponentNames()) {
-        for (const file of registry[name].files) owners.set(file, (owners.get(file) ?? 0) + 1);
+        for (const file of registry[name].files) {
+            const key = contentKey(kindOf(name), file);
+            owners.set(key, (owners.get(key) ?? 0) + 1);
+        }
     }
     return owners;
 }
@@ -108,7 +111,7 @@ function fileOwners(): Map<string, number> {
  * addon installed. Every entry ships a file of its own (asserted in the doctor spec).
  */
 function evidenceFiles(name: ComponentName, owners: ReadonlyMap<string, number>): readonly string[] {
-    return registry[name].files.filter(file => owners.get(file) === 1);
+    return registry[name].files.filter(file => owners.get(contentKey(kindOf(name), file)) === 1);
 }
 
 /** Cache key for a fetched file: a component and a block may declare the same relative path. */

@@ -14,6 +14,7 @@ import { scanLayouts } from '../core/layout.js';
 import { collectLibDrift, refreshLibFiles, classifyLibFile } from '../core/lib-reconcile.js';
 import { collectStaleReport, rewriteMovedImports } from '../core/clean-reinstall.js';
 import { hashContent, type Manifest } from '../core/manifest.js';
+import { isPublishedComponentFile } from '../core/published-files.js';
 
 vi.mock('fs-extra', () => ({
   default: {
@@ -21,6 +22,7 @@ vi.mock('fs-extra', () => ({
     remove: vi.fn(async () => undefined), writeJson: vi.fn(async () => undefined),
   },
 }));
+vi.mock('../core/published-files.js', () => ({ isPublishedComponentFile: vi.fn(() => false) }));
 vi.mock('../core/fetch.js', () => ({
   fetchAndTransform: vi.fn(async () => 'REMOTE'),
   normalizeContent: (s: string) => s.replaceAll('\r\n', '\n').trim(),
@@ -75,6 +77,7 @@ beforeEach(() => {
   asMock(refreshLibFiles).mockResolvedValue({ refreshed: [], warnings: [] });
   asMock(collectStaleReport).mockResolvedValue({ entries: [] });
   asMock(rewriteMovedImports).mockResolvedValue([]);
+  asMock(isPublishedComponentFile).mockReturnValue(false);
 });
 
 describe('collectDoctorReport', () => {
@@ -324,6 +327,62 @@ describe('doctorFixCore', () => {
     expect(calls.every(c => c.options.overwrite === undefined)).toBe(true);
     expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
     expect(actions.some(a => a.startsWith('Migrated') && a.includes('(installed page-renderer)'))).toBe(true);
+  });
+
+  it('treats an unrecorded copy of a published version as outdated, not edited', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    bentoGridInstalled(null, 'PUBLISHED EARLIER'); // installed before components.lock.json existed
+    asMock(isPublishedComponentFile).mockImplementation((content: string) => content === 'PUBLISHED EARLIER');
+    asMock(collectStaleReport)
+      .mockResolvedValueOnce({ entries: [{ file: move.fromFile, action: 'migrate', move }] })
+      .mockResolvedValueOnce({ entries: [] });
+    asMock(performInstall)
+      .mockResolvedValueOnce({
+        installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], warnings: [], failures: [], unchecked: [],
+      })
+      .mockResolvedValueOnce({
+        installed: ['bento-grid'], skipped: ['page-renderer'], declined: [], pruned: [], warnings: [], failures: [], unchecked: [],
+      });
+
+    await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    // Without a recorded baseline the second install would keep the file as "locally edited".
+    const written = asMock(fs.writeJson).mock.calls[0][1] as Manifest;
+    expect(written.files[registry['bento-grid'].files[0]].sha256).toBe(hashContent('PUBLISHED EARLIER'));
+    expect(asMock(performInstall).mock.calls.map(c => c[0].overwrite)).toEqual([undefined, ['bento-grid']]);
+    expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
+  });
+
+  it('does not move while a dependency still holds conflict markers', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    // A conflicted merge records the upstream it merged, so by baseline alone the edit looks safe.
+    bentoGridInstalled('REMOTE', '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+    asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
+    asMock(performInstall).mockResolvedValueOnce({
+      installed: ['page-renderer'], skipped: [], declined: ['bento-grid'], pruned: [], warnings: [], failures: [], unchecked: [],
+    });
+
+    const actions = await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    expect(fs.remove).not.toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
+    expect(rewriteMovedImports).not.toHaveBeenCalled();
+    expect(actions.some(a => a.includes('bento-grid still holds conflict markers'))).toBe(true);
   });
 
   it('keeps the old file when the first pass failed on something the second does not retry', async () => {

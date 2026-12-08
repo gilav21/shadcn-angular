@@ -8,7 +8,10 @@ import {
     detectConflicts, installedComponents, kindOf, printBreakingChanges, resolveInstallTargets, targetDirFor,
     type AddOptions,
 } from '../core/plan.js';
-import { readManifest, writeManifest, removeFiles, fileStatus, hashContent, type FileStatus, type Manifest } from '../core/manifest.js';
+import { readManifest, writeManifest, recordFile, removeFiles, fileStatus, hashContent, type FileStatus, type Manifest } from '../core/manifest.js';
+import { isPublishedComponentFile } from '../core/published-files.js';
+import { countConflictMarkers } from '../core/merge3.js';
+import { resolveDependencies } from '../core/resolve.js';
 import { fetchAndTransform } from '../core/fetch.js';
 import { scanLayouts } from '../core/layout.js';
 import { performInstall, type InstallResult } from '../core/install.js';
@@ -251,9 +254,47 @@ export async function doctorFixCore(
     return actions;
 }
 
+/** The files of `name` that are on disk, with their contents. */
+async function presentFiles(dir: string, name: ComponentName): Promise<[file: string, content: string][]> {
+    const present: [string, string][] = [];
+    for (const file of registry[name].files) {
+        const p = path.join(dir, file);
+        if (await fs.pathExists(p)) present.push([file, await fs.readFile(p, 'utf-8')]);
+    }
+    return present;
+}
+
+/**
+ * True when nothing of the person's is in `name`: each file on disk matches the lockfile or, with
+ * no record of it, a version we published (an install that predates the lockfile). Those are then
+ * recorded as their own baseline, which is what lets the install refresh them.
+ */
+async function adoptUnedited(manifest: Manifest, dir: string, name: ComponentName, config: Config): Promise<boolean> {
+    const unrecorded: [string, string][] = [];
+    for (const [file, content] of await presentFiles(dir, name)) {
+        const status = fileStatus(manifest, file, content);
+        if (status === 'clean') continue;
+        if (status === 'modified' || !isPublishedComponentFile(content, getPrefix(config), config.aliases.utils)) return false;
+        unrecorded.push([file, content]);
+    }
+    for (const [file, content] of unrecorded) recordFile(manifest, file, content, name);
+    return true;
+}
+
+/** Components in the closure of `root` with a file still holding the CLI's conflict markers. */
+async function holdingConflictMarkers(root: ComponentName, cwd: string, config: Config): Promise<ComponentName[]> {
+    const targets = resolveInstallTargets(cwd, config);
+    const holding: ComponentName[] = [];
+    for (const name of resolveDependencies([root])) {
+        const files = await presentFiles(targetDirFor(targets, kindOf(name)), name);
+        if (files.some(([, content]) => countConflictMarkers(content) > 0)) holding.push(name);
+    }
+    return holding;
+}
+
 /**
  * What a migration may do about the components its install declined. `refresh`: nothing of the
- * person's is in them (every file matches the lockfile baseline), they are only outdated.
+ * person's is in them, they are only outdated.
  * `blocking`: upstream has moved past what they were built on, or nothing records what that was.
  * The rest carry the person's edits on top of what upstream ships today, so the move proceeds
  * around them, as `add` would.
@@ -268,9 +309,10 @@ async function sortDeclined(
     const targets = resolveInstallTargets(cwd, config);
     for (const name of names) {
         const dir = targetDirFor(targets, kindOf(name));
-        if (await worstLocalStatus(manifest, dir, name) === 'clean') refresh.push(name);
+        if (await adoptUnedited(manifest, dir, name, config)) refresh.push(name);
         else if (!await builtOnCurrentUpstream(manifest, dir, name, config, options)) blocking.push(name);
     }
+    if (refresh.length > 0) await writeManifest(cwd, manifest);
     return { refresh, blocking };
 }
 
@@ -323,11 +365,16 @@ async function migrateOneMove(
             unchecked: [...first.unchecked, ...second.unchecked],
         };
     }
-    const problems = [...new Set([...describeProblems(result), ...describeDeclined(blocking, move.fromFile)])];
+    const conflicted = await holdingConflictMarkers(move.toComponent, cwd, config);
+    const problems = [...new Set([
+        ...describeProblems(result),
+        ...describeDeclined(blocking.filter(name => !conflicted.includes(name)), move.fromFile),
+        ...conflicted.map(name => `Warning: ${name} still holds conflict markers. Resolve them, then run \`doctor --fix\` again.`),
+    ])];
     const warnings = result.warnings.map(doctorWarning);
     if (problems.length > 0) {
-        // The replacement did not fully arrive: keep the old file and its imports.
-        actions.push(`Did not migrate ${move.fromFile} → ${move.toComponent}: the new component was not fully installed.`, ...problems, ...warnings);
+        // The replacement cannot be relied on yet: keep the old file and its imports.
+        actions.push(`Did not migrate ${move.fromFile} → ${move.toComponent}; the old file and its imports are unchanged.`, ...problems, ...warnings);
         return;
     }
     const rewritten = await rewriteMovedImports(cwd, move);

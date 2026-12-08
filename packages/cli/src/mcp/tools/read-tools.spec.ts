@@ -3,7 +3,13 @@ import { registerReadTools } from './read-tools.js';
 import type { ToolHost } from '../serialize.js';
 import type { ToolResult } from './result.js';
 import { getConfig } from '../../utils/config.js';
+import { fetchAndTransform } from '../../core/fetch.js';
+import { registry, getComponentNames } from '../../registry/index.js';
 
+vi.mock('../../core/fetch.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../core/fetch.js')>(),
+  fetchAndTransform: vi.fn(async () => 'SOURCE'),
+}));
 vi.mock('../../utils/config.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../utils/config.js')>(),
   getConfig: vi.fn(),
@@ -20,6 +26,21 @@ const host = {
     handlers.set(name, handler);
   },
 } as unknown as ToolHost;
+
+describe('get_component_source', () => {
+  beforeEach(() => {
+    handlers.clear();
+    registerReadTools(host, '/proj');
+    vi.mocked(getConfig).mockResolvedValue(null);
+  });
+
+  it('reads a block from the blocks sources, not the ui ones', async () => {
+    const block = getComponentNames().find(n => registry[n].type === 'block')!;
+    const res = await handlers.get('get_component_source')!({ name: block });
+    expect(res.isError).toBeFalsy();
+    expect(vi.mocked(fetchAndTransform).mock.calls.map(c => c[4])).toEqual(registry[block].files.map(() => 'block'));
+  });
+});
 
 describe('read tools with a components.json the CLI cannot use', () => {
   beforeEach(() => {

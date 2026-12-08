@@ -18,11 +18,7 @@ import { readManifest, writeManifest, recordFile, recordComponentRef, fileStatus
 import { resolveRef } from './ref.js';
 import { mergeWriteFile, previewMergeFile, emptyMergeReport, shouldAdvanceRef, type MergeReport, type MergeOutcome, type MergeWriteContext } from './merge.js';
 import { isPristineLib } from './lib-reconcile.js';
-import { componentFileHash } from './baseline.js';
-import { COMPONENT_BASELINES } from '../registry/component-baselines.js';
-
-/** Every published component file, canonicalized — what proves an untracked file is ours. */
-const COMPONENT_BASELINE_SET: ReadonlySet<string> = new Set(COMPONENT_BASELINES);
+import { isPublishedComponentFile } from './published-files.js';
 
 /** Which step of an install a {@link InstallFailure} came from. */
 export type InstallFailureStage = 'component' | 'peer' | 'test' | 'lib' | 'npm' | 'lockfile';
@@ -512,7 +508,7 @@ function keepReason(rel: string, content: string, ctx: PruneContext): string | n
     if (status === 'modified') return 'it differs from the version we installed';
     // Untracked = installed before components.lock.json existed (B7). Only a
     // published version is provably ours; anything else may carry user edits.
-    if (status === 'untracked' && !COMPONENT_BASELINE_SET.has(componentFileHash(content, ctx.prefix, ctx.utilsAlias))) {
+    if (status === 'untracked' && !isPublishedComponentFile(content, ctx.prefix, ctx.utilsAlias)) {
         return 'it differs from every version we shipped';
     }
     return null;

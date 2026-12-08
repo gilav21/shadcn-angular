@@ -1,8 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { registry, type ComponentName } from '../registry/index.js';
-import { COMPONENT_BASELINES } from '../registry/component-baselines.js';
-import { componentFileHash } from './baseline.js';
+import { isPublishedComponentFile } from './published-files.js';
 
 /**
  * Clean-reinstall reconciliation. `update`/`doctor` write a component's new
@@ -18,7 +17,6 @@ import { componentFileHash } from './baseline.js';
  * baseline — never touched).
  */
 
-const BASELINE_SET = new Set(COMPONENT_BASELINES);
 const SCAN_EXT = new Set(['.ts', '.html', '.css', '.mts', '.cts', '.js', '.mjs']);
 const SOURCE_SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage']);
 
@@ -156,7 +154,7 @@ async function collectStaleCandidates(
     for (const file of onDisk) {
         if (moveByFile.has(file)) { candidates.push(file); continue; }
         const content = await fs.readFile(path.join(uiDir, file), 'utf-8');
-        if (BASELINE_SET.has(componentFileHash(content, prefix, utilsAlias))) candidates.push(file);
+        if (isPublishedComponentFile(content, prefix, utilsAlias)) candidates.push(file);
     }
     return candidates;
 }
