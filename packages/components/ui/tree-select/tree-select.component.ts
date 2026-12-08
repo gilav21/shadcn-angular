@@ -163,6 +163,8 @@ export class TreeSelectComponent implements ControlValueAccessor {
   isDisabled = computed(() => this.disabled() || this.formDisabled());
 
   private readonly formDisabled = signal(false);
+  /** Whether the current value was chosen here; choosing that one again clears it. */
+  private chosenHere = false;
   private onChange: (value: string | null) => void = () => {};
   private onTouched: () => void = () => {};
 
@@ -200,9 +202,10 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
     effect(() => {
       const val = this.value();
-      if (val !== undefined) {
-        this.internalValue.set(val);
-      }
+      if (val === undefined) return;
+      // A parent echoing the chosen value back is not a new value from outside.
+      if (val !== untracked(this.internalValue)) this.chosenHere = false;
+      this.internalValue.set(val);
     });
   }
 
@@ -214,6 +217,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
    * {@link selectionChange}.
    */
   writeValue(value: string | null): void {
+    this.chosenHere = false;
     this.internalValue.set(value);
   }
 
@@ -242,17 +246,17 @@ export class TreeSelectComponent implements ControlValueAccessor {
   }
 
   /**
-   * Template handler for the inner `ui-tree`'s selection output. Takes the
-   * first key as the new value (empty selection clears it), notifies the form
-   * control, re-emits {@link selectionChange}, and closes the popover. Call
-   * {@link select} instead from custom-content mode.
+   * Template handler for the inner `ui-tree`'s selection output: passes the
+   * first key to {@link select}. Choosing the current node again clears the
+   * value if it was chosen here, and confirms it if it came from {@link value}
+   * or a form. Call {@link select} instead from custom-content mode.
    */
   onSelectionChange(selection: string[]): void {
-    const newVal = selection[0] ?? null;
-    this.internalValue.set(newVal);
-    this.onChange(newVal);
-    this.selectionChange.emit(selection);
-    this.closePopover();
+    // The tree toggles off a node it already marks, which it does for an outside value too.
+    const confirmed = this.chosenHere ? null : this.internalValue();
+    const next = selection[0] ?? confirmed;
+    this.tree()?.selectedKeys.set(new Set(next ? [next] : []));
+    this.select(next);
   }
 
   /**
@@ -263,6 +267,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
    * yourself if the control may be disabled.
    */
   select(value: string | null): void {
+    this.chosenHere = true;
     this.internalValue.set(value);
     this.onChange(value);
     this.selectionChange.emit(value ? [value] : []);

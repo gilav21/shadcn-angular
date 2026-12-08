@@ -186,6 +186,19 @@ describe('TreeSelect — the tree shows the control value', () => {
         expect(item('Documents')!.getAttribute('aria-expanded')).toBe('false');
     });
 
+    it('confirms a written value chosen again, and clears it only on the choice after', async () => {
+        host.first.setValue('documents');
+        fixture.detectChanges();
+
+        await open();
+        pick('Documents');
+        expect(host.first.value).toBe('documents');
+
+        await open();
+        pick('Documents');
+        expect(host.first.value).toBeNull();
+    });
+
     it('places the panel at its revealed height, inside the viewport', async () => {
         const first: HTMLElement = fixture.nativeElement.querySelector('ui-tree-select');
         Object.assign(first.style, { position: 'fixed', display: 'block', width: '220px', bottom: '120px', left: '8px' });

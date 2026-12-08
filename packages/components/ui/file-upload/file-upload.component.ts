@@ -7,8 +7,10 @@ import {
   output,
   ElementRef,
   viewChild,
+  inject,
+  DestroyRef,
 } from '@angular/core';
-import { cn } from '../../lib/utils';
+import { cn, isRtl } from '../../lib/utils';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { FILE_UPLOAD_LOCALE_EN, FILE_UPLOAD_LOCALES, type FileUploadLocale } from './file-upload.locales';
 import { ButtonComponent } from '../button';
@@ -162,9 +164,9 @@ export class FileUploadComponent {
   /** The selected region, in the SOURCE image's pixels. */
   readonly cropRect = this._cropRect.asReadonly();
 
-  /** `true` from the panel opening until its `<img>` has loaded or failed. */
   private readonly _cropPending = signal(false);
-  protected readonly cropPending = this._cropPending.asReadonly();
+  /** `true` from the panel opening until its image has loaded or failed; {@link applyCrop} does nothing meanwhile. */
+  readonly cropPending = this._cropPending.asReadonly();
 
   private readonly _isCropping = signal(false);
   /** `true` while {@link applyCrop} is re-encoding — the Apply button's busy state. */
@@ -179,6 +181,11 @@ export class FileUploadComponent {
   private cropDragCleanup: (() => void) | null = null;
 
   readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
+
+  constructor() {
+    // Releases the crop preview and drag listeners, and leaves a crop still encoding with nowhere to land.
+    inject(DestroyRef).onDestroy(() => this.cancelCrop());
+  }
 
   /**
    * Slots already spoken for against {@link maxFiles}: the queued files plus every
@@ -401,7 +408,8 @@ export class FileUploadComponent {
    *
    * Does nothing while the image is still loading; one the browser cannot show
    * takes the same fallback as a failed re-encode. A result arriving after
-   * {@link skipCrop}, {@link cancelCrop} or {@link clearFiles} is discarded.
+   * {@link skipCrop}, {@link cancelCrop} or the component's destruction is
+   * discarded.
    */
   async applyCrop(): Promise<void> {
     const original = this._cropFile();
@@ -467,13 +475,19 @@ export class FileUploadComponent {
     );
   }
 
-  /** Touch/mouse drag on the bottom-end handle, resizing the box and honouring {@link cropAspect}. */
+  /**
+   * Touch/mouse drag on the bottom-end handle, resizing the box and honouring
+   * {@link cropAspect}. Right-to-left, that handle is on the left: dragging it
+   * outwards grows the box and the right edge stays put.
+   */
   startCropResize(event: MouseEvent | TouchEvent, frame: HTMLElement): void {
     this.beginCropDrag(event, frame, (dx, dy, origin, scale) => {
-      const aspect = this.cropAspect();
-      const width = origin.width + dx * scale;
+      const rtl = isRtl(frame);
+      const width = origin.width + (rtl ? -dx : dx) * scale;
       const height = origin.height + dy * scale;
-      this.setCropRect(fitAspect({ ...origin, width, height }, aspect, this._cropNatural()));
+      const natural = this._cropNatural();
+      const sized = clampCropRect(fitAspect({ ...origin, width, height }, this.cropAspect(), natural), natural);
+      this.setCropRect(rtl ? { ...sized, x: origin.x + origin.width - sized.width } : sized);
     });
   }
 
@@ -582,11 +596,9 @@ export class FileUploadComponent {
 
   /**
    * Empties the queue, revoking every preview URL and emitting a single
-   * {@link filesChange} with `[]`. Images still waiting to be cropped are
-   * discarded too. No per-file {@link fileRemoved} is emitted.
+   * {@link filesChange} with `[]`. No per-file {@link fileRemoved} is emitted.
    */
   clearFiles(): void {
-    this.cancelCrop();
     this.files().forEach((f) => {
       if (f.preview) URL.revokeObjectURL(f.preview);
     });

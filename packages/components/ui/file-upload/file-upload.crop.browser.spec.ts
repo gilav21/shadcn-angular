@@ -346,6 +346,24 @@ describe('FileUploadComponent — inline crop', () => {
         expect(upload.cropRect()).toMatchObject({ width: 2, height: 1 });
     });
 
+    it('resizes from the left handle in right-to-left, keeping the right edge', async () => {
+        upload.addFiles([await pngFile()]);
+        fixture.detectChanges();
+        seedNatural(400, 400);
+        upload.setCropRect({ x: 100, y: 0, width: 100, height: 100 });
+        const frame = document.createElement('div');
+        frame.style.width = '400px';
+        frame.style.direction = 'rtl';
+        document.body.appendChild(frame);
+
+        upload.startCropResize(new MouseEvent('mousedown', { button: 0, clientX: 100, clientY: 0, cancelable: true }), frame);
+        globalThis.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 50, clientY: 0 }));
+        globalThis.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+        frame.remove();
+
+        expect(upload.cropRect()).toMatchObject({ x: 50, width: 150 });
+    });
+
     it('cannot apply a crop before the image has been measured', async () => {
         upload.addFiles([await pngFile()]);
         fixture.detectChanges();
@@ -374,10 +392,10 @@ describe('FileUploadComponent — inline crop', () => {
     });
 
     it.each([
-        ['skipCrop', ['a.png'], 'b.png'],
-        ['cancelCrop', [], undefined],
-        ['clearFiles', [], undefined],
-    ] as const)('drops the result of a crop still encoding when %s is called', async (action, queued, held) => {
+        ['Skip', () => upload.skipCrop(), ['a.png'], 'b.png'],
+        ['Cancel', () => upload.cancelCrop(), [], undefined],
+        ['the component going away', () => fixture.destroy(), [], undefined],
+    ] as const)('drops the result of a crop still encoding after %s', async (...[, interrupt, queued, held]) => {
         const first = await pngFile('a.png');
         upload.addFiles([first, await pngFile('b.png')]);
         fixture.detectChanges();
@@ -385,7 +403,7 @@ describe('FileUploadComponent — inline crop', () => {
         upload.setCropRect({ x: 0, y: 0, width: 2, height: 2 });
 
         const encoding = upload.applyCrop();
-        upload[action]();
+        interrupt();
         await encoding;
 
         expect(upload.files().map(f => f.file.name)).toEqual(queued);
