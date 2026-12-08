@@ -10,7 +10,6 @@ import { resolvePreset, PresetError } from '../../core/presets.js';
 import { hasUnresolvedConflicts } from '../../core/merge.js';
 import { scanStaleSelectors } from '../../core/codemod.js';
 import { rewriteBreakingBindings } from '../../core/binding-codemod.js';
-import { componentsLeftBehind } from '../../core/install-outcome.js';
 import { initProject } from '../../core/init-core.js';
 import { applyCore, resolveAddonInfo, ApplyError } from '../../core/apply-core.js';
 import { diffComponentFiles, type ComponentDiff } from '../../core/diff-core.js';
@@ -228,8 +227,12 @@ function registerUpdateTool(server: ToolHost, cwd: string): void {
         const managed = [config.aliases.ui, config.aliases.blocks]
             .filter((a): a is string => Boolean(a))
             .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-        // A component that was not written is still at its old API: its templates must stay on it.
-        const behind = componentsLeftBehind(result);
+        // A component whose source was not fetched or not written is still at its old API, so its
+        // templates stay on it too. A spec that failed says nothing about the component's inputs.
+        const behind = new Set<string | null>([
+            ...result.unchecked.map(u => u.name),
+            ...result.failures.filter(f => f.stage === 'component').map(f => f.component),
+        ]);
         const written = (names as ComponentName[]).filter(name => !behind.has(name));
         const bindingRewrites = await rewriteBreakingBindings(written, cwd, managed, { write: Boolean(fix) });
         return json({

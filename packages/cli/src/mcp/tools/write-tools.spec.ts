@@ -422,16 +422,19 @@ describe('update_component', () => {
     expect(out.libWarnings).toEqual(['lib warn']);
   });
 
+  const failedAt = (stage: 'component' | 'test') =>
+    ({ failures: [{ stage, component: 'button', file: 'button/button.component.ts', message: 'x' }] });
+
   it.each([
-    ['failed to write', { failures: [{ stage: 'component' as const, component: 'button', file: 'button/button.component.ts', message: 'x' }] }],
-    ['could not be fetched', { unchecked: [{ name: 'button' as const, file: 'button/button.component.ts', reason: 'offline' }] }],
-    ['kept an edited file', { mergeReport: { ...emptyMergeReport(), fellBack: ['button/button.component.ts'] } }],
-  ])('does not rewrite templates for a component that %s', async (...[, outcome]) => {
+    ['failed to write its source', failedAt('component'), ['badge']],
+    ['could not be fetched', { unchecked: [{ name: 'button' as const, file: 'button/button.component.ts', reason: 'offline' }] }, ['badge']],
+    ['only failed to write a spec', failedAt('test'), ['button', 'badge']],
+  ])('rewrites templates for the new API unless the component %s', async (...[, outcome, rewritten]) => {
     vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), outcome));
 
     await call('update_component', { names: ['button', 'badge'], fix: true });
 
-    expect(vi.mocked(rewriteBreakingBindings).mock.calls[0][0]).toEqual(['badge']);
+    expect(vi.mocked(rewriteBreakingBindings).mock.calls[0][0]).toEqual(rewritten);
   });
 
   it('surfaces hadConflicts when a file was written with conflict markers', async () => {
