@@ -117,6 +117,18 @@ describe('collectDoctorReport', () => {
     expect(report.ok).toBe(false);
   });
 
+  it('does not offer to update a component whose spec still holds conflict markers', async () => {
+    const spec = registry['button'].testFiles![0];
+    asMock(fs.pathExists).mockImplementation(async (p: string) => isButtonFile(p));
+    asMock(fs.readFile).mockImplementation(async (p: string) =>
+      String(p).replaceAll('\\', '/').endsWith(spec) ? '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n' : 'OLDER');
+
+    const report = await collectDoctorReport('/proj', cfg, { branch: 'master' });
+
+    expect(report.modified).toEqual(['button']);
+    expect(report.updateAvailable).toEqual([]);
+  });
+
   it('does not call an installed component healthy when the registry cannot be reached', async () => {
     (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) =>
       String(p).includes('button'));

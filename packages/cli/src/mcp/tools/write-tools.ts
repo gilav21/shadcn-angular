@@ -231,7 +231,7 @@ function registerUpdateTool(server: ToolHost, cwd: string): void {
         // templates stay on it too. A spec that failed says nothing about the component's inputs.
         const behind = new Set<string | null>([
             ...result.unchecked.map(u => u.name),
-            ...result.failures.filter(f => f.stage === 'component').map(f => f.component),
+            ...result.failures.filter(f => f.stage !== 'test').map(f => f.component),
         ]);
         const written = (names as ComponentName[]).filter(name => !behind.has(name));
         const bindingRewrites = await rewriteBreakingBindings(written, cwd, managed, { write: Boolean(fix) });

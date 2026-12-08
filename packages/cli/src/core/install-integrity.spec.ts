@@ -397,6 +397,22 @@ describe('a shared file when only the second component can overwrite or merge it
     });
 });
 
+describe('a shared file when only the second component has a ref to merge from', () => {
+    it('is merged from that ref, not kept for want of one', async () => {
+        const addon = define({ name: 'int-refless', files: ['int-ref/s.ts'] });
+        const base = define({ name: 'int-ref', files: ['int-ref/s.ts'] });
+        write(path.join(ui, 'int-ref/s.ts'), 'A\nb\nc\n');
+        seedLockfile('int-ref', 'V1', { 'int-ref/s.ts': 'a\nb\nc\n' });
+        served.set('int-ref/s.ts', 'a\nb\nC\n');
+        vi.mocked(resolveRef).mockResolvedValue('V2');
+        vi.mocked(fetchAtRef).mockResolvedValue('a\nb\nc\n');
+
+        await install({ components: [addon, base], overwrite: [addon, base] });
+
+        expect(read(path.join(ui, 'int-ref/s.ts'))).toBe('A\nb\nC\n');
+    });
+});
+
 describe('previewComponentMerges (update --dry-run)', () => {
     const emptyScan = (): Parameters<typeof previewComponentMerges>[1] => ({
         toInstall: [], toSkip: [], conflicting: [], peerFilesToUpdate: new Set<string>(),
