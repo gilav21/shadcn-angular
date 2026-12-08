@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, effect, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -237,6 +237,18 @@ describe('TreeSelect — the tree shows the control value', () => {
         await open();
         pick('Documents');
         expect(host.first.value).toBeNull();
+    });
+
+    it('leaves the choice alone when an effect is what writes the form value', async () => {
+        const folder = signal('images');
+        TestBed.runInInjectionContext(() => effect(() => host.first.setValue(folder())));
+        fixture.detectChanges();
+
+        await open();
+        pick('Documents');
+        await fixture.whenStable();
+
+        expect(host.first.value).toBe('documents');
     });
 
     it('places the panel at its revealed height, inside the viewport', async () => {

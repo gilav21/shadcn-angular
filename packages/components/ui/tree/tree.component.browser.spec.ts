@@ -28,8 +28,12 @@ class ChevronHost {
 function collapsedChevronRotation(dir: 'ltr' | 'rtl'): string {
     TestBed.configureTestingModule({ imports: [ChevronHost] });
     const fixture = TestBed.createComponent(ChevronHost);
+    const element = fixture.nativeElement as HTMLElement;
+    // Built while detached, as the content of a closed popover is.
+    element.remove();
     fixture.componentInstance.dir.set(dir);
     fixture.detectChanges();
+    document.body.appendChild(element);
     const chevron = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="tree-item"] button')!;
     // The chevron transitions its rotation; read the settled value.
     for (const animation of chevron.getAnimations()) animation.finish();

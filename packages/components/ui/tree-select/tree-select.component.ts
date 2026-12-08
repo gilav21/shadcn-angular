@@ -202,7 +202,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
     effect(() => {
       const val = this.value();
-      if (val !== undefined) untracked(() => this.adopt(val));
+      if (val !== undefined) this.adopt(val);
     });
   }
 
@@ -289,9 +289,13 @@ export class TreeSelectComponent implements ControlValueAccessor {
     this.onTouched();
   }
 
-  /** Takes a value from {@link value} or a form. The chosen value echoed back is not a new one. */
+  /**
+   * Takes a value from {@link value} or a form. The chosen value echoed back is
+   * not a new one. The read is untracked: a consumer's effect calling
+   * `setValue` must not come to depend on, and re-run on, the user's choice.
+   */
   private adopt(value: string | null): void {
-    if (value !== this.internalValue()) this.chosenHere = false;
+    if (value !== untracked(this.internalValue)) this.chosenHere = false;
     this.internalValue.set(value);
   }
 
