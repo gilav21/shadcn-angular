@@ -2462,7 +2462,7 @@
       "lines": 90
     },
     "file-upload/file-upload.component.html": {
-      "bytes": 8474,
+      "bytes": 8461,
       "lines": 212
     },
     "file-upload/file-upload.component.spec.ts": {
@@ -2474,8 +2474,8 @@
       "lines": 641
     },
     "file-upload/file-upload.crop.browser.spec.ts": {
-      "bytes": 18227,
-      "lines": 436
+      "bytes": 18621,
+      "lines": 442
     },
     "file-upload/file-upload.dom.spec.ts": {
       "bytes": 6622,
@@ -6790,8 +6790,8 @@
       "lines": 50
     },
     "tree/sub/tree-item.component.ts": {
-      "bytes": 5388,
-      "lines": 132
+      "bytes": 5486,
+      "lines": 133
     },
     "tree/sub/tree-label.component.html": {
       "bytes": 84,
@@ -6806,8 +6806,8 @@
       "lines": 12
     },
     "tree/tree.component.browser.spec.ts": {
-      "bytes": 7567,
-      "lines": 192
+      "bytes": 7725,
+      "lines": 195
     },
     "tree/tree.component.html": {
       "bytes": 1249,
