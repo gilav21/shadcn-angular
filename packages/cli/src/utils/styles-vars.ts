@@ -90,7 +90,7 @@ export async function setRootVar(cssPath: string, varName: string, value: string
 
 /**
  * A note to append to a command's result when the configured stylesheet sets any of
- * `names` itself: it imports the token file first, so its own value still wins.
+ * `names` itself: it imports the token file first, so its own value wins over it.
  */
 export async function overrideNote(
     configuredCssPath: string,
@@ -102,7 +102,7 @@ export async function overrideNote(
     if (own === null) return '';
     const shadowing = names.filter(name => [':root', '.dark'].some(selector => readPageVar(own, selector, name) !== null));
     if (shadowing.length === 0) return '';
-    return `\nNote: ${path.basename(configuredCssPath)} also sets ${shadowing.join(', ')}, which still overrides this.`;
+    return `\nNote: ${path.basename(configuredCssPath)} also sets ${shadowing.join(', ')}, which can override this.`;
 }
 
 /**

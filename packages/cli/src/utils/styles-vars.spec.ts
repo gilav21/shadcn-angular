@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
-import { readRootVar, readBlockVar, resolveTokenCssPath, setRootVar, setTokenVars } from './styles-vars.js';
+import { readRootVar, readBlockVar, readEffectiveVar, resolveTokenCssPath, setRootVar, setTokenVars } from './styles-vars.js';
 
 const CSS = `
 @import "tailwindcss";
@@ -59,6 +59,13 @@ describe('readRootVar', () => {
 
     it('ignores a trailing comment after the value', () => {
         expect(readRootVar(CSS, '--density')).toBe('1');
+    });
+});
+
+describe('readEffectiveVar', () => {
+    it('finds your value after a selector with an escaped quote in it', () => {
+        const own = ".it\\'s { content: 'a'; }\n:root { --radius: 2px; }\n";
+        expect(readEffectiveVar(own, ':root { --radius: 1rem; }', '--radius')).toBe('2px');
     });
 });
 
@@ -172,9 +179,9 @@ describe('setting variables in a stylesheet', () => {
         ['a last declaration with no semicolon before a SCSS comment',
             ':root {\n    --radius: 1rem // corners\n}\n', '--motion',
             ':root {\n    --radius: 1rem; // corners\n    --motion: 0;\n}\n'],
-        ['a value after a protocol-relative url on the same line',
-            ':root { --logo: url(//cdn.example.com/a.svg); --radius: 1rem; }\n', '--radius',
-            ':root { --logo: url(//cdn.example.com/a.svg); --radius: 0; }\n'],
+        ['a value after an unquoted url with a space before its slashes',
+            ':root { --logo: url( //cdn.example.com/a.svg ); --radius: 1rem; }\n', '--radius',
+            ':root { --logo: url( //cdn.example.com/a.svg ); --radius: 0; }\n'],
         ['a variable commented out twice over, by a line comment around a block one',
             ':root {\n    // /* --motion: 1; */\n}\n', '--motion',
             ':root {\n    // /* --motion: 1; */\n    --motion: 0;\n}\n'],
@@ -201,14 +208,14 @@ describe('setting variables in a stylesheet', () => {
 
     it('writes the token file and says when your own stylesheet still overrides the value', async () => {
         const configured = path.join(dir, 'styles.scss');
-        const own = '@import "./tailwind.css";\n:root { --header-height: 64px; }\n:root { --radius: 4px; }\n';
+        const own = '@import "./tailwind.css";\n:root { --header-height: 64px; }\n:root { --radius: 4px; }\n:root.dark { --motion: 0; }\n';
         await fs.writeFile(configured, own);
         await fs.writeFile(file, ':root {\n    --radius: 1rem;\n}\n');
 
-        const note = await setTokenVars(configured, { '--radius': '0' });
+        const note = await setTokenVars(configured, { '--radius': '0', '--motion': '1' });
 
-        expect(await fs.readFile(file, 'utf-8')).toBe(':root {\n    --radius: 0;\n}\n');
+        expect(await fs.readFile(file, 'utf-8')).toBe(':root {\n    --radius: 0;\n    --motion: 1;\n}\n');
         expect(await fs.readFile(configured, 'utf-8')).toBe(own);
-        expect(note).toContain('styles.scss also sets --radius');
+        expect(note).toContain('styles.scss also sets --radius, --motion');
     });
 });

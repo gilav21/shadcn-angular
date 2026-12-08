@@ -6,11 +6,14 @@
  */
 
 /**
- * Block comments, SCSS line comments, quoted strings and SCSS `#{...}`. A `//` starts a
- * comment only after a space or a rule boundary, which leaves `url(//host)` alone.
+ * Escapes and unquoted `url(...)`, which hide what looks like a quote or a comment; then
+ * block comments, SCSS line comments (a `//` after a space or a rule boundary), quoted
+ * strings and SCSS `#{...}`.
  */
 const COMMENT_OR_STRING = new RegExp(
     [
+        String.raw`\\[\s\S]`,
+        String.raw`url\([^'"\n)]*\)`,
         String.raw`/\*[\s\S]*?\*/`,
         String.raw`(?<![^\s;{}])//[^\n]*`,
         String.raw`"(?:[^"\\\n]|\\.)*"`,
@@ -82,11 +85,11 @@ function findBlock(css: string, selector: string): Block | null {
 
 /**
  * The rules that style the whole page as `selector`: top-level ones whose selector list
- * names it on its own (or on `html`), so `.card.dark` is not one of them.
+ * names it on its own (or on `html` / `:root`), so `.card.dark` is not one of them.
  */
 function pageRules(css: string, selector: string): Block[] {
     const masked = mask(css);
-    const names = new Set([selector, `html${selector}`]);
+    const names = new Set([selector, `html${selector}`, `:root${selector}`]);
     return Array.from(masked.matchAll(/\{/g), match => match.index)
         .filter(open => {
             const prelude = masked.slice(0, open).split(/[{};]/).at(-1) ?? '';

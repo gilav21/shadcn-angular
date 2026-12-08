@@ -249,7 +249,7 @@ export class ThemePlaygroundComponent {
     /** False when the typed radius is one `set-radius` would reject. */
     readonly radiusValid = computed(() => resolveRadius(this.settings().radius) !== null);
 
-    /** The copy-paste block — identical to what the four CLI commands write. */
+    /** The copy-paste block — identical to what the CLI commands write. */
     readonly css = computed(() => buildThemeCss(this.settings()));
 
     readonly commands = computed(() => equivalentCommands(this.settings()).join('\n'));
