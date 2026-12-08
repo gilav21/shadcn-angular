@@ -86,11 +86,11 @@ function findBlock(css: string, selector: string): Block | null {
  */
 function pageRules(css: string, selector: string): Block[] {
     const masked = mask(css);
-    const names = [selector, `html${selector}`];
+    const names = new Set([selector, `html${selector}`]);
     return Array.from(masked.matchAll(/\{/g), match => match.index)
         .filter(open => {
             const prelude = masked.slice(0, open).split(/[{};]/).at(-1) ?? '';
-            return prelude.split(',').some(part => names.includes(part.trim())) && depthAt(masked, open) === 0;
+            return prelude.split(',').some(part => names.has(part.trim())) && depthAt(masked, open) === 0;
         })
         .map(open => blockAt(masked, open + 1))
         .filter(block => block !== null);
