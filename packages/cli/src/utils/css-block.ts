@@ -5,16 +5,19 @@
  * edits are then made to the original by position.
  */
 
-/** Block comments, whole-line SCSS comments, quoted strings and SCSS `#{...}`. */
+/**
+ * Block comments, SCSS line comments, quoted strings and SCSS `#{...}`. A `//` starts a
+ * comment only after a space or a rule boundary, which leaves `url(//host)` alone.
+ */
 const COMMENT_OR_STRING = new RegExp(
     [
-        String.raw`\/\*[\s\S]*?\*\/`,
-        String.raw`^[ \t]*\/\/[^\n]*`,
+        String.raw`/\*[\s\S]*?\*/`,
+        String.raw`(?<![^\s;{}])//[^\n]*`,
         String.raw`"(?:[^"\\\n]|\\.)*"`,
         String.raw`'(?:[^'\\\n]|\\.)*'`,
         String.raw`#\{[^{}\n]*\}`,
     ].join('|'),
-    'gm',
+    'g',
 );
 
 interface Block {
@@ -40,7 +43,7 @@ function escapeRegex(text: string): string {
 /** Same length as the source: comments become spaces, everything else matched becomes filler. */
 function mask(css: string): string {
     return css.replace(COMMENT_OR_STRING, (match) => {
-        const comment = /^\s*\//.test(match);
+        const comment = match.startsWith('/');
         return (comment ? ' ' : 'x').repeat(match.length);
     });
 }
@@ -101,13 +104,17 @@ function closeOpenDeclaration(css: string, block: Block, upTo: number): string {
 
 /** Turns a commented-out declaration of the rule itself into a live one, or returns null. */
 function reviveCommented(css: string, block: Block, name: string, value: string): string | null {
-    const commented = new RegExp(String.raw`\/\*\s*(${escapeRegex(name)}\s*:\s*)(?:(?!\*\/)[^;])*;\s*\*\/`, 'g');
-    const match = Array.from(css.slice(block.start, block.end).matchAll(commented))
-        .find(found => depthAt(block.body, found.index) === 0);
-    if (!match) return null;
-    const at = block.start + match.index;
-    const revived = `${css.slice(0, at)}${match[1]}${value};${css.slice(at + match[0].length)}`;
-    return closeOpenDeclaration(revived, block, match.index);
+    const commented = new RegExp(String.raw`^/\*\s*(${escapeRegex(name)}\s*:\s*)[^;]*;\s*\*/$`);
+    // Whole comments only: a `/* */` written inside a line comment is not one of them.
+    const comments = Array.from(css.slice(block.start, block.end).matchAll(COMMENT_OR_STRING));
+    for (const comment of comments) {
+        const declaration = commented.exec(comment[0]);
+        if (!declaration || depthAt(block.body, comment.index) !== 0) continue;
+        const at = block.start + comment.index;
+        const revived = `${css.slice(0, at)}${declaration[1]}${value};${css.slice(at + comment[0].length)}`;
+        return closeOpenDeclaration(revived, block, comment.index);
+    }
+    return null;
 }
 
 /** Adds a declaration at the end of the block. */
