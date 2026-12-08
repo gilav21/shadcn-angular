@@ -47,12 +47,13 @@ test.describe('on a touch screen', () => {
 
 // UC-5: the keyboard context-menu key on a focused tree item opens the menu, and
 // focus moves into it. The browser turns the key into a contextmenu event on the
-// focused element, but headless Chromium did not do that for a synthesised key on
-// Windows in any local run (nor through CDP's `showContextMenu` command, tried), and
-// once in CI. So the test covers the two halves it can: the tree leaves the key to
-// the browser, and the contextmenu event on the focused tree opens the menu (the
-// menu focuses its first item whatever raised the event). Chromium delivers that
-// event as a PointerEvent with no pointer type, which is what is dispatched here.
+// focused element, but the headless Chromium of these e2e runs does not always do
+// that for a synthesised key: no local Windows run did, some CI runs did. So the
+// test covers the two halves it can rely on: the tree leaves the key to the browser,
+// and the contextmenu event on the focused tree opens the menu (the menu focuses its
+// first item whatever raised the event). The browser's own event is swallowed when it
+// does come, so the menu is opened once either way. Chromium delivers that event as a
+// PointerEvent with no pointer type, which is what is dispatched here.
 test('leaves Shift+F10 to the browser, and the contextmenu event on the focused tree opens the menu', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('root').getByText('app.ts').click();
@@ -76,6 +77,16 @@ test('leaves Shift+F10 to the browser, and the contextmenu event on the focused 
                 setTimeout(() => {
                     probe.f10 = { reached, prevented: event.defaultPrevented };
                 });
+            },
+            { capture: true },
+        );
+        // Only the browser's own event is trusted; the one dispatched below is not.
+        window.addEventListener(
+            'contextmenu',
+            (event) => {
+                if (!event.isTrusted) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
             },
             { capture: true },
         );
