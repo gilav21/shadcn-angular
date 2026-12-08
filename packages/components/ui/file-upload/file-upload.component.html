@@ -185,7 +185,7 @@
             ></button>
             <button
               type="button"
-              class="absolute -bottom-2 ltr:-right-2 rtl:-left-2 block h-5 w-5 ltr:cursor-nwse-resize rtl:cursor-nesw-resize rounded-full border-2 border-background bg-primary touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              class="absolute -bottom-2 -end-2 block h-5 w-5 cursor-nwse-resize [&:dir(rtl)]:cursor-nesw-resize rounded-full border-2 border-background bg-primary touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               data-slot="file-upload-crop-handle"
               [attr.aria-label]="t().cropResizeHandle"
               (mousedown)="startCropResize($event, cropFrame)"

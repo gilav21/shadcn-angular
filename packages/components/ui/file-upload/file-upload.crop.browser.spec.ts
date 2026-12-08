@@ -352,6 +352,12 @@ describe('FileUploadComponent — inline crop', () => {
         fixture.detectChanges();
         seedNatural(400, 400);
         upload.setCropRect({ x: 100, y: 0, width: 100, height: 100 });
+        fixture.detectChanges();
+        const part = (slot: string): HTMLElement => fixture.nativeElement.querySelector(`[data-slot="${slot}"]`);
+        fixture.nativeElement.dir = 'ltr';
+        part('file-upload').dir = 'rtl';
+        expect(part('file-upload-crop-handle').getBoundingClientRect().left)
+            .toBeLessThan(part('file-upload-crop-box').getBoundingClientRect().left);
         const frame = document.createElement('div');
         frame.style.width = '400px';
         frame.style.direction = 'rtl';
