@@ -2470,7 +2470,7 @@
       "lines": 354
     },
     "file-upload/file-upload.component.ts": {
-      "bytes": 24567,
+      "bytes": 24590,
       "lines": 627
     },
     "file-upload/file-upload.crop.browser.spec.ts": {
@@ -2498,7 +2498,7 @@
       "lines": 22
     },
     "file-upload/file-upload.utils.ts": {
-      "bytes": 10023,
+      "bytes": 10029,
       "lines": 283
     },
     "file-upload/index.ts": {
@@ -6750,8 +6750,8 @@
       "lines": 18
     },
     "tree-select/tree-select.component.browser.spec.ts": {
-      "bytes": 7158,
-      "lines": 202
+      "bytes": 7456,
+      "lines": 209
     },
     "tree-select/tree-select.component.css": {
       "bytes": 351,
@@ -6766,8 +6766,8 @@
       "lines": 498
     },
     "tree-select/tree-select.component.ts": {
-      "bytes": 11194,
-      "lines": 299
+      "bytes": 11363,
+      "lines": 305
     },
     "tree-select/tree-select.stories.ts": {
       "bytes": 7549,
