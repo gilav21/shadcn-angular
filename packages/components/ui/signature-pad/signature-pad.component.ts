@@ -144,7 +144,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * the pad is rendered underneath rather than pretended to be editable. New
    * strokes draw on top of it and the committed image contains both.
    */
-  private backdrop: HTMLImageElement | null = null;
+  private readonly backdrop = signal<HTMLImageElement | null>(null);
   /**
    * The value the pad holds, emitted or written in, so an echo or a stale image
    * load is recognisable. `undefined` after a failed load: any write is taken.
@@ -152,12 +152,17 @@ export class SignaturePadComponent implements ControlValueAccessor {
   private held: string | null | undefined = null;
   /** The last `value` this component published or followed; only another one is a write from outside. */
   private followed: string | null = null;
+  /**
+   * A written-in image is on its way. Drawing waits for it: a stroke committed
+   * meanwhile would replace the held value, and the saved signature with it.
+   */
+  protected readonly loading = signal(false);
   private activePointerId: number | null = null;
 
   /** The strokes, normalised to the pad. Resolution-independent by design. */
   readonly strokes = this._strokes.asReadonly();
   readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
-  readonly hasSignature = computed(() => !isEmpty(this._strokes()) || this.backdrop !== null);
+  readonly hasSignature = computed(() => !isEmpty(this._strokes()) || this.backdrop() !== null);
   readonly canUndo = computed(() => this._strokes().length > 0);
 
   readonly wrapperClasses = computed(() =>
@@ -182,7 +187,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
      * form wrote before this first ran.
      */
     effect(() => {
-      const incoming = this.value();
+      const incoming = this.value() ?? null;
       if (incoming === this.followed) return;
       this.followed = incoming;
       untracked(() => this.adopt(incoming));
@@ -198,7 +203,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
    */
   clear(): void {
     this._strokes.set([]);
-    this.backdrop = null;
+    this.backdrop.set(null);
     this.paint();
     this.commit();
   }
@@ -224,10 +229,14 @@ export class SignaturePadComponent implements ControlValueAccessor {
    * any resolution, and what a PDF actually wants. The value stays a PNG on
    * purpose, so this is the only way to reach the other formats.
    *
+   * `'image/jpeg'` has no transparency, so the ink is put on white paper, or on
+   * black when the ink on the pad is light enough to vanish on white.
+   *
    * @publicApi
    */
   toDataURL(type: SignatureImageType | 'svg' = 'image/png'): string | null {
     if (!this.hasSignature()) return null;
+    if (type === 'image/jpeg') return this.onPaper(this.canvasRef().nativeElement).toDataURL(type);
     if (type !== 'svg') return this.canvasRef().nativeElement.toDataURL(type);
 
     const { width, height } = this._size();
@@ -242,7 +251,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
   }
 
   onPointerDown(event: PointerEvent): void {
-    if (this.isDisabled()) return;
+    if (this.isDisabled() || this.loading()) return;
 
     /*
      * A second finger abandons the stroke rather than continuing it.
@@ -298,8 +307,8 @@ export class SignaturePadComponent implements ControlValueAccessor {
   }
 
   /** Renders a form value as-is, without emitting. */
-  writeValue(value: string | null): void {
-    this.adopt(value);
+  writeValue(value: string | null | undefined): void {
+    this.adopt(value ?? null);
   }
 
   registerOnChange(fn: (value: string | null) => void): void {
@@ -326,29 +335,74 @@ export class SignaturePadComponent implements ControlValueAccessor {
    *
    * An echo of this pad's own commit is ignored — re-adopting it would replace
    * the live strokes with a flat image and quietly make Undo useless.
+   *
+   * The pad shows the adopted value or nothing, never what it held before: the
+   * old ink goes at once, so an image that fails to load leaves a blank pad
+   * rather than another record's signature for the next stroke to be saved onto.
    */
   private adopt(value: string | null): void {
     if (value === this.held) return;
     this.held = value;
-
-    if (value === null) {
-      this._strokes.set([]);
-      this.backdrop = null;
-      this.paint();
-      return;
-    }
+    this.loading.set(value !== null);
+    // A stroke under way belongs to the signature that was just replaced; letting it end would commit over the newcomer.
+    this.activePointerId = null;
+    this._strokes.set([]);
+    this.backdrop.set(null);
+    this.paint();
+    if (value === null) return;
 
     const image = new Image();
     image.addEventListener('load', () => {
       if (this.held !== value) return;
-      this.backdrop = image;
-      this._strokes.set([]);
+      this.loading.set(false);
+      this.backdrop.set(image);
       this.paint();
     });
     image.addEventListener('error', () => {
-      if (this.held === value) this.held = undefined;
+      if (this.held !== value) return;
+      this.loading.set(false);
+      this.held = undefined;
     });
     image.src = value;
+  }
+
+  /**
+   * The canvas on a flat background, for a format with no alpha.
+   *
+   * JPEG encodes transparent pixels as black, which swallows dark ink whole.
+   * The paper is the one the ink can be read on: white behind dark ink, black
+   * behind light ink such as `currentColor` in a dark theme.
+   */
+  private onPaper(source: HTMLCanvasElement): HTMLCanvasElement {
+    const flat = document.createElement('canvas');
+    flat.width = source.width;
+    flat.height = source.height;
+    const context = flat.getContext('2d');
+    if (context === null) return source;
+    context.fillStyle = this.isLightInk(source) ? '#000000' : '#ffffff';
+    context.fillRect(0, 0, flat.width, flat.height);
+    context.drawImage(source, 0, 0);
+    return flat;
+  }
+
+  /**
+   * Whether the ink on the canvas is light enough to vanish on white.
+   *
+   * Read from the pixels, not the pen colour: a loaded-in image carries ink of
+   * its own, and the pen may have been a different colour when it was drawn.
+   */
+  private isLightInk(source: HTMLCanvasElement): boolean {
+    const context = source.getContext('2d', { willReadFrequently: true });
+    if (context === null || source.width === 0 || source.height === 0) return false;
+    const { data } = context.getImageData(0, 0, source.width, source.height);
+    let weight = 0;
+    let light = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      const alpha = data[at + 3];
+      weight += alpha;
+      light += alpha * (0.2126 * data[at] + 0.7152 * data[at + 1] + 0.0722 * data[at + 2]);
+    }
+    return weight > 0 && light / weight / 255 > 0.5;
   }
 
   private abandon(): void {
@@ -430,7 +484,8 @@ export class SignaturePadComponent implements ControlValueAccessor {
 
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.clearRect(0, 0, width, height);
-    if (this.backdrop !== null) context.drawImage(this.backdrop, 0, 0, width, height);
+    const backdrop = this.backdrop();
+    if (backdrop !== null) context.drawImage(backdrop, 0, 0, width, height);
 
     context.strokeStyle = this.resolvedPenColor();
     context.lineWidth = this.penWidth();
@@ -451,6 +506,7 @@ export class SignaturePadComponent implements ControlValueAccessor {
    */
   private commit(): void {
     const next = this.hasSignature() ? this.canvasRef().nativeElement.toDataURL('image/png') : null;
+    this.loading.set(false);
     this.held = next;
     this.onChange(next);
     this.followed = next;

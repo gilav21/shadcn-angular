@@ -5794,24 +5794,24 @@
       "lines": 3
     },
     "signature-pad/signature-pad.component.browser.spec.ts": {
-      "bytes": 8484,
-      "lines": 239
+      "bytes": 10771,
+      "lines": 296
     },
     "signature-pad/signature-pad.component.css": {
       "bytes": 589,
       "lines": 23
     },
     "signature-pad/signature-pad.component.html": {
-      "bytes": 2028,
-      "lines": 60
+      "bytes": 2069,
+      "lines": 61
     },
     "signature-pad/signature-pad.component.spec.ts": {
-      "bytes": 17917,
-      "lines": 506
+      "bytes": 20754,
+      "lines": 582
     },
     "signature-pad/signature-pad.component.ts": {
-      "bytes": 15876,
-      "lines": 459
+      "bytes": 18540,
+      "lines": 515
     },
     "signature-pad/signature-pad.locales.ts": {
       "bytes": 1533,
