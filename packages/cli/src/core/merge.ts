@@ -65,8 +65,6 @@ export function classifyMerge(inputs: MergeInputs): MergeDecision {
 export interface MergeReport {
     mergedClean: string[];
     mergedConflicted: string[];
-    /** Files left untouched because they still hold an earlier merge's conflict markers. */
-    unresolved: string[];
     /** Files that were absent → newly written whole (`created`). */
     created: string[];
     /** Unedited files fast-pathed to upstream (`refreshed`, no edits lost). */
@@ -79,15 +77,15 @@ export interface MergeReport {
 
 export function emptyMergeReport(): MergeReport {
     return {
-        mergedClean: [], mergedConflicted: [], unresolved: [],
+        mergedClean: [], mergedConflicted: [],
         created: [], refreshed: [], overwritten: [],
         skipped: [], fellBack: [],
     };
 }
 
-/** True when a file is left holding conflict markers (drives a non-zero exit in CI). */
+/** True when a file was written with unresolved conflict markers (drives a non-zero exit in CI). */
 export function hasUnresolvedConflicts(report: MergeReport): boolean {
-    return report.mergedConflicted.length + report.unresolved.length > 0;
+    return report.mergedConflicted.length > 0;
 }
 
 const counted = (heading: string, files: readonly string[]): string[] =>
@@ -101,7 +99,6 @@ export function formatMergeSummary(report: MergeReport): string[] {
     return [
         ...listed('Merged cleanly', report.mergedClean, '~'),
         ...listed('Merged with conflicts (resolve the <<<<<<< markers)', report.mergedConflicted, '!'),
-        ...listed('Not updated, still holding conflict markers', report.unresolved, '!'),
         ...counted('Added', report.created),
         ...counted('Refreshed (unedited)', report.refreshed),
         ...counted('Overwrote (local edits discarded)', report.overwritten),
@@ -117,7 +114,7 @@ const TALLY_BUCKET: Record<MergeOutcome, keyof MergeReport> = {
     'skipped': 'skipped',
     'merged-clean': 'mergedClean',
     'merged-conflict': 'mergedConflicted',
-    'unresolved': 'unresolved',
+    'unresolved': 'mergedConflicted',
     'fellback-kept': 'fellBack',
 };
 

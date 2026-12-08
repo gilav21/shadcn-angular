@@ -107,7 +107,10 @@ export async function collectDoctorReport(
     for (const name of modified) {
         localStatus[name] = await worstLocalStatus(manifest, targetDirFor(targets, kindOf(name)), name);
     }
-    const { userEdited, updateAvailable } = classifyDrift(modified, localStatus);
+    const drift = classifyDrift(modified, localStatus);
+    const { updateAvailable } = drift;
+    // `update` leaves a conflicted component alone, so it is not listed as one it would merge.
+    const userEdited = drift.userEdited.filter(name => !conflicted.includes(name as ComponentName));
     const { legacy } = await scanLayouts(targetDir, getPrefix(config));
 
     const libDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.utils));

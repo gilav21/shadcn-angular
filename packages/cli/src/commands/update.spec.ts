@@ -543,6 +543,19 @@ describe('update (command)', () => {
       expect(apply).toHaveBeenCalledWith('data-table/export', [], options);
     });
 
+    it('holds the new-API advice back for a component still holding conflict markers', async () => {
+      asMock(fs.pathExists).mockImplementation(async (p: string) => {
+        const norm = String(p).replaceAll('\\', '/');
+        return norm.endsWith('components.lock.json') || norm.endsWith('/' + registry['data-table'].files[0]);
+      });
+      asMock(fs.readJson).mockResolvedValue(manifestFor('data-table', 'ORIGINAL', 'abc123'));
+      asMock(fs.readFile).mockResolvedValue('<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+
+      await update(['data-table'], opts({ yes: true }));
+
+      expect(output()).not.toContain('apply data-table/export` later');
+    });
+
     it('prints the apply-later hint when the user declines', async () => {
       process.stdin.isTTY = true;
       asMock(prompts).mockResolvedValue({ run: false });

@@ -224,8 +224,8 @@ function printCustomizedAdvice(buckets: CustomizedBuckets): void {
 
 async function warnCustomized(
     modified: ComponentName[], cwd: string, targets: InstallTargets, options: AddOptions,
-): Promise<void> {
-    if (modified.length === 0) return;
+): Promise<ComponentName[]> {
+    if (modified.length === 0) return [];
     const held = options.overwrite ? [] : await componentsWithConflictMarkers(targets, modified);
     if (held.length > 0) {
         console.log(chalk.yellow(`\nNot updated until you resolve their conflict markers: ${held.join(', ')}`));
@@ -241,10 +241,12 @@ async function warnCustomized(
         }
     }
     const customized = customizedAmong(mergeable, manifest, localContent, n => registry[n].files);
-    if (customized.length === 0) return;
-    printCustomizedAdvice(classifyCustomized(
-        customized, !!options.overwrite, n => getComponentRef(manifest, n) !== undefined,
-    ));
+    if (customized.length > 0) {
+        printCustomizedAdvice(classifyCustomized(
+            customized, !!options.overwrite, n => getComponentRef(manifest, n) !== undefined,
+        ));
+    }
+    return held;
 }
 
 async function detectUpdates(
@@ -364,9 +366,10 @@ export async function update(names: string[], options: AddOptions): Promise<void
         return;
     }
 
-    const touched = [...conflicts.conflicting, ...conflicts.toInstall];
     printUpdatePlan(conflicts.conflicting, conflicts.toInstall);
-    await warnCustomized(conflicts.conflicting, cwd, installTargets, options);
+    const held = await warnCustomized(conflicts.conflicting, cwd, installTargets, options);
+    // A held component stays at its old API, so its breaking changes (and `--fix` rewrites) wait.
+    const touched = [...conflicts.conflicting, ...conflicts.toInstall].filter(name => !held.includes(name));
     await reportBreaking(touched, cwd, config, options);
 
     if (options.dryRun) {

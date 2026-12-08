@@ -768,6 +768,8 @@ describe('doctor (command)', () => {
     await expect(doctor({ branch: 'master', fix: true })).rejects.toThrow(ProcessExitError);
 
     expect(output()).toContain('Unresolved conflict markers (resolve them before building):');
+    // Listing it as "your edits" too would promise a merge `update` will not do.
+    expect(output()).not.toContain('Protected (your edits');
     expect(output()).not.toContain('Nothing to repair');
   });
 

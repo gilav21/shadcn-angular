@@ -5,7 +5,7 @@ import type { UncheckedComponent } from '../core/plan.js';
 
 /**
  * Print the per-file merge summary (shared by `add`, `update` and `apply`).
- * Returns whether any file is left holding conflict markers — the caller fails
+ * Returns whether unresolved conflict markers were written — the caller fails
  * the command in non-interactive runs so a pipeline notices.
  */
 export function reportMergeSummary(report: MergeReport): boolean {
@@ -17,13 +17,11 @@ export function reportMergeSummary(report: MergeReport): boolean {
             console.log(color('  ' + line));
         }
     }
-    if (report.mergedConflicted.length > 0) {
+    if (hasUnresolvedConflicts(report)) {
         console.log(chalk.red('\n⚠ Conflict markers (<<<<<<< / ======= / >>>>>>>) were written — resolve them, then build.'));
+        return true;
     }
-    if (report.unresolved.length > 0) {
-        console.log(chalk.red('\n⚠ Resolve the conflict markers already in those files, then run the command again.'));
-    }
-    return hasUnresolvedConflicts(report);
+    return false;
 }
 
 /**
@@ -32,7 +30,7 @@ export function reportMergeSummary(report: MergeReport): boolean {
  * "Added: N" block after every run.
  */
 export function reportMergeIfMerged(report: MergeReport): void {
-    if (report.mergedClean.length + report.fellBack.length === 0 && !hasUnresolvedConflicts(report)) return;
+    if (report.mergedClean.length + report.mergedConflicted.length + report.fellBack.length === 0) return;
     reportMergeSummary(report);
 }
 

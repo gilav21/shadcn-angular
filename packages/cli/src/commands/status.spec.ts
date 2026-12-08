@@ -24,7 +24,7 @@ describe('status component problems', () => {
         const report: DoctorReport = {
             missingFiles: [], modified: [], userEdited: [], updateAvailable: [], legacy: [],
             unchecked: ['card'], missingNpmDeps: [], libStale: ['touch.ts'], libMissing: ['color.ts'],
-            libUserEdited: [], stale: [], ok: false,
+            libUserEdited: [], conflicted: ['badge'], stale: [], ok: false,
         };
         vi.mocked(getConfig).mockResolvedValue(getDefaultConfig());
         vi.mocked(collectDoctorReport).mockResolvedValue(report);
@@ -38,6 +38,7 @@ describe('status component problems', () => {
         expect(out).toContain('Could not check (registry unreachable) (1): card');
         expect(out).toContain('Shared lib files missing (1): color.ts');
         expect(out).toContain('Shared lib files behind the registry (1): touch.ts');
+        expect(out).toContain('Unresolved conflict markers (1): badge');
     });
 });
 

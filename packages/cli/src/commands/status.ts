@@ -40,6 +40,7 @@ export interface StatusReport {
         missingFiles: string[];
         userEdited: string[];
         updateAvailable: string[];
+        conflicted: string[];
         legacy: string[];
         /** Installed components whose registry copy could not be fetched, so nothing is known about them. */
         unchecked: string[];
@@ -161,6 +162,7 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
             missingFiles: report.missingFiles,
             userEdited: report.userEdited,
             updateAvailable: report.updateAvailable,
+            conflicted: report.conflicted,
             legacy: report.legacy,
             unchecked: report.unchecked,
             missingNpmDeps: report.missingNpmDeps,
@@ -208,6 +210,7 @@ function printComponents(components: StatusReport['components']): void {
         return;
     }
     listLine('Missing files', components.missingFiles, chalk.yellow);
+    listLine('Unresolved conflict markers', components.conflicted, chalk.red);
     listLine('Locally modified (your edits)', components.userEdited, chalk.yellow);
     listLine('Update available', components.updateAvailable, chalk.cyan);
     listLine('Legacy layout — run `migrate`', components.legacy, chalk.magenta);

@@ -352,11 +352,32 @@ describe('a file still holding conflict markers', () => {
         const result = await install({ components: [name], overwrite: [name] });
 
         expect(read(path.join(ui, 'int-marked/a.ts'))).toBe(marked);
-        expect(result.warnings).toContainEqual(expect.stringContaining('int-marked/a.ts: it still holds conflict markers'));
+        expect(result.failures).toMatchObject([{ component: name, file: 'int-marked/a.ts' }]);
         expect(result.installed).toEqual([]);
-        expect(result.mergeReport.unresolved).toEqual(['int-marked/a.ts']);
         // Its other files wait too: their merge base is the component's ref, which cannot move.
         expect(read(path.join(ui, 'int-marked/b.ts'))).toBe('older\n');
+    });
+});
+
+describe('a file a base and its addon both ship', () => {
+    it('is merged once, so the conflict the base writes does not hold the addon back', async () => {
+        const base = define({ name: 'int-base', files: ['int-base/s.ts'] });
+        const addon = define({ name: 'int-addon', files: ['int-base/s.ts', 'int-addon/own.ts'] });
+        write(path.join(ui, 'int-base/s.ts'), 'a\nOURS\nc\n');
+        seedLockfile('int-base', 'V1', { 'int-base/s.ts': 'a\nb\nc\n' });
+        const seeded = lockfile();
+        write(path.join(project, 'components.lock.json'), JSON.stringify({
+            version: 2, files: seeded.files, components: { 'int-base': { ref: 'V1' }, 'int-addon': { ref: 'V1' } },
+        }));
+        served.set('int-base/s.ts', 'a\nTHEIRS\nc\n');
+        vi.mocked(resolveRef).mockResolvedValue('V2');
+        vi.mocked(fetchAtRef).mockResolvedValue('a\nb\nc\n');
+
+        const result = await install({ components: [base, addon], overwrite: [base, addon] });
+
+        expect(result.failures).toEqual([]);
+        expect(result.mergeReport.mergedConflicted).toEqual(['int-base/s.ts']);
+        expect(lockfile().components).toMatchObject({ 'int-base': { ref: 'V2' }, 'int-addon': { ref: 'V2' } });
     });
 });
 

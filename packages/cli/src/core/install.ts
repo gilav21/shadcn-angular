@@ -78,6 +78,8 @@ interface WriteFilesContext {
     testRunner: TestRunner;
     /** Components whose OWN specs ship (excludes source pulled only as a testDependency). */
     testsFor: Set<ComponentName>;
+    /** Outcome per file already merged in this run; an addon ships some of its base's files. */
+    merged: Map<string, MergeOutcome>;
 }
 
 /**
@@ -141,9 +143,13 @@ async function writeFileSet(
     let failed = 0;
     for (const file of files) {
         try {
-            const outcome = await mergeWriteFile(file, await mergeContextFor(file, component, ctx, kind, stage === 'test'));
+            // Merging a shared file a second time would read the first merge as the person's own.
+            const key = contentKey(kind, file);
+            const earlier = ctx.merged.get(key);
+            const outcome = earlier ?? await mergeWriteFile(file, await mergeContextFor(file, component, ctx, kind, stage === 'test'));
+            ctx.merged.set(key, outcome);
             outcomes.push(outcome);
-            if (outcome === 'fellback-kept') warnFellBack(file, ctx.warnings);
+            if (outcome === 'fellback-kept' && !earlier) warnFellBack(file, ctx.warnings);
         } catch (err: unknown) {
             ctx.failures.push({ stage, component: component.name, file, message: messageOf(err) });
             failed++;
@@ -380,15 +386,19 @@ function resolveForcedSet(
  */
 async function holdBackConflicted(
     components: ComponentName[], forced: ReadonlySet<ComponentName>, targets: InstallTargets,
-    warnings: string[], report: MergeReport,
+    failures: InstallFailure[],
 ): Promise<ComponentName[]> {
     const writable: ComponentName[] = [];
     for (const name of components) {
         const marked = forced.has(name) ? [] : await filesWithConflictMarkers(targets, name);
         if (marked.length === 0) writable.push(name);
+        // A failure, not a warning: whatever runs after the install (wiring an addon, migrating,
+        // the exit code) must not assume this component arrived.
         for (const file of marked) {
-            report.unresolved.push(file);
-            warnings.push(`Skipped ${file}: it still holds conflict markers, so nothing of ${name} was written. Resolve them and run the command again.`);
+            failures.push({
+                stage: 'component', component: name, file,
+                message: `still holds conflict markers, so nothing of ${name} was written. Resolve them and run the command again.`,
+            });
         }
     }
     return writable;
@@ -456,9 +466,9 @@ export async function performInstall(input: InstallInput): Promise<InstallResult
     const forcedSet = resolveForcedSet(finalComponents, toOverwrite, input);
     const baseCtx = {
         options: input.options, utilsAlias, contentCache: result.contentCache, prefix, warnings, failures,
-        manifest, currentRef, report, includeTests, testRunner, testsFor,
+        manifest, currentRef, report, includeTests, testRunner, testsFor, merged: new Map<string, MergeOutcome>(),
     };
-    const writable = await holdBackConflicted(finalComponents, forcedSet, targets, warnings, report);
+    const writable = await holdBackConflicted(finalComponents, forcedSet, targets, failures);
     const installed = await writeAllComponents(writable, targets, baseCtx, result.peerFilesToUpdate, forcedSet);
 
     const libDir = resolveProjectPath(input.cwd, aliasToProjectPath(utilsAlias));
@@ -588,6 +598,7 @@ export async function previewComponentMerges(
         includeTests: false,
         testRunner: 'vitest',
         testsFor: new Set<ComponentName>(),
+        merged: new Map(),
     };
     const previews: MergePreview[] = [];
     for (const name of names) {

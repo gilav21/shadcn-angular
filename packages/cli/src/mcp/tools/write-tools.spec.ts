@@ -4,6 +4,7 @@ import path from 'node:path';
 import { registerWriteTools } from './write-tools.js';
 import type { ToolHost } from '../serialize.js';
 import type { ToolResult } from './result.js';
+import { rewriteBreakingBindings } from '../../core/binding-codemod.js';
 import { performInstall, type InstallFailure, type InstallResult } from '../../core/install.js';
 import { resolveInstallTargets, type UncheckedComponent } from '../../core/plan.js';
 import { initProject } from '../../core/init-core.js';
@@ -32,6 +33,7 @@ vi.mock('../../core/init-core.js', () => ({ initProject: vi.fn() }));
 vi.mock('../../core/diff-core.js', () => ({ diffComponentFiles: vi.fn() }));
 vi.mock('../../core/migrate-core.js', () => ({ migrateCore: vi.fn() }));
 vi.mock('../../core/codemod.js', () => ({ scanStaleSelectors: vi.fn() }));
+vi.mock('../../core/binding-codemod.js', () => ({ rewriteBreakingBindings: vi.fn(async () => ({})) }));
 vi.mock('../../commands/doctor.js', () => ({
   collectDoctorReport: vi.fn(),
   buildFixPlan: vi.fn(),
@@ -418,6 +420,16 @@ describe('update_component', () => {
     const out = parsed<{ libRefreshed: string[]; libWarnings: string[] }>(res);
     expect(out.libRefreshed).toEqual(['utils.ts']);
     expect(out.libWarnings).toEqual(['lib warn']);
+  });
+
+  it('rewrites templates only for the components it actually wrote', async () => {
+    vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), {
+      failures: [{ stage: 'component', component: 'button', file: 'button/button.component.ts', message: 'still holds conflict markers' }],
+    }));
+
+    await call('update_component', { names: ['button', 'badge'], fix: true });
+
+    expect(vi.mocked(rewriteBreakingBindings).mock.calls[0][0]).toEqual(['badge']);
   });
 
   it('surfaces hadConflicts when a file was written with conflict markers', async () => {
