@@ -142,7 +142,7 @@ function renderBlock(selector: string, vars: Record<string, string>): string {
  * The copy-paste CSS for a set of playground choices: one `:root` block with
  * the light colours and the three scalars, and one `.dark` block with the dark
  * colours. Pasting it produces the same tokens as running the four CLI commands
- * with the equivalent arguments on a project already on that base colour.
+ * with the equivalent arguments.
  */
 export function buildThemeCss(settings: ThemeSettings): string {
     const root = { ...colorVars(settings, 'light'), ...scalarVars(settings) };
@@ -151,8 +151,10 @@ export function buildThemeCss(settings: ThemeSettings): string {
 
 /** The equivalent CLI commands, so the playground teaches them rather than replacing them. */
 export function equivalentCommands(settings: ThemeSettings): string[] {
+    // An accent theme keeps the project's base colours, so the chosen base is applied first.
+    const themes = Object.hasOwn(baseColors, settings.theme) ? [settings.theme] : [settings.baseColor, settings.theme];
     return [
-        `npx @gilav21/shadcn-angular change-theme ${settings.theme}`,
+        ...themes.map(theme => `npx @gilav21/shadcn-angular change-theme ${theme}`),
         `npx @gilav21/shadcn-angular set-radius ${settings.radius}`,
         `npx @gilav21/shadcn-angular set-density ${settings.density}`,
         `npx @gilav21/shadcn-angular set-motion ${settings.motion}`,

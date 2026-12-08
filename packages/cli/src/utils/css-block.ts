@@ -27,8 +27,6 @@ interface Block {
     readonly end: number;
     /** The rule body with everything that is not a declaration of its own blanked. */
     readonly body: string;
-    /** Not inside `@media`, `@layer` or any other rule. */
-    readonly topLevel: boolean;
 }
 
 interface Span {
@@ -55,13 +53,13 @@ function depthAt(masked: string, index: number): number {
 }
 
 /** The rule body that opens at `start`, or null when it is never closed. */
-function blockAt(masked: string, start: number, topLevel: boolean): Block | null {
+function blockAt(masked: string, start: number): Block | null {
     let depth = 0;
     let body = '';
     for (let index = start; index < masked.length; index++) {
         const char = masked[index];
         if (char === '}') {
-            if (depth === 0) return { start, end: index, body, topLevel };
+            if (depth === 0) return { start, end: index, body };
             depth -= 1;
         }
         body += depth === 0 ? char : ' ';
@@ -73,15 +71,29 @@ function blockAt(masked: string, start: number, topLevel: boolean): Block | null
 function findBlocks(css: string, selector: string): Block[] {
     const masked = mask(css);
     const opening = new RegExp(String.raw`${escapeRegex(selector)}\s*\{`, 'g');
-    return Array.from(
-        masked.matchAll(opening),
-        match => blockAt(masked, match.index + match[0].length, depthAt(masked, match.index) === 0),
-    ).filter(block => block !== null);
+    return Array.from(masked.matchAll(opening), match => blockAt(masked, match.index + match[0].length))
+        .filter(block => block !== null);
 }
 
 /** The first rule for `selector`: the one the token commands read and edit. */
 function findBlock(css: string, selector: string): Block | null {
     return findBlocks(css, selector).at(0) ?? null;
+}
+
+/**
+ * The rules that style the whole page as `selector`: top-level ones whose selector list
+ * names it on its own (or on `html`), so `.card.dark` is not one of them.
+ */
+function pageRules(css: string, selector: string): Block[] {
+    const masked = mask(css);
+    const names = [selector, `html${selector}`];
+    return Array.from(masked.matchAll(/\{/g), match => match.index)
+        .filter(open => {
+            const prelude = masked.slice(0, open).split(/[{};]/).at(-1) ?? '';
+            return prelude.split(',').some(part => names.includes(part.trim())) && depthAt(masked, open) === 0;
+        })
+        .map(open => blockAt(masked, open + 1))
+        .filter(block => block !== null);
 }
 
 /** Where the values of every live declaration of `name` sit, relative to the block. */
@@ -152,13 +164,12 @@ export function readVarInBlock(css: string, selector: string, name: string): str
 }
 
 /**
- * The value of `name` from the top-level rules for `selector`, the later one winning.
+ * The value of `name` from the page-wide rules for `selector`, the later one winning.
  * Rules inside `@media` apply only sometimes and `@layer` rules lose to unlayered
  * ones, so neither is counted.
  */
-export function readTopLevelVar(css: string, selector: string, name: string): string | null {
-    const span = findBlocks(css, selector)
-        .filter(block => block.topLevel)
+export function readPageVar(css: string, selector: string, name: string): string | null {
+    const span = pageRules(css, selector)
         .flatMap(block => valueSpans(block.body, name)
             .map(({ from, to }) => ({ from: block.start + from, to: block.start + to })))
         .at(-1);

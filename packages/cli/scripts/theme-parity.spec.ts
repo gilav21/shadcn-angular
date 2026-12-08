@@ -79,7 +79,10 @@ function parseEmitted(css: string, selector: string): Record<string, string> {
 
 /** Run every CLI command the playground claims to mirror, for one setting set. */
 async function runCli(dir: string, settings: ThemeSettings): Promise<void> {
-    await changeThemeCore(settings.theme, dir);
+    for (const command of equivalentCommands(settings)) {
+        const theme = /change-theme (\S+)$/.exec(command)?.[1];
+        if (theme) await changeThemeCore(theme, dir);
+    }
     await setRadiusCore(settings.radius, dir);
     await setDensityCore(settings.density, undefined, dir);
     await setMotionCore(settings.motion, dir);
@@ -98,6 +101,8 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
         { density: 5, radius: 'full', motion: 2, theme: 'slate', baseColor: 'neutral' },
         { density: 4, radius: '0.5rem', motion: 1, theme: 'rose', baseColor: 'neutral' },
         { density: 2, radius: '8px', motion: 2, theme: 'stone', baseColor: 'neutral' },
+        // A base other than the project's own, under an accent theme.
+        { density: 3, radius: 'md', motion: 1, theme: 'rose', baseColor: 'slate' },
     ];
 
     it.each(cases)('matches the CLI for %j', async settings => {
@@ -209,6 +214,7 @@ describe('the playground offers exactly what the CLI accepts', () => {
             density: 4, radius: 'sm', motion: 0, theme: 'blue', baseColor: 'neutral',
         });
         expect(commands).toEqual([
+            'npx @gilav21/shadcn-angular change-theme neutral',
             'npx @gilav21/shadcn-angular change-theme blue',
             'npx @gilav21/shadcn-angular set-radius sm',
             'npx @gilav21/shadcn-angular set-density 4',

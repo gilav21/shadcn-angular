@@ -56,8 +56,9 @@ describe('status design tokens', () => {
         await fs.outputFile(own, [
             '@import "./tailwind.css";',
             ':root { --header-height: 64px; --radius: 2px; }',
-            ':root { --radius: 4px; }',
-            '@layer base { :root { --density: 0.5; } }',
+            ':root, :host { --radius: 4px; }',
+            '.compact:root { --density: 0.5; }',
+            '@layer base { :root { --density: 0.75; } }',
             '@media (prefers-reduced-motion: reduce) { :root { --motion: 0; } }',
         ].join('\n'));
         await fs.outputFile(path.join(path.dirname(own), 'tailwind.css'), ':root { --radius: 1rem; --density: 1; --motion: 1; }\n');
