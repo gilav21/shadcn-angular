@@ -53,8 +53,14 @@ describe('status design tokens', () => {
         const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'status-tokens-'));
         const config = getDefaultConfig();
         const own = path.join(dir, config.tailwind.css);
-        await fs.outputFile(own, '@import "./tailwind.css";\n:root { --header-height: 64px; --radius: 4px; }\n');
-        await fs.outputFile(path.join(path.dirname(own), 'tailwind.css'), ':root { --radius: 1rem; --motion: 1; }\n');
+        await fs.outputFile(own, [
+            '@import "./tailwind.css";',
+            ':root { --header-height: 64px; --radius: 2px; }',
+            ':root { --radius: 4px; }',
+            '@layer base { :root { --density: 0.5; } }',
+            '@media (prefers-reduced-motion: reduce) { :root { --motion: 0; } }',
+        ].join('\n'));
+        await fs.outputFile(path.join(path.dirname(own), 'tailwind.css'), ':root { --radius: 1rem; --density: 1; --motion: 1; }\n');
         vi.mocked(getConfig).mockResolvedValue(config);
         vi.mocked(collectDoctorReport).mockResolvedValue({
             missingFiles: [], modified: [], userEdited: [], updateAvailable: [], legacy: [], unchecked: [],
@@ -65,6 +71,7 @@ describe('status design tokens', () => {
         await fs.remove(dir);
 
         expect(tokens.radius.value).toBe('4px');
+        expect(tokens.density.value).toBe('1');
         expect(tokens.motion.value).toBe('1');
     });
 });

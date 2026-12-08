@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 
-import { hasBlock, readVarInAnyBlock, readVarInBlock, setVarsInBlock } from './css-block.js';
+import { hasBlock, readTopLevelVar, readVarInBlock, setVarsInBlock } from './css-block.js';
 
 async function readIfPresent(file: string): Promise<string | null> {
     return await fs.pathExists(file) ? fs.readFile(file, 'utf-8') : null;
@@ -64,7 +64,7 @@ export function readRootVar(css: string, varName: string): string | null {
  * @param tokenCss - Source of the token file.
  */
 export function readEffectiveVar(ownCss: string, tokenCss: string, varName: string): string | null {
-    return readVarInAnyBlock(ownCss, ':root', varName) ?? readRootVar(tokenCss, varName);
+    return readTopLevelVar(ownCss, ':root', varName) ?? readRootVar(tokenCss, varName);
 }
 
 /**
@@ -100,7 +100,7 @@ export async function overrideNote(
     if (configuredCssPath === tokenCssPath) return '';
     const own = await readIfPresent(configuredCssPath);
     if (own === null) return '';
-    const shadowing = names.filter(name => [':root', '.dark'].some(selector => readVarInAnyBlock(own, selector, name) !== null));
+    const shadowing = names.filter(name => [':root', '.dark'].some(selector => readTopLevelVar(own, selector, name) !== null));
     if (shadowing.length === 0) return '';
     return `\nNote: ${path.basename(configuredCssPath)} also sets ${shadowing.join(', ')}, which still overrides this.`;
 }

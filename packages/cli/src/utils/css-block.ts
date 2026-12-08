@@ -24,6 +24,8 @@ interface Block {
     readonly end: number;
     /** The rule body with everything that is not a declaration of its own blanked. */
     readonly body: string;
+    /** Not inside `@media`, `@layer` or any other rule. */
+    readonly topLevel: boolean;
 }
 
 interface Span {
@@ -43,14 +45,20 @@ function mask(css: string): string {
     });
 }
 
+/** How many braces are open at `index` of a masked source. */
+function depthAt(masked: string, index: number): number {
+    const before = masked.slice(0, index);
+    return before.split('{').length - before.split('}').length;
+}
+
 /** The rule body that opens at `start`, or null when it is never closed. */
-function blockAt(masked: string, start: number): Block | null {
+function blockAt(masked: string, start: number, topLevel: boolean): Block | null {
     let depth = 0;
     let body = '';
     for (let index = start; index < masked.length; index++) {
         const char = masked[index];
         if (char === '}') {
-            if (depth === 0) return { start, end: index, body };
+            if (depth === 0) return { start, end: index, body, topLevel };
             depth -= 1;
         }
         body += depth === 0 ? char : ' ';
@@ -62,8 +70,10 @@ function blockAt(masked: string, start: number): Block | null {
 function findBlocks(css: string, selector: string): Block[] {
     const masked = mask(css);
     const opening = new RegExp(String.raw`${escapeRegex(selector)}\s*\{`, 'g');
-    return Array.from(masked.matchAll(opening), match => blockAt(masked, match.index + match[0].length))
-        .filter(block => block !== null);
+    return Array.from(
+        masked.matchAll(opening),
+        match => blockAt(masked, match.index + match[0].length, depthAt(masked, match.index) === 0),
+    ).filter(block => block !== null);
 }
 
 /** The first rule for `selector`: the one the token commands read and edit. */
@@ -87,12 +97,6 @@ function closeOpenDeclaration(css: string, block: Block, upTo: number): string {
     if (used === '' || /[;{}]$/.test(used)) return css;
     const cut = block.start + used.length;
     return `${css.slice(0, cut)};${css.slice(cut)}`;
-}
-
-/** How many nested rules of the block are open at `index`. */
-function depthAt(body: string, index: number): number {
-    const before = body.slice(0, index);
-    return before.split('{').length - before.split('}').length;
 }
 
 /** Turns a commented-out declaration of the rule itself into a live one, or returns null. */
@@ -140,13 +144,18 @@ export function readVarInBlock(css: string, selector: string, name: string): str
     return span ? css.slice(block.start + span.from, block.start + span.to) : null;
 }
 
-/** The value of `name` in the first rule for `selector` that declares it, wherever that rule is. */
-export function readVarInAnyBlock(css: string, selector: string, name: string): string | null {
-    for (const block of findBlocks(css, selector)) {
-        const span = valueSpans(block.body, name).at(-1);
-        if (span) return css.slice(block.start + span.from, block.start + span.to);
-    }
-    return null;
+/**
+ * The value of `name` from the top-level rules for `selector`, the later one winning.
+ * Rules inside `@media` apply only sometimes and `@layer` rules lose to unlayered
+ * ones, so neither is counted.
+ */
+export function readTopLevelVar(css: string, selector: string, name: string): string | null {
+    const span = findBlocks(css, selector)
+        .filter(block => block.topLevel)
+        .flatMap(block => valueSpans(block.body, name)
+            .map(({ from, to }) => ({ from: block.start + from, to: block.start + to })))
+        .at(-1);
+    return span ? css.slice(span.from, span.to) : null;
 }
 
 /** The stylesheet with every variable set in the rule, or null when there is no such rule. */

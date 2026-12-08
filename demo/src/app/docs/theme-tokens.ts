@@ -142,7 +142,7 @@ function renderBlock(selector: string, vars: Record<string, string>): string {
  * The copy-paste CSS for a set of playground choices: one `:root` block with
  * the light colours and the three scalars, and one `.dark` block with the dark
  * colours. Pasting it produces the same tokens as running the four CLI commands
- * with the equivalent arguments.
+ * with the equivalent arguments on a project already on that base colour.
  */
 export function buildThemeCss(settings: ThemeSettings): string {
     const root = { ...colorVars(settings, 'light'), ...scalarVars(settings) };
