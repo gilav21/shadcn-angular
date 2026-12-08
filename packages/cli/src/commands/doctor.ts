@@ -5,12 +5,11 @@ import { getConfig, getPrefix, type Config } from '../utils/config.js';
 import { registry, type ComponentName } from '../registry/index.js';
 import { resolveProjectPath, aliasToProjectPath, PATH_GUARD } from '../utils/paths.js';
 import {
-    detectConflicts, installedComponents, kindOf, printBreakingChanges, resolveInstallTargets, targetDirFor,
+    componentsWithConflictMarkers, detectConflicts, installedComponents, kindOf, printBreakingChanges, resolveInstallTargets, targetDirFor,
     type AddOptions,
 } from '../core/plan.js';
 import { readManifest, writeManifest, recordFile, removeFiles, fileStatus, hashContent, type FileStatus, type Manifest } from '../core/manifest.js';
 import { isUnedited } from '../core/published-files.js';
-import { countConflictMarkers } from '../core/merge3.js';
 import { resolveDependencies } from '../core/resolve.js';
 import { fetchAndTransform } from '../core/fetch.js';
 import { scanLayouts } from '../core/layout.js';
@@ -18,7 +17,7 @@ import { performInstall, type InstallResult } from '../core/install.js';
 import { FELL_BACK_ADVICE, LIB_DIFFERS_ADVICE } from '../core/install-advice.js';
 import { collectLibDrift, refreshLibFiles, classifyLibFile } from '../core/lib-reconcile.js';
 import { printBreakingUsages } from '../core/breaking-scan.js';
-import { collectStaleReport, rewriteMovedImports, type ComponentMove, type StaleEntry } from '../core/clean-reinstall.js';
+import { collectStaleReport, isStillImported, rewriteMovedImports, type ComponentMove, type StaleEntry } from '../core/clean-reinstall.js';
 import { installPackages } from '../utils/package-manager.js';
 
 export interface DoctorReport {
@@ -31,6 +30,8 @@ export interface DoctorReport {
     updateAvailable: string[];
     /** Folderized components installed in the legacy flat layout. */
     legacy: string[];
+    /** Installed components with files still holding conflict markers: the project will not build. */
+    conflicted: string[];
     /** Installed components whose registry copy could not be fetched: neither healthy nor drifted. */
     unchecked: string[];
     missingNpmDeps: string[];
@@ -89,7 +90,8 @@ export async function collectDoctorReport(
 ): Promise<DoctorReport> {
     const targets = resolveInstallTargets(cwd, config);
     const targetDir = targets.uiDir;
-    const installed = await installedComponents(targets);
+    const installed = await installedComponents(cwd, targets);
+    const conflicted = await componentsWithConflictMarkers(targets, installed);
 
     const { conflicting, toInstall, unchecked } = await detectConflicts(
         new Set(installed), targets, options, config.aliases.utils, getPrefix(config),
@@ -116,11 +118,11 @@ export async function collectDoctorReport(
     );
     const staleActionable = stale.some(e => e.action === 'prune' || e.action === 'migrate');
 
-    const ok = missingFiles.length === 0 && modified.length === 0 && unchecked.length === 0
+    const ok = missingFiles.length === 0 && modified.length === 0 && unchecked.length === 0 && conflicted.length === 0
         && missingNpmDeps.length === 0 && legacy.length === 0
         && lib.stale.length === 0 && lib.missing.length === 0 && !staleActionable;
     return {
-        missingFiles, modified, userEdited, updateAvailable, legacy, missingNpmDeps,
+        missingFiles, modified, userEdited, updateAvailable, legacy, missingNpmDeps, conflicted,
         unchecked: unchecked.map(u => u.name),
         libStale: lib.stale, libMissing: lib.missing, libUserEdited: lib.userEdited, stale, ok,
     };
@@ -146,6 +148,8 @@ export interface DoctorFixPlan {
     reinstall: ComponentName[];
     /** npm packages to install. */
     npmDeps: string[];
+    /** Components whose conflict markers only the person can resolve. */
+    conflicted: string[];
     /** Components protected from auto-fix because the user edited them. */
     protected: string[];
     /** Legacy-layout components — fixing requires `migrate` (not run automatically). */
@@ -174,6 +178,7 @@ export function buildFixPlan(report: DoctorReport): DoctorFixPlan {
     return {
         reinstall,
         npmDeps: report.missingNpmDeps,
+        conflicted: report.conflicted,
         protected: report.userEdited,
         legacy: report.legacy,
         refreshLib,
@@ -205,7 +210,7 @@ function doctorWarning(warning: string): string {
  */
 function describeDeclined(declined: readonly string[], fromFile: string): string[] {
     if (declined.length === 0) return [];
-    return [`Warning: ${declined.join(', ')} differ from upstream and were left as they are. See what upstream changed with \`diff ${declined.join(' ')}\`, bring in what you need, then move ${fromFile} to the new component yourself: re-point its imports and delete it.`];
+    return [`Warning: left unchanged because of local differences from upstream: ${declined.join(', ')}. See what upstream changed with \`diff ${declined.join(' ')}\`, bring in what you need, then move ${fromFile} to the new component yourself: re-point its imports and delete it.`];
 }
 
 /** An incomplete install as action lines, so `doctor --fix` never loses the cause of a failed file. */
@@ -276,17 +281,6 @@ async function adoptUnedited(manifest: Manifest, dir: string, name: ComponentNam
     }
     for (const [file, content] of unrecorded) recordFile(manifest, file, content, name);
     return true;
-}
-
-/** Components in the closure of `root` with a file still holding the CLI's conflict markers. */
-async function holdingConflictMarkers(root: ComponentName, cwd: string, config: Config): Promise<ComponentName[]> {
-    const targets = resolveInstallTargets(cwd, config);
-    const holding: ComponentName[] = [];
-    for (const name of resolveDependencies([root])) {
-        const files = await presentFiles(targetDirFor(targets, kindOf(name)), name);
-        if (files.some(([, content]) => countConflictMarkers(content) > 0)) holding.push(name);
-    }
-    return holding;
 }
 
 /**
@@ -373,7 +367,7 @@ async function migrateOneMove(
             unchecked: [...first.unchecked, ...second.unchecked],
         };
     }
-    const conflicted = await holdingConflictMarkers(move.toComponent, cwd, config);
+    const conflicted = await componentsWithConflictMarkers(resolveInstallTargets(cwd, config), resolveDependencies([move.toComponent]));
     const problems = [...new Set([
         ...await describeEditedSource(move, cwd, config, targetDir),
         ...describeProblems(result),
@@ -387,6 +381,10 @@ async function migrateOneMove(
         return;
     }
     const rewritten = await rewriteMovedImports(cwd, move);
+    if (await isStillImported(cwd, targetDir, config.aliases.ui || 'src/components/ui', move.fromFile)) {
+        actions.push(`Did not remove ${move.fromFile}: something still imports it. Point that import at ${move.toComponent}, then delete the file.`, ...warnings);
+        return;
+    }
     await fs.remove(path.join(targetDir, move.fromFile));
     actions.push(
         `Migrated ${move.fromFile} → ${move.toComponent} component` +
@@ -501,7 +499,7 @@ export async function refreshLibCore(
     if (input.files && input.files.length > 0) {
         ({ targets, protectedFiles } = await splitExplicitFiles(input.files, libDir, manifest, options, input.force));
     } else {
-        const installed = await installedComponents(resolveInstallTargets(cwd, config));
+        const installed = await installedComponents(cwd, resolveInstallTargets(cwd, config));
         const drift = await collectLibDrift(libDir, installed, manifest, options);
         targets = [...new Set([...drift.stale, ...drift.missing, ...(input.force ? drift.userEdited : [])])];
         protectedFiles = input.force ? [] : drift.userEdited;
@@ -520,7 +518,10 @@ function printSection(title: string, items: string[], colorFn: (s: string) => st
     for (const item of items) console.log('  ' + colorFn(item));
 }
 
+const CONFLICT_SECTION = 'Unresolved conflict markers (resolve them before building):';
+
 function printReport(report: DoctorReport): void {
+    printSection(CONFLICT_SECTION, report.conflicted, chalk.red);
     printSection('Partially installed (missing files):', report.missingFiles, chalk.yellow);
     printSection('Locally modified (your edits — `update` will 3-way merge upstream changes into them):', report.userEdited, chalk.yellow);
     printSection('Update available (newer registry version):', report.updateAvailable, chalk.cyan);
@@ -541,6 +542,7 @@ function printReport(report: DoctorReport): void {
 }
 
 function printFixPlan(plan: DoctorFixPlan): void {
+    printSection(CONFLICT_SECTION, plan.conflicted, chalk.red);
     printSection('Would re-install from the registry:', plan.reinstall, chalk.cyan);
     printSection('Would install npm dependencies:', plan.npmDeps, chalk.cyan);
     printSection('Would refresh shared lib files:', plan.refreshLib, chalk.cyan);
@@ -557,6 +559,7 @@ function printFixPlan(plan: DoctorFixPlan): void {
 function cleanExceptUserEdits(report: DoctorReport): boolean {
     return report.missingFiles.length === 0 && report.updateAvailable.length === 0
         && report.unchecked.length === 0 && report.missingNpmDeps.length === 0 && report.legacy.length === 0
+        && report.conflicted.length === 0
         && report.libStale.length === 0 && report.libMissing.length === 0
         && !report.stale.some(e => e.action === 'prune' || e.action === 'migrate');
 }

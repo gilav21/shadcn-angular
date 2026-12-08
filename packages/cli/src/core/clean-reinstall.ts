@@ -199,6 +199,13 @@ export async function collectStaleReport(
     return { entries: candidates.map(file => classifyStale(file, moveByFile.get(file), importedKeys)) };
 }
 
+/** True when a project file still imports the ui file `file`, however the path is spelled. */
+export async function isStillImported(
+    projectRoot: string, uiDir: string, uiAlias: string, file: string,
+): Promise<boolean> {
+    return (await collectImportedKeys(projectRoot, uiDir, uiAlias, new Set([file]))).has(importKey(file));
+}
+
 /** ui-relative path of a project file if it lives under uiDir, else null. */
 function toUiRel(projectRoot: string, uiDir: string, projectRel: string): string | null {
     const abs = path.join(projectRoot, projectRel);
@@ -208,7 +215,7 @@ function toUiRel(projectRoot: string, uiDir: string, projectRel: string): string
 
 /** Rewrite a moved component's import specifier across one source file. */
 export function rewriteMovedImport(content: string, move: ComponentMove): { content: string; changed: boolean } {
-    const re = new RegExp(String.raw`(from\s*['"][^'"]*?)${escapeRegExp(move.fromImport)}(['"])`, 'g');
+    const re = new RegExp(String.raw`((?:\bfrom\s*|\b(?:import|require)\s*\(\s*)['"][^'"]*?)${escapeRegExp(move.fromImport)}(['"])`, 'g');
     let changed = false;
     const next = content.replaceAll(re, (...[, pre, quote]: [unknown, string, string]) => {
         changed = true;

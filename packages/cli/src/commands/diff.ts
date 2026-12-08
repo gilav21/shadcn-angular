@@ -48,7 +48,7 @@ export async function diff(components: string[], options: DiffOptions): Promise<
 
     const names = components.length > 0
         ? components as ComponentName[]
-        : await installedComponents(targets);
+        : await installedComponents(cwd, targets);
 
     let differing = 0;
     let unknown = 0;

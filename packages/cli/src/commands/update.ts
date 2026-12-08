@@ -9,7 +9,7 @@ import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { resolveDependencies } from '../core/resolve.js';
 import {
     detectConflicts, collectBreakingChanges, collectSuggestedAddons, printBreakingChanges,
-    installedComponents, resolveInstallTargets, kindOf, targetDirFor,
+    componentsWithConflictMarkers, installedComponents, resolveInstallTargets, kindOf, targetDirFor,
     type AddOptions, type ConflictCheckResult, type InstallTargets,
 } from '../core/plan.js';
 import { performInstall, previewComponentMerges, type InstallResult, type MergePreview } from '../core/install.js';
@@ -29,7 +29,7 @@ export async function resolveUpdateTargets(
         if (invalid.length) throw new Error(`Unknown component(s): ${invalid.join(', ')}`);
         return names as ComponentName[];
     }
-    return installedComponents(resolveInstallTargets(cwd, config));
+    return installedComponents(cwd, resolveInstallTargets(cwd, config));
 }
 
 export interface ClosurePartition {
@@ -226,16 +226,21 @@ async function warnCustomized(
     modified: ComponentName[], cwd: string, targets: InstallTargets, options: AddOptions,
 ): Promise<void> {
     if (modified.length === 0) return;
+    const held = options.overwrite ? [] : await componentsWithConflictMarkers(targets, modified);
+    if (held.length > 0) {
+        console.log(chalk.yellow(`\nNot updated until you resolve their conflict markers: ${held.join(', ')}`));
+    }
+    const mergeable = modified.filter(name => !held.includes(name));
     const manifest = await readManifest(cwd);
     const localContent = new Map<string, string>();
-    for (const name of modified) {
+    for (const name of mergeable) {
         const dir = targetDirFor(targets, kindOf(name));
         for (const file of registry[name].files) {
             const p = path.join(dir, file);
             if (await fs.pathExists(p)) localContent.set(file, await fs.readFile(p, 'utf-8'));
         }
     }
-    const customized = customizedAmong(modified, manifest, localContent, n => registry[n].files);
+    const customized = customizedAmong(mergeable, manifest, localContent, n => registry[n].files);
     if (customized.length === 0) return;
     printCustomizedAdvice(classifyCustomized(
         customized, !!options.overwrite, n => getComponentRef(manifest, n) !== undefined,

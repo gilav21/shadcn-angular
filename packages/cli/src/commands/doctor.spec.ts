@@ -12,7 +12,7 @@ import { fetchAndTransform } from '../core/fetch.js';
 import { installPackages } from '../utils/package-manager.js';
 import { scanLayouts } from '../core/layout.js';
 import { collectLibDrift, refreshLibFiles, classifyLibFile } from '../core/lib-reconcile.js';
-import { collectStaleReport, rewriteMovedImports } from '../core/clean-reinstall.js';
+import { collectStaleReport, isStillImported, rewriteMovedImports } from '../core/clean-reinstall.js';
 import { hashContent, type Manifest } from '../core/manifest.js';
 
 vi.mock('fs-extra', () => ({
@@ -51,12 +51,19 @@ vi.mock('../core/lib-reconcile.js', () => ({
 vi.mock('../core/clean-reinstall.js', () => ({
   collectStaleReport: vi.fn(async () => ({ entries: [] })),
   rewriteMovedImports: vi.fn(async () => []),
+  isStillImported: vi.fn(async () => false),
 }));
 vi.mock('../core/breaking-scan.js', () => ({
   printBreakingUsages: vi.fn(async () => undefined),
 }));
 
 const cfg = getDefaultConfig();
+
+/** Exactly button's own files and spec (a looser match also installs `button-group` and the like). */
+function isButtonFile(p: string): boolean {
+  const norm = String(p).replaceAll('\\', '/');
+  return [...registry['button'].files, ...registry['button'].testFiles ?? []].some(f => norm.endsWith('/ui/' + f));
+}
 
 type AnyMock = ReturnType<typeof vi.fn>;
 /** Narrow a mocked module export to its mock handle (the module IS mocked above). */
@@ -80,6 +87,7 @@ beforeEach(() => {
   asMock(refreshLibFiles).mockResolvedValue({ refreshed: [], warnings: [] });
   asMock(collectStaleReport).mockResolvedValue({ entries: [] });
   asMock(rewriteMovedImports).mockResolvedValue([]);
+  asMock(isStillImported).mockResolvedValue(false);
 });
 
 describe('collectDoctorReport', () => {
@@ -92,6 +100,20 @@ describe('collectDoctorReport', () => {
     (fs.readFile as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('LOCAL EDIT');
     const report = await collectDoctorReport('/proj', cfg, { branch: 'master' });
     expect(report.modified).toContain('button');
+    expect(report.ok).toBe(false);
+  });
+
+  it('is not healthy while a shipped spec holds conflict markers, though every source file is current', async () => {
+    const spec = registry['button'].testFiles![0];
+    asMock(fs.pathExists).mockImplementation(async (p: string) => isButtonFile(p));
+    asMock(fs.readFile).mockImplementation(async (p: string) =>
+      String(p).replaceAll('\\', '/').endsWith(spec) ? '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n' : 'REMOTE');
+
+    const report = await collectDoctorReport('/proj', cfg, { branch: 'master' });
+
+    // Nothing else is wrong, so the markers alone decide the verdict.
+    expect([report.modified, report.missingFiles, report.missingNpmDeps]).toEqual([[], [], []]);
+    expect(report.conflicted).toEqual(['button']);
     expect(report.ok).toBe(false);
   });
 
@@ -122,7 +144,7 @@ describe('installedComponents', () => {
     (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
       async (p: string) => String(p).replaceAll('\\', '/').endsWith(laterFile),
     );
-    const installed = await installedComponents({ uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
+    const installed = await installedComponents('/proj', { uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
     expect(installed).toContain(multi);
   });
 
@@ -139,20 +161,27 @@ describe('installedComponents', () => {
     (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
       async (p: string) => base.some(f => String(p).replaceAll('\\', '/').endsWith('/' + f)),
     );
-    const installed = await installedComponents({ uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
+    const installed = await installedComponents('/proj', { uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
     expect(installed).toContain('rich-text-editor');
     expect(installed).not.toContain('rich-text-editor/history');
     expect(installed).not.toContain('rich-text-editor/slash-commands');
   });
 
-  it('finds a block in the blocks directory, and does not look for it in the ui directory', async () => {
+  it.each([
+    ['the lockfile records it', true],
+    ['it is the person\'s own page under the same name', false],
+  ])('finds a block in the blocks directory only when %s', async (...[, recorded]: [string, boolean]) => {
     const block = getComponentNames().find(n => registry[n].type === 'block')!;
     const blockFile = registry[block].files[0];
-    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
-      async (p: string) => String(p).replaceAll('\\', '/') === `/proj/blocks/${blockFile}`,
-    );
-    const installed = await installedComponents({ uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
-    expect(installed).toEqual([block]);
+    asMock(fs.pathExists).mockImplementation(async (p: string) => {
+      const norm = String(p).replaceAll('\\', '/');
+      return norm === `/proj/blocks/${blockFile}` || norm.endsWith('components.lock.json');
+    });
+    asMock(fs.readJson).mockResolvedValue({
+      version: 2, files: recorded ? { [blockFile]: { sha256: 'abc', component: block } } : {},
+    } satisfies Manifest);
+    const installed = await installedComponents('/proj', { uiDir: '/proj/ui', blocksDir: '/proj/blocks' });
+    expect(installed).toEqual(recorded ? [block] : []);
   });
 });
 
@@ -174,7 +203,7 @@ function makeReport(partial: Partial<DoctorReport>): DoctorReport {
   return {
     missingFiles: [], modified: [], userEdited: [], updateAvailable: [],
     legacy: [], missingNpmDeps: [], libStale: [], libMissing: [], libUserEdited: [],
-    unchecked: [], stale: [], ok: false, ...partial,
+    unchecked: [], conflicted: [], stale: [], ok: false, ...partial,
   };
 }
 
@@ -382,6 +411,25 @@ describe('doctorFixCore', () => {
     expect(fs.remove).not.toHaveBeenCalled();
     expect(rewriteMovedImports).not.toHaveBeenCalled();
     expect(actions.some(a => a.includes(`${move.fromFile} has your changes`))).toBe(true);
+  });
+
+  it('keeps the old file while something still imports it', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
+    asMock(isStillImported).mockResolvedValue(true);
+
+    const actions = await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    expect(fs.remove).not.toHaveBeenCalled();
+    expect(actions.some(a => a.startsWith(`Did not remove ${move.fromFile}`))).toBe(true);
   });
 
   it('does not move while a dependency still holds conflict markers', async () => {
@@ -706,6 +754,21 @@ describe('doctor (command)', () => {
     const options = { branch: 'master' };
     await doctor(options);
     expect(options).toMatchObject({ registry: 'https://example.test/registry' });
+  });
+
+  it('--fix does not call a component with unresolved markers "only your edits": it names it and fails', async () => {
+    asMock(fs.pathExists).mockImplementation(async (p: string) =>
+      isButtonFile(p) || String(p).endsWith('components.lock.json'));
+    asMock(fs.readJson).mockResolvedValue({
+      version: 2,
+      files: Object.fromEntries(registry['button'].files.map(f => [f, { sha256: hashContent('ORIGINAL'), component: 'button' }])),
+    } satisfies Manifest);
+    asMock(fs.readFile).mockResolvedValue('<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+
+    await expect(doctor({ branch: 'master', fix: true })).rejects.toThrow(ProcessExitError);
+
+    expect(output()).toContain('Unresolved conflict markers (resolve them before building):');
+    expect(output()).not.toContain('Nothing to repair');
   });
 
   it('--dry-run prints the fix plan and writes nothing', async () => {

@@ -10,7 +10,7 @@ vi.mock('../registry/component-baselines.js', () => ({
     COMPONENT_BASELINES: [componentFileHash('export const pristine = 1;\n', 'ui', '@/components/lib')],
 }));
 
-const { collectStaleReport, rewriteMovedImport, COMPONENT_MOVES } = await import('./clean-reinstall.js');
+const { collectStaleReport, isStillImported, rewriteMovedImport, COMPONENT_MOVES } = await import('./clean-reinstall.js');
 
 describe('rewriteMovedImport', () => {
     it('re-points a moved import specifier, preserving the alias prefix', () => {
@@ -19,6 +19,12 @@ describe('rewriteMovedImport', () => {
         const out = rewriteMovedImport(src, move);
         expect(out.changed).toBe(true);
         expect(out.content).toContain(`from '@/components/ui/page-renderer'`);
+    });
+
+    it('re-points a lazy route\'s dynamic import too', () => {
+        const move = COMPONENT_MOVES.find(m => m.toComponent === 'page-renderer')!;
+        const src = `loadComponent: () => import('@/components/ui/page-builder/page-renderer.component'),\n`;
+        expect(rewriteMovedImport(src, move).content).toContain(`import('@/components/ui/page-renderer')`);
     });
 
     it('leaves unrelated imports untouched', () => {
@@ -74,6 +80,15 @@ describe('collectStaleReport', () => {
         );
         const { entries } = await scan();
         expect(entries.find(e => e.file === move.fromFile)?.action).toBe('migrate');
+    });
+
+    it('sees a barrel still re-exporting a relocated file by its relative path', async () => {
+        const move = COMPONENT_MOVES.find(m => m.toComponent === 'page-renderer')!;
+        await fs.outputFile(path.join(ui, move.fromFile), 'export class PageRendererComponent {}\n');
+        const imported = (): Promise<boolean> => isStillImported(dir, ui, '@/components/ui', move.fromFile);
+        expect(await imported()).toBe(false);
+        await fs.outputFile(path.join(ui, 'page-builder/index.ts'), `export * from './page-renderer.component';\n`);
+        expect(await imported()).toBe(true);
     });
 
     it('keeps what a relocated file imports for as long as that file is still there', async () => {

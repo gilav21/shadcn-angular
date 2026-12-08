@@ -71,7 +71,8 @@ describe('resolveUpdateTargets', () => {
 
   it('detects an installed block, which lives in the blocks directory', async () => {
     (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) =>
-      String(p).replaceAll('\\', '/').includes('/components/blocks/login/'));
+      /(?:\/components\/blocks\/login\/)|(?:components\.lock\.json$)/.test(String(p).replaceAll('\\', '/')));
+    (fs.readJson as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(manifestFor('login', 'ORIGINAL'));
     const config = { ...getDefaultConfig(), aliases: { ...getDefaultConfig().aliases, blocks: '@/components/blocks' } };
     const targets = await resolveUpdateTargets([], '/proj', config);
     expect(targets).toEqual(['login']);
@@ -392,6 +393,18 @@ describe('update (command)', () => {
     await update(['login'], opts({ yes: true }));
 
     expect(output()).toContain('update will 3-way merge the upstream changes into them');
+  });
+
+  it('does not promise a merge for a component still holding conflict markers', async () => {
+    asMock(fs.pathExists).mockResolvedValue(true);
+    asMock(fs.readJson).mockResolvedValue(manifestFor('button', 'ORIGINAL', 'abc123'));
+    asMock(fs.readFile).mockResolvedValue('<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+    asMock(detectConflicts).mockResolvedValue(conflictResult({ conflicting: ['button'] }));
+
+    await update(['button'], opts({ yes: true }));
+
+    expect(output()).toContain('Not updated until you resolve their conflict markers: button');
+    expect(output()).not.toContain('3-way merge the upstream changes');
   });
 
   it('warns that an edited component WITHOUT a baseline cannot be merged', async () => {

@@ -344,15 +344,19 @@ describe('project-wide steps that fail', () => {
 
 describe('a file still holding conflict markers', () => {
     it('is left as it is, and the install says so instead of passing it off as updated', async () => {
-        const name = define({ name: 'int-marked', files: ['int-marked/a.ts'] });
+        const name = define({ name: 'int-marked', files: ['int-marked/a.ts', 'int-marked/b.ts'] });
         const marked = '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n';
         write(path.join(ui, 'int-marked/a.ts'), marked);
+        write(path.join(ui, 'int-marked/b.ts'), 'older\n');
 
         const result = await install({ components: [name], overwrite: [name] });
 
         expect(read(path.join(ui, 'int-marked/a.ts'))).toBe(marked);
         expect(result.warnings).toContainEqual(expect.stringContaining('int-marked/a.ts: it still holds conflict markers'));
         expect(result.installed).toEqual([]);
+        expect(result.mergeReport.unresolved).toEqual(['int-marked/a.ts']);
+        // Its other files wait too: their merge base is the component's ref, which cannot move.
+        expect(read(path.join(ui, 'int-marked/b.ts'))).toBe('older\n');
     });
 });
 

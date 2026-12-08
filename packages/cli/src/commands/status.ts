@@ -152,7 +152,7 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
     const css = await readCss(cssPath);
 
     const report = await collectDoctorReport(cwd, config, opts);
-    const installed = await installedComponents(resolveInstallTargets(cwd, config));
+    const installed = await installedComponents(cwd, resolveInstallTargets(cwd, config));
 
     return {
         tokens: buildTokens(css, config.tailwind.theme),

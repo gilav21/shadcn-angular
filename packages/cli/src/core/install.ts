@@ -4,7 +4,7 @@ import { fetchAndTransform, fetchLibContent, normalizeContent, type SourceKind }
 import { FELL_BACK_ADVICE, LIB_DIFFERS_ADVICE } from './install-advice.js';
 import { resolveDependencies } from './resolve.js';
 import {
-    detectConflicts, summarizePlan, resolveInstallTargets, kindOf, targetDirFor, contentKey,
+    detectConflicts, summarizePlan, resolveInstallTargets, kindOf, targetDirFor, contentKey, filesWithConflictMarkers,
     type AddOptions, type ConflictCheckResult, type InstallPlan, type InstallTargets, type UncheckedComponent,
 } from './plan.js';
 import { type Config, type TestRunner, getPrefix } from '../utils/config.js';
@@ -144,7 +144,6 @@ async function writeFileSet(
             const outcome = await mergeWriteFile(file, await mergeContextFor(file, component, ctx, kind, stage === 'test'));
             outcomes.push(outcome);
             if (outcome === 'fellback-kept') warnFellBack(file, ctx.warnings);
-            if (outcome === 'unresolved') ctx.warnings.push(`Skipped ${file}: it still holds conflict markers, so nothing was written. Resolve them and run the command again.`);
         } catch (err: unknown) {
             ctx.failures.push({ stage, component: component.name, file, message: messageOf(err) });
             failed++;
@@ -354,7 +353,7 @@ async function writeAllComponents(
         if (writeCtx.currentRef && shouldAdvanceRef(outcomes, failed)) {
             recordComponentRef(writeCtx.manifest, name, writeCtx.currentRef);
         }
-        if (failed === 0 && !outcomes.includes('unresolved')) installed.push(name);
+        if (failed === 0) installed.push(name);
     }
     return installed;
 }
@@ -371,6 +370,28 @@ function resolveForcedSet(
     if (input.options.overwrite) return new Set(finalComponents);
     if (input.forceOverwrite) return new Set(toOverwrite);
     return new Set();
+}
+
+/**
+ * A component with a file still holding conflict markers is left wholly alone: writing its other
+ * files would record them as brought up to date while its ref, their merge base, stays behind, and
+ * the next update would redo (and conflict again on) what the person had already resolved. A
+ * forced overwrite replaces the markers, so it holds nothing back.
+ */
+async function holdBackConflicted(
+    components: ComponentName[], forced: ReadonlySet<ComponentName>, targets: InstallTargets,
+    warnings: string[], report: MergeReport,
+): Promise<ComponentName[]> {
+    const writable: ComponentName[] = [];
+    for (const name of components) {
+        const marked = forced.has(name) ? [] : await filesWithConflictMarkers(targets, name);
+        if (marked.length === 0) writable.push(name);
+        for (const file of marked) {
+            report.unresolved.push(file);
+            warnings.push(`Skipped ${file}: it still holds conflict markers, so nothing of ${name} was written. Resolve them and run the command again.`);
+        }
+    }
+    return writable;
 }
 
 /**
@@ -437,13 +458,14 @@ export async function performInstall(input: InstallInput): Promise<InstallResult
         options: input.options, utilsAlias, contentCache: result.contentCache, prefix, warnings, failures,
         manifest, currentRef, report, includeTests, testRunner, testsFor,
     };
-    const installed = await writeAllComponents(finalComponents, targets, baseCtx, result.peerFilesToUpdate, forcedSet);
+    const writable = await holdBackConflicted(finalComponents, forcedSet, targets, warnings, report);
+    const installed = await writeAllComponents(writable, targets, baseCtx, result.peerFilesToUpdate, forcedSet);
 
     const libDir = resolveProjectPath(input.cwd, aliasToProjectPath(utilsAlias));
-    await installLibFiles(new Set(finalComponents), libDir, input.options, reporter, manifest);
-    await installTestShim({ finalComponents, testsFor, includeTests, testRunner, libDir }, input, reporter, manifest);
-    await installNpmDependencies(finalComponents, input.cwd, reporter);
-    const pruned = await pruneObsoleteFiles(finalComponents, { targetDir, manifest, warnings, prefix, utilsAlias });
+    await installLibFiles(new Set(writable), libDir, input.options, reporter, manifest);
+    await installTestShim({ finalComponents: writable, testsFor, includeTests, testRunner, libDir }, input, reporter, manifest);
+    await installNpmDependencies(writable, input.cwd, reporter);
+    const pruned = await pruneObsoleteFiles(writable, { targetDir, manifest, warnings, prefix, utilsAlias });
     await ensureShortcutService(targetDir, input.cwd, input.config, input.options);
     try {
         await writeManifest(input.cwd, manifest);
@@ -572,7 +594,10 @@ export async function previewComponentMerges(
         const component = registry[name];
         const kind = kindOf(name);
         const ctx: WriteFilesContext = { ...base, targetDir: targetDirFor(targets, kind), kind };
-        for (const file of component.files) {
+        // Mirrors holdBackConflicted: only the files in the way are listed, nothing else would change.
+        const marked = base.forceWholeFile ? [] : await filesWithConflictMarkers(targets, name);
+        previews.push(...marked.map((file): MergePreview => ({ file, outcome: 'unresolved' })));
+        for (const file of marked.length > 0 ? [] : component.files) {
             try {
                 const decision = await previewMergeFile(file, await mergeContextFor(file, component, ctx, kind));
                 previews.push({ file, outcome: decision.outcome });
