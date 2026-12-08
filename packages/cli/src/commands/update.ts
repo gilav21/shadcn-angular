@@ -12,10 +12,11 @@ import {
     componentsWithConflictMarkers, installedComponents, resolveInstallTargets, kindOf, targetDirFor,
     type AddOptions, type ConflictCheckResult, type InstallTargets,
 } from '../core/plan.js';
-import { performInstall, previewComponentMerges, type InstallResult, type MergePreview } from '../core/install.js';
+import { performInstall, previewComponentMerges, type InstallResult, type InstallInput, type MergePreview } from '../core/install.js';
 import { resolveTestInstall } from '../utils/test-runner.js';
 import { printBreakingUsages } from '../core/breaking-scan.js';
 import { printBindingCodemodReport, rewriteBreakingBindings } from '../core/binding-codemod.js';
+import { componentsLeftBehind } from '../core/install-outcome.js';
 import { scanLayouts } from '../core/layout.js';
 import { readManifest, fileStatus, getComponentRef, type Manifest } from '../core/manifest.js';
 import { reportMergeSummary, printUnchecked, printFailures, isNonInteractive, exitIfIncomplete } from './merge-report.js';
@@ -311,23 +312,37 @@ async function applyUpdates(
     return result;
 }
 
-/**
- * The breaking-change notes, the consumer's own call sites, and the template
- * rewrites: scanned before the files change hands so the report names the
- * consumer's templates; written only on an explicit `--fix`, never on `--dry-run`.
- */
-async function reportBreaking(
-    touched: ComponentName[], cwd: string, config: Config, options: AddOptions,
-): Promise<void> {
-    printBreakingChanges(touched);
-    const managed = [config.aliases.ui, config.aliases.blocks]
+/** The directories we install into, which the consumer-code scans skip. */
+function managedDirs(cwd: string, config: Config): string[] {
+    return [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    await printBreakingUsages(touched, cwd, managed);
-    const codemods = await rewriteBreakingBindings(touched, cwd, managed, {
+}
+
+/** The breaking-change notes and the consumer's own call sites, before the files change hands. */
+async function reportBreaking(touched: ComponentName[], cwd: string, config: Config): Promise<void> {
+    printBreakingChanges(touched);
+    await printBreakingUsages(touched, cwd, managedDirs(cwd, config));
+}
+
+/** Template rewrites for the new API: written only on an explicit `--fix`, never on `--dry-run`. */
+async function rewriteTemplates(
+    names: ComponentName[], cwd: string, config: Config, options: AddOptions,
+): Promise<void> {
+    const codemods = await rewriteBreakingBindings(names, cwd, managedDirs(cwd, config), {
         write: Boolean(options.fix) && !options.dryRun,
     });
     printBindingCodemodReport(codemods, cwd, { fix: Boolean(options.fix), dryRun: Boolean(options.dryRun) });
+}
+
+/** Everything `--dry-run` would do, shown without writing. */
+async function finishDryRun(
+    touched: ComponentName[], conflicts: ConflictCheckResult, input: InstallInput,
+): Promise<void> {
+    await rewriteTemplates(touched, input.cwd, input.config, input.options);
+    printMergePreview(await previewComponentMerges(conflicts.conflicting, conflicts, input));
+    console.log(chalk.dim('\n[Dry Run] No changes written.'));
+    exitIfIncomplete({ unchecked: conflicts.unchecked });
 }
 
 export async function update(names: string[], options: AddOptions): Promise<void> {
@@ -370,19 +385,18 @@ export async function update(names: string[], options: AddOptions): Promise<void
     const held = await warnCustomized(conflicts.conflicting, cwd, installTargets, options);
     // A held component stays at its old API, so its breaking changes (and `--fix` rewrites) wait.
     const touched = [...conflicts.conflicting, ...conflicts.toInstall].filter(name => !held.includes(name));
-    await reportBreaking(touched, cwd, config, options);
+    await reportBreaking(touched, cwd, config);
 
     if (options.dryRun) {
-        printMergePreview(await previewComponentMerges(
-            conflicts.conflicting, conflicts, { components: [...universe], cwd, config, options },
-        ));
-        console.log(chalk.dim('\n[Dry Run] No changes written.'));
-        exitIfIncomplete({ unchecked: conflicts.unchecked });
+        await finishDryRun(touched, conflicts, { components: [...universe], cwd, config, options });
         return;
     }
 
     const result = await applyUpdates(universe, conflicts, cwd, config, options, tests);
     const hadConflicts = reportMergeSummary(result.mergeReport);
+    // Only after the install: a template must not move to an API its component did not get.
+    const behind = componentsLeftBehind(result);
+    await rewriteTemplates(touched.filter(name => !behind.has(name)), cwd, config, options);
 
     const suggestedAddons = collectSuggestedAddons(collectBreakingChanges(touched));
     const uninstalledAddons = await filterUninstalledAddons(

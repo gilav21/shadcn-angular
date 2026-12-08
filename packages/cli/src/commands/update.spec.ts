@@ -9,6 +9,7 @@ import { getConfig, getDefaultConfig, type Config } from '../utils/config.js';
 import { emptyManifest, recordFile, hashContent, type Manifest } from '../core/manifest.js';
 import { registry, type ComponentName } from '../registry/index.js';
 import { resolveDependencies } from '../core/resolve.js';
+import { rewriteBreakingBindings } from '../core/binding-codemod.js';
 import { detectConflicts, type AddOptions, type ConflictCheckResult } from '../core/plan.js';
 import { performInstall, previewComponentMerges, type InstallResult } from '../core/install.js';
 import { scanLayouts } from '../core/layout.js';
@@ -48,6 +49,10 @@ vi.mock('./merge-report.js', async (importOriginal) => ({
   reportMergeSummary: vi.fn(() => false),
 }));
 vi.mock('./apply.js', () => ({ apply: vi.fn(async () => undefined) }));
+vi.mock('../core/binding-codemod.js', () => ({
+  rewriteBreakingBindings: vi.fn(async () => ({})),
+  printBindingCodemodReport: vi.fn(),
+}));
 
 type AnyMock = ReturnType<typeof vi.fn>;
 /** Narrow a mocked module export to its mock handle (the module IS mocked above). */
@@ -541,6 +546,17 @@ describe('update (command)', () => {
 
       expect(apply).toHaveBeenCalledWith('data-table/context-menu', [], options);
       expect(apply).toHaveBeenCalledWith('data-table/export', [], options);
+    });
+
+    it('offers nothing to rewrite for a component the install could not write', async () => {
+      asMock(performInstall).mockResolvedValue(installResult({
+        installed: [],
+        failures: [{ stage: 'component', component: 'data-table', file: 'data-table/data-table.component.ts', message: 'x' }],
+      }));
+
+      await expect(update(['data-table'], opts({ yes: true, fix: true }))).rejects.toThrow();
+
+      expect(rewriteBreakingBindings).toHaveBeenCalledWith([], expect.anything(), expect.anything(), { write: true });
     });
 
     it('holds the new-API advice back for a component still holding conflict markers', async () => {

@@ -108,9 +108,10 @@ export async function collectDoctorReport(
         localStatus[name] = await worstLocalStatus(manifest, targetDirFor(targets, kindOf(name)), name);
     }
     const drift = classifyDrift(modified, localStatus);
-    const { updateAvailable } = drift;
-    // `update` leaves a conflicted component alone, so it is not listed as one it would merge.
-    const userEdited = drift.userEdited.filter(name => !conflicted.includes(name as ComponentName));
+    // An install leaves a conflicted component alone, so it is not listed as one it would write.
+    const writable = (name: string): boolean => !conflicted.includes(name as ComponentName);
+    const userEdited = drift.userEdited.filter(writable);
+    const updateAvailable = drift.updateAvailable.filter(writable);
     const { legacy } = await scanLayouts(targetDir, getPrefix(config));
 
     const libDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.utils));
@@ -173,7 +174,8 @@ export interface DoctorFixPlan {
 
 /** Map a doctor report to the repair actions `--fix` would take. */
 export function buildFixPlan(report: DoctorReport): DoctorFixPlan {
-    const reinstall = [...new Set([...report.missingFiles, ...report.updateAvailable])] as ComponentName[];
+    const reinstall = [...new Set([...report.missingFiles, ...report.updateAvailable])]
+        .filter(name => !report.conflicted.includes(name)) as ComponentName[];
     const refreshLib = [...new Set([...report.libMissing, ...report.libStale])];
     const stalePrune = report.stale.filter(e => e.action === 'prune').map(e => e.file);
     const staleMigrate = report.stale.filter(e => e.action === 'migrate');
@@ -385,7 +387,8 @@ async function migrateOneMove(
     }
     const rewritten = await rewriteMovedImports(cwd, move);
     if (await isStillImported(cwd, targetDir, config.aliases.ui || 'src/components/ui', move.fromFile)) {
-        actions.push(`Did not remove ${move.fromFile}: something still imports it. Point that import at ${move.toComponent}, then delete the file.`, ...warnings);
+        const repointed = rewritten.length ? ` (already re-pointed: ${rewritten.join(', ')})` : '';
+        actions.push(`Did not remove ${move.fromFile}: something still imports it${repointed}. Point that import at ${move.toComponent}, then delete the file.`, ...warnings);
         return;
     }
     await fs.remove(path.join(targetDir, move.fromFile));

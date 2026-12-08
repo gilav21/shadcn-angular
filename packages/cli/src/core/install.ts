@@ -14,7 +14,7 @@ import { hasJestGlobals } from '../utils/test-runner.js';
 import { writeShortcutRegistryIndex, type ShortcutRegistryEntry } from '../utils/shortcut-registry.js';
 import { registry, type ComponentDefinition, type ComponentName } from '../registry/index.js';
 import { resolveProjectPath, resolveInside, aliasToProjectPath } from '../utils/paths.js';
-import { readManifest, writeManifest, recordFile, recordComponentRef, fileStatus, removeFiles, type Manifest } from './manifest.js';
+import { readManifest, writeManifest, recordFile, recordComponentRef, getComponentRef, fileStatus, removeFiles, type Manifest } from './manifest.js';
 import { resolveRef } from './ref.js';
 import { mergeWriteFile, previewMergeFile, emptyMergeReport, shouldAdvanceRef, type MergeReport, type MergeOutcome, type MergeWriteContext } from './merge.js';
 import { isPristineLib } from './lib-reconcile.js';
@@ -335,14 +335,28 @@ function prunePeerFilesForDeclined(declined: ComponentName[], finalComponents: C
     }
 }
 
+/**
+ * A file two components share is merged once, by whichever reaches it first, so the one able to do
+ * most with it goes first: a forced overwrite, then one with a ref to merge from.
+ */
+function writeOrder(
+    components: readonly ComponentName[], forced: ReadonlySet<ComponentName>, manifest: Manifest,
+): ComponentName[] {
+    const rank = (name: ComponentName): number => {
+        if (forced.has(name)) return 0;
+        return getComponentRef(manifest, name) ? 1 : 2;
+    };
+    return [...components].sort((a, b) => rank(a) - rank(b));
+}
+
 async function writeAllComponents(
     finalComponents: ComponentName[], targets: InstallTargets,
     ctx: Omit<WriteFilesContext, 'targetDir' | 'kind' | 'forceWholeFile'>,
     peerFilesToUpdate: Set<string>,
     forcedSet: Set<ComponentName>,
 ): Promise<ComponentName[]> {
-    const installed: ComponentName[] = [];
-    for (const name of finalComponents) {
+    const installed = new Set<ComponentName>();
+    for (const name of writeOrder(finalComponents, forcedSet, ctx.manifest)) {
         const component = registry[name];
         const kind = kindOf(name);
         const dir = targetDirFor(targets, kind);
@@ -359,9 +373,9 @@ async function writeAllComponents(
         if (writeCtx.currentRef && shouldAdvanceRef(outcomes, failed)) {
             recordComponentRef(writeCtx.manifest, name, writeCtx.currentRef);
         }
-        if (failed === 0) installed.push(name);
+        if (failed === 0) installed.add(name);
     }
-    return installed;
+    return finalComponents.filter(name => installed.has(name));
 }
 
 /**

@@ -381,6 +381,22 @@ describe('a file a base and its addon both ship', () => {
     });
 });
 
+describe('a shared file when only the second component can overwrite or merge it', () => {
+    it('is still overwritten for the one the person chose to overwrite', async () => {
+        const spec = 'int-owned/s.spec.ts';
+        const addon = define({ name: 'int-new-addon', files: ['int-new-addon/own.ts'], testFiles: [spec] });
+        const base = define({ name: 'int-owned', files: ['int-owned/s.ts'], testFiles: [spec] });
+        write(path.join(ui, 'int-owned/s.ts'), '// my edit\n');
+        write(path.join(ui, spec), '// my spec edit\n');
+
+        // The new addon comes first, as `add` lists new components before overwritten ones.
+        const result = await install({ components: [addon, base], overwrite: [base], forceOverwrite: true, includeTests: true });
+
+        expect(read(path.join(ui, spec))).toBe(upstream('component', spec));
+        expect(result.installed).toEqual([addon, base]);
+    });
+});
+
 describe('previewComponentMerges (update --dry-run)', () => {
     const emptyScan = (): Parameters<typeof previewComponentMerges>[1] => ({
         toInstall: [], toSkip: [], conflicting: [], peerFilesToUpdate: new Set<string>(),

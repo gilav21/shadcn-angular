@@ -422,10 +422,12 @@ describe('update_component', () => {
     expect(out.libWarnings).toEqual(['lib warn']);
   });
 
-  it('rewrites templates only for the components it actually wrote', async () => {
-    vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), {
-      failures: [{ stage: 'component', component: 'button', file: 'button/button.component.ts', message: 'still holds conflict markers' }],
-    }));
+  it.each([
+    ['failed to write', { failures: [{ stage: 'component' as const, component: 'button', file: 'button/button.component.ts', message: 'x' }] }],
+    ['could not be fetched', { unchecked: [{ name: 'button' as const, file: 'button/button.component.ts', reason: 'offline' }] }],
+    ['kept an edited file', { mergeReport: { ...emptyMergeReport(), fellBack: ['button/button.component.ts'] } }],
+  ])('does not rewrite templates for a component that %s', async (...[, outcome]) => {
+    vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), outcome));
 
     await call('update_component', { names: ['button', 'badge'], fix: true });
 

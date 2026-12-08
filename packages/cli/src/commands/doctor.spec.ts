@@ -216,6 +216,11 @@ describe('buildFixPlan', () => {
     expect(plan.hasActions).toBe(true);
   });
 
+  it('never schedules a component with conflict markers for reinstall', () => {
+    const plan = buildFixPlan(makeReport({ missingFiles: ['badge', 'card'], conflicted: ['badge'] }));
+    expect(plan.reinstall).toEqual(['card']);
+  });
+
   it('never schedules user-edited components for reinstall', () => {
     const plan = buildFixPlan(makeReport({
       modified: ['badge'], userEdited: ['badge'],
@@ -422,6 +427,7 @@ describe('doctorFixCore', () => {
     };
     asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
     asMock(isStillImported).mockResolvedValue(true);
+    asMock(rewriteMovedImports).mockResolvedValue(['src/app/app.component.ts']);
 
     const actions = await doctorFixCore(
       '/proj', cfg, { branch: 'master' },
@@ -429,7 +435,7 @@ describe('doctorFixCore', () => {
     );
 
     expect(fs.remove).not.toHaveBeenCalled();
-    expect(actions.some(a => a.startsWith(`Did not remove ${move.fromFile}`))).toBe(true);
+    expect(actions.some(a => a.startsWith(`Did not remove ${move.fromFile}`) && a.includes('src/app/app.component.ts'))).toBe(true);
   });
 
   it('does not move while a dependency still holds conflict markers', async () => {
