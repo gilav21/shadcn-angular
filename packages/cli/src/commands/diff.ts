@@ -13,6 +13,7 @@ interface DiffOptions {
 function printFileDiffs(files: FileDiff[]): void {
     for (const f of files) {
         if (f.diff) console.log(colorizeDiff(f.diff));
+        if (f.missing) console.log(chalk.yellow(`  Missing locally: ${f.file}`));
         if (f.error) console.log(chalk.yellow(`  Could not fetch remote version of ${f.file}`));
     }
 }
@@ -70,7 +71,7 @@ export async function diff(components: string[], options: DiffOptions): Promise<
             console.log(chalk.bold.cyan(`\n${name}:`));
             printFileDiffs(cd.files);
             if (cd.files.some(f => f.error)) unchecked++;
-            if (cd.files.some(f => f.diff)) differing++;
+            if (cd.files.some(f => f.diff || f.missing)) differing++;
         }
     }
 

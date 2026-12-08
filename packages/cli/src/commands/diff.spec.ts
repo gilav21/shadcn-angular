@@ -78,6 +78,19 @@ describe('diff', () => {
         expect(vi.mocked(diffComponentFiles).mock.calls.map(c => c[0])).toEqual(['button']);
     });
 
+    it('names a missing file and does not call the component up to date', async () => {
+        vi.mocked(diffComponentFiles).mockResolvedValue({
+            name: 'button', hasChanges: true, files: [{ file: 'button/index.ts', diff: null, missing: true }],
+        });
+
+        await diff(['button'], { branch: 'master' });
+
+        const out = logged.join('\n');
+        expect(out).toContain('Missing locally: button/index.ts');
+        expect(out).toContain('1 component(s) have differences.');
+        expect(out).not.toContain('up to date');
+    });
+
     it('reports a real difference without failing', async () => {
         vi.mocked(diffComponentFiles).mockResolvedValue({
             name: 'button', hasChanges: true, files: [{ file: 'button/button.component.ts', diff: '@@ -1 +1 @@\n-a\n+b' }],

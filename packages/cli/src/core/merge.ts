@@ -65,6 +65,8 @@ export function classifyMerge(inputs: MergeInputs): MergeDecision {
 export interface MergeReport {
     mergedClean: string[];
     mergedConflicted: string[];
+    /** Files left untouched because they still hold an earlier merge's conflict markers. */
+    unresolved: string[];
     /** Files that were absent → newly written whole (`created`). */
     created: string[];
     /** Unedited files fast-pathed to upstream (`refreshed`, no edits lost). */
@@ -77,37 +79,35 @@ export interface MergeReport {
 
 export function emptyMergeReport(): MergeReport {
     return {
-        mergedClean: [], mergedConflicted: [],
+        mergedClean: [], mergedConflicted: [], unresolved: [],
         created: [], refreshed: [], overwritten: [],
         skipped: [], fellBack: [],
     };
 }
 
-/** True when a file was written with unresolved conflict markers (drives a non-zero exit in CI). */
+/** True when a file is left holding conflict markers (drives a non-zero exit in CI). */
 export function hasUnresolvedConflicts(report: MergeReport): boolean {
-    return report.mergedConflicted.length > 0;
+    return report.mergedConflicted.length + report.unresolved.length > 0;
 }
+
+const counted = (heading: string, files: readonly string[]): string[] =>
+    files.length === 0 ? [] : [`${heading}: ${files.length}`];
+
+const listed = (heading: string, files: readonly string[], mark: string): string[] =>
+    [...counted(heading, files), ...files.map(f => `  ${mark} ${f}`)];
 
 /** Plain-text summary lines for the post-update report (the caller adds color). */
 export function formatMergeSummary(report: MergeReport): string[] {
-    const lines: string[] = [];
-    if (report.mergedClean.length > 0) {
-        lines.push(`Merged cleanly: ${report.mergedClean.length}`);
-        for (const f of report.mergedClean) lines.push(`  ~ ${f}`);
-    }
-    if (report.mergedConflicted.length > 0) {
-        lines.push(`Merged with conflicts (resolve the <<<<<<< markers): ${report.mergedConflicted.length}`);
-        for (const f of report.mergedConflicted) lines.push(`  ! ${f}`);
-    }
-    if (report.created.length > 0) lines.push(`Added: ${report.created.length}`);
-    if (report.refreshed.length > 0) lines.push(`Refreshed (unedited): ${report.refreshed.length}`);
-    if (report.overwritten.length > 0) lines.push(`Overwrote (local edits discarded): ${report.overwritten.length}`);
-    if (report.skipped.length > 0) lines.push(`Already up to date: ${report.skipped.length}`);
-    if (report.fellBack.length > 0) {
-        lines.push(`Skipped (locally edited, no baseline to merge — re-run with --overwrite to take upstream): ${report.fellBack.length}`);
-        for (const f of report.fellBack) lines.push(`  ~ ${f}`);
-    }
-    return lines;
+    return [
+        ...listed('Merged cleanly', report.mergedClean, '~'),
+        ...listed('Merged with conflicts (resolve the <<<<<<< markers)', report.mergedConflicted, '!'),
+        ...listed('Not updated, still holding conflict markers', report.unresolved, '!'),
+        ...counted('Added', report.created),
+        ...counted('Refreshed (unedited)', report.refreshed),
+        ...counted('Overwrote (local edits discarded)', report.overwritten),
+        ...counted('Already up to date', report.skipped),
+        ...listed('Skipped (locally edited, no baseline to merge — re-run with --overwrite to take upstream)', report.fellBack, '~'),
+    ];
 }
 
 const TALLY_BUCKET: Record<MergeOutcome, keyof MergeReport> = {
@@ -117,7 +117,7 @@ const TALLY_BUCKET: Record<MergeOutcome, keyof MergeReport> = {
     'skipped': 'skipped',
     'merged-clean': 'mergedClean',
     'merged-conflict': 'mergedConflicted',
-    'unresolved': 'mergedConflicted',
+    'unresolved': 'unresolved',
     'fellback-kept': 'fellBack',
 };
 

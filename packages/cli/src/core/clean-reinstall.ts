@@ -163,7 +163,8 @@ async function collectStaleCandidates(
  * Union of ui-import keys referenced by every NON-stale project file. Stale
  * files are excluded as importers — a stale file importing another stale file
  * isn't an external consumer, else the interdependent old layout would protect
- * itself from pruning.
+ * itself from pruning. A move's `fromFile` is NOT excluded: until the migration
+ * removes it (it may be refused) the project still compiles it.
  */
 async function collectImportedKeys(
     projectRoot: string, uiDir: string, uiAlias: string, staleSet: Set<string>,
@@ -193,7 +194,8 @@ export async function collectStaleReport(
 ): Promise<StaleReport> {
     const moveByFile = new Map(COMPONENT_MOVES.map(m => [m.fromFile, m]));
     const candidates = await collectStaleCandidates(uiDir, moveByFile, prefix, utilsAlias);
-    const importedKeys = await collectImportedKeys(projectRoot, uiDir, uiAlias, new Set(candidates));
+    const dead = new Set(candidates.filter(file => !moveByFile.has(file)));
+    const importedKeys = await collectImportedKeys(projectRoot, uiDir, uiAlias, dead);
     return { entries: candidates.map(file => classifyStale(file, moveByFile.get(file), importedKeys)) };
 }
 

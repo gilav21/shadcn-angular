@@ -313,7 +313,8 @@ describe('mergeWriteFile (IO orchestration)', () => {
 
     expect(await mergeWriteFile(FILE, c)).toBe('unresolved');
 
-    expect(c.report.mergedConflicted).toContain(FILE);
+    expect(c.report.unresolved).toContain(FILE);
+    expect(c.report.mergedConflicted).toEqual([]);
     expect(await fs.readFile(path.join(dir, FILE), 'utf-8')).toContain('OURS');
     expect(m.files[FILE].sha256).toBe(hashContent('a\nb\nc\n'));
   });

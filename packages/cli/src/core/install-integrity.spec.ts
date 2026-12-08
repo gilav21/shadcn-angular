@@ -352,6 +352,7 @@ describe('a file still holding conflict markers', () => {
 
         expect(read(path.join(ui, 'int-marked/a.ts'))).toBe(marked);
         expect(result.warnings).toContainEqual(expect.stringContaining('int-marked/a.ts: it still holds conflict markers'));
+        expect(result.installed).toEqual([]);
     });
 });
 

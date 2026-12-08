@@ -33,6 +33,14 @@ describe('reportMergeSummary', () => {
     expect(text).toContain('c.ts');
     expect(text).toContain('<<<<<<<');
   });
+
+  it('fails the run over a file left with old markers, without claiming it wrote them', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    expect(reportMergeSummary(report({ unresolved: ['c.ts'] }))).toBe(true);
+    const text = log.mock.calls.flat().join('\n');
+    expect(text).toContain('c.ts');
+    expect(text).not.toContain('were written');
+  });
 });
 
 describe('reportMergeIfMerged', () => {
@@ -41,6 +49,7 @@ describe('reportMergeIfMerged', () => {
   it.each([
     { row: 'merged cleanly', over: { mergedClean: ['a.ts'] }, prints: true },
     { row: 'merged with conflicts', over: { mergedConflicted: ['a.ts'] }, prints: true },
+    { row: 'left old markers alone', over: { unresolved: ['a.ts'] }, prints: true },
     { row: 'kept an edited file', over: { fellBack: ['a.ts'] }, prints: true },
     { row: 'only wrote new files', over: { created: ['a.ts'], refreshed: ['b.ts'] }, prints: false },
   ])('prints the summary only when something merged or was kept: $row', ({ over, prints }) => {

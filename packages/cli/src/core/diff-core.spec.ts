@@ -86,11 +86,17 @@ const TARGETS = { uiDir: '/proj/ui', blocksDir: '/proj/blocks' };
 describe('diffComponentFiles', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('reports no changes when no files are installed (all null)', async () => {
-    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+  it('reports a registry file that is not on disk as missing, even when the rest match', async () => {
+    const fetch = await import('./fetch.js');
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async (p: string) => !String(p).endsWith('index.ts'));
+    (fs.readFile as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('same');
+    (fetch.fetchAndTransform as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('same');
+
     const cd = await diffComponentFiles('badge', TARGETS, { branch: 'master' }, '@/lib');
-    expect(cd.hasChanges).toBe(false);
-    expect(cd.files.every(f => f.diff === null && f.error === undefined)).toBe(true);
+
+    expect(cd.hasChanges).toBe(true);
+    expect(cd.files.filter(f => f.missing).map(f => f.file)).toEqual(['badge/index.ts']);
   });
 
   it('flags a fetch error as a change so the CLI still reports it', async () => {

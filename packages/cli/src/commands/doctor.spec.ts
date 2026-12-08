@@ -14,7 +14,6 @@ import { scanLayouts } from '../core/layout.js';
 import { collectLibDrift, refreshLibFiles, classifyLibFile } from '../core/lib-reconcile.js';
 import { collectStaleReport, rewriteMovedImports } from '../core/clean-reinstall.js';
 import { hashContent, type Manifest } from '../core/manifest.js';
-import { isPublishedComponentFile } from '../core/published-files.js';
 
 vi.mock('fs-extra', () => ({
   default: {
@@ -22,7 +21,11 @@ vi.mock('fs-extra', () => ({
     remove: vi.fn(async () => undefined), writeJson: vi.fn(async () => undefined),
   },
 }));
-vi.mock('../core/published-files.js', () => ({ isPublishedComponentFile: vi.fn(() => false) }));
+// The one version "we published", as far as these tests are concerned.
+vi.mock('../registry/component-baselines.js', async () => {
+  const { componentFileHash } = await import('../core/baseline.js');
+  return { COMPONENT_BASELINES: [componentFileHash('PUBLISHED EARLIER', 'ui', '@/components/lib')] };
+});
 vi.mock('../core/fetch.js', () => ({
   fetchAndTransform: vi.fn(async () => 'REMOTE'),
   normalizeContent: (s: string) => s.replaceAll('\r\n', '\n').trim(),
@@ -77,7 +80,6 @@ beforeEach(() => {
   asMock(refreshLibFiles).mockResolvedValue({ refreshed: [], warnings: [] });
   asMock(collectStaleReport).mockResolvedValue({ entries: [] });
   asMock(rewriteMovedImports).mockResolvedValue([]);
-  asMock(isPublishedComponentFile).mockReturnValue(false);
 });
 
 describe('collectDoctorReport', () => {
@@ -337,7 +339,6 @@ describe('doctorFixCore', () => {
       toImport: 'page-renderer',
     };
     bentoGridInstalled(null, 'PUBLISHED EARLIER'); // installed before components.lock.json existed
-    asMock(isPublishedComponentFile).mockImplementation((content: string) => content === 'PUBLISHED EARLIER');
     asMock(collectStaleReport)
       .mockResolvedValueOnce({ entries: [{ file: move.fromFile, action: 'migrate', move }] })
       .mockResolvedValueOnce({ entries: [] });
@@ -359,6 +360,28 @@ describe('doctorFixCore', () => {
     expect(written.files[registry['bento-grid'].files[0]].sha256).toBe(hashContent('PUBLISHED EARLIER'));
     expect(asMock(performInstall).mock.calls.map(c => c[0].overwrite)).toEqual([undefined, ['bento-grid']]);
     expect(fs.remove).toHaveBeenCalledWith(expect.stringContaining('page-renderer.component.ts'));
+  });
+
+  it('leaves an old file the person changed, rather than deleting it with their changes', async () => {
+    const move = {
+      fromFile: 'page-builder/page-renderer.component.ts',
+      toComponent: 'page-renderer' as const,
+      fromImport: 'page-builder/page-renderer.component',
+      toImport: 'page-renderer',
+    };
+    asMock(fs.pathExists).mockImplementation(async (p: string) =>
+      String(p).replaceAll('\\', '/').endsWith(move.fromFile));
+    asMock(fs.readFile).mockResolvedValue('MY RENDERER');
+    asMock(collectStaleReport).mockResolvedValue({ entries: [{ file: move.fromFile, action: 'migrate', move }] });
+
+    const actions = await doctorFixCore(
+      '/proj', cfg, { branch: 'master' },
+      buildFixPlan(makeReport({ stale: [{ file: move.fromFile, action: 'migrate', move }] })),
+    );
+
+    expect(fs.remove).not.toHaveBeenCalled();
+    expect(rewriteMovedImports).not.toHaveBeenCalled();
+    expect(actions.some(a => a.includes(`${move.fromFile} has your changes`))).toBe(true);
   });
 
   it('does not move while a dependency still holds conflict markers', async () => {

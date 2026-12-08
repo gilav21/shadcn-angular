@@ -76,6 +76,16 @@ describe('collectStaleReport', () => {
         expect(entries.find(e => e.file === move.fromFile)?.action).toBe('migrate');
     });
 
+    it('keeps what a relocated file imports for as long as that file is still there', async () => {
+        const move = COMPONENT_MOVES.find(m => m.toComponent === 'page-renderer')!;
+        await fs.outputFile(path.join(ui, 'charts/old-chart.component.ts'), PRISTINE_CONTENT);
+        await fs.outputFile(path.join(ui, move.fromFile), `import { x } from '../charts/old-chart.component';\n`);
+
+        const { entries } = await scan();
+
+        expect(entries).toContainEqual({ file: 'charts/old-chart.component.ts', action: 'keep-warn' });
+    });
+
     it('does not flag the new icon/icon.token path when only ./icon.token is imported from icon/', async () => {
         // A consumer-authored file at the OLD flat path that matches no baseline:
         // must not be pruned, and the new icon component's relative import must

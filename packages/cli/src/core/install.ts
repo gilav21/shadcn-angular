@@ -354,7 +354,7 @@ async function writeAllComponents(
         if (writeCtx.currentRef && shouldAdvanceRef(outcomes, failed)) {
             recordComponentRef(writeCtx.manifest, name, writeCtx.currentRef);
         }
-        if (failed === 0) installed.push(name);
+        if (failed === 0 && !outcomes.includes('unresolved')) installed.push(name);
     }
     return installed;
 }

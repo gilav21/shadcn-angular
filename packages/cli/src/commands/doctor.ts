@@ -9,7 +9,7 @@ import {
     type AddOptions,
 } from '../core/plan.js';
 import { readManifest, writeManifest, recordFile, removeFiles, fileStatus, hashContent, type FileStatus, type Manifest } from '../core/manifest.js';
-import { isPublishedComponentFile } from '../core/published-files.js';
+import { isUnedited } from '../core/published-files.js';
 import { countConflictMarkers } from '../core/merge3.js';
 import { resolveDependencies } from '../core/resolve.js';
 import { fetchAndTransform } from '../core/fetch.js';
@@ -18,7 +18,7 @@ import { performInstall, type InstallResult } from '../core/install.js';
 import { FELL_BACK_ADVICE, LIB_DIFFERS_ADVICE } from '../core/install-advice.js';
 import { collectLibDrift, refreshLibFiles, classifyLibFile } from '../core/lib-reconcile.js';
 import { printBreakingUsages } from '../core/breaking-scan.js';
-import { collectStaleReport, rewriteMovedImports, type StaleEntry } from '../core/clean-reinstall.js';
+import { collectStaleReport, rewriteMovedImports, type ComponentMove, type StaleEntry } from '../core/clean-reinstall.js';
 import { installPackages } from '../utils/package-manager.js';
 
 export interface DoctorReport {
@@ -235,7 +235,7 @@ export async function doctorFixCore(
             cwd, config,
             options: { ...options, yes: true },
         });
-        actions.push(`Re-installed ${result.installed.length} component(s): ${result.installed.join(', ')}`);
+        if (result.installed.length > 0) actions.push(`Re-installed ${result.installed.length} component(s): ${result.installed.join(', ')}`);
         if (result.pruned.length > 0) actions.push(`Pruned ${result.pruned.length} obsolete file(s): ${result.pruned.join(', ')}`);
         for (const warning of result.warnings) actions.push(doctorWarning(warning));
         actions.push(...describeProblems(result));
@@ -265,17 +265,14 @@ async function presentFiles(dir: string, name: ComponentName): Promise<[file: st
 }
 
 /**
- * True when nothing of the person's is in `name`: each file on disk matches the lockfile or, with
- * no record of it, a version we published (an install that predates the lockfile). Those are then
+ * True when nothing of the person's is in `name`. Files the lockfile has no record of are then
  * recorded as their own baseline, which is what lets the install refresh them.
  */
 async function adoptUnedited(manifest: Manifest, dir: string, name: ComponentName, config: Config): Promise<boolean> {
     const unrecorded: [string, string][] = [];
     for (const [file, content] of await presentFiles(dir, name)) {
-        const status = fileStatus(manifest, file, content);
-        if (status === 'clean') continue;
-        if (status === 'modified' || !isPublishedComponentFile(content, getPrefix(config), config.aliases.utils)) return false;
-        unrecorded.push([file, content]);
+        if (!isUnedited(manifest, file, content, getPrefix(config), config.aliases.utils)) return false;
+        if (fileStatus(manifest, file, content) === 'untracked') unrecorded.push([file, content]);
     }
     for (const [file, content] of unrecorded) recordFile(manifest, file, content, name);
     return true;
@@ -334,6 +331,17 @@ async function builtOnCurrentUpstream(
     return true;
 }
 
+/** The old file is deleted by a migration, so one that may carry edits is left for the person to move. */
+async function describeEditedSource(
+    move: ComponentMove, cwd: string, config: Config, targetDir: string,
+): Promise<string[]> {
+    const source = path.join(targetDir, move.fromFile);
+    if (!await fs.pathExists(source)) return [];
+    const content = await fs.readFile(source, 'utf-8');
+    if (isUnedited(await readManifest(cwd), move.fromFile, content, getPrefix(config), config.aliases.utils)) return [];
+    return [`Warning: ${move.fromFile} has your changes. Bring them into ${move.toComponent}, then re-point its imports and delete it yourself.`];
+}
+
 /**
  * Migrate relocated components (install the new component, re-point consumer
  * imports, prune the old file) and delete pristine stale files the registry no
@@ -367,6 +375,7 @@ async function migrateOneMove(
     }
     const conflicted = await holdingConflictMarkers(move.toComponent, cwd, config);
     const problems = [...new Set([
+        ...await describeEditedSource(move, cwd, config, targetDir),
         ...describeProblems(result),
         ...describeDeclined(blocking.filter(name => !conflicted.includes(name)), move.fromFile),
         ...conflicted.map(name => `Warning: ${name} still holds conflict markers. Resolve them, then run \`doctor --fix\` again.`),
