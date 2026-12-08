@@ -227,8 +227,9 @@ function registerUpdateTool(server: ToolHost, cwd: string): void {
         const managed = [config.aliases.ui, config.aliases.blocks]
             .filter((a): a is string => Boolean(a))
             .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-        // A component whose source was not fetched or not written is still at its old API, so its
-        // templates stay on it too. A spec that failed says nothing about the component's inputs.
+        // A component with source (its own files or a peer's) that was not fetched or not written
+        // has not fully reached the new API, so its templates are left alone. A failed spec says
+        // nothing about the component's inputs.
         const behind = new Set<string | null>([
             ...result.unchecked.map(u => u.name),
             ...result.failures.filter(f => f.stage !== 'test').map(f => f.component),

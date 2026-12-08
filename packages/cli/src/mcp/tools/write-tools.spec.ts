@@ -422,11 +422,12 @@ describe('update_component', () => {
     expect(out.libWarnings).toEqual(['lib warn']);
   });
 
-  const failedAt = (stage: 'component' | 'test') =>
+  const failedAt = (stage: 'component' | 'peer' | 'test') =>
     ({ failures: [{ stage, component: 'button', file: 'button/button.component.ts', message: 'x' }] });
 
   it.each([
     ['failed to write its source', failedAt('component'), ['badge']],
+    ['failed to write a peer file', failedAt('peer'), ['badge']],
     ['could not be fetched', { unchecked: [{ name: 'button' as const, file: 'button/button.component.ts', reason: 'offline' }] }, ['badge']],
     ['only failed to write a spec', failedAt('test'), ['button', 'badge']],
   ])('rewrites templates for the new API unless the component %s', async (...[, outcome, rewritten]) => {
