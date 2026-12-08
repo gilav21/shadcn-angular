@@ -5,13 +5,14 @@
  * edits are then made to the original by position.
  */
 
-/** Block comments, whole-line SCSS comments, and quoted strings. */
+/** Block comments, whole-line SCSS comments, quoted strings and SCSS `#{...}`. */
 const COMMENT_OR_STRING = new RegExp(
     [
         String.raw`\/\*[\s\S]*?\*\/`,
         String.raw`^[ \t]*\/\/[^\n]*`,
         String.raw`"(?:[^"\\\n]|\\.)*"`,
         String.raw`'(?:[^'\\\n]|\\.)*'`,
+        String.raw`#\{[^{}\n]*\}`,
     ].join('|'),
     'gm',
 );
@@ -34,20 +35,16 @@ function escapeRegex(text: string): string {
     return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
-/** Same length as the source: comments become spaces, strings become filler. */
+/** Same length as the source: comments become spaces, everything else matched becomes filler. */
 function mask(css: string): string {
     return css.replace(COMMENT_OR_STRING, (match) => {
-        const quoted = match.startsWith('"') || match.startsWith("'");
-        return (quoted ? 'x' : ' ').repeat(match.length);
+        const comment = /^\s*\//.test(match);
+        return (comment ? ' ' : 'x').repeat(match.length);
     });
 }
 
-function findBlock(css: string, selector: string): Block | null {
-    const masked = mask(css);
-    const opening = new RegExp(String.raw`${escapeRegex(selector)}\s*\{`).exec(masked);
-    if (!opening) return null;
-
-    const start = opening.index + opening[0].length;
+/** The rule body that opens at `start`, or null when it is never closed. */
+function blockAt(masked: string, start: number): Block | null {
     let depth = 0;
     let body = '';
     for (let index = start; index < masked.length; index++) {
@@ -62,6 +59,18 @@ function findBlock(css: string, selector: string): Block | null {
     return null;
 }
 
+function findBlocks(css: string, selector: string): Block[] {
+    const masked = mask(css);
+    const opening = new RegExp(String.raw`${escapeRegex(selector)}\s*\{`, 'g');
+    return Array.from(masked.matchAll(opening), match => blockAt(masked, match.index + match[0].length))
+        .filter(block => block !== null);
+}
+
+/** The first rule for `selector`: the one the token commands read and edit. */
+function findBlock(css: string, selector: string): Block | null {
+    return findBlocks(css, selector).at(0) ?? null;
+}
+
 /** Where the values of every live declaration of `name` sit, relative to the block. */
 function valueSpans(body: string, name: string): Span[] {
     const declaration = new RegExp(String.raw`(?<![\w-])${escapeRegex(name)}\s*:\s*`, 'g');
@@ -72,21 +81,38 @@ function valueSpans(body: string, name: string): Span[] {
     });
 }
 
-/** Turns `/* --name: old; *\/` into a live declaration, or returns null. */
-function reviveCommented(inner: string, name: string, value: string): string | null {
-    const commented = new RegExp(String.raw`\/\*\s*(${escapeRegex(name)}\s*:\s*)(?:(?!\*\/)[^;])*;\s*\*\/`);
-    if (!commented.test(inner)) return null;
-    return inner.replace(commented, (...[, prefix]) => `${prefix}${value};`);
+/** Ends the declaration before `upTo` in the block when it was left without a semicolon. */
+function closeOpenDeclaration(css: string, block: Block, upTo: number): string {
+    const used = block.body.slice(0, upTo).trimEnd();
+    if (used === '' || /[;{}]$/.test(used)) return css;
+    const cut = block.start + used.length;
+    return `${css.slice(0, cut)};${css.slice(cut)}`;
 }
 
-/** Adds a declaration at the end of the block, closing the one before it if it was left open. */
+/** How many nested rules of the block are open at `index`. */
+function depthAt(body: string, index: number): number {
+    const before = body.slice(0, index);
+    return before.split('{').length - before.split('}').length;
+}
+
+/** Turns a commented-out declaration of the rule itself into a live one, or returns null. */
+function reviveCommented(css: string, block: Block, name: string, value: string): string | null {
+    const commented = new RegExp(String.raw`\/\*\s*(${escapeRegex(name)}\s*:\s*)(?:(?!\*\/)[^;])*;\s*\*\/`, 'g');
+    const match = Array.from(css.slice(block.start, block.end).matchAll(commented))
+        .find(found => depthAt(block.body, found.index) === 0);
+    if (!match) return null;
+    const at = block.start + match.index;
+    const revived = `${css.slice(0, at)}${match[1]}${value};${css.slice(at + match[0].length)}`;
+    return closeOpenDeclaration(revived, block, match.index);
+}
+
+/** Adds a declaration at the end of the block. */
 function appendDeclaration(css: string, block: Block, name: string, value: string): string {
-    const used = block.body.trimEnd();
-    const semicolon = used === '' || /[;{}]$/.test(used) ? '' : ';';
-    const cut = block.start + used.length;
-    const head = css.slice(0, cut) + semicolon + css.slice(cut, block.end);
+    const closed = closeOpenDeclaration(css, block, block.body.length);
+    const end = block.end + closed.length - css.length;
+    const head = closed.slice(0, end);
     const newline = head.endsWith('\n') ? '' : '\n';
-    return `${head}${newline}    ${name}: ${value};\n${css.slice(block.end)}`;
+    return `${head}${newline}    ${name}: ${value};\n${closed.slice(end)}`;
 }
 
 function setVar(css: string, block: Block, name: string, value: string): string {
@@ -98,9 +124,7 @@ function setVar(css: string, block: Block, name: string, value: string): string 
             css,
         );
     }
-    const revived = reviveCommented(css.slice(block.start, block.end), name, value);
-    if (revived !== null) return css.slice(0, block.start) + revived + css.slice(block.end);
-    return appendDeclaration(css, block, name, value);
+    return reviveCommented(css, block, name, value) ?? appendDeclaration(css, block, name, value);
 }
 
 /** True when the stylesheet has a rule for `selector`. */
@@ -114,6 +138,15 @@ export function readVarInBlock(css: string, selector: string, name: string): str
     if (!block) return null;
     const span = valueSpans(block.body, name).at(-1);
     return span ? css.slice(block.start + span.from, block.start + span.to) : null;
+}
+
+/** The value of `name` in the first rule for `selector` that declares it, wherever that rule is. */
+export function readVarInAnyBlock(css: string, selector: string, name: string): string | null {
+    for (const block of findBlocks(css, selector)) {
+        const span = valueSpans(block.body, name).at(-1);
+        if (span) return css.slice(block.start + span.from, block.start + span.to);
+    }
+    return null;
 }
 
 /** The stylesheet with every variable set in the rule, or null when there is no such rule. */

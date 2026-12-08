@@ -392,7 +392,7 @@ function registerTestRunnerTool(server: ToolHost, cwd: string): void {
 function registerThemeTool(server: ToolHost, cwd: string): void {
     server.registerTool('change_theme', {
         title: 'Change color theme',
-        description: `Change the color theme (replaces color CSS vars in :root and .dark). Available themes: ${VALID_THEMES.join(', ')}. Alternatively pass "from" with a brand hex color to generate a custom theme.`,
+        description: `Change the color theme in :root and .dark. A base theme (zinc, slate, stone, gray, neutral) replaces the whole palette; an accent theme or "from" changes only --primary, --primary-foreground and --ring. Available themes: ${VALID_THEMES.join(', ')}. Alternatively pass "from" with a brand hex color to generate a custom theme.`,
         inputSchema: {
             name: z.enum(VALID_THEMES).optional().describe('Preset theme name'),
             from: z.string().optional().describe('Brand hex color (e.g. "#3b82f6") to generate the theme from — mutually exclusive with name'),

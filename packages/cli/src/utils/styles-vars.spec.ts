@@ -166,6 +166,15 @@ describe('setting variables in a stylesheet', () => {
         ['a variable that is only there commented out',
             ':root {\n    /* --density-card:   1; */\n}\n', '--density-card',
             ':root {\n    --density-card:   0;\n}\n'],
+        ['a value made with SCSS interpolation',
+            ':root {\n    --radius: #{$corner};\n}\n', '--radius',
+            ':root {\n    --radius: 0;\n}\n'],
+        ['a commented-out variable below a declaration with no semicolon',
+            ':root {\n    --radius: 1rem\n    /* --density-card: 1; */\n}\n', '--density-card',
+            ':root {\n    --radius: 1rem;\n    --density-card: 0;\n}\n'],
+        ['a variable commented out only inside a nested rule',
+            ':root {\n    @media print {\n        /* --motion: 1; */\n    }\n}\n', '--motion',
+            ':root {\n    @media print {\n        /* --motion: 1; */\n    }\n    --motion: 0;\n}\n'],
         ['every declaration of a variable declared twice',
             ':root {\n    --radius: 1rem;\n    --radius: 2rem;\n}\n', '--radius',
             ':root {\n    --radius: 0;\n    --radius: 0;\n}\n'],
@@ -180,7 +189,7 @@ describe('setting variables in a stylesheet', () => {
 
     it('writes the token file and says when your own stylesheet still overrides the value', async () => {
         const configured = path.join(dir, 'styles.scss');
-        const own = '@import "./tailwind.css";\n:root { --header-height: 64px; --radius: 4px; }\n';
+        const own = '@import "./tailwind.css";\n:root { --header-height: 64px; }\n:root { --radius: 4px; }\n';
         await fs.writeFile(configured, own);
         await fs.writeFile(file, ':root {\n    --radius: 1rem;\n}\n');
 

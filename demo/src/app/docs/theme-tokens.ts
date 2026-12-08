@@ -117,9 +117,10 @@ export function scalarVars(settings: ThemeSettings): Record<string, string> {
 /**
  * The colour variables `change-theme` writes, for one scheme.
  *
- * Mirrors the CLI's rule exactly: a theme that is also a base colour replaces
- * the whole base block plus the accent triplet; an accent-only theme replaces
- * just the triplet and inherits the project's configured base colour.
+ * A theme that is also a base colour replaces the whole base block plus the
+ * accent triplet. The CLI changes only the triplet for an accent-only theme and
+ * keeps the project's base colours; the block here carries the chosen base
+ * colour too, so that it is complete on its own.
  */
 export function colorVars(
     settings: ThemeSettings, scheme: 'light' | 'dark',

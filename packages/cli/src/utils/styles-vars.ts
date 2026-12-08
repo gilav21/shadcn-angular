@@ -1,7 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 
-import { hasBlock, readVarInBlock, setVarsInBlock } from './css-block.js';
+import { hasBlock, readVarInAnyBlock, readVarInBlock, setVarsInBlock } from './css-block.js';
 
 async function readIfPresent(file: string): Promise<string | null> {
     return await fs.pathExists(file) ? fs.readFile(file, 'utf-8') : null;
@@ -57,6 +57,17 @@ export function readRootVar(css: string, varName: string): string | null {
 }
 
 /**
+ * The `:root` value the app ends up with: your own stylesheet imports the token
+ * file first, so what it sets itself wins.
+ *
+ * @param ownCss   - Source of the configured global styles file.
+ * @param tokenCss - Source of the token file.
+ */
+export function readEffectiveVar(ownCss: string, tokenCss: string, varName: string): string | null {
+    return readVarInAnyBlock(ownCss, ':root', varName) ?? readRootVar(tokenCss, varName);
+}
+
+/**
  * Set a CSS custom property in the :root block of a CSS file.
  * Updates the live declaration, else uncomments a commented-out one, else
  * appends it to the block.
@@ -89,7 +100,7 @@ export async function overrideNote(
     if (configuredCssPath === tokenCssPath) return '';
     const own = await readIfPresent(configuredCssPath);
     if (own === null) return '';
-    const shadowing = names.filter(name => [':root', '.dark'].some(selector => readVarInBlock(own, selector, name) !== null));
+    const shadowing = names.filter(name => [':root', '.dark'].some(selector => readVarInAnyBlock(own, selector, name) !== null));
     if (shadowing.length === 0) return '';
     return `\nNote: ${path.basename(configuredCssPath)} also sets ${shadowing.join(', ')}, which still overrides this.`;
 }

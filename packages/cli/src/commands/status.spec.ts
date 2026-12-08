@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import chalk from 'chalk';
-import { detectTheme, status } from './status.js';
+import { detectTheme, status, statusCore } from './status.js';
+import fs from 'fs-extra';
+import os from 'node:os';
+import path from 'node:path';
 import { themeColors } from '../templates/styles.js';
 import { getConfig, getDefaultConfig } from '../utils/config.js';
 import { collectDoctorReport, type DoctorReport } from './doctor.js';
@@ -42,6 +45,29 @@ describe('status component problems', () => {
     });
 });
 
+
+describe('status design tokens', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reports the value your own stylesheet sets over the one in the token file', async () => {
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'status-tokens-'));
+        const config = getDefaultConfig();
+        const own = path.join(dir, config.tailwind.css);
+        await fs.outputFile(own, '@import "./tailwind.css";\n:root { --header-height: 64px; --radius: 4px; }\n');
+        await fs.outputFile(path.join(path.dirname(own), 'tailwind.css'), ':root { --radius: 1rem; --motion: 1; }\n');
+        vi.mocked(getConfig).mockResolvedValue(config);
+        vi.mocked(collectDoctorReport).mockResolvedValue({
+            missingFiles: [], modified: [], userEdited: [], updateAvailable: [], legacy: [], unchecked: [],
+            missingNpmDeps: [], libStale: [], libMissing: [], libUserEdited: [], conflicted: [], stale: [], ok: true,
+        });
+
+        const { tokens } = await statusCore(dir, { branch: 'master' });
+        await fs.remove(dir);
+
+        expect(tokens.radius.value).toBe('4px');
+        expect(tokens.motion.value).toBe('1');
+    });
+});
 
 describe('detectTheme', () => {
     it('returns "unknown" when --primary is not set', () => {
