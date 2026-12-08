@@ -90,13 +90,20 @@ function findBlock(css: string, selector: string): Block | null {
 function pageRules(css: string, selector: string): Block[] {
     const masked = mask(css);
     const names = new Set([selector, `html${selector}`, `:root${selector}`]);
-    return Array.from(masked.matchAll(/\{/g), match => match.index)
-        .filter(open => {
-            const prelude = masked.slice(0, open).split(/[{};]/).at(-1) ?? '';
-            return prelude.split(',').some(part => names.has(part.trim())) && depthAt(masked, open) === 0;
-        })
-        .map(open => blockAt(masked, open + 1))
-        .filter(block => block !== null);
+    const rules: Block[] = [];
+    let depth = 0;
+    // Where the selector list of the next rule starts: one pass, however large the stylesheet.
+    let preludeStart = 0;
+    for (const { 0: char, index } of masked.matchAll(/[{};]/g)) {
+        const opensPageRule = char === '{' && depth === 0
+            && masked.slice(preludeStart, index).split(',').some(part => names.has(part.trim()));
+        const block = opensPageRule ? blockAt(masked, index + 1) : null;
+        if (block) rules.push(block);
+        if (char === '{') depth += 1;
+        if (char === '}') depth -= 1;
+        preludeStart = index + 1;
+    }
+    return rules;
 }
 
 /** Where the values of every live declaration of `name` sit, relative to the block. */
