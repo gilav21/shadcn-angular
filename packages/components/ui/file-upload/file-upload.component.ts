@@ -20,6 +20,7 @@ import {
   collectDroppedFiles,
   cropKeyStep,
   cropImageFile,
+  fitAspect,
   initialCropRect,
   isImageFile,
 } from './file-upload.utils';
@@ -52,7 +53,7 @@ export interface FileUploadItem {
 export class FileUploadComponent {
   /**
    * Comma-separated filter in native `accept` syntax — extensions (`.pdf`), wildcard
-   * MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured, and it is
+   * MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured in any case, and it is
    * re-checked in JS on drop (where the browser cannot enforce it). Empty (default)
    * accepts everything. A rejected file is dropped silently from the list and reported
    * on {@link fileError} only.
@@ -202,6 +203,8 @@ export class FileUploadComponent {
     cn(
       'relative flex min-h-[100px] sm:min-h-[150px] cursor-pointer items-center justify-center rounded-lg border-2 border-dashed p-4 sm:p-6 transition-colors',
       'hover:border-primary/50 hover:bg-accent/50',
+      // The control is the visually hidden input inside, so its keyboard focus has to show here.
+      'has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-ring has-[>input:focus-visible]:ring-offset-2',
       this.isDragging() && 'border-primary bg-accent',
       this.isDisabled() && 'cursor-not-allowed opacity-50'
     )
@@ -384,27 +387,33 @@ export class FileUploadComponent {
    * image. A re-encode failure falls back to queueing the original untouched
    * and reports it on {@link fileError} — a crop that cannot run must not lose
    * the user's file.
+   *
+   * Does nothing until the image has been measured. A result arriving after
+   * {@link skipCrop}, {@link cancelCrop} or {@link clearFiles} is discarded.
    */
   async applyCrop(): Promise<void> {
     const original = this._cropFile();
-    if (!original || this._isCropping()) return;
+    // With no measured image the selection is empty, and would encode as a blank 1x1.
+    if (!original || this._isCropping() || !this.cropBoxStyle()) return;
 
     this._isCropping.set(true);
+    const panel = this._cropPreview();
     const rect = clampCropRect(this._cropRect(), this._cropNatural());
-    try {
-      const file = await cropImageFile(original, rect);
-      this.closeCropPanel();
-      this.enqueue(file);
+    // `null` stands for a failed re-encode, reported below.
+    const file = await cropImageFile(original, rect).catch(() => null);
+    this._isCropping.set(false);
+    // The object URL is new for every panel, so a different one means this image was dealt with meanwhile.
+    if (this._cropPreview() !== panel) return;
+
+    this.closeCropPanel();
+    this.enqueue(file ?? original);
+    if (file) {
       this.cropped.emit({ original, file, rect });
-    } catch {
-      this.closeCropPanel();
-      this.enqueue(original);
+    } else {
       this.fileError.emit({ file: original, error: this.t().cropFailed ?? FILE_UPLOAD_LOCALE_EN.cropFailed });
-    } finally {
-      this._isCropping.set(false);
-      this.filesChange.emit(this.files());
-      this.openNextCrop();
     }
+    this.filesChange.emit(this.files());
+    this.openNextCrop();
   }
 
   /** Queues the held image uncropped and moves on. Emits no {@link cropped}. */
@@ -451,8 +460,8 @@ export class FileUploadComponent {
     this.beginCropDrag(event, frame, (dx, dy, origin, scale) => {
       const aspect = this.cropAspect();
       const width = origin.width + dx * scale;
-      const height = aspect === null || aspect <= 0 ? origin.height + dy * scale : width / aspect;
-      this.setCropRect({ ...origin, width, height });
+      const height = origin.height + dy * scale;
+      this.setCropRect(fitAspect({ ...origin, width, height }, aspect, this._cropNatural()));
     });
   }
 
@@ -491,7 +500,8 @@ export class FileUploadComponent {
     if (!next) return;
 
     event.preventDefault();
-    this.setCropRect(next);
+    // Only a resize is refitted: a move keeps whatever shape the box was given.
+    this.setCropRect(next.width === rect.width ? next : fitAspect(next, this.cropAspect(), this._cropNatural()));
   }
 
   /** The crop box in percentages of the displayed image, for absolute positioning. */
@@ -560,9 +570,11 @@ export class FileUploadComponent {
 
   /**
    * Empties the queue, revoking every preview URL and emitting a single
-   * {@link filesChange} with `[]`. No per-file {@link fileRemoved} is emitted.
+   * {@link filesChange} with `[]`. Images still waiting to be cropped are
+   * discarded too. No per-file {@link fileRemoved} is emitted.
    */
   clearFiles(): void {
+    this.cancelCrop();
     this.files().forEach((f) => {
       if (f.preview) URL.revokeObjectURL(f.preview);
     });
@@ -571,20 +583,23 @@ export class FileUploadComponent {
   }
 
   private isAccepted(file: File, accept: string): boolean {
-    const acceptedTypes = accept.split(',').map((t) => t.trim());
-    return acceptedTypes.some((type) => {
+    // An empty entry would match every file the browser gives no MIME type.
+    const acceptedTypes = accept.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    const name = file.name.toLowerCase();
+    const mime = file.type.toLowerCase();
+    return acceptedTypes.length === 0 || acceptedTypes.some((type) => {
       if (type.startsWith('.')) {
-        return file.name.toLowerCase().endsWith(type.toLowerCase());
+        return name.endsWith(type);
       }
       if (type.endsWith('/*')) {
-        return file.type.startsWith(type.slice(0, -1));
+        return mime.startsWith(type.slice(0, -1));
       }
-      return file.type === type;
+      return mime === type;
     });
   }
 
   /**
-   * Human-readable byte count using binary (1024) steps up to `GB`, one decimal place
+   * Human-readable byte count using binary (1024) steps up to `TB`, one decimal place
    * with trailing zeros trimmed (`1.5 MB`, `10 KB`). `null` → `''`, `0` → `'0 B'`.
    * Units are not localised.
    */
@@ -592,8 +607,8 @@ export class FileUploadComponent {
     if (bytes === null) return '';
     if (bytes === 0) return '0 B';
     const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
     return `${Number.parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
   }
 }

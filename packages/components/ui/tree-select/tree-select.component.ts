@@ -24,6 +24,8 @@ import { TreeSelectContentComponent } from './sub/tree-select-content.component'
 
 export const TREE_SELECT = new InjectionToken<TreeSelectComponent>('TREE_SELECT');
 
+let nextPopupId = 0;
+
 /**
  * A POPOVER that forwards every access to the popover `resolve` returns at the
  * moment of use. Content projected into `ui-tree-select` is created — and
@@ -128,6 +130,9 @@ export class TreeSelectComponent implements ControlValueAccessor {
   isOpen = signal(false);
 
   tree = viewChild(TreeComponent);
+  /** Id of the built-in popup, unique per instance, for the trigger's `aria-controls`. */
+  protected readonly popupId = `ui-tree-select-popup-${++nextPopupId}`;
+
   /** The popover in this component's view. Both modes open it; projected triggers and content reach it through POPOVER. */
   readonly popover = viewChild(PopoverComponent);
 
@@ -136,7 +141,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
   selectedNode = computed(() => {
     const val = this.internalValue();
     if (!val) return null;
-    return this.findNode(this.nodes(), val);
+    return this.findPath(this.nodes(), val)?.at(-1) ?? null;
   });
 
   triggerClasses = computed(() => cn(
@@ -158,9 +163,17 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
       if (isOpen && tree) {
         setTimeout(() => {
+          this.reveal(tree, val);
           tree.focus(val);
         }, 50);
       }
+    });
+
+    // The tree keeps its own selection: left alone, a form write or reset keeps
+    // the old node marked, and clicking that node would then clear the value.
+    effect(() => {
+      const val = this.internalValue();
+      this.tree()?.selectedKeys.set(new Set(val ? [val] : []));
     });
 
     effect(() => {
@@ -258,13 +271,20 @@ export class TreeSelectComponent implements ControlValueAccessor {
     this.onTouched();
   }
 
-  private findNode(nodes: TreeNode[], key: string): TreeNode | null {
+  /** Expands the ancestors of `key`, so the node can be seen and focused. */
+  private reveal(tree: TreeComponent, key: string | null): void {
+    const path = key ? this.findPath(this.nodes(), key) : null;
+    if (!path || path.length < 2) return;
+    const ancestors = path.slice(0, -1).map((node) => node.key);
+    tree.expandAll([...new Set([...tree.expandedKeys(), ...ancestors])]);
+  }
+
+  /** The nodes from a root down to the one with `key`, or `null` when there is none. */
+  private findPath(nodes: TreeNode[], key: string): TreeNode[] | null {
     for (const node of nodes) {
-      if (node.key === key) return node;
-      if (node.children) {
-        const found = this.findNode(node.children, key);
-        if (found) return found;
-      }
+      if (node.key === key) return [node];
+      const below = node.children ? this.findPath(node.children, key) : null;
+      if (below) return [node, ...below];
     }
     return null;
   }

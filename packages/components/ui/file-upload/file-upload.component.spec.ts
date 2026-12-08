@@ -161,6 +161,26 @@ describe('FileUploadComponent', () => {
             expect(component.files).toHaveLength(1);
             expect(component.files[0].file.name).toBe('doc.pdf');
         });
+
+        it('reads an accept list the way the native input does: any case, empty entries ignored', () => {
+            component.accept.set('Image/PNG, application/*,');
+            fixture.detectChanges();
+            const uploadComponent = fixture.debugElement.query(By.directive(FileUploadComponent)).componentInstance as FileUploadComponent;
+
+            uploadComponent.addFiles([
+                createMockFile('photo.png', 10, 'image/png'),
+                createMockFile('doc.pdf', 10, 'application/pdf'),
+                createMockFile('unknown.xyz', 10, ''),
+            ]);
+
+            expect(component.files.map(f => f.file.name)).toEqual(['photo.png', 'doc.pdf']);
+        });
+
+        it('names a size beyond gigabytes in terabytes', () => {
+            const uploadComponent = fixture.debugElement.query(By.directive(FileUploadComponent)).componentInstance as FileUploadComponent;
+
+            expect(uploadComponent.formatSize(5 * 1024 ** 4)).toBe('5 TB');
+        });
     });
 
     describe('File Removal', () => {

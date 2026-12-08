@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, it, expect } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 import { FileUploadComponent } from './file-upload.component';
 
 @Component({
@@ -26,6 +26,27 @@ describe('FileUploadComponent — file input', () => {
         expect(style.display).not.toBe('none');
         expect(style.visibility).toBe('visible');
         expect(input.getAttribute('aria-label')).toBeTruthy();
+
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+});
+
+describe('FileUploadComponent — keyboard focus', () => {
+    /** WCAG 2.4.7: the control is a visually hidden input, so the dropzone has to show its focus. */
+    it('rings the dropzone while the hidden file input has keyboard focus', async () => {
+        const fixture = TestBed.createComponent(UploadHost);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        const input = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
+        const dropzone = input.parentElement!;
+        dropzone.style.transition = 'none';
+        const resting = getComputedStyle(dropzone).boxShadow;
+
+        await userEvent.tab();
+
+        expect(document.activeElement).toBe(input);
+        expect(getComputedStyle(dropzone).boxShadow).not.toBe(resting);
 
         fixture.destroy();
         fixture.nativeElement.remove();

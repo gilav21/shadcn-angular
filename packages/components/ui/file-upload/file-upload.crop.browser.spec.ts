@@ -37,6 +37,14 @@ describe('file-upload.utils — cropImageFile', () => {
         expect([bitmap.width, bitmap.height]).toEqual([2, 2]);
         bitmap.close();
     });
+
+    it('renames a file the canvas could not re-encode in its own format', async () => {
+        const gif = Uint8Array.from(atob('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='), c => c.codePointAt(0)!);
+
+        const cropped = await cropImageFile(new File([gif], 'my.holiday.gif', { type: 'image/gif' }), { x: 0, y: 0, width: 1, height: 1 });
+
+        expect([cropped.name, cropped.type]).toEqual(['my.holiday.png', 'image/png']);
+    });
 });
 
 @Component({
@@ -306,6 +314,60 @@ describe('FileUploadComponent — inline crop', () => {
 
         const badge = fixture.nativeElement.querySelector('[data-slot="file-upload-crop-remaining"]');
         expect(badge.textContent).toContain('2');
+    });
+
+    it('keeps the cropAspect ratio when a resize runs past the image', async () => {
+        host.cropAspect.set(1);
+        fixture.detectChanges();
+        upload.addFiles([await pngFile()]);
+        fixture.detectChanges();
+        seedNatural(400, 200);
+
+        upload.onCropKeydown(new KeyboardEvent('keydown', { key: '+', shiftKey: true, cancelable: true }));
+        expect(upload.cropRect()).toMatchObject({ width: 200, height: 200 });
+
+        const frame = document.createElement('div');
+        frame.style.width = '400px';
+        document.body.appendChild(frame);
+        upload.startCropResize(new MouseEvent('mousedown', { button: 0, clientX: 0, clientY: 0, cancelable: true }), frame);
+        globalThis.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 150, clientY: 0 }));
+        globalThis.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+        frame.remove();
+        expect(upload.cropRect()).toMatchObject({ width: 200, height: 200 });
+    });
+
+    it('cannot apply a crop before the image has been measured', async () => {
+        upload.addFiles([await pngFile()]);
+        fixture.detectChanges();
+        const apply = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('button'))
+            .find(button => button.textContent?.trim() === 'Apply')!;
+
+        await upload.applyCrop();
+
+        expect(apply.disabled).toBe(true);
+        expect(upload.files()).toHaveLength(0);
+        expect(upload.isCropOpen()).toBe(true);
+    });
+
+    it.each([
+        ['skipCrop', ['a.png'], 'b.png'],
+        ['cancelCrop', [], undefined],
+        ['clearFiles', [], undefined],
+    ] as const)('drops the result of a crop still encoding when %s is called', async (action, queued, held) => {
+        const first = await pngFile('a.png');
+        upload.addFiles([first, await pngFile('b.png')]);
+        fixture.detectChanges();
+        seedNatural(4, 4);
+        upload.setCropRect({ x: 0, y: 0, width: 2, height: 2 });
+
+        const encoding = upload.applyCrop();
+        upload[action]();
+        await encoding;
+
+        expect(upload.files().map(f => f.file.name)).toEqual(queued);
+        expect(upload.files().every(f => f.file === first)).toBe(true);
+        expect(upload.cropFile()?.name).toBe(held);
+        expect(host.crops).toHaveLength(0);
     });
 
     it('keeps the file rather than losing it when the re-encode fails', async () => {

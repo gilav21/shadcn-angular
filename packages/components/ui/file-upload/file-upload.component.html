@@ -202,7 +202,7 @@
         <ui-button type="button" variant="outline" (clicked)="skipCrop()">
           {{ t().cropSkip }}
         </ui-button>
-        <ui-button type="button" [disabled]="isCropping()" (clicked)="applyCrop()">
+        <ui-button type="button" [disabled]="isCropping() || !cropBoxStyle()" (clicked)="applyCrop()">
           {{ t().cropApply }}
         </ui-button>
       </div>
