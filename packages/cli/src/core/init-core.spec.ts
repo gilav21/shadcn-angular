@@ -94,7 +94,7 @@ describe('initProject', () => {
   });
 
   it('refuses a damaged lockfile before it writes anything', async () => {
-    vi.mocked(fs.pathExists).mockResolvedValueOnce(true);
+    vi.mocked<(path: string) => Promise<boolean>>(fs.pathExists).mockResolvedValueOnce(true);
     vi.mocked(fs.readJson).mockRejectedValueOnce(new SyntaxError('Unexpected token <'));
     await expect(initProject({
       cwd: '/proj', config: getDefaultConfig(), createShortcutRegistry: false,

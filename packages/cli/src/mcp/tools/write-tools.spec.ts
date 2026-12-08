@@ -122,12 +122,12 @@ const doctorReport = (ok: boolean): DoctorReport => ({
   missingFiles: ok ? [] : ['button'],
   modified: [], userEdited: [], updateAvailable: [], legacy: [],
   missingNpmDeps: [], libStale: [], libMissing: [], libUserEdited: [],
-  unchecked: [], stale: [], ok,
+  unchecked: [], conflicted: [], stale: [], ok,
 });
 
 const fixPlan = (): DoctorFixPlan => ({
   reinstall: ['button'] as ComponentName[],
-  npmDeps: [], protected: [], legacy: [],
+  npmDeps: [], protected: [], legacy: [], conflicted: [],
   refreshLib: [], libProtected: [], stalePrune: [], staleMigrate: [], staleKeepWarn: [],
   hasActions: true,
 });

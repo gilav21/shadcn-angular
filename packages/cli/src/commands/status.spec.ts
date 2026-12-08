@@ -31,7 +31,7 @@ describe('status component problems', () => {
         const logged: string[] = [];
         vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => { logged.push(args.map(String).join(' ')); });
 
-        await status({});
+        await status({ branch: 'master' });
 
         const out = logged.join('\n');
         expect(out).not.toContain('All installed components are healthy.');
