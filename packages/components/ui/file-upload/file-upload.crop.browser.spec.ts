@@ -207,6 +207,7 @@ describe('FileUploadComponent — inline crop', () => {
         expect(upload.files()).toHaveLength(0);
         expect(upload.cropRemaining()).toBe(0);
         expect(upload.isCropOpen()).toBe(false);
+        expect(upload.cropPending()).toBe(false);
     });
 
     it('walks a batch one image at a time, in order', async () => {

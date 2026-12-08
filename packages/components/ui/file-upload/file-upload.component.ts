@@ -460,6 +460,7 @@ export class FileUploadComponent {
     if (preview) URL.revokeObjectURL(preview);
     this._cropPreview.set(null);
     this._cropFile.set(null);
+    this._cropPending.set(false);
   }
 
   /**
@@ -478,7 +479,8 @@ export class FileUploadComponent {
   /**
    * Touch/mouse drag on the bottom-end handle, resizing the box and honouring
    * {@link cropAspect}. Right-to-left, that handle is on the left: dragging it
-   * outwards grows the box and the right edge stays put.
+   * outwards grows the box leftwards, sliding it only once it reaches the
+   * image's edge, as the left-to-right drag does at the other side.
    */
   startCropResize(event: MouseEvent | TouchEvent, frame: HTMLElement): void {
     this.beginCropDrag(event, frame, (dx, dy, origin, scale) => {

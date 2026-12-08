@@ -141,7 +141,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
   selectedNode = computed(() => {
     const val = this.internalValue();
-    if (!val) return null;
+    if (typeof val !== 'string') return null;
     return this.findPath(this.nodes(), val)?.at(-1) ?? null;
   });
 
@@ -149,7 +149,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
   private readonly ancestorKeys = computed(
     () => {
       const val = this.internalValue();
-      const path = val ? this.findPath(this.nodes(), val) : null;
+      const path = typeof val === 'string' ? this.findPath(this.nodes(), val) : null;
       return path?.slice(0, -1).map((node) => node.key) ?? [];
     },
     { equal: (a, b) => a.length === b.length && a.every((key, i) => key === b[i]) },
@@ -185,7 +185,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
     // the old node marked, and clicking that node would then clear the value.
     effect(() => {
       const val = this.internalValue();
-      this.tree()?.selectedKeys.set(new Set(val ? [val] : []));
+      this.tree()?.selectedKeys.set(new Set(typeof val === 'string' ? [val] : []));
     });
 
     // Opens the selected node's ancestors while the panel is still closed, so the
@@ -202,10 +202,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
     effect(() => {
       const val = this.value();
-      if (val === undefined) return;
-      // A parent echoing the chosen value back is not a new value from outside.
-      if (val !== untracked(this.internalValue)) this.chosenHere = false;
-      this.internalValue.set(val);
+      if (val !== undefined) untracked(() => this.adopt(val));
     });
   }
 
@@ -217,8 +214,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
    * {@link selectionChange}.
    */
   writeValue(value: string | null): void {
-    this.chosenHere = false;
-    this.internalValue.set(value);
+    this.adopt(value);
   }
 
   /** Called by Angular forms, not by consumers. The registered callback receives the node key, or `null` when cleared. */
@@ -255,7 +251,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
     // The tree toggles off a node it already marks, which it does for an outside value too.
     const confirmed = this.chosenHere ? null : this.internalValue();
     const next = selection[0] ?? confirmed;
-    this.tree()?.selectedKeys.set(new Set(next ? [next] : []));
+    this.tree()?.selectedKeys.set(new Set(typeof next === 'string' ? [next] : []));
     this.select(next);
   }
 
@@ -270,7 +266,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
     this.chosenHere = true;
     this.internalValue.set(value);
     this.onChange(value);
-    this.selectionChange.emit(value ? [value] : []);
+    this.selectionChange.emit(typeof value === 'string' ? [value] : []);
     this.closePopover();
   }
 
@@ -291,6 +287,12 @@ export class TreeSelectComponent implements ControlValueAccessor {
   onFocusOut(): void {
     if (this.isOpen()) return;
     this.onTouched();
+  }
+
+  /** Takes a value from {@link value} or a form. The chosen value echoed back is not a new one. */
+  private adopt(value: string | null): void {
+    if (value !== this.internalValue()) this.chosenHere = false;
+    this.internalValue.set(value);
   }
 
   private closePopover(): void {

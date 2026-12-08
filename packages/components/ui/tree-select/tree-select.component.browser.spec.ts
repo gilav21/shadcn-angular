@@ -118,6 +118,46 @@ class FormTreeSelectHostComponent {
     first = new FormControl<string | null>(null);
 }
 
+@Component({
+    template: `<ui-tree-select [nodes]="nodes" [value]="value()" (selectionChange)="value.set($event.at(0) ?? null)" />`,
+    imports: [TreeSelectComponent]
+})
+class ValueTreeSelectHostComponent {
+    nodes: TreeNode[] = [{ key: '', label: 'All' }, ...SAMPLE_NODES];
+    value = signal<string | null>(null);
+}
+
+describe('TreeSelect — a parent that binds [value] and echoes each choice', () => {
+    it('clears on choosing its own choice again, and confirms a value the parent set', async () => {
+        await TestBed.configureTestingModule({ imports: [ValueTreeSelectHostComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(ValueTreeSelectHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        const host = fixture.componentInstance;
+
+        async function choose(label: string): Promise<string | null> {
+            fixture.nativeElement.querySelector('button[role="combobox"]').click();
+            fixture.detectChanges();
+            await waitFrames(6);
+            const labels = document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] [data-slot="tree-label"]');
+            Array.from(labels).find(el => el.textContent?.trim().endsWith(label))!.click();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            return host.value();
+        }
+
+        expect(await choose('All')).toBe('');
+        expect(await choose('Documents')).toBe('documents');
+        expect(await choose('Documents')).toBeNull();
+        host.value.set('images');
+        fixture.detectChanges();
+        expect(await choose('Images')).toBe('images');
+
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+});
+
 describe('TreeSelect — the tree shows the control value', () => {
     let fixture: ComponentFixture<FormTreeSelectHostComponent>;
     let host: FormTreeSelectHostComponent;
