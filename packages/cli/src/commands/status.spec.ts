@@ -1,6 +1,47 @@
-import { describe, it, expect } from 'vitest';
-import { detectTheme } from './status.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import chalk from 'chalk';
+import { detectTheme, status } from './status.js';
 import { themeColors } from '../templates/styles.js';
+import { getConfig, getDefaultConfig } from '../utils/config.js';
+import { collectDoctorReport, type DoctorReport } from './doctor.js';
+
+chalk.level = 0;
+
+vi.mock('../utils/config.js', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../utils/config.js')>(),
+    getConfig: vi.fn(),
+}));
+vi.mock('./doctor.js', () => ({ collectDoctorReport: vi.fn() }));
+vi.mock('../core/plan.js', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../core/plan.js')>(),
+    installedComponents: vi.fn(async () => ['button', 'card']),
+}));
+
+describe('status component problems', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('names every kind of problem the doctor found, not only that the project is unhealthy', async () => {
+        const report: DoctorReport = {
+            missingFiles: [], modified: [], userEdited: [], updateAvailable: [], legacy: [],
+            unchecked: ['card'], missingNpmDeps: [], libStale: ['touch.ts'], libMissing: ['color.ts'],
+            libUserEdited: [], conflicted: ['badge'], stale: [], ok: false,
+        };
+        vi.mocked(getConfig).mockResolvedValue(getDefaultConfig());
+        vi.mocked(collectDoctorReport).mockResolvedValue(report);
+        const logged: string[] = [];
+        vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => { logged.push(args.map(String).join(' ')); });
+
+        await status({ branch: 'master' });
+
+        const out = logged.join('\n');
+        expect(out).not.toContain('All installed components are healthy.');
+        expect(out).toContain('Could not check (registry unreachable) (1): card');
+        expect(out).toContain('Shared lib files missing (1): color.ts');
+        expect(out).toContain('Shared lib files behind the registry (1): touch.ts');
+        expect(out).toContain('Unresolved conflict markers (1): badge');
+    });
+});
+
 
 describe('detectTheme', () => {
     it('returns "unknown" when --primary is not set', () => {

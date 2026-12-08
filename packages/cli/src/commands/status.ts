@@ -6,9 +6,9 @@ import { readRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
 import { DENSITY_MULTIPLIERS, COMPONENT_DENSITY_VARS } from './set-density.js';
 import { MOTION_MULTIPLIERS, MOTION_LABELS } from './set-motion.js';
 import { RADIUS_NAMED } from './set-radius.js';
-import { collectDoctorReport, installedComponents } from './doctor.js';
+import { collectDoctorReport } from './doctor.js';
 import { baseColors, themeColors, type BaseColor, type ThemeColor } from '../templates/styles.js';
-import type { AddOptions } from '../core/plan.js';
+import { installedComponents, resolveInstallTargets, type AddOptions } from '../core/plan.js';
 
 export interface StatusReport {
     tokens: {
@@ -40,8 +40,14 @@ export interface StatusReport {
         missingFiles: string[];
         userEdited: string[];
         updateAvailable: string[];
+        conflicted: string[];
         legacy: string[];
+        /** Installed components whose registry copy could not be fetched, so nothing is known about them. */
+        unchecked: string[];
         missingNpmDeps: string[];
+        /** Shared lib files that components need but are absent or behind the registry. */
+        libMissing: string[];
+        libStale: string[];
         healthy: boolean;
     };
     config: {
@@ -147,8 +153,7 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
     const css = await readCss(cssPath);
 
     const report = await collectDoctorReport(cwd, config, opts);
-    const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
-    const installed = await installedComponents(targetDir);
+    const installed = await installedComponents(cwd, resolveInstallTargets(cwd, config));
 
     return {
         tokens: buildTokens(css, config.tailwind.theme),
@@ -157,8 +162,12 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
             missingFiles: report.missingFiles,
             userEdited: report.userEdited,
             updateAvailable: report.updateAvailable,
+            conflicted: report.conflicted,
             legacy: report.legacy,
+            unchecked: report.unchecked,
             missingNpmDeps: report.missingNpmDeps,
+            libMissing: report.libMissing,
+            libStale: report.libStale,
             healthy: report.ok,
         },
         config: {
@@ -201,10 +210,14 @@ function printComponents(components: StatusReport['components']): void {
         return;
     }
     listLine('Missing files', components.missingFiles, chalk.yellow);
+    listLine('Unresolved conflict markers', components.conflicted, chalk.red);
     listLine('Locally modified (your edits)', components.userEdited, chalk.yellow);
     listLine('Update available', components.updateAvailable, chalk.cyan);
     listLine('Legacy layout — run `migrate`', components.legacy, chalk.magenta);
+    listLine('Could not check (registry unreachable)', components.unchecked, chalk.red);
     listLine('Missing npm deps', components.missingNpmDeps, chalk.red);
+    listLine('Shared lib files missing', components.libMissing, chalk.yellow);
+    listLine('Shared lib files behind the registry', components.libStale, chalk.cyan);
 }
 
 function printConfig(config: StatusReport['config']): void {

@@ -4,8 +4,9 @@ import path from 'node:path';
 import { registerWriteTools } from './write-tools.js';
 import type { ToolHost } from '../serialize.js';
 import type { ToolResult } from './result.js';
+import { rewriteBreakingBindings } from '../../core/binding-codemod.js';
 import { performInstall, type InstallFailure, type InstallResult } from '../../core/install.js';
-import type { UncheckedComponent } from '../../core/plan.js';
+import { resolveInstallTargets, type UncheckedComponent } from '../../core/plan.js';
 import { initProject } from '../../core/init-core.js';
 import { applyInitDefaults } from '../../commands/init.js';
 import { applyCore, ApplyError, type ApplyCoreResult } from '../../core/apply-core.js';
@@ -23,7 +24,7 @@ import { setLocaleCore } from '../../commands/set-locale.js';
 import { changeThemeCore } from '../../commands/change-theme.js';
 import { getConfig, getDefaultConfig, type Config } from '../../utils/config.js';
 import { emptyMergeReport, type MergeReport } from '../../core/merge.js';
-import { DEFAULT_BRANCH, aliasToProjectPath, resolveProjectPath } from '../../utils/paths.js';
+import { DEFAULT_BRANCH } from '../../utils/paths.js';
 import { registry, type ComponentDefinition, type ComponentName } from '../../registry/index.js';
 
 vi.mock('fs-extra', () => ({ default: { pathExists: vi.fn() } }));
@@ -32,6 +33,7 @@ vi.mock('../../core/init-core.js', () => ({ initProject: vi.fn() }));
 vi.mock('../../core/diff-core.js', () => ({ diffComponentFiles: vi.fn() }));
 vi.mock('../../core/migrate-core.js', () => ({ migrateCore: vi.fn() }));
 vi.mock('../../core/codemod.js', () => ({ scanStaleSelectors: vi.fn() }));
+vi.mock('../../core/binding-codemod.js', () => ({ rewriteBreakingBindings: vi.fn(async () => ({})) }));
 vi.mock('../../commands/doctor.js', () => ({
   collectDoctorReport: vi.fn(),
   buildFixPlan: vi.fn(),
@@ -120,12 +122,12 @@ const doctorReport = (ok: boolean): DoctorReport => ({
   missingFiles: ok ? [] : ['button'],
   modified: [], userEdited: [], updateAvailable: [], legacy: [],
   missingNpmDeps: [], libStale: [], libMissing: [], libUserEdited: [],
-  unchecked: [], stale: [], ok,
+  unchecked: [], conflicted: [], stale: [], ok,
 });
 
 const fixPlan = (): DoctorFixPlan => ({
   reinstall: ['button'] as ComponentName[],
-  npmDeps: [], protected: [], legacy: [],
+  npmDeps: [], protected: [], legacy: [], conflicted: [],
   refreshLib: [], libProtected: [], stalePrune: [], staleMigrate: [], staleKeepWarn: [],
   hasActions: true,
 });
@@ -420,6 +422,22 @@ describe('update_component', () => {
     expect(out.libWarnings).toEqual(['lib warn']);
   });
 
+  const failedAt = (stage: 'component' | 'peer' | 'test') =>
+    ({ failures: [{ stage, component: 'button', file: 'button/button.component.ts', message: 'x' }] });
+
+  it.each([
+    ['failed to write its source', failedAt('component'), ['badge']],
+    ['failed to write a peer file', failedAt('peer'), ['badge']],
+    ['could not be fetched', { unchecked: [{ name: 'button' as const, file: 'button/button.component.ts', reason: 'offline' }] }, ['badge']],
+    ['only failed to write a spec', failedAt('test'), ['button', 'badge']],
+  ])('rewrites templates for the new API unless the component %s', async (...[, outcome, rewritten]) => {
+    vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), outcome));
+
+    await call('update_component', { names: ['button', 'badge'], fix: true });
+
+    expect(vi.mocked(rewriteBreakingBindings).mock.calls[0][0]).toEqual(rewritten);
+  });
+
   it('surfaces hadConflicts when a file was written with conflict markers', async () => {
     vi.mocked(performInstall).mockResolvedValue(installResult(conflictedReport()));
     const res = await call('update_component', { names: ['button'] });
@@ -452,9 +470,8 @@ describe('diff_component', () => {
     vi.mocked(diffComponentFiles).mockResolvedValue(diffOf('button', null));
     const res = await call('diff_component', { names: ['button'] });
     const config = getDefaultConfig();
-    const targetDir = resolveProjectPath(CWD, aliasToProjectPath(config.aliases.ui));
     expect(diffComponentFiles).toHaveBeenCalledWith(
-      'button', targetDir, expect.objectContaining({ branch: DEFAULT_BRANCH }),
+      'button', resolveInstallTargets(CWD, config), expect.objectContaining({ branch: DEFAULT_BRANCH }),
       config.aliases.utils, 'ui', 'summary',
     );
     expect(parsed<ComponentDiff[]>(res)).toHaveLength(1);

@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { getConfig, getPrefix } from '../utils/config.js';
-import { getComponentNames, isComponentName, type ComponentName } from '../registry/index.js';
-import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
+import { isComponentName, type ComponentName } from '../registry/index.js';
+import { installedComponents, resolveInstallTargets } from '../core/plan.js';
 import { diffComponentFiles, type FileDiff } from '../core/diff-core.js';
 
 interface DiffOptions {
@@ -13,6 +13,7 @@ interface DiffOptions {
 function printFileDiffs(files: FileDiff[]): void {
     for (const f of files) {
         if (f.diff) console.log(colorizeDiff(f.diff));
+        if (f.missing) console.log(chalk.yellow(`  Missing locally: ${f.file}`));
         if (f.error) console.log(chalk.yellow(`  Could not fetch remote version of ${f.file}`));
     }
 }
@@ -42,38 +43,48 @@ export async function diff(components: string[], options: DiffOptions): Promise<
         options.registry = config.registry;
     }
 
-    const uiBasePath = aliasToProjectPath(config.aliases.ui || 'src/components/ui');
-    const targetDir = resolveProjectPath(cwd, uiBasePath);
+    const targets = resolveInstallTargets(cwd, config);
     const utilsAlias = config.aliases.utils;
 
     const names = components.length > 0
         ? components as ComponentName[]
-        : getComponentNames();
+        : await installedComponents(cwd, targets);
 
-    let totalDiffs = 0;
+    let differing = 0;
+    let unknown = 0;
+    let unchecked = 0;
 
     for (const name of names) {
         if (!isComponentName(name)) {
             console.log(chalk.red(`Unknown component: ${name}`));
+            unknown++;
             continue;
         }
 
         const cd = await diffComponentFiles(
-            name, targetDir,
+            name, targets,
             { branch: options.branch, remote: options.remote, registry: options.registry },
             utilsAlias, getPrefix(config),
         );
 
         if (cd.hasChanges) {
-            totalDiffs++;
             console.log(chalk.bold.cyan(`\n${name}:`));
             printFileDiffs(cd.files);
+            if (cd.files.some(f => f.error)) unchecked++;
+            if (cd.files.some(f => f.diff || f.missing)) differing++;
         }
     }
 
-    if (totalDiffs === 0) {
+    reportOutcome({ differing, unknown, unchecked });
+}
+
+/** "Up to date" is claimed only when no requested name was unknown and no comparison failed. */
+function reportOutcome(counts: { differing: number; unknown: number; unchecked: number }): void {
+    const { differing, unknown, unchecked } = counts;
+    if (differing > 0) console.log(chalk.dim(`\n${differing} component(s) have differences.`));
+    if (unchecked > 0) console.log(chalk.red(`\n${unchecked} component(s) could not be compared with the registry.`));
+    if (differing + unknown + unchecked === 0) {
         console.log(chalk.green('\nAll installed components are up to date.'));
-    } else {
-        console.log(chalk.dim(`\n${totalDiffs} component(s) have differences.`));
     }
+    if (unknown + unchecked > 0) process.exitCode = 1;
 }

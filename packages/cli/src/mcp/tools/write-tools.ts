@@ -5,7 +5,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { isComponentName, type ComponentName } from '../../registry/index.js';
 import { performInstall } from '../../core/install.js';
-import { collectBreakingChanges } from '../../core/plan.js';
+import { collectBreakingChanges, resolveInstallTargets } from '../../core/plan.js';
 import { resolvePreset, PresetError } from '../../core/presets.js';
 import { hasUnresolvedConflicts } from '../../core/merge.js';
 import { scanStaleSelectors } from '../../core/codemod.js';
@@ -227,7 +227,15 @@ function registerUpdateTool(server: ToolHost, cwd: string): void {
         const managed = [config.aliases.ui, config.aliases.blocks]
             .filter((a): a is string => Boolean(a))
             .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-        const bindingRewrites = await rewriteBreakingBindings(names as ComponentName[], cwd, managed, { write: Boolean(fix) });
+        // A component with source (its own files or a peer's) that was not fetched or not written
+        // has not fully reached the new API, so its templates are left alone. A failed spec says
+        // nothing about the component's inputs.
+        const behind = new Set<string | null>([
+            ...result.unchecked.map(u => u.name),
+            ...result.failures.filter(f => f.stage !== 'test').map(f => f.component),
+        ]);
+        const written = (names as ComponentName[]).filter(name => !behind.has(name));
+        const bindingRewrites = await rewriteBreakingBindings(written, cwd, managed, { write: Boolean(fix) });
         return json({
             ...result,
             hadConflicts: hasUnresolvedConflicts(result.mergeReport),
@@ -284,11 +292,11 @@ function registerDiffTool(server: ToolHost, cwd: string): void {
         const options = await resolveSource(source, config);
         const invalid = validateNames(names);
         if (invalid.length) return err(`Unknown component(s): ${invalid.join(', ')}`);
-        const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
+        const targets = resolveInstallTargets(cwd, config);
         const resolvedMode = mode ?? 'summary';
         const out: ComponentDiff[] = [];
         for (const name of names as ComponentName[]) {
-            out.push(await diffComponentFiles(name, targetDir, options, config.aliases.utils, getPrefix(config), resolvedMode));
+            out.push(await diffComponentFiles(name, targets, options, config.aliases.utils, getPrefix(config), resolvedMode));
         }
         if (resolvedMode === 'full') capFullDiffs(out, DIFF_FULL_MAX_BYTES);
         return json(out);

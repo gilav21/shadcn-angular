@@ -1,9 +1,10 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { fetchAndTransform, fetchLibContent, normalizeContent, type SourceKind } from './fetch.js';
+import { FELL_BACK_ADVICE, LIB_DIFFERS_ADVICE } from './install-advice.js';
 import { resolveDependencies } from './resolve.js';
 import {
-    detectConflicts, summarizePlan, resolveInstallTargets, kindOf, targetDirFor, contentKey,
+    detectConflicts, summarizePlan, resolveInstallTargets, kindOf, targetDirFor, contentKey, filesWithConflictMarkers,
     type AddOptions, type ConflictCheckResult, type InstallPlan, type InstallTargets, type UncheckedComponent,
 } from './plan.js';
 import { type Config, type TestRunner, getPrefix } from '../utils/config.js';
@@ -13,15 +14,11 @@ import { hasJestGlobals } from '../utils/test-runner.js';
 import { writeShortcutRegistryIndex, type ShortcutRegistryEntry } from '../utils/shortcut-registry.js';
 import { registry, type ComponentDefinition, type ComponentName } from '../registry/index.js';
 import { resolveProjectPath, resolveInside, aliasToProjectPath } from '../utils/paths.js';
-import { readManifest, writeManifest, recordFile, recordComponentRef, fileStatus, removeFiles, type Manifest } from './manifest.js';
+import { readManifest, writeManifest, recordFile, recordComponentRef, getComponentRef, fileStatus, removeFiles, type Manifest } from './manifest.js';
 import { resolveRef } from './ref.js';
 import { mergeWriteFile, previewMergeFile, emptyMergeReport, shouldAdvanceRef, type MergeReport, type MergeOutcome, type MergeWriteContext } from './merge.js';
 import { isPristineLib } from './lib-reconcile.js';
-import { componentFileHash } from './baseline.js';
-import { COMPONENT_BASELINES } from '../registry/component-baselines.js';
-
-/** Every published component file, canonicalized — what proves an untracked file is ours. */
-const COMPONENT_BASELINE_SET: ReadonlySet<string> = new Set(COMPONENT_BASELINES);
+import { isPublishedComponentFile } from './published-files.js';
 
 /** Which step of an install a {@link InstallFailure} came from. */
 export type InstallFailureStage = 'component' | 'peer' | 'test' | 'lib' | 'npm' | 'lockfile';
@@ -81,6 +78,8 @@ interface WriteFilesContext {
     testRunner: TestRunner;
     /** Components whose OWN specs ship (excludes source pulled only as a testDependency). */
     testsFor: Set<ComponentName>;
+    /** Outcome per file already merged in this run; an addon ships some of its base's files. */
+    merged: Map<string, MergeOutcome>;
 }
 
 /**
@@ -118,8 +117,7 @@ async function mergeContextFor(
 /** One-line notice when a file is skipped because it's edited and has no baseline to merge. */
 function warnFellBack(file: string, warnings: string[]): void {
     warnings.push(
-        `Skipped ${file}: locally edited and no recorded baseline to 3-way merge — ` +
-        `re-run with --overwrite to take the upstream version (your changes are kept).`,
+        `Skipped ${file}: locally edited and no recorded baseline to 3-way merge${FELL_BACK_ADVICE}`,
     );
 }
 
@@ -145,9 +143,13 @@ async function writeFileSet(
     let failed = 0;
     for (const file of files) {
         try {
-            const outcome = await mergeWriteFile(file, await mergeContextFor(file, component, ctx, kind, stage === 'test'));
+            // Merging a shared file a second time would read the first merge as the person's own.
+            const key = contentKey(kind, file);
+            const earlier = ctx.merged.get(key);
+            const outcome = earlier ?? await mergeWriteFile(file, await mergeContextFor(file, component, ctx, kind, stage === 'test'));
+            ctx.merged.set(key, outcome);
             outcomes.push(outcome);
-            if (outcome === 'fellback-kept') warnFellBack(file, ctx.warnings);
+            if (outcome === 'fellback-kept' && !earlier) warnFellBack(file, ctx.warnings);
         } catch (err: unknown) {
             ctx.failures.push({ stage, component: component.name, file, message: messageOf(err) });
             failed++;
@@ -186,7 +188,7 @@ async function installSingleLibFile(libFile: string, targetPath: string, options
             return;
         }
         if (!upToDate) {
-            reporter.warnings.push(`Lib file ${libFile} differs from remote (run doctor_fix or update --overwrite to refresh)`);
+            reporter.warnings.push(`Lib file ${libFile} differs from remote${LIB_DIFFERS_ADVICE}`);
         }
     } catch (err: unknown) {
         reporter.failures.push({ stage: 'lib', component: null, file: libFile, message: messageOf(err) });
@@ -333,14 +335,28 @@ function prunePeerFilesForDeclined(declined: ComponentName[], finalComponents: C
     }
 }
 
+/**
+ * A file two components share is merged once, by whichever reaches it first, so the one able to do
+ * most with it goes first: a forced overwrite, then one with a ref to merge from.
+ */
+function writeOrder(
+    components: readonly ComponentName[], forced: ReadonlySet<ComponentName>, manifest: Manifest,
+): ComponentName[] {
+    const rank = (name: ComponentName): number => {
+        if (forced.has(name)) return 0;
+        return getComponentRef(manifest, name) ? 1 : 2;
+    };
+    return [...components].sort((a, b) => rank(a) - rank(b));
+}
+
 async function writeAllComponents(
     finalComponents: ComponentName[], targets: InstallTargets,
     ctx: Omit<WriteFilesContext, 'targetDir' | 'kind' | 'forceWholeFile'>,
     peerFilesToUpdate: Set<string>,
     forcedSet: Set<ComponentName>,
 ): Promise<ComponentName[]> {
-    const installed: ComponentName[] = [];
-    for (const name of finalComponents) {
+    const installed = new Set<ComponentName>();
+    for (const name of writeOrder(finalComponents, forcedSet, ctx.manifest)) {
         const component = registry[name];
         const kind = kindOf(name);
         const dir = targetDirFor(targets, kind);
@@ -357,9 +373,9 @@ async function writeAllComponents(
         if (writeCtx.currentRef && shouldAdvanceRef(outcomes, failed)) {
             recordComponentRef(writeCtx.manifest, name, writeCtx.currentRef);
         }
-        if (failed === 0) installed.push(name);
+        if (failed === 0) installed.add(name);
     }
-    return installed;
+    return finalComponents.filter(name => installed.has(name));
 }
 
 /**
@@ -374,6 +390,32 @@ function resolveForcedSet(
     if (input.options.overwrite) return new Set(finalComponents);
     if (input.forceOverwrite) return new Set(toOverwrite);
     return new Set();
+}
+
+/**
+ * A component with a file still holding conflict markers is left wholly alone: writing its other
+ * files would record them as brought up to date while its ref, their merge base, stays behind, and
+ * the next update would redo (and conflict again on) what the person had already resolved. A
+ * forced overwrite replaces the markers, so it holds nothing back.
+ */
+async function holdBackConflicted(
+    components: ComponentName[], forced: ReadonlySet<ComponentName>, targets: InstallTargets,
+    failures: InstallFailure[],
+): Promise<ComponentName[]> {
+    const writable: ComponentName[] = [];
+    for (const name of components) {
+        const marked = forced.has(name) ? [] : await filesWithConflictMarkers(targets, name);
+        if (marked.length === 0) writable.push(name);
+        // A failure, not a warning: whatever runs after the install (wiring an addon, migrating,
+        // the exit code) must not assume this component arrived.
+        for (const file of marked) {
+            failures.push({
+                stage: 'component', component: name, file,
+                message: `still holds conflict markers, so nothing of ${name} was written. Resolve them and run the command again.`,
+            });
+        }
+    }
+    return writable;
 }
 
 /**
@@ -438,15 +480,16 @@ export async function performInstall(input: InstallInput): Promise<InstallResult
     const forcedSet = resolveForcedSet(finalComponents, toOverwrite, input);
     const baseCtx = {
         options: input.options, utilsAlias, contentCache: result.contentCache, prefix, warnings, failures,
-        manifest, currentRef, report, includeTests, testRunner, testsFor,
+        manifest, currentRef, report, includeTests, testRunner, testsFor, merged: new Map<string, MergeOutcome>(),
     };
-    const installed = await writeAllComponents(finalComponents, targets, baseCtx, result.peerFilesToUpdate, forcedSet);
+    const writable = await holdBackConflicted(finalComponents, forcedSet, targets, failures);
+    const installed = await writeAllComponents(writable, targets, baseCtx, result.peerFilesToUpdate, forcedSet);
 
     const libDir = resolveProjectPath(input.cwd, aliasToProjectPath(utilsAlias));
-    await installLibFiles(new Set(finalComponents), libDir, input.options, reporter, manifest);
-    await installTestShim({ finalComponents, testsFor, includeTests, testRunner, libDir }, input, reporter, manifest);
-    await installNpmDependencies(finalComponents, input.cwd, reporter);
-    const pruned = await pruneObsoleteFiles(finalComponents, { targetDir, manifest, warnings, prefix, utilsAlias });
+    await installLibFiles(new Set(writable), libDir, input.options, reporter, manifest);
+    await installTestShim({ finalComponents: writable, testsFor, includeTests, testRunner, libDir }, input, reporter, manifest);
+    await installNpmDependencies(writable, input.cwd, reporter);
+    const pruned = await pruneObsoleteFiles(writable, { targetDir, manifest, warnings, prefix, utilsAlias });
     await ensureShortcutService(targetDir, input.cwd, input.config, input.options);
     try {
         await writeManifest(input.cwd, manifest);
@@ -511,7 +554,7 @@ function keepReason(rel: string, content: string, ctx: PruneContext): string | n
     if (status === 'modified') return 'it differs from the version we installed';
     // Untracked = installed before components.lock.json existed (B7). Only a
     // published version is provably ours; anything else may carry user edits.
-    if (status === 'untracked' && !COMPONENT_BASELINE_SET.has(componentFileHash(content, ctx.prefix, ctx.utilsAlias))) {
+    if (status === 'untracked' && !isPublishedComponentFile(content, ctx.prefix, ctx.utilsAlias)) {
         return 'it differs from every version we shipped';
     }
     return null;
@@ -569,13 +612,17 @@ export async function previewComponentMerges(
         includeTests: false,
         testRunner: 'vitest',
         testsFor: new Set<ComponentName>(),
+        merged: new Map(),
     };
     const previews: MergePreview[] = [];
     for (const name of names) {
         const component = registry[name];
         const kind = kindOf(name);
         const ctx: WriteFilesContext = { ...base, targetDir: targetDirFor(targets, kind), kind };
-        for (const file of component.files) {
+        // Mirrors holdBackConflicted: only the files in the way are listed, nothing else would change.
+        const marked = base.forceWholeFile ? [] : await filesWithConflictMarkers(targets, name);
+        previews.push(...marked.map((file): MergePreview => ({ file, outcome: 'unresolved' })));
+        for (const file of marked.length > 0 ? [] : component.files) {
             try {
                 const decision = await previewMergeFile(file, await mergeContextFor(file, component, ctx, kind));
                 previews.push({ file, outcome: decision.outcome });

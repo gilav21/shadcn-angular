@@ -69,6 +69,15 @@ describe('resolveUpdateTargets', () => {
     expect(targets).not.toContain('card');
   });
 
+  it('detects an installed block, which lives in the blocks directory', async () => {
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) =>
+      /(?:\/components\/blocks\/login\/)|(?:components\.lock\.json$)/.test(String(p).replaceAll('\\', '/')));
+    (fs.readJson as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(manifestFor('login', 'ORIGINAL'));
+    const config = { ...getDefaultConfig(), aliases: { ...getDefaultConfig().aliases, blocks: '@/components/blocks' } };
+    const targets = await resolveUpdateTargets([], '/proj', config);
+    expect(targets).toEqual(['login']);
+  });
+
   it('rejects unknown component names', async () => {
     await expect(resolveUpdateTargets(['not-real'], '/proj', getDefaultConfig())).rejects.toThrow(/Unknown/);
   });
@@ -276,6 +285,21 @@ describe('update (command)', () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
+  it('--dry-run previews an update that needs new dependencies without --yes, and writes nothing', async () => {
+    asMock(scanLayouts).mockResolvedValue({ legacy: [], current: ['button'] });
+    asMock(detectConflicts).mockResolvedValue(conflictResult({ toInstall: ['ripple'], conflicting: ['button'] }));
+
+    await update(['button'], opts({ dryRun: true }));
+
+    const universe = asMock(detectConflicts).mock.calls[0][0] as Set<ComponentName>;
+    expect(universe.has('ripple')).toBe(true);
+    expect(output()).toContain('require new dependencies not yet installed');
+    expect(output()).toContain('A real run needs --yes');
+    expect(output()).toContain('[Dry Run] No changes written.');
+    expect(performInstall).not.toHaveBeenCalled();
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
   it('adds newly-required dependencies to the write set under --yes', async () => {
     asMock(scanLayouts).mockResolvedValue({ legacy: [], current: ['button'] });
     asMock(detectConflicts).mockResolvedValue(conflictResult({
@@ -369,6 +393,18 @@ describe('update (command)', () => {
     await update(['login'], opts({ yes: true }));
 
     expect(output()).toContain('update will 3-way merge the upstream changes into them');
+  });
+
+  it('does not promise a merge for a component still holding conflict markers', async () => {
+    asMock(fs.pathExists).mockResolvedValue(true);
+    asMock(fs.readJson).mockResolvedValue(manifestFor('button', 'ORIGINAL', 'abc123'));
+    asMock(fs.readFile).mockResolvedValue('<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+    asMock(detectConflicts).mockResolvedValue(conflictResult({ conflicting: ['button'] }));
+
+    await update(['button'], opts({ yes: true }));
+
+    expect(output()).toContain('Not updated until you resolve their conflict markers: button');
+    expect(output()).not.toContain('3-way merge the upstream changes');
   });
 
   it('warns that an edited component WITHOUT a baseline cannot be merged', async () => {
@@ -505,6 +541,19 @@ describe('update (command)', () => {
 
       expect(apply).toHaveBeenCalledWith('data-table/context-menu', [], options);
       expect(apply).toHaveBeenCalledWith('data-table/export', [], options);
+    });
+
+    it('holds the new-API advice back for a component still holding conflict markers', async () => {
+      asMock(fs.pathExists).mockImplementation(async (p: string) => {
+        const norm = String(p).replaceAll('\\', '/');
+        return norm.endsWith('components.lock.json') || norm.endsWith('/' + registry['data-table'].files[0]);
+      });
+      asMock(fs.readJson).mockResolvedValue(manifestFor('data-table', 'ORIGINAL', 'abc123'));
+      asMock(fs.readFile).mockResolvedValue('<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+
+      await update(['data-table'], opts({ yes: true }));
+
+      expect(output()).not.toContain('apply data-table/export` later');
     });
 
     it('prints the apply-later hint when the user declines', async () => {

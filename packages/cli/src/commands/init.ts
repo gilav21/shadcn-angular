@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/error-message.js';
 import fs from 'fs-extra';
 import path from 'node:path';
 import prompts from 'prompts';
@@ -315,7 +316,7 @@ async function runInitProject(cwd: string, config: Config, createShortcutRegistr
         console.log('');
     } catch (error) {
         spinner.fail('Failed to initialize project');
-        console.error(error);
+        console.error(chalk.red(errorMessage(error)));
         process.exit(1);
     }
 }

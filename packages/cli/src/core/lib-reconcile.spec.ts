@@ -10,7 +10,7 @@ vi.mock('fs-extra', () => ({
     ensureDir: vi.fn(async () => undefined),
     writeFile: vi.fn(async () => undefined),
     writeJson: vi.fn(async () => undefined),
-    readJson: vi.fn(async () => ({})),
+    readJson: vi.fn(async () => ({ files: {} })),
   },
 }));
 
