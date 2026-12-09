@@ -3,9 +3,6 @@
   "version": "0.0.1",
   "description": "Angular port of shadcn/ui - beautifully designed components",
   "private": true,
-  "engines": {
-    "node": ">=22"
-  },
   "workspaces": [
     "packages/cli",
     "demo"
@@ -159,7 +156,7 @@
     "uuid": "^11.1.1",
     "shell-quote": "^1.8.4",
     "form-data": "^4.0.6",
-    "tar": "^8.0.2",
+    "tar": "^7.5.24",
     "cross-spawn": "^7.1.0",
     "terser": "^5.51.3",
     "websocket-driver": "^0.8.0",
