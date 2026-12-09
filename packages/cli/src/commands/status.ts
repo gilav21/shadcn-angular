@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import fs from 'fs-extra';
 import { getConfig, getPrefix, type Config } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { readRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { readEffectiveVar, resolveTokenCssPath } from '../utils/styles-vars.js';
 import { DENSITY_MULTIPLIERS, COMPONENT_DENSITY_VARS } from './set-density.js';
 import { MOTION_MULTIPLIERS, MOTION_LABELS } from './set-motion.js';
 import { RADIUS_NAMED } from './set-radius.js';
@@ -103,10 +103,12 @@ export function detectTheme(
     return byBase ?? candidates[0];
 }
 
-function collectDensityOverrides(css: string): Record<string, string> {
+type TokenReader = (varName: string) => string | null;
+
+function collectDensityOverrides(read: TokenReader): Record<string, string> {
     const overrides: Record<string, string> = {};
     for (const [component, varName] of Object.entries(COMPONENT_DENSITY_VARS)) {
-        const value = readRootVar(css, varName);
+        const value = read(varName);
         if (value !== null) overrides[component] = value;
     }
     return overrides;
@@ -119,18 +121,18 @@ async function readCss(cssFile: string): Promise<string> {
     return '';
 }
 
-function buildTokens(css: string, configuredTheme: string | undefined): StatusReport['tokens'] {
-    const density = readRootVar(css, '--density');
-    const radius = readRootVar(css, '--radius');
-    const motion = readRootVar(css, '--motion');
-    const primary = readRootVar(css, '--primary');
-    const foreground = readRootVar(css, '--foreground');
+function buildTokens(read: TokenReader, configuredTheme: string | undefined): StatusReport['tokens'] {
+    const density = read('--density');
+    const radius = read('--radius');
+    const motion = read('--motion');
+    const primary = read('--primary');
+    const foreground = read('--foreground');
     const motionLevel = levelForMultiplier(MOTION_MULTIPLIERS, motion);
     return {
         density: {
             value: density,
             level: levelForMultiplier(DENSITY_MULTIPLIERS, density),
-            overrides: collectDensityOverrides(css),
+            overrides: collectDensityOverrides(read),
         },
         radius: { value: radius, named: namedRadius(radius) },
         motion: { value: motion, label: motionLevel === null ? null : MOTION_LABELS[motionLevel] },
@@ -149,14 +151,15 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
     }
     const opts: AddOptions = { ...options, registry: options.registry ?? config.registry };
 
-    const cssPath = await resolveTokenCssPath(resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css)));
-    const css = await readCss(cssPath);
+    const configuredPath = resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css));
+    const tokenCss = await readCss(await resolveTokenCssPath(configuredPath));
+    const ownCss = await readCss(configuredPath);
 
     const report = await collectDoctorReport(cwd, config, opts);
     const installed = await installedComponents(cwd, resolveInstallTargets(cwd, config));
 
     return {
-        tokens: buildTokens(css, config.tailwind.theme),
+        tokens: buildTokens(varName => readEffectiveVar(ownCss, tokenCss, varName), config.tailwind.theme),
         components: {
             installed: installed.length,
             missingFiles: report.missingFiles,

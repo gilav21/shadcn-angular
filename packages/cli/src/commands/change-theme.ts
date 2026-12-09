@@ -1,9 +1,11 @@
 import chalk from 'chalk';
 import ora from 'ora';
 import fs from 'fs-extra';
+import path from 'node:path';
 import { getConfig } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { resolveTokenCssPath } from '../utils/styles-vars.js';
+import { resolveTokenCssPath, overrideNote } from '../utils/styles-vars.js';
+import { setVarsInBlock } from '../utils/css-block.js';
 import { baseColors, themeColors, type ThemeColor, type BaseColor } from '../templates/styles.js';
 import { buildBrandTriplet, isValidHex } from '../utils/color.js';
 
@@ -11,65 +13,6 @@ export const VALID_THEMES: [ThemeColor, ...ThemeColor[]] = [
     'zinc', 'slate', 'stone', 'gray', 'neutral',
     'red', 'rose', 'orange', 'green', 'blue', 'yellow', 'violet', 'amber',
 ];
-
-function escapeRegex(text: string): string {
-    return text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-}
-
-/**
- * Replace a single CSS custom property in a CSS block string by name.
- * Returns the updated block or the original if the var was not found.
- */
-function replaceColorVar(block: string, varName: string, value: string): string {
-    return block.replace(
-        new RegExp(String.raw`(${escapeRegex(varName)}\s*:\s*)[^;]*(;)`, 'g'),
-        (...[, prefix, semi]) => `${prefix}${value}${semi}`,
-    );
-}
-
-/**
- * Apply a set of color vars to a CSS block string.
- * Vars not present in the block are appended before the closing brace.
- */
-function applyVarsToBlock(block: string, vars: Record<string, string>): string {
-    let result = block;
-    const missing: string[] = [];
-
-    for (const [varName, value] of Object.entries(vars)) {
-        const pattern = new RegExp(String.raw`${escapeRegex(varName)}\s*:\s*[^;]*;`);
-        if (pattern.test(result)) {
-            result = replaceColorVar(result, varName, value);
-        } else {
-            missing.push(`    ${varName}: ${value};`);
-        }
-    }
-
-    if (missing.length > 0) {
-        const separator = result.endsWith('\n') ? '' : '\n';
-        result = `${result}${separator}${missing.join('\n')}\n`;
-    }
-
-    return result;
-}
-
-/**
- * Replace a CSS block (matched by selector) in a full CSS string.
- * Returns the updated full string.
- */
-function replaceBlock(
-    css: string,
-    selector: string,
-    vars: Record<string, string>,
-): string {
-    const blockPattern = new RegExp(String.raw`(${escapeRegex(selector)}\s*\{)([\s\S]*?)(\})`, 'm');
-    const match = blockPattern.exec(css);
-    if (!match) {
-        return css;
-    }
-    const [fullMatch, openBrace, inner, closeBrace] = match;
-    const updatedInner = applyVarsToBlock(inner, vars);
-    return css.replace(fullMatch, `${openBrace}${updatedInner}${closeBrace}`);
-}
 
 function validateThemeArgs(themeName: string | null, opts: { from?: string }): void {
     if (themeName && opts.from) {
@@ -92,19 +35,16 @@ function validateThemeArgs(themeName: string | null, opts: { from?: string }): v
 
 function buildThemeVars(
     theme: ThemeColor | null,
-    baseColor: BaseColor,
     fromHex: string | undefined,
 ): { lightVars: Record<string, string>; darkVars: Record<string, string>; triplet: ReturnType<typeof buildBrandTriplet> } {
-    const lightVars: Record<string, string> = {};
-    const darkVars: Record<string, string> = {};
-    const isBaseTheme = theme !== null && theme in baseColors;
-    const base = baseColors[isBaseTheme ? (theme as BaseColor) : baseColor];
-    Object.assign(lightVars, base.light);
-    Object.assign(darkVars, base.dark);
+    // Only a base theme carries base colors: anything else leaves the ones you have alone.
+    const base = theme !== null && theme in baseColors ? baseColors[theme as BaseColor] : undefined;
     const triplet = theme ? themeColors[theme] : buildBrandTriplet(fromHex as string);
-    Object.assign(lightVars, triplet.light);
-    Object.assign(darkVars, triplet.dark);
-    return { lightVars, darkVars, triplet };
+    return {
+        lightVars: { ...base?.light, ...triplet.light },
+        darkVars: { ...base?.dark, ...triplet.dark },
+        triplet,
+    };
 }
 
 /**
@@ -115,12 +55,9 @@ function buildThemeVars(
  *
  * For themes with a baseColors entry (neutral, slate, stone, gray, zinc):
  *   - replaces both base colors + theme triplet
- * For accent-only themes (red, rose, orange, green, blue, yellow, violet, amber):
+ * For accent-only themes (red, rose, orange, green, blue, yellow, violet, amber)
+ * and for `opts.from` (a brand hex color, from which the triplet is generated):
  *   - replaces only the theme triplet (--primary, --primary-foreground, --ring)
- *   - base colors are inherited from the project's configured baseColor
- * With `opts.from` (a brand hex color):
- *   - generates the triplet from the hex instead of a preset; base colors are
- *     inherited from the project's configured baseColor
  */
 export async function changeThemeCore(
     themeName: string | null,
@@ -134,23 +71,30 @@ export async function changeThemeCore(
         throw new Error('Project not initialized — run shadcn-angular init first.');
     }
 
-    const cssPath = await resolveTokenCssPath(resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css)));
+    const configuredPath = resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css));
+    const cssPath = await resolveTokenCssPath(configuredPath);
     if (!await fs.pathExists(cssPath)) {
         throw new Error(`CSS file not found: ${cssPath}`);
     }
 
     const theme = themeName as ThemeColor | null;
-    const baseColor: BaseColor = config.tailwind.baseColor ?? 'neutral';
-    const { lightVars, darkVars, triplet } = buildThemeVars(theme, baseColor, opts.from);
+    const { lightVars, darkVars, triplet } = buildThemeVars(theme, opts.from);
 
-    let css = await fs.readFile(cssPath, 'utf-8');
-    css = replaceBlock(css, ':root', lightVars);
-    css = replaceBlock(css, '.dark', darkVars);
-    await fs.writeFile(cssPath, css, 'utf-8');
+    const light = setVarsInBlock(await fs.readFile(cssPath, 'utf-8'), ':root', lightVars);
+    if (light === null) {
+        throw new Error(`Could not find :root { } block in ${cssPath}`);
+    }
+    const dark = setVarsInBlock(light, '.dark', darkVars);
+    await fs.writeFile(cssPath, dark ?? light, 'utf-8');
 
-    return theme
+    const darkNote = dark === null
+        ? `\nNote: no .dark block in ${path.basename(cssPath)}, so dark colors are unchanged.`
+        : '';
+    const notes = darkNote + await overrideNote(configuredPath, cssPath, Object.keys(lightVars));
+    const done = theme
         ? `Changed theme to "${theme}"`
         : `Changed theme to brand color ${opts.from} (${triplet.light['--primary']})`;
+    return done + notes;
 }
 
 interface ChangeThemeOptions {

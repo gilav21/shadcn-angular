@@ -31,7 +31,7 @@ vi.mock('../utils/paths.js', () => ({
 // ---------------------------------------------------------------------------
 
 function makeCss(extraVars = ''): string {
-    return `:root {\n    --radius: 0.625rem;\n    --density: 1;${extraVars}\n    --background: oklch(1 0 0);\n}\n.dark {\n    --background: oklch(0.145 0 0);\n}\n`;
+    return `:root {\n    --radius: 0.625rem;\n    --density: 1;${extraVars}\n    --background: oklch(1 0 0);\n    --primary: black;\n}\n.dark {\n    --background: oklch(0.145 0 0);\n}\n`;
 }
 
 // ---------------------------------------------------------------------------
