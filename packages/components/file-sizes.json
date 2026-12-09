@@ -226,8 +226,8 @@
       "lines": 853
     },
     "autocomplete/autocomplete.component.ts": {
-      "bytes": 27294,
-      "lines": 657
+      "bytes": 27347,
+      "lines": 658
     },
     "autocomplete/autocomplete.coverage.spec.ts": {
       "bytes": 8571,
@@ -1326,8 +1326,8 @@
       "lines": 55
     },
     "command/sub/command-input.component.ts": {
-      "bytes": 5268,
-      "lines": 132
+      "bytes": 5349,
+      "lines": 133
     },
     "command/sub/command-item.component.css": {
       "bytes": 222,
@@ -3406,16 +3406,16 @@
       "lines": 26
     },
     "input-mask.directive.browser.spec.ts": {
-      "bytes": 5956,
-      "lines": 144
+      "bytes": 6028,
+      "lines": 145
     },
     "input-mask.directive.spec.ts": {
       "bytes": 11220,
       "lines": 299
     },
     "input-mask.directive.ts": {
-      "bytes": 12321,
-      "lines": 299
+      "bytes": 12474,
+      "lines": 301
     },
     "input-mask.stories.ts": {
       "bytes": 3835,
