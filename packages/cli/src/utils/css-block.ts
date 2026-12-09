@@ -150,7 +150,7 @@ function reviveCommented(css: string, block: Block, name: string, value: string,
 function indentOfLastLine(css: string, block: Block, lineStart: number): string | null {
     // The first piece is what follows the opening brace on its own line: not a line of the body.
     const [, ...lines] = css.slice(block.start, lineStart).split('\n');
-    const last = lines.filter(line => line.trim() !== '').at(-1);
+    const last = [...lines].reverse().find(line => line.trim() !== '');
     return last === undefined ? null : /^\s*/.exec(last)?.[0] ?? '';
 }
 
@@ -205,7 +205,7 @@ export function setVarsInBlock(
     let result = css;
     for (const [name, value] of Object.entries(vars)) {
         const rules = pageRules(result, selector, syntax);
-        const target = rules.filter(rule => valueSpans(rule.body, name).length > 0).at(-1) ?? rules.at(-1);
+        const target = [...rules].reverse().find(rule => valueSpans(rule.body, name).length > 0) ?? rules.at(-1);
         if (!target) return null;
         result = setVar(result, target, name, value, syntax);
     }

@@ -64,6 +64,8 @@ describe('adding a variable to a rule', () => {
             ':root {\r\n    --a: 1;\r\n}\r\n', ':root {\r\n    --a: 1;\r\n    --b: 2;\r\n}\r\n'],
         ['a rule indented with tabs',
             ':root {\n\t--a: 1;\n}\n', ':root {\n\t--a: 1;\n\t--b: 2;\n}\n'],
+        ['a rule whose first line is a comment at column 0',
+            ':root {\n/* tokens */\n    --a: 1;\n}\n', ':root {\n/* tokens */\n    --a: 1;\n    --b: 2;\n}\n'],
         ['an empty rule',
             ':root {\n}\n', ':root {\n    --b: 2;\n}\n'],
         ['a rule whose closing brace is indented',
