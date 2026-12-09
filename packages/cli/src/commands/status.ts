@@ -48,6 +48,10 @@ export interface StatusReport {
         /** Shared lib files that components need but are absent or behind the registry. */
         libMissing: string[];
         libStale: string[];
+        /** Pristine files the registry no longer ships; `doctor --fix` deletes them. */
+        staleFiles: string[];
+        /** Pristine files that moved to another component, as `file → component`; `doctor --fix` migrates them. */
+        relocated: string[];
         healthy: boolean;
     };
     config: {
@@ -171,6 +175,8 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
             missingNpmDeps: report.missingNpmDeps,
             libMissing: report.libMissing,
             libStale: report.libStale,
+            staleFiles: report.stale.filter(e => e.action === 'prune').map(e => e.file),
+            relocated: report.stale.filter(e => e.action === 'migrate').map(e => `${e.file} → ${e.move?.toComponent}`),
             healthy: report.ok,
         },
         config: {
@@ -221,6 +227,8 @@ function printComponents(components: StatusReport['components']): void {
     listLine('Missing npm deps', components.missingNpmDeps, chalk.red);
     listLine('Shared lib files missing', components.libMissing, chalk.yellow);
     listLine('Shared lib files behind the registry', components.libStale, chalk.cyan);
+    listLine('Stale files the registry no longer ships — run `doctor --fix`', components.staleFiles, chalk.cyan);
+    listLine('Moved to another component — run `doctor --fix`', components.relocated, chalk.cyan);
 }
 
 function printConfig(config: StatusReport['config']): void {

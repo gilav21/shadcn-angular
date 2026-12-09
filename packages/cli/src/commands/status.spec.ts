@@ -27,7 +27,18 @@ describe('status component problems', () => {
         const report: DoctorReport = {
             missingFiles: [], modified: [], userEdited: [], updateAvailable: [], legacy: [],
             unchecked: ['card'], missingNpmDeps: [], libStale: ['touch.ts'], libMissing: ['color.ts'],
-            libUserEdited: [], conflicted: ['badge'], stale: [], ok: false,
+            libUserEdited: [], conflicted: ['badge'], ok: false,
+            stale: [
+                { file: 'old-card/old-card.component.ts', action: 'prune' },
+                {
+                    file: 'page-builder/page-renderer.component.ts', action: 'migrate',
+                    move: {
+                        fromFile: 'page-builder/page-renderer.component.ts', toComponent: 'page-renderer',
+                        fromImport: 'page-builder/page-renderer.component', toImport: 'page-renderer',
+                    },
+                },
+                { file: 'legacy/legacy.component.ts', action: 'keep-warn' },
+            ],
         };
         vi.mocked(getConfig).mockResolvedValue(getDefaultConfig());
         vi.mocked(collectDoctorReport).mockResolvedValue(report);
@@ -42,6 +53,9 @@ describe('status component problems', () => {
         expect(out).toContain('Shared lib files missing (1): color.ts');
         expect(out).toContain('Shared lib files behind the registry (1): touch.ts');
         expect(out).toContain('Unresolved conflict markers (1): badge');
+        expect(out).toContain('Stale files the registry no longer ships — run `doctor --fix` (1): old-card/old-card.component.ts');
+        expect(out).toContain('Moved to another component — run `doctor --fix` (1): page-builder/page-renderer.component.ts → page-renderer');
+        expect(out).not.toContain('legacy/legacy.component.ts');
     });
 });
 
