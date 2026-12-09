@@ -3406,16 +3406,16 @@
       "lines": 26
     },
     "input-mask.directive.browser.spec.ts": {
-      "bytes": 5202,
-      "lines": 128
+      "bytes": 5703,
+      "lines": 141
     },
     "input-mask.directive.spec.ts": {
       "bytes": 11220,
       "lines": 299
     },
     "input-mask.directive.ts": {
-      "bytes": 11938,
-      "lines": 291
+      "bytes": 12236,
+      "lines": 298
     },
     "input-mask.stories.ts": {
       "bytes": 3835,
