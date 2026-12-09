@@ -447,15 +447,18 @@ describe('update_component', () => {
     expect(parsed<{ hadConflicts: boolean }>(res).hadConflicts).toBe(true);
   });
 
-  it('still scans for stale selectors under a requested component the run found already current', async () => {
-    // Neither `current` nor `behind`: nothing was written, but an earlier update may have left old selectors.
+  it('treats a requested component the run found already current as settled, but not one that behind or unchecked', async () => {
+    // `button` is in neither list: nothing was written, but an earlier update may have left old templates.
     vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), {
       current: [] as ComponentName[], behind: ['badge'] as ComponentName[],
+      unchecked: [{ name: 'ripple' as ComponentName, file: 'ripple/ripple.component.ts', reason: 'offline' }],
     }));
 
-    await call('update_component', { names: ['button', 'badge'] });
+    await call('update_component', { names: ['button', 'badge', 'ripple'], fix: true });
 
     expect(scanStaleSelectors).toHaveBeenCalledWith(CWD, ['button']);
+    expect(vi.mocked(rewriteBreakingBindings).mock.calls[0][0]).toEqual(['button']);
+    expect(vi.mocked(rewriteBreakingBindings).mock.calls[0][3]).toMatchObject({ write: true });
   });
 
   it('reports hadConflicts false on a clean merge and includes the stale-selector scan', async () => {

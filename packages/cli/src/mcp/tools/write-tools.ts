@@ -254,19 +254,21 @@ interface ApiChanges {
  * reached the new API, so its templates are left alone and reported for hand edits.
  */
 async function describeApiChanges(
-    { current, behind }: Pick<InstallResult, 'current' | 'behind'>,
+    { current, behind, unchecked }: Pick<InstallResult, 'current' | 'behind' | 'unchecked'>,
     { cwd, config, fix, requested }: { cwd: string; config: Config; fix: boolean; requested: readonly ComponentName[] },
 ): Promise<ApiChanges> {
     const managed = [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
     const prefix = getPrefix(config);
-    // A selector an earlier update left behind is still stale when the component asked for was already current.
-    const settled = [...new Set([...current, ...requested.filter(name => !behind.includes(name))])];
+    // A component asked for that was already current has the new API in place, so templates an earlier
+    // update left on the old one are still stale (or rewritable); one that could not be checked is not known to be.
+    const unknown = new Set([...behind, ...unchecked.map(entry => entry.name)]);
+    const settled = [...new Set([...current, ...requested.filter(name => !unknown.has(name))])];
     return {
         breakingChanges: collectBreakingChanges(current),
         staleSelectors: await scanStaleSelectors(cwd, settled),
-        bindingRewrites: { applied: fix, ...await rewriteBreakingBindings(current, cwd, managed, { write: fix, prefix }) },
+        bindingRewrites: { applied: fix, ...await rewriteBreakingBindings(settled, cwd, managed, { write: fix, prefix }) },
         leftBehind: {
             components: behind,
             breakingChanges: collectBreakingChanges(behind),
