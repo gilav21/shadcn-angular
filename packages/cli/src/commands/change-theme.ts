@@ -5,7 +5,7 @@ import path from 'node:path';
 import { getConfig } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { resolveTokenCssPath, overrideNote } from '../utils/styles-vars.js';
-import { setVarsInBlock } from '../utils/css-block.js';
+import { setVarsInBlock, syntaxOf } from '../utils/css-block.js';
 import { baseColors, themeColors, type ThemeColor, type BaseColor } from '../templates/styles.js';
 import { buildBrandTriplet, isValidHex } from '../utils/color.js';
 
@@ -80,11 +80,12 @@ export async function changeThemeCore(
     const theme = themeName as ThemeColor | null;
     const { lightVars, darkVars, triplet } = buildThemeVars(theme, opts.from);
 
-    const light = setVarsInBlock(await fs.readFile(cssPath, 'utf-8'), ':root', lightVars);
+    const syntax = syntaxOf(cssPath);
+    const light = setVarsInBlock(await fs.readFile(cssPath, 'utf-8'), ':root', lightVars, syntax);
     if (light === null) {
         throw new Error(`Could not find :root { } block in ${cssPath}`);
     }
-    const dark = setVarsInBlock(light, '.dark', darkVars);
+    const dark = setVarsInBlock(light, '.dark', darkVars, syntax);
     await fs.writeFile(cssPath, dark ?? light, 'utf-8');
 
     const darkNote = dark === null

@@ -21,7 +21,7 @@ import { setDensityCore, DENSITY_MULTIPLIERS } from '../src/commands/set-density
 import { setRadiusCore, RADIUS_NAMED } from '../src/commands/set-radius.js';
 import { setMotionCore, MOTION_MULTIPLIERS, MOTION_LABELS } from '../src/commands/set-motion.js';
 import { changeThemeCore, VALID_THEMES } from '../src/commands/change-theme.js';
-import { readBlockVar } from '../src/utils/styles-vars.js';
+import { readBlockVar, type Sheet } from '../src/utils/styles-vars.js';
 import { getStylesTemplate } from '../src/templates/styles.js';
 import {
     BASE_COLORS,
@@ -39,6 +39,8 @@ import {
     THEME_NAMES,
     type ThemeSettings,
 } from '../../../demo/src/app/docs/theme-tokens.js';
+
+const asCss = (css: string): Sheet => ({ css, syntax: 'css' });
 
 const temps: string[] = [];
 
@@ -113,12 +115,12 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
 
         const emittedRoot = parseEmitted(emitted, ':root');
         for (const [name, value] of Object.entries(emittedRoot)) {
-            expect(readBlockVar(written, ':root', name)).toBe(value);
+            expect(readBlockVar(asCss(written), ':root', name)).toBe(value);
         }
 
         const emittedDark = parseEmitted(emitted, '.dark');
         for (const [name, value] of Object.entries(emittedDark)) {
-            expect(readBlockVar(written, '.dark', name)).toBe(value);
+            expect(readBlockVar(asCss(written), '.dark', name)).toBe(value);
         }
     });
 
@@ -130,7 +132,7 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
         const after = cssOf(dir);
 
         const changed = [...new Set([...before.matchAll(/--[\w-]+/g)].map(m => m[0]))]
-            .filter(name => readBlockVar(before, ':root', name) !== readBlockVar(after, ':root', name));
+            .filter(name => readBlockVar(asCss(before), ':root', name) !== readBlockVar(asCss(after), ':root', name));
 
         expect(changed.length).toBeGreaterThan(5);
         const emitted = parseEmitted(buildThemeCss(settings), ':root');
@@ -145,8 +147,8 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
                 await runCli(dir, settings);
                 const written = cssOf(dir);
                 const vars = scalarVars(settings);
-                expect(readBlockVar(written, ':root', '--density')).toBe(vars['--density']);
-                expect(readBlockVar(written, ':root', '--motion')).toBe(vars['--motion']);
+                expect(readBlockVar(asCss(written), ':root', '--density')).toBe(vars['--density']);
+                expect(readBlockVar(asCss(written), ':root', '--motion')).toBe(vars['--motion']);
             }
         }
     });

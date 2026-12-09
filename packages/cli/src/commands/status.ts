@@ -2,7 +2,8 @@ import chalk from 'chalk';
 import fs from 'fs-extra';
 import { getConfig, getPrefix, type Config } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { readEffectiveVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { readEffectiveVar, resolveTokenCssPath, type Sheet } from '../utils/styles-vars.js';
+import { syntaxOf } from '../utils/css-block.js';
 import { DENSITY_MULTIPLIERS, COMPONENT_DENSITY_VARS } from './set-density.js';
 import { MOTION_MULTIPLIERS, MOTION_LABELS } from './set-motion.js';
 import { RADIUS_NAMED } from './set-radius.js';
@@ -118,11 +119,9 @@ function collectDensityOverrides(read: TokenReader): Record<string, string> {
     return overrides;
 }
 
-async function readCss(cssFile: string): Promise<string> {
-    if (await fs.pathExists(cssFile)) {
-        return fs.readFile(cssFile, 'utf-8');
-    }
-    return '';
+async function readSheet(cssFile: string): Promise<Sheet> {
+    const css = await fs.pathExists(cssFile) ? await fs.readFile(cssFile, 'utf-8') : '';
+    return { css, syntax: syntaxOf(cssFile) };
 }
 
 function buildTokens(read: TokenReader, configuredTheme: string | undefined): StatusReport['tokens'] {
@@ -156,14 +155,14 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
     const opts: AddOptions = { ...options, registry: options.registry ?? config.registry };
 
     const configuredPath = resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css));
-    const tokenCss = await readCss(await resolveTokenCssPath(configuredPath));
-    const ownCss = await readCss(configuredPath);
+    const token = await readSheet(await resolveTokenCssPath(configuredPath));
+    const own = await readSheet(configuredPath);
 
     const report = await collectDoctorReport(cwd, config, opts);
     const installed = await installedComponents(cwd, resolveInstallTargets(cwd, config));
 
     return {
-        tokens: buildTokens(varName => readEffectiveVar(ownCss, tokenCss, varName), config.tailwind.theme),
+        tokens: buildTokens(varName => readEffectiveVar(own, token, varName), config.tailwind.theme),
         components: {
             installed: installed.length,
             missingFiles: report.missingFiles,
