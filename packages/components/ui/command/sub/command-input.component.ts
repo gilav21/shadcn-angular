@@ -92,6 +92,7 @@ export class CommandInputComponent implements OnInit {
    * highlighted one. All three call `preventDefault()`, so the caret never
    * jumps within the text and Enter never submits a surrounding form. Every
    * other key falls through to normal typing.
+   * A key an IME is composing with is left to the IME and none of this applies.
    *
    * While a nested page is open, Escape and Backspace-on-an-empty-query go
    * *back* one level instead: both `preventDefault()` **and**

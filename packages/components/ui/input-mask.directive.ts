@@ -120,6 +120,8 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         } else {
             input.value = maskedValue;
             this.updateModel(maskedValue);
+            // A listener told of an emptied field may have written its own value: leave its caret.
+            if (input.value !== maskedValue) return;
 
             const newCursorPos = deleted && !inputType.endsWith('Forward')
                 ? this.caretAfterData(oldCursorPos, value, maskedValue)

@@ -93,6 +93,7 @@ describe('InputMaskDirective erasing with a real keyboard', () => {
 
             expect(field.value).toBe('(999) 999-9999');
             expect(control.value).toBe('(999) 999-9999');
+            expect(field.selectionStart).toBe('(999) 999-9999'.length);
         }
         expect(fixture.componentInstance.published).toBe('(999) 999-9999');
     });

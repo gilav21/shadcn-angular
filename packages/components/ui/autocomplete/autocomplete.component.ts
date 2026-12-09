@@ -498,7 +498,8 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      *   undo the current selection.
      * - `Backspace` — in {@link multiple} mode only, and only when the search box
      *   is already empty, removes the last chip and emits {@link valueChange}.
-     * Other keys, including Tab and Home/End, fall through to the browser.
+     * Other keys, including Tab and Home/End, fall through to the browser, and so
+     * does any key an IME is composing with.
      */
     onKeydown(event: KeyboardEvent): void {
         // A key an IME is using (229: Safari's confirming Enter) picks a candidate, not a row.
