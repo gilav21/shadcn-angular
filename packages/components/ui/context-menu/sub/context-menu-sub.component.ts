@@ -159,24 +159,23 @@ export class ContextMenuSubComponent implements OnDestroy {
     enter(): void {
         this.parent?.enter();
         clearTimeout(this.timeoutId);
+        // A point belongs to the open that recorded it: one whose flyout never rendered must not reach the next open.
+        if (!this.isOpen()) this.pointer = null;
         this.isOpen.set(true);
     }
 
     /**
      * {@link enter} for a pointer that arrived at `point` (viewport coordinates): the flyout, when it opens, keeps
-     * that pointer off itself for a frame if it was placed over it. See {@link takePointer}.
+     * that pointer off itself for a frame if it was placed over it. See {@link pointerAtOpen}.
      */
     enterAt(point: PointerPoint): void {
-        // Only the pointer that opens it: one arriving at an open flyout would be stale by the next key-driven open.
-        if (!this.isOpen()) this.pointer = point;
         this.enter();
+        this.pointer = point;
     }
 
-    /** The point the pointer opened this flyout at, once: a later open by key has no pointer to protect. */
-    takePointer(): PointerPoint | null {
-        const point = this.pointer;
-        this.pointer = null;
-        return point;
+    /** The point the pointer opened this flyout at, or null if a key (or anything but a pointer) opened it. */
+    pointerAtOpen(): PointerPoint | null {
+        return this.pointer;
     }
 
     /**

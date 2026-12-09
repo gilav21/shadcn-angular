@@ -457,11 +457,14 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
             expect(hit()).toBe(true);
         });
 
-        // A finger crossing an open flyout's trigger is not the pointer of the next open, which a key makes.
-        it('takes the pointer at once when a key opens it after a finger crossed the open trigger', async () => {
+        // The pointer of the next open, which a key makes, is not a finger that crossed the open trigger, nor one whose
+        // flyout was dismissed before it rendered.
+        it('takes the pointer at once when a key opens it after a finger that did not open it', async () => {
             const { fixture, sub, clear, under } = await placed();
             tapTrigger(clear);
             fixture.detectChanges();
+            tapTrigger(under);
+            sub().dismiss();
             tapTrigger(under);
             sub().dismiss();
             fixture.detectChanges();

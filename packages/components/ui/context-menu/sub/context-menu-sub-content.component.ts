@@ -124,7 +124,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
      * and a tap on the page closes the menu.
      */
     private ignorePointerUnderFinger(): void {
-        const finger = this.sub.takePointer();
+        const finger = this.sub.pointerAtOpen();
         const panel = this.panel();
         if (!finger || !panel) return;
         const { left, right, top, bottom } = panel.getBoundingClientRect();
