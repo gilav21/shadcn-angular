@@ -91,7 +91,8 @@ export class SelectContentComponent implements AfterViewInit {
 
         const active = this.document.activeElement;
         const lost = !active || active === this.document.body || !!this.contentEl?.nativeElement.contains(active);
-        if (lost) previous.focus();
+        // A click on plain page text leaves focus on the body too: do not scroll back for it.
+        if (lost) previous.focus({ preventScroll: true });
     }
 
     ngAfterViewInit(): void {

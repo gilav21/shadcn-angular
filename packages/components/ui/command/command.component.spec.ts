@@ -727,6 +727,12 @@ describe('Command palette keys owned by an IME', () => {
 
         press({ key: 'Enter' });
         expect(fixture.componentInstance.picked).toEqual(['tokyo']);
+
+        // Safari's Escape on a nested page stays with the palette, or the dialog around it closes.
+        fixture.debugElement.query(By.directive(CommandComponent)).componentInstance.pushPage({ id: 'cities' });
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, cancelable: true });
+        input.dispatchEvent(escape);
+        expect(escape.defaultPrevented).toBe(true);
     });
 });
 

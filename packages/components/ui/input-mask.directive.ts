@@ -118,8 +118,9 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
             input.value = maskedValue;
             this.updateModel(maskedValue);
 
-            const backward = deleted && !inputType.endsWith('Forward');
-            const newCursorPos = this.calculateCursorPosition(oldCursorPos, value, maskedValue, backward);
+            const newCursorPos = deleted && !inputType.endsWith('Forward')
+                ? this.caretAfterData(oldCursorPos, value, maskedValue)
+                : this.caretOnNextSlot(oldCursorPos, value, maskedValue);
             input.setSelectionRange(newCursorPos, newCursorPos);
         }
     }
@@ -235,29 +236,32 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         return { char: '', rawIndex: rawIndex + 1, advanceMask: false, done: false };
     }
 
-    /**
-     * Where the caret goes after a re-mask, found by counting the data characters before it.
-     * Typing and forward deletion put it on the next slot; a backward deletion leaves it behind
-     * the data it followed, so the next press reaches that character.
-     */
-    private calculateCursorPosition(oldPos: number, oldValue: string, newValue: string, backward: boolean): number {
-        const literals = this.getLiterals();
-        const emptySlot = this.fillsEmptySlots() ? this.slotChar() : '';
+    /** Caret after typing or a forward deletion: on the slot that follows the data before it. */
+    private caretOnNextSlot(oldPos: number, oldValue: string, newValue: string): number {
         // At the end, stay at the end: but with the whole mask shown, the end is not where the data is.
-        if (!backward && !emptySlot && oldPos >= oldValue.length) return newValue.length;
+        if (!this.fillsEmptySlots() && oldPos >= oldValue.length) return newValue.length;
+        return this.slotIndexes(newValue)[this.countData(oldValue.slice(0, oldPos))] ?? newValue.length;
+    }
 
-        const dataBefore = [...oldValue.slice(0, oldPos)]
-            .filter(char => !literals.has(char) && char !== emptySlot).length;
+    /** Caret after a backward deletion: behind the data it followed, so the next press reaches that character. */
+    private caretAfterData(oldPos: number, oldValue: string, newValue: string): number {
+        const slots = this.slotIndexes(newValue);
+        const dataBefore = this.countData(oldValue.slice(0, oldPos));
+        if (dataBefore === 0) return slots[0] ?? newValue.length;
+        const last = slots.at(dataBefore - 1);
+        return last === undefined ? newValue.length : last + 1;
+    }
 
-        let seen = 0;
-        for (let i = 0; i < newValue.length; i++) {
-            if (literals.has(newValue[i])) continue;
-            // Backward only lands in front of a slot when no data preceded the caret.
-            if (seen === dataBefore && (!backward || seen === 0)) return i;
-            seen++;
-            if (backward && seen === dataBefore) return i + 1;
-        }
-        return newValue.length;
+    /** Positions in a masked value that hold a slot, filled or not: everything but the literals. */
+    private slotIndexes(value: string): number[] {
+        const literals = this.getLiterals();
+        return Array.from({ length: value.length }, (...[, index]) => index)
+            .filter(index => !literals.has(value[index]));
+    }
+
+    private countData(value: string): number {
+        const emptySlot = this.fillsEmptySlots() ? this.slotChar() : '';
+        return this.slotIndexes(value).filter(index => value[index] !== emptySlot).length;
     }
 
     private getLiterals(): Set<string> {

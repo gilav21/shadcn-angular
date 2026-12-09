@@ -508,9 +508,18 @@ describe('AutocompleteComponent', () => {
             expect(autocomplete.open()).toBe(true);
         });
 
-        it('leaves a key an IME is composing with to the IME', () => {
-            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown', isComposing: true }));
-            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 229 }));
+        it('selects nothing on the Enter that confirms an IME candidate, composing or Safari style', async () => {
+            autocomplete.onFocus();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+            fixture.detectChanges();
+
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }));
+            expect(autocomplete.open()).toBe(true);
+
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter' }));
             expect(autocomplete.open()).toBe(false);
         });
 

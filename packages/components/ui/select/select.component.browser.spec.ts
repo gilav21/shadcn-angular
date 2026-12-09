@@ -412,3 +412,38 @@ describe('Select focus and keys around the open popup (real pointer and keyboard
         expect(document.activeElement).toBe(other);
     });
 });
+
+describe('Select closed by a click on plain page content', () => {
+    let fixture: ComponentFixture<TabbingHost>;
+    let page: HTMLElement;
+
+    afterEach(() => {
+        fixture.nativeElement.remove();
+        page.remove();
+        window.scrollTo(0, 0);
+    });
+
+    it('does not scroll the page back to the trigger', async () => {
+        await TestBed.configureTestingModule({ imports: [TabbingHost] }).compileComponents();
+        fixture = TestBed.createComponent(TabbingHost);
+        page = document.createElement('div');
+        page.style.cssText = 'position: relative; height: 4000px';
+        page.innerHTML = '<p style="position: absolute; top: 2000px">Further down the page</p>';
+        document.body.append(fixture.nativeElement, page);
+        fixture.detectChanges();
+        await userEvent.click(fixture.nativeElement.querySelector('[data-slot="select-trigger"]'));
+        fixture.detectChanges();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        const paragraph = page.querySelector('p')!;
+        paragraph.scrollIntoView();
+        const scrolled = window.scrollY;
+        await userEvent.click(paragraph);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
+        expect(scrolled).toBeGreaterThan(0);
+        expect(window.scrollY).toBe(scrolled);
+    });
+});

@@ -502,7 +502,7 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      */
     onKeydown(event: KeyboardEvent): void {
         // A key an IME is using (229: Safari's confirming Enter) picks a candidate, not a row.
-        if (this.isDisabled() || event.isComposing || event.keyCode === 229) return;
+        if (this.isDisabled() || event.isComposing || (event.key === 'Enter' && event.keyCode === 229)) return;
         switch (event.key) {
             case 'ArrowDown': this.handleArrowDown(event); break;
             case 'ArrowUp': this.handleArrowUp(event); break;

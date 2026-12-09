@@ -101,7 +101,7 @@ export class CommandInputComponent implements OnInit {
    */
   onKeydown(event: KeyboardEvent): void {
     // A key an IME is using (229: Safari's confirming Enter) picks a candidate, not a command.
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || (event.key === 'Enter' && event.keyCode === 229)) return;
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
