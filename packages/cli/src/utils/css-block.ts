@@ -92,11 +92,10 @@ function blockAt(masked: string, start: number): Block | null {
  * The rules that style the whole page as `selector`: top-level ones whose selector list
  * names it on its own (or on `html` / `:root`), so `.card.dark` is not one of them. Rules
  * inside `@media` apply only sometimes, so they are never counted. Rules inside `@layer`
- * lose to unlayered ones, so they count only when the file has no top-level rule: a file
- * whose tokens all sit in `@layer base { :root { … } }` (the Tailwind v3 shadcn layout) has
- * no other. In source order.
+ * are kept apart: they lose to unlayered ones, yet a file whose tokens all sit in
+ * `@layer base { :root { … } }` (the Tailwind v3 shadcn layout) has no other. In source order.
  */
-function pageRules(css: string, selector: string, syntax: Syntax): Block[] {
+function pageRules(css: string, selector: string, syntax: Syntax): { topLevel: Block[]; layered: Block[] } {
     const masked = mask(css, syntax);
     const names = new Set([selector, `html${selector}`, `:root${selector}`]);
     const topLevel: Block[] = [];
@@ -114,6 +113,12 @@ function pageRules(css: string, selector: string, syntax: Syntax): Block[] {
         if (block) (open.length === 0 ? topLevel : layered).push(block);
         open.push(/^\s*@layer\b/.test(prelude));
     }
+    return { topLevel, layered };
+}
+
+/** The rules a command edits: the top-level ones, or the layered ones when that is all the file has. */
+function editableRules(css: string, selector: string, syntax: Syntax): Block[] {
+    const { topLevel, layered } = pageRules(css, selector, syntax);
     return topLevel.length > 0 ? topLevel : layered;
 }
 
@@ -167,7 +172,8 @@ function indentOfLastLine(css: string, block: Block, lineStart: number): string 
     // line is a declaration's when what is left of it, at the same offsets, starts one.
     let offset = css.slice(block.start, lineStart).indexOf('\n') + 1;
     const entries = lines.map((line) => {
-        const own = /^\s*[\w-]+\s*:/.test(block.body.slice(offset, offset + line.length));
+        // A nested rule's prelude (`a:hover {`) keeps its brace in the body; a declaration has none.
+        const own = /^\s*[\w-]+\s*:[^{}]*$/.test(block.body.slice(offset, offset + line.length));
         offset += line.length + 1;
         return { line, own };
     }).reverse();
@@ -203,16 +209,34 @@ function setVar(css: string, block: Block, name: string, value: string, syntax: 
 
 /** True when the stylesheet has a page-wide rule for `selector`. */
 export function hasBlock(css: string, selector: string, syntax: Syntax): boolean {
-    return pageRules(css, selector, syntax).length > 0;
+    return editableRules(css, selector, syntax).length > 0;
 }
 
-/** The value in effect for `name` in the page-wide rules for `selector`, the later one winning. */
-export function readPageVar(css: string, selector: string, name: string, syntax: Syntax): string | null {
-    const span = pageRules(css, selector, syntax)
+/** The last value `name` is given in the rules, or null when none of them declares it. */
+function lastValue(css: string, rules: readonly Block[], name: string): string | null {
+    const span = rules
         .flatMap(block => valueSpans(block.body, name)
             .map(({ from, to }) => ({ from: block.start + from, to: block.start + to })))
         .at(-1);
     return span ? css.slice(span.from, span.to) : null;
+}
+
+/**
+ * The values `name` is given in the page-wide rules for `selector`, the later one winning:
+ * `unlayered` from top-level rules and `layered` from rules inside `@layer`. The cascade
+ * decides per variable and an unlayered declaration beats a layered one, wherever each sits.
+ */
+export function readVarLayers(
+    css: string, selector: string, name: string, syntax: Syntax,
+): { readonly unlayered: string | null; readonly layered: string | null } {
+    const { topLevel, layered } = pageRules(css, selector, syntax);
+    return { unlayered: lastValue(css, topLevel, name), layered: lastValue(css, layered, name) };
+}
+
+/** The value in effect for `name` in the page-wide rules for `selector`, or null when none sets it. */
+export function readPageVar(css: string, selector: string, name: string, syntax: Syntax): string | null {
+    const { unlayered, layered } = readVarLayers(css, selector, name, syntax);
+    return unlayered ?? layered;
 }
 
 /**
@@ -225,7 +249,7 @@ export function setVarsInBlock(
 ): string | null {
     let result = css;
     for (const [name, value] of Object.entries(vars)) {
-        const rules = pageRules(result, selector, syntax);
+        const rules = editableRules(result, selector, syntax);
         const target = [...rules].reverse().find(rule => valueSpans(rule.body, name).length > 0) ?? rules.at(-1);
         if (!target) return null;
         result = setVar(result, target, name, value, syntax);

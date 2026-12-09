@@ -2,8 +2,7 @@ import chalk from 'chalk';
 import fs from 'fs-extra';
 import { getConfig, getPrefix, type Config } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { readEffectiveVar, resolveTokenCssPath, type Sheet } from '../utils/styles-vars.js';
-import { syntaxOf } from '../utils/css-block.js';
+import { readEffectiveVar, resolveTokenCssPath, sheetOf, type Sheet } from '../utils/styles-vars.js';
 import { DENSITY_MULTIPLIERS, COMPONENT_DENSITY_VARS } from './set-density.js';
 import { MOTION_MULTIPLIERS, MOTION_LABELS } from './set-motion.js';
 import { RADIUS_NAMED } from './set-radius.js';
@@ -121,7 +120,7 @@ function collectDensityOverrides(read: TokenReader): Record<string, string> {
 
 async function readSheet(cssFile: string): Promise<Sheet> {
     const css = await fs.pathExists(cssFile) ? await fs.readFile(cssFile, 'utf-8') : '';
-    return { css, syntax: syntaxOf(cssFile) };
+    return sheetOf(css, cssFile);
 }
 
 function buildTokens(read: TokenReader, configuredTheme: string | undefined): StatusReport['tokens'] {

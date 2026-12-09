@@ -72,6 +72,17 @@ describe('readEffectiveVar', () => {
         const own = ".it\\'s { content: 'a'; }\n:root { --radius: 2px; }\n";
         expect(readEffectiveVar(sheet(own), sheet(':root { --radius: 1rem; }', 'css'), '--radius')).toBe('2px');
     });
+
+    it.each([
+        ['your own layered value loses to an unlayered one in the token file',
+            '@layer base { :root { --radius: 1rem; } }', ':root { --radius: 0.5rem; }', '0.5rem'],
+        ['your own unlayered value wins over a layered one in the token file',
+            ':root { --radius: 2px; }', '@layer base { :root { --radius: 1rem; } }', '2px'],
+        ['your own layered value still shows where the token file sets nothing',
+            '@layer base { :root { --radius: 1rem; } }', ':root { --density: 1; }', '1rem'],
+    ])('lets the cascade decide: %s', (...[, own, token, expected]) => {
+        expect(readEffectiveVar(sheet(own, 'css'), sheet(token, 'css'), '--radius')).toBe(expected);
+    });
 });
 
 describe('readBlockVar', () => {
@@ -134,12 +145,20 @@ describe('resolveTokenCssPath', () => {
         ['a palette that applies only in print', '@import "tailwind.css";\n@media print { :root { --background: white; --primary: black; } }\n'],
         ['a palette inside a layer', '@import url("./tailwind");\n@layer base { :root { --background: white; --primary: black; } }\n'],
         ['a palette, with an unquoted url and a layer', '@import url(./tailwind.css) layer(base);\n:root { --background: white; --primary: black; }\n'],
+        ['a palette, pulled in with @use', '@use "tailwind";\n:root { --background: white; --primary: black; }\n'],
     ])('passes over the stylesheet that imports tailwind.css and sets %s', async (...[, own]) => {
         const configured = path.join(dir, 'styles.scss');
         const sibling = path.join(dir, 'tailwind.css');
         await fs.writeFile(configured, own);
         await fs.writeFile(sibling, ':root { --density: 1; --background: white; --primary: black; }');
         expect(await resolveTokenCssPath(configured)).toBe(sibling);
+    });
+
+    it('keeps a stylesheet whose palette sits in a layer beside a top-level :root of its own variables', async () => {
+        const configured = path.join(dir, 'globals.css');
+        await fs.writeFile(configured, '@layer base { :root { --background: white; --primary: black; } }\n:root { --font-sans: Inter; }\n');
+        await fs.writeFile(path.join(dir, 'tailwind.css'), ':root { --density: 1; }');
+        expect(await resolveTokenCssPath(configured)).toBe(configured);
     });
 
     it('keeps a stylesheet that holds the palette and imports tailwindcss, not tailwind.css', async () => {
@@ -251,5 +270,13 @@ describe('setting variables in a stylesheet', () => {
         expect(await fs.readFile(file, 'utf-8')).toBe(':root {\n    --radius: 0;\n    --motion: 1;\n}\n');
         expect(await fs.readFile(configured, 'utf-8')).toBe(own);
         expect(note).toContain('styles.scss also sets --radius, --motion');
+    });
+
+    it('does not warn about a value your own stylesheet keeps in a layer, which the token file beats', async () => {
+        const configured = path.join(dir, 'styles.scss');
+        await fs.writeFile(configured, '@import "./tailwind.css";\n@layer base { :root { --radius: 4px; } }\n');
+        await fs.writeFile(file, ':root {\n    --radius: 1rem;\n}\n');
+
+        expect(await setTokenVars(configured, { '--radius': '0' })).toBe('');
     });
 });

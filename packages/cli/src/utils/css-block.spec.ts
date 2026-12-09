@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hasBlock, readPageVar, setVarsInBlock, syntaxOf } from './css-block.js';
+import { hasBlock, readPageVar, readVarLayers, setVarsInBlock, syntaxOf } from './css-block.js';
 
 describe('which rule is the token rule', () => {
     it.each([
@@ -33,9 +33,15 @@ describe('a file whose tokens all sit in @layer', () => {
             .toBe('@layer base {\n    :root {\n        --radius: 1rem;\n    }\n    .dark {\n        --primary: white;\n        --ring: gray;\n    }\n}\n');
     });
 
-    it('is left alone, even where it declares the variable, once the file has a top-level rule', () => {
+    it('still gives a variable the top-level rules do not set, and loses to them where they do', () => {
+        const both = `${layered}:root {\n    --density: 1;\n    --radius: 2px;\n}\n`;
+        expect(readVarLayers(both, ':root', '--radius', 'css')).toEqual({ unlayered: '2px', layered: '1rem' });
+        expect(readPageVar(both, ':root', '--radius', 'css')).toBe('2px');
+        expect(readPageVar(`${layered}:root {\n    --density: 1;\n}\n`, ':root', '--radius', 'css')).toBe('1rem');
+    });
+
+    it('is written through the top-level rule once the file has one, as that is what wins', () => {
         const both = `${layered}:root {\n    --density: 1;\n}\n`;
-        expect(readPageVar(both, ':root', '--radius', 'css')).toBeNull();
         expect(setVarsInBlock(both, ':root', { '--radius': '0' }, 'css'))
             .toBe(`${layered}:root {\n    --density: 1;\n    --radius: 0;\n}\n`);
     });
@@ -94,6 +100,9 @@ describe('adding a variable to a rule', () => {
         ['a rule that ends with a nested rule',
             ':root {\n  --a: 1;\n  @media print {\n        --p: 4px;\n  }\n}\n',
             ':root {\n  --a: 1;\n  @media print {\n        --p: 4px;\n  }\n  --b: 2;\n}\n'],
+        ['a SCSS rule that ends with a nested rule whose selector has a colon',
+            ':root {\n  --a: 1;\n    a:hover {\n      color: red;\n    }\n}\n',
+            ':root {\n  --a: 1;\n    a:hover {\n      color: red;\n    }\n  --b: 2;\n}\n'],
         ['an empty rule',
             ':root {\n}\n', ':root {\n    --b: 2;\n}\n'],
         ['a rule whose closing brace is indented',

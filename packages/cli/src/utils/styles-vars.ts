@@ -1,12 +1,19 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 
-import { hasBlock, readPageVar, setVarsInBlock, syntaxOf, withoutComments, type Syntax } from './css-block.js';
+import {
+    hasBlock, readPageVar, readVarLayers, setVarsInBlock, syntaxOf, withoutComments, type Syntax,
+} from './css-block.js';
 
 /** A stylesheet's source with the syntax its file is written in, which decides what a `//` is. */
 export interface Sheet {
     readonly css: string;
     readonly syntax: Syntax;
+}
+
+/** A stylesheet's source, read as the syntax its file name says it is written in. */
+export function sheetOf(css: string, file: string): Sheet {
+    return { css, syntax: syntaxOf(file) };
 }
 
 async function readIfPresent(file: string): Promise<string | null> {
@@ -20,7 +27,7 @@ function holdsPalette({ css, syntax }: Sheet): boolean {
 
 /** A stylesheet that imports the generated `tailwind.css` takes its tokens from there, whatever it sets itself. */
 function importsGeneratedFile({ css, syntax }: Sheet): boolean {
-    return /@import\s+(?:url\(\s*["']?|["'])(?:\.\/)?_?tailwind(?:\.s?css)?(?=["')\s;])/.test(withoutComments(css, syntax));
+    return /@(?:import|use|forward)\s+(?:url\(\s*["']?|["'])(?:\.\/)?_?tailwind(?:\.s?css)?(?=["')\s;])/.test(withoutComments(css, syntax));
 }
 
 /**
@@ -42,7 +49,7 @@ export async function resolveTokenCssPath(configuredCssPath: string): Promise<st
     const siblingHoldsTokens = generated !== null && hasBlock(generated, ':root', syntaxOf(sibling));
 
     const own = await readIfPresent(configuredCssPath);
-    const ownSheet = own === null ? null : { css: own, syntax: syntaxOf(configuredCssPath) };
+    const ownSheet = own === null ? null : sheetOf(own, configuredCssPath);
     const ownIsTokenFile = ownSheet !== null && holdsPalette(ownSheet)
         && !(siblingHoldsTokens && importsGeneratedFile(ownSheet));
     return siblingHoldsTokens && !ownIsTokenFile ? sibling : configuredCssPath;
@@ -70,14 +77,17 @@ export function readRootVar(sheet: Sheet, varName: string): string | null {
 }
 
 /**
- * The `:root` value the app ends up with: your own stylesheet imports the token
- * file first, so what it sets itself wins.
+ * The `:root` value the app ends up with: an unlayered declaration beats a layered one
+ * wherever each sits, and between equals your own stylesheet imports the token file
+ * first, so what it sets itself wins.
  *
  * @param own   - The configured global styles file.
  * @param token - The token file.
  */
 export function readEffectiveVar(own: Sheet, token: Sheet, varName: string): string | null {
-    return readRootVar(own, varName) ?? readRootVar(token, varName);
+    const mine = readVarLayers(own.css, ':root', varName, own.syntax);
+    const generated = readVarLayers(token.css, ':root', varName, token.syntax);
+    return mine.unlayered ?? generated.unlayered ?? mine.layered ?? generated.layered;
 }
 
 /**
@@ -103,7 +113,8 @@ export async function setRootVar(cssPath: string, varName: string, value: string
 
 /**
  * A note to append to a command's result when the configured stylesheet sets any of
- * `names` itself: it imports the token file first, so its own value wins over it.
+ * `names` itself, unlayered: it imports the token file first, so its own value wins over it. A
+ * value in its own `@layer` loses to the token file's unlayered rules, so it is not a warning.
  */
 export async function overrideNote(
     configuredCssPath: string,
@@ -113,8 +124,9 @@ export async function overrideNote(
     if (configuredCssPath === tokenCssPath) return '';
     const own = await readIfPresent(configuredCssPath);
     if (own === null) return '';
-    const sheet = { css: own, syntax: syntaxOf(configuredCssPath) };
-    const shadowing = names.filter(name => [':root', '.dark'].some(selector => readBlockVar(sheet, selector, name) !== null));
+    const { syntax } = sheetOf(own, configuredCssPath);
+    const shadowing = names.filter(name => [':root', '.dark']
+        .some(selector => readVarLayers(own, selector, name, syntax).unlayered !== null));
     if (shadowing.length === 0) return '';
     return `\nNote: ${path.basename(configuredCssPath)} also sets ${shadowing.join(', ')}, which can override this.`;
 }
