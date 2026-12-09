@@ -2039,7 +2039,7 @@ Numeric input with stepper buttons, min/max, and locale-aware formatting.
 - Category: form
 - Depends on: `input`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `disabled: boolean = false`, `locale: string`, `max: number | undefined`, `min: number | undefined`, `placeholder: string = '0'`, `step: number = 1`, `value: number | null = null`, `variant: NumberInputVariant = 'outline'`
+- Inputs: `ariaLabel: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `locale: string`, `max: number | undefined`, `min: number | undefined`, `placeholder: string = '0'`, `step: number = 1`, `value: number | null = null`, `variant: NumberInputVariant = 'outline'`
 - Outputs: `value: number | null`
 
 ```html
