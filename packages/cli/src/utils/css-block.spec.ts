@@ -23,6 +23,28 @@ describe('which rule is the token rule', () => {
     });
 });
 
+describe('a file whose tokens all sit in @layer', () => {
+    const layered = '@layer base {\n    :root {\n        --radius: 1rem;\n    }\n    .dark {\n        --primary: black;\n    }\n}\n';
+
+    it('is read and edited, since there is no other rule', () => {
+        expect(hasBlock(layered, ':root', 'css')).toBe(true);
+        expect(readPageVar(layered, ':root', '--radius', 'css')).toBe('1rem');
+        expect(setVarsInBlock(layered, '.dark', { '--primary': 'white', '--ring': 'gray' }, 'css'))
+            .toBe('@layer base {\n    :root {\n        --radius: 1rem;\n    }\n    .dark {\n        --primary: white;\n        --ring: gray;\n    }\n}\n');
+    });
+
+    it('is left alone, even where it declares the variable, once the file has a top-level rule', () => {
+        const both = `${layered}:root {\n    --density: 1;\n}\n`;
+        expect(readPageVar(both, ':root', '--radius', 'css')).toBeNull();
+        expect(setVarsInBlock(both, ':root', { '--radius': '0' }, 'css'))
+            .toBe(`${layered}:root {\n    --density: 1;\n    --radius: 0;\n}\n`);
+    });
+
+    it('does not reach a rule inside @media inside the layer', () => {
+        expect(hasBlock('@layer base {\n    @media print {\n        :root { --a: 1; }\n    }\n}\n', ':root', 'css')).toBe(false);
+    });
+});
+
 describe('a selector with more than one rule', () => {
     const css = ':root {\n    --radius: 1rem;\n}\n:root {\n    --radius: 4px;\n    --motion: 1;\n}\n';
 
@@ -66,6 +88,12 @@ describe('adding a variable to a rule', () => {
             ':root {\n\t--a: 1;\n}\n', ':root {\n\t--a: 1;\n\t--b: 2;\n}\n'],
         ['a rule whose first line is a comment at column 0',
             ':root {\n/* tokens */\n    --a: 1;\n}\n', ':root {\n/* tokens */\n    --a: 1;\n    --b: 2;\n}\n'],
+        ['a rule whose last lines are a nested rule and a long value',
+            ':root {\n  --a: 1;\n  @media print {\n        --p: 4px;\n  }\n  --font:\n        a,\n        b;\n}\n',
+            ':root {\n  --a: 1;\n  @media print {\n        --p: 4px;\n  }\n  --font:\n        a,\n        b;\n  --b: 2;\n}\n'],
+        ['a rule that ends with a nested rule',
+            ':root {\n  --a: 1;\n  @media print {\n        --p: 4px;\n  }\n}\n',
+            ':root {\n  --a: 1;\n  @media print {\n        --p: 4px;\n  }\n  --b: 2;\n}\n'],
         ['an empty rule',
             ':root {\n}\n', ':root {\n    --b: 2;\n}\n'],
         ['a rule whose closing brace is indented',

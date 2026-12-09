@@ -91,26 +91,35 @@ function blockAt(masked: string, start: number): Block | null {
 /**
  * The rules that style the whole page as `selector`: top-level ones whose selector list
  * names it on its own (or on `html` / `:root`), so `.card.dark` is not one of them. Rules
- * inside `@media` apply only sometimes and `@layer` rules lose to unlayered ones, so
- * neither is counted. In source order, which is the order the cascade ranks them in.
+ * inside `@media` apply only sometimes, so they are never counted. Rules inside `@layer`
+ * lose to unlayered ones, so they count only when the file has no top-level rule: a file
+ * whose tokens all sit in `@layer base { :root { … } }` (the Tailwind v3 shadcn layout) has
+ * no other. In source order.
  */
 function pageRules(css: string, selector: string, syntax: Syntax): Block[] {
     const masked = mask(css, syntax);
     const names = new Set([selector, `html${selector}`, `:root${selector}`]);
-    const rules: Block[] = [];
-    let depth = 0;
+    const topLevel: Block[] = [];
+    const layered: Block[] = [];
+    // Whether each open brace is an `@layer` block; any other kind hides what is inside it.
+    const open: boolean[] = [];
     // Where the selector list of the next rule starts: one pass, however large the stylesheet.
     let preludeStart = 0;
     for (const { 0: char, index } of masked.matchAll(/[{};]/g)) {
-        const opensPageRule = char === '{' && depth === 0
-            && masked.slice(preludeStart, index).split(',').some(part => names.has(part.trim()));
-        const block = opensPageRule ? blockAt(masked, index + 1) : null;
-        if (block) rules.push(block);
-        if (char === '{') depth += 1;
-        if (char === '}') depth -= 1;
+        const prelude = masked.slice(preludeStart, index);
         preludeStart = index + 1;
+        if (char === '}') open.pop();
+        if (char !== '{') continue;
+        const block = open.every(Boolean) && namesAny(prelude, names) ? blockAt(masked, index + 1) : null;
+        if (block) (open.length === 0 ? topLevel : layered).push(block);
+        open.push(/^\s*@layer\b/.test(prelude));
     }
-    return rules;
+    return topLevel.length > 0 ? topLevel : layered;
+}
+
+/** Whether a selector list names one of `names` on its own. */
+function namesAny(selectorList: string, names: ReadonlySet<string>): boolean {
+    return selectorList.split(',').some(part => names.has(part.trim()));
 }
 
 /** Where the values of every live declaration of `name` sit, relative to the block. */
@@ -146,12 +155,24 @@ function reviveCommented(css: string, block: Block, name: string, value: string,
     return null;
 }
 
-/** The leading whitespace of the last line of the rule's body that has anything on it, if any does. */
+/**
+ * The leading whitespace of the last line of the rule's body that starts a declaration, else
+ * of the last line with anything on it. A comment at column 0 or the continuation line of a
+ * long value is not how the declarations are laid out.
+ */
 function indentOfLastLine(css: string, block: Block, lineStart: number): string | null {
     // The first piece is what follows the opening brace on its own line: not a line of the body.
     const [, ...lines] = css.slice(block.start, lineStart).split('\n');
-    const last = [...lines].reverse().find(line => line.trim() !== '');
-    return last === undefined ? null : /^\s*/.exec(last)?.[0] ?? '';
+    // The body is the source with nested rules and comments blanked, character for character: a
+    // line is a declaration's when what is left of it, at the same offsets, starts one.
+    let offset = css.slice(block.start, lineStart).indexOf('\n') + 1;
+    const entries = lines.map((line) => {
+        const own = /^\s*[\w-]+\s*:/.test(block.body.slice(offset, offset + line.length));
+        offset += line.length + 1;
+        return { line, own };
+    }).reverse();
+    const last = entries.find(entry => entry.own) ?? entries.find(entry => entry.line.trim() !== '');
+    return last === undefined ? null : /^\s*/.exec(last.line)?.[0] ?? '';
 }
 
 /** Adds a declaration at the end of the block, laid out like the declarations already there. */

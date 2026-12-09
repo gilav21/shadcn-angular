@@ -133,12 +133,20 @@ describe('resolveTokenCssPath', () => {
         ['a two-variable override of the palette', '@import "./tailwind.css";\n:root { --background: #fff; --primary: #123; }\n'],
         ['a palette that applies only in print', '@import "tailwind.css";\n@media print { :root { --background: white; --primary: black; } }\n'],
         ['a palette inside a layer', '@import url("./tailwind");\n@layer base { :root { --background: white; --primary: black; } }\n'],
+        ['a palette, with an unquoted url and a layer', '@import url(./tailwind.css) layer(base);\n:root { --background: white; --primary: black; }\n'],
     ])('passes over the stylesheet that imports tailwind.css and sets %s', async (...[, own]) => {
         const configured = path.join(dir, 'styles.scss');
         const sibling = path.join(dir, 'tailwind.css');
         await fs.writeFile(configured, own);
         await fs.writeFile(sibling, ':root { --density: 1; --background: white; --primary: black; }');
         expect(await resolveTokenCssPath(configured)).toBe(sibling);
+    });
+
+    it('keeps a stylesheet that holds the palette and imports tailwindcss, not tailwind.css', async () => {
+        const configured = path.join(dir, 'styles.scss');
+        await fs.writeFile(configured, '@import "tailwindcss";\n:root { --background: white; --primary: black; }\n');
+        await fs.writeFile(path.join(dir, 'tailwind.css'), ':root { --density: 1; }');
+        expect(await resolveTokenCssPath(configured)).toBe(configured);
     });
 
     it('keeps a stylesheet that holds the palette and only mentions tailwind.css in a comment', async () => {

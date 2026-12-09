@@ -20,7 +20,7 @@ function holdsPalette({ css, syntax }: Sheet): boolean {
 
 /** A stylesheet that imports the generated `tailwind.css` takes its tokens from there, whatever it sets itself. */
 function importsGeneratedFile({ css, syntax }: Sheet): boolean {
-    return /@import\s+(?:url\(\s*)?["'](?:\.\/)?_?tailwind(?:\.s?css)?["']/.test(withoutComments(css, syntax));
+    return /@import\s+(?:url\(\s*["']?|["'])(?:\.\/)?_?tailwind(?:\.s?css)?(?=["')\s;])/.test(withoutComments(css, syntax));
 }
 
 /**
