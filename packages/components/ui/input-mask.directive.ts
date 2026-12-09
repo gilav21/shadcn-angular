@@ -111,6 +111,9 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         const oldCursorPos = input.selectionStart ?? 0;
         const deleted = inputType.startsWith('delete');
         const maskedValue = deleted ? this.maskAfterDeletion(value) : this.applyMask(this.unmask(value));
+        // An emptied field ends the edit before it is published, so a value a listener writes in
+        // answer is formatted like any other write.
+        if (deleted && maskedValue === '') this.userEditing = false;
 
         if (value === maskedValue) {
             this.updateModel(maskedValue);
@@ -169,8 +172,6 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
     private publishEmptied(): void {
         const control = this.ngControl?.control;
         if (this.uiInput || control?.updateOn !== 'change') return;
-        // The user's edit is done: a value a listener writes in answer is formatted like any other.
-        this.userEditing = false;
         control.setValue('', { emitModelToViewChange: false });
         // Re-read: a listener may have written a new value while being told.
         this.ngControl?.viewToModelUpdate(control.value);

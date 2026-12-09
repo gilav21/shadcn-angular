@@ -79,18 +79,21 @@ describe('InputMaskDirective erasing with a real keyboard', () => {
         expect(deferredEmitted).toEqual([]);
     });
 
-    it('formats a value a listener writes when the field is emptied, and publishes that one', async () => {
-        const [native] = fields();
-        const control = fixture.componentInstance.native;
-        control.valueChanges.subscribe(value => {
-            if (value === '') control.setValue('9999999999');
-        });
+    it('formats a value a listener writes when the field is emptied, on a native input and a ui-input', async () => {
+        const [native, wrapped] = fields();
+        const { native: nativeControl, wrapped: wrappedControl } = fixture.componentInstance;
 
-        await userEvent.click(native);
-        await press('5', 1);
-        await press('{Backspace}', 1);
+        for (const [field, control] of [[native, nativeControl], [wrapped, wrappedControl]] as const) {
+            control.valueChanges.subscribe(value => {
+                if (value === '') control.setValue('9999999999');
+            });
+            await userEvent.click(field);
+            await press('5', 1);
+            await press('{Backspace}', 1);
 
-        expect(native.value).toBe('(999) 999-9999');
+            expect(field.value).toBe('(999) 999-9999');
+            expect(control.value).toBe('(999) 999-9999');
+        }
         expect(fixture.componentInstance.published).toBe('(999) 999-9999');
     });
 
