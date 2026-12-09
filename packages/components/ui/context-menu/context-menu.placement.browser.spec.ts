@@ -443,20 +443,30 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
             fixture.detectChanges();
             await frames();
             const under = { x: flyout.left + 10, y };
+            const below = { x: flyout.left + 10, y: flyout.bottom + 40 };
+            const beside = { x: flyout.right + 40, y: flyout.top + 10 };
             // The premise: the right end of the row is clear of the flyout, the left end under it.
             expect(clear.x).toBeGreaterThan(flyout.right);
             expect(under.x).toBeLessThan(row.right);
-            return { fixture, sub, clear, under };
+            return { fixture, sub, clear, under, below, beside };
         };
 
         // A tap aimed at the flyout the moment it appears, as a test driver does, must land on it when the finger is
         // elsewhere: on the page it would close the menu.
+        // The finger is outside the flyout on both axes, or on one only: level with it, or above or below it.
         it('takes the pointer at once when the finger is not under it', async () => {
-            const { fixture, clear } = await placed();
-            tapTrigger(clear);
-            fixture.detectChanges();
+            const { fixture, sub, clear, below, beside } = await placed();
+            const taken: boolean[] = [];
+            for (const finger of [clear, below, beside]) {
+                tapTrigger(finger);
+                fixture.detectChanges();
+                taken.push(hit());
+                sub().dismiss();
+                fixture.detectChanges();
+                await frames();
+            }
 
-            expect(hit()).toBe(true);
+            expect(taken).toEqual([true, true, true]);
         });
 
         // The next open, which a key makes, has no finger: not one that crossed the open trigger, nor one whose flyout

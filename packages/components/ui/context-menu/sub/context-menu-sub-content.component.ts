@@ -127,10 +127,12 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         const finger = this.sub.pointerAtOpen();
         const panel = this.panel();
         if (!finger || !panel) return;
-        // The layout box: the bounding rect of a panel still in its scaling enter animation is smaller than the one it ends in.
-        const left = panel.offsetLeft;
-        const top = panel.offsetTop;
-        if (finger.x < left || finger.x > left + panel.offsetWidth || finger.y < top || finger.y > top + panel.offsetHeight) return;
+        // Where it was placed and its layout size: the bounding rect of a panel still in its scaling enter animation is
+        // smaller than the box it ends in.
+        const { x: left, y: top } = this.portalPosition();
+        const overFinger = finger.x >= left && finger.x <= left + panel.offsetWidth
+            && finger.y >= top && finger.y <= top + panel.offsetHeight;
+        if (!overFinger) return;
         panel.style.pointerEvents = 'none';
         requestAnimationFrame(() => panel.style.removeProperty('pointer-events'));
     }

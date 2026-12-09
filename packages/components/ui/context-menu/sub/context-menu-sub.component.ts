@@ -157,11 +157,7 @@ export class ContextMenuSubComponent implements OnDestroy {
      * this one counts as having left them.
      */
     enter(): void {
-        this.parent?.enter();
-        clearTimeout(this.timeoutId);
-        // A point belongs to the open that recorded it: one whose flyout never rendered must not reach the next open.
-        if (!this.isOpen()) this.pointer = null;
-        this.isOpen.set(true);
+        this.open(null);
     }
 
     /**
@@ -169,8 +165,16 @@ export class ContextMenuSubComponent implements OnDestroy {
      * that pointer off itself for a frame if it was placed over it. See {@link pointerAtOpen}.
      */
     enterAt(point: PointerPoint): void {
-        this.enter();
+        this.open(point);
+    }
+
+    private open(point: PointerPoint | null): void {
+        this.parent?.enter();
+        clearTimeout(this.timeoutId);
+        // A point belongs to the open it arrived with: every open sets it, so a key's open, which has none, does not
+        // inherit one left by a flyout that never rendered.
         this.pointer = point;
+        this.isOpen.set(true);
     }
 
     /** The point the pointer opened this flyout at, or null if a key (or anything but a pointer) opened it. */
