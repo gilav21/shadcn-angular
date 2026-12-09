@@ -26,7 +26,7 @@ import { CONTEXT_MENU_SUB, type ContextMenuSubComponent } from './context-menu-s
       [attr.data-slot]="'context-menu-sub-trigger'"
       [attr.data-disabled]="disabled() || null"
       [attr.aria-disabled]="disabled() || null"
-      (mouseenter)="onMouseEnter()"
+      (mouseenter)="onMouseEnter($event)"
       (mouseleave)="sub.leave()"
       (keydown)="onKeydown($event)"
       (click)="$event.stopPropagation()"
@@ -88,9 +88,9 @@ export class ContextMenuSubTriggerComponent {
      * `mouseleave` closes it after the sub's 100ms grace period, which needs no
      * guard — closing an already-closed flyout is a no-op.
      */
-    onMouseEnter(): void {
+    onMouseEnter(event: MouseEvent): void {
         if (this.disabled()) return;
-        this.sub.enter();
+        this.sub.enterAt({ x: event.clientX, y: event.clientY });
     }
 
     /**

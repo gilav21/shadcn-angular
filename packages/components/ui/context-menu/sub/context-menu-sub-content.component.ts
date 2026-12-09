@@ -89,6 +89,7 @@ export class ContextMenuSubContentComponent implements OnDestroy {
         this.showPortal();
         // Placed before it can be painted: a flyout that moves frames later can be tapped where it no longer is.
         this.calculatePosition();
+        this.ignorePointerUnderFinger();
         // Again once the root panel it hangs off has settled.
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
@@ -114,16 +115,20 @@ export class ContextMenuSubContentComponent implements OnDestroy {
             this.portalHost?.appendChild(node);
         });
         this.watch();
-        this.ignorePointerUntilNextFrame();
     }
 
     /**
      * A tap's `mouseenter` opens the flyout, and the browser hit-tests again for the click that follows: a flyout
-     * placed over the finger, as on a narrow screen, would run the entry under it.
+     * placed over the finger, as on a narrow screen, would run the entry under it. Only a flyout over the finger
+     * needs the frame. Beside it, the frame is a window in which a tap aimed at the flyout falls through to the page,
+     * and a tap on the page closes the menu.
      */
-    private ignorePointerUntilNextFrame(): void {
+    private ignorePointerUnderFinger(): void {
+        const finger = this.sub.takePointer();
         const panel = this.panel();
-        if (!panel) return;
+        if (!finger || !panel) return;
+        const { left, right, top, bottom } = panel.getBoundingClientRect();
+        if (finger.x < left || finger.x > right || finger.y < top || finger.y > bottom) return;
         panel.style.pointerEvents = 'none';
         requestAnimationFrame(() => panel.style.removeProperty('pointer-events'));
     }

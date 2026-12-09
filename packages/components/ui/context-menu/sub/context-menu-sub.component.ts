@@ -17,6 +17,12 @@ import type { ContextMenuSubContentComponent } from './context-menu-sub-content.
 import { cn } from '../../../lib/utils';
 import { CONTEXT_MENU } from '../context-menu.component';
 
+/** A position in viewport coordinates, as `clientX` and `clientY` give it. */
+export interface PointerPoint {
+    x: number;
+    y: number;
+}
+
 export const CONTEXT_MENU_SUB = new InjectionToken<ContextMenuSubComponent>('CONTEXT_MENU_SUB');
 
 @Component({
@@ -38,6 +44,7 @@ export class ContextMenuSubComponent implements OnDestroy {
     /** This sub-menu's injector, for content stamped from a template declared outside it. */
     readonly injector = inject(Injector);
     private timeoutId: ReturnType<typeof setTimeout> | undefined;
+    private pointer: PointerPoint | null = null;
     private readonly contextMenu = inject(CONTEXT_MENU, { optional: true });
     private readonly parent = inject<ContextMenuSubComponent>(CONTEXT_MENU_SUB, { optional: true, skipSelf: true });
     private readonly unregister: (() => void) | undefined;
@@ -153,6 +160,23 @@ export class ContextMenuSubComponent implements OnDestroy {
         this.parent?.enter();
         clearTimeout(this.timeoutId);
         this.isOpen.set(true);
+    }
+
+    /**
+     * {@link enter} for a pointer that arrived at `point` (viewport coordinates): the flyout, when it opens, keeps
+     * that pointer off itself for a frame if it was placed over it. See {@link takePointer}.
+     */
+    enterAt(point: PointerPoint): void {
+        // Only the pointer that opens it: one arriving at an open flyout would be stale by the next key-driven open.
+        if (!this.isOpen()) this.pointer = point;
+        this.enter();
+    }
+
+    /** The point the pointer opened this flyout at, once: a later open by key has no pointer to protect. */
+    takePointer(): PointerPoint | null {
+        const point = this.pointer;
+        this.pointer = null;
+        return point;
     }
 
     /**

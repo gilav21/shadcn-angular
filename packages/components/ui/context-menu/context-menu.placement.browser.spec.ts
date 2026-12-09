@@ -417,20 +417,72 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
         });
     });
 
-    // A tap's mouseenter opens the flyout and its click is hit-tested right after: a flyout placed over the finger,
-    // as on a narrow screen, must not take it.
-    it('takes no pointer in the task it opens in, and does from the next frames', async () => {
-        const { show, openFlyout } = await render();
+    describe('a tap that opens the flyout', () => {
         const hit = (): boolean => {
             const { left, top, width, height } = flyoutPanel().getBoundingClientRect();
             return flyoutPanel().contains(document.elementFromPoint(left + width / 2, top + height / 2));
         };
-        show(8, 8);
-        openFlyout();
+        const tapTrigger = (at: { x: number; y: number }): void => {
+            subTrigger().dispatchEvent(new MouseEvent('mouseenter', { clientX: at.x, clientY: at.y }));
+        };
 
-        expect(hit()).toBe(false);
-        await frames();
-        expect(hit()).toBe(true);
+        // A finger on the trigger row either ends up under the flyout (it is clamped over the row on a narrow screen) or
+        // not. A tap aimed at the flyout the moment it appears, as a test driver does, must land on it when the finger
+        // is elsewhere: on the page it would close the menu.
+        /** Where the flyout lands, learned by opening it once, and the two ends of its trigger row to tap it from. */
+        const placed = async () => {
+            const { fixture, show, sub } = await render();
+            show(8, 8);
+            const row = subTrigger().getBoundingClientRect();
+            const y = row.top + row.height / 2;
+            const clear = { x: row.right - 10, y };
+            tapTrigger(clear);
+            fixture.detectChanges();
+            const flyout = flyoutPanel().getBoundingClientRect();
+            sub().dismiss();
+            fixture.detectChanges();
+            await frames();
+            const under = { x: flyout.left + 10, y };
+            // The premise: the right end of the row is clear of the flyout, the left end under it.
+            expect(clear.x).toBeGreaterThan(flyout.right);
+            expect(under.x).toBeLessThan(row.right);
+            return { fixture, sub, clear, under };
+        };
+
+        it('takes the pointer at once when the finger is not under it', async () => {
+            const { fixture, clear } = await placed();
+            tapTrigger(clear);
+            fixture.detectChanges();
+
+            expect(hit()).toBe(true);
+        });
+
+        // A finger crossing an open flyout's trigger is not the pointer of the next open, which a key makes.
+        it('takes the pointer at once when a key opens it after a finger crossed the open trigger', async () => {
+            const { fixture, sub, clear, under } = await placed();
+            tapTrigger(clear);
+            fixture.detectChanges();
+            tapTrigger(under);
+            sub().dismiss();
+            fixture.detectChanges();
+            await frames();
+            sub().enter();
+            fixture.detectChanges();
+
+            expect(hit()).toBe(true);
+        });
+
+        // The click that follows the tap's mouseenter is hit-tested right after it: a flyout placed over the finger
+        // must not take it.
+        it('takes no pointer in the task it opens in when the finger is under it, and does from the next frames', async () => {
+            const { fixture, under } = await placed();
+            tapTrigger(under);
+            fixture.detectChanges();
+
+            expect(hit()).toBe(false);
+            await frames();
+            expect(hit()).toBe(true);
+        });
     });
 
     // The data-driven menu builds its sub-menus from one recursive template: they are nested all the same.
