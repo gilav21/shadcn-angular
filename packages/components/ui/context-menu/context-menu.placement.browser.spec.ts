@@ -426,10 +426,10 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
             subTrigger().dispatchEvent(new MouseEvent('mouseenter', { clientX: at.x, clientY: at.y }));
         };
 
-        // A finger on the trigger row either ends up under the flyout (it is clamped over the row on a narrow screen) or
-        // not. A tap aimed at the flyout the moment it appears, as a test driver does, must land on it when the finger
-        // is elsewhere: on the page it would close the menu.
-        /** Where the flyout lands, learned by opening it once, and the two ends of its trigger row to tap it from. */
+        /**
+         * Where the flyout lands, learned by opening it once, and the two ends of its trigger row to tap it from: on a
+         * narrow screen the flyout is clamped over the left end of the row, and the right end is clear of it.
+         */
         const placed = async () => {
             const { fixture, show, sub } = await render();
             show(8, 8);
@@ -449,6 +449,8 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
             return { fixture, sub, clear, under };
         };
 
+        // A tap aimed at the flyout the moment it appears, as a test driver does, must land on it when the finger is
+        // elsewhere: on the page it would close the menu.
         it('takes the pointer at once when the finger is not under it', async () => {
             const { fixture, clear } = await placed();
             tapTrigger(clear);
@@ -457,9 +459,9 @@ describe('ContextMenu taller than the viewport (real browser)', () => {
             expect(hit()).toBe(true);
         });
 
-        // The pointer of the next open, which a key makes, is not a finger that crossed the open trigger, nor one whose
-        // flyout was dismissed before it rendered.
-        it('takes the pointer at once when a key opens it after a finger that did not open it', async () => {
+        // The next open, which a key makes, has no finger: not one that crossed the open trigger, nor one whose flyout
+        // was dismissed before it rendered.
+        it('takes the pointer at once when a key opens it after taps that did not open it', async () => {
             const { fixture, sub, clear, under } = await placed();
             tapTrigger(clear);
             fixture.detectChanges();
