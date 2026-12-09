@@ -604,7 +604,7 @@ describe('add()', () => {
   let logged: string[] = [];
 
   const installResult = (partial: Partial<InstallResult> = {}): InstallResult => ({
-    installed: [], skipped: [], declined: [], pruned: [], warnings: [],
+    installed: [], current: [], behind: [], skipped: [], declined: [], pruned: [], warnings: [],
     mergeReport: emptyMergeReport(), failures: [], unchecked: [], ...partial,
   });
 

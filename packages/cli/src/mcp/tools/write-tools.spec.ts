@@ -111,6 +111,7 @@ const installResult = (
   mergeReport: MergeReport = emptyMergeReport(), extra: Partial<InstallResult> = {},
 ): InstallResult => ({
   installed: ['button'] as ComponentName[],
+  current: ['button'] as ComponentName[], behind: [],
   skipped: [], declined: [], pruned: [], warnings: [], mergeReport, failures: [], unchecked: [], ...extra,
 });
 
@@ -422,20 +423,22 @@ describe('update_component', () => {
     expect(out.libWarnings).toEqual(['lib warn']);
   });
 
-  const failedAt = (stage: 'component' | 'peer' | 'test') =>
-    ({ failures: [{ stage, component: 'button', file: 'button/button.component.ts', message: 'x' }] });
+  it('rewrites templates for what the run fully updated, dependencies included, and lists the rest for hand edits', async () => {
+    // `overwrite` replaced `ripple`, a dependency nobody asked for; `button` kept a file of the person's.
+    vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), {
+      installed: ['badge', 'button', 'ripple'] as ComponentName[],
+      current: ['badge', 'ripple'] as ComponentName[],
+      behind: ['button'] as ComponentName[],
+    }));
 
-  it.each([
-    ['failed to write its source', failedAt('component'), ['badge']],
-    ['failed to write a peer file', failedAt('peer'), ['badge']],
-    ['could not be fetched', { unchecked: [{ name: 'button' as const, file: 'button/button.component.ts', reason: 'offline' }] }, ['badge']],
-    ['only failed to write a spec', failedAt('test'), ['button', 'badge']],
-  ])('rewrites templates for the new API unless the component %s', async (...[, outcome, rewritten]) => {
-    vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), outcome));
+    const res = await call('update_component', { names: ['button', 'badge'], overwrite: true, fix: true });
 
-    await call('update_component', { names: ['button', 'badge'], fix: true });
-
-    expect(vi.mocked(rewriteBreakingBindings).mock.calls[0][0]).toEqual(rewritten);
+    const [written, byHand] = vi.mocked(rewriteBreakingBindings).mock.calls;
+    expect(written[0]).toEqual(['badge', 'ripple']);
+    expect(written[3]).toMatchObject({ write: true, prefix: 'ui' });
+    expect(byHand[0]).toEqual(['button']);
+    expect(byHand[3]).toMatchObject({ write: false });
+    expect(parsed<{ leftBehind: { components: string[] } }>(res).leftBehind.components).toEqual(['button']);
   });
 
   it('surfaces hadConflicts when a file was written with conflict markers', async () => {

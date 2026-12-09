@@ -16,7 +16,7 @@ import { registry, type ComponentDefinition, type ComponentName } from '../regis
 import { resolveProjectPath, resolveInside, aliasToProjectPath } from '../utils/paths.js';
 import { readManifest, writeManifest, recordFile, recordComponentRef, getComponentRef, fileStatus, removeFiles, type Manifest } from './manifest.js';
 import { resolveRef } from './ref.js';
-import { mergeWriteFile, previewMergeFile, emptyMergeReport, shouldAdvanceRef, type MergeReport, type MergeOutcome, type MergeWriteContext } from './merge.js';
+import { mergeWriteFile, previewMergeFile, emptyMergeReport, shouldAdvanceRef, keptOldVersion, type MergeReport, type MergeOutcome, type MergeWriteContext } from './merge.js';
 import { isPristineLib } from './lib-reconcile.js';
 import { isPublishedComponentFile } from './published-files.js';
 
@@ -35,6 +35,14 @@ export interface InstallFailure {
 
 export interface InstallResult {
     installed: ComponentName[];
+    /**
+     * Components whose source reached the new version in full. A component can be `installed` and
+     * still not `current`: a file it ships was kept as the person had it. Notes about a new API, and
+     * rewrites of the templates that use it, belong to these.
+     */
+    current: ComponentName[];
+    /** Components the run set out to write that did not reach the new version in full, or at all. */
+    behind: ComponentName[];
     skipped: string[];
     /** Conflicting components that were NOT in the overwrite set. */
     declined: ComponentName[];
@@ -354,8 +362,9 @@ async function writeAllComponents(
     ctx: Omit<WriteFilesContext, 'targetDir' | 'kind' | 'forceWholeFile'>,
     peerFilesToUpdate: Set<string>,
     forcedSet: Set<ComponentName>,
-): Promise<ComponentName[]> {
+): Promise<{ installed: ComponentName[]; current: ComponentName[] }> {
     const installed = new Set<ComponentName>();
+    const current = new Set<ComponentName>();
     for (const name of writeOrder(finalComponents, forcedSet, ctx.manifest)) {
         const component = registry[name];
         const kind = kindOf(name);
@@ -365,17 +374,23 @@ async function writeAllComponents(
         const outcomes: MergeOutcome[] = [];
         const peerFiles = (component.peerFiles ?? []).filter(f => peerFilesToUpdate.has(f));
         const testFiles = ctx.includeTests && ctx.testsFor.has(name) ? component.testFiles ?? [] : [];
-        const failed =
+        const sourceFailed =
             await writeFileSet(component.files, 'component', component, writeCtx, outcomes) +
-            await writeFileSet(peerFiles, 'peer', component, writeCtx, outcomes) +
-            await writeFileSet(testFiles, 'test', component, writeCtx, outcomes);
+            await writeFileSet(peerFiles, 'peer', component, writeCtx, outcomes);
+        // A spec that was kept or failed says nothing about the component's inputs.
+        const sourceKept = keptOldVersion(outcomes);
+        const failed = sourceFailed + await writeFileSet(testFiles, 'test', component, writeCtx, outcomes);
         // The ref advances only when every file reached it (see shouldAdvanceRef).
         if (writeCtx.currentRef && shouldAdvanceRef(outcomes, failed)) {
             recordComponentRef(writeCtx.manifest, name, writeCtx.currentRef);
         }
         if (failed === 0) installed.add(name);
+        if (sourceFailed === 0 && !sourceKept) current.add(name);
     }
-    return finalComponents.filter(name => installed.has(name));
+    return {
+        installed: finalComponents.filter(name => installed.has(name)),
+        current: finalComponents.filter(name => current.has(name)),
+    };
 }
 
 /**
@@ -469,7 +484,7 @@ export async function performInstall(input: InstallInput): Promise<InstallResult
 
     if (finalComponents.length === 0) {
         return {
-            installed: [], skipped: result.toSkip, declined, pruned: [], warnings, failures,
+            installed: [], current: [], behind: [], skipped: result.toSkip, declined, pruned: [], warnings, failures,
             mergeReport: emptyMergeReport(), unchecked: result.unchecked,
         };
     }
@@ -483,7 +498,7 @@ export async function performInstall(input: InstallInput): Promise<InstallResult
         manifest, currentRef, report, includeTests, testRunner, testsFor, merged: new Map<string, MergeOutcome>(),
     };
     const writable = await holdBackConflicted(finalComponents, forcedSet, targets, failures);
-    const installed = await writeAllComponents(writable, targets, baseCtx, result.peerFilesToUpdate, forcedSet);
+    const { installed, current } = await writeAllComponents(writable, targets, baseCtx, result.peerFilesToUpdate, forcedSet);
 
     const libDir = resolveProjectPath(input.cwd, aliasToProjectPath(utilsAlias));
     await installLibFiles(new Set(writable), libDir, input.options, reporter, manifest);
@@ -501,8 +516,8 @@ export async function performInstall(input: InstallInput): Promise<InstallResult
     }
 
     return {
-        installed, skipped: result.toSkip, declined, pruned, warnings, failures,
-        mergeReport: report, unchecked: result.unchecked,
+        installed, current, behind: finalComponents.filter(name => !current.includes(name)), skipped: result.toSkip,
+        declined, pruned, warnings, failures, mergeReport: report, unchecked: result.unchecked,
     };
 }
 
@@ -583,16 +598,24 @@ export interface MergePreview {
     readonly reason?: string;
 }
 
+/** What `update --dry-run` can say about a run: each file's predicted outcome, and who would be left behind. */
+export interface MergePreviewResult {
+    readonly previews: MergePreview[];
+    /** Components that would not reach the new version in full: a file would be kept, or could not be previewed. */
+    readonly behind: ComponentName[];
+}
+
 /**
  * Predict per-file merge outcomes for the given (conflicting) components exactly
  * as {@link performInstall} would decide them — same THEIRS (from the conflict
  * scan's content cache or a fresh fetch), same BASE resolution, same
- * force-overwrite gate — WITHOUT writing any file or recording anything. Powers
- * `update --dry-run`'s merge preview.
+ * force-overwrite gate, same write order, and a file two components share is
+ * decided once, by whichever writes it first — WITHOUT writing any file or
+ * recording anything. Powers `update --dry-run`'s merge preview.
  */
 export async function previewComponentMerges(
     names: ComponentName[], conflicts: ConflictCheckResult, input: InstallInput,
-): Promise<MergePreview[]> {
+): Promise<MergePreviewResult> {
     const targets = targetsOf(input);
     const manifest = await readManifest(input.cwd);
     const base: Omit<WriteFilesContext, 'targetDir' | 'kind'> = {
@@ -615,23 +638,55 @@ export async function previewComponentMerges(
         merged: new Map(),
     };
     const previews: MergePreview[] = [];
-    for (const name of names) {
-        const component = registry[name];
-        const kind = kindOf(name);
-        const ctx: WriteFilesContext = { ...base, targetDir: targetDirFor(targets, kind), kind };
-        // Mirrors holdBackConflicted: only the files in the way are listed, nothing else would change.
-        const marked = base.forceWholeFile ? [] : await filesWithConflictMarkers(targets, name);
-        previews.push(...marked.map((file): MergePreview => ({ file, outcome: 'unresolved' })));
-        for (const file of marked.length > 0 ? [] : component.files) {
-            try {
-                const decision = await previewMergeFile(file, await mergeContextFor(file, component, ctx, kind));
-                previews.push({ file, outcome: decision.outcome });
-            } catch (err: unknown) {
-                // Non-fatal for the preview, but never silent: an omitted file would
-                // read as "nothing to do" for it.
-                previews.push({ file, outcome: 'error', reason: err instanceof Error ? err.message : String(err) });
-            }
-        }
+    const behind = new Set<ComponentName>();
+    const decided = new Map<string, MergePreview['outcome']>();
+    for (const name of writeOrder(names, new Set(base.forceWholeFile ? names : []), manifest)) {
+        if (await previewComponent(name, { base, targets, decided }, previews)) behind.add(name);
     }
-    return previews;
+    return { previews, behind: names.filter(name => behind.has(name)) };
+}
+
+/** What previewing one component shares with the others: the write context, and what is decided so far. */
+interface PreviewRun {
+    readonly base: Omit<WriteFilesContext, 'targetDir' | 'kind'>;
+    readonly targets: InstallTargets;
+    /** Outcome of each file already previewed, so a file two components share is decided once. */
+    readonly decided: Map<string, MergePreview['outcome']>;
+}
+
+/** Previews one component's files into `previews`; true when it would not reach the new version in full. */
+async function previewComponent(name: ComponentName, run: PreviewRun, previews: MergePreview[]): Promise<boolean> {
+    const component = registry[name];
+    const kind = kindOf(name);
+    const ctx: WriteFilesContext = { ...run.base, targetDir: targetDirFor(run.targets, kind), kind };
+    // Mirrors holdBackConflicted: only the files in the way are listed, nothing else would change.
+    const marked = run.base.forceWholeFile ? [] : await filesWithConflictMarkers(run.targets, name);
+    previews.push(...marked.map((file): MergePreview => ({ file, outcome: 'unresolved' })));
+    let behind = marked.length > 0;
+    for (const file of marked.length > 0 ? [] : component.files) {
+        const key = contentKey(kind, file);
+        let outcome = run.decided.get(key);
+        if (outcome === undefined) {
+            const preview = await previewOne(file, component, ctx, kind);
+            previews.push(preview);
+            outcome = preview.outcome;
+            run.decided.set(key, outcome);
+        }
+        if (outcome === 'error' || keptOldVersion([outcome])) behind = true;
+    }
+    return behind;
+}
+
+/** One file's predicted outcome; a file that cannot be previewed is reported, never omitted. */
+async function previewOne(
+    file: string, component: ComponentDefinition, ctx: WriteFilesContext, kind: SourceKind,
+): Promise<MergePreview> {
+    try {
+        const decision = await previewMergeFile(file, await mergeContextFor(file, component, ctx, kind));
+        return { file, outcome: decision.outcome };
+    } catch (err: unknown) {
+        // Non-fatal for the preview, but never silent: an omitted file would
+        // read as "nothing to do" for it.
+        return { file, outcome: 'error', reason: messageOf(err) };
+    }
 }

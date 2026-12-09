@@ -3,6 +3,7 @@ import path from 'node:path';
 import chalk from 'chalk';
 import { registry, type BreakingChange, type ComponentName } from '../registry/index.js';
 import { collectComponentFiles, toTarget, readTemplate, type Target } from './apply-core.js';
+import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
 /**
  * Rewrites a consumer's own templates for the input/output changes a
@@ -32,15 +33,17 @@ export interface BindingCodemodReport {
     readonly filesWritten: number;
 }
 
-type Rule =
+type RuleBody =
     | { readonly kind: 'rename'; readonly map: Readonly<Record<string, string>> }
     | { readonly kind: 'merge'; readonly into: string; readonly keys: Readonly<Record<string, string>> }
     | { readonly kind: 'drop'; readonly names: readonly string[] }
     | { readonly kind: 'counter' }
     | { readonly kind: 'identifier'; readonly map: Readonly<Record<string, string>> };
 
-/** The rule a breaking change carries, or null when it is note-only. */
-export function ruleOf(change: BreakingChange): Rule | null {
+/** A rule, with the element it is confined to (`BreakingChange.on`); none means every start tag. */
+type Rule = RuleBody & { readonly on?: string };
+
+function bodyOf(change: BreakingChange): RuleBody | null {
     switch (change.codemod) {
         case 'input-rename':
         case 'output-rename':
@@ -56,6 +59,13 @@ export function ruleOf(change: BreakingChange): Rule | null {
         default:
             return null;
     }
+}
+
+/** The rule a breaking change carries, or null when it is note-only. */
+export function ruleOf(change: BreakingChange): Rule | null {
+    const body = bodyOf(change);
+    if (!body) return null;
+    return change.on ? { ...body, on: change.on } : body;
 }
 
 /** The binding names a rule touches, for the usage scan. */
@@ -310,6 +320,12 @@ function applyRule(attrs: Attr[], rule: Rule): TagOutcome {
 
 // ── Whole-template rewrite ───────────────────────────────────────────────────
 
+/** Whether `rule` may touch the start tag `<open`: an unscoped rule may touch any, a scoped one only its element. */
+function appliesTo(rule: Rule, open: string, prefix: string): boolean {
+    if (!rule.on) return true;
+    return open === `<${prefix}-${rule.on.replace(/^ui-/, '')}`;
+}
+
 export interface TemplateRewrite {
     readonly content: string;
     readonly edits: { line: number; from: string; to: string }[];
@@ -322,8 +338,11 @@ function lineAt(src: string, offset: number): number {
     return line;
 }
 
-/** Applies the tag rules to every start tag in `template`. Pure. */
-export function rewriteTemplate(template: string, rules: readonly Rule[]): TemplateRewrite {
+/**
+ * Applies the tag rules to the start tags in `template`: each rule to its own element, or to every
+ * one when it names none. `prefix` is the consumer's component prefix. Pure.
+ */
+export function rewriteTemplate(template: string, rules: readonly Rule[], prefix = DEFAULT_PREFIX): TemplateRewrite {
     const edits: TemplateRewrite['edits'] = [];
     const manual: TemplateRewrite['manual'] = [];
     let out = '';
@@ -336,7 +355,7 @@ export function rewriteTemplate(template: string, rules: readonly Rule[]): Templ
             continue;
         }
         let attrs = tag.attrs;
-        for (const rule of rules) {
+        for (const rule of rules.filter(r => appliesTo(r, tag.open, prefix))) {
             const result = applyRule(attrs, rule);
             attrs = result.attrs;
             for (const e of result.edits) edits.push({ line: lineAt(template, e.at), from: e.from, to: e.to });
@@ -373,7 +392,8 @@ export function rewriteIdentifiers(source: string, rules: readonly Rule[]): Temp
  * saved; without it, the report says what would change.
  */
 export async function rewriteBreakingBindings(
-    components: Iterable<ComponentName>, root: string, managed: string[], options: { write: boolean },
+    components: Iterable<ComponentName>, root: string, managed: string[],
+    options: { write: boolean; prefix?: string },
 ): Promise<BindingCodemodReport> {
     const rules = rulesFor(components);
     const edits: BindingEdit[] = [];
@@ -384,7 +404,7 @@ export async function rewriteBreakingBindings(
     for (const file of await collectComponentFiles(root, managed)) {
         const target = await toTarget(file);
         if (!target) continue;
-        const result = await rewriteTarget(target, rules, options.write);
+        const result = await rewriteTarget(target, rules, options);
         edits.push(...result.edits);
         manual.push(...result.manual);
         filesWritten += result.filesWritten;
@@ -399,10 +419,12 @@ async function saveIfChanged(file: string, before: string, content: string, writ
     return 1;
 }
 
-async function rewriteTarget(target: Target, rules: readonly Rule[], write: boolean): Promise<BindingCodemodReport> {
+async function rewriteTarget(
+    target: Target, rules: readonly Rule[], { write, prefix }: { write: boolean; prefix?: string },
+): Promise<BindingCodemodReport> {
     const tsSource = await fs.readFile(target.tsPath, 'utf-8');
     const template = await readTemplate(target, tsSource);
-    const tags = rewriteTemplate(template, rules);
+    const tags = rewriteTemplate(template, rules, prefix);
     const ts = rewriteIdentifiers(target.inline ? tags.content : tsSource, rules);
 
     const edits: BindingEdit[] = [
@@ -418,6 +440,18 @@ async function rewriteTarget(target: Target, rules: readonly Rule[], write: bool
 }
 
 const MAX_LISTED = 12;
+
+/** Lists what a rewrite would change, for components whose templates must be edited by hand. */
+export function printHandEdits(report: BindingCodemodReport, root: string): void {
+    const rel = (f: string): string => path.relative(root, f);
+    for (const e of report.edits.slice(0, MAX_LISTED)) {
+        console.log(chalk.yellow(`  Needs a hand: ${rel(e.file)}:${e.line}  ${e.from} → ${e.to}`));
+    }
+    if (report.edits.length > MAX_LISTED) console.log(chalk.dim(`    +${report.edits.length - MAX_LISTED} more`));
+    for (const m of report.manual) {
+        console.log(chalk.yellow(`  Needs a hand: ${rel(m.file)}:${m.line}  ${m.from} — ${m.to}`));
+    }
+}
 
 /** Prints the report after `update`, in the mode the flags asked for. */
 export function printBindingCodemodReport(

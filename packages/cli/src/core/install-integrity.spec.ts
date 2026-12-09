@@ -413,6 +413,34 @@ describe('a shared file when only the second component has a ref to merge from',
     });
 });
 
+describe('an install says which components took the new version in full', () => {
+    it.each([
+        { row: 'is new', files: ['int-out/a.ts'], tests: [], local: {}, offline: [], expected: 'current' },
+        {
+            row: 'keeps an edited file that has no baseline to merge',
+            files: ['int-out/a.ts', 'int-out/b.ts'], tests: [], local: { 'int-out/a.ts': '// my edit\n' }, offline: [], expected: 'behind',
+        },
+        {
+            row: 'could not fetch one of its source files',
+            files: ['int-out/a.ts', 'int-out/b.ts'], tests: [], local: {}, offline: ['int-out/b.ts'], expected: 'behind',
+        },
+        {
+            row: 'could only not fetch its spec',
+            files: ['int-out/a.ts'], tests: ['int-out/a.spec.ts'], local: {}, offline: ['int-out/a.spec.ts'], expected: 'current',
+        },
+    ])('a component that $row is $expected', async ({ files, tests, local, offline, expected }) => {
+        const c = define({ name: 'int-out', files, testFiles: tests });
+        for (const [file, text] of Object.entries(local)) write(path.join(ui, file), text);
+        for (const file of offline) unreachable.add(file);
+
+        const result = await install({ components: [c], overwrite: [c], includeTests: tests.length > 0 });
+
+        expect({ current: result.current, behind: result.behind }).toEqual(
+            expected === 'current' ? { current: [c], behind: [] } : { current: [], behind: [c] },
+        );
+    });
+});
+
 describe('previewComponentMerges (update --dry-run)', () => {
     const emptyScan = (): Parameters<typeof previewComponentMerges>[1] => ({
         toInstall: [], toSkip: [], conflicting: [], peerFilesToUpdate: new Set<string>(),
@@ -425,24 +453,78 @@ describe('previewComponentMerges (update --dry-run)', () => {
         write(path.join(ui, 'int-prev/b.ts'), '// my edit\n');
         unreachable.add('int-prev/b.ts');
 
-        const previews = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+        const { previews, behind } = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
 
         expect(previews).toEqual([
             { file: 'int-prev/a.ts', outcome: 'fellback-kept' },
             { file: 'int-prev/b.ts', outcome: 'error', reason: expect.stringContaining('fetch failed') },
         ]);
+        expect(behind).toEqual([w]);
+    });
+
+    it('previews a file still holding conflict markers as unresolved and leaves its component behind', async () => {
+        const w = define({ name: 'int-prev-marked', files: ['int-prev-marked/a.ts'] });
+        write(path.join(ui, 'int-prev-marked/a.ts'), '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+
+        const { previews, behind } = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+
+        expect(previews).toEqual([{ file: 'int-prev-marked/a.ts', outcome: 'unresolved' }]);
+        expect(behind).toEqual([w]);
+    });
+
+    it('counts a component as behind when its only trouble is a file it could not preview', async () => {
+        const w = define({ name: 'int-prev-err', files: ['int-prev-err/a.ts'] });
+        unreachable.add('int-prev-err/a.ts');
+
+        const { behind } = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+
+        expect(behind).toEqual([w]);
+    });
+
+    it('decides a file two components share once, and leaves both behind when it would be kept', async () => {
+        const a = define({ name: 'int-sh-a', files: ['int-sh/shared.ts', 'int-sh/a.ts'] });
+        const b = define({ name: 'int-sh-b', files: ['int-sh/shared.ts', 'int-sh/b.ts'] });
+        write(path.join(ui, 'int-sh/shared.ts'), '// my edit\n');
+
+        const { previews, behind } = await previewComponentMerges(
+            [a, b], emptyScan(), { components: [a, b], cwd: project, config: getDefaultConfig(), options: OPTIONS },
+        );
+
+        expect(previews).toEqual([
+            { file: 'int-sh/shared.ts', outcome: 'fellback-kept' },
+            { file: 'int-sh/a.ts', outcome: 'created' },
+            { file: 'int-sh/b.ts', outcome: 'created' },
+        ]);
+        expect(behind).toEqual([a, b]);
+    });
+
+    it('lets the component that has a ref decide a shared file first, as the real run does', async () => {
+        const addon = define({ name: 'int-refless-prev', files: ['int-ref-prev/s.ts'] });
+        const base = define({ name: 'int-ref-prev', files: ['int-ref-prev/s.ts'] });
+        write(path.join(ui, 'int-ref-prev/s.ts'), 'A\nb\nc\n');
+        seedLockfile('int-ref-prev', 'V1', { 'int-ref-prev/s.ts': 'a\nb\nc\n' });
+        served.set('int-ref-prev/s.ts', 'a\nb\nC\n');
+        vi.mocked(fetchAtRef).mockResolvedValue('a\nb\nc\n');
+
+        const { previews, behind } = await previewComponentMerges(
+            [addon, base], emptyScan(), { components: [addon, base], cwd: project, config: getDefaultConfig(), options: OPTIONS },
+        );
+
+        expect(previews).toEqual([{ file: 'int-ref-prev/s.ts', outcome: 'merged-clean' }]);
+        expect(behind).toEqual([]);
     });
 
     it('previews a block against the configured blocks path', async () => {
         const b = define({ name: 'int-prev-block', type: 'block', files: ['int-prev-block/page.ts'] });
         write(path.join(project, 'custom', 'blocks', 'int-prev-block/page.ts'), upstream('block', 'int-prev-block/page.ts'));
 
-        const previews = await previewComponentMerges(
+        const { previews, behind } = await previewComponentMerges(
             [b], emptyScan(),
             { components: [b], cwd: project, config: getDefaultConfig(), options: OPTIONS, blocksPath: 'custom/blocks' },
         );
 
         expect(previews).toEqual([{ file: 'int-prev-block/page.ts', outcome: 'skipped' }]);
+        expect(behind).toEqual([]);
     });
 });
 

@@ -2987,6 +2987,7 @@
         "from": "[allowedResourceHosts] on <ui-rich-text-editor>",
         "to": "[allowedImageHosts]",
         "note": "Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links. Same values, same matching.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-rename",
         "rename": {
           "allowedResourceHosts": "allowedImageHosts"
@@ -2996,6 +2997,7 @@
         "kind": "input",
         "from": "[inheritResourcePolicy] on <ui-rich-text-editor>",
         "note": "Removed. An editor or view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any element that had it set to false: it inherits now unless you give it a list of its own.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-drop",
         "drop": [
           "inheritResourcePolicy"
@@ -3030,6 +3032,7 @@
         "from": "(remoteResource) on <ui-rich-text-editor>",
         "to": "(imageBlocked)",
         "note": "Emits only for a remote image or background the policy BLOCKED; allowed and no-policy decisions no longer fire. A handler that filtered on `allowed` can drop the filter.",
+        "on": "ui-rich-text-editor",
         "codemod": "output-rename",
         "rename": {
           "remoteResource": "imageBlocked"
@@ -3040,6 +3043,7 @@
         "from": "[showCount] + [showWordCount] on <ui-rich-text-editor>",
         "to": "counter=\"characters\" | \"words\" | \"both\"",
         "note": "One input for the counter row (CounterMode). Two literal booleans become the matching value; bound expressions become a ternary you may want to simplify.",
+        "on": "ui-rich-text-editor",
         "codemod": "rte-counter"
       },
       {
@@ -3047,6 +3051,7 @@
         "from": "[historyLimit] + [historyDebounceMs] + [recordExternalWrites] on <ui-rich-text-editor>",
         "to": "[history]=\"{ limit, debounceMs, recordExternalWrites }\"",
         "note": "One RichTextHistoryOptions object; unset fields keep the defaults (100, 450, false).",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "history",
@@ -3137,6 +3142,7 @@
         "from": "[allowedResourceHosts] on <ui-rich-text-view>",
         "to": "[allowedImageHosts]",
         "note": "Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links.",
+        "on": "ui-rich-text-view",
         "codemod": "input-rename",
         "rename": {
           "allowedResourceHosts": "allowedImageHosts"
@@ -3146,6 +3152,7 @@
         "kind": "input",
         "from": "[inheritResourcePolicy] on <ui-rich-text-view>",
         "note": "Removed. A view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any view that had it set to false: it inherits now unless you give it a list of its own.",
+        "on": "ui-rich-text-view",
         "codemod": "input-drop",
         "drop": [
           "inheritResourcePolicy"
@@ -3156,6 +3163,7 @@
         "from": "(remoteResource) on <ui-rich-text-view>",
         "to": "(imageBlocked)",
         "note": "Emits only for a remote image or background the policy BLOCKED.",
+        "on": "ui-rich-text-view",
         "codemod": "output-rename",
         "rename": {
           "remoteResource": "imageBlocked"
@@ -5339,6 +5347,7 @@
         "from": "[uiRteEmojiOrder] on <ui-rich-text-editor uiRteEmoji>",
         "to": "[uiRteEmoji]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteEmoji` keeps the defaults, `[uiRteEmoji]=\"false\"` turns it off, `[uiRteEmoji]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteEmoji",
@@ -5478,6 +5487,7 @@
         "from": "[uiRteHistoryButton] on <ui-rich-text-editor uiRteHistory>",
         "to": "[uiRteHistory]=\"{ toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteHistory` keeps the defaults, `[uiRteHistory]=\"false\"` turns it off, `[uiRteHistory]=\"{ toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteHistory",
@@ -5539,6 +5549,7 @@
         "from": "[uiRteColorsOrder] on <ui-rich-text-editor uiRteColors>",
         "to": "[uiRteColors]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteColors` keeps the defaults, `[uiRteColors]=\"false\"` turns it off, `[uiRteColors]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteColors",
@@ -5598,6 +5609,7 @@
         "from": "[uiRteTypographyOrder] on <ui-rich-text-editor uiRteTypography>",
         "to": "[uiRteTypography]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTypography` keeps the defaults, `[uiRteTypography]=\"false\"` turns it off, `[uiRteTypography]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteTypography",
@@ -5663,6 +5675,7 @@
         "from": "[uiRteLinksOrder] + [uiRteLinksToolbar] + [uiRteLinksSlashCommand] on <ui-rich-text-editor uiRteLinks>",
         "to": "[uiRteLinks]=\"{ order, slashCommand, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteLinks` keeps the defaults, `[uiRteLinks]=\"false\"` turns it off, `[uiRteLinks]=\"{ order, slashCommand, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteLinks",
@@ -5724,6 +5737,7 @@
         "from": "[uiRteTablesOrder] on <ui-rich-text-editor uiRteTables>",
         "to": "[uiRteTables]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTables` keeps the defaults, `[uiRteTables]=\"false\"` turns it off, `[uiRteTables]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteTables",
@@ -5797,6 +5811,7 @@
         "from": "[uiRteImagesUploader] + [uiRteImagesAutoUpload] + [uiRteImagesSources] on <ui-rich-text-editor uiRteImages>",
         "to": "[uiRteImagesUpload]=\"{ uploader, auto, sources }\"",
         "note": "One RichTextImagesUploadOptions object; unset fields keep the defaults (no uploader, auto false, sources all).",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteImagesUpload",
@@ -5812,6 +5827,7 @@
         "from": "[uiRteImagesResize] + [uiRteImagesAlignment] + [uiRteImagesDefaultWidth] + [uiRteImagesDefaultHeight] + [uiRteImagesDefaultAlignment] + [uiRteImagesMinWidth] + [uiRteImagesMaxWidth] + [uiRteImagesLockAspectRatio] on <ui-rich-text-editor uiRteImages>",
         "to": "[uiRteImagesLayout]=\"{ resize, alignment, defaultWidth, defaultHeight, defaultAlignment, minWidth, maxWidth, lockAspectRatio }\"",
         "note": "One RichTextImagesLayoutOptions object; unset fields keep the defaults (resize and alignment on, inline, minWidth 20, aspect ratio locked).",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteImagesLayout",
@@ -5832,6 +5848,7 @@
         "from": "[uiRteImagesOrder] + [uiRteImagesToolbar] on <ui-rich-text-editor uiRteImages>",
         "to": "[uiRteImages]=\"{ order, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteImages` keeps the defaults, `[uiRteImages]=\"false\"` turns it off, `[uiRteImages]=\"{ order, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteImages",
@@ -5970,6 +5987,7 @@
         "from": "[uiRteFileImportOrder] + [uiRteFileImportToolbar] on <ui-rich-text-editor uiRteFileImport>",
         "to": "[uiRteFileImport]=\"{ order, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteFileImport` keeps the defaults, `[uiRteFileImport]=\"false\"` turns it off, `[uiRteFileImport]=\"{ order, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteFileImport",
@@ -6081,6 +6099,7 @@
         "from": "[uiRteOutlineButton] + [uiRteOutlineOrder] + [uiRteOutlineSlashCommand] on <ui-rich-text-editor uiRteOutline>",
         "to": "[uiRteOutline]=\"{ order, slashCommand, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteOutline` keeps the defaults, `[uiRteOutline]=\"false\"` turns it off, `[uiRteOutline]=\"{ order, slashCommand, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteOutline",
