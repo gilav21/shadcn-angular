@@ -69,7 +69,8 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         const onInputStart = (): void => { this.userEditing = true; };
         this.inputElement.addEventListener('input', onInputStart, { capture: true });
         this.destroyValues.push(() => this.inputElement.removeEventListener('input', onInputStart, { capture: true }));
-        const onInput = this.renderer.listen(this.inputElement, 'input', () => this.handleInput());
+        const onInput = this.renderer.listen(this.inputElement, 'input', (event: Event) =>
+            this.handleInput((event as Partial<InputEvent>).inputType));
         const onKeyDown = this.renderer.listen(this.inputElement, 'keydown', () => this.handleKeyDown());
         const onPaste = this.renderer.listen(this.inputElement, 'paste', () => this.handlePaste());
         const onBlur = this.renderer.listen(this.inputElement, 'blur', () => this.handleBlur());
@@ -96,28 +97,20 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         this.uiInput?.value.set(masked);
     }
 
-    private handleInput(): void {
+    private handleInput(inputType = ''): void {
         try {
-            this.remask();
+            this.remask(inputType);
         } finally {
             this.userEditing = false;
         }
     }
 
-    private remask(): void {
+    private remask(inputType: string): void {
         const input = this.inputElement;
         const value = input.value;
         const oldCursorPos = input.selectionStart ?? 0;
-
-        // Check if deletion happened (heuristic)
-        // Actually, simple masking strategy:
-        // 1. Strip all non-mask literals from value
-        // 2. Re-apply mask to raw value
-        // 3. Set value
-        // 4. Reposition cursor
-
-        const rawValue = this.unmask(value);
-        const maskedValue = this.applyMask(rawValue);
+        const deleted = inputType.startsWith('delete');
+        const maskedValue = deleted ? this.maskAfterDeletion(value) : this.applyMask(this.unmask(value));
 
         if (value === maskedValue) {
             this.updateModel(maskedValue);
@@ -125,9 +118,24 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
             input.value = maskedValue;
             this.updateModel(maskedValue);
 
-            const newCursorPos = this.calculateCursorPosition(oldCursorPos, value, maskedValue);
+            const backward = deleted && !inputType.endsWith('Forward');
+            const newCursorPos = this.calculateCursorPosition(oldCursorPos, value, maskedValue, backward);
             input.setSelectionRange(newCursorPos, newCursorPos);
         }
+    }
+
+    /**
+     * A deletion is never typed back: literals it removed stay removed (re-adding them would make
+     * Backspace a no-op), and with no data left the field is empty.
+     */
+    private maskAfterDeletion(value: string): string {
+        const raw = this.unmask(value);
+        const data = this.fillsEmptySlots() ? raw.replaceAll(this.slotChar(), '') : raw;
+        if (!data) return '';
+
+        const masked = this.applyMask(raw);
+        // The whole mask stays visible in slot mode, so nothing is left removed there.
+        return !this.fillsEmptySlots() && masked.startsWith(value) ? value : masked;
     }
 
     private handleKeyDown(): void {
@@ -227,57 +235,28 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         return { char: '', rawIndex: rawIndex + 1, advanceMask: false, done: false };
     }
 
-    private calculateCursorPosition(oldPos: number, oldValue: string, newValue: string): number {
-        // If we're at the end, stay at the end
-        if (oldPos >= oldValue.length) return newValue.length;
-
-        // If inserting, we generally want to follow the inserted characters.
-        // However, jumping over literals is key.
-
-        // Count how many "placeholder/slot" characters were before the cursor in the NEW value?
-        // This is hard without full state tracking. 
-
-        // Let's try to map the semantic content.
-        // For now, let's do a smart scan:
-        // If the character at oldPos was a literal, jump over it in the new string?
-
-        // A simplified robust approach for "append only" or "simple edit":
-        // Count how many non-literal characters are before the cursor in the OLD value.
-        let nonLiteralCountBefore = 0;
+    /**
+     * Where the caret goes after a re-mask, found by counting the data characters before it.
+     * Typing and forward deletion put it on the next slot; a backward deletion leaves it behind
+     * the data it followed, so the next press reaches that character.
+     */
+    private calculateCursorPosition(oldPos: number, oldValue: string, newValue: string, backward: boolean): number {
         const literals = this.getLiterals();
+        const emptySlot = this.fillsEmptySlots() ? this.slotChar() : '';
+        // At the end, stay at the end: but with the whole mask shown, the end is not where the data is.
+        if (!backward && !emptySlot && oldPos >= oldValue.length) return newValue.length;
 
-        for (let i = 0; i < oldPos; i++) {
-            const char = oldValue[i];
-            if (!literals.has(char)) {
-                nonLiteralCountBefore++;
-            }
-        }
+        const dataBefore = [...oldValue.slice(0, oldPos)]
+            .filter(char => !literals.has(char) && char !== emptySlot).length;
 
-        // Now find the position in NEW value that has the same number of non-literals before it.
-        let currentNonLiterals = 0;
+        let seen = 0;
         for (let i = 0; i < newValue.length; i++) {
-            const char = newValue[i];
-            if (!literals.has(char)) {
-                currentNonLiterals++;
-            }
-
-            if (currentNonLiterals > nonLiteralCountBefore) {
-                // We passed our target number of non-literals.
-                // The cursor should be right here.
-                return i;
-            }
-
-            // If we matched exact count, we might be right *after* this char?
-            // But the loop continues to find the *next* logical position?
-            // Actually, if we are at the target count, we should continue until we see a non-literal again?
-            // i.e., skip ensuing literals in the new string.
+            if (literals.has(newValue[i])) continue;
+            // Backward only lands in front of a slot when no data preceded the caret.
+            if (seen === dataBefore && (!backward || seen === 0)) return i;
+            seen++;
+            if (backward && seen === dataBefore) return i + 1;
         }
-
-        // If we finished the loop, maybe we are at the end?
-        if (currentNonLiterals <= nonLiteralCountBefore) {
-            return newValue.length;
-        }
-
         return newValue.length;
     }
 
