@@ -15,7 +15,7 @@ import {
 import { performInstall, previewComponentMerges, type InstallResult, type MergePreview } from '../core/install.js';
 import { resolveTestInstall } from '../utils/test-runner.js';
 import { printBreakingUsages } from '../core/breaking-scan.js';
-import { printBindingCodemodReport, rewriteBreakingBindings } from '../core/binding-codemod.js';
+import { printBindingCodemodReport, printHandEdits, rewriteBreakingBindings } from '../core/binding-codemod.js';
 import { scanLayouts } from '../core/layout.js';
 import { readManifest, fileStatus, getComponentRef, type Manifest } from '../core/manifest.js';
 import { reportMergeSummary, printUnchecked, printFailures, isNonInteractive, exitIfIncomplete } from './merge-report.js';
@@ -311,23 +311,59 @@ async function applyUpdates(
     return result;
 }
 
+/** Which of the components an update touched reached the new version in full, and which did not. */
+interface UpdateOutcome {
+    readonly current: ComponentName[];
+    readonly behind: ComponentName[];
+}
+
 /**
  * The breaking-change notes, the consumer's own call sites, and the template
- * rewrites: scanned before the files change hands so the report names the
- * consumer's templates; written only on an explicit `--fix`, never on `--dry-run`.
+ * rewrites: written only on an explicit `--fix`, never on `--dry-run`.
+ *
+ * Only a component that took the new version in full gets its templates rewritten: one that kept a
+ * file of yours (or failed to write one) may already carry some of the new inputs, so rewriting for
+ * it would guess. Those are reported for hand edits instead.
  */
 async function reportBreaking(
-    touched: ComponentName[], cwd: string, config: Config, options: AddOptions,
+    outcome: UpdateOutcome, cwd: string, config: Config, options: AddOptions,
 ): Promise<void> {
-    printBreakingChanges(touched);
     const managed = [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    await printBreakingUsages(touched, cwd, managed);
-    const codemods = await rewriteBreakingBindings(touched, cwd, managed, {
-        write: Boolean(options.fix) && !options.dryRun,
+    const prefix = getPrefix(config);
+    printBreakingChanges(outcome.current);
+    await printBreakingUsages(outcome.current, cwd, managed);
+    const codemods = await rewriteBreakingBindings(outcome.current, cwd, managed, {
+        write: Boolean(options.fix) && !options.dryRun, prefix,
     });
     printBindingCodemodReport(codemods, cwd, { fix: Boolean(options.fix), dryRun: Boolean(options.dryRun) });
+    if (outcome.behind.length === 0) return;
+
+    const verb = options.dryRun ? 'would not take' : 'did not take';
+    console.log(chalk.yellow(
+        `\nNot fully updated: ${outcome.behind.join(', ')} — ${verb} every file of the new version, ` +
+        'so the new API may already be partly in place. Check their templates by hand (--fix leaves them alone):',
+    ));
+    printBreakingChanges(outcome.behind);
+    await printBreakingUsages(outcome.behind, cwd, managed);
+    printHandEdits(await rewriteBreakingBindings(outcome.behind, cwd, managed, { write: false, prefix }), cwd);
+}
+
+/** `update --dry-run`: the per-file merge prediction, then the notes for what each component would or would not take. */
+async function reportDryRun(
+    conflicts: ConflictCheckResult, universe: Set<ComponentName>, touched: ComponentName[],
+    run: { cwd: string; config: Config; options: AddOptions },
+): Promise<void> {
+    const { previews, behind } = await previewComponentMerges(
+        conflicts.conflicting, conflicts, { components: [...universe], ...run },
+    );
+    printMergePreview(previews);
+    await reportBreaking({
+        current: touched.filter(name => !behind.includes(name)),
+        behind: touched.filter(name => behind.includes(name)),
+    }, run.cwd, run.config, run.options);
+    console.log(chalk.dim('\n[Dry Run] No changes written.'));
 }
 
 export async function update(names: string[], options: AddOptions): Promise<void> {
@@ -370,21 +406,22 @@ export async function update(names: string[], options: AddOptions): Promise<void
     const held = await warnCustomized(conflicts.conflicting, cwd, installTargets, options);
     // A held component stays at its old API, so its breaking changes (and `--fix` rewrites) wait.
     const touched = [...conflicts.conflicting, ...conflicts.toInstall].filter(name => !held.includes(name));
-    await reportBreaking(touched, cwd, config, options);
 
     if (options.dryRun) {
-        printMergePreview(await previewComponentMerges(
-            conflicts.conflicting, conflicts, { components: [...universe], cwd, config, options },
-        ));
-        console.log(chalk.dim('\n[Dry Run] No changes written.'));
+        await reportDryRun(conflicts, universe, touched, { cwd, config, options });
         exitIfIncomplete({ unchecked: conflicts.unchecked });
         return;
     }
 
     const result = await applyUpdates(universe, conflicts, cwd, config, options, tests);
     const hadConflicts = reportMergeSummary(result.mergeReport);
+    await reportBreaking({
+        current: result.current,
+        behind: result.behind.filter(name => !held.includes(name)),
+    }, cwd, config, options);
 
-    const suggestedAddons = collectSuggestedAddons(collectBreakingChanges(touched));
+    // Only a component that took the new version can need the addon that fixes its API change.
+    const suggestedAddons = collectSuggestedAddons(collectBreakingChanges(result.current));
     const uninstalledAddons = await filterUninstalledAddons(
         suggestedAddons, f => fs.pathExists(path.join(targetDir, f)),
     );

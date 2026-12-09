@@ -133,7 +133,7 @@ describe('applyCore on an install that did not complete', () => {
   it('returns the failure instead of blaming the base for a missing contract file, and wires nothing', async () => {
     const failure = { stage: 'component', component: 'data-table', file: 'data-table/data-table.host.ts', message: 'ECONNRESET' } as const;
     vi.mocked(performInstall).mockResolvedValueOnce({
-      installed: [], skipped: [], declined: [], pruned: [], warnings: [],
+      installed: [], current: [], behind: [], skipped: [], declined: [], pruned: [], warnings: [],
       mergeReport: emptyMergeReport(), failures: [failure], unchecked: [],
     });
 

@@ -4,12 +4,12 @@ import type { ToolHost } from '../serialize.js';
 import fs from 'fs-extra';
 import path from 'node:path';
 import { isComponentName, type ComponentName } from '../../registry/index.js';
-import { performInstall } from '../../core/install.js';
+import { performInstall, type InstallResult } from '../../core/install.js';
 import { collectBreakingChanges, resolveInstallTargets } from '../../core/plan.js';
 import { resolvePreset, PresetError } from '../../core/presets.js';
 import { hasUnresolvedConflicts } from '../../core/merge.js';
 import { scanStaleSelectors } from '../../core/codemod.js';
-import { rewriteBreakingBindings } from '../../core/binding-codemod.js';
+import { rewriteBreakingBindings, type BindingCodemodReport } from '../../core/binding-codemod.js';
 import { initProject } from '../../core/init-core.js';
 import { applyCore, resolveAddonInfo, ApplyError } from '../../core/apply-core.js';
 import { diffComponentFiles, type ComponentDiff } from '../../core/diff-core.js';
@@ -193,7 +193,7 @@ function registerAddTool(server: ToolHost, cwd: string): void {
 function registerUpdateTool(server: ToolHost, cwd: string): void {
     server.registerTool('update_component', {
         title: 'Update components',
-        description: 'Update components from the registry. By default 3-way MERGES upstream changes into your local edits (conflicts are written as <<<<<<< markers and reported in mergeReport.mergedConflicted); pass overwrite:true to replace your edits whole-file instead. Files with local edits but no recorded merge baseline are KEPT unchanged and listed in mergeReport.fellBack — re-run with overwrite:true to take upstream for those. Returns isError with `failures[]` / `unchecked[]` when the update did not fully complete (a component with a failed file keeps its old lockfile ref). Mirrors the `update` CLI command.',
+        description: 'Update components from the registry. By default 3-way MERGES upstream changes into your local edits (conflicts are written as <<<<<<< markers and reported in mergeReport.mergedConflicted); pass overwrite:true to replace your edits whole-file instead. Files with local edits but no recorded merge baseline are KEPT unchanged and listed in mergeReport.fellBack — re-run with overwrite:true to take upstream for those. Returns isError with `failures[]` / `unchecked[]` when the update did not fully complete (a component with a failed file keeps its old lockfile ref). Breaking-change notes, stale-selector scans and `fix` rewrites cover the components the run fully updated (`current`, which can include dependencies `overwrite` replaced); those that kept a file of yours or failed are listed under `leftBehind` for hand edits. Mirrors the `update` CLI command.',
         inputSchema: {
             names: z.array(z.string()).min(1),
             overwrite: z.boolean().optional().describe('Replace local edits whole-file instead of 3-way merging.'),
@@ -220,32 +220,62 @@ function registerUpdateTool(server: ToolHost, cwd: string): void {
         // lib export (e.g. utils.ts `stringifyValue`) that the component's own
         // closure won't refresh, since core lib files belong to no component.
         const lib = await refreshLibCore(cwd, config, options, {});
-        // Announce breaking API changes and warn (don't rewrite) about consumer
-        // templates still using a renamed selector — the silent NG8113 class.
-        const breakingChanges = collectBreakingChanges(names as ComponentName[]);
-        const staleSelectors = await scanStaleSelectors(cwd, names as ComponentName[]);
-        const managed = [config.aliases.ui, config.aliases.blocks]
-            .filter((a): a is string => Boolean(a))
-            .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-        // A component with source (its own files or a peer's) that was not fetched or not written
-        // has not fully reached the new API, so its templates are left alone. A failed spec says
-        // nothing about the component's inputs.
-        const behind = new Set<string | null>([
-            ...result.unchecked.map(u => u.name),
-            ...result.failures.filter(f => f.stage !== 'test').map(f => f.component),
-        ]);
-        const written = (names as ComponentName[]).filter(name => !behind.has(name));
-        const bindingRewrites = await rewriteBreakingBindings(written, cwd, managed, { write: Boolean(fix) });
         return json({
             ...result,
             hadConflicts: hasUnresolvedConflicts(result.mergeReport),
             libRefreshed: lib.refreshed,
             libWarnings: lib.warnings,
-            breakingChanges,
-            staleSelectors,
-            bindingRewrites: { applied: Boolean(fix), ...bindingRewrites },
+            ...await describeApiChanges(result, { cwd, config, fix: Boolean(fix), requested: names as ComponentName[] }),
         }, { isError: isIncomplete(result) });
     });
+}
+
+type BreakingNotes = ReturnType<typeof collectBreakingChanges>;
+type StaleSelectors = Awaited<ReturnType<typeof scanStaleSelectors>>;
+
+interface ApiChanges {
+    readonly breakingChanges: BreakingNotes;
+    readonly staleSelectors: StaleSelectors;
+    readonly bindingRewrites: BindingCodemodReport & { readonly applied: boolean };
+    /** Components that did not take the new version in full, with what to check by hand. */
+    readonly leftBehind: {
+        readonly components: ComponentName[];
+        readonly breakingChanges: BreakingNotes;
+        readonly staleSelectors: StaleSelectors;
+        readonly byHand: BindingCodemodReport;
+    };
+}
+
+/**
+ * Announce breaking API changes and warn (don't rewrite) about consumer templates still using a
+ * renamed selector — the silent NG8113 class. These follow what the run actually wrote:
+ * `overwrite` replaces every conflicting component in the dependency closure, not only the
+ * requested names, and a component that kept a file of yours or failed to write one has not fully
+ * reached the new API, so its templates are left alone and reported for hand edits.
+ */
+async function describeApiChanges(
+    { current, behind, unchecked }: Pick<InstallResult, 'current' | 'behind' | 'unchecked'>,
+    { cwd, config, fix, requested }: { cwd: string; config: Config; fix: boolean; requested: readonly ComponentName[] },
+): Promise<ApiChanges> {
+    const managed = [config.aliases.ui, config.aliases.blocks]
+        .filter((a): a is string => Boolean(a))
+        .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
+    const prefix = getPrefix(config);
+    // A component asked for that was already current has the new API in place, so templates an earlier
+    // update left on the old one are still stale (or rewritable); one that could not be checked is not known to be.
+    const unknown = new Set([...behind, ...unchecked.map(entry => entry.name)]);
+    const settled = [...new Set([...current, ...requested.filter(name => !unknown.has(name))])];
+    return {
+        breakingChanges: collectBreakingChanges(current),
+        staleSelectors: await scanStaleSelectors(cwd, settled),
+        bindingRewrites: { applied: fix, ...await rewriteBreakingBindings(settled, cwd, managed, { write: fix, prefix }) },
+        leftBehind: {
+            components: behind,
+            breakingChanges: collectBreakingChanges(behind),
+            staleSelectors: await scanStaleSelectors(cwd, behind),
+            byHand: await rewriteBreakingBindings(behind, cwd, managed, { write: false, prefix }),
+        },
+    };
 }
 
 /** Default byte budget for a `full` diff before hunks are omitted (keeps under the token cap). */

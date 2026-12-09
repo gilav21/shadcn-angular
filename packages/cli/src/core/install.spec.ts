@@ -673,7 +673,7 @@ describe('previewComponentMerges', () => {
   beforeEach(() => resetMocks());
 
   it('predicts "created" for an absent file and writes nothing', async () => {
-    const previews = await previewComponentMerges(['separator'], conflicts(), { ...base, components: ['separator'] });
+    const { previews } = await previewComponentMerges(['separator'], conflicts(), { ...base, components: ['separator'] });
 
     expect(previews.length).toBeGreaterThan(0);
     expect(previews.every(p => p.outcome === 'created')).toBe(true);
@@ -686,7 +686,7 @@ describe('previewComponentMerges', () => {
     asMock(fs.pathExists).mockResolvedValue(true);
     asMock(fs.readFile).mockResolvedValue('LOCAL EDIT');
 
-    const previews = await previewComponentMerges(['separator'], conflicts(), { ...base, components: ['separator'] });
+    const { previews } = await previewComponentMerges(['separator'], conflicts(), { ...base, components: ['separator'] });
 
     expect(previews.every(p => p.outcome === 'fellback-kept')).toBe(true);
     expect(asMock(fs.writeFile)).not.toHaveBeenCalled();
@@ -696,7 +696,7 @@ describe('previewComponentMerges', () => {
     asMock(fs.pathExists).mockResolvedValue(true);
     asMock(fs.readFile).mockResolvedValue('LOCAL EDIT');
 
-    const previews = await previewComponentMerges(['separator'], conflicts(), {
+    const { previews } = await previewComponentMerges(['separator'], conflicts(), {
       ...base, components: ['separator'], options: { branch: 'master', overwrite: true },
     });
 
@@ -718,7 +718,7 @@ describe('previewComponentMerges', () => {
       return `// ${f}`;
     });
 
-    const previews = await previewComponentMerges(['separator'], conflicts(), { ...base, components: ['separator'] });
+    const { previews } = await previewComponentMerges(['separator'], conflicts(), { ...base, components: ['separator'] });
 
     expect(previews).toEqual([
       { file: 'separator/index.ts', outcome: 'created' },
