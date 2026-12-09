@@ -508,6 +508,12 @@ describe('AutocompleteComponent', () => {
             expect(autocomplete.open()).toBe(true);
         });
 
+        it('leaves a key an IME is composing with to the IME', () => {
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown', isComposing: true }));
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 229 }));
+            expect(autocomplete.open()).toBe(false);
+        });
+
         it('renders command items for every option when open', async () => {
             autocomplete.onFocus();
             fixture.detectChanges();
