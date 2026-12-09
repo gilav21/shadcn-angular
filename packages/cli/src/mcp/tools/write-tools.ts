@@ -225,7 +225,7 @@ function registerUpdateTool(server: ToolHost, cwd: string): void {
             hadConflicts: hasUnresolvedConflicts(result.mergeReport),
             libRefreshed: lib.refreshed,
             libWarnings: lib.warnings,
-            ...await describeApiChanges(result, { cwd, config, fix: Boolean(fix) }),
+            ...await describeApiChanges(result, { cwd, config, fix: Boolean(fix), requested: names as ComponentName[] }),
         }, { isError: isIncomplete(result) });
     });
 }
@@ -255,15 +255,17 @@ interface ApiChanges {
  */
 async function describeApiChanges(
     { current, behind }: Pick<InstallResult, 'current' | 'behind'>,
-    { cwd, config, fix }: { cwd: string; config: Config; fix: boolean },
+    { cwd, config, fix, requested }: { cwd: string; config: Config; fix: boolean; requested: readonly ComponentName[] },
 ): Promise<ApiChanges> {
     const managed = [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
     const prefix = getPrefix(config);
+    // A selector an earlier update left behind is still stale when the component asked for was already current.
+    const settled = [...new Set([...current, ...requested.filter(name => !behind.includes(name))])];
     return {
         breakingChanges: collectBreakingChanges(current),
-        staleSelectors: await scanStaleSelectors(cwd, current),
+        staleSelectors: await scanStaleSelectors(cwd, settled),
         bindingRewrites: { applied: fix, ...await rewriteBreakingBindings(current, cwd, managed, { write: fix, prefix }) },
         leftBehind: {
             components: behind,

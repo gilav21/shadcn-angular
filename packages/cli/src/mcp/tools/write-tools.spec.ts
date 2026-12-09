@@ -447,6 +447,17 @@ describe('update_component', () => {
     expect(parsed<{ hadConflicts: boolean }>(res).hadConflicts).toBe(true);
   });
 
+  it('still scans for stale selectors under a requested component the run found already current', async () => {
+    // Neither `current` nor `behind`: nothing was written, but an earlier update may have left old selectors.
+    vi.mocked(performInstall).mockResolvedValue(installResult(emptyMergeReport(), {
+      current: [] as ComponentName[], behind: ['badge'] as ComponentName[],
+    }));
+
+    await call('update_component', { names: ['button', 'badge'] });
+
+    expect(scanStaleSelectors).toHaveBeenCalledWith(CWD, ['button']);
+  });
+
   it('reports hadConflicts false on a clean merge and includes the stale-selector scan', async () => {
     vi.mocked(scanStaleSelectors).mockResolvedValue([
       { file: 'src/app/app.component.html', line: 12, component: 'button', from: 'ui-old', to: 'ui-new' },

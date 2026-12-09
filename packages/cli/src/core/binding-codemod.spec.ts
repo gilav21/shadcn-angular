@@ -183,7 +183,7 @@ describe('the registry declares the RTE rename rules', () => {
     });
 
     it('rewrites each element by its own component\'s rules, under the consumer\'s prefix', () => {
-        // Held back, the view must keep its old API even though the editor's rules name the same inputs.
+        // Rules confined to the editor must not touch the same inputs on its siblings.
         const src = [
             '<acme-rich-text-editor [allowedResourceHosts]="h" [showCount]="true" (remoteResource)="a()" />',
             '<acme-rich-text-view [allowedResourceHosts]="h" (remoteResource)="a()" />',
