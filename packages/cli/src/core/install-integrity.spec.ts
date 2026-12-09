@@ -462,6 +462,17 @@ describe('previewComponentMerges (update --dry-run)', () => {
         expect(behind).toEqual([w]);
     });
 
+    it('leaves a component behind when the peer file the run would update is the one it keeps', async () => {
+        const w = define({ name: 'int-prev-peer', files: ['int-prev-peer/a.ts'], peerFiles: ['int-prev-peer/p.ts'] });
+        write(path.join(ui, 'int-prev-peer/p.ts'), '// my edit\n');
+
+        const scan = { ...emptyScan(), peerFilesToUpdate: new Set(['int-prev-peer/p.ts']) };
+        const { previews, behind } = await previewComponentMerges([w], scan, { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+
+        expect(previews).toContainEqual({ file: 'int-prev-peer/p.ts', outcome: 'fellback-kept' });
+        expect(behind).toEqual([w]);
+    });
+
     it('previews a file still holding conflict markers as unresolved and leaves its component behind', async () => {
         const w = define({ name: 'int-prev-marked', files: ['int-prev-marked/a.ts'] });
         write(path.join(ui, 'int-prev-marked/a.ts'), '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');

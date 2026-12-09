@@ -343,7 +343,7 @@ async function reportBreaking(
     const verb = options.dryRun ? 'would not take' : 'did not take';
     console.log(chalk.yellow(
         `\nNot fully updated: ${outcome.behind.join(', ')} — ${verb} every file of the new version, ` +
-        'so the new API may already be partly in place. Your templates were not rewritten for them; check these by hand:',
+        'so the new API may already be partly in place. Check their templates by hand (--fix leaves them alone):',
     ));
     printBreakingChanges(outcome.behind);
     await printBreakingUsages(outcome.behind, cwd, managed);

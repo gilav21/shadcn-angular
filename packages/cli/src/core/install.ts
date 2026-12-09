@@ -631,7 +631,7 @@ export async function previewComponentMerges(
         // otherwise edited files are 3-way merged (never force-overwritten here).
         forceWholeFile: !!input.options.overwrite,
         report: emptyMergeReport(),
-        // The merge preview only walks component.files; test-shipping is inert here.
+        // The merge preview walks component and peer files; test-shipping is inert here.
         includeTests: false,
         testRunner: 'vitest',
         testsFor: new Set<ComponentName>(),
@@ -641,7 +641,7 @@ export async function previewComponentMerges(
     const behind = new Set<ComponentName>();
     const decided = new Map<string, MergePreview['outcome']>();
     for (const name of writeOrder(names, new Set(base.forceWholeFile ? names : []), manifest)) {
-        if (await previewComponent(name, { base, targets, decided }, previews)) behind.add(name);
+        if (await previewComponent(name, { base, targets, decided, peerFilesToUpdate: conflicts.peerFilesToUpdate }, previews)) behind.add(name);
     }
     return { previews, behind: names.filter(name => behind.has(name)) };
 }
@@ -652,6 +652,8 @@ interface PreviewRun {
     readonly targets: InstallTargets;
     /** Outcome of each file already previewed, so a file two components share is decided once. */
     readonly decided: Map<string, MergePreview['outcome']>;
+    /** The peer files the real run would write too; one it keeps leaves the component behind. */
+    readonly peerFilesToUpdate: ReadonlySet<string>;
 }
 
 /** Previews one component's files into `previews`; true when it would not reach the new version in full. */
@@ -663,7 +665,8 @@ async function previewComponent(name: ComponentName, run: PreviewRun, previews: 
     const marked = run.base.forceWholeFile ? [] : await filesWithConflictMarkers(run.targets, name);
     previews.push(...marked.map((file): MergePreview => ({ file, outcome: 'unresolved' })));
     let behind = marked.length > 0;
-    for (const file of marked.length > 0 ? [] : component.files) {
+    const files = [...component.files, ...(component.peerFiles ?? []).filter(f => run.peerFilesToUpdate.has(f))];
+    for (const file of marked.length > 0 ? [] : files) {
         const key = contentKey(kind, file);
         let outcome = run.decided.get(key);
         if (outcome === undefined) {

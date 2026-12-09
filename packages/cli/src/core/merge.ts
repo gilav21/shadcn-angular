@@ -137,7 +137,11 @@ export function shouldAdvanceRef(outcomes: readonly MergeOutcome[], failed: numb
     return failed === 0 && outcomes.length > 0 && !keptOldVersion(outcomes);
 }
 
-/** Whether any file stayed at the version the person had, because it could not be merged. */
+/**
+ * Whether any file stayed at the version the person had, because it could not be merged.
+ * `merged-conflict` is deliberately not one: the upstream change is in the file, only the hunks that
+ * clash carry markers, so the new API is in place and the person resolves the markers by hand.
+ */
 export function keptOldVersion(outcomes: readonly MergeOutcome[]): boolean {
     return outcomes.includes('fellback-kept') || outcomes.includes('unresolved');
 }
