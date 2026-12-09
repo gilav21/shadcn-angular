@@ -12,6 +12,7 @@ import { InputComponent } from './input';
         <ui-input uiInputMask="(999) 999-9999" [formControl]="wrapped" />
         <input data-testid="slots" uiInputMask="(999) 999-9999" [showMaskTyped]="true" />
         <input data-testid="on-blur" uiInputMask="(999) 999-9999" [formControl]="onBlur" />
+        <input data-testid="zeros" uiInputMask="99:99" slotChar="0" [showMaskTyped]="true" />
     `,
     imports: [InputMaskDirective, InputComponent, ReactiveFormsModule],
 })
@@ -107,6 +108,18 @@ describe('InputMaskDirective erasing with a real keyboard', () => {
         native.setSelectionRange(4, 4);
         await press('{Delete}', 2);
         expect(native.value).toBe('(112) 2');
+    });
+
+    it('treats a placeholder character the slots accept as data, not as an empty slot', async () => {
+        const zeros = fields()[4];
+        await userEvent.click(zeros);
+        await press('0', 1);
+        await press('5', 1);
+        expect(zeros.value).toBe('05:00');
+
+        zeros.setSelectionRange(5, 5);
+        await press('{Backspace}', 1);
+        expect(zeros.value).toBe('05:00');
     });
 
     it('keeps the caret with the data when the whole mask is shown', async () => {

@@ -132,8 +132,7 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
      */
     private maskAfterDeletion(value: string): string {
         const raw = this.unmask(value);
-        const data = this.fillsEmptySlots() ? raw.replaceAll(this.slotChar(), '') : raw;
-        if (!data) return '';
+        if (!raw.replaceAll(this.emptySlotChar(), '')) return '';
 
         const masked = this.applyMask(raw);
         // The whole mask stays visible in slot mode, so nothing is left removed there.
@@ -274,8 +273,16 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
             .filter(index => !literals.has(value[index]));
     }
 
+    /** The character that reads as "not filled yet", or `''` when none can: one a slot accepts is data. */
+    private emptySlotChar(): string {
+        if (!this.fillsEmptySlots()) return '';
+        const slotChar = this.slotChar();
+        const isData = [...this.mask()].some(char => this.definitions[char]?.test(slotChar));
+        return isData ? '' : slotChar;
+    }
+
     private countData(value: string): number {
-        const emptySlot = this.fillsEmptySlots() ? this.slotChar() : '';
+        const emptySlot = this.emptySlotChar();
         return this.slotIndexes(value).filter(index => value[index] !== emptySlot).length;
     }
 
