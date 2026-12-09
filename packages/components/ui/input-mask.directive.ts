@@ -113,10 +113,10 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         const maskedValue = deleted ? this.maskAfterDeletion(value) : this.applyMask(this.unmask(value));
 
         if (value === maskedValue) {
-            this.updateModel(maskedValue);
+            this.updateModel(maskedValue, value);
         } else {
             input.value = maskedValue;
-            this.updateModel(maskedValue);
+            this.updateModel(maskedValue, value);
 
             const newCursorPos = deleted && !inputType.endsWith('Forward')
                 ? this.caretAfterData(oldCursorPos, value, maskedValue)
@@ -151,15 +151,17 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         this.updateTouched();
     }
 
-    private updateModel(value: string): void {
-        if (this.ngControl) {
-            this.ngControl.control?.setValue(value, { emitEvent: false, emitModelToViewChange: false, emitViewToModelChange: true });
-        }
-        if (this.uiInput) {
-            // Provide the value to the ui-input manually if needed, 
-            // to ensure its internal signal is in sync without triggering a rewrite
-            this.uiInput.onValueChange(value);
-        }
+    private updateModel(value: string, typed: string): void {
+        const control = this.ngControl?.control;
+        // A native input's own accessor has already published the typed text, so listeners have to
+        // be told what the field shows instead. `ui-input` republishes for itself below.
+        const republish = !this.uiInput && value !== typed && control?.updateOn === 'change';
+
+        control?.setValue(value, { emitEvent: republish, emitModelToViewChange: false, emitViewToModelChange: true });
+        if (republish) this.ngControl?.viewToModelUpdate(value);
+        // Provide the value to the ui-input manually, to keep its internal signal in sync
+        // without triggering a rewrite.
+        this.uiInput?.onValueChange(value);
     }
 
     private updateTouched(): void {

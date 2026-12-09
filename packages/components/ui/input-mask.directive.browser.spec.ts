@@ -8,15 +8,18 @@ import { InputComponent } from './input';
 
 @Component({
     template: `
-        <input data-testid="native" uiInputMask="(999) 999-9999" [formControl]="native" />
+        <input data-testid="native" uiInputMask="(999) 999-9999" [formControl]="native" (ngModelChange)="published = $event" />
         <ui-input uiInputMask="(999) 999-9999" [formControl]="wrapped" />
         <input data-testid="slots" uiInputMask="(999) 999-9999" [showMaskTyped]="true" />
+        <input data-testid="on-blur" uiInputMask="(999) 999-9999" [formControl]="onBlur" />
     `,
     imports: [InputMaskDirective, InputComponent, ReactiveFormsModule],
 })
 class ErasingHost {
     readonly native = new FormControl('', Validators.required);
     readonly wrapped = new FormControl('', Validators.required);
+    readonly onBlur = new FormControl('', { updateOn: 'blur' });
+    published: string | null = null;
 }
 
 describe('InputMaskDirective erasing with a real keyboard', () => {
@@ -52,6 +55,28 @@ describe('InputMaskDirective erasing with a real keyboard', () => {
             expect(field.value).toBe('');
             expect(control.hasError('required')).toBe(true);
         }
+    });
+
+    it('publishes what a native field shows, and nothing early for a control that updates on blur', async () => {
+        const [native, , , onBlur] = fields();
+        const { native: control, onBlur: deferred } = fixture.componentInstance;
+        const emitted: (string | null)[] = [];
+        const deferredEmitted: (string | null)[] = [];
+        control.valueChanges.subscribe(value => emitted.push(value));
+        deferred.valueChanges.subscribe(value => deferredEmitted.push(value));
+
+        await userEvent.click(native);
+        await press('5', 1);
+        expect(emitted.at(-1)).toBe('(5');
+        expect(fixture.componentInstance.published).toBe('(5');
+
+        await press('{Backspace}', 1);
+        expect(emitted.at(-1)).toBe('');
+        expect(fixture.componentInstance.published).toBe('');
+
+        await userEvent.click(onBlur);
+        await press('5', 1);
+        expect(deferredEmitted).toEqual([]);
     });
 
     it('lets Backspace and Delete get past a literal in the middle of the value', async () => {

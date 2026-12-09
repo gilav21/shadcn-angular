@@ -420,7 +420,7 @@ describe('Select closed by a click on plain page content', () => {
     afterEach(() => {
         fixture.nativeElement.remove();
         page.remove();
-        window.scrollTo(0, 0);
+        globalThis.scrollTo(0, 0);
     });
 
     it('does not scroll the page back to the trigger', async () => {
@@ -437,13 +437,13 @@ describe('Select closed by a click on plain page content', () => {
 
         const paragraph = page.querySelector('p')!;
         paragraph.scrollIntoView();
-        const scrolled = window.scrollY;
+        const scrolled = globalThis.scrollY;
         await userEvent.click(paragraph);
         fixture.detectChanges();
         await fixture.whenStable();
 
         expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
         expect(scrolled).toBeGreaterThan(0);
-        expect(window.scrollY).toBe(scrolled);
+        expect(globalThis.scrollY).toBe(scrolled);
     });
 });
