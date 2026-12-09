@@ -113,15 +113,16 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         const maskedValue = deleted ? this.maskAfterDeletion(value) : this.applyMask(this.unmask(value));
 
         if (value === maskedValue) {
-            this.updateModel(maskedValue, value);
+            this.updateModel(maskedValue);
         } else {
             input.value = maskedValue;
-            this.updateModel(maskedValue, value);
+            this.updateModel(maskedValue);
 
             const newCursorPos = deleted && !inputType.endsWith('Forward')
                 ? this.caretAfterData(oldCursorPos, value, maskedValue)
                 : this.caretOnNextSlot(oldCursorPos, value, maskedValue);
             input.setSelectionRange(newCursorPos, newCursorPos);
+            if (deleted && maskedValue === '') this.publishEmptied();
         }
     }
 
@@ -151,17 +152,29 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy {
         this.updateTouched();
     }
 
-    private updateModel(value: string, typed: string): void {
-        const control = this.ngControl?.control;
-        // A native input's own accessor has already published the typed text, so listeners have to
-        // be told what the field shows instead. `ui-input` republishes for itself below.
-        const republish = !this.uiInput && value !== typed && control?.updateOn === 'change';
+    private updateModel(value: string): void {
+        if (this.ngControl) {
+            this.ngControl.control?.setValue(value, { emitEvent: false, emitModelToViewChange: false, emitViewToModelChange: true });
+        }
+        if (this.uiInput) {
+            // Provide the value to the ui-input manually if needed,
+            // to ensure its internal signal is in sync without triggering a rewrite
+            this.uiInput.onValueChange(value);
+        }
+    }
 
-        control?.setValue(value, { emitEvent: republish, emitModelToViewChange: false, emitViewToModelChange: true });
-        if (republish) this.ngControl?.viewToModelUpdate(value);
-        // Provide the value to the ui-input manually, to keep its internal signal in sync
-        // without triggering a rewrite.
-        this.uiInput?.onValueChange(value);
+    /**
+     * A native input's accessor has already published the literals that were left in the field, so a
+     * deletion that goes on to empty it has to say so. `ui-input` republishes for itself.
+     */
+    private publishEmptied(): void {
+        const control = this.ngControl?.control;
+        if (this.uiInput || control?.updateOn !== 'change') return;
+        // The user's edit is done: a value a listener writes in answer is formatted like any other.
+        this.userEditing = false;
+        control.setValue('', { emitModelToViewChange: false });
+        // Re-read: a listener may have written a new value while being told.
+        this.ngControl?.viewToModelUpdate(control.value);
     }
 
     private updateTouched(): void {

@@ -57,7 +57,7 @@ describe('InputMaskDirective erasing with a real keyboard', () => {
         }
     });
 
-    it('publishes what a native field shows, and nothing early for a control that updates on blur', async () => {
+    it('tells the listeners of a native field that a deletion emptied it, except while a control waits for blur', async () => {
         const [native, , , onBlur] = fields();
         const { native: control, onBlur: deferred } = fixture.componentInstance;
         const emitted: (string | null)[] = [];
@@ -67,16 +67,30 @@ describe('InputMaskDirective erasing with a real keyboard', () => {
 
         await userEvent.click(native);
         await press('5', 1);
-        expect(emitted.at(-1)).toBe('(5');
-        expect(fixture.componentInstance.published).toBe('(5');
-
         await press('{Backspace}', 1);
+        expect(native.value).toBe('');
         expect(emitted.at(-1)).toBe('');
         expect(fixture.componentInstance.published).toBe('');
 
         await userEvent.click(onBlur);
         await press('5', 1);
+        await press('{Backspace}', 1);
         expect(deferredEmitted).toEqual([]);
+    });
+
+    it('formats a value a listener writes when the field is emptied, and publishes that one', async () => {
+        const [native] = fields();
+        const control = fixture.componentInstance.native;
+        control.valueChanges.subscribe(value => {
+            if (value === '') control.setValue('9999999999');
+        });
+
+        await userEvent.click(native);
+        await press('5', 1);
+        await press('{Backspace}', 1);
+
+        expect(native.value).toBe('(999) 999-9999');
+        expect(fixture.componentInstance.published).toBe('(999) 999-9999');
     });
 
     it('lets Backspace and Delete get past a literal in the middle of the value', async () => {
