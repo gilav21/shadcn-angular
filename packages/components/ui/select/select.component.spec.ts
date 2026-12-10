@@ -1129,7 +1129,7 @@ class ProjectedCountriesHost {
     imports: [SelectComponent],
 })
 class DataDrivenCountriesHost {
-    readonly picked: string[] = [];
+    readonly picked: (string | undefined)[] = [];
     readonly countries = ['Argentina', 'Netherlands', 'New Zealand', 'Norway', 'Peru', 'United Kingdom'];
     readonly isClosed = (country: string): boolean => country === 'Norway' || country === 'United Kingdom';
 }
