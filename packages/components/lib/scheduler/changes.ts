@@ -56,7 +56,9 @@ export interface OccurrenceDelete<T> {
 /**
  * Applies `change` to `items` without mutating them: an item whose id is in
  * `after` is replaced in place, one only in `before` is removed, and the
- * rest of `after` is added at the end.
+ * rest of `after` is added at the end. `before` is not compared with the
+ * stored items: a server that may hold newer versions checks that itself
+ * before applying.
  *
  * @example
  * this.items.update(items => applySchedulerChange(items, change, shiftAdapter));
@@ -117,8 +119,11 @@ interface Series<T> {
 function splitAt(source: SeriesSource, at: number, seriesId: string): { original: SeriesSource; following: SeriesSource } {
     if (!source.rrule) {
         const [before, from] = [(date: number): boolean => date < at, (date: number): boolean => date > at];
+        const rdates = source.rdates.filter(before);
+        // A half left with only its start stays a series (a one-occurrence rule), so an override of that start still replaces it.
+        const rrule = rdates.length > 0 ? undefined : 'FREQ=DAILY;COUNT=1';
         return {
-            original: { ...source, exdates: source.exdates.filter(before), rdates: source.rdates.filter(before) },
+            original: { ...source, rrule, exdates: source.exdates.filter(before), rdates },
             following: { ...source, seriesId, start: at, end: at + source.end - source.start, exdates: source.exdates.filter(from), rdates: source.rdates.filter(from) },
         };
     }
@@ -263,7 +268,7 @@ function movedDays(rule: RRule, days: number): Pick<RRule, 'byDay' | 'byMonthDay
  */
 function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWrite<T>, occurrence: Occurrence<T>, series: SeriesSource): SchedulerWrite<T> {
     const newStart = changes.start ?? occurrence.start;
-    const newEnd = changes.end ?? occurrence.end + (newStart - occurrence.start);
+    const newEnd = changes.end ?? occurrence.end;
     const length = series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
     const move = wallMove(occurrence.start, newStart, series.timeZone);
     const start = moveDate(move, series.start);
@@ -317,10 +322,20 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
     return rest;
 }
 
+/** A start without an end is a move: the occurrence keeps its length. */
+function asMove<T>(edit: OccurrenceEdit<T>): OccurrenceEdit<T> {
+    const { changes, occurrence } = edit;
+    if (changes.start === undefined || changes.end !== undefined) return edit;
+    return { ...edit, changes: { ...changes, end: occurrence.end + (changes.start - occurrence.start) } };
+}
+
 // ── Update ──
 
 /**
- * The change for an edit of one occurrence.
+ * The change for an edit of one occurrence. A new `start` without an `end`
+ * is a move that keeps the occurrence's length, in every scope. A series moves
+ * by as much as the occurrence moved from where it was shown, so dragging an
+ * override moves the series from the override's place, not from its slot.
  * - A single item, or an override with scope `this`: the item is rewritten.
  * - `this` on a generated occurrence: a new override item replaces it (the
  *   adapter must map `recurrence.seriesId` and `recurrence.recurrenceId`).
@@ -333,7 +348,8 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
  * @example
  * const change = updateChange(lectures, lectureAdapter, { occurrence, scope: 'following', changes: { start, end } }, 'Europe/Berlin');
  */
-export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, edit: OccurrenceEdit<T>, zone: string): SchedulerChange<T> {
+export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string): SchedulerChange<T> {
+    const edit = asMove(request);
     const { occurrence } = edit;
     const series = findSeries(items, adapter, occurrence, zone);
     const scope = effectiveScope(edit.scope, series);

@@ -13,6 +13,7 @@ import type { Lecture } from './__fixtures__/university-timetable';
 
 const SPRING = { start: Date.parse('2026-03-01T00:00:00+01:00'), end: Date.parse('2026-05-01T00:00:00+02:00') };
 const HOUR = 3_600_000;
+const JULY = { start: Date.parse('2026-07-01T00:00:00+02:00'), end: Date.parse('2026-07-10T00:00:00+02:00') };
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
@@ -212,14 +213,37 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         expect(starts).toEqual(['03-02 09', '03-09 09', '03-25 10', '04-01 10']);
     });
 
-    it('a series of RDATEs alone, with no rule, recurs on those dates and is split at one of them', () => {
+    it('a series of RDATEs alone, with no rule, recurs on those dates and is split at one of them; its moved first class stays moved', () => {
         const visits = { ...seminar(''), rrule: undefined, start: '2026-03-04T09:00:00+01:00', end: '2026-03-04T10:00:00+01:00', rdates: ['2026-03-11T09:00:00+01:00', '2026-04-01T09:00:00+02:00'] };
-        expect(seminarDays([visits])).toEqual(['03-04 09', '03-11 09', '04-01 09']);
-        const [, second] = toOccurrences([visits], SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences;
-        const moved = updateChange([visits], SCHEDULER_EVENT_ADAPTER, { occurrence: second, scope: 'following', changes: { start: second.start + HOUR } }, TIMETABLE_ZONE);
-        expect(seminarDays(applySchedulerChange([visits], moved, SCHEDULER_EVENT_ADAPTER))).toEqual(['03-04 09', '03-11 10', '04-01 10']);
-        const ended = deleteChange([visits], SCHEDULER_EVENT_ADAPTER, { occurrence: second, scope: 'following' }, TIMETABLE_ZONE);
-        expect(seminarDays(applySchedulerChange([visits], ended, SCHEDULER_EVENT_ADAPTER))).toEqual(['03-04 09']);
+        const firstMoved: SchedulerEvent = { id: 'visit-moved', seriesId: 'seminar', recurrenceId: '2026-03-04T09:00:00+01:00', title: 'Seminar', start: '2026-03-04T12:00:00+01:00', end: '2026-03-04T13:00:00+01:00', timeZone: TIMETABLE_ZONE };
+        const events = [visits, firstMoved];
+        expect(seminarDays(events)).toEqual(['03-04 12', '03-11 09', '04-01 09']);
+        const second = toOccurrences(events, SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences[1];
+        const moved = applySchedulerChange(events, updateChange(events, SCHEDULER_EVENT_ADAPTER, { occurrence: second, scope: 'following', changes: { start: second.start + HOUR } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        expect(seminarDays(moved)).toEqual(['03-04 12', '03-11 10', '04-01 10']);
+        // The following half starts at 11 March, so only 1 April stays an RDATE.
+        const half = moved.find(event => event.id !== 'seminar' && event.id !== 'visit-moved');
+        expect(half?.rdates?.map(date => Date.parse(date))).toEqual([Date.parse('2026-04-01T10:00:00+02:00')]);
+        const ended = deleteChange(events, SCHEDULER_EVENT_ADAPTER, { occurrence: second, scope: 'following' }, TIMETABLE_ZONE);
+        expect(seminarDays(applySchedulerChange(events, ended, SCHEDULER_EVENT_ADAPTER))).toEqual(['03-04 12']);
+        const last = toOccurrences(events, SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences[2];
+        const endedLater = deleteChange(events, SCHEDULER_EVENT_ADAPTER, { occurrence: last, scope: 'following' }, TIMETABLE_ZONE);
+        const keptDates = applySchedulerChange(events, endedLater, SCHEDULER_EVENT_ADAPTER);
+        expect(seminarDays(keptDates)).toEqual(['03-04 12', '03-11 09']);
+        // With an RDATE left, the half needs no stand-in rule.
+        expect(keptDates.find(event => event.id === 'seminar')?.rrule).toBeFalsy();
+    });
+
+    it.each<{ name: string; find: () => Occurrence<Lecture> }>([
+        { name: 'a generated class', find: () => occurrenceOf('CS101', '2026-03-23', '09:00') },
+        { name: 'a moved class', find: () => occurrenceOf('CS101', '2026-03-16', '09:00') },
+        { name: 'a single item', find: () => toOccurrences(TIMETABLE_LECTURES, lectureAdapter, JULY, TIMETABLE_ZONE).occurrences.filter(o => o.id === 'EX-CS101')[0] },
+    ])('this, a new start without an end on $name: it moves and keeps its length, as under all', ({ find }) => {
+        const occurrence = find();
+        const change = updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'this', changes: { start: occurrence.start + HOUR } }, TIMETABLE_ZONE);
+        const shown = toOccurrences(applySchedulerChange(TIMETABLE_LECTURES, change, lectureAdapter), lectureAdapter, { start: occurrence.start, end: occurrence.end + 2 * HOUR }, TIMETABLE_ZONE).occurrences
+            .find(o => (o.seriesId ?? o.id) === (occurrence.seriesId ?? occurrence.id) && o.start === occurrence.start + HOUR);
+        expect(shown && shown.end - shown.start).toBe(occurrence.end - occurrence.start);
     });
 
     it('an edit or delete of one occurrence needs the adapter to store it; a missing series is named, an orphaned override is a single item', () => {

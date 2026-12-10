@@ -516,7 +516,7 @@ packages/components/lib/scheduler/
 | 2 | Implement `adapter.ts`, `item-types.ts` | UC-1…UC-7, UC-19 | ⚠️ Done, review < 91 | 2026-12-10 20:58 | 83 (best of 3 rounds: 83, 83, 72) | Write-back in the stored form is the hard part; the create path needed three rounds of fixes (all-day length, defaults under drop keys, unmapped fields). Open findings are listed in the build log. |
 | 3 | Write failing T-8, T-9; implement `markings.ts`, `occurrences.ts` | UC-8…UC-10 | ⚠️ Done, review < 91 | 2026-12-10 21:05 | 88 (best of 3 rounds: 88, 80, 78) | Each round found a real time-boundary class (skips read over the view only, all-day repeats on DST days); each became a row of an existing test. Open findings are in the build log. |
 | 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⚠️ Done, review < 91 | 2026-12-10 21:58 | 85 (best of 3 rounds: 78, 85, 80) | The engine was right early; the levels were not. Each round found a new class of "highest level wins" (lower-only items lost, then doubled, then cut at the view edge). The view-edge case is still open; see the build log. |
-| 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⬜ Not started | — | — | — |
+| 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⚠️ Done, review < 91 | 2026-12-10 23:11 | 83 (best of 3 rounds: 62, 80, 83) | validateSchedule was right at once; series moves were not. Each round found an input class the T-18 table never sampled (DST, other weekdays, UNTIL, ordinal and derived days, an override as the acted-on item); the cure was a rule (move on the wall clock, keep only moves that keep the dates, checked by expansion), not more cases. |
 | 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⬜ Not started | — | — | — |
 | 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⬜ Not started | — | — | — |
 | 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⬜ Not started | — | — | — |
@@ -712,3 +712,55 @@ edge in the message and `bound`. Left open:
 - `MINUTE` is public through the barrel; `adapter.ts` and `item-types.ts` keep
   private copies;
 - some tests still group several behaviours (respectBlocks scoping, messages).
+
+**Task 5 decisions and spec bugs:**
+- *Spec bug (UC-17):* "apply(apply(x,c), invert(c)) deep-equals x" cannot
+  hold for array positions: a change carries stored items, not their places.
+  The round trip restores every item by id; an item the change removed comes
+  back at the end of the array. T-18 compares by id.
+- *Spec deviation (T-17 "unit (node)"):* lib specs run only in the browser
+  leg (only the CLI leg runs in node). Node safety is shown by the static
+  `node-only.spec.ts` plus a tsx run of `validateSchedule` on all three
+  fixtures with no `window`/`document` (it printed the expected violations).
+- A `SchedulerChange` names `before` and `after` stored items, so the inverse
+  is built from the change alone. `applySchedulerChange` does not compare
+  `before` with the stored items; a server that may hold newer versions
+  checks that itself (documented).
+- `validateSchedule` lives in `rules.ts` and takes `{ rules, timeZone, … }`.
+- A series-wide edit (`all`, and the following half of `following`) moves the
+  series as the acted-on occurrence moved on the series' wall clock: start,
+  EXDATEs, RDATEs, UNTIL (UTC, date, local) and the rule's days (BYDAY turned,
+  ordinal kept; BYMONTHDAY shifted). A move to another day is kept only when
+  the moved rule generates the original dates moved, checked over the first
+  100 occurrences; otherwise RangeError ("second Monday" + 1 day, a 30th taken
+  from the start, 29 February, BYMONTH crossing months). A rule written with
+  the edit wins and is not checked. The move is measured from where the
+  occurrence was shown, so dragging an override moves the series from the
+  override's place.
+- A start without an end is a move that keeps the length, in every scope.
+  The series' length changes by as much as the acted-on occurrence's did.
+- A time move or a rule change under `all`/`following` drops the overrides of
+  the old occurrences (as calendar apps do); a value edit keeps them
+  (re-pointed under `following`), and the override it started from gets the
+  edit too. `following` from the first occurrence is `all`. A split's new half
+  gets its own series id when the adapter maps one.
+- Editing one generated occurrence needs `recurrence.seriesId` and
+  `recurrence.recurrenceId`; deleting one needs `recurrence.exdates`
+  (RangeError naming the field). An orphaned override is edited as a single
+  item; a generated occurrence whose series is missing throws.
+- *Spec bug (task 3, fixed here):* an item with RDATEs and no rule was shown
+  as a single item, losing its RDATEs (RFC 5545 lets RDATEs alone make the
+  set, and a split can leave exactly that). `occurrences.ts` now treats it as
+  a series. Such a series is split by dividing its dates; a half left with
+  only its start gets `FREQ=DAILY;COUNT=1` so an override of that start still
+  replaces it.
+
+**Task 5: review after 3 rounds (best score 83; rounds 62, 80, 83).**
+Round 3's two correctness findings (a start-only `this` edit gave a
+zero-length override; a rule-less half with only its start lost its override
+and showed the class twice) and its near-equivalent mutant (a redundant RDATE
+on the following half) were fixed after round 3, with tests and a mutation
+check, but not re-reviewed. Left open:
+- a DST-gap occurrence (moved forward by the gap) can make the 100-occurrence
+  check refuse a move to another day that would be fine;
+- `applySchedulerChange` has no staleness check (documented, by design).
