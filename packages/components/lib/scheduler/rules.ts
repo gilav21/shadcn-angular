@@ -11,13 +11,13 @@ import type { SchedulerItemType } from './item-types';
 import { expandMarkings, intersects } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
 import type { Occurrence } from './occurrences';
+import { MINUTE } from './rule-measures';
 import { ruleMessages } from './rules.locales';
 import type { RuleMessages } from './rules.locales';
 import type { Weekday } from './types';
 import { weekStartFor } from './week-start';
 import { addDays } from './zoned';
 
-const MINUTE = 60_000;
 
 // ── Types ──
 
@@ -222,9 +222,22 @@ function typesByRule<T>(itemTypes: readonly SchedulerItemType<T>[]): Map<string,
     return restricted;
 }
 
+/**
+ * The locale as Intl takes it: `zh_TW` becomes `zh-TW`, and a tag Intl
+ * rejects falls back to English, so a bad locale never stops the rules.
+ */
+function canonicalLocale(locale = 'en'): string {
+    try {
+        return Intl.getCanonicalLocales(locale.replaceAll('_', '-'))[0];
+    } catch {
+        // Not a language tag: messages and dates fall back to English.
+        return 'en';
+    }
+}
+
 /** The first day of the week: the options' own, or the locale's. */
 function weekStartOf<T>(options: Pick<RulesOptions<T>, 'weekStartsOn' | 'locale'>): Weekday {
-    return options.weekStartsOn ?? weekStartFor(options.locale ?? 'en');
+    return options.weekStartsOn ?? weekStartFor(canonicalLocale(options.locale));
 }
 
 /** The keys of an occurrence in a dimension; none when the adapter does not map that dimension. */
@@ -236,7 +249,7 @@ export function keysIn<T>(occurrence: Occurrence<T>, dimension: string): readonl
 const ruleName = <T>(rule: SchedulerRule<T>): string => rule.label ?? rule.id;
 
 function environment<T>(options: RulesOptions<T>): Env<T> {
-    const locale = options.locale ?? 'en';
+    const locale = canonicalLocale(options.locale);
     return {
         adapter: options.adapter,
         zone: options.zone,
@@ -370,8 +383,10 @@ function ruleFailure<T>(rule: SchedulerRule<T>, error: unknown, env: Env<T>): Sc
     const reason = String(error);
     devWarn(`Rule "${rule.id}" threw: ${reason}`);
     const message = env.messages.ruleFailed({ key: '', value: reason, bound: '', when: '', label: ruleName(rule) });
-    return makeViolation(rule, { message, severity: 'error', actions: ['mark'], instanceId: `${rule.id}|failed` });
+    return makeViolation(rule, { message, severity: 'error', actions: ['mark'], instanceId: failureId(rule) });
 }
+
+const failureId = <T>(rule: SchedulerRule<T>): string => `${rule.id}|failed`;
 
 /** Whether a violation shows in the visible range: its range, or one of its occurrences, is inside. */
 function inView<T>(violation: SchedulerViolation, byKey: ReadonlyMap<string, Occurrence<T>>, visible: Interval): boolean {
@@ -391,6 +406,9 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
         violations = rule.check(createContext(rule, selected, range, env));
     } catch (error) {
         return [ruleFailure(rule, error, env)];
+    }
+    if (rule.groupBy !== undefined && violations.some(violation => violation.key === undefined)) {
+        devWarn(`Rule "${rule.id}" groups by "${rule.groupBy}" but returned a violation without a key; previewChange cannot see it.`);
     }
     const byKey = new Map(selected.map(occurrence => [occurrence.key, occurrence]));
     return violations.filter(violation => inView(violation, byKey, env.visible));
@@ -470,8 +488,9 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env
     if (affected.size === 0) return { added: [], removed: [] };
     const touches = (occurrence: Occurrence<T>): boolean => keysIn(occurrence, groupBy).some(key => affected.has(key));
     // Another key's list is partial here, so only the affected keys' violations are compared
-    // (a grouped rule's violations carry their key: see `groupBy`).
-    const ofAffected = (violation: SchedulerViolation): boolean => violation.key !== undefined && affected.has(violation.key);
+    // (a grouped rule's violations carry their key: see `groupBy`), plus the rule's own failure.
+    const failed = failureId(rule);
+    const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : affected.has(violation.key));
     return difference(runRule(rule, sides.before, env, touches).filter(ofAffected), runRule(rule, sides.after, env, touches).filter(ofAffected));
 }
 

@@ -93,6 +93,15 @@ describe('built-in rules', () => {
         // A level given with `above` allows its edge itself: "3 of max 2".
         const above = concurrency<Shift>({ dimension: 'worker', levels: [{ above: 2, severity: 'error' }] });
         expect(roster([above], shifts).map(v => v.message)).toEqual([expect.stringMatching(/^w01: 3 of max 2 at once, /)]);
+        // An item that reaches only the lower level keeps it, even next to a higher span: A is double-booked with B, then B, C and D are three.
+        const partial = [
+            nurse('A', 'w02', berlin(18, 9), berlin(18, 10, 30)), nurse('B', 'w02', berlin(18, 9), berlin(18, 12)),
+            nurse('C', 'w02', berlin(18, 10, 30), berlin(18, 11)), nurse('D', 'w02', berlin(18, 10, 30), berlin(18, 11)),
+        ];
+        expect(roster([levels], partial).map(v => [v.level?.label, v.occurrenceKeys, span(v.range)])).toEqual([
+            ['double', ['A', 'B'], [Date.parse(berlin(18, 9)), Date.parse(berlin(18, 10, 30))].map(iso)],
+            ['triple', ['B', 'C', 'D'], [Date.parse(berlin(18, 10, 30)), Date.parse(berlin(18, 11))].map(iso)],
+        ]);
     });
 
     it('T-11: a co-taught class counts for each of its teachers', () => {
@@ -195,6 +204,10 @@ describe('totals per period', () => {
         // g1 has two exams on 6 July; g2's 00:30 exam is on 7 July in Berlin (6 July in UTC).
         expect(violations.map(v => [v.key, v.value, v.bound, v.unit])).toEqual([['g1', 2, 1, 'count']]);
         expect(violations[0].message).toMatch(/^g1: 2 of max 1, Jul 6$/);
+        // The same limit as a level at 2 reads the same.
+        const atTwo = maxPerPeriod<Lecture>({ dimension: 'group', period: 'day', max: 1, measure: 'count', levels: [{ atLeast: 2, severity: 'error' }] });
+        expect(evaluate(TIMETABLE_LECTURES.filter(lecture => lecture.kind === 'exam'), [atTwo], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: july }).map(v => v.message))
+            .toEqual([expect.stringMatching(/^g1: 2 of max 1, Jul 6$/)]);
     });
 
     it('sums minutes by the calendar month in the display zone', () => {

@@ -9,6 +9,9 @@ import type { Weekday } from './types';
 import { addDays, addMonths, fromZoned, startOfDay, startOfWeek, zonedParts } from './zoned';
 
 /** A stretch of time with the same set of items in it. */
+/** One minute in milliseconds. */
+export const MINUTE = 60_000;
+
 export interface Segment<T> {
     start: number;
     /** Exclusive; equal to `start` for the instant of a zero-length item. */
@@ -93,7 +96,7 @@ export interface PeriodShare {
  * 22:00–06:00 gives 2 h to one day and 6 h to the next (5 h on a spring-forward
  * night). A zero-length interval belongs to the period of its instant.
  *
- * @example splitByPeriod({ start: sat22, end: sun06 }, 'day', clock) // [{ minutes: 120 }, { minutes: 360 }]
+ * @example splitByPeriod({ start: saturday22h, end: sunday06h }, 'day', clock) // [{ minutes: 120 }, { minutes: 360 }] (300 on a spring-forward night)
  */
 export function splitByPeriod(interval: Interval, period: RulePeriod, clock: PeriodClock): PeriodShare[] {
     const shares: PeriodShare[] = [];
@@ -101,7 +104,7 @@ export function splitByPeriod(interval: Interval, period: RulePeriod, clock: Per
     do {
         const end = nextPeriod(start, period, clock.zone);
         const overlap = Math.min(end, interval.end) - Math.max(start, interval.start);
-        shares.push({ period: { start, end }, minutes: Math.max(0, overlap) / 60_000 });
+        shares.push({ period: { start, end }, minutes: Math.max(0, overlap) / MINUTE });
         start = end;
     } while (start < interval.end);
     return shares;

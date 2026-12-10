@@ -6,13 +6,11 @@
 import { expandWindows, markingsOn } from './markings';
 import type { Interval, MarkingOccurrence } from './markings';
 import type { Occurrence } from './occurrences';
-import { periodRange, periodStart, segments, splitByPeriod } from './rule-measures';
+import { MINUTE, periodRange, periodStart, segments, splitByPeriod } from './rule-measures';
 import type { RulePeriod, Segment } from './rule-measures';
-import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, keysIn, levelEdge, levelMatches, resolveLevels } from './rules';
+import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, keysIn, levelEdge, resolveLevels } from './rules';
 import type { Duration, ResolvedLevel, RuleAction, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
-
-const MINUTE = 60_000;
 
 /** Options every built-in rule takes. */
 export interface BuiltinRuleOptions<T> {
@@ -131,9 +129,15 @@ function levelSpans<T>(stretches: readonly Stretch<T>[]): LevelSpan<T>[] {
 
 const touching = (a: Interval, b: Interval): boolean => a.start <= b.end && b.start <= a.end;
 
-/** Drops a level's span where a higher-ranked level is reached inside it, so each stretch reports its highest level only. */
+const holdsAll = <T>(outer: LevelSpan<T>, inner: LevelSpan<T>): boolean => [...inner.active].every(occurrence => outer.active.has(occurrence));
+
+/**
+ * Drops a lower level's span next to a higher one that already holds every
+ * item in it, so each item reports the highest level it reaches: an item
+ * that only reaches the lower level keeps its violation.
+ */
 function highestSpans<T>(spans: readonly LevelSpan<T>[]): LevelSpan<T>[] {
-    return spans.filter(span => !spans.some(other => compareLevels(other.level, span.level) < 0 && touching(other, span)));
+    return spans.filter(span => !spans.some(other => compareLevels(other.level, span.level) < 0 && touching(other, span) && holdsAll(other, span)));
 }
 
 /** The largest value still allowed below a level: "4 of max 3" for a level at 4. */
@@ -148,7 +152,8 @@ function concurrencyRule<T>(options: ConcurrencyOptions<T>, id: string, kind: Me
     const keyViolations = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] => {
         const stretches = segments(list).map(segment => {
             const value = valueOf(segment);
-            return { ...segment, value, levels: resolveLevels(levels, key, segment.start, ctx.keyData(dimension, key)).filter(level => levelMatches(level, value)) };
+            const top = highestLevel(resolveLevels(levels, key, segment.start, ctx.keyData(dimension, key)), value);
+            return { ...segment, value, levels: top ? [top] : [] };
         });
         return highestSpans(levelSpans(stretches)).map(span => {
             const range = { start: span.start, end: span.end };
@@ -167,10 +172,12 @@ function concurrencyRule<T>(options: ConcurrencyOptions<T>, id: string, kind: Me
 
 /**
  * Counts how many items of each key overlap at every instant (or sums their
- * `weight`) and reports each connected span where a level holds. Where a
- * higher level is reached inside a lower one's span, only the higher one is
- * reported. Touching items do not overlap; a zero-length item counts at its
- * instant. An item with several keys counts for each.
+ * `weight`) and reports each connected span where a level is the highest
+ * reached. A lower level's span is dropped when a touching higher span holds
+ * all its items, so each item reports the highest level it reaches. A span
+ * reports the bound of its first instant. Touching items do not overlap; a
+ * zero-length item counts at its instant. An item with several keys counts
+ * for each.
  *
  * @example
  * concurrency({ dimension: 'room', weight: l => groupSize[l.groupId], levels: [{ atLeast: room => seats[room] + 1, severity: 'error' }] })
@@ -219,6 +226,13 @@ function consecutivePairs<T>(list: readonly Occurrence<T>[]): [Occurrence<T>, Oc
     return pairs;
 }
 
+/** Far enough back to find the previous item of any gap a level can flag: the largest fixed bound, else a day. */
+function gapLookaround<T>(options: MinGapOptions<T>): Duration {
+    const bounds = options.levels?.flatMap(level => [level.atLeast, level.atMost, level.above, level.below]) ?? [options.minutes];
+    const fixed = bounds.filter(bound => bound !== undefined);
+    return fixed.every(bound => typeof bound === 'number') ? { minutes: Math.max(0, ...fixed) } : { days: 1 };
+}
+
 /**
  * Too little time between consecutive items of a key (rest between shifts,
  * travel between sites). The gap is measured from the end of the latest
@@ -241,7 +255,7 @@ export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
     return {
         ...base(options, `minGap:${dimension}`),
         groupBy: dimension,
-        lookaround: options.lookaround ?? (typeof minutes === 'number' ? { minutes } : { days: 1 }),
+        lookaround: options.lookaround ?? gapLookaround(options),
         check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => consecutivePairs(list).flatMap(pair => pairViolation(ctx, key, pair))),
     };
 }
@@ -306,7 +320,7 @@ export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<
         const level = highestLevel(resolveLevels(levels, key, total.period.start, ctx.keyData(dimension, key)), total.value);
         if (!level) return [];
         const message = text(ctx, 'perPeriod', {
-            key, value: formatValue(total.value, unit, ctx.messages), bound: formatValue(levelEdge(level), unit, ctx.messages), when: formatDays(total.period, ctx.zone, ctx.locale),
+            key, value: formatValue(total.value, unit, ctx.messages), bound: formatValue(unit === 'count' ? allowed(level) : levelEdge(level), unit, ctx.messages), when: formatDays(total.period, ctx.zone, ctx.locale),
         });
         return [levelViolation(ctx, options, { level, key, value: total.value, range: total.period, occurrences: total.occurrences, unit, message })];
     };

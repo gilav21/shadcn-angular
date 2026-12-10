@@ -3,7 +3,7 @@ import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange } from './rules';
 import type { RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
-import { maxMinutesPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks } from './rules-builtin';
+import { concurrency, maxMinutesPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks } from './rules-builtin';
 import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
 import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
@@ -149,6 +149,19 @@ describe('host data', () => {
     });
 });
 
+describe('grouped rules', () => {
+    it('warn in dev mode when a violation comes back without its key', () => {
+        vi.stubGlobal('ngDevMode', true);
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const keyless: SchedulerRule<Shift> = { id: 'keyless', groupBy: 'worker', check: ctx => ctx.occurrences.slice(0, 1).map(occurrence => ctx.violation({ occurrences: [occurrence] })) };
+        evaluateRules(ROSTER_OCCURRENCES, [keyless], ROSTER_OPTIONS);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"keyless" groups by "worker" but returned a violation without a key'));
+        error.mockClear();
+        evaluateRules(ROSTER_OCCURRENCES, [nightsInARow], ROSTER_OPTIONS);
+        expect(error).not.toHaveBeenCalled();
+    });
+});
+
 describe('previewChange', () => {
     const state = { occurrences: ROSTER_OCCURRENCES, rules: ROSTER_RULES, options: ROSTER_OPTIONS };
 
@@ -189,7 +202,12 @@ describe('previewChange', () => {
             t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
             return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
         };
-        const rules = [...ROSTER_RULES, nightsInARow];
+        const rules = [
+            ...ROSTER_RULES,
+            nightsInARow,
+            concurrency<Shift>({ dimension: 'ward', weight: shift => (shift.workerId === 'w01' ? 2 : 1), levels: [{ atLeast: 3, severity: 'warning' }, { atLeast: 5, severity: 'error' }] }),
+            minGap<Shift>({ id: 'rest-tiers', dimension: 'worker', minutes: 0, levels: [{ below: 8 * 60, severity: 'error' }, { below: 11 * 60, severity: 'warning' }] }),
+        ];
         const full = (occurrences: readonly Occurrence<Shift>[]): Set<string> =>
             new Set(evaluateRules(occurrences, rules, ROSTER_OPTIONS).violations.map(identity));
         const before = full(ROSTER_OCCURRENCES);
@@ -204,6 +222,21 @@ describe('previewChange', () => {
             expect(sorted(preview.added.map(identity)), `move ${move}`).toEqual(sorted(added));
             expect(sorted(preview.removed.map(identity)), `move ${move}`).toEqual(sorted(removed));
         }
+    });
+
+    it('a grouped rule that fails only on the changed data shows its failure in the preview', () => {
+        vi.stubGlobal('ngDevMode', false);
+        const fragile: SchedulerRule<Shift> = {
+            id: 'fragile', groupBy: 'worker',
+            check: ctx => {
+                if (ctx.occurrences.some(occurrence => occurrence.end - occurrence.start > 12 * HOUR)) throw new RangeError('shift too long to rate');
+                return [];
+            },
+        };
+        const late = byKey('w06-20-late');
+        const diff = previewChange({ ...state, rules: [fragile] }, { remove: [late.key], add: [{ ...late, end: late.end + 8 * HOUR }] });
+        expect(diff.added.map(v => [v.ruleId, v.severity, v.message])).toEqual([['fragile', 'error', 'Rule fragile failed: RangeError: shift too long to rate']]);
+        expect(diff.removed).toEqual([]);
     });
 
     it('a change to an item with no key in a grouped rule\'s dimension does not re-run that rule', () => {
@@ -248,12 +281,30 @@ describe('lookaround', () => {
     });
 });
 
+describe('minGap lookaround', () => {
+    it('reaches back as far as its widest level, or a day when a level\'s bound is not fixed', () => {
+        // The view starts Monday 23 March; the previous shift ended at 20:00 on Sunday, 6 h before the next.
+        const shifts: Shift[] = [nurseShift('sun', 'w01', 22), { ...nurseShift('mon', 'w01', 23), startsAt: berlin(23, 2), endsAt: berlin(23, 8) }];
+        shifts[0] = { ...shifts[0], startsAt: berlin(22, 12), endsAt: berlin(22, 20) };
+        const range = { start: Date.parse(berlin(23, 0)), end: Date.parse(berlin(24, 0)) };
+        const tiers = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: 11 * 60, severity: 'warning' }] });
+        const occurrences = toOccurrences(shifts, shiftAdapter, evaluationRange([tiers], { range, zone: ROSTER_ZONE }), ROSTER_ZONE).occurrences;
+        expect(evaluateRules(occurrences, [tiers], { adapter: shiftAdapter, zone: ROSTER_ZONE, range }).violations.map(v => v.value)).toEqual([6 * 60]);
+        const perWorker = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: { fromKey: 'restMinutes' }, severity: 'warning' }] });
+        expect(ruleRange(perWorker, { range, zone: ROSTER_ZONE }).start).toBe(Date.parse(berlin(22, 0)));
+    });
+});
+
 describe('messages', () => {
     it('come in the options\' locale, by language, falling back to English; durations use the locale\'s units', () => {
         const options = { ...ROSTER_OPTIONS, locale: 'he-IL' };
         const [rest] = evaluateRules(ROSTER_OCCURRENCES, [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 })], options).violations;
         expect(rest.message).toMatch(/^w06: 8 ש׳ בין פריטים, נדרשים לפחות 11 ש׳, /);
         expect(ruleMessages('xx')).toBe(RULE_MESSAGE_LOCALES['en']);
+        // A locale with an underscore, as ruleMessages takes it, also formats dates; a tag Intl rejects falls back to English.
+        const gapIn = (locale: string): string => evaluateRules(ROSTER_OCCURRENCES, [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 })], { ...ROSTER_OPTIONS, weekStartsOn: undefined, locale }).violations[0].message;
+        expect(gapIn('zh_TW')).toMatch(/^w06：间隔 8 小时/);
+        expect(gapIn('not a locale!')).toMatch(/^w06: 8 h between items/);
         expect(ruleMessages('ZH_tw')).toBe(RULE_MESSAGE_LOCALES['zh']);
         const custom = { ...RULE_MESSAGE_LOCALES['en'], gap: () => 'rest!' };
         expect(ruleMessages(custom)).toBe(custom);
