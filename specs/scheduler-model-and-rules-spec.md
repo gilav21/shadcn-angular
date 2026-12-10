@@ -624,20 +624,21 @@ _(append-only; never delete entries)_
   time (`2026-02-30`, `24:30`) is refused; the short offset `+01` is read.
 
 **Tasks 1–2: open review findings after 3 rounds (best score 83).** Fixed in
-round 3: a typed all-day create was zero-length; a type's  replaced
-the keys an item was created on; the default  dropped unmapped
-// values silently (it now names the field, like
-). Left open, all minor:
-- the default  with  writes the display zone's offset
-  even when the new item has its own  (the first write moves it to
+round 3: a typed all-day create was zero-length; a type's `defaults()` replaced
+the keys an item was created on; the default `create` dropped unmapped
+`allDay`/`timeZone`/`rrule` values silently (it now names the field, like
+`write()`). Left open, all minor:
+- the default `create` with `timeShape: 'iso'` writes the display zone's offset
+  even when the new item has its own `timeZone` (the first write moves it to
   the item zone's offset);
-- the ISO reader refuses the RFC 3339 space separator and a lowercase   (Postgres text output) and does not range-check an offset such as ;
-- an empty stored numeric array () gets string keys on the next
+- the ISO reader refuses the RFC 3339 space separator and a lowercase `t`
+  (Postgres text output) and does not range-check an offset such as `+99:99`;
+- an empty stored numeric array (`seats: []`) gets string keys on the next
   write (no shape to copy);
 - a floating time in the repeated fall-back hour reads as the first of the two;
-- the unknown-type dev warning repeats on every  call;
+- the unknown-type dev warning repeats on every `resolveItemType` call;
 - a missing id reads as the string "undefined" with no notice;
 - T-1 and T-2 group several behaviours in one test; two T-20 tests keep a
-  runtime  on a constant next to their type assertions;
-- a function-read dimension needs  even when the views only group by it.
+  runtime `expect` on a constant next to their type assertions;
+- a function-read dimension needs `patch()` even when the views only group by it.
 
