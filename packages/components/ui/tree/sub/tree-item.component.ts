@@ -80,8 +80,6 @@ export class TreeItemComponent {
 
     isFocused = computed(() => this.tree?.isFocused(this.value()) ?? false);
 
-    isRtl = computed(() => this.tree?.isRtl() ?? false);
-
     classes = computed(() =>
         cn(
             'select-none',
@@ -102,7 +100,9 @@ export class TreeItemComponent {
         cn(
             'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
             this.isExpanded() && 'rotate-90',
-            this.isRtl() && !this.isExpanded() && 'rotate-180'
+            // CSS, since an item can be created while detached (a closed popover) with no direction to
+            // read; :dir() follows the nearest direction, where `rtl:` also matches any outer one.
+            !this.isExpanded() && '[&:dir(rtl)]:rotate-180'
         )
     );
 

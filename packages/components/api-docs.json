@@ -4526,7 +4526,7 @@
       "file": "packages/components/ui/currency-input/currency-input.component.ts",
       "kind": "component",
       "selector": "ui-currency-input",
-      "description": "An amount of money, written the way the reader's locale writes it. ### The value is major units `12.34` means twelve dollars thirty-four, not 1234 cents. Integer minor units cannot drift and would be the safer type in isolation — but a consumer binding `[(value)]` to a field their API calls `price` would get `1234` where they expect `12.34` and divide by 100 by hand, reintroducing the float in their code without the rounding this control does. Surprise costs more than the drift. The drift is bounded instead of ignored: {@link CurrencyInputComponent.onBlur} rounds to the currency's own scale, so an amount can never carry more precision than the currency has — which is where accumulated float error becomes visible. {@link minorUnits} is there for consumers who want the integer. ### Formatting happens at rest, never mid-keystroke While the field has focus it shows a plain editable number; on blur it shows the locale's full formatting. Reformatting as someone types moves the caret out from under them. See `specs/form-controls-small-spec.md` §3.2 and §3.6. ### Focus is watched on the wrapper, not the field The bubbling focusin/focusout pair is used rather than focus/blur. The inner field is inside `ui-input`, which declares no outputs, so a blur binding on it would attach the native DOM event to the host element — and focus and blur do not bubble, so an event raised on the real field never arrives. ### The field asks for a numeric keypad without being a number field A number field refuses a comma, which is the decimal separator across most of Europe, and strips the formatting this control exists to show. Declaring the input mode gives the keypad without any of the rest.",
+      "description": "An amount of money, written the way the reader's locale writes it. ### The value is major units `12.34` means twelve dollars thirty-four, not 1234 cents. Integer minor units cannot drift and would be the safer type in isolation — but a consumer binding `[(value)]` to a field their API calls `price` would get `1234` where they expect `12.34` and divide by 100 by hand, reintroducing the float in their code without the rounding this control does. Surprise costs more than the drift. The drift is bounded instead of ignored: {@link CurrencyInputComponent.onBlur} rounds a typed amount to the currency's own scale, so an amount a person enters can never carry more precision than the currency has — which is where accumulated float error becomes visible. A value written in by a form is shown rounded but kept as it was written, until the person edits it. {@link minorUnits} is there for consumers who want the integer. ### Formatting happens at rest, never mid-keystroke While the field has focus it shows a plain editable number; on blur it shows the locale's full formatting. Reformatting as someone types moves the caret out from under them. See `specs/form-controls-small-spec.md` §3.2 and §3.6. ### Focus is watched on the wrapper, not the field The bubbling focusin/focusout pair is used rather than focus/blur. The inner field is inside `ui-input`, which declares no outputs, so a blur binding on it would attach the native DOM event to the host element — and focus and blur do not bubble, so an event raised on the real field never arrives. ### The field asks for a numeric keypad without being a number field A number field refuses a comma, which is the decimal separator across most of Europe, and strips the formatting this control exists to show. Declaring the input mode gives the keypad without any of the rest.",
       "projectsContent": false,
       "inputs": [
         {
@@ -4560,12 +4560,12 @@
         {
           "name": "max",
           "type": "number | undefined",
-          "description": "Upper bound, enforced on blur."
+          "description": "Upper bound, enforced on a typed amount when the edit ends (blur or Enter). A value written in by a form is not clamped."
         },
         {
           "name": "min",
           "type": "number | undefined",
-          "description": "Lower bound, enforced on blur so typing is never interrupted."
+          "description": "Lower bound, enforced on a typed amount when the edit ends (blur or Enter) so typing is never interrupted. A value written in by a form is not clamped."
         },
         {
           "name": "placeholder",
@@ -7580,7 +7580,7 @@
         {
           "name": "accept",
           "type": "string",
-          "description": "Comma-separated filter in native `accept` syntax — extensions (`.pdf`), wildcard MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured, and it is re-checked in JS on drop (where the browser cannot enforce it). Empty (default) accepts everything. A rejected file is dropped silently from the list and reported on {@link fileError} only.",
+          "description": "Comma-separated filter in native `accept` syntax — extensions (`.pdf`), wildcard MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured in any case, and it is re-checked in JS on drop (where the browser cannot enforce it). Empty (default) accepts everything. A rejected file is dropped silently from the list and reported on {@link fileError} only.",
           "default": "''"
         },
         {
@@ -10740,6 +10740,11 @@
       "projectsContent": false,
       "inputs": [
         {
+          "name": "ariaLabel",
+          "type": "string | undefined",
+          "description": "Accessible name of the field. Unset, name it with an external `<label for>` via {@link elementId}."
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra classes merged onto the wrapper that frames the field and the stepper buttons, not onto the inner `<input>`.",
@@ -10752,6 +10757,11 @@
           "default": "false"
         },
         {
+          "name": "elementId",
+          "type": "string | undefined",
+          "description": "Id of the inner `<input>`, so a `<label for>` outside the component reaches it; an `id` on the host does not."
+        },
+        {
           "name": "locale",
           "type": "string",
           "description": "BCP-47 locale tag used by the input's `lang` attribute so browsers apply locale-appropriate number-pad layout and grouping for accessibility tools. Falls back to the app-wide `UI_LOCALE_ID`. The internal parse/format remains locale-neutral (JS Number) — a fully locale-aware parse/format is a follow-up task."
@@ -10759,12 +10769,12 @@
         {
           "name": "max",
           "type": "number | undefined",
-          "description": "Upper bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing above it is allowed until the field loses focus."
+          "description": "Upper bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing above it is allowed until then; a value written in by a form is not clamped."
         },
         {
           "name": "min",
           "type": "number | undefined",
-          "description": "Lower bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing below it is allowed until the field loses focus."
+          "description": "Lower bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing below it is allowed until then; a value written in by a form is not clamped."
         },
         {
           "name": "placeholder",

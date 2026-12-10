@@ -153,6 +153,7 @@
             class="block w-full"
             draggable="false"
             (load)="onCropImageLoad($event)"
+            (error)="onCropImageError()"
           />
         }
         @if (cropBoxStyle(); as box) {
@@ -184,7 +185,7 @@
             ></button>
             <button
               type="button"
-              class="absolute -bottom-2 ltr:-right-2 rtl:-left-2 block h-5 w-5 cursor-nwse-resize rounded-full border-2 border-background bg-primary touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              class="absolute -bottom-2 -end-2 block h-5 w-5 cursor-nwse-resize [&:dir(rtl)]:cursor-nesw-resize rounded-full border-2 border-background bg-primary touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               data-slot="file-upload-crop-handle"
               [attr.aria-label]="t().cropResizeHandle"
               (mousedown)="startCropResize($event, cropFrame)"
@@ -202,7 +203,7 @@
         <ui-button type="button" variant="outline" (clicked)="skipCrop()">
           {{ t().cropSkip }}
         </ui-button>
-        <ui-button type="button" [disabled]="isCropping()" (clicked)="applyCrop()">
+        <ui-button type="button" [disabled]="isCropping() || cropPending()" (clicked)="applyCrop()">
           {{ t().cropApply }}
         </ui-button>
       </div>

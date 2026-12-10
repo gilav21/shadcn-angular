@@ -25,11 +25,16 @@ class ChevronHost {
     readonly data = data;
 }
 
-function collapsedChevronRotation(dir: 'ltr' | 'rtl'): string {
+function collapsedChevronRotation(dir: 'ltr' | 'rtl', page: 'ltr' | 'rtl' = dir): string {
     TestBed.configureTestingModule({ imports: [ChevronHost] });
     const fixture = TestBed.createComponent(ChevronHost);
+    const element = fixture.nativeElement as HTMLElement;
+    // Built while detached, as the content of a closed popover is.
+    element.remove();
+    element.dir = page;
     fixture.componentInstance.dir.set(dir);
     fixture.detectChanges();
+    document.body.appendChild(element);
     const chevron = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="tree-item"] button')!;
     // The chevron transitions its rotation; read the settled value.
     for (const animation of chevron.getAnimations()) animation.finish();
@@ -41,6 +46,8 @@ describe('Tree RTL rendering (browser)', () => {
         expect(collapsedChevronRotation('ltr')).toBe('none');
         TestBed.resetTestingModule();
         expect(collapsedChevronRotation('rtl')).toBe('180deg');
+        TestBed.resetTestingModule();
+        expect(collapsedChevronRotation('ltr', 'rtl')).toBe('none');
     });
 });
 

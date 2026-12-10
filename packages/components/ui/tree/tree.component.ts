@@ -135,8 +135,7 @@ export class TreeComponent {
 
     /**
      * Whether the tree's host element resolves to a right-to-left direction. Read by
-     * {@link onKeydown} to swap the expand/collapse arrow keys and by each item to flip
-     * the collapsed chevron.
+     * {@link onKeydown} to swap the expand/collapse arrow keys.
      */
     isRtl(): boolean {
         return isRtl(this.el.nativeElement);

@@ -12,6 +12,7 @@ import {
   InjectionToken,
   inject,
   isSignal,
+  untracked,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn } from '../../lib/utils';
@@ -23,6 +24,8 @@ import { TreeSelectTriggerComponent } from './sub/tree-select-trigger.component'
 import { TreeSelectContentComponent } from './sub/tree-select-content.component';
 
 export const TREE_SELECT = new InjectionToken<TreeSelectComponent>('TREE_SELECT');
+
+let nextPopupId = 0;
 
 /**
  * A POPOVER that forwards every access to the popover `resolve` returns at the
@@ -128,6 +131,9 @@ export class TreeSelectComponent implements ControlValueAccessor {
   isOpen = signal(false);
 
   tree = viewChild(TreeComponent);
+  /** Id of the built-in popup, unique per instance, for the trigger's `aria-controls`. */
+  protected readonly popupId = `ui-tree-select-popup-${++nextPopupId}`;
+
   /** The popover in this component's view. Both modes open it; projected triggers and content reach it through POPOVER. */
   readonly popover = viewChild(PopoverComponent);
 
@@ -135,9 +141,19 @@ export class TreeSelectComponent implements ControlValueAccessor {
 
   selectedNode = computed(() => {
     const val = this.internalValue();
-    if (!val) return null;
-    return this.findNode(this.nodes(), val);
+    if (typeof val !== 'string') return null;
+    return this.findPath(this.nodes(), val)?.at(-1) ?? null;
   });
+
+  /** Keys above the selected node. Equal while they are, however often {@link nodes} is rebuilt. */
+  private readonly ancestorKeys = computed(
+    () => {
+      const val = this.internalValue();
+      const path = typeof val === 'string' ? this.findPath(this.nodes(), val) : null;
+      return path?.slice(0, -1).map((node) => node.key) ?? [];
+    },
+    { equal: (a, b) => a.length === b.length && a.every((key, i) => key === b[i]) },
+  );
 
   triggerClasses = computed(() => cn(
     'flex w-full items-center justify-between rounded-md border border-input bg-background text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
@@ -147,6 +163,8 @@ export class TreeSelectComponent implements ControlValueAccessor {
   isDisabled = computed(() => this.disabled() || this.formDisabled());
 
   private readonly formDisabled = signal(false);
+  /** Whether the current value was chosen here; choosing that one again clears it. */
+  private chosenHere = false;
   private onChange: (value: string | null) => void = () => {};
   private onTouched: () => void = () => {};
 
@@ -163,11 +181,28 @@ export class TreeSelectComponent implements ControlValueAccessor {
       }
     });
 
+    // The tree keeps its own selection: left alone, a form write or reset keeps
+    // the old node marked, and clicking that node would then clear the value.
+    effect(() => {
+      const val = this.internalValue();
+      this.tree()?.selectedKeys.set(new Set(typeof val === 'string' ? [val] : []));
+    });
+
+    // Opens the selected node's ancestors while the panel is still closed, so the
+    // popover places it at its real height; reading isOpen repeats it on every open.
+    effect(() => {
+      this.isOpen();
+      this.internalValue();
+      const ancestors = this.ancestorKeys();
+      const tree = this.tree();
+      if (!tree || ancestors.length === 0) return;
+      // Untracked, or collapsing a branch by hand would re-run this and reopen it.
+      untracked(() => tree.expandAll([...new Set([...tree.expandedKeys(), ...ancestors])]));
+    });
+
     effect(() => {
       const val = this.value();
-      if (val !== undefined) {
-        this.internalValue.set(val);
-      }
+      if (val !== undefined) this.adopt(val);
     });
   }
 
@@ -179,7 +214,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
    * {@link selectionChange}.
    */
   writeValue(value: string | null): void {
-    this.internalValue.set(value);
+    this.adopt(value);
   }
 
   /** Called by Angular forms, not by consumers. The registered callback receives the node key, or `null` when cleared. */
@@ -207,17 +242,17 @@ export class TreeSelectComponent implements ControlValueAccessor {
   }
 
   /**
-   * Template handler for the inner `ui-tree`'s selection output. Takes the
-   * first key as the new value (empty selection clears it), notifies the form
-   * control, re-emits {@link selectionChange}, and closes the popover. Call
-   * {@link select} instead from custom-content mode.
+   * Template handler for the inner `ui-tree`'s selection output: passes the
+   * first key to {@link select}. Choosing the current node again clears the
+   * value if it was chosen here, and confirms it if it came from {@link value}
+   * or a form. Call {@link select} instead from custom-content mode.
    */
   onSelectionChange(selection: string[]): void {
-    const newVal = selection[0] ?? null;
-    this.internalValue.set(newVal);
-    this.onChange(newVal);
-    this.selectionChange.emit(selection);
-    this.closePopover();
+    // The tree toggles off a node it already marks, which it does for an outside value too.
+    const confirmed = this.chosenHere ? null : this.internalValue();
+    const next = selection[0] ?? confirmed;
+    this.tree()?.selectedKeys.set(new Set(typeof next === 'string' ? [next] : []));
+    this.select(next);
   }
 
   /**
@@ -228,9 +263,10 @@ export class TreeSelectComponent implements ControlValueAccessor {
    * yourself if the control may be disabled.
    */
   select(value: string | null): void {
+    this.chosenHere = true;
     this.internalValue.set(value);
     this.onChange(value);
-    this.selectionChange.emit(value ? [value] : []);
+    this.selectionChange.emit(typeof value === 'string' ? [value] : []);
     this.closePopover();
   }
 
@@ -253,18 +289,27 @@ export class TreeSelectComponent implements ControlValueAccessor {
     this.onTouched();
   }
 
+  /**
+   * Takes a value from {@link value} or a form. The chosen value echoed back is
+   * not a new one. The read is untracked: a consumer's effect calling
+   * `setValue` must not come to depend on, and re-run on, the user's choice.
+   */
+  private adopt(value: string | null): void {
+    if (value !== untracked(this.internalValue)) this.chosenHere = false;
+    this.internalValue.set(value);
+  }
+
   private closePopover(): void {
     this.isOpen.set(false);
     this.onTouched();
   }
 
-  private findNode(nodes: TreeNode[], key: string): TreeNode | null {
+  /** The nodes from a root down to the one with `key`, or `null` when there is none. */
+  private findPath(nodes: TreeNode[], key: string): TreeNode[] | null {
     for (const node of nodes) {
-      if (node.key === key) return node;
-      if (node.children) {
-        const found = this.findNode(node.children, key);
-        if (found) return found;
-      }
+      if (node.key === key) return [node];
+      const below = node.children ? this.findPath(node.children, key) : null;
+      if (below) return [node, ...below];
     }
     return null;
   }

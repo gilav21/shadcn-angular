@@ -2458,24 +2458,24 @@
       "lines": 30
     },
     "file-upload/file-upload.component.browser.spec.ts": {
-      "bytes": 2826,
-      "lines": 69
+      "bytes": 3732,
+      "lines": 90
     },
     "file-upload/file-upload.component.html": {
-      "bytes": 8389,
-      "lines": 211
+      "bytes": 8461,
+      "lines": 212
     },
     "file-upload/file-upload.component.spec.ts": {
-      "bytes": 14029,
-      "lines": 329
+      "bytes": 15235,
+      "lines": 354
     },
     "file-upload/file-upload.component.ts": {
-      "bytes": 22773,
-      "lines": 599
+      "bytes": 25181,
+      "lines": 641
     },
     "file-upload/file-upload.crop.browser.spec.ts": {
-      "bytes": 13260,
-      "lines": 331
+      "bytes": 18621,
+      "lines": 442
     },
     "file-upload/file-upload.dom.spec.ts": {
       "bytes": 6622,
@@ -2498,8 +2498,8 @@
       "lines": 22
     },
     "file-upload/file-upload.utils.ts": {
-      "bytes": 8767,
-      "lines": 256
+      "bytes": 10029,
+      "lines": 283
     },
     "file-upload/index.ts": {
       "bytes": 154,
@@ -6750,24 +6750,24 @@
       "lines": 18
     },
     "tree-select/tree-select.component.browser.spec.ts": {
-      "bytes": 3447,
-      "lines": 106
+      "bytes": 10020,
+      "lines": 274
     },
     "tree-select/tree-select.component.css": {
       "bytes": 351,
       "lines": 16
     },
     "tree-select/tree-select.component.html": {
-      "bytes": 1660,
+      "bytes": 1649,
       "lines": 51
     },
     "tree-select/tree-select.component.spec.ts": {
-      "bytes": 18672,
-      "lines": 495
+      "bytes": 18728,
+      "lines": 498
     },
     "tree-select/tree-select.component.ts": {
-      "bytes": 9793,
-      "lines": 271
+      "bytes": 12107,
+      "lines": 316
     },
     "tree-select/tree-select.stories.ts": {
       "bytes": 7549,
@@ -6790,7 +6790,7 @@
       "lines": 50
     },
     "tree/sub/tree-item.component.ts": {
-      "bytes": 5343,
+      "bytes": 5486,
       "lines": 133
     },
     "tree/sub/tree-label.component.html": {
@@ -6806,8 +6806,8 @@
       "lines": 12
     },
     "tree/tree.component.browser.spec.ts": {
-      "bytes": 7379,
-      "lines": 188
+      "bytes": 7725,
+      "lines": 195
     },
     "tree/tree.component.html": {
       "bytes": 1249,
@@ -6818,8 +6818,8 @@
       "lines": 705
     },
     "tree/tree.component.ts": {
-      "bytes": 19360,
-      "lines": 509
+      "bytes": 19306,
+      "lines": 508
     },
     "tree/tree.stories.ts": {
       "bytes": 14425,
