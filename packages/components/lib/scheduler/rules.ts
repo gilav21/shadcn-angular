@@ -500,9 +500,9 @@ export interface ValidateScheduleOptions<T> extends Omit<RulesOptions<T>, 'zone'
  */
 export function validateSchedule<T>(items: readonly T[], options: ValidateScheduleOptions<T>): RuleEvaluation {
     const { rules, timeZone, ...rest } = options;
-    // UC-26: with no rules the scheduler is a plain calendar; no item is even placed.
-    if (rules.length === 0) return { violations: [], byOccurrence: new Map(), byKey: new Map() };
     const rulesOptions: RulesOptions<T> = { ...rest, zone: timeZone };
+    // UC-26: with no rules the scheduler is a plain calendar; no item is even placed.
+    if (rules.length === 0) return evaluateRules([], rules, rulesOptions);
     const { occurrences } = toOccurrences(items, options.adapter, evaluationRange(rules, rulesOptions), timeZone, options.markings);
     return evaluateRules(occurrences, rules, rulesOptions);
 }

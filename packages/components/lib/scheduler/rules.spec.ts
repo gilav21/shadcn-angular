@@ -278,10 +278,12 @@ describe('validateSchedule (T-17)', () => {
 
     it('T-28: with no rules nothing is a violation, and the engine reads no item: the double booking just sits there', () => {
         let reads = 0;
+        const doubleBooked = { adapter: shiftAdapter, range: ROSTER_RANGE, timeZone: ROSTER_ZONE, markings: [ROSTER_VACATION] };
+        expect(validateSchedule(ROSTER_SHIFTS, { ...doubleBooked, rules: [noDoubleBooking({ dimension: 'worker' })] }).violations.map(v => v.key)).toEqual(['w12']);
         const counting: typeof shiftAdapter = Object.create(shiftAdapter, {
             start: { value: (shift: Shift, zone?: string) => { reads++; return shiftAdapter.start(shift, zone); } },
         });
-        expect(validateSchedule(ROSTER_SHIFTS, { adapter: counting, rules: [], range: ROSTER_RANGE, timeZone: ROSTER_ZONE, markings: [ROSTER_VACATION] }))
+        expect(validateSchedule(ROSTER_SHIFTS, { ...doubleBooked, adapter: counting, rules: [] }))
             .toEqual({ violations: [], byOccurrence: new Map(), byKey: new Map() });
         expect(reads).toBe(0);
     });
