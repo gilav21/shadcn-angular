@@ -1702,6 +1702,11 @@ describe('lintPortableSpec', () => {
         expect(problems.some(p => p.includes("from 'vitest'"))).toBe(true);
     });
 
+    it('flags a browser-mode import, which no consumer runner can load', () => {
+        const src = clean + "import { userEvent } from 'vitest/browser';\n";
+        expect(lintPortableSpec('x.spec.ts', src).some(p => p.includes('real browser'))).toBe(true);
+    });
+
     it('flags vi.mock as unshimmable', () => {
         const src = clean + "vi.mock('./dep');\n";
         expect(lintPortableSpec('x.spec.ts', src).some(p => p.includes('vi.mock'))).toBe(true);

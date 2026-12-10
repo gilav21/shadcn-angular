@@ -87,7 +87,7 @@
 }
 
 /* Unlayered and after the main :root so it beats it (an @layer base rule would
-   lose). The CLI edits the FIRST :root block, so this must stay below it. */
+   lose). The CLI edits only top-level :root rules, so it never touches this one. */
 @media (prefers-reduced-motion: reduce) {
     :root {
         --motion: 0;

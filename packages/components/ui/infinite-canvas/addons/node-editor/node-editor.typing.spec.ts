@@ -126,6 +126,10 @@ describe('keys pressed while typing belong to the field', () => {
      */
     it('does NOT delete the graph when Delete is pressed in a field', async () => {
         typeKey({ key: 'Delete' });
+        // A web component's field: the editor's listener sees only the shadow host as `target`.
+        const shadowHost = field().parentElement!.appendChild(document.createElement('span'));
+        const shadowField = shadowHost.attachShadow({ mode: 'open' }).appendChild(document.createElement('input'));
+        shadowField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, composed: true }));
         await settle();
 
         expect(host.nodes()).toHaveLength(2);

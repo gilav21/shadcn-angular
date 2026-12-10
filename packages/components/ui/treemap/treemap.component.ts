@@ -13,8 +13,10 @@ import {
 import { cn, isRtl } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { ChartClickEvent, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, getChartColor, getChartSummary } from '../../lib/chart.utils';
+import { formatChartValue, getChartColor, withChartTitle } from '../../lib/chart.utils';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { TREEMAP_LOCALES, type TreemapLocale } from './treemap.locales';
 import { TreemapLayoutNode, TreemapNode } from './treemap.types';
 import { flattenLayout, layoutTreemap, nodeValue } from './treemap.utils';
 
@@ -93,6 +95,9 @@ export class TreemapComponent implements AfterViewInit {
     readonly unit = input('');
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<TreemapLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, TREEMAP_LOCALES);
     /** Human-readable chart name, used only to prefix the container's accessible summary ("<title>. Treemap with N data points."). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -133,7 +138,7 @@ export class TreemapComponent implements AfterViewInit {
     readonly isEmpty = computed(() => this.total() <= 0);
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Treemap', this.nodes().length, this.title()),
+        withChartTitle(this.t().summary(this.nodes().length), this.title()),
     );
 
     protected readonly plot = computed(() => ({
@@ -209,11 +214,11 @@ export class TreemapComponent implements AfterViewInit {
         if (!cell) return [];
         const total = this.total();
         const rows: ChartTooltipRow[] = [
-            { label: 'Value', value: this.formatValue(cell.value), color: cell.color },
+            { label: this.t().value, value: this.formatValue(cell.value), color: cell.color },
         ];
         if (total > 0) {
             rows.push({
-                label: 'Share',
+                label: this.t().share,
                 value: `${formatChartValue((cell.value / total) * 100, { decimals: 1 })}%`,
             });
         }

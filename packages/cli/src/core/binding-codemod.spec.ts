@@ -172,6 +172,35 @@ describe('the registry declares the RTE rename rules', () => {
         }
     });
 
+    it('confines every tag rule to the element it belongs to, except the one on a wrapper', () => {
+        for (const name of Object.keys(registry) as ComponentName[]) {
+            for (const change of registry[name].breaking ?? []) {
+                const rule = ruleOf(change);
+                if (!rule || rule.kind === 'identifier') continue;
+                expect(change.on !== undefined || change.from.includes('wrapper element'), `${name}: ${change.from}`).toBe(true);
+            }
+        }
+    });
+
+    it('rewrites each element by its own component\'s rules, under the consumer\'s prefix', () => {
+        // Rules confined to the editor must not touch the same inputs on its siblings.
+        const src = [
+            '<acme-rich-text-editor [allowedResourceHosts]="h" [showCount]="true" (remoteResource)="a()" />',
+            '<acme-rich-text-view [allowedResourceHosts]="h" (remoteResource)="a()" />',
+            '<acme-input [showCount]="true" (remoteResource)="a()" />',
+            '<ui-rich-text-editor [allowedResourceHosts]="h" />',
+        ].join('\n');
+
+        const out = rewriteTemplate(src, rulesFor(['rich-text-editor'] as ComponentName[]), 'acme');
+
+        expect(out.content).toBe([
+            '<acme-rich-text-editor [allowedImageHosts]="h" counter="characters" (imageBlocked)="a()" />',
+            '<acme-rich-text-view [allowedResourceHosts]="h" (remoteResource)="a()" />',
+            '<acme-input [showCount]="true" (remoteResource)="a()" />',
+            '<ui-rich-text-editor [allowedResourceHosts]="h" />',
+        ].join('\n'));
+    });
+
     it('rewrites a consumer page that uses the whole old surface, end to end', () => {
         const src = [
             '<div [uiRichTextResourcePolicy]="hosts">',

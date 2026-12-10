@@ -1,4 +1,5 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
+import { UI_LOCALE_ID } from '../../lib/i18n';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -9,7 +10,7 @@ import {
   calculatePopupPosition,
   computePopupStyles,
 } from './date-picker.component';
-import { CalendarComponent, DateRange, TimeRange } from '../calendar';
+import { CalendarComponent, DateRange, type CalendarTime } from '../calendar';
 
 /** Drain a captured requestAnimationFrame queue, running each callback once. */
 function flushRaf(queue: FrameRequestCallback[]): void {
@@ -235,8 +236,8 @@ describe('DatePickerComponent', () => {
     const d = new Date(2024, 2, 3);
     component.onDateSelect(d);
 
-    expect(component.internalValue()).toBe(d);
-    expect(emitted).toBe(d);
+    expect(component.internalValue()).toEqual(d);
+    expect(emitted).toEqual(d);
     expect(onChange).toHaveBeenCalledWith(d);
     expect(onTouched).toHaveBeenCalled();
     expect(component.isOpen()).toBe(false);
@@ -248,6 +249,67 @@ describe('DatePickerComponent', () => {
     component.toggleOpen();
     component.onDateSelect(new Date(2024, 2, 3));
     expect(component.isOpen()).toBe(true);
+  });
+
+  it('combines the picked day with the time, and moves a picked day when the time changes', () => {
+    const onChange = vi.fn();
+    const times: string[] = [];
+    component.registerOnChange(onChange);
+    component.timeChange.subscribe((v) => times.push(v));
+    const clock = (): string | undefined => component.internalValue()?.toLocaleString('en-GB');
+
+    component.onDateSelect(new Date(2024, 2, 3));
+    expect(clock()).toBe('03/03/2024, 00:00:00');
+
+    component.onTimeChange({ start: '14:30', end: '' });
+    expect(clock()).toBe('03/03/2024, 14:30:00');
+    expect(onChange).toHaveBeenLastCalledWith(component.internalValue());
+    expect(times).toEqual(['14:30']);
+
+    component.onDateSelect(new Date(2024, 2, 9));
+    expect(clock()).toBe('09/03/2024, 14:30:00');
+
+    component.onTimeChange({ start: '', end: '' });
+    expect(clock()).toBe('09/03/2024, 00:00:00');
+  });
+
+  it('combines a day picked and a time typed in the open popup into the value', () => {
+    fixture.componentRef.setInput('showTime', true);
+    fixture.detectChanges();
+    component.toggleOpen();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    const field = host.querySelector<HTMLInputElement>('input#time')!;
+    field.value = '14:30';
+    field.dispatchEvent(new Event('change'));
+    [...host.querySelectorAll('button')].find((button) => button.textContent!.trim() === '12')!.click();
+
+    const now = new Date();
+    expect(component.internalValue()).toEqual(new Date(now.getFullYear(), now.getMonth(), 12, 14, 30));
+  });
+
+  it('takes the time of a written value, and a time written from outside moves the picked day', () => {
+    component.writeValue(new Date(2024, 2, 3, 9, 5));
+    expect(component['calendarTime']()).toEqual({ start: '09:05', end: '' });
+
+    fixture.componentRef.setInput('time', '18:45');
+    fixture.detectChanges();
+    expect(component.internalValue()).toEqual(new Date(2024, 2, 3, 18, 45));
+
+    component.writeValue(null);
+    expect(component['calendarTime']()).toEqual({ start: '', end: '' });
+  });
+
+  it('keeps what the time field holds when the parent echoes back the day it just emitted', () => {
+    const emitted: (Date | null)[] = [];
+    component.dateChange.subscribe((value) => emitted.push(value));
+
+    component.onDateSelect(new Date(2024, 2, 3));
+    fixture.componentRef.setInput('date', emitted[0]);
+    fixture.detectChanges();
+
+    expect(component['calendarTime']()).toEqual({ start: '', end: '' });
   });
 
   it('treats a non-Date selection as null', () => {
@@ -331,6 +393,116 @@ describe('DatePickerComponent CVA registration through forms', () => {
 
     expect(picker.internalValue()).toBe(d);
     expect(range.rangeValue().start).toBe(d);
+  });
+});
+
+describe('date pickers inside a form and a localized app', () => {
+  const day = new Date(2024, 2, 9);
+
+  async function render(appLocale = 'de') {
+    await TestBed.configureTestingModule({
+      imports: [FormHost],
+      providers: [{ provide: UI_LOCALE_ID, useValue: signal(appLocale) }],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(FormHost);
+    fixture.detectChanges();
+    const triggers = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    return { fixture, host: fixture.componentInstance, triggers };
+  }
+
+  it('disables both triggers with their form controls', async () => {
+    const { fixture, host, triggers } = await render();
+
+    host.dateCtrl.disable();
+    host.rangeCtrl.disable();
+    fixture.detectChanges();
+    expect(triggers().map((button) => button.disabled)).toEqual([true, true]);
+
+    host.dateCtrl.enable();
+    host.rangeCtrl.enable();
+    fixture.detectChanges();
+    expect(triggers().map((button) => button.disabled)).toEqual([false, false]);
+  });
+
+  it.each([0, 1])('closes an open popup when the picker is disabled (picker %i)', async (index) => {
+    const { fixture, host, triggers } = await render();
+    const calendar = () => (fixture.nativeElement as HTMLElement).querySelector('ui-calendar');
+
+    triggers()[index].click();
+    fixture.detectChanges();
+    expect(calendar()).not.toBeNull();
+
+    [host.dateCtrl, host.rangeCtrl][index].disable();
+    fixture.detectChanges();
+    expect(calendar()).toBeNull();
+  });
+
+  it.each([
+    ['date', DatePickerComponent],
+    ['date range', DateRangePickerComponent],
+  ] as const)(
+    'closes an open %s popup when its disabled input turns on, keeping focus inside the picker',
+    async (...[, picker]) => {
+      const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+      fixture.detectChanges();
+      fixture.componentInstance.toggleOpen();
+      fixture.detectChanges();
+      const host: HTMLElement = fixture.nativeElement;
+      host.querySelector<HTMLElement>('ui-calendar button')!.focus();
+
+      fixture.componentRef.setInput('disabled', true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(fixture.componentInstance.isOpen()).toBe(false);
+      expect(host.contains(document.activeElement)).toBe(true);
+
+      const holder = document.activeElement as HTMLElement;
+      holder.blur();
+      expect(holder.hasAttribute('tabindex')).toBe(false);
+    },
+  );
+
+  it.each([
+    ['date', DatePickerComponent, 1],
+    ['date range', DateRangePickerComponent, 2],
+  ] as const)('returns focus to the %s trigger when a pick closes the popup', (...[, picker, picks]) => {
+    const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+    fixture.detectChanges();
+    fixture.componentInstance.toggleOpen();
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+
+    for (let pick = 0; pick < picks; pick++) {
+      const day = host.querySelector<HTMLElement>('ui-calendar td button[tabindex="0"]')!;
+      day.focus();
+      day.click();
+      fixture.detectChanges();
+    }
+
+    expect(fixture.componentInstance.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(host.querySelector('button[aria-haspopup="dialog"]'));
+  });
+
+  // The app locale is a dictionary key: not every spelling of it is a tag `Intl` accepts.
+  it.each([
+    ['de', 'Mär'],
+    ['de_DE', 'Mär'],
+    ['', 'Mar'],
+    ['pirate', 'Mar'],
+    // Thai dates default to the Buddhist calendar; the grid the day was picked from is Gregorian.
+    ['th', '2024'],
+  ])("labels the date by the app's UI locale %j when none is given", async (...[appLocale, expected]) => {
+    const { fixture, host, triggers } = await render(appLocale);
+
+    host.dateCtrl.setValue(day);
+    host.rangeCtrl.setValue({ start: day, end: day });
+    fixture.detectChanges();
+
+    for (const button of triggers()) {
+      expect(button.textContent).toContain(expected);
+    }
   });
 });
 
@@ -433,8 +605,8 @@ describe('DateRangePickerComponent', () => {
     };
     component.onRangeSelect(range);
 
-    expect(component.rangeValue()).toBe(range);
-    expect(emitted).toBe(range);
+    expect(component.rangeValue()).toEqual(range);
+    expect(emitted).toEqual(range);
     expect(onChange).toHaveBeenCalledWith(range);
     expect(onTouched).toHaveBeenCalled();
     expect(component.isOpen()).toBe(false);
@@ -463,13 +635,66 @@ describe('DateRangePickerComponent', () => {
     expect(emitted).toBeNull();
   });
 
-  it('propagates time range changes', () => {
-    let emitted: TimeRange | null = null;
-    component.timeRangeChange.subscribe((v) => (emitted = v));
-    const range: TimeRange = { start: '09:00', end: '17:00' };
-    component.onTimeRangeChange(range);
-    expect(component.timeRange()).toBe(range);
-    expect(emitted).toBe(range);
+  it('gives each end of the range the time of its field, and moves the ends when a time changes', () => {
+    const times: CalendarTime[] = [];
+    component.timeChange.subscribe((v) => times.push(v));
+    const ends = (): string[] =>
+      [component.rangeValue().start, component.rangeValue().end].map((end) => end?.toLocaleString('en-GB') ?? '');
+
+    component.onTimeChange({ start: '09:00', end: '17:00' });
+    component.onRangeSelect({ start: new Date(2024, 0, 1), end: new Date(2024, 0, 5) });
+    expect(ends()).toEqual(['01/01/2024, 09:00:00', '05/01/2024, 17:00:00']);
+
+    component.onTimeChange({ start: '10:30', end: '18:45' });
+    expect(ends()).toEqual(['01/01/2024, 10:30:00', '05/01/2024, 18:45:00']);
+    expect(times).toHaveLength(2);
+
+    component.onRangeSelect({ start: new Date(2024, 0, 8), end: null });
+    expect(ends()).toEqual(['08/01/2024, 10:30:00', '']);
+  });
+
+  it('never publishes a range that ends before it starts, nor one for a time typed before any day', () => {
+    const onChange = vi.fn();
+    component.registerOnChange(onChange);
+    const ends = (): string[] =>
+      [component.rangeValue().start, component.rangeValue().end].map((end) => end?.toLocaleString('en-GB') ?? '');
+
+    component.onTimeChange({ start: '09:00', end: '' });
+    expect(onChange).not.toHaveBeenCalled();
+
+    const day = new Date(2024, 0, 1);
+    component.onRangeSelect({ start: day, end: day });
+    expect(ends()).toEqual(['01/01/2024, 09:00:00', '01/01/2024, 09:00:00']);
+    expect(component.rangeValue().end).not.toBe(component.rangeValue().start);
+
+    component.onTimeChange({ start: '14:00', end: '09:00' });
+    expect(ends()).toEqual(['01/01/2024, 14:00:00', '01/01/2024, 14:00:00']);
+
+    component.onRangeSelect({ start: day, end: new Date(2024, 0, 5) });
+    expect(ends()).toEqual(['01/01/2024, 14:00:00', '05/01/2024, 09:00:00']);
+  });
+
+  it('combines the days picked and the times typed in the open popup into the ends of the range', () => {
+    fixture.componentRef.setInput('showTime', true);
+    fixture.detectChanges();
+    component.toggleOpen();
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+
+    for (const [id, value] of [['start-time', '09:00'], ['end-time', '17:30']]) {
+      const field = host.querySelector<HTMLInputElement>(`input#${id}`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('change'));
+    }
+    for (const day of ['3', '9']) {
+      [...host.querySelectorAll('button')].find((button) => button.textContent!.trim() === day)!.click();
+    }
+
+    const now = new Date();
+    expect(component.rangeValue()).toEqual({
+      start: new Date(now.getFullYear(), now.getMonth(), 3, 9, 0),
+      end: new Date(now.getFullYear(), now.getMonth(), 9, 17, 30),
+    });
   });
 
   it('stays open for clicks on its own trigger and closes for a click on another range picker', () => {
@@ -501,10 +726,18 @@ describe('DateRangePickerComponent', () => {
       end: new Date(2024, 0, 5),
     };
     component.writeValue(range);
-    expect(component.rangeValue()).toBe(range);
+    expect(component.rangeValue()).toEqual(range);
 
     component.writeValue(null);
     expect(component.rangeValue()).toEqual({ start: null, end: null });
+  });
+
+  it('reads a range written end-before-start as start-to-end, with the times of its ends', () => {
+    component.writeValue({ start: new Date(2024, 0, 5, 17, 0), end: new Date(2024, 0, 1, 9, 0) });
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('button')).nativeElement.textContent).toContain('Jan 1, 2024 - Jan 5, 2024');
+    expect(component['timeValue']()).toEqual({ start: '09:00', end: '17:00' });
   });
 
   it('renders the full range label in the button, and a partial one with an ellipsis', () => {
@@ -519,5 +752,54 @@ describe('DateRangePickerComponent', () => {
     component.writeValue({ start: new Date(2024, 0, 1), end: null });
     fixture.detectChanges();
     expect(btn.textContent).toContain('...');
+  });
+});
+
+describe('date pickers: placeholders, constraints and label calendar', () => {
+  const PICKERS = [DatePickerComponent, DateRangePickerComponent] as const;
+
+  function render(picker: (typeof PICKERS)[number], inputs: Record<string, unknown>) {
+    const fixture = TestBed.createComponent<DatePickerComponent | DateRangePickerComponent>(picker);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    const trigger = () => host.querySelector('button')!.textContent!.trim();
+    return { fixture, host, trigger };
+  }
+
+  it('take their placeholder from the locale dictionary unless one is given', () => {
+    expect(PICKERS.map(picker => render(picker, {}).trigger())).toEqual(['Pick a date', 'Pick a date range']);
+    expect(PICKERS.map(picker => render(picker, { locale: 'de-DE' }).trigger())).toEqual(['Datum wählen', 'Zeitraum wählen']);
+    expect(PICKERS.map(picker => render(picker, { locale: 'de', placeholder: 'Wann?' }).trigger())).toEqual(['Wann?', 'Wann?']);
+  });
+
+  it.each(PICKERS)('hand min, max, disabledDate and yearRange to the calendar (%s)', (picker) => {
+    const { fixture, host } = render(picker, {
+      min: new Date(2024, 2, 5),
+      max: new Date(2024, 2, 25),
+      disabledDate: (date: Date) => date.getDate() === 12,
+      yearRange: { from: 2023, to: 2024 },
+    });
+    fixture.componentInstance.toggleOpen();
+    fixture.detectChanges();
+
+    const calendar = fixture.debugElement.query(By.directive(CalendarComponent)).componentInstance as CalendarComponent;
+    const days = [...host.querySelectorAll('[data-slot="calendar-day"]')];
+    const refused = days.filter(day => day.getAttribute('aria-disabled') === 'true').map(day => Number(day.textContent));
+    expect(refused).toEqual([1, 2, 3, 4, 12, 26, 27, 28, 29, 30, 31]);
+    expect(calendar.years()).toEqual([2024, 2023]);
+  });
+
+  it.each([
+    ['th', '2024'],
+    ['fa', 'مارس'],
+    // A calendar asked for in the tag is the consumer's choice.
+    ['th-u-ca-buddhist', '2567'],
+  ])('label a date picked under an explicit locale %j on the calendar it names, else Gregorian', (...[locale, expected]) => {
+    const { fixture, host } = render(DatePickerComponent, { locale, date: new Date(2024, 2, 9) });
+    fixture.detectChanges();
+
+    const label = host.querySelector('button')!.textContent!;
+    expect(label.replaceAll(/[٠-٩۰-۹]/g, digit => String(digit.codePointAt(0)! % 16))).toContain(expected);
   });
 });

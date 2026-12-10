@@ -1,8 +1,11 @@
 // demo/src/app/demos/inputs/calendar-demo.component.ts
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
-import { CalendarComponent, type DateRange } from '../../../../../packages/components/ui';
+import { CalendarComponent, type CalendarTime, type DateRange } from '../../../../../packages/components/ui';
 import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
+
+const today = new Date();
+const inDays = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
 
 @Component({
   selector: 'app-calendar-demo',
@@ -43,6 +46,18 @@ import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
           <ui-calendar mode="range" [showTimeSelect]="true" timeMode="range" class="rounded-md border shadow" />
         </div>
         <div class="space-y-2">
+          <h3 class="font-medium">{{ t().modes.constrained }}</h3>
+          <ui-calendar
+            mode="range"
+            [showYearSelect]="true"
+            [min]="firstDay"
+            [max]="lastDay"
+            [disabledDate]="isWeekend"
+            class="rounded-md border shadow"
+          />
+          <p class="text-sm text-muted-foreground max-w-full sm:max-w-[18rem]">{{ t().captions.constrained }}</p>
+        </div>
+        <div class="space-y-2">
           <h3 class="font-medium">{{ t().modes.startMonString }}</h3>
           <ui-calendar mode="single" [weekStartsOn]="1" selected="2024-01-01" class="rounded-md border shadow" />
         </div>
@@ -53,6 +68,8 @@ import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
             [showTimeSelect]="true"
             [selected]="timedSelection()"
             (selectedChange)="timedSelection.set($event)"
+            [time]="timedTime()"
+            (timeChange)="timedTime.set($event)"
             class="rounded-md border shadow"
           />
           <p class="text-sm text-muted-foreground max-w-full sm:max-w-[18rem]">{{ t().captions.timeApplied }}</p>
@@ -78,6 +95,9 @@ import { CALENDAR_DEMO_LOCALES } from './calendar-demo.locales';
 })
 export class CalendarDemoComponent {
   private readonly localeId = inject(UI_LOCALE_ID);
+  protected readonly firstDay = inDays(0);
+  protected readonly lastDay = inDays(60);
+  protected readonly isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6;
   protected readonly t = computed(
     () => CALENDAR_DEMO_LOCALES[this.localeId()] ?? CALENDAR_DEMO_LOCALES['en'],
   );
@@ -85,9 +105,12 @@ export class CalendarDemoComponent {
   /** Selection of the single-mode calendar that carries a time of day. */
   readonly timedSelection = signal<Date | DateRange | Date[] | string | string[] | null>(null);
 
-  /** Full date-and-time rendering of {@link timedSelection}, so the applied time is visible. */
+  protected readonly timedTime = signal<CalendarTime>({ start: '', end: '' });
+
+  /** The day of {@link timedSelection} and its time, which the calendar keeps as two values. */
   protected readonly timedSelectionLabel = computed(() => {
     const value = this.timedSelection();
-    return value instanceof Date ? value.toLocaleString(this.localeId()) : 'null';
+    if (!(value instanceof Date)) return 'null';
+    return `${value.toLocaleDateString(this.localeId())} ${this.timedTime().start}`.trim();
   });
 }

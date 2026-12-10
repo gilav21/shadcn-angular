@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, effect, Injector, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ToastComponent, ToastService, type ToastVariant } from './toast.component';
@@ -333,9 +333,27 @@ describe('ui-toaster — auto-dismiss pauses while the user is on the stack', ()
     const enter = (pointerType: string): void => {
         region.dispatchEvent(new PointerEvent('pointerenter', { pointerType }));
     };
-    const leave = (pointerType: string): void => {
+    const crossOut = (pointerType: string): void => {
         region.dispatchEvent(new PointerEvent('pointerleave', { pointerType }));
     };
+    /** Leaves for good: the hold lasts a moment longer, in case the pointer is only crossing a gap. */
+    const leave = (pointerType: string): void => {
+        crossOut(pointerType);
+        vi.advanceTimersByTime(150);
+    };
+
+    it('keeps the hold while the pointer crosses the gap from one toast to the next', () => {
+        service.toast({ title: 'Saved', duration: 5000 });
+        settle(4999);
+        enter('mouse');
+
+        crossOut('mouse');
+        settle(50);
+        enter('mouse');
+        settle(10_000);
+
+        expect(service.toasts()).toHaveLength(1);
+    });
 
     it.each(['mouse', 'touch'])('freezes the clock under a %s pointer and resumes with the time that was left', pointerType => {
         service.toast({ title: 'Saved', duration: 5000 });
@@ -467,6 +485,194 @@ describe('ui-toaster — loading toasts reach the DOM', () => {
 
         expect(fixture.nativeElement.querySelector('[data-slot="toast-spinner"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-slot="toast-title"]').textContent).toContain('Saved');
+        service.dismissAll();
+    });
+});
+
+describe('ui-toaster — what assistive technology is told', () => {
+    @Component({ imports: [ToasterComponent], template: '<ui-toaster />' })
+    class ToasterHostComponent { }
+
+    afterEach(() => {
+        TestBed.inject(ToastService).dismissAll();
+        TestBed.resetTestingModule();
+    });
+
+    it('announces from a region that exists before the first toast, keeping the countdown number out of it', () => {
+        TestBed.configureTestingModule({ imports: [ToasterHostComponent] });
+        const service = TestBed.inject(ToastService);
+        const fixture = TestBed.createComponent(ToasterHostComponent);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        const region = root.querySelector<HTMLElement>('[aria-live="polite"]');
+        expect(region).not.toBeNull();
+
+        service.toast({ title: 'Saved', showCountdown: true, action: { label: 'Undo', onClick: () => undefined } });
+        const failing = service.toast({ title: 'Working' });
+        fixture.detectChanges();
+        const [saved, working] = root.querySelectorAll<HTMLElement>('[data-slot="toast"]');
+
+        // A polite toast is content of the region, not a second region inserted with its text.
+        expect(region!.contains(saved)).toBe(true);
+        expect([saved.getAttribute('role'), saved.getAttribute('aria-live')]).toEqual([null, null]);
+        expect(saved.getAttribute('aria-atomic')).toBe('true');
+
+        const spoken = saved.cloneNode(true) as HTMLElement;
+        spoken.querySelectorAll('[aria-hidden="true"]').forEach(hiddenPart => hiddenPart.remove());
+        expect(saved.textContent).toContain('(5s)');
+        expect(spoken.textContent).toContain('Undo');
+        expect(spoken.textContent).not.toMatch(/\d/);
+
+        service.update(failing, { title: 'Failed', variant: 'destructive' });
+        fixture.detectChanges();
+        expect([working.getAttribute('role'), working.getAttribute('aria-live')]).toEqual(['alert', 'assertive']);
+    });
+});
+
+describe('ToastService — durations that never run out', () => {
+    let service: ToastService;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        TestBed.configureTestingModule({});
+        service = TestBed.inject(ToastService);
+    });
+
+    afterEach(() => {
+        service.dismissAll();
+        vi.useRealTimers();
+    });
+
+    it.each([0, Number.POSITIVE_INFINITY, Number.NaN])('keeps a toast with duration %s until it is dismissed', duration => {
+        service.toast({ title: 'Pinned', duration, showCountdown: true });
+        const updated = service.toast({ title: 'Later' });
+        service.update(updated, { duration, showCountdown: true });
+
+        vi.advanceTimersByTime(60_000);
+
+        expect(service.toasts().map(t => [t.title, t.countdownSeconds])).toEqual([['Pinned', undefined], ['Later', undefined]]);
+    });
+
+    it('does not cut short a duration longer than a timer can hold', () => {
+        service.toast({ title: 'Long', duration: Number.MAX_SAFE_INTEGER });
+
+        vi.advanceTimersByTime(60_000);
+
+        expect(service.toasts()).toHaveLength(1);
+    });
+});
+
+describe('ui-toaster — maxVisible', () => {
+    @Component({ imports: [ToasterComponent], template: '<ui-toaster [maxVisible]="max()" />' })
+    class LimitedHost {
+        readonly max = signal<number | undefined>(2);
+    }
+
+    let service: ToastService;
+    let fixture: ComponentFixture<LimitedHost>;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(0);
+        TestBed.configureTestingModule({ imports: [LimitedHost] });
+        service = TestBed.inject(ToastService);
+        fixture = TestBed.createComponent(LimitedHost);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => {
+        service.dismissAll();
+        vi.useRealTimers();
+        TestBed.resetTestingModule();
+    });
+
+    const onScreen = (): string[] => {
+        fixture.detectChanges();
+        return Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-slot="toast-title"]'))
+            .map(title => title.textContent!.trim());
+    };
+
+    it('queues the overflow in arrival order and starts a queued clock only once it is shown', () => {
+        service.toast({ title: 'First', duration: 5000 });
+        service.toast({ title: 'Second', duration: 0 });
+        const third = service.toast({ title: 'Third', duration: 5000 });
+        service.toast({ title: 'Fourth', duration: 5000 });
+        expect(onScreen()).toEqual(['First', 'Second']);
+
+        service.update(third, { title: 'Third, updated while queued' });
+        vi.advanceTimersByTime(5000);
+        expect(onScreen()).toEqual(['Second', 'Third, updated while queued']);
+
+        vi.advanceTimersByTime(4999);
+        expect(onScreen()).toEqual(['Second', 'Third, updated while queued']);
+        vi.advanceTimersByTime(1);
+        expect(onScreen()).toEqual(['Second', 'Fourth']);
+    });
+
+    it('parks the clock of a toast the limit pushes off screen, and shows everything without a limit', () => {
+        fixture.componentInstance.max.set(undefined);
+        fixture.detectChanges();
+        service.toast({ title: 'A', duration: 0 });
+        service.toast({ title: 'B', duration: 5000 });
+        service.toast({ title: 'C', duration: 0 });
+        expect(onScreen()).toEqual(['A', 'B', 'C']);
+        vi.advanceTimersByTime(2000);
+
+        fixture.componentInstance.max.set(1);
+        expect(onScreen()).toEqual(['A']);
+        vi.advanceTimersByTime(60_000);
+
+        fixture.componentInstance.max.set(undefined);
+        expect(onScreen()).toEqual(['A', 'B', 'C']);
+        vi.advanceTimersByTime(2999);
+        expect(onScreen()).toEqual(['A', 'B', 'C']);
+        vi.advanceTimersByTime(1);
+        expect(onScreen()).toEqual(['A', 'C']);
+    });
+
+    it('keeps its own limit when another limit, such as a second toaster\'s, is lifted', () => {
+        service.toast({ title: 'A', duration: 0 });
+        service.toast({ title: 'B', duration: 0 });
+        service.toast({ title: 'C', duration: 0 });
+        const second = TestBed.createComponent(LimitedHost);
+        second.componentInstance.max.set(1);
+        second.detectChanges();
+        expect(onScreen()).toEqual(['A']);
+
+        second.destroy();
+
+        expect(onScreen()).toEqual(['A', 'B']);
+    });
+
+    it('draws the countdown bar for a toast that runs for the default duration', () => {
+        service.toast({ title: 'Undo', showCountdown: true });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="toast-progress"]')).not.toBeNull();
+    });
+});
+
+describe('ToastService — called from an effect', () => {
+    /** An effect that raised a toast would otherwise re-run on every change to the list, and loop. */
+    it('does not make the caller depend on the toast list', () => {
+        TestBed.configureTestingModule({});
+        const service = TestBed.inject(ToastService);
+        const trigger = signal(0);
+        let runs = 0;
+        const watcher = effect(() => {
+            trigger();
+            if (++runs > 3) return;
+            const id = service.toast({ title: 'Saved', duration: 0 });
+            service.update(id, { title: 'Done' });
+            service.dismiss(id);
+        }, { injector: TestBed.inject(Injector) });
+
+        TestBed.tick();
+        service.toast({ title: 'Unrelated', duration: 0 });
+        TestBed.tick();
+
+        expect(runs).toBe(1);
+        watcher.destroy();
         service.dismissAll();
     });
 });

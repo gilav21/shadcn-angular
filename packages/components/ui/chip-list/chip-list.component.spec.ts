@@ -218,6 +218,46 @@ describe('ChipListComponent (standalone unit)', () => {
         expect(component.chips()).toEqual(['Svelte']);
     });
 
+    describe('pasting', () => {
+        const paste = (text: string): ClipboardEvent => {
+            const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+            Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+            fixture.nativeElement.querySelector('input').dispatchEvent(event);
+            fixture.detectChanges();
+            return event;
+        };
+
+        it('makes one chip per item of a pasted list, each added once, and keeps what stood after the caret', () => {
+            fixture.componentRef.setInput('separatorKeys', [',']);
+            fixture.detectChanges();
+            const added: string[] = [];
+            component.chipAdded.subscribe(chip => added.push(chip));
+            component.inputValue.set('tail');
+            fixture.detectChanges();
+            const field: HTMLInputElement = fixture.nativeElement.querySelector('input');
+            field.setSelectionRange(0, 0);
+
+            paste('red, green\nblue, red, teal');
+
+            expect(component.chips()).toEqual(['red', 'green', 'blue', 'teal']);
+            expect(added).toEqual(['red', 'green', 'blue', 'teal']);
+            expect(component.inputValue()).toBe('tail');
+        });
+
+        it.each([
+            ['text with no separator in it', [','], 'plain'],
+            ['a list with no separator configured', [], 'a,b\nc'],
+        ])('leaves %s to the browser', (...[, separators, text]) => {
+            fixture.componentRef.setInput('separatorKeys', separators);
+            fixture.detectChanges();
+
+            const event = paste(text as string);
+
+            expect(event.defaultPrevented).toBe(false);
+            expect(component.chips()).toEqual([]);
+        });
+    });
+
     it('onKeyDown on Enter with empty value does not add a chip', () => {
         component.inputValue.set('   ');
         const event = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
@@ -423,5 +463,24 @@ describe('ChipListComponent — IME composition and duplicate chips', () => {
         expect(logged.filter(line => line.includes('NG0955'))).toEqual([]);
         warn.mockRestore();
         error.mockRestore();
+    });
+});
+
+describe('ChipListComponent keys on the container', () => {
+    it('go to the text field only when pressed on the container itself', () => {
+        const fixture = TestBed.createComponent(ChipListComponent);
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+        const box = host.querySelector<HTMLElement>('[data-slot="chip-list"]')!;
+        const field = host.querySelector('input')!;
+        const child = box.appendChild(document.createElement('button'));
+        const enter = (target: HTMLElement) =>
+            target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+        enter(child);
+        expect(document.activeElement).not.toBe(field);
+
+        enter(box);
+        expect(document.activeElement).toBe(field);
     });
 });

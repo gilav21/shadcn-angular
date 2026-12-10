@@ -3,7 +3,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Component, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { DurationInputComponent } from './duration-input.component';
+import { provideUiLocale } from '../../lib/i18n';
 import type { DurationUnit } from './duration-input.format';
 
 /**
@@ -90,6 +92,13 @@ describe('DurationInputComponent', () => {
 
     afterEach(() => fixture.destroy());
 
+    it('keeps the digits just typed when a bounded segment is already full', async () => {
+        await typeInto('minutes', '456');
+
+        expect(segment('minutes').value).toBe('56');
+        expect(host.duration()).toBe(3360);
+    });
+
     describe('the conformance contract', () => {
         it('emits through the two-way binding on a user edit', async () => {
             await typeInto('minutes', '30');
@@ -168,12 +177,60 @@ describe('DurationInputComponent', () => {
             expect(host.duration()).toBe(1800);
         });
 
-        it('treats an emptied segment as zero', async () => {
+        it.each([
+            ['Arabic-Indic', '\u0663\u0660'],
+            ['Persian', '\u06F3\u06F0'],
+            ['full-width', '\uFF13\uFF10'],
+        ])('reads %s digits', async (...[, typed]) => {
+            await typeInto('minutes', typed);
+
+            expect(host.duration()).toBe(1800);
+            expect(segment('minutes').value).toBe('30');
+        });
+
+        it('leaves an open IME composition alone and reads it when it ends', async () => {
+            const field = segment('minutes');
+            field.value = '\uFF13';
+            field.dispatchEvent(new InputEvent('input', { inputType: 'insertCompositionText', isComposing: true }));
+            await settle();
+            expect([field.value, host.duration()]).toEqual(['\uFF13', null]);
+
+            field.dispatchEvent(new CompositionEvent('compositionend'));
+            await settle();
+            expect(host.duration()).toBe(180);
+        });
+
+        it('counts an emptied segment as zero, and every segment emptied as no value', async () => {
+            host.duration.set(5400);
+            await settle();
+
+            await typeInto('minutes', '');
+            expect(host.duration()).toBe(3600);
+            expect(segment('minutes').value).toBe('');
+
+            // A typed zero is a number again, not an emptied segment.
+            await typeInto('minutes', '0');
+            expect(segment('minutes').value).toBe('00');
+            await typeInto('minutes', '');
+
+            await typeInto('hours', '');
+            expect(host.duration()).toBeNull();
+            expect(segments().map(field => field.value)).toEqual(['', '']);
+
+            // A fresh entry starts like one on a field that never held a value.
+            await typeInto('hours', '2');
+            expect(segment('minutes').value).toBe('00');
+        });
+
+        it('shows a value written from outside in full, whatever had been emptied', async () => {
             host.duration.set(5400);
             await settle();
             await typeInto('minutes', '');
 
-            expect(host.duration()).toBe(3600);
+            host.duration.set(7200);
+            await settle();
+
+            expect(segments().map(field => field.value)).toEqual(['2', '00']);
         });
     });
 
@@ -242,6 +299,17 @@ describe('DurationInputComponent', () => {
 
         afterEach(() => reactive.destroy());
 
+        it('renders the value the control was created with', async () => {
+            const initial = TestBed.createComponent(ReactiveHostComponent);
+            initial.componentInstance.control.setValue(5400);
+            initial.detectChanges();
+            await initial.whenStable();
+            initial.detectChanges();
+
+            expect(initial.nativeElement.querySelector('[data-unit="hours"]').value).toBe('1');
+            initial.destroy();
+        });
+
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue(5400);
             reactive.detectChanges();
@@ -252,6 +320,25 @@ describe('DurationInputComponent', () => {
                 '[data-unit="hours"]',
             );
             expect(hours.value).toBe('1');
+        });
+
+        it('shows the value a form subscriber corrected an edit to', async () => {
+            const control = reactive.componentInstance.control;
+            control.valueChanges.subscribe(value => {
+                if (value !== null && value > 3600) control.setValue(3600);
+            });
+            const hours: HTMLInputElement = reactive.nativeElement.querySelector('[data-unit="hours"]');
+            const published: (number | null)[] = [];
+            reactive.debugElement.query(By.directive(DurationInputComponent)).componentInstance
+                .value.subscribe((value: number | null) => published.push(value));
+
+            hours.value = '2';
+            hours.dispatchEvent(new Event('input'));
+            reactive.detectChanges();
+            await reactive.whenStable();
+            reactive.detectChanges();
+
+            expect([control.value, hours.value, published]).toEqual([3600, '1', [3600]]);
         });
 
         it('disables every segment when the form disables the control', async () => {
@@ -292,6 +379,19 @@ describe('DurationInputComponent', () => {
             // A native fieldset, not a div wearing a group role.
             expect(group.tagName).toBe('FIELDSET');
             expect(group.getAttribute('aria-label')).toBe('Duration');
+        });
+
+        it('names each segment in the app language', async () => {
+            await TestBed.resetTestingModule();
+            TestBed.configureTestingModule({ providers: [provideUiLocale('de')] });
+            const german = TestBed.createComponent(DurationInputComponent);
+            german.componentRef.setInput('units', ['hours', 'minutes', 'seconds']);
+            german.detectChanges();
+
+            const names = [...(german.nativeElement as HTMLElement).querySelectorAll('input')]
+                .map(field => field.getAttribute('aria-label'));
+            expect(names).toEqual(['Stunden', 'Minuten', 'Sekunden']);
+            german.destroy();
         });
 
         it('makes every segment a spinbutton', () => {
@@ -352,5 +452,40 @@ describe('DurationInputComponent', () => {
             await settle();
             expect(segments().every(field => field.disabled)).toBe(true);
         });
+    });
+});
+
+describe('DurationInputComponent rejected characters', () => {
+    it('leaves no character in a segment that its value does not hold', () => {
+        const fixture = TestBed.createComponent(DurationInputComponent);
+        fixture.detectChanges();
+        const minutes = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('[data-unit="minutes"]')!;
+        const type = (text: string): void => {
+            minutes.value = text;
+            minutes.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+        };
+
+        type('a');
+        expect([minutes.value, fixture.componentInstance.value()]).toEqual(['', null]);
+
+        type('30');
+        type('30a');
+        expect([minutes.value, fixture.componentInstance.value()]).toEqual(['30', 1800]);
+
+        // Digits are left as typed, so the caret stays put while a segment is edited mid-text.
+        type('05');
+        type('5');
+        expect(minutes.value).toBe('5');
+        minutes.dispatchEvent(new Event('blur'));
+        expect(minutes.value).toBe('05');
+
+        // A character rejected mid-segment leaves the caret where it was typed, padding included.
+        for (const [typed, after, text, caret] of [['1a2', 2, '12', 1], ['5a', 2, '05', 2]] as const) {
+            minutes.value = typed;
+            minutes.setSelectionRange(after, after);
+            minutes.dispatchEvent(new Event('input'));
+            expect([minutes.value, minutes.selectionStart]).toEqual([text, caret]);
+        }
     });
 });

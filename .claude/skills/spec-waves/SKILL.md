@@ -401,8 +401,9 @@ node packages/cli/scripts/gen-component-baselines.mjs   # + the legacy/lib varia
 ```
 
 Do this **once, after all branches are merged** — never per agent, or the three
-baseline files conflict. The generators read `git log --all`, so their output is
-worktree-independent.
+baseline files conflict. The generators read the history of `HEAD`, so run them
+in the checkout that has the integration branch checked out, after the merge
+commits exist.
 
 Consequence: **a wave that broadly edits `ui/**` is a publish wave.** Record it
 in the pending-releases memory and hand off — publishing is manual and 2FA

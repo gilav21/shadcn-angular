@@ -1,5 +1,5 @@
 import { Meta, StoryObj } from '@storybook/angular';
-import { CalendarComponent, DateRange, TimeRange } from './calendar.component';
+import { CalendarComponent, DateRange, CalendarTime } from './calendar.component';
 import { resolveLocale, type LocaleInput } from '../../lib/i18n';
 import { CALENDAR_LOCALES, type CalendarLocale } from '../../lib/i18n/calendar.locales';
 
@@ -9,6 +9,10 @@ import { CALENDAR_LOCALES, type CalendarLocale } from '../../lib/i18n/calendar.l
 function rtlFromLocale(localeArg: LocaleInput<CalendarLocale> | undefined): boolean {
     return resolveLocale<CalendarLocale>(localeArg, CALENDAR_LOCALES, 'en').rtl ?? false;
 }
+
+const today = new Date();
+const inDays = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+const isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6;
 
 const meta: Meta<CalendarComponent> = {
     title: 'UI/Calendar',
@@ -51,13 +55,17 @@ const meta: Meta<CalendarComponent> = {
         },
         selected: {
             control: 'object',
-            description: 'Current selection: a `Date`/ISO string in single mode, a `DateRange` in range mode, or an array in multi mode.',
+            description: 'Current selection, as days: a `Date`/ISO string in single mode, a `DateRange` in range mode, or an array in multi mode. Never carries a time.',
         },
-        selectedTimeRange: {
+        time: {
             control: 'object',
-            description: 'Current `{ start, end }` time-of-day strings (`HH:mm`) used when `timeMode` is `range`.',
+            description: 'Time of day of the footer, apart from the days: `{ start, end }` as `HH:mm`; `start` is the one field when `timeMode` is `single`.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        min: { control: 'object', description: 'Earliest selectable day (`Date` or `YYYY-MM-DD`).' },
+        max: { control: 'object', description: 'Latest selectable day (`Date` or `YYYY-MM-DD`).' },
+        disabledDate: { control: false, description: 'Predicate returning `true` for a day that cannot be selected.' },
+        yearRange: { control: 'object', description: '`{ from, to }` years offered by the year select. Derived from `min` / `max` when unset.' },
     },
     args: {
         mode: 'single',
@@ -68,7 +76,7 @@ const meta: Meta<CalendarComponent> = {
         weekStartsOn: 0,
         locale: 'en',
         selected: null,
-        selectedTimeRange: { start: '', end: '' },
+        time: { start: '', end: '' },
         class: '',
     },
 };
@@ -80,7 +88,8 @@ const TEMPLATE = `
     <ui-calendar
         [mode]="mode" [showMonthSelect]="showMonthSelect" [showYearSelect]="showYearSelect"
         [showTimeSelect]="showTimeSelect" [timeMode]="timeMode" [weekStartsOn]="weekStartsOn"
-        [locale]="locale" [rtl]="rtl" [(selected)]="selected" [(selectedTimeRange)]="selectedTimeRange"
+        [locale]="locale" [rtl]="rtl" [(selected)]="selected" [(time)]="time"
+        [min]="min" [max]="max" [disabledDate]="disabledDate" [yearRange]="yearRange"
         [class]="class || 'rounded-md border shadow'">
     </ui-calendar>`;
 
@@ -118,7 +127,7 @@ export const WithTimeSelect: Story = {
 };
 
 export const WithTimeRange: Story = {
-    args: { showTimeSelect: true, timeMode: 'range', selectedTimeRange: { start: '09:00', end: '17:00' } as TimeRange },
+    args: { showTimeSelect: true, timeMode: 'range', time: { start: '09:00', end: '17:00' } as CalendarTime },
     render,
 };
 
@@ -144,5 +153,27 @@ export const RTLArabic: Story = {
 
 export const RTLHebrew: Story = {
     args: { locale: 'he' },
+    render,
+};
+
+/** Only weekdays within the next two months can be picked; the year select follows the bounds. */
+export const ConstrainedDates: Story = {
+    args: { mode: 'range', min: inDays(0), max: inDays(60), disabledDate: isWeekend },
+    render,
+};
+
+export const CustomYearRange: Story = {
+    args: { yearRange: { from: today.getFullYear() - 5, to: today.getFullYear() + 5 } },
+    render,
+};
+
+/** One time field over a range: it stamps both ends. */
+export const RangeWithSingleTime: Story = {
+    args: {
+        mode: 'range',
+        showTimeSelect: true,
+        timeMode: 'single',
+        selected: { start: inDays(0), end: inDays(3) } as DateRange,
+    },
     render,
 };

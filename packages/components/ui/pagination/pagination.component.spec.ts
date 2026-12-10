@@ -212,6 +212,15 @@ describe('Pagination Simple Mode (Data-Driven)', () => {
         expect(component.lastPageChange()).toBe(2);
     });
 
+    it('steps back onto the last page from a current page past it', async () => {
+        component.currentPage.set(12);
+        fixture.detectChanges();
+
+        fixture.debugElement.query(By.css('[data-slot="pagination-previous"]')).nativeElement.click();
+
+        expect(component.lastPageChange()).toBe(10);
+    });
+
     it('should disable next button on last page', async () => {
         component.currentPage.set(10);
         fixture.detectChanges();

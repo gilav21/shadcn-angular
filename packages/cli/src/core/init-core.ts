@@ -118,10 +118,11 @@ export async function initProject(input: InitProjectInput): Promise<InitProjectR
     const created: string[] = [];
     const warnings: string[] = [];
 
+    // Before the first write: a damaged lockfile refuses the whole run instead of leaving a new config behind.
+    const manifest = await readManifest(cwd);
+
     await fs.writeJson(path.join(cwd, 'components.json'), config, { spaces: 2 });
     created.push('components.json');
-
-    const manifest = await readManifest(cwd);
 
     const libDir = resolveAliasOrPath(cwd, config.aliases.utils);
     await writeLibFiles(input, libDir, manifest, created);

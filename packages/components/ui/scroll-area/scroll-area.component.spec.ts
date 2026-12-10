@@ -95,6 +95,13 @@ describe('ScrollAreaComponent', () => {
     globalThis.window.dispatchEvent(move);
   };
 
+  /** The last finger leaves: none remain down. */
+  const dispatchTouchEnd = (): void => {
+    const end = new Event('touchend');
+    Object.defineProperty(end, 'touches', { value: [] });
+    globalThis.window.dispatchEvent(end);
+  };
+
   beforeEach(async () => {
     originalResizeObserver = globalThis.ResizeObserver;
     resizeCallbacks = [];
@@ -244,6 +251,27 @@ describe('ScrollAreaComponent', () => {
     expect(viewport.scrollTop).toBeCloseTo(scrolled);
   });
 
+  it('measures a thumb drag on the rendered track, scaled as the track is drawn', () => {
+    component.orientation.set('both');
+    fixture.detectChanges();
+    applyMetrics(bothDragMetrics);
+    const thumb = fixture.debugElement.query(By.css('[data-orientation="vertical"] [data-slot="scroll-area-thumb"]'))
+      .nativeElement as HTMLElement;
+    const track = thumb.parentElement!;
+    // jsdom has no layout: a 100px track drawn at twice its size.
+    Object.defineProperty(track, 'offsetHeight', { configurable: true, get: () => 100 });
+    Object.defineProperty(track, 'clientHeight', { configurable: true, get: () => 100 });
+    track.getBoundingClientRect = () => new DOMRect(0, 0, 10, 200);
+    track.style.padding = '0px';
+
+    thumb.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 95, clientY: 100 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 95, clientY: 118 }));
+    globalThis.window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+    // 18px of a 200px track whose thumb takes a tenth, over 1692px of scroll.
+    expect(getViewport().scrollTop).toBeCloseTo(169.2);
+  });
+
   it('a drag whose mouseup never reached the window ends on a new grab or on a move with no button held', () => {
     component.orientation.set('both');
     fixture.detectChanges();
@@ -254,10 +282,10 @@ describe('ScrollAreaComponent', () => {
         .nativeElement as HTMLElement;
 
     try {
-      thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 95, clientY: 100 }));
+      thumbOf('vertical').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 95, clientY: 100 }));
       globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 95, clientY: 150 }));
       // The mouseup is lost (released over an iframe); the user grabs the other thumb.
-      thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 195 }));
+      thumbOf('horizontal').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1, clientX: 10, clientY: 195 }));
       globalThis.window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 1, clientX: 30, clientY: 120 }));
 
       expect(viewport.scrollLeft).toBeCloseTo(200);
@@ -299,7 +327,7 @@ describe('ScrollAreaComponent', () => {
 
       expect(viewport.scrollTop).toBe(250);
     } finally {
-      globalThis.window.dispatchEvent(new Event('touchend'));
+      dispatchTouchEnd();
     }
   });
 
@@ -340,13 +368,19 @@ describe('ScrollAreaComponent', () => {
       staleDragFirst: false,
       // A thumb resting on the screen edge is the first touch; the grab is the second.
       grab: touchStart([{ identifier: 1, clientX: 300, clientY: 300 }, { identifier: 2, clientX: 5, clientY: 5 }]),
-      move: [{ identifier: 1, clientX: 300, clientY: 325 }, { identifier: 2, clientX: 5, clientY: 30 }],
+      move: [{ identifier: 1, clientX: 300, clientY: 300 }, { identifier: 2, clientX: 5, clientY: 30 }],
     },
     {
       name: 'a touch drag whose touchend never reached the window',
       staleDragFirst: true,
       grab: touchStart([{ identifier: 2, clientX: 5, clientY: 5 }]),
       move: [{ identifier: 2, clientX: 5, clientY: 30 }],
+    },
+    {
+      name: 'a stale drag whose identifier the new finger reuses',
+      staleDragFirst: true,
+      grab: touchStart([{ identifier: 1, clientX: 5, clientY: 5 }]),
+      move: [{ identifier: 1, clientX: 5, clientY: 30 }],
     },
   ])('$name does not stop another finger grabbing a thumb', ({ staleDragFirst, grab, move }) => {
     applyMetrics({ scrollHeight: 1000, clientHeight: 100, scrollWidth: 100, clientWidth: 100 });
@@ -359,12 +393,12 @@ describe('ScrollAreaComponent', () => {
         scrollArea.onThumbDragStart(touchStart([{ identifier: 1, clientX: 5, clientY: 50 }]), 'vertical');
       }
       scrollArea.onThumbDragStart(grab, 'vertical');
-      // Every finger travels 25px, so this holds whichever finger the drag follows.
+      // Only the grabbing finger travels.
       dispatchTouchMove(move);
 
       expect(viewport.scrollTop).toBe(250);
     } finally {
-      globalThis.window.dispatchEvent(new Event('touchend'));
+      dispatchTouchEnd();
     }
   });
 
@@ -397,7 +431,7 @@ describe('ScrollAreaComponent', () => {
       moveDrag(30);
       expect(viewport.scrollTop).toBe(250);
     } finally {
-      globalThis.window.dispatchEvent(new Event('touchend'));
+      dispatchTouchEnd();
       globalThis.window.dispatchEvent(new MouseEvent('mouseup'));
     }
   });

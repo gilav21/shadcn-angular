@@ -84,6 +84,24 @@ describe('TimePickerComponent', () => {
         await settle();
     }
 
+    /** One keystroke into a segment, the way a browser reports it: the segment is focused first, and only the digit is named. */
+    async function key(kind: TimeSegmentKind, digit: string): Promise<void> {
+        const field = segment(kind);
+        if (document.activeElement !== field) field.focus();
+        field.value += digit;
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: digit }));
+        await settle();
+    }
+
+    /** Backspace at the end of a segment. */
+    async function backspace(kind: TimeSegmentKind): Promise<void> {
+        const field = segment(kind);
+        field.focus();
+        field.value = field.value.slice(0, -1);
+        field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }));
+        await settle();
+    }
+
     async function press(kind: TimeSegmentKind, key: string): Promise<void> {
         segment(kind).dispatchEvent(
             new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
@@ -302,7 +320,171 @@ describe('TimePickerComponent', () => {
         });
     });
 
+    /**
+     * Key by key, as a native time field reads it: each digit means something
+     * given the ones typed since the segment was focused, not given the text the
+     * field happens to show.
+     */
+    describe('typing key by key', () => {
+        it('keeps a leading 0 waiting for the digit that follows it', async () => {
+            await key('hour', '0');
+            await key('hour', '9');
+            await key('minute', '0');
+            await key('minute', '5');
+
+            expect(host.time()).toBe('09:05');
+        });
+
+        it('starts a segment over when the next digit would take it past its maximum', async () => {
+            await key('hour', '2');
+            await key('hour', '3');
+            expect(segment('hour').value).toBe('3');
+
+            await key('minute', '6');
+            await key('minute', '5');
+            expect(host.time()).toBe('03:05');
+
+            // The 5 that started it over is the first digit of the next pair; a third digit starts over again.
+            await key('minute', '4');
+            expect(segment('minute').value).toBe('54');
+            await key('minute', '5');
+            expect(segment('minute').value).toBe('05');
+        });
+
+        it('reads a key a soft keyboard reports as part of a composition the same way', async () => {
+            const field = segment('hour');
+            field.focus();
+            for (const composing of ['2', '23']) {
+                field.value = composing;
+                field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertCompositionText', data: composing }));
+                await settle();
+            }
+
+            // 2 then 23 on screen is 2 then 3: a pair past 12 starts over, not 23 clamped to 12.
+            expect(field.value).toBe('3');
+        });
+
+        it('drops a character that is not a digit and keeps the 0 that is waiting', async () => {
+            await key('hour', '0');
+            await key('hour', ':');
+            expect(segment('hour').value).toBe('0');
+            expect(host.time()).toBeNull();
+
+            await key('hour', '9');
+            expect(segment('hour').value).toBe('9');
+
+            // Nor does it end the pair being typed: 1, :, 2 is twelve.
+            await key('hour', '1');
+            await key('hour', ':');
+            await key('hour', '2');
+            expect(segment('hour').value).toBe('12');
+        });
+
+        it('leaves an input method swapping its composing text alone: that is not a deletion', async () => {
+            host.locale.set('en-GB');
+            host.time.set('14:30');
+            await settle();
+            const field = segment('hour');
+            field.focus();
+            field.value = '1';
+            // Chromium blanks the inputType of a synthetic event it does not know to be a composition one.
+            const swap = new InputEvent('input', { bubbles: true });
+            Object.defineProperty(swap, 'inputType', { value: 'deleteCompositionText' });
+            field.dispatchEvent(swap);
+            await settle();
+
+            expect(host.time()).toBe('01:30');
+        });
+
+        it('reads the digits of the locale key by key', async () => {
+            host.locale.set('ar-EG');
+            await settle();
+
+            await key('hour', '٠');
+            await key('hour', '٩');
+
+            expect(segment('hour').value).toBe('٩');
+        });
+
+        it('reads an emptied seconds segment as 00, which is what an empty one means', async () => {
+            host.withSeconds.set(true);
+            host.time.set('09:05:42');
+            await settle();
+
+            await backspace('second');
+
+            expect(segment('second').value).toBe('00');
+            expect(host.time()).toBe('09:05:00');
+        });
+
+        it('does not read 0, 5, 1 as the one number 051', async () => {
+            await key('minute', '0');
+            await key('minute', '5');
+            await key('minute', '1');
+
+            expect(segment('minute').value).toBe('01');
+        });
+
+        it('begins again after an arrow key moved the segment', async () => {
+            await key('minute', '1');
+            await press('minute', 'ArrowUp');
+            await key('minute', '5');
+
+            expect(segment('minute').value).toBe('05');
+        });
+
+        it('types over the time a segment holds when it is entered again, not onto it', async () => {
+            host.locale.set('en-GB');
+            host.time.set('14:30');
+            await settle();
+
+            await key('hour', '1');
+            segment('minute').focus();
+            await key('hour', '4');
+
+            expect(segment('hour').value).toBe('04');
+            expect(host.time()).toBe('04:30');
+        });
+
+        it('shows a 0 that waits for its partner, and forgets it on leaving the segment', async () => {
+            await key('hour', '0');
+            expect(segment('hour').value).toBe('0');
+
+            segment('hour').blur();
+            await settle();
+
+            expect(segment('hour').value).toBe('');
+            expect(host.time()).toBeNull();
+        });
+
+        it('empties a segment on backspace instead of padding what is left of it', async () => {
+            host.locale.set('en-GB');
+            host.time.set('14:30');
+            await settle();
+
+            await backspace('hour');
+
+            expect(segment('hour').value).toBe('');
+            expect(host.time()).toBeNull();
+            // Nothing to announce for an empty field, not its minimum.
+            expect(segment('hour').hasAttribute('aria-valuenow')).toBe(false);
+            expect(segment('hour').hasAttribute('aria-valuetext')).toBe(false);
+        });
+    });
+
     describe('arrow keys', () => {
+        it('starts an empty segment at the end the arrow points away from', async () => {
+            host.locale.set('en-GB');
+            await settle();
+
+            await press('minute', 'ArrowUp');
+            expect(segment('minute').value).toBe('00');
+
+            await typeInto('minute', '');
+            await press('minute', 'ArrowDown');
+            expect(segment('minute').value).toBe('59');
+        });
+
         it('steps a segment up and down', async () => {
             host.time.set('09:05');
             await settle();
@@ -396,6 +578,41 @@ describe('TimePickerComponent', () => {
         });
 
         afterEach(() => reactive.destroy());
+
+        it('renders what the control already holds when the field is created', async () => {
+            const preset = TestBed.createComponent(ReactiveHostComponent);
+            preset.componentInstance.control.setValue('14:30');
+            preset.detectChanges();
+            await preset.whenStable();
+            preset.detectChanges();
+
+            const segments: HTMLInputElement[] = [
+                ...preset.nativeElement.querySelectorAll('[data-slot="time-picker-segment"]'),
+            ];
+            expect(segments.map(segment => segment.value)).toEqual(['14', '30']);
+            expect(describedText(preset.nativeElement.querySelector('[aria-describedby]'))).toBe('14:30');
+            preset.destroy();
+        });
+
+        it('keeps a correction written back while the typed time is being published', async () => {
+            const { control } = reactive.componentInstance;
+            control.valueChanges.subscribe(value => {
+                if (value !== null) control.setValue('09:00', { emitEvent: false });
+            });
+            const segments: HTMLInputElement[] = [
+                ...reactive.nativeElement.querySelectorAll('[data-slot="time-picker-segment"]'),
+            ];
+
+            for (const [index, text] of ['14', '30'].entries()) {
+                segments[index].value = text;
+                segments[index].dispatchEvent(new Event('input', { bubbles: true }));
+                reactive.detectChanges();
+                await reactive.whenStable();
+            }
+            reactive.detectChanges();
+
+            expect(segments.map(segment => segment.value)).toEqual(['09', '00']);
+        });
 
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue('14:30');
@@ -531,8 +748,14 @@ describe('TimePickerComponent', () => {
             expect(segment('hour').getAttribute('aria-valuemax')).toBe('23');
         });
 
-        it('names the meridiem button', () => {
-            expect(period()!.getAttribute('aria-label')).toBe('AM or PM');
+        it('names the meridiem button, and says which period is selected', async () => {
+            host.time.set('14:30');
+            await settle();
+            expect(period()!.getAttribute('aria-label')).toBe('AM or PM: PM');
+
+            period()!.click();
+            await settle();
+            expect(period()!.getAttribute('aria-label')).toBe('AM or PM: AM');
         });
 
         it('asks for a numeric keypad without being a number field', () => {
@@ -568,6 +791,28 @@ describe('TimePickerComponent without a locale input', () => {
         expect(group.dataset['locale']).toBe('en-GB');
         // en-GB is a 24-hour locale, so no meridiem toggle.
         expect(fixture.nativeElement.querySelector('[data-slot="time-picker-period"]')).toBeNull();
+        fixture.destroy();
+    });
+});
+
+describe('TimePickerComponent in another UI language', () => {
+    it('names the segments in the language of the app, not the one the time is formatted in', async () => {
+        const { provideUiLocale } = await import('../../lib/i18n');
+        await TestBed.configureTestingModule({
+            imports: [HostComponent],
+            providers: [provideUiLocale('de')],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(HostComponent);
+        fixture.componentInstance.withSeconds.set(true);
+        fixture.componentInstance.time.set('14:30:05');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        const root: HTMLElement = fixture.nativeElement;
+        const names = [...root.querySelectorAll('[data-slot="time-picker-segment"], [data-slot="time-picker-period"]')]
+            .map(part => part.getAttribute('aria-label'));
+        expect(names).toEqual(['Stunde', 'Minute', 'Sekunde', 'Vormittag oder Nachmittag: PM']);
         fixture.destroy();
     });
 });

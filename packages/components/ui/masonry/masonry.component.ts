@@ -87,6 +87,8 @@ export class MasonryComponent {
 
     private frame: number | null = null;
     private observerCount = 0;
+    /** Set once the browser has rendered. Before that (and for good on a server) there is nothing to measure and no frame to ask for. */
+    private rendered = false;
 
     /** How many elements the resize observer watches. One container, never one per item. */
     get observedElementCount(): number {
@@ -97,7 +99,8 @@ export class MasonryComponent {
         effect(() => {
             this.columns();
             this.gap();
-            this.scheduleLayout();
+            // Read first so a change is tracked even while it is skipped: effects run on the server, which has no animation frames.
+            if (this.rendered) this.scheduleLayout();
         });
 
         afterNextRender(() => this.startObserving());
@@ -105,6 +108,7 @@ export class MasonryComponent {
 
     private startObserving(): void {
         const el = this.host.nativeElement;
+        this.rendered = true;
 
         const resizeObserver = createResizeObserver(() => this.scheduleLayout());
         resizeObserver?.observe(el);

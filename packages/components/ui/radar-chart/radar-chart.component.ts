@@ -7,10 +7,12 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ChartSeries, ChartDirection } from '../../lib/chart.types';
-import { getChartColor, getChartSummary, extent, formatChartValue } from '../../lib/chart.utils';
+import { getChartColor, withChartTitle, extent, formatChartValue } from '../../lib/chart.utils';
 import { radarPoint, polygonPath } from '../../lib/chart-polar';
 import { ChartLegendComponent, ChartLegendItem } from '../chart-legend';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { RADAR_CHART_LOCALES, type RadarChartLocale } from './radar-chart.locales';
 
 interface RadarPolygon {
     key: string;
@@ -94,6 +96,9 @@ export class RadarChartComponent {
     readonly showLegend = input(true);
     /** Extra classes merged onto the chart container, which already carries `inline-flex flex-col items-center`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<RadarChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, RADAR_CHART_LOCALES);
     /** Human-readable chart name, used only to prefix the SVG group's accessible summary (see {@link ariaLabel}). */
     readonly title = input<string | undefined>(undefined);
     /**
@@ -137,7 +142,7 @@ export class RadarChartComponent {
     readonly radius = computed(() => this.size() / 2 - 36);
 
     readonly ariaLabel = computed(() =>
-        getChartSummary('Radar chart', this.axes().length, this.title()),
+        withChartTitle(this.t().summary(this.axes().length), this.title()),
     );
 
     readonly axes = computed(() => this.series()[0]?.data.map(d => d.name) ?? []);

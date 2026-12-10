@@ -8,11 +8,19 @@ import {
   input,
   model,
   signal,
+  untracked,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
-import { formatList, formatNumber, resolveLocale, UI_LOCALE_ID } from '../../lib/i18n';
+import {
+  formatList,
+  formatNumber,
+  localeDigits,
+  resolveLocale,
+  toAsciiDigits,
+  UI_LOCALE_ID,
+} from '../../lib/i18n';
 import { DURATION_INPUT_LOCALES } from './duration-input.locales';
 import {
   LEADING_WIDTH,
@@ -86,13 +94,6 @@ function stepFor(key: string): number {
 /** Gives each instance's value-text element a document-unique id. */
 let durationInputInstances = 0;
 
-/** How a unit is named to a screen reader. */
-const UNIT_LABEL: Record<DurationUnit, string> = {
-  hours: 'hours',
-  minutes: 'minutes',
-  seconds: 'seconds',
-};
-
 /** The `Intl` unit each segment is spoken in, so plurals and words come from the locale. */
 const INTL_UNIT: Record<DurationUnit, string> = {
   hours: 'hour',
@@ -104,6 +105,32 @@ const INTL_UNIT: Record<DurationUnit, string> = {
 function spokenAmount(value: number, unit: DurationUnit, locale: string): string {
   return formatNumber(value, locale, { style: 'unit', unit: INTL_UNIT[unit], unitDisplay: 'long' });
 }
+
+/** Arabic-Indic, Persian and full-width digits, readable whatever the field's own locale is. */
+const FOREIGN_DIGITS: readonly (readonly string[])[] = ['arab', 'arabext', 'fullwide'].map(system =>
+  localeDigits(`en-u-nu-${system}`),
+);
+
+/** `text` with every digit this field reads written as ASCII. One character stays one character. */
+function asciiDigits(text: string, locale: string): string {
+  return [localeDigits(locale), ...FOREIGN_DIGITS].reduce((read, digits) => toAsciiDigits(read, digits), text);
+}
+
+/**
+ * The digits `segment` takes from a field holding `text` with the caret at `caret`.
+ *
+ * A bounded segment holds as many digits as its maximum has, ending at the one
+ * just typed: `45` then `6` reads `56`, not 456 minutes rolled into the hours.
+ */
+function typedDigits(text: string, caret: number, segment: DurationSegment): string {
+  const digits = text.replace(/\D/g, '');
+  if (segment.max === Number.MAX_SAFE_INTEGER) return digits;
+  const width = String(segment.max).length;
+  if (digits.length <= width) return digits;
+  return text.slice(0, caret).replace(/\D/g, '').slice(-width) || digits.slice(-width);
+}
+
+const NO_UNITS: ReadonlySet<DurationUnit> = new Set();
 
 /**
  * A length of time, edited one unit at a time.
@@ -184,11 +211,13 @@ export class DurationInputComponent implements ControlValueAccessor {
 
   private readonly _currentValue = signal<number | null>(null);
   private readonly _formDisabled = signal(false);
+  /** Segments the user has emptied: they stay blank, counting as zero, while another holds a number. */
+  private readonly _emptied = signal<ReadonlySet<DurationUnit>>(NO_UNITS);
   private readonly globalLocale = inject(UI_LOCALE_ID);
 
   readonly resolvedLocale = computed(() => this.locale() ?? this.globalLocale());
   /**
-   * Dictionary for the default accessible name, in the app's UI language
+   * Dictionary for the accessible names, in the app's UI language
    * (`UI_LOCALE_ID`), not the formatting `locale`: a field formatted `de-DE`
    * in an English app is still named in English.
    */
@@ -203,9 +232,12 @@ export class DurationInputComponent implements ControlValueAccessor {
     const current = this._currentValue();
     const parts = toParts(current ?? 0, units);
     const locale = this.resolvedLocale();
+    const emptied = this._emptied();
+    const names = this.t();
 
     return units.map((unit, index) => {
-      const text = current === null ? '' : segmentText(parts[unit], widthFor(index));
+      const blank = current === null || emptied.has(unit);
+      const text = blank ? '' : segmentText(parts[unit], widthFor(index));
       const placeholder = index === 0 ? '0' : '00';
 
       return {
@@ -214,7 +246,7 @@ export class DurationInputComponent implements ControlValueAccessor {
         text,
         isLeading: index === 0,
         max: segmentMax(unit, index === 0),
-        label: UNIT_LABEL[unit],
+        label: names[unit],
         valueText: spokenAmount(parts[unit], unit, locale),
         width: boxWidth(text, placeholder),
       };
@@ -246,19 +278,58 @@ export class DurationInputComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
+    // Only a change of `value` is followed. Re-applying the one it had at creation would
+    // overwrite what a form wrote before this first ran.
+    let seen = this.value();
     effect(() => {
-      this._currentValue.set(this.value());
+      const next = this.value();
+      if (next === seen) return;
+      seen = next;
+      if (next !== untracked(this._currentValue)) this.show(next);
     });
   }
 
-  /** Digits typed into one segment. Anything else is ignored, not rejected. */
-  onSegmentInput(unit: DurationUnit, raw: string): void {
-    const digits = raw.replace(/\D/g, '');
-    if (digits === '') {
-      this.setSegment(unit, 0);
-      return;
+  /** Selecting the whole segment is what makes the next digit replace it. */
+  protected selectSegment(event: Event): void {
+    (event.target as HTMLInputElement).select();
+  }
+
+  /** An open IME composition is left alone: rewriting the field would cancel it. */
+  protected onFieldInput(unit: DurationUnit, event: Event): void {
+    if (event instanceof InputEvent && event.isComposing) return;
+    const field = event.target as HTMLInputElement;
+    this.onSegmentInput(unit, field.value, field);
+  }
+
+  /** Digits typed into one segment, in ASCII or another script. Anything else is ignored, not rejected. */
+  onSegmentInput(unit: DurationUnit, raw: string, field?: HTMLInputElement): void {
+    const segment = this.segment(unit);
+    if (!segment) return;
+    const text = asciiDigits(raw, this.resolvedLocale());
+    const digits = typedDigits(text, field?.selectionStart ?? text.length, segment);
+    if (digits !== '') this.setSegment(unit, Number.parseInt(digits, 10));
+    else if (raw === '') this.emptySegment(unit);
+
+    // The binding rewrites the field only when its text changes, so anything the value does not
+    // hold would stay. Accepted ASCII digits are left alone: rewriting them would move the caret.
+    const held = this.segment(unit);
+    if (field && held && (digits !== raw || Number(digits) !== (held.text === '' ? 0 : held.value))) {
+      this.rewriteField(raw, held.text, field);
+      // A key that was rejected had replaced the selection; the next digit should still replace.
+      if (digits === '') field.select();
     }
-    this.setSegment(unit, Number.parseInt(digits, 10));
+  }
+
+  /**
+   * Writes the held `text` into `field`. The caret keeps the digits that followed it after it,
+   * counted from the end because padding is added at the start.
+   */
+  private rewriteField(raw: string, text: string, field: HTMLInputElement): void {
+    const after = asciiDigits(raw.slice(field.selectionStart ?? raw.length), this.resolvedLocale());
+    const following = after.replace(/\D/g, '').length;
+    field.value = text;
+    const caret = Math.max(0, text.length - following);
+    field.setSelectionRange(caret, caret);
   }
 
   /** Arrow keys step the segment under the caret, as a spinbutton does. */
@@ -267,7 +338,7 @@ export class DurationInputComponent implements ControlValueAccessor {
     if (step === 0) return;
 
     event.preventDefault();
-    const segment = this.segments().find(candidate => candidate.unit === unit);
+    const segment = this.segment(unit);
     if (!segment) return;
 
     /*
@@ -283,6 +354,11 @@ export class DurationInputComponent implements ControlValueAccessor {
       : ((next % (segment.max + 1)) + segment.max + 1) % (segment.max + 1);
 
     this.setSegment(unit, wrapped);
+
+    // Writing the new number drops the selection; without it the next digit would append.
+    const field = event.target as HTMLInputElement;
+    field.value = this.segment(unit)?.text ?? '';
+    field.select();
   }
 
   onBlur(): void {
@@ -291,7 +367,7 @@ export class DurationInputComponent implements ControlValueAccessor {
 
   /** Renders a form value as-is, without emitting. */
   writeValue(value: number | null): void {
-    this._currentValue.set(value);
+    this.show(value);
   }
 
   registerOnChange(fn: (value: number | null) => void): void {
@@ -306,11 +382,40 @@ export class DurationInputComponent implements ControlValueAccessor {
     this._formDisabled.set(isDisabled);
   }
 
+  private segment(unit: DurationUnit): DurationSegment | undefined {
+    return this.segments().find(candidate => candidate.unit === unit);
+  }
+
+  private show(value: number | null): void {
+    this._emptied.set(NO_UNITS);
+    this._currentValue.set(value);
+  }
+
   private setSegment(unit: DurationUnit, next: number): void {
     const units = this.units();
     const parts = toParts(this._currentValue() ?? 0, units);
     const updated: DurationParts = { ...parts, [unit]: Math.max(0, next) };
-    this.commit(fromParts(updated));
+    // A segment that now holds a number, typed or rolled over into it, is no longer blank.
+    const total = fromParts(updated);
+    const shown = toParts(total, units);
+    this._emptied.update(emptied => new Set([...emptied].filter(other => other !== unit && shown[other] === 0)));
+    this.commit(total);
+  }
+
+  /** Once every segment shown has been emptied there is no duration left to hold. */
+  private emptySegment(unit: DurationUnit): void {
+    const current = this._currentValue();
+    if (current === null) return;
+
+    const units = this.units();
+    const emptied = new Set(this._emptied()).add(unit);
+    if (units.every(other => emptied.has(other))) {
+      this._emptied.set(NO_UNITS);
+      this.commit(null);
+      return;
+    }
+    this._emptied.set(emptied);
+    this.commit(fromParts({ ...toParts(current, units), [unit]: 0 }));
   }
 
   /**
@@ -320,6 +425,7 @@ export class DurationInputComponent implements ControlValueAccessor {
   private commit(value: number | null): void {
     this._currentValue.set(value);
     this.onChange(value);
-    this.value.set(value);
+    // A form subscriber may have written a corrected value back, so publish what is held now.
+    this.value.set(this._currentValue());
   }
 }

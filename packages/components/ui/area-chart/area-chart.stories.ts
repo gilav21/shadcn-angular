@@ -51,6 +51,11 @@ const meta: Meta<AreaChartComponent> = {
             options: ['auto', 'ltr', 'rtl'],
             description: 'Layout direction. `auto` detects RTL from the DOM; `ltr`/`rtl` force it.',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         series,
@@ -67,6 +72,7 @@ const meta: Meta<AreaChartComponent> = {
         class: '',
         title: '',
         dir: 'auto',
+        locale: 'en',
     },
 };
 export default meta;
@@ -78,7 +84,7 @@ const TEMPLATE = `
         [curve]="curve" [stacked]="stacked" [stackingMode]="stackingMode"
         [fillOpacity]="fillOpacity" [showGrid]="showGrid" [showTooltip]="showTooltip"
         [showLegend]="showLegend" [showCrosshair]="showCrosshair"
-        [class]="class" [title]="title" [dir]="dir" />`;
+        [class]="class" [title]="title" [locale]="locale" [dir]="dir" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

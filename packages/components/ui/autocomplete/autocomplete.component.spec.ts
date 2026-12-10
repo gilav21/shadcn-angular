@@ -508,6 +508,21 @@ describe('AutocompleteComponent', () => {
             expect(autocomplete.open()).toBe(true);
         });
 
+        it('selects nothing on the Enter that confirms an IME candidate, composing or Safari style', async () => {
+            autocomplete.onFocus();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+            fixture.detectChanges();
+
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }));
+            expect(autocomplete.open()).toBe(true);
+
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter' }));
+            expect(autocomplete.open()).toBe(false);
+        });
+
         it('renders command items for every option when open', async () => {
             autocomplete.onFocus();
             fixture.detectChanges();

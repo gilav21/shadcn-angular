@@ -131,6 +131,7 @@
                 }
 
                 <ui-bento-grid
+                    [locale]="bentoLocale()"
                     [items]="items()"
                     (itemsChange)="onItemsChange($event)"
                     [cols]="gridCols()"
@@ -174,7 +175,7 @@
                     <ui-property-editor
                         [item]="selectedItem()"
                         [componentMeta]="selectedComponentMeta()"
-                        [locale]="t().code"
+                        [locale]="propertyEditorLocale()"
                         [isLoading]="!!(selectedItemId() && !instanceMap().has(selectedItemId()!))"
                         (itemChange)="onItemChange($event)"
                         (delete)="onDeleteItem()"

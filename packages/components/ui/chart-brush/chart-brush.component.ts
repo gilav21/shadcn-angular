@@ -10,9 +10,9 @@ import {
     DestroyRef,
     inject,
 } from '@angular/core';
-import { DOCUMENT } from '@angular/common';
 import { cn } from '../../lib/utils';
-import { pointerToSvg } from '../../lib/chart-interaction';
+import { pointerToSvg, type ClientPoint } from '../../lib/chart-interaction';
+import { isDragHeld, onPointerDrag, pointOf } from '../../lib/touch';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { CHART_BRUSH_LOCALES, type ChartBrushLocale } from './chart-brush.locales';
 
@@ -23,7 +23,10 @@ export interface BrushSelection {
 
 type BrushMode = 'idle' | 'create' | 'move' | 'resize-start' | 'resize-end';
 
-const WINDOW_UP_EVENTS = ['mouseup', 'touchend', 'touchcancel'] as const;
+/** A press of any mouse button but the primary one, which starts no brush. */
+function isOtherButton(evt: MouseEvent | TouchEvent): boolean {
+    return 'button' in evt && evt.button !== 0;
+}
 
 /**
  * Controlled zoom/pan/brush overlay for dense cartesian charts. Works in
@@ -84,9 +87,9 @@ export class ChartBrushComponent {
     private moveAnchor = 0;
     private moveOrigin: BrushSelection = { start: 0, end: 0 };
     private createAnchor = 0;
-    private readonly _window = inject(DOCUMENT).defaultView;
-    private readonly _onMove = (evt: MouseEvent | TouchEvent): void => this.onWindowMove(evt);
-    private readonly _onUp = (): void => this.onWindowUp();
+    private dragCleanup: (() => void) | null = null;
+    /** Whether the running gesture has reported a selection, which a cancel then has to take back. */
+    private reported = false;
 
     constructor() {
         inject(DestroyRef).onDestroy(() => this.stopWindowTracking());
@@ -128,9 +131,9 @@ export class ChartBrushComponent {
      * `x` is in SVG user space — {@link onCreateDown} is the DOM adapter that
      * converts a mouse/touch event for you.
      */
-    beginCreate(x: number): void {
+    beginCreate(x: number, start?: MouseEvent | TouchEvent): void {
         this.mode = 'create';
-        this.startWindowTracking();
+        this.startWindowTracking(start);
         this.createAnchor = this.clamp(x);
         this._internal.set({ start: this.createAnchor, end: this.createAnchor });
     }
@@ -141,11 +144,11 @@ export class ChartBrushComponent {
      * nothing is selected. Both edges are clamped to `0…`{@link width}, so
      * dragging into a wall squashes the range rather than pushing it off.
      */
-    beginMove(x: number): void {
+    beginMove(x: number, start?: MouseEvent | TouchEvent): void {
         const sel = this.current();
         if (!sel) return;
         this.mode = 'move';
-        this.startWindowTracking();
+        this.startWindowTracking(start);
         this.moveAnchor = x;
         this.moveOrigin = { ...sel };
         this._internal.set({ ...sel });
@@ -158,11 +161,11 @@ export class ChartBrushComponent {
      * — the range is only re-sorted on emit, see {@link selectionChange}.
      * No-op when nothing is selected.
      */
-    beginResize(edge: 'start' | 'end', x: number): void {
+    beginResize(edge: 'start' | 'end', x: number, start?: MouseEvent | TouchEvent): void {
         const sel = this.current();
         if (!sel) return;
         this.mode = edge === 'start' ? 'resize-start' : 'resize-end';
-        this.startWindowTracking();
+        this.startWindowTracking(start);
         const seeded = edge === 'start'
             ? { start: this.clamp(x), end: sel.end }
             : { start: sel.start, end: this.clamp(x) };
@@ -179,6 +182,7 @@ export class ChartBrushComponent {
         if (this.mode === 'idle') return;
         const sel = this._internal() ?? { start: 0, end: 0 };
         this._internal.set(this.applyMode(sel, x));
+        this.reported = true;
         this.emitNormalized();
     }
 
@@ -202,8 +206,7 @@ export class ChartBrushComponent {
     /**
      * Ends the gesture: sorts the stored range so `start <= end` (undoing an
      * edge that was dragged past its partner) and emits a final
-     * {@link selectionChange}. Idempotent — a no-op when no gesture is active,
-     * so the window `mouseup`/`touchend` listener can fire freely.
+     * {@link selectionChange}. Idempotent — a no-op when no gesture is active.
      */
     end(): void {
         if (this.mode === 'idle') return;
@@ -233,30 +236,56 @@ export class ChartBrushComponent {
      * A host `(window:…)` binding would live as long as the component and mark
      * its view dirty on every pointer event anywhere on the page, so an idle
      * brush would cost a change-detection pass per mouse move. `touchmove` is
-     * registered non-passive here, which a host binding cannot do (Chromium
-     * makes those passive), so its `preventDefault()` can stop the page
-     * scrolling mid-drag — and a permanent non-passive listener would make
-     * every touch scroll on the page wait on the main thread.
+     * registered non-passive, which a host binding cannot do (Chromium makes
+     * those passive), so its `preventDefault()` can stop the page scrolling
+     * mid-drag — and a permanent non-passive listener would make every touch
+     * scroll on the page wait on the main thread.
+     *
+     * `start` is the press that began the gesture: the drag follows that mouse
+     * or finger alone. Call before changing the selection, which is snapshotted
+     * here for a cancelled touch to restore.
      */
-    private startWindowTracking(): void {
-        const win = this._window;
-        if (!win) return;
-        win.addEventListener('mousemove', this._onMove);
-        win.addEventListener('touchmove', this._onMove, { passive: false });
-        for (const type of WINDOW_UP_EVENTS) win.addEventListener(type, this._onUp);
+    private startWindowTracking(start?: MouseEvent | TouchEvent): void {
+        this.stopWindowTracking();
+        this.reported = false;
+        const internal = this._internal();
+        const shown = this.current();
+        this.dragCleanup = onPointerDrag(
+            (clientX, clientY, move) => {
+                if ('touches' in move) move.preventDefault();
+                this.pointerMoveTo(this.localX({ clientX, clientY }));
+            },
+            (end) => {
+                if (end.type === 'touchcancel') this.cancel(internal, shown);
+                else this.end();
+            },
+            start,
+        );
     }
 
     private stopWindowTracking(): void {
-        const win = this._window;
-        if (!win) return;
-        win.removeEventListener('mousemove', this._onMove);
-        win.removeEventListener('touchmove', this._onMove);
-        for (const type of WINDOW_UP_EVENTS) win.removeEventListener(type, this._onUp);
+        this.dragCleanup?.();
+        this.dragCleanup = null;
     }
 
-    private localX(evt: MouseEvent | TouchEvent): number {
+    /** Moves are reported live, so after any the selection as it was is reported again. */
+    private cancel(internal: BrushSelection | null | undefined, shown: BrushSelection | null): void {
+        this.mode = 'idle';
+        this.stopWindowTracking();
+        this._internal.set(internal);
+        if (this.reported) this.selectionChange.emit(shown ? this.normalize(shown) : null);
+    }
+
+    private localX(point: ClientPoint): number {
         const svg = this._svg()?.nativeElement;
-        return svg ? pointerToSvg(evt, svg).x : 0;
+        return svg ? pointerToSvg(point, svg).x : 0;
+    }
+
+    /** Where the press landed; a second finger while one is dragging is not a press. */
+    private pressX(evt: MouseEvent | TouchEvent): number | null {
+        if (isDragHeld(this.dragCleanup, evt)) return null;
+        const { x, y } = pointOf(evt);
+        return this.localX({ clientX: x, clientY: y });
     }
 
     /**
@@ -266,8 +295,10 @@ export class ChartBrushComponent {
      * sets `touch-action: none`).
      */
     onCreateDown(evt: MouseEvent | TouchEvent): void {
+        if (isOtherButton(evt)) return;
         evt.preventDefault();
-        this.beginCreate(this.localX(evt));
+        const x = this.pressX(evt);
+        if (x !== null) this.beginCreate(x, evt);
     }
 
     /**
@@ -276,9 +307,11 @@ export class ChartBrushComponent {
      * track underneath and start a new selection via {@link onCreateDown}.
      */
     onMoveDown(evt: MouseEvent | TouchEvent): void {
+        if (isOtherButton(evt)) return;
         evt.preventDefault();
         evt.stopPropagation();
-        this.beginMove(this.localX(evt));
+        const x = this.pressX(evt);
+        if (x !== null) this.beginMove(x, evt);
     }
 
     /**
@@ -287,26 +320,10 @@ export class ChartBrushComponent {
      * also read as a band move or a new selection.
      */
     onResizeDown(evt: MouseEvent | TouchEvent, edge: 'start' | 'end'): void {
+        if (isOtherButton(evt)) return;
         evt.preventDefault();
         evt.stopPropagation();
-        this.beginResize(edge, this.localX(evt));
-    }
-
-    /**
-     * Window-level `mousemove`/`touchmove` handler — listening on the window
-     * rather than the SVG keeps a drag alive when the pointer leaves the strip.
-     * Returns immediately unless a gesture is active; for touch it also
-     * suppresses the default so the drag does not scroll the page, which works
-     * because the touch listener is registered non-passive for the drag.
-     */
-    onWindowMove(evt: MouseEvent | TouchEvent): void {
-        if (this.mode === 'idle') return;
-        if ('touches' in evt) evt.preventDefault();
-        this.pointerMoveTo(this.localX(evt));
-    }
-
-    /** Window-level `mouseup`/`touchend` handler; finishes any active drag via {@link end}, wherever the pointer was released. */
-    onWindowUp(): void {
-        this.end();
+        const x = this.pressX(evt);
+        if (x !== null) this.beginResize(edge, x, evt);
     }
 }

@@ -367,6 +367,19 @@ describe('PopoverContent fixed strategy (Popover API path)', () => {
         expect([own.style.left, own.style.top, own.style.transform]).toEqual(['42px', '72px', 'none']);
     });
 
+    it('anchors a side panel beside the trigger, pulled back by its own width on the left', async () => {
+        host.avoidCollisions.set(false);
+        host.align.set('start');
+        host.side.set('right');
+        host.open.set(true);
+        await flush();
+        expect(content().positionStyles()).toContain('top:100px;left:204px;transform:translate(0%, 0%)');
+
+        host.side.set('left');
+        await flush();
+        expect(content().positionStyles()).toContain('top:100px;left:96px;transform:translate(-100%, 0%)');
+    });
+
     it('has no fixed position styles when the popover has no trigger', async () => {
         const noTrigger = TestBed.createComponent(NoTriggerHost);
         document.body.appendChild(noTrigger.nativeElement);

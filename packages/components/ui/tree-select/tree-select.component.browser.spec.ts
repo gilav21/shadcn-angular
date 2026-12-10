@@ -1,7 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, effect, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TreeSelectComponent } from './tree-select.component';
 import { TreeNode } from '../tree';
 
@@ -102,5 +103,172 @@ describe('TreeSelect top-layer escape', () => {
         await waitFrames(2);
 
         expect(panel.hasAttribute('popover')).toBe(false);
+    });
+});
+
+@Component({
+    template: `
+    <ui-tree-select [nodes]="nodes()" [formControl]="first" />
+    <ui-tree-select [nodes]="nodes()" />
+  `,
+    imports: [TreeSelectComponent, ReactiveFormsModule]
+})
+class FormTreeSelectHostComponent {
+    nodes = signal(SAMPLE_NODES);
+    first = new FormControl<string | null>(null);
+}
+
+@Component({
+    template: `<ui-tree-select [nodes]="nodes" [value]="value()" (selectionChange)="value.set($event.at(0) ?? null)" />`,
+    imports: [TreeSelectComponent]
+})
+class ValueTreeSelectHostComponent {
+    nodes: TreeNode[] = [{ key: '', label: 'All' }, ...SAMPLE_NODES];
+    value = signal<string | null>(null);
+}
+
+describe('TreeSelect — a parent that binds [value] and echoes each choice', () => {
+    it('clears on choosing its own choice again, and confirms a value the parent set', async () => {
+        await TestBed.configureTestingModule({ imports: [ValueTreeSelectHostComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(ValueTreeSelectHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        const host = fixture.componentInstance;
+
+        async function choose(label: string): Promise<string | null> {
+            fixture.nativeElement.querySelector('button[role="combobox"]').click();
+            fixture.detectChanges();
+            await waitFrames(6);
+            const labels = document.querySelectorAll<HTMLElement>('[data-slot="popover-content"] [data-slot="tree-label"]');
+            Array.from(labels).find(el => el.textContent?.trim().endsWith(label))!.click();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            return host.value();
+        }
+
+        expect(await choose('All')).toBe('');
+        expect(await choose('Documents')).toBe('documents');
+        expect(await choose('Documents')).toBeNull();
+        host.value.set('images');
+        fixture.detectChanges();
+        expect(await choose('Images')).toBe('images');
+
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+});
+
+describe('TreeSelect — the tree shows the control value', () => {
+    let fixture: ComponentFixture<FormTreeSelectHostComponent>;
+    let host: FormTreeSelectHostComponent;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [FormTreeSelectHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(FormTreeSelectHostComponent);
+        host = fixture.componentInstance;
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+
+    async function open(): Promise<void> {
+        fixture.nativeElement.querySelector('button[role="combobox"]').click();
+        fixture.detectChanges();
+        await waitFrames(6);
+        fixture.detectChanges();
+    }
+
+    /** The first tree-select's open panel, wherever the top layer moved it. */
+    function item(label: string): HTMLElement | undefined {
+        const panel = document.querySelector('[data-slot="popover-content"]')!;
+        return Array.from(panel.querySelectorAll<HTMLElement>('[role="treeitem"]'))
+            .find(el => el.querySelector('[data-slot="tree-label"]')?.textContent?.trim().endsWith(label));
+    }
+
+    function pick(label: string): void {
+        item(label)!.querySelector<HTMLElement>('[data-slot="tree-label"]')!.click();
+        fixture.detectChanges();
+    }
+
+    it('selects a node again after the form was reset, rather than clearing', async () => {
+        await open();
+        pick('Documents');
+        host.first.reset();
+        fixture.detectChanges();
+
+        await open();
+        expect(item('Documents')!.getAttribute('aria-selected')).toBe('false');
+        pick('Documents');
+
+        expect(host.first.value).toBe('documents');
+    });
+
+    it('reveals and marks a written value however deep it is, keeping what was already open', async () => {
+        await open();
+        item('Images')!.querySelector<HTMLButtonElement>('button')!.click();
+        host.first.setValue('resume');
+        fixture.detectChanges();
+        await waitFrames(6);
+        fixture.detectChanges();
+
+        expect(item('Resume.pdf')?.getAttribute('aria-selected')).toBe('true');
+        expect(item('Vacation')).toBeDefined();
+
+        item('Documents')!.querySelector<HTMLButtonElement>('button')!.click();
+        host.nodes.set([...SAMPLE_NODES]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(item('Documents')!.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('confirms a written value chosen again, and clears it only on the choice after', async () => {
+        host.first.setValue('documents');
+        fixture.detectChanges();
+
+        await open();
+        pick('Documents');
+        expect(host.first.value).toBe('documents');
+
+        await open();
+        pick('Documents');
+        expect(host.first.value).toBeNull();
+    });
+
+    it('leaves the choice alone when an effect is what writes the form value', async () => {
+        const folder = signal('images');
+        TestBed.runInInjectionContext(() => effect(() => host.first.setValue(folder())));
+        fixture.detectChanges();
+
+        await open();
+        pick('Documents');
+        await fixture.whenStable();
+
+        expect(host.first.value).toBe('documents');
+    });
+
+    it('places the panel at its revealed height, inside the viewport', async () => {
+        const first: HTMLElement = fixture.nativeElement.querySelector('ui-tree-select');
+        Object.assign(first.style, { position: 'fixed', display: 'block', width: '220px', bottom: '120px', left: '8px' });
+        host.first.setValue('resume');
+        fixture.detectChanges();
+
+        await open();
+        await waitFrames(4);
+
+        const panel = document.querySelector('[data-slot="popover-content"]')!.getBoundingClientRect();
+        expect(panel.bottom).toBeLessThanOrEqual(globalThis.innerHeight);
+    });
+
+    it('points each trigger at its own popup', () => {
+        const controlled = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('button[role="combobox"]'))
+            .map(button => button.getAttribute('aria-controls')!);
+
+        expect(new Set(controlled).size).toBe(2);
+        expect(controlled.map(id => document.querySelectorAll(`[id="${id}"]`).length)).toEqual([1, 1]);
     });
 });

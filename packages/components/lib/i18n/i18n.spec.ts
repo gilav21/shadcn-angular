@@ -10,6 +10,7 @@ import {
     resolveLocale,
     createLocaleSelector,
     createLocaleBindings,
+    localeForChild,
     localeDigits,
     toAsciiDigits,
     UI_LOCALE_ID,
@@ -388,5 +389,18 @@ describe('digits that are not ASCII', () => {
             const shown = new Intl.NumberFormat(locale, { useGrouping: false }).format(2026);
             expect(toAsciiDigits(shown, digits)).toBe('2026');
         }
+    });
+});
+
+describe('localeForChild', () => {
+    it('gives a child the registry words for the language, under the own code and direction', () => {
+        const own = signal<LocaleMeta>({ code: 'he-IL', rtl: true });
+        const child = TestBed.runInInjectionContext(() => localeForChild(own, TEST_LOCALES));
+
+        expect(child()).toEqual({ code: 'he-IL', rtl: true, greeting: 'שלום' });
+
+        // A hand-written dictionary for a language the child lacks: English, never the app's.
+        own.set({ code: 'xx', rtl: true });
+        expect(child()).toEqual({ code: 'xx', rtl: true, greeting: 'Hello' });
     });
 });

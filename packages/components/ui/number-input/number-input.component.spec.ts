@@ -29,6 +29,21 @@ describe('NumberInputComponent', () => {
         expect(input.type).toBe('number');
     });
 
+    it('can be named by an aria-label, and by a label outside it that points at elementId', () => {
+        fixture.componentRef.setInput('ariaLabel', 'Quantity');
+        fixture.componentRef.setInput('elementId', 'qty');
+        fixture.detectChanges();
+        const outside = document.createElement('label');
+        outside.htmlFor = 'qty';
+        outside.textContent = 'How many';
+        document.body.append(fixture.nativeElement, outside);
+
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        expect(input.getAttribute('aria-label')).toBe('Quantity');
+        expect(Array.from(input.labels ?? [], label => label.textContent)).toEqual(['How many']);
+        outside.remove();
+    });
+
     it('should clamp increment at max, and stay silent because nothing changed', () => {
         const emitted: (number | null)[] = [];
         component.value.subscribe((v: number | null) => emitted.push(v));
@@ -57,6 +72,29 @@ describe('NumberInputComponent', () => {
 
         expect(component.displayValue()).toBe('0');
         expect(emitted).toEqual([]);
+    });
+
+    // The two ways a correction arrives: a `(valueChange)` handler setting the model
+    // back, and a `valueChanges` subscriber writing through the form.
+    it.each<[string, (control: NumberInputComponent) => void]>([
+        ['the two-way value', control => {
+            control.value.subscribe(value => { if (value === 250) control.value.set(5); });
+        }],
+        ['a form write', control => {
+            control.registerOnChange(value => { if (value === 250) control.writeValue(5); });
+        }],
+    ])('keeps a correction made through %s while the typed value is being published', async (...[, rejectTooBig]) => {
+        fixture.componentRef.setInput('value', 5);
+        fixture.detectChanges();
+        rejectTooBig(component);
+
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        input.value = '250';
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.displayValue()).toBe('5');
     });
 
     it('should parse empty string as null', () => {
@@ -173,6 +211,83 @@ describe('NumberInputComponent', () => {
         await fixture.whenStable();
 
         expect(component.value()).toBe(100);
+    });
+
+    it('settles on Enter, as leaving the field does, and shows what it settled on', async () => {
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        fixture.componentRef.setInput('max', 100);
+        fixture.detectChanges();
+
+        input.value = '250';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.value()).toBe(250);
+
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.value()).toBe(100);
+        expect(input.value).toBe('100');
+    });
+
+    it('shows the number Enter settled on, not the text that was typed', async () => {
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        input.value = '007';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.value()).toBe(7);
+        expect(input.value).toBe('7');
+    });
+
+    it('leaves Enter that confirms an input method candidate alone, and a value written in while editing', async () => {
+        const emitted: (number | null)[] = [];
+        component.value.subscribe((v: number | null) => emitted.push(v));
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        fixture.componentRef.setInput('max', 100);
+        fixture.detectChanges();
+        input.value = '250';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+        fixture.detectChanges();
+        expect(component.value()).toBe(250);
+
+        component.writeValue(500);
+        fixture.detectChanges();
+        input.focus();
+        input.blur();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        // Nothing was settled: the 250 that was typed is the last thing published, and 500 is what is shown.
+        expect(emitted).toEqual([250]);
+        expect(component.displayValue()).toBe('500');
+    });
+
+    it('leaves a value that was written in alone when the field is only tabbed through', async () => {
+        const emitted: (number | null)[] = [];
+        component.value.subscribe((v: number | null) => emitted.push(v));
+        fixture.componentRef.setInput('max', 100);
+        component.writeValue(500);
+        fixture.detectChanges();
+
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        input.focus();
+        input.blur();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.displayValue()).toBe('500');
+        expect(emitted).toEqual([]);
     });
 
     it('should prevent default on ArrowUp/ArrowDown', () => {
@@ -517,9 +632,13 @@ describe('NumberInputComponent — signal-forms readiness', () => {
         expect(fixture.componentInstance.form.value.qty).toBe(13);
     });
 
-    it('T-4: writeValue from the form updates the rendered value', async () => {
+    it('T-4: shows the value the form starts with, and each one written later', async () => {
         const fixture = TestBed.createComponent(FormGroupNumberHost);
+        fixture.componentInstance.form.setValue({ qty: 3 });
         fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(rendered(fixture)).toBe('3');
 
         fixture.componentInstance.form.setValue({ qty: 5 });
         fixture.detectChanges();

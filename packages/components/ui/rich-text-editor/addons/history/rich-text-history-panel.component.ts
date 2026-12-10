@@ -195,6 +195,10 @@ export class RichTextHistoryPanelComponent {
         const listType = this.getHistoryListType(current);
 
         if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+            // The row's Preview button keeps its own activation keys, modifiers included.
+            if (event.target instanceof HTMLButtonElement) {
+                return;
+            }
             event.preventDefault();
             this.applyHistoryEntry(entryIndex);
             if (listType) {

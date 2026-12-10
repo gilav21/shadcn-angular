@@ -1,8 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import { registry, type ComponentName } from '../registry/index.js';
-import { COMPONENT_BASELINES } from '../registry/component-baselines.js';
-import { componentFileHash } from './baseline.js';
+import { isPublishedComponentFile } from './published-files.js';
 
 /**
  * Clean-reinstall reconciliation. `update`/`doctor` write a component's new
@@ -18,7 +17,6 @@ import { componentFileHash } from './baseline.js';
  * baseline — never touched).
  */
 
-const BASELINE_SET = new Set(COMPONENT_BASELINES);
 const SCAN_EXT = new Set(['.ts', '.html', '.css', '.mts', '.cts', '.js', '.mjs']);
 const SOURCE_SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.angular', 'coverage']);
 
@@ -156,7 +154,7 @@ async function collectStaleCandidates(
     for (const file of onDisk) {
         if (moveByFile.has(file)) { candidates.push(file); continue; }
         const content = await fs.readFile(path.join(uiDir, file), 'utf-8');
-        if (BASELINE_SET.has(componentFileHash(content, prefix, utilsAlias))) candidates.push(file);
+        if (isPublishedComponentFile(content, prefix, utilsAlias)) candidates.push(file);
     }
     return candidates;
 }
@@ -165,7 +163,8 @@ async function collectStaleCandidates(
  * Union of ui-import keys referenced by every NON-stale project file. Stale
  * files are excluded as importers — a stale file importing another stale file
  * isn't an external consumer, else the interdependent old layout would protect
- * itself from pruning.
+ * itself from pruning. A move's `fromFile` is NOT excluded: until the migration
+ * removes it (it may be refused) the project still compiles it.
  */
 async function collectImportedKeys(
     projectRoot: string, uiDir: string, uiAlias: string, staleSet: Set<string>,
@@ -195,8 +194,16 @@ export async function collectStaleReport(
 ): Promise<StaleReport> {
     const moveByFile = new Map(COMPONENT_MOVES.map(m => [m.fromFile, m]));
     const candidates = await collectStaleCandidates(uiDir, moveByFile, prefix, utilsAlias);
-    const importedKeys = await collectImportedKeys(projectRoot, uiDir, uiAlias, new Set(candidates));
+    const dead = new Set(candidates.filter(file => !moveByFile.has(file)));
+    const importedKeys = await collectImportedKeys(projectRoot, uiDir, uiAlias, dead);
     return { entries: candidates.map(file => classifyStale(file, moveByFile.get(file), importedKeys)) };
+}
+
+/** True when a project file still imports the ui file `file`, however the path is spelled. */
+export async function isStillImported(
+    projectRoot: string, uiDir: string, uiAlias: string, file: string,
+): Promise<boolean> {
+    return (await collectImportedKeys(projectRoot, uiDir, uiAlias, new Set([file]))).has(importKey(file));
 }
 
 /** ui-relative path of a project file if it lives under uiDir, else null. */
@@ -208,7 +215,7 @@ function toUiRel(projectRoot: string, uiDir: string, projectRel: string): string
 
 /** Rewrite a moved component's import specifier across one source file. */
 export function rewriteMovedImport(content: string, move: ComponentMove): { content: string; changed: boolean } {
-    const re = new RegExp(String.raw`(from\s*['"][^'"]*?)${escapeRegExp(move.fromImport)}(['"])`, 'g');
+    const re = new RegExp(String.raw`((?:\bfrom\s*|\b(?:import|require)\s*\(\s*)['"][^'"]*?)${escapeRegExp(move.fromImport)}(['"])`, 'g');
     let changed = false;
     const next = content.replaceAll(re, (...[, pre, quote]: [unknown, string, string]) => {
         changed = true;

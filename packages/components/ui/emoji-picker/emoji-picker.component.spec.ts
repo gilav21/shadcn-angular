@@ -243,6 +243,27 @@ describe('EmojiPickerComponent', () => {
         expect(content.categoryButtonClasses('food')).toContain('bg-accent');
     });
 
+    it('aims again while the section is still off its mark, a bounded number of times', () => {
+        open();
+        const content = contentInstance();
+        const section = contentEl().querySelector<HTMLElement>('[data-category="food"]')!;
+        section.getBoundingClientRect = () => new DOMRect(0, 40, 10, 10);
+        const viewport = contentEl().querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+        viewport.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10);
+        const aims: (ScrollBehavior | undefined)[] = [];
+        viewport.scrollTo = (options?: ScrollToOptions | number) => {
+            if (typeof options === 'object') aims.push(options.behavior);
+        };
+
+        content.scrollToCategory('food');
+        vi.runAllTimers();
+
+        const retries = aims.filter(behavior => behavior === 'auto').length;
+        expect(aims[0]).toBe('smooth');
+        expect(retries).toBeGreaterThan(1);
+        expect(retries).toBeLessThan(10);
+    });
+
     it('scroll-to-category is a no-op guard when the section is missing', () => {
         open();
         const content = contentInstance();

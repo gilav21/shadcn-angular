@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, computed, inject } from '@angular/core';
+import { Component, ChangeDetectionStrategy, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ButtonComponent, InputOTPComponent } from '../../../../../packages/components/ui';
@@ -16,6 +16,8 @@ readonly login = new FormGroup({ code: new FormControl('') });
 // while the request is in flight
 this.login.controls.code.disable();`;
 
+const DIGITS_EXAMPLE = `<ui-input-otp [maxLength]="4" characters="digits" (completed)="verify($event)" />`;
+
 @Component({
   selector: 'app-input-otp-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,6 +28,14 @@ this.login.controls.code.disable();`;
       <p class="text-muted-foreground">{{ t().description }}</p>
 
       <ui-input-otp [maxLength]="6" [separator]="[2]" />
+
+      <h3 class="text-lg font-medium mt-8">{{ t().digitsHeading }}</h3>
+      <p class="text-muted-foreground text-sm">{{ t().digitsDescription }}</p>
+      <ui-input-otp [maxLength]="4" [separator]="[]" characters="digits" (completed)="completedCode.set($event)" />
+      <p class="text-muted-foreground text-sm" aria-live="polite">
+        {{ t().completedLabel }}: <span dir="ltr">{{ completedCode() || '—' }}</span>
+      </p>
+      <pre class="bg-muted overflow-x-auto rounded-md p-3 text-xs" dir="ltr">{{ digitsExample }}</pre>
 
       <h3 class="text-lg font-medium mt-8">{{ t().formHeading }}</h3>
       <p class="text-muted-foreground text-sm">{{ t().formDescription }}</p>
@@ -49,6 +59,8 @@ export class InputOtpDemoComponent {
     initialValue: this.login.controls.code.value,
   });
   protected readonly formExample = FORM_EXAMPLE;
+  protected readonly completedCode = signal('');
+  protected readonly digitsExample = DIGITS_EXAMPLE;
 
   protected toggleDisabled(): void {
     const control = this.login.controls.code;

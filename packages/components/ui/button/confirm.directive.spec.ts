@@ -1,9 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, ApplicationRef } from '@angular/core';
+import { Component, ApplicationRef, signal } from '@angular/core';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConfirmDirective } from './confirm.directive';
+import { By } from '@angular/platform-browser';
+import { AlertDialogContentComponent } from '../alert-dialog';
 import { ButtonComponent } from './button.component';
 import { ConfirmDialogComponent } from './confirm-dialog.component';
+import { CONFIRM_DIALOG_LOCALES } from './confirm-dialog.locales';
+import { provideUiLocale } from '../../lib/i18n';
+import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
 
 @Component({
     template: `
@@ -146,5 +151,84 @@ describe('ConfirmDialogComponent', () => {
 
         expect(cancelledSpy).toHaveBeenCalledTimes(1);
         expect(dialog.open()).toBe(false);
+    });
+});
+
+@Component({
+    template: `<ui-button uiConfirm="Delete?" [locale]="locale">Delete</ui-button>`,
+    imports: [ButtonComponent, ConfirmDirective],
+})
+class DefaultTextsHostComponent {
+    locale: CommonLocale | undefined;
+}
+
+describe('a uiConfirm dialog', () => {
+    afterEach(() => {
+        document.body.querySelectorAll('ui-confirm-dialog').forEach(el => el.remove());
+        TestBed.resetTestingModule();
+    });
+
+    it.each([
+        { name: 'the app language', app: 'ru-RU', locale: undefined, next: 'he-IL', dir: null },
+        {
+            name: "a hand-written dictionary's language",
+            app: 'en',
+            locale: { ...COMMON_LOCALES['en'], code: 'it', rtl: true, confirm: 'Conferma' },
+            next: 'de-DE',
+            dir: 'rtl',
+        },
+    ])('stays in $name and direction when the app locale changes', async ({ app, locale, next, dir }) => {
+        const appLocale = signal(app);
+        TestBed.configureTestingModule({ imports: [DefaultTextsHostComponent], providers: [provideUiLocale(appLocale)] });
+        const fixture = TestBed.createComponent(DefaultTextsHostComponent);
+        fixture.componentInstance.locale = locale;
+        fixture.detectChanges();
+        const appRef = TestBed.inject(ApplicationRef);
+        const dialogText = () => document.body.querySelector('ui-confirm-dialog')!.textContent!.replaceAll(/\s+/g, ' ').trim();
+        const dialogDir = () => document.body.querySelector('ui-confirm-dialog [dir]')?.getAttribute('dir') ?? null;
+
+        (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+        appRef.tick();
+        await fixture.whenStable();
+        const opened = dialogText();
+        expect(dialogDir()).toBe(dir);
+
+        appLocale.set(next);
+        appRef.tick();
+        await fixture.whenStable();
+
+        expect([dialogText(), dialogDir()]).toEqual([opened, dir]);
+    });
+});
+
+describe('ConfirmDialogComponent used directly', () => {
+    // A body, not an expression: jest rejects a hook that returns a value.
+    afterEach(() => {
+        TestBed.resetTestingModule();
+    });
+
+    // Read off the content's input: the dialog overrides every text the content would show from it.
+    it("hands its content the common words of a regional dictionary's language", () => {
+        const fixture = TestBed.createComponent(ConfirmDialogComponent);
+        fixture.componentRef.setInput('locale', { ...CONFIRM_DIALOG_LOCALES['de'], code: 'de-AT' });
+        fixture.detectChanges();
+        const content = fixture.debugElement.query(By.directive(AlertDialogContentComponent))
+            .componentInstance as AlertDialogContentComponent;
+
+        expect(content.locale()).toEqual({ ...COMMON_LOCALES['de'], code: 'de-AT', rtl: undefined });
+    });
+
+    it("follows the app locale with its default strings, and keeps one a caller sets", () => {
+        const appLocale = signal('he-IL');
+        TestBed.configureTestingModule({ providers: [provideUiLocale(appLocale)] });
+        const dialog = TestBed.createComponent(ConfirmDialogComponent).componentInstance;
+        const texts = () => [dialog.title(), dialog.description(), dialog.confirmLabel(), dialog.cancelLabel()];
+        const { he, de } = CONFIRM_DIALOG_LOCALES;
+
+        dialog.description.set('Delete all files?');
+        expect(texts()).toEqual([he.title, 'Delete all files?', he.confirm, he.cancel]);
+
+        appLocale.set('de-DE');
+        expect(texts()).toEqual([de.title, 'Delete all files?', de.confirm, de.cancel]);
     });
 });

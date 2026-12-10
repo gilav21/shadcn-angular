@@ -81,14 +81,22 @@ describe('symbolDiff', () => {
   });
 });
 
+const TARGETS = { uiDir: '/proj/ui', blocksDir: '/proj/blocks' };
+
 describe('diffComponentFiles', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('reports no changes when no files are installed (all null)', async () => {
-    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(false);
-    const cd = await diffComponentFiles('badge', '/proj/ui', { branch: 'master' }, '@/lib');
-    expect(cd.hasChanges).toBe(false);
-    expect(cd.files.every(f => f.diff === null && f.error === undefined)).toBe(true);
+  it('reports a registry file that is not on disk as missing, even when the rest match', async () => {
+    const fetch = await import('./fetch.js');
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      async (p: string) => !String(p).endsWith('index.ts'));
+    (fs.readFile as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('same');
+    (fetch.fetchAndTransform as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('same');
+
+    const cd = await diffComponentFiles('badge', TARGETS, { branch: 'master' }, '@/lib');
+
+    expect(cd.hasChanges).toBe(true);
+    expect(cd.files.filter(f => f.missing).map(f => f.file)).toEqual(['badge/index.ts']);
   });
 
   it('flags a fetch error as a change so the CLI still reports it', async () => {
@@ -97,9 +105,27 @@ describe('diffComponentFiles', () => {
     (fs.readFile as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('local');
     (fetch.fetchAndTransform as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('offline'));
 
-    const cd = await diffComponentFiles('badge', '/proj/ui', { branch: 'master' }, '@/lib');
+    const cd = await diffComponentFiles('badge', TARGETS, { branch: 'master' }, '@/lib');
 
     expect(cd.hasChanges).toBe(true);
     expect(cd.files.some(f => f.error === 'offline' && f.diff === null)).toBe(true);
+  });
+
+  it('diffs a block against the blocks directory and fetches it as a block', async () => {
+    const fetch = await import('./fetch.js');
+    const seen: string[] = [];
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) => {
+      seen.push(String(p).replaceAll('\\', '/'));
+      return true;
+    });
+    (fs.readFile as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('local');
+    (fetch.fetchAndTransform as unknown as ReturnType<typeof vi.fn>).mockResolvedValue('remote');
+
+    await diffComponentFiles('login', TARGETS, { branch: 'master' }, '@/lib');
+
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(p => p.startsWith('/proj/blocks/'))).toBe(true);
+    const kinds = (fetch.fetchAndTransform as unknown as ReturnType<typeof vi.fn>).mock.calls.map(c => c.at(-1));
+    expect(kinds.every(k => k === 'block')).toBe(true);
   });
 });

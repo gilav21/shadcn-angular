@@ -205,12 +205,17 @@ const BASELINE_CHECKS: readonly BaselineCheck[] = [
     {
         generated: 'packages/cli/src/registry/lib-baselines.ts',
         script: 'gen-lib-baselines.mjs',
-        sources: ['packages/components/lib', ':(exclude)packages/components/lib/**/*.spec.ts'],
+        sources: [
+            'packages/components/lib',
+            ':(exclude)packages/components/lib/**/*.spec.ts',
+            'packages/cli/src/templates/utils.ts',
+        ],
     },
     {
         generated: 'packages/cli/src/registry/legacy-baselines.ts',
         script: 'gen-legacy-baselines.mjs',
-        sources: ['packages/components/ui/*.component.ts'],
+        // `:(glob)` keeps `*` inside one folder: only the flat files are legacy sources.
+        sources: [':(glob)packages/components/ui/*.component.ts'],
     },
 ];
 
@@ -222,15 +227,15 @@ function lastCommitTime(pathspecs: readonly string[]): number {
 }
 
 /**
- * HEURISTIC, not a proof. Regenerating the baselines mines every historical
- * blob of every source file (minutes of `git show`), so the gate does not do
- * it. Instead it compares commit recency: if a baseline's SOURCES were last
- * committed after the GENERATED file was, the baseline is *probably* stale.
+ * HEURISTIC, not a proof. Regenerating the baselines needs a built CLI and
+ * reads the whole history, so the gate does not do it. Instead it compares
+ * commit recency: if a baseline's SOURCES were last committed after the
+ * GENERATED file was, the baseline is *probably* stale.
  *
  * False positives are possible (a source commit that adds no new canonical
- * hash — e.g. a pure file move). False negatives are not: any content change
- * lands in a commit newer than the generated file's. Treat a hit as "re-run the
- * generator and see if it produces a diff", never as a confirmed drift.
+ * hash — e.g. a pure file move). So is one false negative: a source commit from a
+ * parallel branch can be older than this branch's regeneration. Treat a hit as
+ * "re-run the generator and see if it produces a diff", never as a confirmed drift.
  */
 function checkBaselines(): string[] {
     const stale: string[] = [];

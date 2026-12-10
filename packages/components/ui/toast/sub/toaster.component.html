@@ -2,6 +2,7 @@
   #region
   [class]="containerClasses()"
   [attr.data-slot]="'toaster'"
+  aria-live="polite"
   (pointerenter)="onPointerEnter()"
   (pointerleave)="onPointerLeave()"
   (focusin)="onFocusIn()"
@@ -18,6 +19,7 @@
       [duration]="toast.duration"
       [createdAt]="toast.createdAt"
       [loading]="toast.loading"
+      [inLiveRegion]="true"
       (closed)="toastService.dismiss(toast.id)"
     />
   }

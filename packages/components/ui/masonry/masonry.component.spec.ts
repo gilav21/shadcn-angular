@@ -131,6 +131,19 @@ describe('MasonryComponent', () => {
         }
     });
 
+    it('re-balances when the column count or the gap changes while the container keeps its width', async () => {
+        fixture.componentInstance.columns.set(2);
+        fixture.detectChanges();
+        await settle(fixture);
+        expect(new Set(columnStartsOf(masonry)).size).toBe(2);
+
+        fixture.componentInstance.gap.set(40);
+        fixture.detectChanges();
+        await settle(fixture);
+        const [first, second] = [...new Set(columnStartsOf(masonry))].sort((a, b) => a - b);
+        expect(Math.round(second - first - itemsOf(masonry)[0].getBoundingClientRect().width)).toBe(40);
+    });
+
     // T-16 — UC-17
     it('re-balances on an append without re-rendering the existing items', async () => {
         const before = itemsOf(masonry);

@@ -51,7 +51,10 @@ async function mount() {
 }
 
 describe('data-table keydown scope', () => {
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
 
     it('keys typed into a floating-filter input or a select are left to the control', async () => {
         const { root, table, pressedKeysPrevented } = await mount();
@@ -174,9 +177,14 @@ describe('data-table keydown scope', () => {
     it('copying the selected rows works from the checkboxes and buttons a click leaves focus on', async () => {
         const { root, table, cell, press } = await mount();
         const written: string[] = [];
-        vi.spyOn(navigator.clipboard, 'writeText').mockImplementation((text: string) => {
-            written.push(text);
-            return Promise.resolve();
+        // Stubbed whole: jsdom has no navigator.clipboard to spy on.
+        vi.stubGlobal('navigator', {
+            clipboard: {
+                writeText: (text: string) => {
+                    written.push(text);
+                    return Promise.resolve();
+                },
+            },
         });
         table.focusedCell.set(null);
         table.rowSelection.set({ '1': true });

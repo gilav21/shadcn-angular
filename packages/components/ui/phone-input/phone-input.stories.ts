@@ -102,3 +102,23 @@ export const TwoWayBinding: Story = {
             </div>`,
     }),
 };
+
+/** A visible `<label for>` reaches the number field through `elementId`; `ariaLabel` names it when there is no label. */
+export const WithLabel: Story = {
+    render: () => ({
+        template: `
+            <div class="max-w-[calc(100vw-2rem)] sm:max-w-xs space-y-2">
+                <label for="work-phone" class="text-sm font-medium">Work phone</label>
+                <ui-phone-input elementId="work-phone" />
+            </div>`,
+    }),
+};
+
+/**
+ * `trunkPrefix` is the leading digit a country dials at home but drops in international form
+ * (France's `0` in `06 12 34 56 78`): typed with it, the value is still `+33612345678`.
+ */
+export const TrunkPrefix: Story = {
+    args: { defaultCountry: 'FR' },
+    render,
+};
