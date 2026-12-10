@@ -3,7 +3,7 @@
 // The evaluator's parity cases moved to `lib/query.spec.ts`; these tests cover
 // only what the table adds: deriving typed fields, reading cells through the
 // column, and the toolbar popover.
-import { beforeEach, afterEach, describe, it, expect } from 'vitest';
+import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { QueryGroup } from '../../lib/query';
 import { QUERY_BUILDER_LOCALES } from '../query-builder';
@@ -181,7 +181,8 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     const amountOver1000 = { type: 'condition', field: 'amount', operator: 'gt', value: 1000 } as const;
     // An OR beside: a group of unfinished conditions (one bound, an empty option list), a group of
     // invalid ones (a reversed range, text in a number field, an operator the field no longer
-    // offers, as a migrated version-1 rule has, a column that is gone), and a group just added.
+    // offers, as a migrated version-1 rule has, an option removed since, a column that is gone), and a group just added.
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     component.advancedFilter.set(group('or', [
       amountOver1000,
       group('and', [
@@ -192,12 +193,23 @@ describe('DataTableComponent advanced filter (T-15)', () => {
         { type: 'condition', field: 'amount', operator: 'between', value: [100, 10] },
         { type: 'condition', field: 'amount', operator: 'gt', value: 'lots' },
         { type: 'condition', field: 'status', operator: 'contains', value: 'ver' },
+        { type: 'condition', field: 'status', operator: 'equals', value: 'archived' },
         { type: 'condition', field: 'vendor', operator: 'equals', value: 'Acme' },
       ]),
       group('and', []),
     ]));
+    fixture.detectChanges();
 
     expect(ids()).toEqual(['INV-1', 'INV-3']);
+    // A column that is gone is said once, in development: by the builder, or by the table when there is no builder.
+    const logged = (): string[] => errors.mock.calls.map(([message]) => String(message));
+    expect(logged()).toEqual([expect.stringMatching(/^\[query-builder\] Unknown field "vendor"/)]);
+    fixture.componentRef.setInput('enableAdvancedFilter', false);
+    fixture.detectChanges();
+    expect(logged().slice(1)).toEqual([expect.stringMatching(/^\[ui-data-table\] advancedFilter: Unknown field "vendor"/)]);
+    errors.mockRestore();
+    fixture.componentRef.setInput('enableAdvancedFilter', true);
+    fixture.detectChanges();
     expect(component.advancedFilterCount()).toBe(1);
     expect(component.queryState().advancedFilter).toEqual(group('or', [amountOver1000]));
     expect(component.currentQuery().advancedFilter).toEqual(group('or', [amountOver1000]));

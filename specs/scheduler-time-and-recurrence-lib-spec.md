@@ -593,3 +593,8 @@ _(append-only; never delete entries)_
 - **One bad date lost the whole import.** A malformed DTSTART, DTEND, EXDATE, RDATE, RECURRENCE-ID or DURATION threw out of `parseICS`, so a 500-event file with one bad EXDATE imported nothing. The event is now skipped with the warning `Event <uid> was skipped: <reason>`, the way a malformed RRULE is dropped with a warning.
 - **DST fold on export (UC-13, known limit, unchanged).** The review found it again: a zoned start in the repeated hour is written in UTC and loses its `timeZone`. This was decided in review round 1 (both options are lossy), and `toICS`'s JSDoc now says so too.
 
+### 2026-12-10 — Sixth integration review (`/code-review high` on `d16d8d91`)
+
+- **A Windows zone the engine lacks threw out of the whole import.** `resolveZone` checked an IANA TZID but returned a Windows name's mapping unchecked, and a newer mapping (`Europe/Kyiv` under older ICU data) threw `TimeZoneError`, which the per-event guard does not catch. Rule: a TZID this engine cannot use is read as floating time with the warning, whichever way it was named. The mapped zone is now checked too. The test loads a fresh module with `Intl.DateTimeFormat` refusing `Europe/Kyiv`.
+- **UNTIL in a different form from DTSTART.** RFC 5545 §3.3.10: UNTIL takes DTSTART's value type. `toICS` converted UNTIL only for UTC and zoned starts. For an all-day start UNTIL is now a DATE, and for a floating start a local time: a UTC UNTIL becomes its UTC wall time (such a series expands with its wall time read as UTC), and a DATE UNTIL of a floating start becomes that day's last second.
+

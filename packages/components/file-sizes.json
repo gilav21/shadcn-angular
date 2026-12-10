@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 14840,
-      "lines": 289
+      "bytes": 15715,
+      "lines": 301
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 261590,
-      "lines": 6934
+      "bytes": 262442,
+      "lines": 6950
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19358,
@@ -1778,8 +1778,8 @@
       "lines": 117
     },
     "data-table/data-table.locales.ts": {
-      "bytes": 31024,
-      "lines": 628
+      "bytes": 31051,
+      "lines": 627
     },
     "data-table/data-table.spreadsheet.ts": {
       "bytes": 2430,
@@ -4410,8 +4410,8 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 37070,
-      "lines": 638
+      "bytes": 37654,
+      "lines": 650
     },
     "query-builder/query-builder.component.ts": {
       "bytes": 11889,
@@ -4458,8 +4458,8 @@
       "lines": 53
     },
     "query-builder/sub/query-control-name.directive.ts": {
-      "bytes": 2385,
-      "lines": 49
+      "bytes": 2608,
+      "lines": 54
     },
     "query-builder/sub/query-group.component.css": {
       "bytes": 409,
@@ -7712,12 +7712,12 @@
       "lines": 14
     },
     "scheduler/ics.spec.ts": {
-      "bytes": 24567,
-      "lines": 398
+      "bytes": 26898,
+      "lines": 430
     },
     "scheduler/ics.ts": {
-      "bytes": 37437,
-      "lines": 747
+      "bytes": 38791,
+      "lines": 774
     },
     "scheduler/index.ts": {
       "bytes": 337,

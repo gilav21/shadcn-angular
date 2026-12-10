@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, ElementRef, afterRenderEffect, inject, input } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, afterNextRender, afterRenderEffect, inject, input } from '@angular/core';
 
 /** The focusable elements of the library controls a condition is built from: text boxes, comboboxes and popup buttons. */
 export const QUERY_CONTROL_SELECTOR = 'input, button[role="combobox"], button[aria-haspopup]';
@@ -8,12 +8,17 @@ export const QUERY_CONTROL_SELECTOR = 'input, button[role="combobox"], button[ar
  * re-texted: a library control may swap its inner element (an `@if` toggle),
  * and the new one must carry what the old one did; a popup button's text is
  * the picked value. Attribute changes are not observed, so what `apply` sets
- * never re-triggers it, and nothing runs on change detection elsewhere.
+ * never re-triggers it, and nothing runs on change detection elsewhere. The
+ * observer starts after the first render: render hooks never run on the
+ * server, which has no MutationObserver.
  */
 export function applyToControls(host: HTMLElement, apply: () => void): void {
-    const observer = new MutationObserver(apply);
-    observer.observe(host, { childList: true, subtree: true, characterData: true });
-    inject(DestroyRef).onDestroy(() => observer.disconnect());
+    let observer: MutationObserver | undefined;
+    afterNextRender(() => {
+        observer = new MutationObserver(apply);
+        observer.observe(host, { childList: true, subtree: true, characterData: true });
+    });
+    inject(DestroyRef).onDestroy(() => observer?.disconnect());
 }
 
 /**

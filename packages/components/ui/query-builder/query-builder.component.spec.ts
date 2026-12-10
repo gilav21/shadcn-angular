@@ -629,6 +629,18 @@ describe('ui-query-builder — custom mode (T-14)', () => {
         expect(root.inert).toBe(false);
     });
 
+    it('renders on the server, where there is no MutationObserver', async () => {
+        // Angular's server flag: render hooks do not run, as in an SSR app.
+        vi.stubGlobal('ngServerMode', true);
+        vi.stubGlobal('MutationObserver', undefined);
+        try {
+            const fixture = await render(SimpleHost, (h) => h.query.set(group('and', [cond('name', 'contains', 'ada'), cond('age', 'between', [1, 2])])));
+            expect(all(fixture, '[data-slot="query-condition"]')).toHaveLength(2);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('merges the host class', async () => {
         const fixture = await render(SimpleHost);
         const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder');

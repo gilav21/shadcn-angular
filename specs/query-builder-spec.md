@@ -478,3 +478,14 @@ One bug and four smaller findings. Four were fixed:
 
 **Not changed, owner's decision:** a version-1 view's `gt` on an untyped column no longer filters (third review above). The reviewer asked to at least report it; it is marked in the builder and listed in the breaking-change notes.
 
+### 2026-12-10 — Sixth integration review (`/code-review high` on `d16d8d91`)
+
+Two findings in this spec's code (the scheduler spec logs the others):
+
+- **Server rendering crashed.** `QueryControlNameDirective` and `QueryControlIssueDirective` created a `MutationObserver` in their constructors, which also run on the server, where there is none. The observer now starts in `afterNextRender`; `afterRenderEffect` already applies the names after each render, so nothing is missed before it starts. The test renders with Angular's server flag set and no `MutationObserver`. A sweep of the other new code found no other browser-only API at construction.
+- **A bound filter on a key that is no column stops filtering, unseen.** The behaviour stays (the breaking-change note covers a column that is gone), but in development the table now reports it once per field when no builder is shown; with `enableAdvancedFilter`, the builder already reports it.
+
+Also fixed, found by the gate's full test run: the third round's `queryBuilder: {}` in the English table dictionary broke the locale-shape check, which wants every language to match English. English no longer has the key; it is only for a language the builder does not ship.
+
+**Left, nit:** the diff viewer ships en, he and ar, where the query builder and data table ship ten languages. The spec asks for en and he at minimum; the other seven are a follow-up.
+

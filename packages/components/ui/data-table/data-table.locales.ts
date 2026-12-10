@@ -169,9 +169,8 @@ export const DATA_TABLE_LOCALE_EN = {
     collapseGroup: 'Collapse group',
     advancedFilterButton: 'Filter',
     clearAdvancedFilter: 'Clear all filters',
-    // The builder's own English is the default: nothing to lay over it.
-    queryBuilder: {},
-} satisfies Required<DataTableLocale>;
+    // `queryBuilder` is only for a language the builder does not ship; English is its own default.
+} satisfies Required<Omit<DataTableLocale, 'queryBuilder'>>;
 
 export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
     en: DATA_TABLE_LOCALE_EN,

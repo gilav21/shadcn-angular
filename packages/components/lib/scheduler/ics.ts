@@ -1,6 +1,6 @@
 import { utcOf } from './civil';
 import { formatRRule, parseRRule, WEEKDAY_CODES } from './rrule';
-import type { AttendeeStatus, EventPerson, ICSImport, RRuleError, SchedulerEvent, SkippedComponent } from './types';
+import type { AttendeeStatus, EventPerson, ICSImport, RRuleError, RRuleUntil, SchedulerEvent, SkippedComponent } from './types';
 import { WINDOWS_TIME_ZONES } from './windows-zones';
 import { addDays, assertTimeZone, daysInMonth, fromZoned, weekdayOf, zoneOffset, zonedParts } from './zoned';
 
@@ -186,14 +186,23 @@ function textList(value: string): string[] {
 /** The VALUE parameter, upper-cased: enumerated parameter values are case-insensitive (RFC 5545 §3.2). */
 const valueType = (line: ContentLine): string | undefined => line.params.get('VALUE')?.toUpperCase();
 
-/** Resolves a TZID: an IANA name, or a Windows name Outlook writes; undefined when neither. */
+/**
+ * Resolves a TZID: an IANA name, or a Windows name Outlook writes; undefined
+ * when neither, or when this engine lacks the zone a Windows name maps to (a
+ * newer name such as Europe/Kyiv under older ICU data).
+ */
 function resolveZone(tzid: string): string | undefined {
+    return knownZone(tzid) ?? knownZone(Object.hasOwn(WINDOWS_TIME_ZONES, tzid) ? WINDOWS_TIME_ZONES[tzid] : undefined);
+}
+
+function knownZone(zone: string | undefined): string | undefined {
+    if (zone === undefined) return undefined;
     try {
-        assertTimeZone(tzid);
-        return tzid;
+        assertTimeZone(zone);
+        return zone;
     } catch {
-        // Not an IANA name: Outlook writes Windows names, which map; anything else is the caller's to report.
-        return Object.hasOwn(WINDOWS_TIME_ZONES, tzid) ? WINDOWS_TIME_ZONES[tzid] : undefined;
+        // Unknown here: the caller reads the time as floating, with a warning.
+        return undefined;
     }
 }
 
@@ -515,10 +524,28 @@ function endLine(start: Stamp, end: Stamp): string {
 function conformingRule(rrule: string, start: Stamp): string {
     const rule = parseRRule(rrule);
     const { until } = rule;
-    if (until === undefined || until.kind === 'utc' || (start.kind !== 'zoned' && start.kind !== 'utc')) return formatRRule(rule);
+    if (until === undefined) return formatRRule(rule);
+    if (start.kind === 'date' || start.kind === 'floating') return formatRRule({ ...rule, until: wallUntil(until, start.kind) });
+    if (until.kind === 'utc') return formatRRule(rule);
     const zone = start.kind === 'zoned' ? start.zone : 'UTC';
     const last = until.kind === 'date' ? fromZoned({ year: until.year, month: until.month, day: until.day + 1 }, zone) - SECOND : fromZoned(until, zone);
     return formatRRule({ ...rule, until: { kind: 'utc', epoch: last } });
+}
+
+/**
+ * The UNTIL of a DATE or floating DTSTART in that same form (RFC 5545
+ * §3.3.10). Such a series expands with its wall time read as UTC, so a UTC
+ * UNTIL becomes its UTC wall time, and a DATE UNTIL of a floating start its
+ * last second.
+ */
+function wallUntil(until: RRuleUntil, start: 'date' | 'floating'): RRuleUntil {
+    const [year, month, day, hour, minute, second] = until.kind === 'utc' ? utcFields(until.epoch) : wallOfUntil(until);
+    if (start === 'date') return { kind: 'date', year, month, day };
+    return until.kind === 'date' ? { kind: 'local', year, month, day, hour: 23, minute: 59, second: 59 } : { kind: 'local', year, month, day, hour, minute, second };
+}
+
+function wallOfUntil(until: Exclude<RRuleUntil, { kind: 'utc' }>): [number, number, number, number, number, number] {
+    return until.kind === 'date' ? [until.year, until.month, until.day, 0, 0, 0] : [until.year, until.month, until.day, until.hour, until.minute, until.second];
 }
 
 /** The VEVENT lines of one event. */

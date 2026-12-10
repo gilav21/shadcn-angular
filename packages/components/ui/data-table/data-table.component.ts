@@ -26,7 +26,7 @@ import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "..
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
-import { compileQuery, countConditions, emptyQuery, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
+import { compileQuery, countConditions, emptyQuery, sameQuery as sameFilter, validateQuery, type QueryGroup } from "../../lib/query";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
@@ -1257,6 +1257,22 @@ export class DataTableComponent<T>
    * that changes none of them is not a new request ({@link finishedQuery}).
    */
   readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()), { equal: sameFilter });
+  private readonly warnedFilterFields = new Set<string>();
+  /**
+   * A dev-mode error, once per field, for a bound filter on a key no column
+   * has: its condition filters nothing. With `enableAdvancedFilter` the
+   * builder reports it; without, nothing else would.
+   */
+  protected readonly warnUnknownFilterFields = effect(() => {
+    if (!(globalThis as { ngDevMode?: unknown }).ngDevMode || this.enableAdvancedFilter()) return;
+    const filter = this.advancedFilter();
+    if (!filter) return;
+    for (const issue of validateQuery(filter, this.queryFields())) {
+      if (issue.code !== "unknownField" || this.warnedFilterFields.has(issue.message)) continue;
+      this.warnedFilterFields.add(issue.message);
+      console.error(`[ui-data-table] advancedFilter: ${issue.message}. That condition filters nothing.`);
+    }
+  });
   /**
    * Number of conditions the rows are filtered by (the toolbar badge): a
    * condition still being built is not counted, as it filters nothing yet.

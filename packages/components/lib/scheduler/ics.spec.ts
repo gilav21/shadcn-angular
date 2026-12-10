@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GOOGLE_ICS as google } from './__fixtures__/google-ics';
 import { OUTLOOK_ICS as outlook } from './__fixtures__/outlook-ics';
 import { parseICS, toICS } from './ics';
@@ -254,6 +254,29 @@ describe('parseICS', () => {
         for (const line of malformed) expect(imported(line), line).toEqual([['ok'], [true]]);
     });
 
+    it('reads a Windows zone this engine lacks as floating time, with a warning', async () => {
+        // Older ICU data has no Europe/Kyiv; a fresh module, so no formatter is cached yet.
+        const RealFormat = Intl.DateTimeFormat;
+        vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (locale, options) {
+            if (options?.timeZone === 'Europe/Kyiv') throw new RangeError('Invalid time zone specified: Europe/Kyiv');
+            return new RealFormat(locale, options);
+        } as typeof Intl.DateTimeFormat);
+        vi.resetModules();
+        const fresh = await import('./ics');
+        const text = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:k', 'DTSTART;TZID=FLE Standard Time:20270301T090000', 'END:VEVENT', 'END:VCALENDAR'].join('\n');
+        let imported: ReturnType<typeof parseICS>;
+        try {
+            imported = fresh.parseICS(text);
+        } finally {
+            vi.restoreAllMocks();
+        }
+        const { events, warnings } = imported;
+        expect([events.map(event => [event.start, event.timeZone]), warnings]).toEqual([
+            [['2027-03-01T09:00:00', undefined]],
+            ['TZID "FLE Standard Time" is not an IANA or Windows time zone; event k was read as floating time'],
+        ]);
+    });
+
     it('maps the Windows time zones Outlook emits to valid IANA zones', () => {
         for (const zone of Object.values(WINDOWS_TIME_ZONES)) expect(() => assertTimeZone(zone)).not.toThrow();
         expect(Object.keys(WINDOWS_TIME_ZONES).length).toBeGreaterThan(135);
@@ -345,6 +368,15 @@ describe('toICS', () => {
         // A local UNTIL of a UTC start is that wall time in UTC.
         const utcStart: SchedulerEvent = { id: 'u', title: 'U', start: '2026-06-01T09:00:00Z', end: '2026-06-01T10:00:00Z', rrule: 'FREQ=DAILY;UNTIL=20260605T090000' };
         expect(toICS([utcStart], { now })).toContain('\r\nRRULE:FREQ=DAILY;UNTIL=20260605T090000Z\r\n');
+        // UNTIL takes DTSTART's form: a DATE for an all-day start, local time for a floating one.
+        const rule = (event: Omit<SchedulerEvent, 'id' | 'title'>): string | undefined => /\r\nRRULE:(.*)\r\n/.exec(toICS([{ id: 'w', title: 'W', ...event }], { now }))?.[1];
+        expect([
+            rule({ start: '2027-01-01', end: '2027-01-02', allDay: true, rrule: 'FREQ=DAILY;UNTIL=20270105T000000Z' }),
+            rule({ start: '2027-01-01', end: '2027-01-02', allDay: true, rrule: 'FREQ=DAILY;UNTIL=20270105T090000' }),
+            rule({ start: '2027-01-01T09:00:00', end: '2027-01-01T10:00:00', rrule: 'FREQ=DAILY;UNTIL=20270105T090000Z' }),
+            rule({ start: '2027-01-01T09:00:00', end: '2027-01-01T10:00:00', rrule: 'FREQ=DAILY;UNTIL=20270105' }),
+            rule({ start: '2027-01-01', end: '2027-01-02', allDay: true, rrule: 'FREQ=DAILY;UNTIL=20270105' }),
+        ]).toEqual(['FREQ=DAILY;UNTIL=20270105', 'FREQ=DAILY;UNTIL=20270105', 'FREQ=DAILY;UNTIL=20270105T090000', 'FREQ=DAILY;UNTIL=20270105T235959', 'FREQ=DAILY;UNTIL=20270105']);
         expect(() => toICS([{ ...loose, start: '2026-02-30' }])).toThrow(RangeError);
         // DTSTAMP defaults to now.
         expect(toICS([loose])).toMatch(/^DTSTAMP:\d{8}T\d{6}Z\r$/m);
