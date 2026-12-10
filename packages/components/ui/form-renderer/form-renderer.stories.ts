@@ -7,9 +7,8 @@ import { FormFieldTemplateDirective } from './form-renderer.directives';
 import { FORM_RENDERER_LOCALES } from './form-renderer.locales';
 import { FormRendererActionsComponent } from './sub/form-renderer-actions.component';
 import { ButtonComponent } from '../button';
-import { InputComponent } from '../input';
 import { RatingComponent } from '../rating';
-import type { FormFieldTypeDefinition, FormSchema, FormValue } from '../../lib/form-schema';
+import type { FormCustomValidator, FormFieldTypeDefinition, FormSchema, FormValue } from '../../lib/form-schema';
 import { CONTACT_HE } from './__fixtures__/contact-he';
 import { INSURANCE_CLAIM } from './__fixtures__/insurance-claim';
 import { JOB_APPLICATION } from './__fixtures__/job-application';
@@ -83,6 +82,38 @@ const REVIEW_TYPES: readonly FormFieldTypeDefinition[] = [
     { type: 'stars', component: RatingComponent, defaultValue: 0, ruleType: 'number' },
 ];
 
+/** A sign-up whose email check is a function the schema names: the schema stays plain JSON. */
+const SIGN_UP: FormSchema = {
+    version: 1,
+    title: 'Create a work account',
+    nodes: [
+        {
+            kind: 'field', key: 'workEmail', type: 'email', label: 'Work email',
+            validators: [{ kind: 'required' }, { kind: 'email' }, { kind: 'custom', name: 'noFreeMail', params: { domains: 'gmail.com, outlook.com' }, message: 'Use your work address, not {domains}' }],
+        },
+    ],
+};
+
+const FREE_MAIL = /@(gmail|outlook)\.com$/i;
+
+/** The functions `custom` validators name, supplied at run time. */
+const SIGN_UP_VALIDATORS: Readonly<Record<string, FormCustomValidator>> = {
+    noFreeMail: (value) => (typeof value === 'string' && FREE_MAIL.test(value) ? 'Use your work address' : null),
+};
+
+/**
+ * A url field drawn by your own control, wired through `ctx`: its id for the
+ * label, the description and error ids, the invalid and required state, the
+ * disabled state, and the value.
+ */
+const URL_TEMPLATE = `<ng-template uiFormField="url" let-ctx>
+                        <input [id]="ctx.id" type="url" placeholder="https://" [value]="ctx.value ?? ''"
+                            [attr.aria-describedby]="ctx.describedBy" [attr.aria-invalid]="ctx.invalid"
+                            [required]="ctx.required" [disabled]="ctx.disabled"
+                            (input)="ctx.setValue($any($event.target).value)"
+                            class="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm aria-invalid:border-destructive disabled:opacity-50" />
+                    </ng-template>`;
+
 /**
  * Shows the job application as a submit with errors leaves it: every error
  * visible and the summary announced. Story scaffolding, not shipped.
@@ -111,7 +142,7 @@ const meta: Meta<FormRendererComponent> = {
         moduleMetadata({
             imports: [
                 FormRendererComponent, FormFieldTemplateDirective, FormRendererActionsComponent, FormRendererErrorsStoryComponent,
-                ButtonComponent, InputComponent, JsonPipe,
+                ButtonComponent, JsonPipe,
             ],
         }),
     ],
@@ -128,6 +159,10 @@ const meta: Meta<FormRendererComponent> = {
             description: 'The renderer\'s words and the language schema text resolves to. A right-to-left locale mirrors the form.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the `<form>`.' },
+        fieldTypes: { control: false, description: 'Your own field types: a `type` name, the component that draws it, its default value and how rules compare it. See Custom Types.' },
+        validators: { control: false, description: 'The functions `custom` validators name, keyed by name. See Named Validators.' },
+        formSubmit: { action: 'formSubmit', description: 'Emits the values of the visible fields on a valid submit.' },
+        validityChange: { action: 'validityChange', description: 'Emits whether the form is valid when that changes.' },
     },
     args: {
         schema: JOB_APPLICATION,
@@ -138,6 +173,8 @@ const meta: Meta<FormRendererComponent> = {
         showReset: true,
         locale: 'en',
         class: '',
+        fieldTypes: [],
+        validators: {},
     },
 };
 
@@ -156,6 +193,10 @@ const WITH_VALUE = `
             [showReset]="showReset"
             [locale]="locale"
             [class]="class"
+            [fieldTypes]="fieldTypes"
+            [validators]="validators"
+            (formSubmit)="formSubmit?.($event)"
+            (validityChange)="validityChange?.($event)"
         />
         <pre tabindex="0" class="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs" aria-label="Form value">{{ value | json }}</pre>
     </div>`;
@@ -213,7 +254,8 @@ export const Dark: Story = {
 
 /**
  * Custom mode: a `stars` type drawn by `ui-rating`, every `url` field drawn
- * by a template (a clearable input), and your own buttons in place of submit.
+ * by your template with every `ctx` state wired, and your own buttons in
+ * place of submit.
  */
 export const CustomMode: Story = {
     name: 'Custom Types, Templates and Actions',
@@ -222,11 +264,7 @@ export const CustomMode: Story = {
         template: `
             <div class="flex w-full max-w-3xl flex-col gap-4 p-4">
                 <ui-form-renderer [schema]="schema" [fieldTypes]="fieldTypes" [(value)]="value">
-                    <ng-template uiFormField="url" let-ctx>
-                        <ui-input [elementId]="ctx.id" type="url" placeholder="https://" [value]="ctx.value ?? ''"
-                            [ariaDescribedby]="ctx.describedBy ?? undefined" [disabled]="ctx.disabled" [clearable]="true"
-                            (valueChange)="ctx.setValue($event)" />
-                    </ng-template>
+                    ${URL_TEMPLATE}
                     <ui-form-renderer-actions>
                         <ui-button type="submit">Send review</ui-button>
                         <ui-button type="reset" variant="ghost">Start over</ui-button>
@@ -235,6 +273,13 @@ export const CustomMode: Story = {
                 <pre tabindex="0" class="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs" aria-label="Form value">{{ value() | json }}</pre>
             </div>`,
     }),
+};
+
+/** A `custom` validator by name: type a gmail.com address and leave the field to see its message. */
+export const NamedValidators: Story = {
+    name: 'Named Validators',
+    args: { schema: SIGN_UP, validators: SIGN_UP_VALIDATORS, showReset: false },
+    render,
 };
 
 /** At 320px every section is one column and nothing scrolls sideways, the stepper included. */

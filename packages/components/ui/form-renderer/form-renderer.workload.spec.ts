@@ -10,7 +10,9 @@ import { FormRendererComponent } from './form-renderer.component';
  * T-17 (UC-15: "a 200-field schema with 50 conditional rules renders < 150 ms
  * p95 and a keystroke re-evaluates rules/validation < 8 ms p95") — a
  * benchmark, skipped by the default run: `WORKLOAD=1 npx vitest --run <this
- * file>`. Logs the first render and the keystroke p95, best of three.
+ * file>`. Logs the first render, the keystroke p95 in a field no rule reads,
+ * and the p95 of flipping a switch five rules read (re-evaluating them and
+ * showing or hiding their fields), best of three.
  *
  * One change-detection pass is timed (`detectChanges(false)`), without the
  * dev-only `checkNoChanges` pass. Still dev mode, JIT, under TestBed — not an
@@ -61,7 +63,13 @@ function percentile(samples: readonly number[], p: number): number {
     return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 }
 
-function measureOnce(): { render: number; keystrokeP95: number } {
+interface Run {
+    readonly render: number;
+    readonly keystrokeP95: number;
+    readonly ruleP95: number;
+}
+
+function measureOnce(): Run {
     const fixture = TestBed.createComponent(Host);
     const start = performance.now();
     fixture.detectChanges(false);
@@ -76,9 +84,16 @@ function measureOnce(): { render: number; keystrokeP95: number } {
         fixture.detectChanges(false);
         samples.push(performance.now() - t0);
     }
+    const ruleSamples: number[] = [];
+    for (let i = 0; i < KEYSTROKES; i++) {
+        const t0 = performance.now();
+        renderer.setFieldValue('f3', i % 2 === 0);
+        fixture.detectChanges(false);
+        ruleSamples.push(performance.now() - t0);
+    }
     fixture.destroy();
     TestBed.resetTestingModule();
-    return { render, keystrokeP95: percentile(samples, 95) };
+    return { render, keystrokeP95: percentile(samples, 95), ruleP95: percentile(ruleSamples, 95) };
 }
 
 describe('T-17 performance', () => {
@@ -92,6 +107,7 @@ describe('T-17 performance', () => {
         const runs = Array.from({ length: RUNS }, () => measureOnce());
         const render = Math.min(...runs.map((run) => run.render));
         const keystroke = Math.min(...runs.map((run) => run.keystrokeP95));
-        console.error(`[T-17] render ${render.toFixed(1)} ms (budget 150), keystroke p95 ${keystroke.toFixed(2)} ms (budget 8); runs ${JSON.stringify(runs.map((run) => [Math.round(run.render), Number(run.keystrokeP95.toFixed(2))]))}`);
+        const rule = Math.min(...runs.map((run) => run.ruleP95));
+        console.error(`[T-17] render ${render.toFixed(1)} ms (budget 150), keystroke p95 ${keystroke.toFixed(2)} ms, rule-source switch p95 ${rule.toFixed(2)} ms (budget 8 each); runs ${JSON.stringify(runs.map((run) => [Math.round(run.render), Number(run.keystrokeP95.toFixed(2)), Number(run.ruleP95.toFixed(2))]))}`);
     });
 });

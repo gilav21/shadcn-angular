@@ -130,13 +130,14 @@ field of your model holds the whole form:
 <ui-form-renderer [formField]="f.profile" [schema]="schema" />
 ```
 
-The renderer shows its own errors as the user types. To make the **parent**
-form invalid too, run the same engine in the parent's schema. The library does
-not import `@angular/forms/signals`, so the adapter lives in your code:
+The renderer shows a field's errors once it is touched or the form is
+submitted. To make the **parent** form invalid too, run the same engine in the
+parent's schema. The library does not import `@angular/forms/signals`, so the
+adapter lives in your code:
 
 ```ts
 import { validate, type ValidationError } from '@angular/forms/signals';
-import { validateFormValue, withFormDefaults, type FormErrors } from './lib/form-schema';
+import { validateFormValue, withFormDefaults, type FormErrors } from './components/lib/form-schema';
 
 function schemaErrors(errors: FormErrors): ValidationError[] {
   return Object.entries(errors).flatMap(([key, list]) =>
@@ -156,9 +157,9 @@ parent model holds only what you put there, and `validateFormValue` judges a
 value literally — a missing switch is "empty", not "off". Adding the schema's
 defaults first makes the parent agree with what the renderer shows. Hidden
 fields (`visibleWhen` false) are never validated and are dropped from the
-submitted value.
+submitted value, unless you set `keepHiddenValues`.
 
-With Reactive Forms, `formSchemaValidator` from `lib/form-schema-reactive` does
+With Reactive Forms, `formSchemaValidator` from `./components/lib/form-schema-reactive` does
 the same and adds the defaults for you:
 
 ```ts

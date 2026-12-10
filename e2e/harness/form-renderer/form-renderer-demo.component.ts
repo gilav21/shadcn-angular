@@ -43,7 +43,8 @@ const JOB_APPLICATION: FormSchema = {
     imports: [FormRendererComponent],
     template: `
         <main class="p-8">
-            <ui-form-renderer data-testid="root" [schema]="schema" (formSubmit)="submitted.set($event)" />
+            <ui-form-renderer data-testid="root" [schema]="schema" (formSubmit)="onSubmit($event)" />
+            <p data-testid="submissions">{{ submissions() }}</p>
             <pre data-testid="submitted">{{ submitted() ? json(submitted()) : '' }}</pre>
         </main>
     `,
@@ -51,6 +52,12 @@ const JOB_APPLICATION: FormSchema = {
 export class FormRendererDemoComponent {
     protected readonly schema = JOB_APPLICATION;
     protected readonly submitted = signal<FormValue | null>(null);
+    protected readonly submissions = signal(0);
+
+    protected onSubmit(value: FormValue): void {
+        this.submitted.set(value);
+        this.submissions.update((count) => count + 1);
+    }
 
     protected json(value: FormValue | null): string {
         return JSON.stringify(value);

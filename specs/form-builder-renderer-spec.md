@@ -821,3 +821,29 @@ follow-up and the plural categories (task 6), both recorded above.
   - number fields are stored as strings;
   - a shipped file imports `@angular/forms/signals`;
   - Next skips the step check.
+- **Spec gap:** §3.3 DX lists five docs. Only "Signal Forms" and "Reactive
+  Forms" belong to a task row (row 7's `docs/signal-forms.md` section, which
+  covers both). "Store forms in your database", "Custom field types" and
+  "Conditional fields" are in no row, so they are **deferred to the lead**.
+  Until then the demo page and the stories show all three with copy-paste
+  code.
+- Round 1 scored 86. Fixed:
+  - The e2e asserted "blocked" only as an empty output, which passes before
+    a wrong submission renders. It now sees the revealed Visa type field's
+    required error first, and counts the submissions: 0, 0, then exactly 1.
+  - T-17 typed only into a field no rule reads. A second series now flips
+    `f3`, which five rules read, so rule re-evaluation is measured too:
+    render 42.5 ms, keystroke p95 0.70 ms, rule-source switch p95 **1.80 ms**
+    (budget 8).
+  - Storybook now covers every input: `fieldTypes` and `validators` argTypes,
+    the two outputs wired to actions, and a Named Validators story
+    (`noFreeMail`).
+  - The custom url template (story, live demo and snippet) is now a plain
+    `<input>` wired to every `ctx` state, `aria-invalid` and `required`
+    included. `ui-input` has no `aria-invalid` input, so it could not be
+    wired. The snippet text matches the live template.
+  - The demo gained snippets for steps and RTL, and a Signal Forms section
+    using the docs' adapter. Its instructions now quote the switch's real
+    label.
+  - Docs: errors show once touched or submitted; consumer import paths; the
+    `keepHiddenValues` exception.

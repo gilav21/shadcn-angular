@@ -2682,12 +2682,12 @@
       "lines": 234
     },
     "form-renderer/form-renderer.stories.ts": {
-      "bytes": 11718,
-      "lines": 250
+      "bytes": 14027,
+      "lines": 295
     },
     "form-renderer/form-renderer.workload.spec.ts": {
-      "bytes": 4524,
-      "lines": 97
+      "bytes": 5185,
+      "lines": 113
     },
     "form-renderer/index.ts": {
       "bytes": 374,
