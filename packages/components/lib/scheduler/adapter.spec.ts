@@ -1,0 +1,163 @@
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { SCHEDULER_EVENT_ADAPTER, defineSchedulerAdapter, dimensionKeys } from './adapter';
+import type { SchedulerAdapter, SchedulerPatch } from './adapter';
+import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
+import { CLINIC_APPOINTMENTS } from './__fixtures__/clinic-appointments';
+import { ROSTER_SHIFTS, ROSTER_ZONE } from './__fixtures__/hospital-roster';
+import type { Shift } from './__fixtures__/hospital-roster';
+import { TIMETABLE_LECTURES } from './__fixtures__/university-timetable';
+import type { Lecture } from './__fixtures__/university-timetable';
+import type { SchedulerEvent } from './types';
+
+const HOUR = 3_600_000;
+const shiftById = (id: string): Shift => {
+    const found = ROSTER_SHIFTS.find(shift => shift.id === id);
+    if (!found) throw new Error(`no shift ${id}`);
+    return found;
+};
+const lectureByCode = (code: string): Lecture => {
+    const found = TIMETABLE_LECTURES.find(lecture => lecture.code === code);
+    if (!found) throw new Error(`no lecture ${code}`);
+    return found;
+};
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+describe('defineSchedulerAdapter', () => {
+    it('T-1: property accessors read and write the roster\'s own fields', () => {
+        const night = shiftById('w06-19-night');
+        expect(shiftAdapter.id(night)).toBe('w06-19-night');
+        expect(shiftAdapter.title(night)).toBe('nurse · ward-b');
+        expect(shiftAdapter.type(night)).toBe('shift');
+        expect(shiftAdapter.start(night, ROSTER_ZONE)).toBe(Date.parse('2026-03-19T21:00:00Z'));
+        expect(shiftAdapter.end(night, ROSTER_ZONE)).toBe(Date.parse('2026-03-20T05:00:00Z'));
+        expect(shiftAdapter.dimensionKeys(night, 'worker')).toEqual(['w06']);
+        expect(shiftAdapter.dimensions).toEqual(['worker', 'ward']);
+
+        const start = Date.parse('2026-03-19T20:00:00Z');
+        const moved = shiftAdapter.write(night, { start, end: start + 8 * HOUR }, ROSTER_ZONE);
+        expect(moved).toEqual({ ...night, startsAt: '2026-03-19T21:00:00+01:00', endsAt: '2026-03-20T05:00:00+01:00' });
+        expect(night.startsAt).toBe('2026-03-19T22:00:00+01:00');
+
+        const reassigned = shiftAdapter.write(night, { dimensions: { worker: ['w04'] }, values: { breakMin: 45 } }, ROSTER_ZONE);
+        expect(reassigned).toEqual({ ...night, workerId: 'w04', breakMin: 45 });
+        expect(shiftAdapter.write(night, { dimensions: { worker: [] } }, ROSTER_ZONE).workerId).toBeNull();
+
+        const created = shiftAdapter.create({ id: 's-new', start, end: start + 8 * HOUR, dimensions: { worker: ['w02'], ward: ['ward-a'] }, values: { role: 'nurse', breakMin: 30 } }, ROSTER_ZONE);
+        expect(created).toEqual({ id: 's-new', workerId: 'w02', wardId: 'ward-a', startsAt: '2026-03-19T21:00:00+01:00', endsAt: '2026-03-20T05:00:00+01:00', role: 'nurse', breakMin: 30 });
+    });
+
+    it('T-2: function accessors require patch; the dev-mode error names the field', () => {
+        vi.stubGlobal('ngDevMode', true);
+        const base = { id: 'code' as const, duration: (lecture: Lecture) => lecture.slot.minutes };
+        expect(() => defineSchedulerAdapter<Lecture>({ ...base, start: lecture => lecture.slot.begin }))
+            .toThrow('`start` is read with a function, so the scheduler cannot move items; provide `patch()`');
+        expect(() => defineSchedulerAdapter<Lecture>({ ...base, start: 'rule', dimensions: { room: lecture => lecture.roomIds } }))
+            .toThrow('`dimensions.room` is read with a function, so the scheduler cannot reassign items; provide `patch()`');
+        expect(() => defineSchedulerAdapter<Lecture>({ ...base, start: 'rule' }))
+            .toThrow('`duration` is read with a function, so the scheduler cannot resize items; provide `patch()`');
+        expect(() => defineSchedulerAdapter<Lecture>({ id: 'code', start: 'rule', end: 'rule', recurrence: { rrule: lecture => lecture.rule } }))
+            .toThrow('`recurrence.rrule` is read with a function, so the scheduler cannot edit series; provide `patch()`');
+
+        // With patch, or outside dev mode, the definition stands.
+        expect(lectureAdapter.start(lectureByCode('PH110'))).toBe(Date.parse('2026-03-04T08:00:00Z'));
+        vi.stubGlobal('ngDevMode', false);
+        const unchecked = defineSchedulerAdapter<Lecture>({ ...base, start: lecture => lecture.slot.begin });
+        expect(() => unchecked.write(lectureByCode('PH110'), { start: 0 })).toThrow('`start` is read with a function');
+    });
+
+    // Each value is read in Berlin and moved to 07:00 Berlin time (05:00 UTC) on
+    // 30 March, after the DST change, or to that day's midnight for a date.
+    const SEVEN_CEST = Date.parse('2026-03-30T05:00:00Z');
+    it.each([
+        { shape: 'the display zone\'s offset, seconds', value: '2026-03-16T07:00:00+01:00', read: '2026-03-16T06:00:00Z', to: SEVEN_CEST, written: '2026-03-30T07:00:00+02:00' },
+        { shape: 'offset without colon, minutes', value: '2026-03-16T07:00+0100', read: '2026-03-16T06:00:00Z', to: SEVEN_CEST, written: '2026-03-30T07:00+0200' },
+        { shape: 'UTC with milliseconds', value: '2026-03-16T06:00:00.000Z', read: '2026-03-16T06:00:00Z', to: SEVEN_CEST, written: '2026-03-30T05:00:00.000Z' },
+        { shape: 'a foreign offset, kept fixed', value: '2026-03-16T01:00:00-05:00', read: '2026-03-16T06:00:00Z', to: SEVEN_CEST, written: '2026-03-30T00:00:00-05:00' },
+        { shape: 'floating (no offset)', value: '2026-03-16T07:00:00', read: '2026-03-16T06:00:00Z', to: SEVEN_CEST, written: '2026-03-30T07:00:00' },
+        { shape: 'date only', value: '2026-03-16', read: '2026-03-15T23:00:00Z', to: Date.parse('2026-03-29T22:00:00Z'), written: '2026-03-30' },
+    ])('T-3: an ISO string keeps its own form when written back: $shape', ({ value, read, to, written }) => {
+        type Row = { id: string; at: string; until: string };
+        const adapter = defineSchedulerAdapter<Row>({ id: 'id', start: 'at', end: 'until' });
+        const row: Row = { id: 'r', at: value, until: value };
+        expect(adapter.start(row, ROSTER_ZONE)).toBe(Date.parse(read));
+        const roundTripped = adapter.write(row, { start: to }, ROSTER_ZONE);
+        expect(roundTripped.at).toBe(written);
+        expect(adapter.start(roundTripped, ROSTER_ZONE)).toBe(to);
+    });
+
+    it('T-3: a Date stays a Date, epoch stays epoch, and a duration accessor is read and written in minutes', () => {
+        const ph110 = lectureByCode('PH110');
+        expect(lectureAdapter.end(ph110)).toBe(lectureAdapter.start(ph110) + 90 * 60_000);
+        const begin = Date.parse('2026-03-04T10:00:00Z');
+        const moved = lectureAdapter.write(ph110, { start: begin, end: begin + 2 * HOUR });
+        expect(moved.slot).toEqual({ begin: new Date(begin), minutes: 120 });
+
+        const visit = CLINIC_APPOINTMENTS[0];
+        const later = apptAdapter.write(visit, { start: visit.start + HOUR, end: visit.end + HOUR });
+        expect(later).toEqual({ ...visit, start: visit.start + HOUR, end: visit.end + HOUR });
+
+        const patches: SchedulerPatch<Lecture>[] = [];
+        const spy = defineSchedulerAdapter<Lecture>({ ...lectureAdapter.config, patch: (lecture, patch) => (patches.push(patch), lecture) });
+        spy.write(ph110, { start: begin, end: begin + 45 * 60_000 });
+        expect(patches[0]).toMatchObject({ start: new Date(begin), durationMinutes: 45 });
+        expect(patches[0].end).toEqual(new Date(begin + 45 * 60_000));
+    });
+
+    it('T-3: end before start reads as zero length', () => {
+        const row = { ...CLINIC_APPOINTMENTS[0], end: CLINIC_APPOINTMENTS[0].start - HOUR };
+        expect(apptAdapter.end(row)).toBe(row.start);
+    });
+
+    it('T-4: SCHEDULER_EVENT_ADAPTER reads and writes SchedulerEvent', () => {
+        const event: SchedulerEvent = {
+            id: 'standup', title: 'Standup', start: '2026-03-02T09:00:00-05:00', end: '2026-03-02T09:15:00-05:00',
+            timeZone: 'America/New_York', rrule: 'FREQ=WEEKLY;BYDAY=MO', exdates: ['2026-03-09T09:00:00-04:00'], calendarId: 'team',
+        };
+        const adapter: SchedulerAdapter<SchedulerEvent> = SCHEDULER_EVENT_ADAPTER;
+        expect(adapter.title(event)).toBe('Standup');
+        expect(adapter.timeZone(event)).toBe('America/New_York');
+        expect(adapter.dimensionKeys(event, 'calendar')).toEqual(['team']);
+        expect(adapter.recurrence(event)).toEqual({ rrule: 'FREQ=WEEKLY;BYDAY=MO', exdates: [Date.parse('2026-03-09T13:00:00Z')], rdates: [] });
+        // The event's own zone decides the offset written back: EDT after 8 March.
+        const moved = adapter.write(event, { start: Date.parse('2026-03-16T13:00:00Z'), end: Date.parse('2026-03-16T13:15:00Z') });
+        expect(moved).toEqual({ ...event, start: '2026-03-16T09:00:00-04:00', end: '2026-03-16T09:15:00-04:00' });
+        const allDay: SchedulerEvent = { id: 'h', title: 'Holiday', start: '2026-12-25', end: '2026-12-26' };
+        expect(adapter.allDay(allDay)).toBe(true);
+        expect(adapter.allDay(event)).toBe(false);
+        expect(adapter.write(event, { exdates: [], rrule: null })).toEqual({ ...event, exdates: [], rrule: undefined });
+    });
+});
+
+describe('dimensionKeys', () => {
+    it('T-5: one key or many always come back as an array; empty values mean unassigned', () => {
+        type Booking = { id: string; at: number; to: number; room?: string | number | null; people: string[] };
+        const adapter = defineSchedulerAdapter<Booking>({ id: 'id', start: 'at', end: 'to', dimensions: { room: 'room', person: 'people' } });
+        const booking = (room: Booking['room'], people: string[] = []): Booking => ({ id: 'b', at: 0, to: 1, room, people });
+        expect(dimensionKeys(booking('A'), 'room', adapter)).toEqual(['A']);
+        expect(dimensionKeys(booking(7), 'room', adapter)).toEqual(['7']);
+        expect(dimensionKeys(booking('A', ['ana', 'ben', 'ana', '']), 'person', adapter)).toEqual(['ana', 'ben']);
+        for (const empty of [undefined, null, '']) expect(dimensionKeys(booking(empty), 'room', adapter)).toEqual([]);
+        expect(dimensionKeys(booking('A'), 'building', adapter)).toEqual([]);
+        expect(lectureAdapter.dimensionKeys(lectureByCode('CS102'), 'teacher')).toEqual(['t-cohen', 't-levi']);
+    });
+});
+
+describe('adapter types', () => {
+    it('T-20: accessors are checked against T and the developer\'s own type flows through', () => {
+        expectTypeOf(shiftAdapter).toEqualTypeOf<SchedulerAdapter<Shift>>();
+        expectTypeOf(shiftAdapter.write).returns.toEqualTypeOf<Shift>();
+        expectTypeOf(lectureAdapter.create).returns.toEqualTypeOf<Lecture>();
+        expectTypeOf<Parameters<NonNullable<typeof lectureAdapter.config.patch>>[0]>().toEqualTypeOf<Lecture>();
+        // @ts-expect-error grade is optional, not a time value
+        defineSchedulerAdapter<Shift>({ id: 'id', start: 'grade', end: 'endsAt' });
+        // @ts-expect-error breakMin is a number, not a title
+        defineSchedulerAdapter<Shift>({ id: 'id', start: 'startsAt', end: 'endsAt', title: 'breakMin' });
+        // @ts-expect-error not a property of Shift
+        defineSchedulerAdapter<Shift>({ id: 'id', start: 'startsAt', end: 'endsAt', dimensions: { worker: 'worker' } });
+        expect(shiftAdapter.config.start).toBe('startsAt');
+    });
+});

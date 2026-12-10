@@ -1,0 +1,99 @@
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { applyFormValue, createItem, formFieldKeys, itemFormValue, resolveItemType } from './item-types';
+import type { SchedulerItemType } from './item-types';
+import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
+import { CLINIC_APPOINTMENTS } from './__fixtures__/clinic-appointments';
+import type { Appt } from './__fixtures__/clinic-appointments';
+import { ROSTER_SHIFTS, ROSTER_ZONE } from './__fixtures__/hospital-roster';
+import type { Shift } from './__fixtures__/hospital-roster';
+
+const MINUTE = 60_000;
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+const SHIFT_FORM = {
+    version: 1,
+    nodes: [
+        { kind: 'field', key: 'workerId', type: 'select', label: 'Worker' },
+        {
+            kind: 'section', label: 'Details', children: [
+                { kind: 'field', key: 'role', type: 'radio', label: 'Role', validators: [{ kind: 'required' }] },
+                { kind: 'field', key: 'breakMin', type: 'number', label: 'Break (minutes)' },
+            ],
+        },
+        { kind: 'text', content: 'Breaks are unpaid.' },
+    ],
+};
+
+const shiftType: SchedulerItemType<Shift> = {
+    id: 'shift', label: 'Shift', color: 'var(--chart-2)', defaultDuration: 8 * 60, form: SHIFT_FORM,
+    defaults: draft => ({ breakMin: draft.durationMinutes >= 6 * 60 ? 30 : 0, role: 'nurse' }),
+};
+
+const apptTypes: SchedulerItemType<Appt>[] = [
+    { id: 'first', label: 'First visit', defaultDuration: 30 },
+    {
+        id: 'follow-up', label: 'Follow-up', defaultDuration: 15, creatable: true,
+        form: { version: 1, nodes: [{ kind: 'field', key: 'patient', type: 'text', label: 'Patient' }] },
+        toFormValue: appt => ({ patient: appt.patientName }),
+        fromFormValue: values => ({ patientName: String(values['patient']) }),
+    },
+];
+
+describe('item types', () => {
+    it('T-6: an item resolves to its own type; an unknown type falls back to the first with a dev warning', () => {
+        vi.stubGlobal('ngDevMode', true);
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const followUp = CLINIC_APPOINTMENTS.find(appt => appt.kind === 'follow-up');
+        expect(resolveItemType(followUp as Appt, apptAdapter, apptTypes)?.id).toBe('follow-up');
+        expect(warn).not.toHaveBeenCalled();
+
+        const odd = { ...CLINIC_APPOINTMENTS[0], kind: 'telehealth' } as unknown as Appt;
+        expect(resolveItemType(odd, apptAdapter, apptTypes)?.id).toBe('first');
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('"telehealth"'));
+        expect(resolveItemType(odd, apptAdapter, [])).toBeUndefined();
+    });
+
+    it('T-6: a new item gets the type\'s defaults and default duration, under the values the user gave', () => {
+        const start = Date.parse('2026-03-23T06:00:00Z');
+        const created = createItem(shiftAdapter, shiftType, { id: 'new', start, dimensions: { worker: ['w02'], ward: ['ward-a'] }, values: { role: 'doctor' } }, ROSTER_ZONE);
+        expect(created).toEqual({
+            id: 'new', workerId: 'w02', wardId: 'ward-a', role: 'doctor', breakMin: 30,
+            startsAt: '2026-03-23T07:00:00+01:00', endsAt: '2026-03-23T15:00:00+01:00',
+        });
+        const short = createItem(shiftAdapter, shiftType, { id: 'short', start, end: start + 4 * 60 * MINUTE, dimensions: {}, values: {} }, ROSTER_ZONE);
+        expect(short.breakMin).toBe(0);
+        expect(short.endsAt).toBe('2026-03-23T11:00:00+01:00');
+        // No type: a 60-minute default.
+        expect(createItem(apptAdapter, undefined, { id: 'a', start, dimensions: {}, values: {} }).end).toBe(start + 60 * MINUTE);
+    });
+
+    it('T-7: form fields read and write the item\'s properties of the same key, at any depth', () => {
+        expect(formFieldKeys(SHIFT_FORM)).toEqual(['workerId', 'role', 'breakMin']);
+        expect(formFieldKeys(undefined)).toEqual([]);
+        const shift = ROSTER_SHIFTS[0];
+        expect(itemFormValue(shift, shiftType)).toEqual({ workerId: shift.workerId, role: shift.role, breakMin: shift.breakMin });
+        // Keys that are not fields of the form are not written.
+        const edited = applyFormValue(shift, { workerId: 'w09', breakMin: 15, wardId: 'ward-c' }, shiftType, shiftAdapter, ROSTER_ZONE);
+        expect(edited).toEqual({ ...shift, workerId: 'w09', breakMin: 15 });
+    });
+
+    it('T-7: custom toFormValue / fromFormValue hooks map anything else', () => {
+        const followUp = apptTypes[1];
+        const visit = CLINIC_APPOINTMENTS[2];
+        expect(itemFormValue(visit, followUp)).toEqual({ patient: visit.patientName });
+        expect(applyFormValue(visit, { patient: 'Yael Cohen-Katz' }, followUp, apptAdapter)).toEqual({ ...visit, patientName: 'Yael Cohen-Katz' });
+        const created = createItem(apptAdapter, followUp, { id: 'n', start: 0, dimensions: { doctor: ['dr-b'] }, values: { patient: 'Gil Amar' } });
+        expect(created).toEqual({ apptId: 'n', doctor: 'dr-b', kind: 'follow-up', start: 0, end: 15 * MINUTE, patientName: 'Gil Amar' });
+    });
+
+    it('T-20: item types and their hooks are typed as the developer\'s T', () => {
+        expectTypeOf(shiftType.defaults).parameter(0).toHaveProperty('durationMinutes').toEqualTypeOf<number>();
+        expectTypeOf(createItem(shiftAdapter, shiftType, { id: 'x', start: 0, dimensions: {}, values: {} })).toEqualTypeOf<Shift>();
+        expectTypeOf<ReturnType<NonNullable<SchedulerItemType<Shift>['fromFormValue']>>>().toEqualTypeOf<Partial<Shift>>();
+        expect(shiftType.id).toBe('shift');
+    });
+});
