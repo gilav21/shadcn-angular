@@ -79,8 +79,8 @@ export function jumpIndex(
     switch (key) {
         case 'Home': return enabled[0] ?? current;
         case 'End': return enabled.at(-1) ?? current;
-        case 'PageDown': return enabled.filter(i => i > current && i <= current + PAGE).pop() ?? current;
-        case 'PageUp': return enabled.find(i => i < current && i >= current - PAGE) ?? current;
+        case 'PageDown': return Math.max(current, ...enabled.filter(i => i > current && i <= current + PAGE));
+        case 'PageUp': return Math.min(current, ...enabled.filter(i => i < current && i >= current - PAGE));
         default: return null;
     }
 }
