@@ -6929,6 +6929,7 @@
       "form-renderer/sub/form-renderer-section.component.ts"
     ],
     "libFiles": [
+      "form-schema-reactive.ts",
       "form-schema.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",

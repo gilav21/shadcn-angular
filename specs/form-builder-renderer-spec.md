@@ -630,3 +630,34 @@ score, 89.** Fixed after the cap:
 
 Mutation check: **36/36 killed**. **Open:** the `ui-stepper` `aria-current`
 follow-up and the plural categories (task 6), both recorded above.
+
+**Task 5 — Signal Forms, Reactive Forms: decisions and spec bugs.**
+- *One CVA serves both form systems.* The renderer provides
+  `NG_VALUE_ACCESSOR` and keeps its `value` model. Under Signal Forms, the
+  `[formField]` directive binds through the CVA, because a provided accessor is
+  used. T-9 shows the round trip works either way, and the renderer imports
+  only `@angular/forms`.
+- *Defaults stay out of the parent's value.* `writeValue` shows the defaults
+  for keys the parent's value lacks, but does not report them back, so a
+  `FormControl` stays pristine until the user edits. As a result a parent
+  model holds no defaults until an edit or a `reset()` (which does report).
+  **Spec bug:** UC-8/UC-9 validate the parent's value, which would then judge
+  a defaulted field (`skills: ['angular']`) as empty. Fixed in the engine:
+  `validateFormValue` now judges a missing key by its default, because that is
+  what a renderer shows. `formSchemaValidator` and a Signal Forms `validate()`
+  therefore agree with the screen. This changes `lib/form-schema.ts`
+  (tasks 1–2); the tasks 1–2 tests still pass unchanged.
+- *Touched* is reported to the parent when a field is touched (focus leaves
+  it); `setDisabledState` disables the whole form.
+- *`formSchemaValidator(schema, options)`* lives in `lib/form-schema-reactive.ts`
+  and imports types only from `@angular/forms`. It reports
+  `{ formSchema: FormErrors }`, and treats a `null` value (a reset control) as
+  an empty form. It is listed in the component's `libFiles` (added by hand:
+  nothing in the component imports it) and exported from the `ui` barrel.
+- *T-10:* the Angular-20 scan now asserts that it sees the renderer, its field
+  sub-component, `form-schema.ts` and `form-schema-reactive.ts`. The scanned
+  `ui/` + `lib/` sources rose from 1674 (at `ef945a45`) to 1690.
+- Mutation check: **11/13 killed**. Two survivors are equivalent mutants:
+  removing the `null` guard in `writeValue` and in `formSchemaValidator`
+  changes nothing, because spreading `null` gives `{}`. The `writeValue` guard
+  was then removed as dead code.

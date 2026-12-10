@@ -728,9 +728,12 @@ export function validateFieldValue(field: CompiledFormField, state: FormFieldSta
 /**
  * Every failing visible, enabled field of `value`. Hidden and disabled fields
  * are skipped, as Angular skips disabled controls. A valid value gives `{}`.
+ * A key `value` lacks is judged by its default, because that is what a
+ * renderer shows for it: a parent form's model need not carry the defaults.
  */
-export function validateFormValue(schema: FormSchema, value: FormValue, options: FormValidateOptions = {}): FormErrors {
+export function validateFormValue(schema: FormSchema, given: FormValue, options: FormValidateOptions = {}): FormErrors {
     const compiled = compileFormSchema(schema, options.fieldTypes);
+    const value: FormValue = { ...defaultFormValue(schema, options.fieldTypes), ...given };
     const states = evaluateFormState(compiled, value);
     const errors: FormErrors = {};
     let visibleOnly: FormValue | undefined;

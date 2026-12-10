@@ -1,8 +1,10 @@
 import { Component, signal, type Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { formSchemaValidator } from '../../lib/form-schema-reactive';
 import { defaultFormValue, pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormSchema, type FormValue } from '../../lib/form-schema';
 import { CheckboxComponent } from '../checkbox';
 import { ChipListComponent } from '../chip-list';
@@ -48,14 +50,16 @@ class Host {
     readonly submitted: FormValue[] = [];
 }
 
-let fixture: ComponentFixture<Host>;
+/** The fixture the helpers read; any host component. */
+let fixture: ComponentFixture<unknown>;
 
 async function render(schema: FormSchema = JOB_APPLICATION, value: FormValue = {}): Promise<Host> {
-    fixture = TestBed.createComponent(Host);
-    fixture.componentInstance.schema.set(schema);
-    fixture.componentInstance.value.set(value);
+    const created = TestBed.createComponent(Host);
+    fixture = created;
+    created.componentInstance.schema.set(schema);
+    created.componentInstance.value.set(value);
     await settle();
-    return fixture.componentInstance;
+    return created.componentInstance;
 }
 
 async function settle(): Promise<void> {
@@ -579,5 +583,60 @@ describe('T-8 submit, reset, focus', () => {
         expect(nativeIn('firstName').value).toBe('');
         expect(shownErrors()).toBe(0);
         expect(summaryText()).toBe('');
+    });
+});
+
+@Component({
+    imports: [FormRendererComponent, ReactiveFormsModule],
+    template: `<ui-form-renderer [formControl]="control" [schema]="schema" />`,
+})
+class ReactiveHost {
+    readonly schema = JOB_APPLICATION;
+    readonly control = new FormControl<FormValue | null>({ firstName: 'Ada' }, formSchemaValidator(JOB_APPLICATION));
+}
+
+describe('T-11 Reactive Forms', () => {
+    it('[formControl] round-trips the value, formSchemaValidator drives valid, and disable/touched reach the form', async () => {
+        const reactive = TestBed.createComponent(ReactiveHost);
+        fixture = reactive;
+        await settle();
+        const control = reactive.componentInstance.control;
+        expect(nativeIn('firstName').value).toBe('Ada');
+        // Missing keys show their defaults without making the control dirty.
+        expect(nativeIn('yearsExperience').value).toBe('3');
+        expect(control.pristine).toBe(true);
+        expect(control.valid).toBe(false);
+        expect(Object.keys(control.errors?.['formSchema'] ?? {})).toEqual(['lastName', 'email', 'cv', 'skills']);
+
+        await type('lastName', 'Lovelace');
+        expect(control.value).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace', yearsExperience: 3 });
+        expect(control.dirty).toBe(true);
+        expect(control.touched).toBe(false);
+        await blur('lastName');
+        expect(control.touched).toBe(true);
+
+        control.setValue({ firstName: 'Grace', lastName: 'Hopper', email: 'grace@navy.mil', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] });
+        await settle();
+        expect(nativeIn('firstName').value).toBe('Grace');
+        expect(control.valid).toBe(true);
+
+        control.disable();
+        await settle();
+        expect(nativeIn('firstName').disabled).toBe(true);
+        control.enable();
+        await settle();
+        expect(nativeIn('firstName').disabled).toBe(false);
+
+        // A reset FormControl (null) shows the defaults again.
+        control.reset();
+        await settle();
+        expect(nativeIn('firstName').value).toBe('');
+        expect(nativeIn('yearsExperience').value).toBe('3');
+
+        // The renderer's own reset reports the defaults to the form.
+        await type('firstName', 'Ada');
+        renderer().reset();
+        await settle();
+        expect(control.value).toEqual(defaultFormValue(JOB_APPLICATION));
     });
 });

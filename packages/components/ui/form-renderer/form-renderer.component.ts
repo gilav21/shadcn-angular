@@ -15,6 +15,7 @@ import {
     untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
 import {
     collectFields,
     compileFormSchema,
@@ -68,10 +69,13 @@ const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabind
     imports: [NgTemplateOutlet, ButtonComponent, SeparatorComponent, StepperComponent, FormRendererFieldComponent, FormRendererSectionComponent],
     templateUrl: './form-renderer.component.html',
     styleUrl: './form-renderer.component.css',
-    providers: [{ provide: FORM_RENDERER, useExisting: forwardRef(() => FormRendererComponent) }],
+    providers: [
+        { provide: FORM_RENDERER, useExisting: forwardRef(() => FormRendererComponent) },
+        { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => FormRendererComponent), multi: true },
+    ],
     host: { class: 'block', '[attr.dir]': 'dir()' },
 })
-export class FormRendererComponent implements FormRendererContext {
+export class FormRendererComponent implements FormRendererContext, ControlValueAccessor {
     /** The form to render. A schema with mistakes shows the dev panel listing them instead of the form. */
     readonly schema = input.required<FormSchema>();
     /** The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults. */
@@ -110,6 +114,8 @@ export class FormRendererComponent implements FormRendererContext {
     private readonly rebuilds = signal(0);
     readonly generation = this.rebuilds.asReadonly();
     readonly strings = this.i18n.t;
+    private onChange: (value: FormValue) => void = () => undefined;
+    private onTouched: () => void = () => undefined;
     /** The last value the renderer itself produced; any other value was written from outside. */
     private produced: FormValue | undefined;
     protected readonly announcement = signal('');
@@ -224,10 +230,32 @@ export class FormRendererComponent implements FormRendererContext {
     setFieldValue(key: string, value: unknown): void {
         this.value.update((current) => ({ ...current, [key]: value }));
         this.produced = this.value();
+        this.onChange(this.value());
     }
 
     touchField(key: string): void {
         this.models().get(key)?.touched.set(true);
+        this.onTouched();
+    }
+
+    /**
+     * ControlValueAccessor: a value from a parent form. Keys it lacks show their
+     * defaults; they are not reported back, so the control stays pristine.
+     */
+    writeValue(value: FormValue | null): void {
+        this.value.set({ ...defaultFormValue(this.schema(), this.fieldTypes()), ...value });
+    }
+
+    registerOnChange(fn: (value: FormValue) => void): void {
+        this.onChange = fn;
+    }
+
+    registerOnTouched(fn: () => void): void {
+        this.onTouched = fn;
+    }
+
+    setDisabledState(isDisabled: boolean): void {
+        this.parentDisabled.set(isDisabled);
     }
 
     /** Shows every field's errors, as a submit does. */
@@ -279,6 +307,7 @@ export class FormRendererComponent implements FormRendererContext {
     reset(): void {
         this.value.set(defaultFormValue(this.schema(), this.fieldTypes()));
         this.produced = this.value();
+        this.onChange(this.value());
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
         this.announcement.set('');
         this.stepStatus.set('');

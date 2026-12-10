@@ -2658,12 +2658,12 @@
       "lines": 70
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 32164,
-      "lines": 583
+      "bytes": 34769,
+      "lines": 642
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 17480,
-      "lines": 387
+      "bytes": 18526,
+      "lines": 416
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3100,
@@ -2898,8 +2898,8 @@
       "lines": 2
     },
     "index.ts": {
-      "bytes": 6319,
-      "lines": 187
+      "bytes": 6364,
+      "lines": 188
     },
     "infinite-canvas/addons/node-editor-context-menu/index.ts": {
       "bytes": 156,
@@ -7367,13 +7367,21 @@
       "bytes": 4026,
       "lines": 122
     },
+    "form-schema-reactive.spec.ts": {
+      "bytes": 2130,
+      "lines": 37
+    },
+    "form-schema-reactive.ts": {
+      "bytes": 1166,
+      "lines": 23
+    },
     "form-schema.spec.ts": {
       "bytes": 36239,
       "lines": 569
     },
     "form-schema.ts": {
-      "bytes": 51956,
-      "lines": 1084
+      "bytes": 52197,
+      "lines": 1087
     },
     "grapheme.ts": {
       "bytes": 2422,
