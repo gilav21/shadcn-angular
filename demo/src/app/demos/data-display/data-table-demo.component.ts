@@ -920,7 +920,7 @@ export class DataTableDemoComponent {
     "columns: ColumnDef<Payment>[] = [",
     "  { accessorKey: 'amount', header: 'Amount', filterType: 'number' },",
     "  { accessorKey: 'status', header: 'Status', filterType: 'select',",
-    "    filterOptions: [{ label: 'Success', value: 'success' }, { label: 'Failed', value: 'failed' }] },",
+    "    filterOptions: ['success', 'processing', 'pending', 'failed'].map((s) => ({ label: s, value: s })) },",
     "  { accessorKey: 'clientName', header: 'Client' },   // no type: text, plus > < between",
     "];",
     "",

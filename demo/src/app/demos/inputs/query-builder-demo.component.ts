@@ -256,9 +256,9 @@ export class QueryBuilderDemoComponent {
     '// In the browser:',
     'const matches = customers.filter((c) => evaluateQuery(this.query(), c, this.fields));',
     '// On the server: placeholders only, field names checked against `fields`.',
-    "const { sql, params } = toSql(query, fields, { dialect: 'postgres' });",
+    "const { sql, params } = toSql(this.query(), this.fields, { dialect: 'postgres' });",
     '// In a URL, and back:',
-    'const text = serializeQuery(query);',
+    'const text = serializeQuery(this.query());',
     'const parsed = parseQuery(text);   // { ok: true, query } or { ok: false, error }',
   ].join('\n');
 
