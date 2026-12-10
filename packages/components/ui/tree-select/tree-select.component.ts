@@ -162,7 +162,7 @@ export class TreeSelectComponent implements ControlValueAccessor {
   protected readonly triggerLabel = computed(() => {
     if (this.ariaLabelledby()) return null;
     // An aria-label outranks a `<label for>`, so the placeholder names the trigger only while nothing else does.
-    return this.ariaLabel() ?? (this.hasLabel() ? null : (this.placeholder() ?? this.t().selectPlaceholder));
+    return this.ariaLabel() || (this.hasLabel() ? null : (this.placeholder() ?? this.t().selectPlaceholder));
   });
 
   selectedNode = computed(() => {

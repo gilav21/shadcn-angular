@@ -279,7 +279,7 @@ describe('TreeSelect — the tree shows the control value', () => {
     imports: [TreeSelectComponent]
 })
 class TallTreeSelectHostComponent {
-    nodes: TreeNode[] = Array.from({ length: 80 }, (_, i) => ({ key: `n${i}`, label: `Folder ${i}` }));
+    readonly nodes: TreeNode[] = Array.from({ length: 80 }, (_, i) => ({ key: `n${i}`, label: `Folder ${i}` }));
 }
 
 describe('TreeSelect — a tree taller than the viewport', () => {
@@ -332,6 +332,7 @@ describe('TreeSelect — a tree taller than the viewport', () => {
         <ui-tree-select id="by-aria-label" [nodes]="nodes" ariaLabel="Filter by folder" placeholder="Pick one" />
         <ui-tree-select id="by-placeholder" [nodes]="nodes" placeholder="Pick one" />
         <ui-tree-select id="by-id-only" [nodes]="nodes" elementId="orphan" placeholder="Unlabelled" />
+        <ui-tree-select id="by-empty" [nodes]="nodes" elementId="" ariaLabel="" ariaLabelledby="" placeholder="Empty inputs" />
     `,
     imports: [TreeSelectComponent]
 })
@@ -363,6 +364,9 @@ describe('TreeSelect — the trigger\'s accessible name', () => {
         expect(named('Filter by folder')).toBe(trigger('by-aria-label'));
         expect(named('Pick one')).toBe(trigger('by-placeholder'));
         expect(named('Unlabelled')).toBe(trigger('by-id-only'));
+        expect(named('Empty inputs')).toBe(trigger('by-empty'));
+        expect(trigger('by-empty')!.hasAttribute('id')).toBe(false);
+        expect(trigger('by-empty')!.hasAttribute('aria-labelledby')).toBe(false);
     });
 });
 
