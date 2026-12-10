@@ -519,7 +519,7 @@ packages/components/lib/scheduler/
 | 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⚠️ Done, review < 91 | 2026-12-10 23:11 | 83 (best of 3 rounds: 62, 80, 83) | validateSchedule was right at once; series moves were not. Each round found an input class the T-18 table never sampled (DST, other weekdays, UNTIL, ordinal and derived days, an override as the acted-on item); the cure was a rule (move on the wall clock, keep only moves that keep the dates, checked by expansion), not more cases. |
 | 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⚠️ Done, review < 91 | 2026-12-10 23:55 | 89 (best of 3 rounds: 86, 88, 89) | The layout was right from the first round (fuzzed 3,000 cases each time); every finding was an input class the tests never sampled, each shown by a surviving mutant. Mutating against the contract early would have found them before review. |
 | 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⚠️ Done, review < 91 | 2026-12-11 00:38 | 87 (best of 3 rounds: 82, 84, 87) | Capacity, count per period and pair minGap had landed in task 4, so the work was coverage; each round found the hourly minimum wrong for another kind of clock change (half-hour back, then forward, then a step drifted by an earlier change). Stating the invariant as "every instant the wall hour changes" up front would have saved two rounds. |
-| 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⬜ Not started | — | — | — |
+| 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⚠️ Done, review < 91 | 2026-12-11 01:27 | 80 (best of 3 rounds: 80, 80, 80) | Every round found a copy or slot wrong for another kind of day: the repeated and skipped hour on the grid, then a copy into the skipped hour, then all-day items on a 23- or 25-hour day. Writing the code before the tests cost the red phase that would have named "a local day is not 24 hours" as one input class up front. |
 | 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ⬜ Not started | — | — | — |
 | 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⬜ Not started | — | — | — |
 | 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⬜ Not started | — | — | — |
@@ -884,7 +884,8 @@ this branch out of a spec other agents edit.
   (half-open) are copied with new ids. The days are counted in the display
   zone; each copy's start moves by that many days on the wall clock of its
   own zone (else the display zone) and it keeps its length, as its
-  recurrence would: a 06:00 shift stays at 06:00 across a DST change, a
+  recurrence would: an all-day item its whole local days (its end moves like
+  its start, so a 23-hour day stays one day), a timed item its hours: a 06:00 shift stays at 06:00 across a DST change, a
   02:30 call copied onto the night that skips 02:00–03:00 starts at 03:30
   and still lasts 45 minutes, and a night shift over the change night ends
   an hour later or earlier on the wall clock. Only single items are copied: a recurring item and
@@ -893,8 +894,29 @@ this branch out of a spec other agents edit.
   occurrences would duplicate a moved class, so it is left to the host.
   `dimensionRemap` maps keys per dimension; an unlisted key stays; keys
   mapped onto one are one key; a dimension is written only when its keys
-  change (so `''` stays `''`); a dimension the adapter does not map throws.
+  change (so `''` stays `''`), and a key mapped to `''` is dropped; a dimension the adapter does not map throws.
   The copies are one `create` change inside the batch (an empty batch when
   nothing is copied), since applying a part costs a pass over all items. The
   adapter writes the copy's times in the new offset
   (`2026-03-30T06:00:00+02:00`).
+- *Review (⚠️ 80 after 3 rounds: 80, 80, 80).* Round 1: the grid on the
+  repeated and skipped hour for any step, duration checks, series not
+  copied, items moved on their own zone, one create change, shade and
+  type-limited blocks, the unmapped-dimension throw, nested batches. Round 2:
+  a copy into the skipped hour ended before it started (now it keeps its
+  length), an item at `from.start`, a block containing an item, remap writing
+  unchanged dimensions and duplicate keys, zero-length blocks. Round 3, all
+  fixed after the last review: all-day items lost or gained a day when
+  copied across a 23- or 25-hour day (the end now moves by whole days like
+  the start); the "one `create` change" contract is asserted; a key
+  remapped to `''` is dropped; `daysBetween` uses `DAY`. Open, by choice:
+  `wallTime` in `free-slots.ts` repeats `wallClock` in `changes.ts` (one
+  line each; moving it to `zoned.ts` is left to the lead's Sonar pass if
+  flagged), the DST copy test asserts four facts of one copy, and a `step`
+  above a day gives one slot a day (documented: steps count from local
+  midnight). Mutation check: every mutant of the new logic killed on a green
+  baseline (round 3 added: all-day end in hours, timed end moved by days,
+  one create per copy, an empty key kept), except three equivalent ones:
+  `break` → `continue` at the range end, the `wanted` filter in
+  `calendarsOf` (work only), and `Math.round` → `Math.floor` in
+  `daysBetween`.

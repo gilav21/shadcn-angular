@@ -324,6 +324,14 @@ describe('T-27: batches and copyRange', () => {
             const sunday = { start: Date.parse('2026-03-22T00:00:00+01:00'), end: Date.parse('2026-03-23T00:00:00+01:00') };
             const [moved] = copied(copyRange([call], shiftAdapter, sunday, Date.parse('2026-03-29T12:00:00+02:00'), { zone: ROSTER_ZONE }));
             expect([new Date(shiftAdapter.start(moved)).toISOString(), (shiftAdapter.end(moved) - shiftAdapter.start(moved)) / 60_000]).toEqual(['2026-03-29T01:30:00.000Z', 45]);
+            // All-day leave keeps whole days, not hours: the 23-hour Sunday and a span over it land as the same days a week later.
+            const leave: SchedulerEvent[] = [
+                { id: 'sunday-off', title: 'Day off', start: '2026-03-29', end: '2026-03-30' },
+                { id: 'long-weekend', title: 'Leave', start: '2026-03-27', end: '2026-03-31' },
+            ];
+            const leaveChange = copyRange(leave, SCHEDULER_EVENT_ADAPTER, week2, week3, { zone: ROSTER_ZONE });
+            expect(leaveChange.changes.map(part => part.kind)).toEqual(['create']);
+            expect(copied(leaveChange).map(day => `${day.start}–${day.end}`)).toEqual(['2026-04-05–2026-04-06', '2026-04-03–2026-04-07']);
         });
 
         it('filters and remaps keys; a dimension the adapter does not map throws', () => {
@@ -336,6 +344,8 @@ describe('T-27: batches and copyRange', () => {
             const review: Meeting = { id: 'review', title: 'Review', start: '2026-03-24T10:00:00+01:00', end: '2026-03-24T11:00:00+01:00', people: ['ben', 'ana'] };
             const [handed] = copied(copyRange([review], meetings, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { attendee: { ana: 'ben' } } }));
             expect(handed.people).toEqual(['ben']);
+            // A key mapped to '' is dropped, as an unfiled key reads.
+            expect(copied(copyRange([review], meetings, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { attendee: { ana: '' } } }))[0].people).toEqual(['ben']);
             // A dimension the remap leaves as it is is not written: an unfiled event stays unfiled ('' does not become null).
             const unfiled: SchedulerEvent = { id: 'unfiled', title: 'Unfiled', start: '2026-03-24T10:00:00+01:00', end: '2026-03-24T11:00:00+01:00', calendarId: '' };
             const [stillUnfiled] = copied(copyRange([unfiled], SCHEDULER_EVENT_ADAPTER, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { calendar: {} } }));
