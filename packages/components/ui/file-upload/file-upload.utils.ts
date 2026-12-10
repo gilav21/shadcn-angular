@@ -237,8 +237,12 @@ function resizeBy(rect: CropRect, delta: number, aspect: number | null): CropRec
  * losslessly — GIF, BMP and AVIF become PNG, since `toBlob` would otherwise hand
  * back a PNG under a lying MIME type. SVG rejects: the browser cannot decode it
  * to a bitmap (see {@link isCroppableImage}).
+ *
+ * With `maxBytes`, a JPEG or WebP is re-encoded at lower quality until it fits
+ * (or the lowest step is reached): the default 0.92 can make a crop larger than
+ * the photo it was cut from. PNG has no quality to give up, so it is returned as is.
  */
-export async function cropImageFile(file: File, rect: CropRect): Promise<File> {
+export async function cropImageFile(file: File, rect: CropRect, maxBytes: number | null = null): Promise<File> {
     if (!isImageFile(file)) {
         throw new Error(`file-upload: ${file.name} is not an image and cannot be cropped`);
     }
@@ -258,7 +262,7 @@ export async function cropImageFile(file: File, rect: CropRect): Promise<File> {
         ctx.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, width, height);
 
         const type = encodableType(file.type);
-        const blob = await canvasBlob(canvas, type);
+        const blob = await encodeWithin(canvas, type, maxBytes);
         const outputType = blob.type || type;
         return new File([blob], nameFor(file, outputType), { type: outputType, lastModified: Date.now() });
     } finally {
@@ -279,7 +283,30 @@ function encodableType(type: string): string {
     return type === 'image/jpeg' || type === 'image/webp' ? type : 'image/png';
 }
 
-function canvasBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
+/**
+ * A stand-in for the file {@link cropImageFile} would return for `file`: same
+ * name and type, no bytes. It lets a caller ask whether the RESULT of cropping
+ * would pass `accept` before offering a crop that could never pass.
+ */
+export function cropResultProbe(file: File): File {
+    const type = encodableType(file.type);
+    return new File([], nameFor(file, type), { type });
+}
+
+/** Qualities tried in turn: the first is what a crop gets unless `maxBytes` forces it lower. */
+const QUALITY_STEPS = [0.92, 0.8, 0.65, 0.5];
+
+async function encodeWithin(canvas: HTMLCanvasElement, type: string, maxBytes: number | null): Promise<Blob> {
+    const steps = type !== 'image/png' && maxBytes !== null ? QUALITY_STEPS : QUALITY_STEPS.slice(0, 1);
+    let blob = await canvasBlob(canvas, type, steps[0]);
+    for (const quality of steps.slice(1)) {
+        if (blob.size <= (maxBytes ?? Infinity)) break;
+        blob = await canvasBlob(canvas, type, quality);
+    }
+    return blob;
+}
+
+function canvasBlob(canvas: HTMLCanvasElement, type: string, quality: number): Promise<Blob> {
     return new Promise((resolve, reject) => {
         canvas.toBlob(
             blob => {
@@ -287,7 +314,7 @@ function canvasBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
                 else reject(new Error('file-upload: canvas produced no blob'));
             },
             type,
-            0.92,
+            quality,
         );
     });
 }

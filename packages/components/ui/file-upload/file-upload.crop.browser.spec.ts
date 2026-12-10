@@ -200,7 +200,7 @@ describe('FileUploadComponent — inline crop', () => {
         expect(upload.isCropOpen()).toBe(false);
     });
 
-/** 400x400 of seeded noise saved at a low JPEG quality: re-encoding it at the crop step's 0.92 makes it larger. */
+    /** 400x400 of seeded noise saved at a low JPEG quality: re-encoding it at the crop step's 0.92 makes it larger. */
     async function noisyJpeg(): Promise<File> {
         const canvas = document.createElement('canvas');
         canvas.width = 400;
@@ -217,31 +217,49 @@ describe('FileUploadComponent — inline crop', () => {
         return new File([blob], 'noise.jpg', { type: 'image/jpeg' });
     }
 
-    const tinyGif = (): File => new File(
-        [Uint8Array.from(atob('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='), c => c.codePointAt(0)!)],
-        'dot.gif',
-        { type: 'image/gif' },
-    );
-
-    it.each([
-        ['maxSize', async () => { const file = await noisyJpeg(); host.maxSize.set(file.size); return file; }, 400],
-        ['accept', async () => { host.accept.set('image/gif'); return tinyGif(); }, 1],
-    ] as const)('queues the original, and says so, when the cropped result breaks %s', async (...[, pick, side]) => {
-        const original = await pick();
-        upload.addFiles([original]);
+    /** Adds `file` under limits it meets, then tightens `maxSize` before the crop is applied. */
+    async function cropWithin(file: File, maxSize: number): Promise<void> {
+        host.maxSize.set(file.size);
+        upload.addFiles([file]);
         fixture.detectChanges();
-        seedNatural(side, side);
+        seedNatural(400, 400);
+        host.maxSize.set(maxSize);
+        fixture.detectChanges();
 
         await upload.applyCrop();
         fixture.detectChanges();
+    }
 
-        expect(upload.files()).toHaveLength(1);
-        expect(upload.files()[0].file).toBe(original);
-        expect(host.crops).toHaveLength(0);
-        expect(host.errors).toEqual([expect.stringContaining('limits')]);
+    it('re-encodes a JPEG at lower quality until the crop fits maxSize', async () => {
+        const original = await noisyJpeg();
+        const limit = Math.ceil(original.size * 1.2);
+
+        await cropWithin(original, limit);
+
+        const [item] = upload.files();
+        expect(item.file).not.toBe(original);
+        expect(item.file.type).toBe('image/jpeg');
+        expect(item.file.size).toBeLessThanOrEqual(limit);
+        expect(host.crops).toHaveLength(1);
+        expect(host.errors).toEqual([]);
     });
 
-    it('keeps a cropped result that meets the limits', async () => {
+    it('keeps the panel open, with the limit message, when no re-encode fits maxSize', async () => {
+        const original = await noisyJpeg();
+
+        await cropWithin(original, Math.floor(original.size / 2));
+
+        expect(upload.isCropOpen()).toBe(true);
+        expect(upload.files()).toHaveLength(0);
+        expect(host.crops).toHaveLength(0);
+        expect(host.errors).toEqual([]);
+        expect(fixture.nativeElement.querySelector('[data-slot="file-upload-crop-error"]').textContent).toContain('File exceeds maximum size of');
+
+        upload.skipCrop();
+        expect(upload.files()[0].file).toBe(original);
+    });
+
+    it('keeps a cropped PNG that meets the limits', async () => {
         host.maxSize.set(100_000);
         host.accept.set('image/png');
         const original = await pngFile('avatar.png');

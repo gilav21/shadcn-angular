@@ -312,12 +312,14 @@ describe('FileUploadComponent — directory drop', () => {
 
 describe('FileUploadComponent — inline crop', () => {
     it.each([
-        ['a non-image', 'doc.pdf', 'application/pdf', '%PDF'],
-        ['an SVG, which the browser cannot decode to a bitmap', 'logo.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"/>'],
-    ])('lets %s straight through', (...[, name, type, content]) => {
+        ['a non-image', 'doc.pdf', 'application/pdf', '%PDF', ''],
+        ['an SVG, which the browser cannot decode to a bitmap', 'logo.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"/>', ''],
+        ['a GIF the crop would turn into the PNG accept refuses', 'dot.gif', 'image/gif', 'GIF89a', 'image/gif'],
+    ])('lets %s straight through', (...[, name, type, content, accept]) => {
         TestBed.configureTestingModule({ imports: [FeaturesHostComponent] });
         const fixture = TestBed.createComponent(FeaturesHostComponent);
         fixture.componentInstance.cropImages.set(true);
+        fixture.componentInstance.accept.set(accept);
         fixture.detectChanges();
         const upload: FileUploadComponent = fixture.debugElement.query(By.directive(FileUploadComponent)).componentInstance;
 

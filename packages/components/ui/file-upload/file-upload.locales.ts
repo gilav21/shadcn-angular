@@ -37,8 +37,6 @@ export interface FileUploadLocale extends LocaleMeta {
     cropResizeHandle?: string;
     /** `fileError` message emitted when cropping fails. */
     cropFailed?: string;
-    /** Reported when the cropped result breaks `accept` or `maxSize`; the original, which met them, is queued instead. */
-    cropRejected?: string;
 }
 
 /**
@@ -64,7 +62,6 @@ export const FILE_UPLOAD_LOCALE_EN = {
     cropRegion: 'Crop region',
     cropResizeHandle: 'Resize crop',
     cropFailed: 'Could not crop this image',
-    cropRejected: 'The cropped image does not meet the file limits, so the original was kept',
 } satisfies Required<FileUploadLocale>;
 
 export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
@@ -88,7 +85,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: 'אזור חיתוך',
         cropResizeHandle: 'שינוי גודל החיתוך',
         cropFailed: 'לא ניתן לחתוך את התמונה',
-        cropRejected: 'התמונה החתוכה אינה עומדת במגבלות הקובץ, ולכן נשמרה התמונה המקורית',
     },
     ar: {
         code: 'ar',
@@ -109,7 +105,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: 'منطقة الاقتصاص',
         cropResizeHandle: 'تغيير حجم الاقتصاص',
         cropFailed: 'تعذّر اقتصاص هذه الصورة',
-        cropRejected: 'الصورة المقتصة لا تستوفي حدود الملف، لذا تم الاحتفاظ بالأصلية',
     },
     de: {
         code: 'de',
@@ -129,7 +124,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: 'Zuschneidebereich',
         cropResizeHandle: 'Zuschnitt anpassen',
         cropFailed: 'Bild konnte nicht zugeschnitten werden',
-        cropRejected: 'Das zugeschnittene Bild erfüllt die Dateivorgaben nicht, daher wurde das Original behalten',
     },
     fr: {
         code: 'fr',
@@ -149,7 +143,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: 'Zone de recadrage',
         cropResizeHandle: 'Redimensionner le recadrage',
         cropFailed: 'Impossible de recadrer cette image',
-        cropRejected: "L'image recadrée ne respecte pas les limites du fichier ; l'original a été conservé",
     },
     es: {
         code: 'es',
@@ -169,7 +162,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: 'Área de recorte',
         cropResizeHandle: 'Redimensionar recorte',
         cropFailed: 'No se pudo recortar esta imagen',
-        cropRejected: 'La imagen recortada no cumple los límites del archivo, por lo que se conservó la original',
     },
     ja: {
         code: 'ja',
@@ -189,7 +181,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: '切り抜き範囲',
         cropResizeHandle: '切り抜きサイズ変更',
         cropFailed: 'この画像を切り抜けませんでした',
-        cropRejected: '切り抜いた画像がファイルの制限を満たさないため、元の画像を使用しました',
     },
     zh: {
         code: 'zh',
@@ -209,7 +200,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: '裁剪区域',
         cropResizeHandle: '调整裁剪大小',
         cropFailed: '无法裁剪此图片',
-        cropRejected: '裁剪后的图片不符合文件限制，已保留原图',
     },
     ru: {
         code: 'ru',
@@ -229,7 +219,6 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: 'Область обрезки',
         cropResizeHandle: 'Изменить размер обрезки',
         cropFailed: 'Не удалось обрезать изображение',
-        cropRejected: 'Обрезанное изображение не соответствует ограничениям файла, поэтому оставлено оригинальное',
     },
     pt: {
         code: 'pt',
@@ -249,6 +238,5 @@ export const FILE_UPLOAD_LOCALES: Record<string, FileUploadLocale> = {
         cropRegion: 'Área de recorte',
         cropResizeHandle: 'Redimensionar recorte',
         cropFailed: 'Não foi possível recortar esta imagem',
-        cropRejected: 'A imagem recortada não cumpre os limites do arquivo, por isso a original foi mantida',
     },
 };
