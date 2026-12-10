@@ -17,6 +17,12 @@ import type { ContextMenuSubContentComponent } from './context-menu-sub-content.
 import { cn } from '../../../lib/utils';
 import { CONTEXT_MENU } from '../context-menu.component';
 
+/** A position in viewport coordinates, as `clientX` and `clientY` give it. */
+export interface PointerPoint {
+    x: number;
+    y: number;
+}
+
 export const CONTEXT_MENU_SUB = new InjectionToken<ContextMenuSubComponent>('CONTEXT_MENU_SUB');
 
 @Component({
@@ -38,6 +44,7 @@ export class ContextMenuSubComponent implements OnDestroy {
     /** This sub-menu's injector, for content stamped from a template declared outside it. */
     readonly injector = inject(Injector);
     private timeoutId: ReturnType<typeof setTimeout> | undefined;
+    private pointer: PointerPoint | null = null;
     private readonly contextMenu = inject(CONTEXT_MENU, { optional: true });
     private readonly parent = inject<ContextMenuSubComponent>(CONTEXT_MENU_SUB, { optional: true, skipSelf: true });
     private readonly unregister: (() => void) | undefined;
@@ -150,9 +157,29 @@ export class ContextMenuSubComponent implements OnDestroy {
      * this one counts as having left them.
      */
     enter(): void {
+        this.open(null);
+    }
+
+    /**
+     * {@link enter} for a pointer that arrived at `point` (viewport coordinates): the flyout, when it opens, keeps
+     * that pointer off itself for a frame if it was placed over it. See {@link pointerAtOpen}.
+     */
+    enterAt(point: PointerPoint): void {
+        this.open(point);
+    }
+
+    private open(point: PointerPoint | null): void {
         this.parent?.enter();
         clearTimeout(this.timeoutId);
+        // A point belongs to the open it arrived with: every open sets it, so a key's open, which has none, does not
+        // inherit one left by a flyout that never rendered.
+        this.pointer = point;
         this.isOpen.set(true);
+    }
+
+    /** The point the pointer opened this flyout at, or null if a key (or anything but a pointer) opened it. */
+    pointerAtOpen(): PointerPoint | null {
+        return this.pointer;
     }
 
     /**
