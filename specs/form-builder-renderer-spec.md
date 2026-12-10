@@ -569,15 +569,35 @@ itself; `enabledWhen` ignored.
   single-line input advances, just as it submits on the last step. Next touches
   only the active step's fields; with errors it announces how many and focuses
   the first.
-- *`submit()` before the last step* (a public call, or Enter is not the
-  route) validates the whole form. With errors it moves to the first step that
+- *`submit()` called directly before the last step* (Next and Enter go
+  through `nextStep()` instead) validates the whole form. With errors it moves to the first step that
   holds one, then focuses it. Spec gap: UC-6/UC-7 did not say what a submit
   does on an earlier step.
-- *A step change is announced* in the live region ("Step 2 of 3: Details").
-  Focus stays on the Next/Back button.
+- *A step change is announced* in the live region ("Step 2 of 3: Details"),
+  and focus moves to the first field of the new step, because the button or
+  input that had it may not exist there (Next becomes Submit on the last
+  step; Back disappears on the first).
 - *Error summary* counts fields, not errors, and has a singular form
   (`errorSummaryOne`) in every locale. This closes the task-3 open item.
 - *`reset()`* also returns to the first step. A schema switch returns to the
   first step.
 - *Action slots:* `form-renderer-back`, `form-renderer-next`,
   `form-renderer-submit` and `form-renderer-reset` are on the buttons' hosts.
+
+**Review round 1 (task 4): 79.** Fixed:
+- focus moves into the new step on every step change;
+- `nextStep()` refuses to move past the last step and on a schema without steps;
+- `activeStep` is read-only, so a consumer cannot skip a step's check.
+
+Tests now pin:
+- the step announcement;
+- reset and a schema switch returning to the first step;
+- the 639/640 px boundary;
+- 4 columns with span 3.
+
+Mutation check: **27/27 killed**. **Follow-ups outside this spec:**
+- `ui-stepper`'s simple mode marks the current step only visually; it needs
+  `aria-current="step"`. That is a stepper change, so it is not made here.
+- The error summary has only one/other forms, but Russian and Arabic need more
+  plural categories. This goes to task 6, together with the localization work
+  (`Intl.PluralRules`).

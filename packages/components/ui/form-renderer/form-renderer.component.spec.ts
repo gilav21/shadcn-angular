@@ -453,9 +453,14 @@ describe('T-7 steps', () => {
         expect(fieldOf('amount')).not.toBeNull();
         // Checking a step touches only its own fields.
         expect(shownErrors()).toBe(0);
+        // The step change is announced, and focus moves into the new step: the button pressed may be gone.
+        expect(summaryText()).toBe('Step 2 of 3: Details');
+        expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
 
         await press('form-renderer-back');
         expect(nativeIn('policyNumber').value).toBe('hm-123456');
+        expect(summaryText()).toBe('Step 1 of 3: Policy');
+        expect(document.activeElement).toBe(nativeIn('policyNumber'));
         await press('form-renderer-next');
         // A completed step's trigger goes back to it; a later one is out of reach until Next passes.
         const triggers = (): HTMLButtonElement[] => [...root().querySelectorAll<HTMLButtonElement>('[data-slot="stepper-trigger"]')];
@@ -470,9 +475,14 @@ describe('T-7 steps', () => {
         await press('form-renderer-next');
         expect(fieldOf('signature')).not.toBeNull();
         expect(button('form-renderer-next')).toBeNull();
+        expect(document.activeElement?.closest('[data-slot="form-renderer-nodes"]')).not.toBeNull();
 
         host.value.update((value) => ({ ...value, signature: 'data:image/png;base64,iVBORw0KGgo=', agree: true }));
         await settle();
+        // There is no step after the last, even when it is valid.
+        expect(renderer().nextStep()).toBe(false);
+        await settle();
+        expect(fieldOf('signature')).not.toBeNull();
         await press('form-renderer-submit');
         expect(host.submitted).toHaveLength(1);
         expect(host.submitted[0]).toMatchObject({ policyNumber: 'hm-123456', claimType: 'home', incidentDate: '2026-03-02', amount: 1200, agree: true });
@@ -486,6 +496,22 @@ describe('T-7 steps', () => {
         expect(host.submitted).toEqual([]);
         expect(fieldOf('amount')).not.toBeNull();
         expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
+
+        renderer().reset();
+        await settle();
+        expect(fieldOf('policyNumber')).not.toBeNull();
+
+        renderer().submit();
+        await settle();
+        expect(fieldOf('policyNumber')).not.toBeNull();
+        host.value.update((value) => ({ ...value, policyNumber: 'hm-123456', incidentDate: '2026-03-02' }));
+        await settle();
+        renderer().submit();
+        await settle();
+        expect(renderer().activeStep()).toBe(1);
+        host.schema.set({ version: 1, steps: [{ title: 'Only', nodes: [{ kind: 'field', key: 'note', type: 'text', label: 'Note' }] }] });
+        await settle();
+        expect(fieldOf('note')).not.toBeNull();
     });
 });
 

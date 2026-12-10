@@ -28,6 +28,12 @@ const SPANS: FormSchema = {
                 { kind: 'field', key: 'notes', type: 'text', label: 'Notes', span: 4 },
             ],
         },
+        {
+            kind: 'section', columns: 4, nodes: [
+                { kind: 'field', key: 'city', type: 'text', label: 'City', span: 3 },
+                { kind: 'field', key: 'zip', type: 'text', label: 'ZIP' },
+            ],
+        },
     ],
 };
 
@@ -55,7 +61,15 @@ afterEach(async () => {
 });
 
 describe('T-6 layout', () => {
-    it('section columns render side by side from sm up and stack below it', async () => {
+    it('section columns render side by side from sm (640px) up and stack below it', async () => {
+        await page.viewport(640, 768);
+        await render(JOB_APPLICATION);
+        expect(box('lastName').top).toBe(box('firstName').top);
+        await page.viewport(639, 768);
+        await fixture.whenStable();
+        expect(box('lastName').top).toBeGreaterThanOrEqual(box('firstName').bottom);
+        TestBed.resetTestingModule();
+
         await page.viewport(1024, 768);
         await render(JOB_APPLICATION);
         expect(box('lastName').top).toBe(box('firstName').top);
@@ -77,6 +91,10 @@ describe('T-6 layout', () => {
         // Two columns plus the gap between them: wider than twice the single column.
         expect(street.width).toBeGreaterThan(number.width * 2);
         expect(box('notes').width).toBeCloseTo(grid().width, 0);
+        // Four columns: a span-3 field beside a span-1 field, three times as wide less the gaps it spans.
+        expect(box('zip').top).toBe(box('city').top);
+        expect(box('city').width / box('zip').width).toBeGreaterThan(3);
+        expect(box('city').width / box('zip').width).toBeLessThan(3.6);
 
         await page.viewport(375, 700);
         await fixture.whenStable();

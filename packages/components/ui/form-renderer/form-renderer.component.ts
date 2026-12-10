@@ -114,8 +114,9 @@ export class FormRendererComponent implements FormRendererContext {
     private produced: FormValue | undefined;
     protected readonly announcement = signal('');
 
-    /** The step shown, for a schema with `steps`. */
-    readonly activeStep = signal(0);
+    private readonly step = signal(0);
+    /** The step shown, for a schema with `steps`. Moves only through {@link nextStep} (which checks the step), {@link previousStep} and a submit. */
+    readonly activeStep = this.step.asReadonly();
     protected readonly stepped = computed(() => Array.isArray(this.schema().steps));
     protected readonly stepConfigs = computed<StepConfig[]>(() =>
         (this.schema().steps ?? []).map((step, index) => ({
@@ -132,7 +133,6 @@ export class FormRendererComponent implements FormRendererContext {
     });
     /** Field keys per step, in order. */
     private readonly stepKeys = computed(() => (this.schema().steps ?? []).map((step) => collectFields(step.nodes).map((field) => field.key)));
-
 
     /** Mistakes in `schema`; any at all replace the form with the dev panel. */
     readonly issues = computed(() => validateFormSchema(this.schema(), { fieldTypes: this.fieldTypes() }));
@@ -238,6 +238,7 @@ export class FormRendererComponent implements FormRendererContext {
      * next step and announces it. Returns whether it moved.
      */
     nextStep(): boolean {
+        if (!this.stepped() || this.lastStep()) return false;
         const keys = this.stepKeys()[this.activeStep()] ?? [];
         if (!this.checkFields(keys)) return false;
         this.showStep(this.activeStep() + 1);
@@ -259,7 +260,7 @@ export class FormRendererComponent implements FormRendererContext {
         if (!this.valid()) {
             const errors = this.errors();
             const firstStep = this.stepKeys().findIndex((keys) => keys.some((key) => key in errors));
-            if (firstStep >= 0) this.activeStep.set(firstStep);
+            if (firstStep >= 0) this.step.set(firstStep);
             this.reportErrors(Object.keys(errors).length);
             return false;
         }
@@ -275,18 +276,13 @@ export class FormRendererComponent implements FormRendererContext {
         this.produced = this.value();
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
         this.announcement.set('');
-        this.activeStep.set(0);
+        this.step.set(0);
         this.rebuilds.update((count) => count + 1);
     }
 
     /** Moves focus into the first field that shows an error, in document order. Returns whether one was found. */
     focusFirstInvalid(): boolean {
-        const field = this.host.nativeElement.querySelector('[data-slot="form-renderer-field"][data-invalid]');
-        for (const candidate of field?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []) {
-            candidate.focus();
-            if (candidate.ownerDocument.activeElement === candidate) return true;
-        }
-        return false;
+        return focusWithin(this.host.nativeElement.querySelector('[data-slot="form-renderer-field"][data-invalid]'));
     }
 
     protected onSubmit(event: Event): void {
@@ -312,10 +308,15 @@ export class FormRendererComponent implements FormRendererContext {
         return invalid === 0;
     }
 
+    /**
+     * Shows step `index`, announces it and moves focus into its first field:
+     * the button or input that had focus may not exist on the new step.
+     */
     private showStep(index: number): void {
-        this.activeStep.set(index);
+        this.step.set(index);
         const step = this.stepConfigs()[index];
         this.announcement.set(step ? `${interpolate(this.t().stepOf, { current: index + 1, total: this.stepConfigs().length })}: ${step.title}` : '');
+        afterNextRender(() => focusWithin(this.host.nativeElement.querySelector('[data-slot="form-renderer-nodes"]')), { injector: this.injector });
     }
 
     /** Announces how many fields need attention, then focuses the first of them once it is rendered. */
@@ -340,7 +341,7 @@ export class FormRendererComponent implements FormRendererContext {
         this.renderedSchema = compiled;
         const current = this.value();
         const defaults = defaultFormValue(compiled.schema, this.fieldTypes());
-        if (replaced) this.activeStep.set(0);
+        if (replaced) this.step.set(0);
         const next: FormValue = replaced ? {} : { ...current };
         for (const [key, fallback] of Object.entries(defaults)) {
             next[key] = Object.hasOwn(current, key) ? current[key] : fallback;
@@ -349,6 +350,15 @@ export class FormRendererComponent implements FormRendererContext {
         this.value.set(next);
         this.produced = next;
     }
+}
+
+/** Focuses the first element inside `root` that takes focus. Returns whether one did. */
+function focusWithin(root: Element | null): boolean {
+    for (const candidate of root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []) {
+        candidate.focus();
+        if (candidate.ownerDocument.activeElement === candidate) return true;
+    }
+    return false;
 }
 
 /** Same keys holding the same values (by identity). */

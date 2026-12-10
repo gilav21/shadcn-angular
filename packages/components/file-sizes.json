@@ -2646,8 +2646,8 @@
       "lines": 94
     },
     "form-renderer/form-renderer.component.browser.spec.ts": {
-      "bytes": 3396,
-      "lines": 86
+      "bytes": 4298,
+      "lines": 104
     },
     "form-renderer/form-renderer.component.css": {
       "bytes": 2311,
@@ -2658,12 +2658,12 @@
       "lines": 69
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 29625,
-      "lines": 534
+      "bytes": 31011,
+      "lines": 560
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 16136,
-      "lines": 358
+      "bytes": 16769,
+      "lines": 368
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3100,
