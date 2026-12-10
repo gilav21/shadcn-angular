@@ -10,6 +10,7 @@ import {
     validateFormValue,
     validatorAppliesTo,
     visibleFieldKeys,
+    withFormDefaults,
     type FormCustomValidator,
     type FormErrors,
     type FormFieldNode,
@@ -60,6 +61,20 @@ describe('T-3 validateFormValue', () => {
             cv: ['required'],
             skills: ['minItems'],
         });
+    });
+
+    it('judges the value as given: a missing key is empty until withFormDefaults fills its default', () => {
+        const seats = single(field({ key: 'seats', type: 'number', defaultValue: 2, validators: [{ kind: 'required' }, { kind: 'min', value: 1 }] }));
+        expect(codes(validateFormValue(seats, {}))).toEqual({ seats: ['required'] });
+        expect(withFormDefaults(seats, {})).toEqual({ seats: 2 });
+        expect(validateFormValue(seats, withFormDefaults(seats, {}))).toEqual({});
+        // A given key wins over its default, even when it is invalid.
+        expect(codes(validateFormValue(seats, withFormDefaults(seats, { seats: 0 })))).toEqual({ seats: ['min'] });
+        // Anything but a plain object is an empty form.
+        for (const notARecord of [null, 'seats', [3]]) expect(withFormDefaults(seats, notARecord)).toEqual({ seats: 2 });
+        // A custom type's own default fills its key too.
+        const stars = single(field({ key: 'stars', type: 'stars' }));
+        expect(withFormDefaults(stars, {}, [{ type: 'stars', component: class {}, defaultValue: 3 }])).toEqual({ stars: 3 });
     });
 
     it('each validator kind fails on a real-shaped bad value and names its limit', () => {

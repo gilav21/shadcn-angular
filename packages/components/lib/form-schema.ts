@@ -331,6 +331,20 @@ export function defaultFormValue(schema: FormSchema, fieldTypes: readonly FormFi
     return value;
 }
 
+/**
+ * `value` with every key it lacks at its default: what a renderer shows for a
+ * value a parent form handed it. Anything but a plain object (`null` from a
+ * reset control, a string, an array) is an empty form.
+ */
+export function withFormDefaults(schema: FormSchema, value: unknown, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormValue {
+    const given = isFormRecord(value) ? value : {};
+    return { ...defaultFormValue(schema, fieldTypes), ...given };
+}
+
+function isFormRecord(value: unknown): value is FormValue {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** How rules compare a field's value. */
 export function ruleTypeOf(field: FormFieldNode, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormRuleValueType {
     const shape = shapeOf(field);
@@ -728,12 +742,13 @@ export function validateFieldValue(field: CompiledFormField, state: FormFieldSta
 /**
  * Every failing visible, enabled field of `value`. Hidden and disabled fields
  * are skipped, as Angular skips disabled controls. A valid value gives `{}`.
- * A key `value` lacks is judged by its default, because that is what a
- * renderer shows for it: a parent form's model need not carry the defaults.
+ * The value is judged as given: a missing key is empty, never its default, so
+ * a server checking a stored record sees exactly what was stored. A bridge to
+ * a parent form that holds no defaults adds them first
+ * (`withFormDefaults`).
  */
-export function validateFormValue(schema: FormSchema, given: FormValue, options: FormValidateOptions = {}): FormErrors {
+export function validateFormValue(schema: FormSchema, value: FormValue, options: FormValidateOptions = {}): FormErrors {
     const compiled = compileFormSchema(schema, options.fieldTypes);
-    const value: FormValue = { ...defaultFormValue(schema, options.fieldTypes), ...given };
     const states = evaluateFormState(compiled, value);
     const errors: FormErrors = {};
     let visibleOnly: FormValue | undefined;

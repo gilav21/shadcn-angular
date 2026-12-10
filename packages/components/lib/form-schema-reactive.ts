@@ -1,5 +1,5 @@
 import type { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
-import { validateFormValue, type FormSchema, type FormValidateOptions, type FormValue } from './form-schema';
+import { validateFormValue, withFormDefaults, type FormSchema, type FormValidateOptions } from './form-schema';
 
 /**
  * A Reactive Forms validator for a `FormControl` bound to `<ui-form-renderer>`:
@@ -12,12 +12,8 @@ import { validateFormValue, type FormSchema, type FormValidateOptions, type Form
  */
 export function formSchemaValidator(schema: FormSchema, options: FormValidateOptions = {}): ValidatorFn {
     return (control: AbstractControl): ValidationErrors | null => {
-        const given: unknown = control.value;
-        const errors = validateFormValue(schema, isRecord(given) ? given : {}, options);
+        const value = withFormDefaults(schema, control.value, options.fieldTypes);
+        const errors = validateFormValue(schema, value, options);
         return Object.keys(errors).length > 0 ? { formSchema: errors } : null;
     };
-}
-
-function isRecord(value: unknown): value is FormValue {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

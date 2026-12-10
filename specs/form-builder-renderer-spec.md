@@ -640,24 +640,50 @@ follow-up and the plural categories (task 6), both recorded above.
 - *Defaults stay out of the parent's value.* `writeValue` shows the defaults
   for keys the parent's value lacks, but does not report them back, so a
   `FormControl` stays pristine until the user edits. As a result a parent
-  model holds no defaults until an edit or a `reset()` (which does report).
+  model holds no defaults until an edit or a `reset()`.
   **Spec bug:** UC-8/UC-9 validate the parent's value, which would then judge
-  a defaulted field (`skills: ['angular']`) as empty. Fixed in the engine:
-  `validateFormValue` now judges a missing key by its default, because that is
-  what a renderer shows. `formSchemaValidator` and a Signal Forms `validate()`
-  therefore agree with the screen. This changes `lib/form-schema.ts`
-  (tasks 1–2); the tasks 1–2 tests still pass unchanged.
+  a defaulted field (`skills: ['angular']`) as empty. The engine stays literal:
+  `validateFormValue` judges the value as given, so a server checking a stored
+  record sees what was stored (pinned by a T-3 case). The bridges add the
+  defaults first through a new `withFormDefaults(schema, value, fieldTypes)`:
+  `formSchemaValidator` does, and the documented Signal Forms adapter does
+  (T-9). Both therefore agree with the screen. `withFormDefaults` treats
+  anything but a plain object (`null`, a string, an array) as an empty form;
+  `writeValue` uses it too, so the renderer and the validator read a value the
+  same way.
+- *An edit emits once.* `writeValue` ignores a value equal to the current one,
+  so the parent echoing the renderer's own edit back neither emits
+  `valueChange` again nor rebuilds the controls (T-9 counts the emissions).
 - *Touched* is reported to the parent when a field is touched (focus leaves
-  it); `setDisabledState` disables the whole form.
+  it) and by `markAllTouched()` (so a failed submit touches the control).
+  `writeValue(null)` (a reset control) hides the field errors again.
+- *A rebuild's focus loss is not a touch.* Chrome fires `focusout` while it
+  removes a focused control, and the target is still connected at that point.
+  An outside write therefore touched the field the user was in, and a
+  `control.reset()` right after a failed submit kept showing the first
+  field's error. The field records the rebuild generation at `focusin` and
+  ignores a `focusout` from an older generation.
+- *The renderer's own Reset is an edit:* the parent control receives the
+  defaults and turns dirty, as it would if the user had cleared each field.
+- *A replaced schema is reported:* the value it normalizes to (the old keys
+  dropped, the new defaults in) is sent to `onChange`, so the parent never
+  keeps the old schema's keys. Filling in defaults without a schema swap is
+  not reported.
+- `setDisabledState` disables the whole form.
 - *`formSchemaValidator(schema, options)`* lives in `lib/form-schema-reactive.ts`
   and imports types only from `@angular/forms`. It reports
-  `{ formSchema: FormErrors }`, and treats a `null` value (a reset control) as
-  an empty form. It is listed in the component's `libFiles` (added by hand:
-  nothing in the component imports it) and exported from the `ui` barrel.
+  `{ formSchema: FormErrors }`. It is listed in the component's `libFiles`
+  (added by hand: nothing in the component imports it) and exported from the
+  `ui` barrel.
 - *T-10:* the Angular-20 scan now asserts that it sees the renderer, its field
   sub-component, `form-schema.ts` and `form-schema-reactive.ts`. The scanned
   `ui/` + `lib/` sources rose from 1674 (at `ef945a45`) to 1690.
-- Mutation check: **11/13 killed**. Two survivors are equivalent mutants:
-  removing the `null` guard in `writeValue` and in `formSchemaValidator`
-  changes nothing, because spreading `null` gives `{}`. The `writeValue` guard
-  was then removed as dead code.
+- Round 1 scored 83. The engine change was reverted, and the defaults moved
+  into the bridges. The echo emission, the missing `onTouched` and the
+  unreported schema swap were fixed, and T-11 was split into one test per
+  behaviour.
+- Mutation check: **20/21 killed**. The survivor, "report defaults filled
+  without a schema swap", is equivalent under a parent form: `writeValue`
+  always fills the defaults before the first normalize. Only a `fieldTypes`
+  change can reach that branch, so it is left to task 6's custom-type tests
+  (T-15).

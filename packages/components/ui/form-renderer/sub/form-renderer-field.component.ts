@@ -78,6 +78,7 @@ import { FORM_RENDERER, type FormFieldModel } from '../form-renderer.context';
         '[attr.data-span]': 'model().field.node.span ?? 1',
         '[attr.data-invalid]': 'showErrors() ? "" : null',
         '[class]': 'classes()',
+        '(focusin)': 'onFocusIn()',
         '(focusout)': 'onFocusOut($event)',
     },
 })
@@ -94,6 +95,8 @@ export class FormRendererFieldComponent {
     protected readonly node = computed(() => this.model().field.node);
     protected readonly type = computed(() => this.node().type);
     protected readonly generation = this.form.generation;
+    /** The generation whose control holds focus: a rebuild removes that control, and its focus loss is not the user leaving. */
+    private focusedGeneration: number | null = null;
     protected readonly customType = computed(() => this.form.fieldTypes().find((definition) => definition.type === this.type()));
     private readonly binding = computed<FormBuiltInBinding>(() => {
         const type = this.type();
@@ -286,9 +289,16 @@ export class FormRendererFieldComponent {
     }
 
     /** Touched when focus leaves the field, not when it moves between the field's own parts (checkboxes, segments, a popover). */
+    protected onFocusIn(): void {
+        this.focusedGeneration = this.generation();
+    }
+
     protected onFocusOut(event: FocusEvent): void {
         const next = event.relatedTarget;
         if (next instanceof Node && this.host.nativeElement.contains(next)) return;
+        const removed = this.focusedGeneration !== null && this.focusedGeneration !== this.generation();
+        this.focusedGeneration = null;
+        if (removed) return;
         this.form.touchField(this.model().key);
     }
 

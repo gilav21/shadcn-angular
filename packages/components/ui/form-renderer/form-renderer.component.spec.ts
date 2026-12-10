@@ -588,55 +588,87 @@ describe('T-8 submit, reset, focus', () => {
 
 @Component({
     imports: [FormRendererComponent, ReactiveFormsModule],
-    template: `<ui-form-renderer [formControl]="control" [schema]="schema" />`,
+    template: `<ui-form-renderer [formControl]="control" [schema]="schema()" />`,
 })
 class ReactiveHost {
-    readonly schema = JOB_APPLICATION;
+    readonly schema = signal<FormSchema>(JOB_APPLICATION);
     readonly control = new FormControl<FormValue | null>({ firstName: 'Ada' }, formSchemaValidator(JOB_APPLICATION));
 }
 
+async function renderReactive(): Promise<FormControl<FormValue | null>> {
+    const reactive = TestBed.createComponent(ReactiveHost);
+    fixture = reactive;
+    await settle();
+    return reactive.componentInstance.control;
+}
+
+const GRACE: FormValue = { firstName: 'Grace', lastName: 'Hopper', email: 'grace@navy.mil', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] };
+
 describe('T-11 Reactive Forms', () => {
-    it('[formControl] round-trips the value, formSchemaValidator drives valid, and disable/touched reach the form', async () => {
-        const reactive = TestBed.createComponent(ReactiveHost);
-        fixture = reactive;
-        await settle();
-        const control = reactive.componentInstance.control;
+    it('missing keys show their defaults without dirtying the control, and formSchemaValidator judges them the same way', async () => {
+        const control = await renderReactive();
         expect(nativeIn('firstName').value).toBe('Ada');
-        // Missing keys show their defaults without making the control dirty.
         expect(nativeIn('yearsExperience').value).toBe('3');
         expect(control.pristine).toBe(true);
-        expect(control.valid).toBe(false);
         expect(Object.keys(control.errors?.['formSchema'] ?? {})).toEqual(['lastName', 'email', 'cv', 'skills']);
 
+        control.setValue(GRACE);
+        await settle();
+        expect(nativeIn('firstName').value).toBe('Grace');
+        expect(control.valid).toBe(true);
+    });
+
+    it('an edit reaches the control once and dirties it; blur and a failed submit touch it', async () => {
+        const control = await renderReactive();
+        const seen: unknown[] = [];
+        control.valueChanges.subscribe((value) => seen.push(value));
         await type('lastName', 'Lovelace');
+        expect(seen).toHaveLength(1);
         expect(control.value).toMatchObject({ firstName: 'Ada', lastName: 'Lovelace', yearsExperience: 3 });
         expect(control.dirty).toBe(true);
         expect(control.touched).toBe(false);
         await blur('lastName');
         expect(control.touched).toBe(true);
 
-        control.setValue({ firstName: 'Grace', lastName: 'Hopper', email: 'grace@navy.mil', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] });
+        control.markAsUntouched();
+        renderer().submit();
         await settle();
-        expect(nativeIn('firstName').value).toBe('Grace');
-        expect(control.valid).toBe(true);
+        expect(control.touched).toBe(true);
+    });
 
+    it('disable() disables every control and enable() restores them', async () => {
+        const control = await renderReactive();
         control.disable();
         await settle();
         expect(nativeIn('firstName').disabled).toBe(true);
         control.enable();
         await settle();
         expect(nativeIn('firstName').disabled).toBe(false);
+    });
 
-        // A reset FormControl (null) shows the defaults again.
+    it("a reset control shows the defaults with errors hidden; the renderer's own reset is an edit the control receives", async () => {
+        const control = await renderReactive();
+        renderer().submit();
+        await settle();
+        expect(shownErrors()).toBeGreaterThan(0);
         control.reset();
         await settle();
         expect(nativeIn('firstName').value).toBe('');
         expect(nativeIn('yearsExperience').value).toBe('3');
+        expect(shownErrors()).toBe(0);
 
-        // The renderer's own reset reports the defaults to the form.
         await type('firstName', 'Ada');
+        control.markAsPristine();
         renderer().reset();
         await settle();
         expect(control.value).toEqual(defaultFormValue(JOB_APPLICATION));
+        expect(control.dirty).toBe(true);
+    });
+
+    it("replacing the schema reports the new value, so the control never holds the old schema's keys", async () => {
+        const control = await renderReactive();
+        (fixture.componentInstance as ReactiveHost).schema.set(INSURANCE_CLAIM);
+        await settle();
+        expect(control.value).toEqual(defaultFormValue(INSURANCE_CLAIM));
     });
 });

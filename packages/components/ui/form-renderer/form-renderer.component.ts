@@ -20,6 +20,7 @@ import {
     collectFields,
     compileFormSchema,
     defaultFormValue,
+    withFormDefaults,
     pruneHiddenValues,
     resolveLocalizedText,
     validateFormSchema,
@@ -240,10 +241,15 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
 
     /**
      * ControlValueAccessor: a value from a parent form. Keys it lacks show their
-     * defaults; they are not reported back, so the control stays pristine.
+     * defaults; they are not reported back, so the control stays pristine. A
+     * value equal to the current one (the renderer's own edit echoed back) is
+     * ignored, so an edit emits once. `null` (a reset control) is an empty form
+     * with its errors hidden again.
      */
-    writeValue(value: FormValue | null): void {
-        this.value.set({ ...defaultFormValue(this.schema(), this.fieldTypes()), ...value });
+    writeValue(value: unknown): void {
+        if (value === null || value === undefined) this.untouchAll();
+        const next = withFormDefaults(this.schema(), value, this.fieldTypes());
+        if (!sameValue(next, this.value())) this.value.set(next);
     }
 
     registerOnChange(fn: (value: FormValue) => void): void {
@@ -258,9 +264,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         this.parentDisabled.set(isDisabled);
     }
 
-    /** Shows every field's errors, as a submit does. */
+    /** Shows every field's errors, as a submit does, and marks a parent form's control touched. */
     markAllTouched(): void {
         for (const fieldModel of this.models().values()) fieldModel.touched.set(true);
+        this.onTouched();
     }
 
     /**
@@ -303,12 +310,15 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         return true;
     }
 
-    /** Restores every field's default and hides the errors again. */
+    /**
+     * Restores every field's default and hides the errors again. The reset is
+     * the user's edit, so a parent form's control receives it and turns dirty.
+     */
     reset(): void {
         this.value.set(defaultFormValue(this.schema(), this.fieldTypes()));
         this.produced = this.value();
         this.onChange(this.value());
-        for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
+        this.untouchAll();
         this.announcement.set('');
         this.stepStatus.set('');
         this.step.set(0);
@@ -375,6 +385,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         }, { injector: this.injector });
     }
 
+    private untouchAll(): void {
+        for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
+    }
+
     protected onReset(event: Event): void {
         event.preventDefault();
         event.stopPropagation();
@@ -397,6 +411,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         if (sameValue(current, next)) return;
         this.value.set(next);
         this.produced = next;
+        // Defaults filled in are not an edit; a replaced schema's new value is, so a parent form must hold it.
+        if (replaced) this.onChange(next);
     }
 }
 
