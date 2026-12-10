@@ -7748,8 +7748,8 @@
       "lines": 730
     },
     "scheduler/index.ts": {
-      "bytes": 682,
-      "lines": 18
+      "bytes": 708,
+      "lines": 19
     },
     "scheduler/item-types.spec.ts": {
       "bytes": 8171,
@@ -7758,6 +7758,14 @@
     "scheduler/item-types.ts": {
       "bytes": 7534,
       "lines": 157
+    },
+    "scheduler/layout.spec.ts": {
+      "bytes": 11829,
+      "lines": 171
+    },
+    "scheduler/layout.ts": {
+      "bytes": 9934,
+      "lines": 213
     },
     "scheduler/markings.spec.ts": {
       "bytes": 8410,
