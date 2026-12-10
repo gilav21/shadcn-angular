@@ -125,3 +125,24 @@ export function createItem<T>(adapter: SchedulerAdapter<T>, type: SchedulerItemT
     const defaults = type?.defaults?.(adapter.draft(newItem, zone)) ?? {};
     return adapter.create({ ...newItem, values: { ...defaults, ...values } }, zone);
 }
+
+/**
+ * Whether users may create items of `type` (default true; no type: true).
+ *
+ * @example isCreatable(examType) // false when examType.creatable is false
+ */
+export function isCreatable<T>(type: SchedulerItemType<T> | undefined): boolean {
+    return type?.creatable ?? true;
+}
+
+/**
+ * Whether users may edit `item`: the adapter's `editable` and the type's
+ * `editable` (a flag or a function of the item) must both allow it.
+ *
+ * @example isEditable(shift, shiftAdapter, shiftType)
+ */
+export function isEditable<T>(item: T, adapter: SchedulerAdapter<T>, type: SchedulerItemType<T> | undefined): boolean {
+    if (!adapter.editable(item)) return false;
+    const rule = type?.editable ?? true;
+    return typeof rule === 'function' ? rule(item) : rule;
+}

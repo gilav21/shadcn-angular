@@ -63,6 +63,12 @@ export interface SchedulerAdapterConfig<T> {
     create?: (draft: SchedulerDraft<T>) => T;
     /** The shape the default `create` writes times in. Default `'iso'`. */
     timeShape?: SchedulerTimeShape;
+    /**
+     * Dimensions stored as arrays, so the default `create` writes even one key
+     * as an array (`rooms: ['R1']`). Without it, one key is written as a value
+     * and several as an array.
+     */
+    listDimensions?: readonly string[];
 }
 
 /**
@@ -370,22 +376,25 @@ const CANNOT: Readonly<Record<string, string>> = {
     timeZone: 'change zones',
 };
 
-function cannotWrite(field: string, hook: 'patch' | 'create'): Error {
+function cannotWrite(field: string, hook: 'patch' | 'create', accessor: unknown): Error {
     const [head] = field.split('.');
     let action = CANNOT[head] ?? 'edit series';
     if (head === 'dimensions') action = 'reassign items';
     if (hook === 'create') action = 'create items';
+    if (accessor === undefined) return new Error(`\`${field}\` is not mapped by the adapter, so the scheduler cannot ${action}; map it or provide \`${hook}()\``);
     return new Error(`\`${field}\` is read with a function, so the scheduler cannot ${action}; provide \`${hook}()\``);
 }
 
 /** Every field the scheduler writes, with its accessor. */
 function writtenFields<T>(config: SchedulerAdapterConfig<T>): [string, unknown][] {
-    const fields: [string, unknown][] = [['start', config.start], ['end', config.end], ['duration', config.duration]];
+    const fields: [string, unknown][] = [
+        ['id', config.id], ['start', config.start], ['end', config.end], ['duration', config.duration],
+        ['allDay', config.allDay], ['timeZone', config.timeZone],
+    ];
     for (const [name, accessor] of Object.entries(config.dimensions ?? {})) fields.push([`dimensions.${name}`, accessor]);
     for (const [name, accessor] of Object.entries(config.recurrence ?? {})) fields.push([`recurrence.${name}`, accessor]);
     return fields;
 }
-
 
 /** Marks a property the change removes (a `null` in the patch). */
 const CLEARED = Symbol('cleared');
@@ -394,10 +403,12 @@ const cleared = (value: unknown): unknown => (value === null ? CLEARED : value);
 class ResolvedAdapter<T> implements SchedulerAdapter<T> {
     readonly dimensions: readonly string[];
     readonly hasRecurrence: boolean;
+    private readonly listDimensions: ReadonlySet<string>;
 
     constructor(readonly config: SchedulerAdapterConfig<T>) {
         this.dimensions = Object.keys(config.dimensions ?? {});
         this.hasRecurrence = config.recurrence !== undefined;
+        this.listDimensions = new Set(config.listDimensions);
     }
 
     id(item: T): string {
@@ -490,7 +501,9 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         const patch: SchedulerPatch<T> = {};
         const itemZone = this.timeZone(item);
         const startValue = read(this.config.start, item) as TimeValue;
-        const shaped = (epoch: number, original: TimeValue): TimeValue => writerFor(original)(epoch, original, zone, itemZone);
+        // Written in the zone it was read in: the item's own zone first, so read(write(x)) is x.
+        const readZone = this.zoneFor(item, zone);
+        const shaped = (epoch: number, original: TimeValue): TimeValue => writerFor(original)(epoch, original, readZone, itemZone);
         if (changes.id !== undefined) patch.id = changes.id;
         if (changes.start !== undefined) patch.start = shaped(changes.start, startValue);
         if (changes.end !== undefined) patch.end = shaped(changes.end, read(this.config.end, item) ?? startValue);
@@ -545,7 +558,7 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         }
         for (const [field, accessor, value] of writes) {
             if (value === undefined) continue;
-            if (typeof accessor !== 'string') throw cannotWrite(field, 'patch');
+            if (typeof accessor !== 'string') throw cannotWrite(field, 'patch', accessor);
             copy[accessor] = value === CLEARED ? undefined : value;
         }
         return copy as T;
@@ -576,10 +589,10 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         const item: Record<string, unknown> = {};
         const set = (field: string, accessor: unknown, value: unknown): void => {
             if (value === undefined || accessor === undefined) return;
-            if (typeof accessor !== 'string') throw cannotWrite(field, 'create');
+            if (typeof accessor !== 'string') throw cannotWrite(field, 'create', accessor);
             item[accessor] = value;
         };
-        for (const [name, keys] of Object.entries(draft.dimensions)) set(`dimensions.${name}`, this.config.dimensions?.[name], dimensionValue(keys, keys.length > 1 ? [] : ''));
+        for (const [name, keys] of Object.entries(draft.dimensions)) set(`dimensions.${name}`, this.config.dimensions?.[name], dimensionValue(keys, this.listDimensions.has(name) || keys.length > 1 ? [] : ''));
         Object.assign(item, draft.values);
         set('id', this.config.id, draft.id);
         set('start', this.config.start, draft.start);
@@ -611,7 +624,7 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
 export function defineSchedulerAdapter<T>(config: SchedulerAdapterConfig<T>): SchedulerAdapter<T> {
     if (schedulerDevMode() && !config.patch) {
         const computed = writtenFields(config).find(([, accessor]) => typeof accessor === 'function');
-        if (computed) throw cannotWrite(computed[0], 'patch');
+        if (computed) throw cannotWrite(computed[0], 'patch', computed[1]);
     }
     return new ResolvedAdapter(config);
 }

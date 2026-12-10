@@ -7,3 +7,5 @@ export * from './recurrence';
 export * from './rrule-describe';
 export * from './ics';
 export * from './windows-zones';
+export * from './adapter';
+export * from './item-types';

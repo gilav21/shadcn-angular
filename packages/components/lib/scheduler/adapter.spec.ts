@@ -45,6 +45,7 @@ describe('defineSchedulerAdapter', () => {
         const reassigned = shiftAdapter.write(night, { dimensions: { worker: ['w04'] }, values: { breakMin: 45 } }, ROSTER_ZONE);
         expect(reassigned).toEqual({ ...night, workerId: 'w04', breakMin: 45 });
         expect(shiftAdapter.write(night, { dimensions: { worker: [] } }, ROSTER_ZONE).workerId).toBeNull();
+        expect(shiftAdapter.write(night, { id: 'w06-19-night-copy' })).toEqual({ ...night, id: 'w06-19-night-copy' });
 
         const created = shiftAdapter.create({ id: 's-new', start, end: start + 8 * HOUR, dimensions: { worker: ['w02'], ward: ['ward-a'] }, values: { role: 'nurse', breakMin: 30 } }, ROSTER_ZONE);
         expect(created).toEqual({ id: 's-new', workerId: 'w02', wardId: 'ward-a', startsAt: '2026-03-19T21:00:00+01:00', endsAt: '2026-03-20T05:00:00+01:00', role: 'nurse', breakMin: 30 });
@@ -87,6 +88,16 @@ describe('defineSchedulerAdapter', () => {
         const roundTripped = adapter.write(row, { start: to }, ROSTER_ZONE);
         expect(roundTripped.at).toBe(written);
         expect(adapter.start(roundTripped, ROSTER_ZONE)).toBe(to);
+    });
+
+    it('T-3: a floating or date-only value of an item with its own zone is read and written in that zone', () => {
+        const meeting: SchedulerEvent = { id: 'm', title: 'Sync', start: '2026-03-02T09:00:00', end: '2026-03-02T10:00:00', timeZone: 'America/New_York' };
+        const start = SCHEDULER_EVENT_ADAPTER.start(meeting, 'Asia/Jerusalem');
+        expect(start).toBe(Date.parse('2026-03-02T14:00:00Z'));
+        expect(SCHEDULER_EVENT_ADAPTER.write(meeting, { start }, 'Asia/Jerusalem')).toEqual(meeting);
+        expect(SCHEDULER_EVENT_ADAPTER.write(meeting, { start: start + HOUR }, 'Asia/Jerusalem').start).toBe('2026-03-02T10:00:00');
+        const day: SchedulerEvent = { id: 'd', title: 'Offsite', start: '2026-03-02', end: '2026-03-03', timeZone: 'America/New_York' };
+        expect(SCHEDULER_EVENT_ADAPTER.write(day, { start: SCHEDULER_EVENT_ADAPTER.start(day, 'Asia/Jerusalem') }, 'Asia/Jerusalem')).toEqual(day);
     });
 
     it('T-3: a Date stays a Date, epoch stays epoch, and a duration accessor is read and written in minutes', () => {
@@ -148,15 +159,25 @@ describe('defineSchedulerAdapter', () => {
         });
         expect(bookings.end(created, ROSTER_ZONE) - bookings.start(created, ROSTER_ZONE)).toBe(allDay ? 24 * HOUR : HOUR);
         expect(bookings.create({ start: at }).ref).toMatch(/^[\da-f-]{36}$/);
+        // One key: a value, unless the dimension is declared a list.
+        expect(bookings.create({ start: at, dimensions: { room: ['3'] } }).rooms).toBe('3');
+        const listed = defineSchedulerAdapter<Booking>({ ...bookings.config, listDimensions: ['room'] });
+        expect(listed.create({ start: at, dimensions: { room: ['3'] } }).rooms).toEqual(['3']);
     });
 
     it('UC-2: creating, copying or writing a function-read field without its hook names the field', () => {
         const noCreate = defineSchedulerAdapter<Lecture>({ ...lectureAdapter.config, create: undefined });
         expect(() => noCreate.create({ start: 0 })).toThrow('`start` is read with a function, so the scheduler cannot create items; provide `create()`');
-        type Row = { key: { value: string }; at: number; to: number };
-        const rows = defineSchedulerAdapter<Row>({ id: row => row.key.value, start: 'at', end: 'to' });
-        expect(() => rows.write({ key: { value: 'r' }, at: 0, to: 1 }, { id: 'copy' })).toThrow('`id` is read with a function, so the scheduler cannot copy items; provide `patch()`');
-        expect(() => rows.write({ key: { value: 'r' }, at: 0, to: 1 }, { timeZone: 'UTC' })).toThrow('`timeZone` is read with a function, so the scheduler cannot change zones');
+        type Row = { key: { value: string }; at: number; to: number; zone?: string };
+        vi.stubGlobal('ngDevMode', true);
+        expect(() => defineSchedulerAdapter<Row>({ id: row => row.key.value, start: 'at', end: 'to' }))
+            .toThrow('`id` is read with a function, so the scheduler cannot copy items; provide `patch()`');
+        expect(() => defineSchedulerAdapter<Row>({ id: 'at', start: 'at', end: 'to', timeZone: row => row.zone }))
+            .toThrow('`timeZone` is read with a function, so the scheduler cannot change zones; provide `patch()`');
+        const rows = defineSchedulerAdapter<Row>({ id: 'at', start: 'at', end: 'to' });
+        expect(() => rows.write({ key: { value: 'r' }, at: 0, to: 1 }, { timeZone: 'UTC' }))
+            .toThrow('`timeZone` is not mapped by the adapter, so the scheduler cannot change zones; map it or provide `patch()`');
+        expect(() => rows.write({ key: { value: 'r' }, at: 0, to: 1 }, { allDay: true })).toThrow('`allDay` is not mapped');
         expect(lectureAdapter.create({ id: 'NEW1', start: Date.parse('2026-03-04T08:00:00Z'), end: Date.parse('2026-03-04T09:00:00Z') }).slot.minutes).toBe(60);
     });
 

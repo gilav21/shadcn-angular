@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { defineSchedulerAdapter } from './adapter';
-import { applyFormValue, createItem, formFieldKeys, itemFormValue, resolveItemType } from './item-types';
+import { applyFormValue, createItem, formFieldKeys, isCreatable, isEditable, itemFormValue, resolveItemType } from './item-types';
 import type { SchedulerItemType } from './item-types';
 import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS } from './__fixtures__/clinic-appointments';
@@ -80,6 +80,21 @@ describe('item types', () => {
         const untyped = createItem(apptAdapter, undefined, { start, dimensions: {} });
         expect(untyped.end).toBe(start + 60 * MINUTE);
         expect(untyped.apptId).toMatch(/^[\da-f-]{36}$/);
+    });
+
+    it('T-6: creatable and editable default to true; the type and the adapter must both allow an edit', () => {
+        expect(isCreatable(apptTypes[0])).toBe(true);
+        expect(isCreatable(undefined)).toBe(true);
+        expect(isCreatable({ ...apptTypes[0], creatable: false })).toBe(false);
+        const visit = CLINIC_APPOINTMENTS[0];
+        expect(isEditable(visit, apptAdapter, apptTypes[0])).toBe(true);
+        expect(isEditable(visit, apptAdapter, { ...apptTypes[0], editable: false })).toBe(false);
+        const pastOnly: SchedulerItemType<Appt> = { ...apptTypes[0], editable: appt => appt.start > visit.start };
+        expect(isEditable(visit, apptAdapter, pastOnly)).toBe(false);
+        expect(isEditable(CLINIC_APPOINTMENTS[1], apptAdapter, pastOnly)).toBe(true);
+        type Lockable = Appt & { locked?: boolean };
+        const locked = defineSchedulerAdapter<Lockable>({ id: 'apptId', start: 'start', end: 'end', editable: appt => !appt.locked });
+        expect(isEditable({ ...visit, locked: true }, locked, undefined)).toBe(false);
     });
 
     it('T-7: form fields read and write the item\'s properties of the same key, at any depth', () => {

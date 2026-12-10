@@ -21,11 +21,16 @@ export const shiftAdapter = defineSchedulerAdapter<Shift>({
 /** The timetable keeps every time as a `Date`, so the scheduler hands its writes back as `Date`s. */
 const asDate = (value: unknown): Date | undefined => (value instanceof Date ? value : undefined);
 
+function toDate(value: unknown): Date {
+    if (value instanceof Date) return value;
+    throw new TypeError(`The timetable stores dates, got ${String(value)}`);
+}
+
 /** The series fields a change writes; `null` clears one. */
 function seriesFields(lecture: Lecture, change: SchedulerPatch<Lecture>): Pick<Lecture, 'rule' | 'exdates' | 'series' | 'replaces'> {
     return {
         rule: change.rrule === undefined ? lecture.rule : change.rrule ?? '',
-        exdates: change.exdates?.map(date => asDate(date) ?? new Date(Number.NaN)) ?? lecture.exdates,
+        exdates: change.exdates?.map(toDate) ?? lecture.exdates,
         series: change.seriesId === undefined ? lecture.series : change.seriesId ?? undefined,
         replaces: change.recurrenceId === undefined ? lecture.replaces : asDate(change.recurrenceId),
     };

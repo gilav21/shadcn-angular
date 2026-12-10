@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { SCHEDULER_EVENT_ADAPTER } from './adapter';
+import { toOccurrences } from './occurrences';
+import type { Occurrence } from './occurrences';
+import { lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
+import { ROSTER_SHIFTS, ROSTER_ZONE } from './__fixtures__/hospital-roster';
+import type { Shift } from './__fixtures__/hospital-roster';
+import { TIMETABLE_LECTURES, TIMETABLE_MARKINGS, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
+import type { Lecture } from './__fixtures__/university-timetable';
+import type { SchedulerEvent } from './types';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+const SPRING = { start: Date.parse('2026-03-01T23:00:00Z'), end: Date.parse('2026-04-30T22:00:00Z') };
+const startsOf = (occurrences: readonly Occurrence<Lecture>[], code: string): string[] =>
+    occurrences.filter(occurrence => occurrence.key.startsWith(`${code}@`)).map(occurrence => new Date(occurrence.start).toISOString());
+
+describe('toOccurrences', () => {
+    it('T-8: the timetable expands weekly lectures, keeps an override in its slot, drops an EXDATE and skips holidays', () => {
+        const { occurrences, skippedOccurrences, truncated } = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, SPRING, TIMETABLE_ZONE, TIMETABLE_MARKINGS);
+        expect(truncated).toBe(false);
+        // 09:00 Berlin on every Monday: 08:00 UTC before 29 March, 07:00 after. 16 March moved to 13:00; 6 April is Easter Monday.
+        expect(startsOf(occurrences, 'CS101')).toEqual([
+            '2026-03-02T08:00:00.000Z', '2026-03-09T08:00:00.000Z', '2026-03-16T12:00:00.000Z', '2026-03-23T08:00:00.000Z',
+            '2026-03-30T07:00:00.000Z', '2026-04-13T07:00:00.000Z', '2026-04-20T07:00:00.000Z', '2026-04-27T07:00:00.000Z',
+        ]);
+        // CS102 is cancelled on 17 March (EXDATE); Tuesdays have no holiday.
+        expect(startsOf(occurrences, 'CS102')).toHaveLength(8);
+        expect(startsOf(occurrences, 'CS102')).not.toContain('2026-03-17T09:00:00.000Z');
+
+        const moved = occurrences.find(occurrence => occurrence.item.code === 'CS101-0316');
+        expect(moved).toMatchObject({
+            key: `CS101@${berlinDate('2026-03-16', '09:00').getTime()}`, id: 'CS101-0316', seriesId: 'CS101',
+            originalStart: berlinDate('2026-03-16', '09:00').getTime(), isRecurring: true, isOverride: true, type: 'lecture',
+        });
+        const regular = occurrences.find(occurrence => occurrence.key.startsWith('CS102@'));
+        expect(regular).toMatchObject({ id: 'CS102', isRecurring: true, isOverride: false, dimensions: { room: ['R2'], teacher: ['t-cohen', 't-levi'], group: ['g2'] } });
+        expect(regular?.end).toBe((regular?.start ?? 0) + 90 * 60_000);
+
+        expect(skippedOccurrences.map(occurrence => occurrence.key)).toEqual([
+            `CS101@${berlinDate('2026-04-06', '09:00').getTime()}`,
+            `MA201@${berlinDate('2026-04-06', '11:00').getTime()}`,
+        ]);
+        // Sorted by start.
+        expect(occurrences.map(occurrence => occurrence.start)).toEqual([...occurrences.map(occurrence => occurrence.start)].sort((a, b) => a - b));
+    });
+
+    it('T-8: items without recurrence yield one occurrence each, overlapping the range', () => {
+        const week = { start: Date.parse('2026-03-15T23:00:00Z'), end: Date.parse('2026-03-22T23:00:00Z') };
+        const { occurrences, skippedOccurrences } = toOccurrences(ROSTER_SHIFTS, shiftAdapter, week, ROSTER_ZONE, TIMETABLE_MARKINGS);
+        const inWeek = ROSTER_SHIFTS.filter(shift => Date.parse(shift.startsAt) < week.end && Date.parse(shift.endsAt) > week.start);
+        expect(occurrences.map(occurrence => occurrence.item)).toEqual(expect.arrayContaining(inWeek));
+        expect(occurrences).toHaveLength(inWeek.length);
+        expect(occurrences.every(occurrence => !occurrence.isRecurring && occurrence.key === occurrence.id)).toBe(true);
+        expect(skippedOccurrences).toEqual([]);
+        // A single item on a holiday is never skipped: skip markings cancel recurring occurrences only.
+        const goodFriday = { ...ROSTER_SHIFTS[0], id: 'good-friday', startsAt: '2026-04-03T07:00:00+02:00', endsAt: '2026-04-03T15:00:00+02:00' };
+        expect(toOccurrences([goodFriday], shiftAdapter, SPRING, ROSTER_ZONE, TIMETABLE_MARKINGS).occurrences).toHaveLength(1);
+    });
+
+    it('T-8: a skip marking that covers a whole series removes every occurrence; overrides stay', () => {
+        const semester = { id: 'closed', start: '2026-03-01', end: '2026-07-01', allDay: true, effect: 'skip' as const, types: ['lecture'] };
+        const { occurrences, skippedOccurrences } = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, SPRING, TIMETABLE_ZONE, [semester]);
+        expect(occurrences.map(occurrence => occurrence.item.code)).toEqual(['CS101-0316']);
+        expect(skippedOccurrences.length).toBeGreaterThan(30);
+    });
+
+    it('T-8: all-day items cover the display zone\'s day; duplicate ids keep the first, with a dev notice', () => {
+        vi.stubGlobal('ngDevMode', true);
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const holiday: SchedulerEvent = { id: 'h', title: 'Holiday', start: '2026-03-20', end: '2026-03-21' };
+        const copy: SchedulerEvent = { ...holiday, title: 'Holiday (again)' };
+        const { occurrences } = toOccurrences([holiday, copy], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE);
+        expect(occurrences).toHaveLength(1);
+        expect(occurrences[0]).toMatchObject({ item: holiday, allDay: true, start: Date.parse('2026-03-19T23:00:00Z'), end: Date.parse('2026-03-20T23:00:00Z') });
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"h"'));
+    });
+
+    it('T-8: a zero-length item at the range start is inside; one at the range end is not', () => {
+        const at = (iso: string): SchedulerEvent => ({ id: iso, title: 'Deadline', start: iso, end: iso });
+        const range = { start: Date.parse('2026-03-02T00:00:00Z'), end: Date.parse('2026-03-03T00:00:00Z') };
+        const { occurrences } = toOccurrences([at('2026-03-02T00:00:00Z'), at('2026-03-03T00:00:00Z')], SCHEDULER_EVENT_ADAPTER, range, 'UTC');
+        expect(occurrences.map(occurrence => occurrence.id)).toEqual(['2026-03-02T00:00:00Z']);
+    });
+
+    it('T-20: occurrences carry the developer\'s own T', () => {
+        const { occurrences } = toOccurrences(ROSTER_SHIFTS, shiftAdapter, SPRING, ROSTER_ZONE);
+        expectTypeOf(occurrences[0].item).toEqualTypeOf<Shift>();
+        expect(occurrences[0].item.wardId).toMatch(/^ward-/);
+    });
+});

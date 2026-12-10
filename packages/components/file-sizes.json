@@ -7692,8 +7692,8 @@
       "lines": 713
     },
     "scheduler/__fixtures__/adapters.ts": {
-      "bytes": 3049,
-      "lines": 73
+      "bytes": 3176,
+      "lines": 78
     },
     "scheduler/__fixtures__/clinic-appointments.ts": {
       "bytes": 3298,
@@ -7720,12 +7720,12 @@
       "lines": 88
     },
     "scheduler/adapter.spec.ts": {
-      "bytes": 18941,
-      "lines": 256
+      "bytes": 20843,
+      "lines": 277
     },
     "scheduler/adapter.ts": {
-      "bytes": 28997,
-      "lines": 643
+      "bytes": 29865,
+      "lines": 656
     },
     "scheduler/dev.ts": {
       "bytes": 654,
@@ -7740,20 +7740,36 @@
       "lines": 730
     },
     "scheduler/index.ts": {
-      "bytes": 337,
-      "lines": 9
+      "bytes": 394,
+      "lines": 11
     },
     "scheduler/item-types.spec.ts": {
-      "bytes": 6284,
-      "lines": 110
+      "bytes": 7378,
+      "lines": 125
     },
     "scheduler/item-types.ts": {
-      "bytes": 6034,
-      "lines": 127
+      "bytes": 6796,
+      "lines": 148
+    },
+    "scheduler/markings.spec.ts": {
+      "bytes": 5173,
+      "lines": 64
+    },
+    "scheduler/markings.ts": {
+      "bytes": 5526,
+      "lines": 123
     },
     "scheduler/node-only.spec.ts": {
       "bytes": 2596,
       "lines": 45
+    },
+    "scheduler/occurrences.spec.ts": {
+      "bytes": 6702,
+      "lines": 94
+    },
+    "scheduler/occurrences.ts": {
+      "bytes": 6688,
+      "lines": 139
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 28808,

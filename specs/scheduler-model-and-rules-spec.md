@@ -560,3 +560,45 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+### 2026-12-10 — Wave 1 implementation (branch `wave1/scheduler-model`)
+
+**Decisions and spec bugs (recorded as they arose):**
+
+- *Spec bug — `TODO(form-renderer)`:* §0 asks for a `// TODO(form-renderer)`
+  marker on `SchedulerItemType.form`, but the repo's eslint `sonarjs/todo-tag`
+  rule rejects TODO comments (lint must be clean). The doc comment states the
+  same intent ("typed `unknown` until `lib/form-schema.ts` exists; the editing
+  spec's task 1 narrows it"). Form field keys are found by walking `nodes` and
+  nested `children` (`formFieldKeys`), since `FormSchema` does not exist yet.
+- *Spec bug — fixture `Lecture` type:* T-18 needs "existing overrides and
+  EXDATEs" and T-24 needs exams, but §2's `Lecture` has no fields for them.
+  The fixture adds `kind`, `exdates`, `series` and `replaces`. `Shift` adds the
+  optional `grade` and `building` that T-35/T-37 measure.
+- *Dev mode* = Angular's `ngDevMode` global (false/absent in production and on
+  a plain Node server). Dev notices go to `console.error` with a `[scheduler]`
+  prefix, the repo's eslint convention (`no-console` allows only `error`).
+- *ISO write-back:* an offset follows the item's zone, or the display zone
+  when the original offset was the display zone's offset at that instant;
+  any other offset is kept fixed. Floating and date-only values are written in
+  the zone they were read in (item zone first). Precision (minutes, seconds,
+  fraction digits) and the colon in the offset are kept.
+- *Default `create`:* writes one key as a value and several as an array; a
+  dimension stored as an array declares it in `listDimensions` (spec gap: the
+  shape of a new item's dimension is unknowable at runtime).
+- *UC-2 check* covers every field the scheduler writes: `id` (copies),
+  `start`, `end`/`duration`, `allDay`, `timeZone`, each dimension and each
+  recurrence field. Writing an unmapped field names it ("is not mapped by the
+  adapter").
+- *Skip markings* cancel generated occurrences only. An override (a moved
+  occurrence) and a single item were placed by someone on purpose and are
+  never skipped.
+- *All-day* items, markings and windows cover the display zone's day (date-only
+  values are read as that zone's midnight); recurring ones are expanded as
+  wall-clock time in their zone.
+- *T-20* is extended task by task: each module's spec asserts that its own
+  public surface is typed as `T` (adapter and item types in tasks 1–2,
+  occurrences in task 3, rules and changes in their tasks).
+- *T-9* is split: the marking side (expansion, scoping, `markingsOn`) is
+  tested in task 3; the rule side (`respectBlocks`, shade never a violation)
+  with the rules in task 4.
