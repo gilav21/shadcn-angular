@@ -433,14 +433,13 @@ const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Ma
  * A custom type compares as a select does. A field's `operators` may offer any
  * operator on any type, so an operator its type's table lacks falls back to the
  * table that owns it: no matcher would match every record of a valid query.
+ * An undeclared field is untyped text, unvalidated, and an operator text
+ * cannot apply matches everything, as `toJsonLogic` converts it.
  */
 function matcherFor(type: QueryFieldType | undefined, operator: QueryOperator): Matcher | undefined {
-    return typeMatchers(type)[operator] ?? TEXT_MATCHERS[operator] ?? BOOLEAN_MATCHERS[operator] ?? MULTISELECT_MATCHERS[operator];
-}
-
-function typeMatchers(type: QueryFieldType | undefined): Partial<Record<QueryOperator, Matcher>> {
-    if (type === undefined) return TEXT_MATCHERS;
-    return Object.hasOwn(MATCHERS_BY_TYPE, type) ? MATCHERS_BY_TYPE[type] : SELECT_MATCHERS;
+    if (type === undefined) return TEXT_MATCHERS[operator];
+    const own = Object.hasOwn(MATCHERS_BY_TYPE, type) ? MATCHERS_BY_TYPE[type] : SELECT_MATCHERS;
+    return own[operator] ?? TEXT_MATCHERS[operator] ?? BOOLEAN_MATCHERS[operator] ?? MULTISELECT_MATCHERS[operator];
 }
 
 // ── Evaluation ──
@@ -616,7 +615,18 @@ function valueIssue(condition: QueryCondition, field: QueryField): IssueBody | n
     const values: readonly unknown[] = kind === 'list' ? asList(condition.value) : [condition.value];
     if (values.some(isMissing)) return { code: 'missingValue', message: `"${field.label}" needs a value` };
     if (!values.every(isScalar)) return notData(field);
+    if (notAnOption(field, values)) return { code: 'invalidValue', message: `"${field.label}" needs one of its options` };
     return unreadable(field, condition.operator, values);
+}
+
+/**
+ * A select picks from its options, so a value none holds (an option removed
+ * since the view was saved) would filter every record away while the picker
+ * shows nothing. A text field's options are suggestions and are not checked.
+ */
+function notAnOption(field: QueryField, values: readonly unknown[]): boolean {
+    const picked = field.type === 'select' || field.type === 'multiselect';
+    return picked && (field.options?.length ?? 0) > 0 && !offersValue(field, values);
 }
 
 function conditionIssue(condition: QueryCondition, fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>): IssueBody | null {

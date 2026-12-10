@@ -358,7 +358,15 @@ describe('validateQuery', () => {
 
         // List items meet the single-value standard; values are data, never objects; only a read operator reads.
         const looseDate: QueryField = { name: 'd', label: 'D', type: 'date', operators: ['contains', 'equals'] };
-        const codes = (rule: QueryCondition) => validateQuery(group('and', [rule]), [...FIELDS, looseDate]).map((issue) => issue.code);
+        const suggested: QueryField = { name: 'city', label: 'City', type: 'text', options: [{ value: 'Paris', label: 'Paris' }] };
+        const codes = (rule: QueryCondition) => validateQuery(group('and', [rule]), [...FIELDS, looseDate, suggested]).map((issue) => issue.code);
+        // A select holds only its options' values; a text field's options are suggestions.
+        expect([
+            codes(cond('country', 'equals', 'XX')),
+            codes(cond('tags', 'containsAny', ['vip', 'gone'])),
+            codes(cond('tags', 'containsAll', ['vip'])),
+            codes(cond('city', 'equals', 'Rome')),
+        ]).toEqual([['invalidValue'], ['invalidValue'], [], []]);
         expect([
             codes(cond('name', 'in', ['ada', ''])),
             codes(cond('country', 'notIn', [null])),

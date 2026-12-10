@@ -1242,8 +1242,14 @@ export class DataTableComponent<T>
   protected readonly queryBuilderLocale = computed<QueryBuilderLocale>(() => {
     const base = this.queryBuilderRegistryLocale();
     const own = this.t().queryBuilder;
-    // Laid over the way any dictionary is: one level deep, so a partial `operators` keeps the rest of the base's.
-    return own ? resolveLocale({ ...base, ...own, code: base.code, rtl: base.rtl }, { en: base }, 'en') : base;
+    if (!own) return base;
+    // Each section is laid over the base's, so a partial `operators` keeps the rest; a new section fails to compile here until listed.
+    const sections = {
+      operators: { ...base.operators, ...own.operators },
+      dateOperators: { ...base.dateOperators, ...own.dateOperators },
+      issues: { ...base.issues, ...own.issues },
+    };
+    return resolveLocale({ ...base, ...own, ...sections, code: base.code, rtl: base.rtl }, { en: base }, 'en');
   });
   /**
    * The advanced filter the rows are filtered by, and the one a server is sent:

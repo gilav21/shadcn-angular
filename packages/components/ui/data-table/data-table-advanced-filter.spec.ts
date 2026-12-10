@@ -8,7 +8,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { QueryGroup } from '../../lib/query';
 import { QUERY_BUILDER_LOCALES } from '../query-builder';
 import { DataTableComponent } from './data-table.component';
-import { DATA_TABLE_LOCALE_EN } from './data-table.locales';
+import { DATA_TABLE_LOCALE_EN, type DataTableLocale } from './data-table.locales';
 import { ColumnDef } from './data-table.types';
 
 let originalResizeObserver: typeof ResizeObserver | undefined;
@@ -265,7 +265,8 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
   it('builder words in a table dictionary are laid over the builder\'s own for its code, section by section', async () => {
     const he = QUERY_BUILDER_LOCALES['he'];
-    fixture.componentRef.setInput('locale', { ...DATA_TABLE_LOCALE_EN, code: 'he', rtl: true, queryBuilder: { operators: { equals: 'שווה בדיוק' } } });
+    const words: DataTableLocale = { ...DATA_TABLE_LOCALE_EN, code: 'he', rtl: true, queryBuilder: { operators: { equals: 'שווה בדיוק' } } };
+    fixture.componentRef.setInput('locale', words);
     fixture.detectChanges();
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="advanced-filter-trigger"]')!.click();
     fixture.detectChanges();

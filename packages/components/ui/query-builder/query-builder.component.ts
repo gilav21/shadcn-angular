@@ -7,6 +7,7 @@ import {
     contentChild,
     contentChildren,
     effect,
+    forwardRef,
     inject,
     input,
     isDevMode,
@@ -14,6 +15,7 @@ import {
     signal,
     type TemplateRef,
 } from '@angular/core';
+import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import {
     changeConditionField,
@@ -65,14 +67,20 @@ let nextBuilderId = 0;
     imports: [QueryGroupComponent],
     templateUrl: './query-builder.component.html',
     styleUrl: './query-builder.component.css',
-    providers: [{ provide: QUERY_BUILDER, useExisting: QueryBuilderComponent }],
+    providers: [
+        { provide: QUERY_BUILDER, useExisting: QueryBuilderComponent },
+        { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => QueryBuilderComponent), multi: true },
+    ],
     host: {
         '[class]': 'classes()',
         '[attr.dir]': 'dir()',
         'data-slot': 'query-builder',
+        '[attr.inert]': 'isDisabled() ? "" : null',
+        '[attr.aria-disabled]': 'isDisabled() || null',
+        '(focusout)': 'onTouched()',
     },
 })
-export class QueryBuilderComponent implements QueryBuilderContext {
+export class QueryBuilderComponent implements QueryBuilderContext, ControlValueAccessor {
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
     /** The fields a condition can test. A condition on a field missing here renders as invalid, never dropped. */
@@ -92,8 +100,15 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     readonly combinators = input<readonly QueryCombinator[]>(['and', 'or']);
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<QueryBuilderLocale>>();
+    /** Disables every control: the builder is `inert`. A disabled form control does the same. */
+    readonly disabled = input(false);
     /** Extra classes for the host. */
     readonly class = input('');
+
+    private readonly formDisabled = signal(false);
+    protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
+    private onChange: (value: QueryGroup) => void = () => undefined;
+    protected onTouched: () => void = () => undefined;
 
     private readonly i18n = createLocaleBindings(this.locale, QUERY_BUILDER_LOCALES);
     readonly t = this.i18n.t;
@@ -141,7 +156,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     private readonly pendingFocus = signal<FocusTarget | null>(null);
     private readonly warnedFields = new Set<string>();
 
-    protected readonly classes = computed(() => cn('@container block w-full', this.class()));
+    protected readonly classes = computed(() => cn('@container block w-full', this.isDisabled() && 'opacity-50', this.class()));
 
     /** A dev-mode warning per undeclared field: such a rule renders invalid rather than silently disappearing. */
     protected readonly warnUndeclared = effect(() => {
@@ -241,6 +256,24 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     private edit(next: QueryGroup): void {
         this.lastEmitted = next;
         this.query.set(next);
+        this.onChange(next);
+    }
+
+    /** A form writes the query; a null value (a reset) is the empty query. */
+    writeValue(value: QueryGroup | null): void {
+        this.query.set(value ?? emptyQuery());
+    }
+
+    registerOnChange(fn: (value: QueryGroup) => void): void {
+        this.onChange = fn;
+    }
+
+    registerOnTouched(fn: () => void): void {
+        this.onTouched = fn;
+    }
+
+    setDisabledState(isDisabled: boolean): void {
+        this.formDisabled.set(isDisabled);
     }
 
     private notify(message: string, focus: FocusTarget): void {

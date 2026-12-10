@@ -101,8 +101,13 @@ export interface DataTableLocale extends LocaleMeta {
      * own dictionary for this locale's code. Needed only for a language the
      * builder does not ship (it falls back to English); a shipped one is found by code.
      */
-    queryBuilder?: Partial<Omit<QueryBuilderLocale, keyof LocaleMeta>>;
+    queryBuilder?: QueryBuilderWords;
 }
+
+/** Any of the builder's words; a section (`operators`, `issues`…) may name only the entries it changes. */
+export type QueryBuilderWords = {
+    [K in Exclude<keyof QueryBuilderLocale, keyof LocaleMeta>]?: QueryBuilderLocale[K] extends string ? string : Partial<QueryBuilderLocale[K]>;
+};
 
 /**
  * The English dictionary, typed with every key present: what the component

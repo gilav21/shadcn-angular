@@ -39,11 +39,18 @@ const FIELD_CODES: ReadonlySet<QueryIssue['code']> = new Set(['missingField', 'u
 
 /**
  * Refuses an invalid query — a converter never guesses what a half-built rule
- * meant — and indexes the fields. `allowUndeclared` lets conditions on
- * undeclared fields through, for the converter that treats them as untyped.
+ * meant — and indexes the fields.
  */
-function exportableFields(query: QueryGroup, fields: readonly QueryField[], allowUndeclared: boolean): ReadonlyMap<string, QueryField> {
-    const issues = validateQuery(query, fields).filter((issue) => !(allowUndeclared && issue.code === 'unknownField'));
+function exportableFields(query: QueryGroup, fields: readonly QueryField[]): ReadonlyMap<string, QueryField> {
+    return indexOrRefuse(fields, validateQuery(query, fields));
+}
+
+/** As {@link exportableFields}, but conditions on undeclared fields pass, for the converter that treats them as untyped. */
+function exportableUntypedFields(query: QueryGroup, fields: readonly QueryField[]): ReadonlyMap<string, QueryField> {
+    return indexOrRefuse(fields, validateQuery(query, fields).filter((issue) => issue.code !== 'unknownField'));
+}
+
+function indexOrRefuse(fields: readonly QueryField[], issues: readonly QueryIssue[]): ReadonlyMap<string, QueryField> {
     const [first] = issues;
     if (!first) return new Map(fields.map((f) => [f.name, f]));
     // A bad field is reported as one wherever it sits among the issues, so a caller catching QueryFieldError sees it.
@@ -372,7 +379,7 @@ function groupSql(group: QueryGroup, index: ReadonlyMap<string, QueryField>, ctx
 export function toSql(query: QueryGroup, fields: readonly QueryField[], options: SqlOptions): SqlQuery {
     // `hasOwn`: a JavaScript caller can pass any string, and a typo must not read as a crash.
     if (!Object.hasOwn(DIALECTS, options.dialect)) throw new QueryExportError(`Unknown SQL dialect "${options.dialect}" — use postgres, mysql, sqlite or mssql`);
-    const index = exportableFields(query, fields, false);
+    const index = exportableFields(query, fields);
     const ctx = new SqlContext(DIALECTS[options.dialect]);
     const sql = groupSql(query, index, ctx);
     return { sql, params: ctx.params };
@@ -522,7 +529,7 @@ function groupMongo(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * empty to MongoDB.
  */
 export function toMongo(query: QueryGroup, fields: readonly QueryField[]): MongoFilter {
-    return groupMongo(query, exportableFields(query, fields, false));
+    return groupMongo(query, exportableFields(query, fields));
 }
 
 // ── JSON Logic ──
@@ -684,5 +691,5 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * with no `fields` at all, every field is. An empty group is `true`.
  */
 export function toJsonLogic(query: QueryGroup, fields: readonly QueryField[] = []): JsonLogic {
-    return groupLogic(query, exportableFields(query, fields, true));
+    return groupLogic(query, exportableUntypedFields(query, fields));
 }

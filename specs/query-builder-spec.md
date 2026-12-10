@@ -466,3 +466,15 @@ Run after the owner accepted the untyped-column behaviour above. Two findings in
 - **An offered operator with no matcher matched every record.** A field's `operators` can offer `isTrue` / `isFalse` on a custom type, or `containsAny` / `containsAll` on a text field. `validateQuery` accepted the condition, and `matcherFor` found no matcher, so `compileRule` returned "match all". Rule: every operator a field can offer has a matcher. An operator its type's table lacks now falls back to the table that owns it (text, then boolean, then multiselect).
 - **"[object Object]" in the value box.** The single-value text editor and the chip list used `String()`, unlike the range editor. Both now use `textOf`, so an object value from a tampered URL or view state shows as empty.
 
+### 2026-12-10 — Fifth integration review (`/code-review high` on `0df03b91`)
+
+One bug and four smaller findings. Four were fixed:
+
+- **A select value that is no option filtered every row away.** A saved view holding an option removed since passed validation, matched nothing, and the picker showed it empty with no message. Rule: a select or multiselect condition holds only its options' values, the rule `changeConditionField` already applied. `validateQuery` now reports `invalidValue` for it, so the builder marks it and the data table drops it. A text field's options are suggestions and are not checked; a select with no options yet is not checked either.
+- **The fourth round's matcher fallback** applies to declared fields only. An undeclared field stays untyped text, where an operator text cannot apply matches everything, as `toJsonLogic` converts it (the parity test caught the difference).
+- **`DataTableLocale.queryBuilder`** is typed section by section (`QueryBuilderWords`), so `{ operators: { contains: '…' } }` compiles, as the merge already allowed. The merge lists the sections, so a new section fails to compile until it is listed.
+- **Forms.** `ui-query-builder` is a `ControlValueAccessor`: `[formControl]` / `ngModel` write the query, each edit reports a change, leaving a control marks it touched, and a disabled control makes the builder `inert`. A new `disabled` input does the same.
+- **`exportableFields(…, allowUndeclared)`** was split into `exportableFields` and `exportableUntypedFields` (S2301).
+
+**Not changed, owner's decision:** a version-1 view's `gt` on an untyped column no longer filters (third review above). The reviewer asked to at least report it; it is marked in the builder and listed in the breaking-change notes.
+

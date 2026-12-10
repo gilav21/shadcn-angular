@@ -143,6 +143,7 @@ const meta: Meta<QueryBuilderComponent> = {
             options: Object.keys(QUERY_BUILDER_LOCALES),
             description: 'A locale code from `QUERY_BUILDER_LOCALES`, or a full dictionary. A right-to-left locale mirrors the builder.',
         },
+        disabled: { control: 'boolean', description: 'Disables every control (the builder is inert). A disabled form control does the same: the builder is a ControlValueAccessor.' },
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
     },
     args: {
@@ -153,6 +154,7 @@ const meta: Meta<QueryBuilderComponent> = {
         allowGroups: true,
         combinators: ['and', 'or'],
         locale: 'en',
+        disabled: false,
         class: '',
     },
 };
@@ -171,6 +173,7 @@ const WITH_JSON = `
             [allowGroups]="allowGroups"
             [combinators]="combinators"
             [locale]="locale"
+            [disabled]="disabled"
             [class]="class"
         />
         <pre tabindex="0" class="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs" aria-label="Query JSON">{{ query | json }}</pre>
