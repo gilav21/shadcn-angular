@@ -10,7 +10,7 @@ import { newItemId } from './adapter';
 import type { ItemRecurrence, SchedulerAdapter, SchedulerWrite } from './adapter';
 import { recurs } from './occurrences';
 import type { Occurrence } from './occurrences';
-import { splitSeries } from './recurrence';
+import { expandRecurrence, splitSeries } from './recurrence';
 import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
 import { fromZoned, zonedParts } from './zoned';
@@ -239,17 +239,12 @@ function movedUntil(until: RRuleUntil, move: WallMove): RRuleUntil {
     }
 }
 
-/**
- * The rule's days moved by `days`: weekdays turn (an ordinal stays, so the
- * second Monday becomes the second Tuesday) and month days shift. A move that
- * would push a month day out of its month, or a rule that names months, cannot
- * be expressed this way and is refused.
- */
+const MOVE_REFUSED = 'Moving this series to another day would change which dates its rule falls on (a month day, a "second Monday", a 29 February…); edit its rule instead';
+
+/** The rule's days moved by `days`: weekdays turn (an ordinal stays) and month days shift. */
 function movedDays(rule: RRule, days: number): Pick<RRule, 'byDay' | 'byMonthDay'> {
     if (days === 0) return {};
-    if (rule.byMonth !== undefined || rule.byMonthDay?.some(day => day < 1 || day + days < 1 || day + days > 28)) {
-        throw new RangeError('This series names its months or month days, so moving it to another day would change which dates it falls on; edit its rule instead');
-    }
+    if (rule.byMonthDay?.some(day => day < 1 || day + days < 1 || day + days > 31)) throw new RangeError(MOVE_REFUSED);
     const turn = (weekday: Weekday): Weekday => (((weekday + days) % 7) + 7) % 7 as Weekday;
     return {
         ...(rule.byDay ? { byDay: rule.byDay.map(entry => ({ ...entry, weekday: turn(entry.weekday) })) } : {}),
@@ -275,19 +270,52 @@ function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWri
     if (move.wall === 0) return { ...changes, start, end: start + length };
     const moved = {
         // The following half of a split may be a single occurrence plus RDATEs, with no rule left.
-        ...(series.rrule ? { rrule: movedRule(series.rrule, move) } : {}),
+        // A rule the edit writes itself replaces the series' rule, so there is nothing to move.
+        ...(series.rrule && changes.rrule === undefined ? { rrule: movedRule(series, series.rrule, move) } : {}),
         ...datesWrite(adapter, { exdates: series.exdates.map(date => moveDate(move, date)), rdates: series.rdates.map(date => moveDate(move, date)) }),
     };
     return { ...moved, ...changes, start, end: start + length };
 }
 
-function movedRule(text: string, move: WallMove): string {
+/**
+ * The rule moved with its series. Turning weekdays and shifting month days is
+ * only a translation when every date moves by the same days: "the second
+ * Monday" plus a day is not always "the second Tuesday", and a 30 January start
+ * plus a day skips the short months. So a move to another day must generate
+ * the original dates moved, checked over the first occurrences, or it is refused.
+ */
+function movedRule(series: SeriesSource, text: string, move: WallMove): string {
     const rule = parseRRule(text);
-    return formatRRule({ ...rule, ...movedDays(rule, move.days), ...(rule.until ? { until: movedUntil(rule.until, move) } : {}) });
+    const moved = formatRRule({ ...rule, ...movedDays(rule, move.days), ...(rule.until ? { until: movedUntil(rule.until, move) } : {}) });
+    if (move.days === 0) return moved;
+    const start = moveDate(move, series.start);
+    const expected = ruleStarts(series).map(date => moveDate(move, date));
+    const actual = ruleStarts({ ...series, start, end: start + series.end - series.start, rrule: moved });
+    if (actual.length !== expected.length || actual.some((date, index) => date !== expected[index])) throw new RangeError(MOVE_REFUSED);
+    return moved;
 }
 
-const movesTime = <T>(changes: SchedulerWrite<T>, occurrence: Occurrence<T>): boolean =>
-    (changes.start !== undefined && changes.start !== occurrence.start) || (changes.end !== undefined && changes.end !== occurrence.end);
+/** Enough occurrences to cover a leap-year cycle of a yearly rule and every month pattern of a monthly one. */
+const CHECKED_OCCURRENCES = 100;
+const LATEST_INSTANT = 8.64e15;
+
+/** The first occurrences the rule itself generates. */
+function ruleStarts(source: SeriesSource): number[] {
+    const range = { start: source.start, end: LATEST_INSTANT };
+    return expandRecurrence([{ ...source, exdates: [], rdates: [] }], [], range, { maxOccurrences: CHECKED_OCCURRENCES }).occurrences.map(occurrence => occurrence.start);
+}
+
+/** Whether an edit changes which occurrences exist or when: the overrides of the old ones no longer match. */
+const reshapes = <T>({ changes, occurrence }: OccurrenceEdit<T>): boolean =>
+    (changes.start !== undefined && changes.start !== occurrence.start)
+    || (changes.end !== undefined && changes.end !== occurrence.end)
+    || changes.rrule !== undefined;
+
+/** An edit without the item's identity: a series half keeps its own id and series id, but takes a new rule. */
+function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
+    const { id, seriesId, recurrenceId, ...rest } = changes;
+    return rest;
+}
 
 // ── Update ──
 
@@ -335,9 +363,11 @@ function newOverride<T>(series: Series<T>, occurrence: Occurrence<T>, changes: S
 type Sides<T> = Pick<SchedulerChange<T>, 'before' | 'after'>;
 
 function updateAll<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: SchedulerAdapter<T>, zone: string): Sides<T> {
-    const rewritten = adapter.write(series.item, shiftedForSeries(adapter, edit.changes, edit.occurrence, series.source), zone);
-    const dropped = movesTime(edit.changes, edit.occurrence) ? series.overrides.map(override => override.item) : [];
-    return { before: [series.item, ...dropped], after: [rewritten] };
+    const rewritten = adapter.write(series.item, shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, series.source), zone);
+    if (reshapes(edit)) return { before: [series.item, ...series.overrides.map(override => override.item)], after: [rewritten] };
+    // A value edit started from an override shows on that override too; the other overrides keep their own values.
+    const acted = edit.occurrence.isOverride ? [edit.occurrence.item] : [];
+    return { before: [series.item, ...acted], after: [rewritten, ...acted.map(item => adapter.write(item, withoutSeriesFields(edit.changes), zone))] };
 }
 
 function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: SchedulerAdapter<T>, zone: string): Sides<T> {
@@ -348,9 +378,10 @@ function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter:
     // The new half is its own series: a master that names itself as its series (an ICS UID) must not hand that name on.
     const ownSeries = adapter.config.recurrence?.seriesId ? { seriesId: followingId } : {};
     const split = adapter.write(series.item, { ...seriesWrite(adapter, following), ...ownSeries, id: followingId, start: following.start, end: following.end }, zone);
-    const moved = adapter.write(split, shiftedForSeries(adapter, withoutSeriesFields(edit.changes), edit.occurrence, following), zone);
+    const moved = adapter.write(split, shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, following), zone);
     const later = series.overrides.filter(override => override.recurrenceId >= at);
-    const repointed = movesTime(edit.changes, edit.occurrence) ? [] : later.map(override => adapter.write(override.item, { seriesId: followingId }, zone));
+    const acted = (item: T): SchedulerWrite<T> => (edit.occurrence.isOverride && adapter.id(item) === edit.occurrence.id ? withoutSeriesFields(edit.changes) : {});
+    const repointed = reshapes(edit) ? [] : later.map(({ item }) => adapter.write(item, { ...acted(item), ...ownSeries }, zone));
     return { before: [series.item, ...later.map(override => override.item)], after: [kept, moved, ...repointed] };
 }
 

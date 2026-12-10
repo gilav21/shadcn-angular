@@ -70,6 +70,12 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
             name: 'following, a time move before the override: the override is dropped with the old times', course: 'CS101', date: '2026-03-09', time: '09:00', scope: 'following',
             changes: () => later('2026-03-09', '09:00', 1), expected: ['03-02 09:00 R1', ...at('10:00', ['03-09', '03-16', '03-23', '03-30', '04-06', '04-13', '04-20', '04-27'])],
         },
+        {
+            name: 'following from the override, a new room: the override takes it too', course: 'CS101', date: '2026-03-16', time: '09:00', scope: 'following',
+            changes: () => ({ dimensions: { room: ['R2'] } }), expected: ['03-02 09:00 R1', '03-09 09:00 R1', '03-16 13:00 R2', ...at('09:00', ['03-23', '03-30', '04-06', '04-13', '04-20', '04-27'], 'R2')],
+        },
+        { name: 'following, a new rule: two more classes from 30 March', course: 'CS101', date: '2026-03-30', time: '09:00', scope: 'following', changes: () => ({ rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=2' }), expected: [...CS101.slice(0, 4), ...at('09:00', ['03-30', '04-06'])] },
+        { name: 'all, a new rule: the override of a class the rule no longer makes goes too', course: 'CS101', date: '2026-03-02', time: '09:00', scope: 'all', changes: () => ({ rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=2' }), expected: at('09:00', ['03-02', '03-09']) },
         { name: 'all: the course moves to 09:30 and the moved class is dropped', course: 'CS101', date: '2026-03-23', time: '09:00', scope: 'all', changes: () => ({ start: later('2026-03-23', '09:00', 0.5).start }), expected: at('09:30') },
         { name: 'following from the first class is all', course: 'CS101', date: '2026-03-02', time: '09:00', scope: 'following', changes: () => ({ dimensions: { room: ['R3'] } }), expected: [...at('09:00', ['03-02', '03-09'], 'R3'), '03-16 13:00 R1', ...at('09:00', ['03-23', '03-30', '04-06', '04-13', '04-20', '04-27'], 'R3')] },
     ])('update $scope — $name', ({ course, date, time, scope, changes, expected }) => {
@@ -105,8 +111,10 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const lengths = (changed: Lecture[]): number[] => [...new Set(toOccurrences(changed, lectureAdapter, SPRING, TIMETABLE_ZONE).occurrences
             .filter(o => lectureAdapter.title(o.item).startsWith('Introduction')).map(o => (o.end - o.start) / 60_000))];
         const override = occurrenceOf('CS101', '2026-03-16', '09:00', items);
-        const renamed = updateChange(items, lectureAdapter, { occurrence: override, scope: 'all', changes: { values: { title: 'Introduction to Programming (I)' } } }, TIMETABLE_ZONE);
-        expect(lengths(applySchedulerChange(items, renamed, lectureAdapter)).sort((a, b) => a - b)).toEqual([90, 180]);
+        const renamed = applySchedulerChange(items, updateChange(items, lectureAdapter, { occurrence: override, scope: 'all', changes: { values: { title: 'Introduction to Programming (I)' } } }, TIMETABLE_ZONE), lectureAdapter);
+        expect(lengths(renamed).sort((a, b) => a - b)).toEqual([90, 180]);
+        // The edit shows on the override it was made from as well.
+        expect(new Set(toOccurrences(renamed, lectureAdapter, SPRING, TIMETABLE_ZONE).occurrences.filter(o => o.seriesId === 'CS101').map(o => lectureAdapter.title(o.item)))).toEqual(new Set(['Introduction to Programming (I)']));
         const hourLater = { start: override.start + HOUR, end: override.end + HOUR };
         const moved = applySchedulerChange(items, updateChange(items, lectureAdapter, { occurrence: override, scope: 'following', changes: hourLater }, TIMETABLE_ZONE), lectureAdapter);
         expect(lengths(moved)).toEqual([90]);
@@ -139,13 +147,21 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         expect(seminarDays(applySchedulerChange(events, change, SCHEDULER_EVENT_ADAPTER))).toEqual(['03-02 09', '03-09 09', '03-16 10', '03-23 10', '03-30 10']);
     });
 
-    it('all, a monthly series on a month day: a day later moves the month day; past the 28th it is refused', () => {
-        const monthly = { ...seminar('FREQ=MONTHLY;BYMONTHDAY=15;COUNT=2'), start: '2026-03-15T09:00:00+01:00', end: '2026-03-15T10:00:00+01:00' };
-        const [, april] = toOccurrences([monthly], SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences;
-        const change = updateChange([monthly], SCHEDULER_EVENT_ADAPTER, { occurrence: april, scope: 'all', changes: { start: april.start + 24 * HOUR } }, TIMETABLE_ZONE);
-        expect(seminarDays(applySchedulerChange([monthly], change, SCHEDULER_EVENT_ADAPTER))).toEqual(['03-16 09', '04-16 09']);
-        expect(() => updateChange([monthly], SCHEDULER_EVENT_ADAPTER, { occurrence: april, scope: 'all', changes: { start: april.start + 14 * 24 * HOUR } }, TIMETABLE_ZONE))
-            .toThrow(/names its months or month days/);
+    it.each<{ name: string; rrule: string; start: string; days: number; newRule?: string; expected: string[] | 'refused' }>([
+        { name: 'the 15th of each month, a day later: the 16th', rrule: 'FREQ=MONTHLY;BYMONTHDAY=15;COUNT=2', start: '2026-03-15', days: 1, expected: ['03-16 09', '04-16 09'] },
+        { name: 'the 15th, two weeks later: the 29th skips February', rrule: 'FREQ=MONTHLY;BYMONTHDAY=15', start: '2026-03-15', days: 14, expected: 'refused' },
+        { name: 'the second Monday, a day later: not always the second Tuesday', rrule: 'FREQ=MONTHLY;BYDAY=2MO', start: '2026-03-09', days: 1, expected: 'refused' },
+        { name: 'the second Monday, a day later with a rule saying so: the rule written with the edit wins', rrule: 'FREQ=MONTHLY;BYDAY=2MO', start: '2026-03-09', days: 1, newRule: 'FREQ=MONTHLY;BYDAY=2TU', expected: ['03-10 09', '04-14 09'] },
+        { name: 'monthly from the 30th, a day later: the 31st skips short months', rrule: 'FREQ=MONTHLY', start: '2026-03-30', days: 1, expected: 'refused' },
+        { name: 'the last day of the month, a day later: no month day says "the day after the last"', rrule: 'FREQ=MONTHLY;BYMONTHDAY=-1', start: '2026-03-31', days: 1, expected: 'refused' },
+        { name: 'yearly from 28 February, a day later: 29 February in leap years', rrule: 'FREQ=YEARLY', start: '2027-02-28', days: 1, expected: 'refused' },
+    ])('all, a monthly or yearly series moved to another day — $name', ({ rrule, start, days, newRule, expected }) => {
+        const event = { ...seminar(rrule), start: `${start}T09:00:00+01:00`, end: `${start}T10:00:00+01:00` };
+        const from = Date.parse(event.start);
+        const [first] = toOccurrences([event], SCHEDULER_EVENT_ADAPTER, { start: from, end: from + HOUR }, TIMETABLE_ZONE).occurrences;
+        const move = (): SchedulerChange<SchedulerEvent> => updateChange([event], SCHEDULER_EVENT_ADAPTER, { occurrence: first, scope: 'all', changes: { start: first.start + days * 24 * HOUR, ...(newRule ? { rrule: newRule } : {}) } }, TIMETABLE_ZONE);
+        if (expected === 'refused') expect(move).toThrow(/would change which dates its rule falls on/);
+        else expect(seminarDays(applySchedulerChange([event], move(), SCHEDULER_EVENT_ADAPTER))).toEqual(expected);
     });
 
     it.each<{ name: string; date: string; time: string; scope: SchedulerScope; expected: string[] }>([

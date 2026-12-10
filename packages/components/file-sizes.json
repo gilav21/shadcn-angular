@@ -7728,12 +7728,12 @@
       "lines": 684
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 21157,
-      "lines": 228
+      "bytes": 23751,
+      "lines": 244
     },
     "scheduler/changes.ts": {
-      "bytes": 20544,
-      "lines": 388
+      "bytes": 22745,
+      "lines": 419
     },
     "scheduler/dev.ts": {
       "bytes": 806,
