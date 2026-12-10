@@ -24,12 +24,12 @@
       </div>
       <div class="flex flex-wrap items-center gap-1">
         @if (!narrow()) {
-          <span data-slot="diff-viewer-mode" role="group" [attr.aria-label]="t().viewMode">
+          <fieldset data-slot="diff-viewer-mode" class="min-w-0" [attr.aria-label]="t().viewMode">
             <ui-toggle-group type="single" variant="outline" size="sm" [value]="mode()" (valueChange)="onModeToggle($event)">
               <ui-toggle-group-item value="split" data-value="split" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">{{ t().split }}</ui-toggle-group-item>
               <ui-toggle-group-item value="unified" data-value="unified" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">{{ t().unified }}</ui-toggle-group-item>
             </ui-toggle-group>
-          </span>
+          </fieldset>
         }
         <span class="inline-flex" [uiTooltip]="t().previousChange">
           <ui-button
@@ -77,11 +77,10 @@
     </ui-diff-viewer-header>
   }
 
-  <div
+  <section
     data-slot="diff-viewer-body"
     class="diff-viewer-body min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     [attr.tabindex]="virtual() ? null : 0"
-    role="region"
     [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
     @if (virtual()) {
       <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" class="h-full">
@@ -96,7 +95,7 @@
         <p data-slot="diff-viewer-empty" class="diff-viewer-empty text-sm text-muted-foreground">{{ t().noChanges }}</p>
       }
     }
-  </div>
+  </section>
 
   <div data-slot="diff-viewer-status" class="sr-only" aria-live="polite" aria-atomic="true">{{ status() }}</div>
 </div>

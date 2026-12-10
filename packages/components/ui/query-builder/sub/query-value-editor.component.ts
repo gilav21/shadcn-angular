@@ -173,7 +173,8 @@ export class QueryValueEditorComponent {
     }
 
     protected textOf(value: unknown): string {
-        return value == null ? '' : String(value);
+        // An object has no text form here; String() would show "[object Object]" in the input.
+        return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
     }
 
     protected numberOf(value: unknown): number | null {

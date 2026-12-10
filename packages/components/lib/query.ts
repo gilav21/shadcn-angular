@@ -230,7 +230,12 @@ export function toQueryNumber(value: unknown): number | null {
 function asText(value: unknown): string {
     if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString();
     if (value == null) return '';
-    return typeof value === 'object' ? JSON.stringify(value) : String(value);
+    if (typeof value === 'object') return JSON.stringify(value);
+    return isPrimitiveText(value) ? String(value) : '';
+}
+
+function isPrimitiveText(value: unknown): value is string | number | boolean | bigint {
+    return ['string', 'number', 'boolean', 'bigint'].includes(typeof value);
 }
 
 /** A day, alone or followed by a time: `2027-03-14`, `2027-03-14T22:41Z`, `2027-03-14 22:41`. */

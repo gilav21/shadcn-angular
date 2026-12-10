@@ -404,11 +404,11 @@ describe('ui-query-builder — accessibility (T-11)', () => {
             cond('name', 'in', ['x']),
             cond('signupDate', 'between', ['2027-03-01', '2027-03-14']),
         ])));
-        expect(all(fixture, '[role="group"][data-slot="query-group"]').map((g) => g.getAttribute('aria-label')))
+        expect(all(fixture, 'fieldset[data-slot="query-group"]').map((g) => g.getAttribute('aria-label')))
             .toEqual(['Group 1 (match all)', 'Group 2 (match none)']);
 
         const combinator = all(fixture, '[data-slot="query-combinator"]')[0];
-        expect(combinator.getAttribute('role')).toBe('group');
+        expect(combinator.tagName).toBe('FIELDSET'); // a native group, named by aria-label
         expect(combinator.getAttribute('aria-label')).toBe('Combine rules with');
         expect(Array.from(combinator.querySelectorAll('button')).map((b) => [b.textContent?.trim(), b.getAttribute('aria-pressed')]))
             .toEqual([['AND', 'true'], ['OR', 'false']]);

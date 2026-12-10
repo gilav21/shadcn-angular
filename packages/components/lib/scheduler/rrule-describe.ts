@@ -320,7 +320,7 @@ function monthPhrase(rule: RRule, text: RecurrenceTextLocale): string {
     if (rule.byMonth) return text.inMonths(rule.byMonth);
     // Beside weekday ordinals only ("the first Monday" of the year) "of every month" would make them read as monthly;
     // one plain weekday among them still matches in every month.
-    const ordinals = rule.byDay !== undefined && rule.byDay.every(({ ordinal }) => ordinal !== undefined);
+    const ordinals = rule.byDay?.every(({ ordinal }) => ordinal !== undefined) ?? false;
     return rule.byMonthDay && !ordinals && rule.freq !== 'MONTHLY' ? text.everyMonth : '';
 }
 

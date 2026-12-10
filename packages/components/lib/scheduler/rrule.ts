@@ -7,7 +7,7 @@ type Part = (typeof SUPPORTED_RRULE_PARTS)[number];
 export const WEEKDAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const;
 
 const FREQUENCIES: readonly string[] = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] satisfies Frequency[];
-const SUB_DAILY_FREQUENCIES: readonly string[] = ['SECONDLY', 'MINUTELY', 'HOURLY'];
+const SUB_DAILY_FREQUENCIES: ReadonlySet<string> = new Set(['SECONDLY', 'MINUTELY', 'HOURLY']);
 const BY_DAY = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/;
 const UNTIL_DATE = /^(\d{4})(\d{2})(\d{2})(T\d{6}Z?)?$/;
 const UNTIL_TIME = /^T(\d{2})(\d{2})(\d{2})(Z?)$/;
@@ -50,7 +50,7 @@ function integerList(part: Part, value: string, min: number, max: number): numbe
 
 function frequency(value: string | undefined): Frequency {
     if (value === undefined) throw new RRuleError('FREQ', 'missing', 'FREQ is required');
-    if (SUB_DAILY_FREQUENCIES.includes(value)) throw new RRuleError('FREQ', 'unsupported', '');
+    if (SUB_DAILY_FREQUENCIES.has(value)) throw new RRuleError('FREQ', 'unsupported', '');
     if (!FREQUENCIES.includes(value)) throw invalid('FREQ', `"${value}" is not DAILY, WEEKLY, MONTHLY or YEARLY`);
     return value as Frequency;
 }

@@ -1,15 +1,14 @@
-<div
-  role="group"
+<fieldset
   data-slot="query-group"
   [attr.aria-label]="label()"
   [attr.data-group-key]="groupKey() ?? 'root'"
   [attr.data-rule-id]="groupKey()"
   [attr.data-negated]="group().not ? '' : null"
-  class="flex flex-col rounded-md border bg-background data-[negated]:border-dashed"
+  class="flex min-w-0 flex-col rounded-md border bg-background data-[negated]:border-dashed"
 >
   <div data-slot="query-group-header" class="flex flex-wrap items-center">
     @if (showCombinator()) {
-      <div role="group" data-slot="query-combinator" [attr.aria-label]="t().combinator" class="inline-flex shrink-0 overflow-hidden rounded-md border">
+      <fieldset data-slot="query-combinator" [attr.aria-label]="t().combinator" class="inline-flex min-w-0 shrink-0 overflow-hidden rounded-md border">
         @for (combinator of builder.combinators(); track combinator) {
           <ui-button
             size="sm"
@@ -19,7 +18,7 @@
             (clicked)="builder.setCombinator(groupKey(), combinator)"
           >{{ combinatorLabel(combinator) }}</ui-button>
         }
-      </div>
+      </fieldset>
     }
     @if (showNot()) {
       <ui-button
@@ -73,4 +72,4 @@
       </ui-button>
     }
   </div>
-</div>
+</fieldset>

@@ -443,7 +443,7 @@ function end(frame: Frame, parent: Frame | undefined, result: ICSImport): void {
 // ─── Export ─────────────────────────────────────────────────────────────────
 
 const escapeText = (value: string): string =>
-    value.replace(/\r\n?/g, '\n').replace(/[\\;,\n]/g, char => (char === '\n' ? '\\n' : `\\${char}`));
+    value.replace(/\r\n?/g, '\n').replace(/[\\;,\n]/g, char => (char === '\n' ? String.raw`\n` : `\\${char}`));
 
 /** A parameter value, quoted when it holds `:` `;` or `,` (a double quote cannot appear in one, so it becomes `'`). */
 function paramValue(value: string): string {
