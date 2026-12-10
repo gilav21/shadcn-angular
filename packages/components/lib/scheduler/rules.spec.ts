@@ -1,0 +1,288 @@
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { toOccurrences } from './occurrences';
+import type { Occurrence } from './occurrences';
+import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange } from './rules';
+import type { RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
+import { maxMinutesPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks } from './rules-builtin';
+import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
+import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
+import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
+import type { Appt } from './__fixtures__/clinic-appointments';
+import { CONTRACTS, ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, WORKERS, berlin } from './__fixtures__/hospital-roster';
+import type { Shift } from './__fixtures__/hospital-roster';
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
+const HOUR = 3_600_000;
+const ROSTER_RANGE = { start: Date.parse('2026-03-15T23:00:00Z'), end: Date.parse('2026-03-29T00:00:00Z') };
+const ROSTER_OPTIONS: RulesOptions<Shift> = { adapter: shiftAdapter, zone: ROSTER_ZONE, range: ROSTER_RANGE, weekStartsOn: 1, markings: [ROSTER_VACATION] };
+const ROSTER_OCCURRENCES = toOccurrences(ROSTER_SHIFTS, shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences;
+const ROSTER_RULES: SchedulerRule<Shift>[] = [
+    noDoubleBooking({ dimension: 'worker', severity: 'error' }),
+    minGap({ dimension: 'worker', minutes: 11 * 60 }),
+    maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60 }),
+    requireDimension({ dimension: 'worker', severity: 'info' }),
+    respectBlocks(),
+];
+
+const nightsInARow: SchedulerRule<Shift> = {
+    id: 'no-back-to-back-nights',
+    severity: 'warning',
+    lookaround: { days: 1 },
+    groupBy: 'worker',
+    check: ctx => ctx.byKey('worker').flatMap(([worker, shifts]) => shifts.slice(1)
+        .filter((shift, index) => isNight(ctx, shift) && isNight(ctx, shifts[index]))
+        .map((shift, index) => ctx.violation({ message: `${worker} works nights in a row`, occurrences: [shifts[index], shift], key: worker }))),
+};
+
+function isNight(ctx: RuleContext<Shift>, occurrence: Occurrence<Shift>): boolean {
+    return new Date(Number(ctx.get(occurrence.item, 'start'))).getUTCHours() === 21;
+}
+
+const nurseShift = (id: string, worker: string, day: number): Shift => ({ id, workerId: worker, wardId: 'ward-a', startsAt: berlin(day, 8), endsAt: berlin(day, 16), role: 'nurse', breakMin: 30 });
+
+const moved = (occurrence: Occurrence<Shift>, hours: number, worker?: string): Occurrence<Shift> => ({
+    ...occurrence,
+    start: occurrence.start + hours * HOUR,
+    end: occurrence.end + hours * HOUR,
+    dimensions: worker === undefined ? occurrence.dimensions : { ...occurrence.dimensions, worker: [worker] },
+});
+
+const byKey = (id: string): Occurrence<Shift> => {
+    const found = ROSTER_OCCURRENCES.find(occurrence => occurrence.key === id);
+    if (!found) throw new Error(`no occurrence ${id}`);
+    return found;
+};
+
+/** A violation's identity as previewChange sees it: the occurrences involved are a set. */
+const identity = (violation: SchedulerViolation): string => JSON.stringify({ ...violation, occurrenceKeys: sorted(violation.occurrenceKeys) });
+
+function sorted(list: readonly string[]): string[] {
+    const copy = [...list];
+    copy.sort((a, b) => a.localeCompare(b));
+    return copy;
+}
+
+const ids = (violations: readonly SchedulerViolation[]): string[] => violations.map(violation => `${violation.ruleId} ${violation.key ?? ''} ${violation.occurrenceKeys.join('+')}`);
+
+describe('evaluateRules', () => {
+    it('T-14: a custom rule gets its ctx helpers; a throwing rule becomes one error violation and the others still run', () => {
+        vi.stubGlobal('ngDevMode', true);
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const seen: string[] = [];
+        const probe: SchedulerRule<Shift> = {
+            id: 'probe',
+            check: ctx => {
+                const [first] = ctx.byKey('worker');
+                seen.push(first[0], String(ctx.get(first[1][0].item, 'title')), ctx.dimensionKeys(first[1][0].item, 'ward').join(), ctx.zone, String(ctx.markings.length));
+                return [];
+            },
+        };
+        const broken: SchedulerRule<Shift> = { id: 'broken', label: 'Broken rule', check: () => { throw new Error('no data'); } };
+        const { violations, byOccurrence } = evaluateRules(ROSTER_OCCURRENCES, [probe, broken, nightsInARow], ROSTER_OPTIONS);
+        // The first key is the worker of the earliest shift (w02, early on Monday 16 March).
+        expect(seen).toEqual(['w02', 'nurse · ward-a', 'ward-a', ROSTER_ZONE, '1']);
+        expect(violations[0]).toMatchObject({ ruleId: 'broken', severity: 'error', message: 'Rule Broken rule failed: Error: no data', occurrenceKeys: [], actions: ['mark'] });
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"broken"'));
+        // The night workers (w01, w10, w04, w07) work nights in a row every weekday; the custom rule still ran.
+        const nights = violations.filter(violation => violation.ruleId === 'no-back-to-back-nights');
+        expect(new Set(nights.map(violation => violation.key))).toEqual(new Set(['w01', 'w10', 'w04', 'w07']));
+        expect(nights[0]).toMatchObject({ severity: 'warning', actions: ['mark'], dimension: 'worker', instanceId: `no-back-to-back-nights||w01|${Date.parse(berlin(16, 22))}` });
+        expect(byOccurrence.get('w01-17-night')?.map(violation => violation.ruleId)).toEqual(['no-back-to-back-nights', 'no-back-to-back-nights']);
+    });
+
+    it('T-14: violations wholly outside the visible range are dropped; a rule restricted by item types sees only those types', () => {
+        const day = { start: jerusalem(7, 0), end: jerusalem(8, 0) };
+        const occurrences = toOccurrences(CLINIC_APPOINTMENTS, apptAdapter, { start: jerusalem(6, 0), end: jerusalem(13, 0) }, CLINIC_ZONE).occurrences;
+        const longVisits: SchedulerRule<Appt> = {
+            id: 'long-visits', check: ctx => ctx.occurrences.filter(o => o.end - o.start >= 30 * 60_000).map(o => ctx.violation({ occurrences: [o] })),
+        };
+        const options: RulesOptions<Appt> = { adapter: apptAdapter, zone: CLINIC_ZONE, range: day };
+        expect(evaluateRules(occurrences, [longVisits], options).violations.map(v => v.occurrenceKeys[0])).toEqual(['appt-01', 'appt-02', 'appt-04', 'appt-06', 'appt-05']);
+        const typed = { ...options, itemTypes: [{ id: 'first', label: 'First visit', rules: ['long-visits'] }, { id: 'follow-up', label: 'Follow-up' }] };
+        expect(evaluateRules(occurrences, [longVisits], typed).violations.map(v => v.message)).toEqual(['long-visits', 'long-visits', 'long-visits', 'long-visits', 'long-visits']);
+        const followUpsOnly = { ...options, itemTypes: [{ id: 'follow-up', label: 'Follow-up', rules: ['long-visits'] }] };
+        expect(evaluateRules(occurrences, [longVisits], followUpsOnly).violations).toEqual([]);
+    });
+});
+
+/** A rule over the host's keys rather than the items: a worker with no shift at all. */
+const idleWorkers: SchedulerRule<Shift> = {
+    id: 'idle',
+    severity: 'info',
+    check: ctx => {
+        const busy = new Set(ctx.byKey('worker').map(([worker]) => worker));
+        return (ctx.keys('worker') ?? []).filter(worker => !busy.has(worker)).map(worker => ctx.violation({ message: `${worker} has no shifts`, key: worker }));
+    },
+};
+const STAFF_OPTIONS: RulesOptions<Shift> = { ...ROSTER_OPTIONS, keys: dimension => (dimension === 'worker' ? [...WORKERS, 'w13'] : []) };
+
+describe('host data', () => {
+    it('a rule reads the keys the host lists; a violation with no items and no range is still reported', () => {
+        expect(evaluateRules(ROSTER_OCCURRENCES, [idleWorkers], STAFF_OPTIONS).violations).toMatchObject([{ key: 'w13', message: 'w13 has no shifts', occurrenceKeys: [], instanceId: 'idle||w13|' }]);
+        expect(evaluateRules(ROSTER_OCCURRENCES, [idleWorkers], ROSTER_OPTIONS).violations).toEqual([]);
+    });
+
+    it('a bound from the key\'s data uses each worker\'s contract; a worker without that data is never flagged', () => {
+        const firstWeek = { ...ROSTER_OPTIONS, range: { start: ROSTER_RANGE.start, end: Date.parse('2026-03-22T23:00:00Z') } };
+        const contract = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 0, levels: [{ above: { fromKey: 'contractMinutes', plus: 5 * 60 }, severity: 'warning' }] });
+        const flagged = (keyData: RulesOptions<Shift>['keyData']): unknown[] =>
+            evaluateRules(ROSTER_OCCURRENCES, [contract], { ...firstWeek, keyData }).violations.map(v => [v.key, v.value, v.bound]);
+        // w11 works 46 h on a 20 h contract; everyone else stays within 40 h + 5 h.
+        expect(flagged((...[, worker]) => CONTRACTS[worker])).toEqual([['w11', 46 * 60, 25 * 60]]);
+        expect(flagged((...[, worker]) => (worker === 'w11' ? {} : CONTRACTS[worker]))).toEqual([]);
+        // A level with only an upper bound reports that bound: a short week of at most 16 h (w01 works 8 h, w02 24 h).
+        const short = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 0, levels: [{ atMost: 16 * 60, severity: 'info' }] });
+        const week = [nurseShift('a', 'w01', 16), nurseShift('b', 'w02', 16), nurseShift('c', 'w02', 17), nurseShift('d', 'w02', 18)];
+        const shortWeeks = evaluateRules(toOccurrences(week, shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences, [short], firstWeek).violations;
+        expect(shortWeeks.map(v => [v.key, v.value, v.bound])).toEqual([['w01', 8 * 60, 16 * 60]]);
+    });
+
+    it('a level without bounds matches every value and has the edge 0; a key-data bound may omit its offset', () => {
+        const [level, contract] = resolveLevels([{ severity: 'info' }, { atLeast: { fromKey: 'contractMinutes' }, severity: 'warning' }], 'w11', 0, CONTRACTS['w11']);
+        expect(highestLevel([level], -5)).toBe(level);
+        expect(levelEdge(level)).toBe(0);
+        expect(contract.atLeast).toBe(20 * 60);
+    });
+});
+
+describe('previewChange', () => {
+    const state = { occurrences: ROSTER_OCCURRENCES, rules: ROSTER_RULES, options: ROSTER_OPTIONS };
+
+    it('a rule grouped by nothing is re-run whole: a first shift for the idle worker clears that violation', () => {
+        const late = byKey('w06-20-late');
+        const diff = previewChange({ occurrences: ROSTER_OCCURRENCES, rules: [idleWorkers], options: STAFF_OPTIONS }, { add: [{ ...late, key: 'new', dimensions: { worker: ['w13'], ward: ['ward-b'] } }] });
+        expect(diff.added).toEqual([]);
+        expect(diff.removed.map(v => v.key)).toEqual(['w13']);
+    });
+
+    it('T-15: moving a shift adds and removes exactly the violations it causes', () => {
+        // w12's ward-b split moved to 12:00–16:00: the double booking goes, and the two splits now touch with no rest between.
+        const split = byKey('w12-18-split-b');
+        const later = previewChange(state, { remove: [split.key], add: [moved(split, 2)] });
+        expect(ids(later.removed)).toEqual(['noDoubleBooking:worker w12 w12-18-split-c+w12-18-split-b']);
+        expect(ids(later.added)).toEqual(['minGap:worker w12 w12-18-split-c+w12-18-split-b']);
+        // w06's Friday late handed to w09 on Tuesday 24 March: w06 gets her rest back, w09 is on vacation.
+        const late = byKey('w06-20-late');
+        const intoVacation = previewChange(state, { remove: [late.key], add: [moved(late, 4 * 24, 'w09')] });
+        expect(ids(intoVacation.removed)).toEqual(['minGap:worker w06 w06-19-night+w06-20-late']);
+        expect(ids(intoVacation.added)).toEqual(['respectBlocks w09 w06-20-late']);
+        // Creating an unassigned shift only adds.
+        const open = previewChange(state, { add: [{ ...late, key: 'new', id: 'new', dimensions: { worker: [], ward: ['ward-b'] } }] });
+        expect(ids(open.added)).toEqual(['requireDimension:worker  new']);
+        expect(open.removed).toEqual([]);
+        // Deleting a shift only removes.
+        const deleted = previewChange(state, { remove: ['open-21'] });
+        expect(ids(deleted.removed)).toEqual(['requireDimension:worker  open-21']);
+        expect(deleted.added).toEqual([]);
+    });
+
+    const seed = Math.floor(Math.random() * 2 ** 31);
+    it(`T-15: agrees with full re-evaluation on 300 random moves (seed ${seed})`, () => {
+        let state32 = seed;
+        const random = (): number => {
+            state32 = (state32 + 0x6d2b79f5) | 0;
+            let t = Math.imul(state32 ^ (state32 >>> 15), 1 | state32);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+        };
+        const rules = [...ROSTER_RULES, nightsInARow];
+        const full = (occurrences: readonly Occurrence<Shift>[]): Set<string> =>
+            new Set(evaluateRules(occurrences, rules, ROSTER_OPTIONS).violations.map(identity));
+        const before = full(ROSTER_OCCURRENCES);
+        for (let move = 0; move < 300; move++) {
+            const target = ROSTER_OCCURRENCES[Math.floor(random() * ROSTER_OCCURRENCES.length)];
+            const worker = random() < 0.3 ? WORKERS[Math.floor(random() * WORKERS.length)] : undefined;
+            const next = moved(target, Math.round((random() - 0.5) * 60), worker);
+            const preview = previewChange({ occurrences: ROSTER_OCCURRENCES, rules, options: ROSTER_OPTIONS }, { remove: [target.key], add: [next] });
+            const after = full([...ROSTER_OCCURRENCES.filter(occurrence => occurrence.key !== target.key), next]);
+            const added = [...after].filter(violation => !before.has(violation));
+            const removed = [...before].filter(violation => !after.has(violation));
+            expect(sorted(preview.added.map(identity)), `move ${move}`).toEqual(sorted(added));
+            expect(sorted(preview.removed.map(identity)), `move ${move}`).toEqual(sorted(removed));
+        }
+    });
+
+    it('a change to an item with no key in a grouped rule\'s dimension does not re-run that rule', () => {
+        const unassigned = byKey('open-21');
+        const diff = previewChange({ ...state, rules: [noDoubleBooking<Shift>({ dimension: 'worker' })] }, { remove: [unassigned.key], add: [moved(unassigned, 1)] });
+        expect(diff).toEqual({ added: [], removed: [] });
+    });
+});
+
+describe('lookaround', () => {
+    // A worker's week: 8 h on Sunday 22 March, then Monday to Thursday; the visible range starts after the week does.
+    const week = (weekStartsOn: 0 | 1, firstVisibleDay: number): SchedulerViolation[] => {
+        const shifts: Shift[] = [22, 23, 24, 25, 26].map(day => ({ id: `w02-${day}`, workerId: 'w02', wardId: 'ward-a', startsAt: berlin(day, 8), endsAt: berlin(day, 16), role: 'nurse', breakMin: 30 }));
+        shifts.push({ ...shifts[1], id: 'w02-23-extra', startsAt: berlin(23, 17), endsAt: berlin(23, 18) });
+        const range = { start: Date.parse(berlin(firstVisibleDay, 0)), end: Date.parse(berlin(28, 0)) };
+        const rules = [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 })];
+        const occurrences = toOccurrences(shifts, shiftAdapter, evaluationRange(rules, { range, zone: ROSTER_ZONE, weekStartsOn }), ROSTER_ZONE).occurrences;
+        return evaluateRules(occurrences, rules, { adapter: shiftAdapter, zone: ROSTER_ZONE, range, weekStartsOn }).violations;
+    };
+
+    it.each([
+        { weekStartsOn: 0 as const, expected: [[41 * 60, '2026-03-21T23:00:00.000Z']] },
+        { weekStartsOn: 1 as const, expected: [] },
+    ])('T-16: a 41st hour on Monday counts the Sunday before the view only when weeks start on Sunday (weekStartsOn $weekStartsOn)', ({ weekStartsOn, expected }) => {
+        // The view starts on Monday 23 March. A Sunday-start week holds all 41 hours; a Monday-start week leaves Sunday in the week before (33 h).
+        const violations = week(weekStartsOn, 23);
+        expect(violations.map(v => [v.value, new Date(v.range?.start ?? 0).toISOString()])).toEqual(expected);
+    });
+
+    it('a duration lookaround widens by calendar days in the zone plus hours and minutes; a function decides itself', () => {
+        const range = { start: Date.parse('2026-03-29T00:00:00+01:00'), end: Date.parse('2026-03-30T00:00:00+02:00') };
+        const widened = ruleRange({ lookaround: { weeks: 1, days: 1, hours: 2, minutes: 30 } }, { range, zone: ROSTER_ZONE });
+        // Eight calendar days before Sunday 29 March is Saturday 21 March at 00:00 CET; eight after is Tuesday 7 April at 00:00 CEST.
+        expect([widened.start, widened.end]).toEqual([Date.parse('2026-03-20T21:30:00+01:00'), Date.parse('2026-04-07T02:30:00+02:00')]);
+        expect(ruleRange({}, { range, zone: ROSTER_ZONE })).toBe(range);
+        const custom = ruleRange({ lookaround: (visible, clock) => ({ start: visible.start - clock.weekStartsOn, end: visible.end }) }, { range, zone: ROSTER_ZONE, locale: 'en-GB' });
+        expect(custom.start).toBe(range.start - 1);
+        // With neither a week start nor a locale, weeks start on Sunday (English).
+        const lookaround = (visible: { start: number; end: number }, clock: { weekStartsOn: number }): { start: number; end: number } => ({ start: visible.start - clock.weekStartsOn, end: visible.end });
+        expect(ruleRange({ lookaround }, { range, zone: ROSTER_ZONE }).start).toBe(range.start);
+        expect(evaluationRange([], { range, zone: ROSTER_ZONE })).toEqual(range);
+    });
+});
+
+describe('messages', () => {
+    it('come in the options\' locale, by language, falling back to English; durations use the locale\'s units', () => {
+        const options = { ...ROSTER_OPTIONS, locale: 'he-IL' };
+        const [rest] = evaluateRules(ROSTER_OCCURRENCES, [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 })], options).violations;
+        expect(rest.message).toMatch(/^w06: 8 ש׳ בין פריטים, נדרשים לפחות 11 ש׳, /);
+        expect(ruleMessages('xx')).toBe(RULE_MESSAGE_LOCALES['en']);
+        expect(ruleMessages('ZH_tw')).toBe(RULE_MESSAGE_LOCALES['zh']);
+        const custom = { ...RULE_MESSAGE_LOCALES['en'], gap: () => 'rest!' };
+        expect(ruleMessages(custom)).toBe(custom);
+        expect(evaluateRules(ROSTER_OCCURRENCES, [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 })], { ...ROSTER_OPTIONS, messages: custom }).violations[0].message).toBe('rest!');
+        // Every language has every message.
+        const keys = Object.keys(RULE_MESSAGE_LOCALES['en']).sort((a, b) => a.localeCompare(b));
+        for (const messages of Object.values(RULE_MESSAGE_LOCALES)) expect(Object.keys(messages).sort((a, b) => a.localeCompare(b))).toEqual(keys);
+    });
+
+    it('format minutes as hours and minutes', () => {
+        const at = (minutes: number): string => {
+            const shifts: Shift[] = [
+                { id: 'a', workerId: 'w01', wardId: 'ward-a', startsAt: berlin(18, 6), endsAt: berlin(18, 8), role: 'nurse', breakMin: 0 },
+                { id: 'b', workerId: 'w01', wardId: 'ward-a', startsAt: new Date(Date.parse(berlin(18, 8)) + minutes * 60_000).toISOString(), endsAt: berlin(18, 23), role: 'nurse', breakMin: 0 },
+            ];
+            const occurrences = toOccurrences(shifts, shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences;
+            return evaluateRules(occurrences, [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 })], ROSTER_OPTIONS).violations[0].message.split(' between')[0];
+        };
+        expect([at(45), at(60), at(150)]).toEqual(['w01: 45 min', 'w01: 1 h', 'w01: 2 h 30 min']);
+    });
+});
+
+describe('types', () => {
+    it('T-20: the rule context and its occurrences are typed as the developer\'s T', () => {
+        expectTypeOf<RuleContext<Shift>['occurrences'][number]['item']>().toEqualTypeOf<Shift>();
+        expectTypeOf<Parameters<RuleContext<Shift>['get']>[0]>().toEqualTypeOf<Shift>();
+        expectTypeOf(noDoubleBooking<Appt>({ dimension: 'doctor', when: appt => appt.kind === 'first' })).toEqualTypeOf<SchedulerRule<Appt>>();
+        // @ts-expect-error the filter receives an Appt, which has no wardId
+        noDoubleBooking<Appt>({ dimension: 'doctor', when: appt => appt.wardId === 'x' });
+        expect(noDoubleBooking<Appt>({ dimension: 'doctor' }).groupBy).toBe('doctor');
+    });
+});

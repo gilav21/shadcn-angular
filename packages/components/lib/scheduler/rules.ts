@@ -1,0 +1,594 @@
+/**
+ * The rules engine. A rule is a plain object whose `check(ctx)` returns
+ * violations; the built-in factories (`rules-builtin.ts`) are rules like any
+ * other. `evaluateRules` runs them over occurrences, `previewChange` re-runs
+ * only what a proposed change can affect, so it is cheap enough for every
+ * drag frame.
+ */
+import type { SchedulerAdapter } from './adapter';
+import { devWarn } from './dev';
+import type { SchedulerItemType } from './item-types';
+import { expandMarkings, intersects } from './markings';
+import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
+import type { Occurrence } from './occurrences';
+import { ruleMessages } from './rules.locales';
+import type { RuleMessages } from './rules.locales';
+import type { Weekday } from './types';
+import { weekStartFor } from './week-start';
+import { addDays } from './zoned';
+
+const MINUTE = 60_000;
+
+// ── Types ──
+
+export type SchedulerSeverity = 'error' | 'warning' | 'info';
+
+/**
+ * What a violation asks the scheduler to do: `mark` (stays on the item and in
+ * the conflicts panel), `notify`, `confirm`, `block`, or a developer's own
+ * action name.
+ */
+export type RuleAction = 'mark' | 'notify' | 'confirm' | 'block' | (string & {});
+
+/** A length of time; days and weeks are calendar days of the display zone. */
+export interface Duration {
+    weeks?: number;
+    days?: number;
+    hours?: number;
+    minutes?: number;
+}
+
+/** What a measured value is counted in. `minutes` are shown as hours and minutes. */
+export type RuleUnit = 'count' | 'minutes' | (string & {});
+
+/** A level's bound: fixed, a function of the group key and the instant, or a field of the key's record (`keyData`). */
+export type RuleBound = number | ((groupKey: string, at: number) => number) | { fromKey: string; plus?: number };
+
+/**
+ * One level of a measurable rule: a range of values and what it means. All
+ * given bounds must hold; `atLeast`/`atMost` are inclusive, `above`/`below`
+ * exclusive.
+ */
+export interface RuleLevel {
+    atLeast?: RuleBound;
+    atMost?: RuleBound;
+    above?: RuleBound;
+    below?: RuleBound;
+    severity: SchedulerSeverity;
+    label?: string;
+    /** Default `['mark']`. */
+    actions?: readonly RuleAction[];
+    /** Replaces the rule's message for this level. */
+    message?: string | ((violation: SchedulerViolation) => string);
+}
+
+/** A rule broken somewhere: what, where, by which items. */
+export interface SchedulerViolation {
+    ruleId: string;
+    ruleLabel?: string;
+    severity: SchedulerSeverity;
+    message: string;
+    /** Keys of the occurrences involved; empty for a violation of a key alone. */
+    occurrenceKeys: string[];
+    /** The dimension the rule groups by, when it groups by one. */
+    dimension?: string;
+    /** The group key (a worker, a room) the violation belongs to. */
+    key?: string;
+    /** The time range where the rule is broken. */
+    range?: Interval;
+    actions: RuleAction[];
+    /** The level reached, for rules with levels. */
+    level?: { index: number; label?: string };
+    /** The measured value and the level edge it crossed, both in `unit`. */
+    value?: number;
+    bound?: number;
+    unit?: RuleUnit;
+    /** Stable identity of this violation: rule, level, key and where it starts. */
+    instanceId: string;
+}
+
+/** What `ctx.violation()` takes; the engine fills in the rule, severity and actions. */
+export interface ViolationInput<T> {
+    message?: string;
+    occurrences?: readonly Occurrence<T>[];
+    key?: string;
+    dimension?: string;
+    range?: Interval;
+    severity?: SchedulerSeverity;
+    actions?: readonly RuleAction[];
+    level?: { index: number; label?: string };
+    value?: number;
+    bound?: number;
+    unit?: RuleUnit;
+    instanceId?: string;
+}
+
+/** The rule's view of the schedule. */
+export interface RuleContext<T> {
+    /** The occurrences the rule selects, in the visible range widened by its lookaround. */
+    readonly occurrences: readonly Occurrence<T>[];
+    /** The evaluation range: the visible range widened by the rule's lookaround. */
+    readonly range: Interval;
+    /** The visible range; violations wholly outside it are dropped. */
+    readonly visible: Interval;
+    readonly zone: string;
+    readonly weekStartsOn: Weekday;
+    readonly now: number;
+    readonly locale: string;
+    readonly messages: RuleMessages;
+    /** The markings expanded over the evaluation range. */
+    readonly markings: readonly MarkingOccurrence[];
+    readonly adapter: SchedulerAdapter<T>;
+    /** Occurrences per key of a dimension, each list sorted by start. Unassigned occurrences are left out. */
+    byKey(dimension: string): readonly (readonly [string, readonly Occurrence<T>[]])[];
+    /** A mapped field or a property of the item; times in the display zone. */
+    get(item: T, field: string): unknown;
+    dimensionKeys(item: T, dimension: string): string[];
+    /** The key universe of a dimension (the options' `keys`), or undefined when none was given. */
+    keys(dimension: string): readonly string[] | undefined;
+    /** The record of a key (the options' `keyData`). */
+    keyData(dimension: string, key: string): unknown;
+    violation(input: ViolationInput<T>): SchedulerViolation;
+}
+
+/** How far a rule looks beyond the visible range: a duration either side, or a function of the range. */
+export type RuleLookaround = Duration | ((range: Interval, clock: { zone: string; weekStartsOn: Weekday }) => Interval);
+
+/** A rule: any code can be one. */
+export interface SchedulerRule<T> {
+    id: string;
+    label?: string;
+    /** Default severity of the violations it reports. Default `'warning'`. */
+    severity?: SchedulerSeverity;
+    /** Default actions of its violations. Default `['mark']`. */
+    actions?: readonly RuleAction[];
+    lookaround?: RuleLookaround;
+    /** Only items of these types are in `ctx.occurrences`. */
+    types?: readonly string[];
+    /** Only items this accepts are in `ctx.occurrences`. */
+    when?: (item: T) => boolean;
+    /**
+     * The dimension the rule groups by: each violation it returns carries the
+     * `key` it belongs to and depends only on that key's occurrences, so
+     * `previewChange` re-runs it for the keys a change touches.
+     */
+    groupBy?: string;
+    /**
+     * The rule judges each occurrence on its own (a duration, a missing key,
+     * a block), so `previewChange` runs it on the changed occurrences only.
+     */
+    perItem?: boolean;
+    check(ctx: RuleContext<T>): readonly SchedulerViolation[];
+}
+
+/** Options of the rules engine. */
+export interface RulesOptions<T> {
+    adapter: SchedulerAdapter<T>;
+    /** Display zone: days, weeks and months are counted here. */
+    zone: string;
+    /** The visible range; violations wholly outside it are not reported. */
+    range: Interval;
+    /** Default: the locale's first day of the week. */
+    weekStartsOn?: Weekday;
+    /** "Now" for rules relative to it. Default `Date.now()`. */
+    now?: number;
+    /** Language of the default messages. Default `'en'`. */
+    locale?: string;
+    /** Replaces the default messages of `locale`. */
+    messages?: RuleMessages;
+    /** Markings; each rule sees them expanded over its own evaluation range. */
+    markings?: readonly SchedulerMarking[];
+    /** The key universe of a dimension, so rules can see keys with no items. */
+    keys?: (dimension: string, range: Interval) => readonly string[];
+    /** The record of a key, read by `{ fromKey }` bounds. */
+    keyData?: (dimension: string, key: string) => unknown;
+    /** A rule id listed in some types' `rules` applies only to items of those types. */
+    itemTypes?: readonly SchedulerItemType<T>[];
+}
+
+/** Result of `evaluateRules`. */
+export interface RuleEvaluation {
+    violations: SchedulerViolation[];
+    /** Each occurrence's violations by occurrence key. */
+    byOccurrence: ReadonlyMap<string, readonly SchedulerViolation[]>;
+}
+
+// ── Engine ──
+
+interface Env<T> {
+    adapter: SchedulerAdapter<T>;
+    zone: string;
+    visible: Interval;
+    weekStartsOn: Weekday;
+    now: number;
+    locale: string;
+    messages: RuleMessages;
+    markings: readonly SchedulerMarking[];
+    keys: RulesOptions<T>['keys'];
+    keyData: RulesOptions<T>['keyData'];
+    /** Rule id → the item types it is restricted to. */
+    typesByRule: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+function typesByRule<T>(itemTypes: readonly SchedulerItemType<T>[]): Map<string, Set<string>> {
+    const restricted = new Map<string, Set<string>>();
+    for (const type of itemTypes) {
+        for (const ruleId of type.rules ?? []) {
+            const types = restricted.get(ruleId) ?? new Set<string>();
+            types.add(type.id);
+            restricted.set(ruleId, types);
+        }
+    }
+    return restricted;
+}
+
+/** The first day of the week: the options' own, or the locale's. */
+function weekStartOf<T>(options: Pick<RulesOptions<T>, 'weekStartsOn' | 'locale'>): Weekday {
+    return options.weekStartsOn ?? weekStartFor(options.locale ?? 'en');
+}
+
+/** The keys of an occurrence in a dimension; none when the adapter does not map that dimension. */
+export function keysIn<T>(occurrence: Occurrence<T>, dimension: string): readonly string[] {
+    return occurrence.dimensions[dimension] ?? [];
+}
+
+/** How a rule is named in messages. */
+const ruleName = <T>(rule: SchedulerRule<T>): string => rule.label ?? rule.id;
+
+function environment<T>(options: RulesOptions<T>): Env<T> {
+    const locale = options.locale ?? 'en';
+    return {
+        adapter: options.adapter,
+        zone: options.zone,
+        visible: options.range,
+        weekStartsOn: weekStartOf(options),
+        now: options.now ?? Date.now(),
+        locale,
+        messages: options.messages ?? ruleMessages(locale),
+        markings: options.markings ?? [],
+        keys: options.keys,
+        keyData: options.keyData,
+        typesByRule: typesByRule(options.itemTypes ?? []),
+    };
+}
+
+/**
+ * The range a rule reads: the visible range widened by its lookaround, so a
+ * conflict at the edge of the view is still found.
+ *
+ * @example ruleRange(minGap({ dimension: 'worker', minutes: 660 }), options) // the view ± 11 h
+ */
+export function ruleRange<T>(rule: Pick<SchedulerRule<T>, 'lookaround'>, options: Pick<RulesOptions<T>, 'range' | 'zone' | 'weekStartsOn' | 'locale'>): Interval {
+    const { lookaround } = rule;
+    const { range, zone } = options;
+    if (lookaround === undefined) return range;
+    if (typeof lookaround === 'function') return lookaround(range, { zone, weekStartsOn: weekStartOf(options) });
+    const days = (lookaround.weeks ?? 0) * 7 + (lookaround.days ?? 0);
+    const extra = ((lookaround.hours ?? 0) * 60 + (lookaround.minutes ?? 0)) * MINUTE;
+    return { start: addDays(range.start, -days, zone) - extra, end: addDays(range.end, days, zone) + extra };
+}
+
+/**
+ * The range whose occurrences every rule needs: load (or expand) occurrences
+ * over this, then evaluate with the visible range.
+ *
+ * @example toOccurrences(items, adapter, evaluationRange(rules, options), zone)
+ */
+export function evaluationRange<T>(rules: readonly SchedulerRule<T>[], options: Pick<RulesOptions<T>, 'range' | 'zone' | 'weekStartsOn' | 'locale'>): Interval {
+    return rules.map(rule => ruleRange(rule, options)).reduce(
+        (union, range) => ({ start: Math.min(union.start, range.start), end: Math.max(union.end, range.end) }),
+        options.range,
+    );
+}
+
+function selects<T>(rule: SchedulerRule<T>, occurrence: Occurrence<T>, env: Env<T>): boolean {
+    const { type } = occurrence;
+    if (rule.types && (type === undefined || !rule.types.includes(type))) return false;
+    const restricted = env.typesByRule.get(rule.id);
+    if (restricted && (type === undefined || !restricted.has(type))) return false;
+    return rule.when?.(occurrence.item) ?? true;
+}
+
+const compareText = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+const byStartThenKey = <T>(a: Occurrence<T>, b: Occurrence<T>): number => a.start - b.start || compareText(a.key, b.key);
+
+function groupByKey<T>(occurrences: readonly Occurrence<T>[], dimension: string): [string, Occurrence<T>[]][] {
+    const groups = new Map<string, Occurrence<T>[]>();
+    for (const occurrence of occurrences) {
+        for (const key of keysIn(occurrence, dimension)) {
+            const list = groups.get(key) ?? [];
+            list.push(occurrence);
+            groups.set(key, list);
+        }
+    }
+    return [...groups];
+}
+
+function earliestStart<T>(occurrences: readonly Occurrence<T>[]): number | undefined {
+    return occurrences.length === 0 ? undefined : Math.min(...occurrences.map(occurrence => occurrence.start));
+}
+
+/** Rule, level, key and where the violation starts: the same violation keeps its id across evaluations. */
+function defaultInstanceId<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, occurrences: readonly Occurrence<T>[]): string {
+    const start = input.range?.start ?? earliestStart(occurrences) ?? '';
+    return [rule.id, input.level?.index ?? '', input.key ?? '', start].join('|');
+}
+
+function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>): SchedulerViolation {
+    const occurrences = input.occurrences ?? [];
+    return {
+        ruleId: rule.id,
+        ruleLabel: rule.label,
+        severity: input.severity ?? rule.severity ?? 'warning',
+        message: input.message ?? ruleName(rule),
+        occurrenceKeys: occurrences.map(occurrence => occurrence.key),
+        dimension: input.dimension ?? rule.groupBy,
+        key: input.key,
+        range: input.range,
+        actions: [...(input.actions ?? rule.actions ?? ['mark'])],
+        level: input.level,
+        value: input.value,
+        bound: input.bound,
+        unit: input.unit,
+        instanceId: input.instanceId ?? defaultInstanceId(rule, input, occurrences),
+    };
+}
+
+function createContext<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], range: Interval, env: Env<T>): RuleContext<T> {
+    const groups = new Map<string, [string, Occurrence<T>[]][]>();
+    let markings: MarkingOccurrence[] | undefined;
+    return {
+        occurrences,
+        range,
+        visible: env.visible,
+        zone: env.zone,
+        weekStartsOn: env.weekStartsOn,
+        now: env.now,
+        locale: env.locale,
+        messages: env.messages,
+        adapter: env.adapter,
+        get markings(): readonly MarkingOccurrence[] {
+            markings ??= expandMarkings(env.markings, range, env.zone);
+            return markings;
+        },
+        byKey(dimension) {
+            const cached = groups.get(dimension) ?? groupByKey(occurrences, dimension);
+            groups.set(dimension, cached);
+            return cached;
+        },
+        get: (item, field) => env.adapter.get(item, field, env.zone),
+        dimensionKeys: (item, dimension) => env.adapter.dimensionKeys(item, dimension),
+        keys: dimension => env.keys?.(dimension, range),
+        keyData: (dimension, key) => env.keyData?.(dimension, key),
+        violation: input => makeViolation(rule, input),
+    };
+}
+
+/** A rule that threw: one error violation naming it, so one bad rule cannot hide the others. */
+function ruleFailure<T>(rule: SchedulerRule<T>, error: unknown, env: Env<T>): SchedulerViolation {
+    // String(error) keeps the error's type: "TypeError: …" says more than the message alone.
+    const reason = String(error);
+    devWarn(`Rule "${rule.id}" threw: ${reason}`);
+    const message = env.messages.ruleFailed({ key: '', value: reason, bound: '', when: '', label: ruleName(rule) });
+    return makeViolation(rule, { message, severity: 'error', actions: ['mark'], instanceId: `${rule.id}|failed` });
+}
+
+/** Whether a violation shows in the visible range: its range, or one of its occurrences, is inside. */
+function inView<T>(violation: SchedulerViolation, byKey: ReadonlyMap<string, Occurrence<T>>, visible: Interval): boolean {
+    if (violation.range) return intersects(violation.range, visible);
+    const involved = violation.occurrenceKeys.map(key => byKey.get(key)).filter(occurrence => occurrence !== undefined);
+    return involved.length === 0 || involved.some(occurrence => intersects(occurrence, visible));
+}
+
+function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, only?: (occurrence: Occurrence<T>) => boolean): SchedulerViolation[] {
+    const range = ruleRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
+    // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
+    const selected = occurrences
+        .filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (only?.(occurrence) ?? true))
+        .sort(byStartThenKey);
+    let violations: readonly SchedulerViolation[];
+    try {
+        violations = rule.check(createContext(rule, selected, range, env));
+    } catch (error) {
+        return [ruleFailure(rule, error, env)];
+    }
+    const byKey = new Map(selected.map(occurrence => [occurrence.key, occurrence]));
+    return violations.filter(violation => inView(violation, byKey, env.visible));
+}
+
+function indexByOccurrence(violations: readonly SchedulerViolation[]): Map<string, SchedulerViolation[]> {
+    const index = new Map<string, SchedulerViolation[]>();
+    for (const violation of violations) {
+        for (const key of violation.occurrenceKeys) {
+            const list = index.get(key) ?? [];
+            list.push(violation);
+            index.set(key, list);
+        }
+    }
+    return index;
+}
+
+/**
+ * Runs `rules` over `occurrences` and returns every violation in the visible
+ * range, plus each occurrence's violations by key. Each rule reads its own
+ * lookaround, so pass occurrences over `evaluationRange(rules, options)`. A
+ * rule that throws becomes one `error` violation naming it.
+ *
+ * @example
+ * const { violations, byOccurrence } = evaluateRules(occurrences, [noDoubleBooking({ dimension: 'worker' })], { adapter, zone, range });
+ */
+export function evaluateRules<T>(occurrences: readonly Occurrence<T>[], rules: readonly SchedulerRule<T>[], options: RulesOptions<T>): RuleEvaluation {
+    const env = environment(options);
+    const violations = rules.flatMap(rule => runRule(rule, occurrences, env));
+    return { violations, byOccurrence: indexByOccurrence(violations) };
+}
+
+// ── Preview ──
+
+/** The schedule a change is previewed against. */
+export interface RulesState<T> {
+    occurrences: readonly Occurrence<T>[];
+    rules: readonly SchedulerRule<T>[];
+    options: RulesOptions<T>;
+}
+
+/** A proposed change in occurrences: the keys it takes away and the occurrences it puts in their place. */
+export interface OccurrenceDelta<T> {
+    remove?: readonly string[];
+    add?: readonly Occurrence<T>[];
+}
+
+/** What a change would do to the violations. */
+export interface ViolationDiff {
+    added: SchedulerViolation[];
+    removed: SchedulerViolation[];
+}
+
+function signature(violation: SchedulerViolation): string {
+    const { ruleId, instanceId, severity, key, range, value, bound, message } = violation;
+    return JSON.stringify([ruleId, instanceId, severity, key, range?.start, range?.end, value, bound, message, [...violation.occurrenceKeys].sort(compareText)]);
+}
+
+function difference(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[]): ViolationDiff {
+    const was = new Set(before.map(signature));
+    const is = new Set(after.map(signature));
+    return { added: after.filter(violation => !was.has(signature(violation))), removed: before.filter(violation => !is.has(signature(violation))) };
+}
+
+interface PreviewSides<T> {
+    before: readonly Occurrence<T>[];
+    after: readonly Occurrence<T>[];
+    removed: readonly Occurrence<T>[];
+    added: readonly Occurrence<T>[];
+}
+
+function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env<T>): ViolationDiff {
+    if (rule.perItem) return difference(runRule(rule, sides.removed, env), runRule(rule, sides.added, env));
+    const { groupBy } = rule;
+    if (groupBy === undefined) return difference(runRule(rule, sides.before, env), runRule(rule, sides.after, env));
+    const affected = new Set([...sides.removed, ...sides.added].flatMap(occurrence => keysIn(occurrence, groupBy)));
+    if (affected.size === 0) return { added: [], removed: [] };
+    const touches = (occurrence: Occurrence<T>): boolean => keysIn(occurrence, groupBy).some(key => affected.has(key));
+    // Another key's list is partial here, so only the affected keys' violations are compared
+    // (a grouped rule's violations carry their key: see `groupBy`).
+    const ofAffected = (violation: SchedulerViolation): boolean => violation.key !== undefined && affected.has(violation.key);
+    return difference(runRule(rule, sides.before, env, touches).filter(ofAffected), runRule(rule, sides.after, env, touches).filter(ofAffected));
+}
+
+/**
+ * The violations a proposed change would add and remove, without
+ * re-evaluating the whole schedule: a rule that groups by a dimension re-runs
+ * only for the keys the change touches, a per-item rule only for the changed
+ * occurrences. The result equals the difference of two full evaluations,
+ * where a violation is the same when its rule, instance, key, range, value,
+ * bound, message and set of occurrences are.
+ *
+ * @example
+ * const { added, removed } = previewChange(state, { remove: [dragged.key], add: [{ ...dragged, start, end }] });
+ */
+export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>): ViolationDiff {
+    const env = environment(state.options);
+    const taken = new Set(delta.remove ?? []);
+    const added = delta.add ?? [];
+    const kept = state.occurrences.filter(occurrence => !taken.has(occurrence.key));
+    const sides: PreviewSides<T> = {
+        before: state.occurrences,
+        after: [...kept, ...added],
+        removed: state.occurrences.filter(occurrence => taken.has(occurrence.key)),
+        added,
+    };
+    const diffs = state.rules.map(rule => previewRule(rule, sides, env));
+    return { added: diffs.flatMap(diff => diff.added), removed: diffs.flatMap(diff => diff.removed) };
+}
+
+// ── Levels ──
+
+/**
+ * A bound's value for one key at one instant. A `{ fromKey }` bound whose
+ * record has no such number is NaN, so its level never matches: an unknown
+ * limit is not a broken one.
+ */
+export function boundValue(bound: RuleBound | undefined, key: string, at: number, record: unknown): number | undefined {
+    if (bound === undefined || typeof bound === 'number') return bound;
+    if (typeof bound === 'function') return bound(key, at);
+    const field = (record as Record<string, unknown> | undefined)?.[bound.fromKey];
+    return typeof field === 'number' ? field + (bound.plus ?? 0) : Number.NaN;
+}
+
+/** A level's bounds resolved for one key and instant. */
+export interface ResolvedLevel {
+    index: number;
+    level: RuleLevel;
+    atLeast?: number;
+    atMost?: number;
+    above?: number;
+    below?: number;
+}
+
+/** Resolves every bound of `levels` for `key` at `at`; `record` is the key's `keyData`. */
+export function resolveLevels(levels: readonly RuleLevel[], key: string, at: number, record: unknown): ResolvedLevel[] {
+    return levels.map((level, index) => ({
+        index,
+        level,
+        atLeast: boundValue(level.atLeast, key, at, record),
+        atMost: boundValue(level.atMost, key, at, record),
+        above: boundValue(level.above, key, at, record),
+        below: boundValue(level.below, key, at, record),
+    }));
+}
+
+/** Whether `value` lies in the level's range (every given bound holds). */
+export function levelMatches(level: ResolvedLevel, value: number): boolean {
+    const { atLeast = -Infinity, atMost = Infinity, above = -Infinity, below = Infinity } = level;
+    return value >= atLeast && value <= atMost && value > above && value < below;
+}
+
+/**
+ * Orders levels by how far they reach: the greater lower bound first, then
+ * the smaller upper bound (so "under 8 h" outranks "under 11 h"), then the
+ * later level in the list.
+ */
+export function compareLevels(a: ResolvedLevel, b: ResolvedLevel): number {
+    const lower = (level: ResolvedLevel): number => Math.max(level.atLeast ?? -Infinity, level.above ?? -Infinity);
+    const upper = (level: ResolvedLevel): number => Math.min(level.atMost ?? Infinity, level.below ?? Infinity);
+    return lower(b) - lower(a) || upper(a) - upper(b) || b.index - a.index;
+}
+
+/** The highest-ranked level `value` reaches, or undefined. */
+export function highestLevel(levels: readonly ResolvedLevel[], value: number): ResolvedLevel | undefined {
+    return levels.filter(level => levelMatches(level, value)).sort(compareLevels)[0];
+}
+
+/** The edge of a level the value crossed: its lower bound, or else its upper one (0 for a level without bounds). */
+export function levelEdge(level: ResolvedLevel): number {
+    return level.atLeast ?? level.above ?? level.below ?? level.atMost ?? 0;
+}
+
+// ── Formatting ──
+
+/** A duration (never negative) in hours and minutes in the locale's unit words: `46 h`, `8 h 30 min`, `45 min`. */
+export function formatMinutes(minutes: number, messages: RuleMessages): string {
+    const whole = Math.round(minutes);
+    const hours = Math.floor(whole / 60);
+    const rest = whole % 60;
+    if (hours === 0) return `${rest} ${messages.minutes}`;
+    return rest === 0 ? `${hours} ${messages.hours}` : `${hours} ${messages.hours} ${rest} ${messages.minutes}`;
+}
+
+/** A value in its unit, for messages. */
+export function formatValue(value: number, unit: RuleUnit | undefined, messages: RuleMessages): string {
+    return unit === 'minutes' ? formatMinutes(value, messages) : String(Math.round(value * 100) / 100);
+}
+
+/** A time range in the display zone and locale: `Wed, Mar 18, 10:00 – 12:00`. */
+export function formatSpan(range: Interval, zone: string, locale: string): string {
+    const format = new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return range.end > range.start ? format.formatRange(range.start, range.end) : format.format(range.start);
+}
+
+/** The days of a period in the display zone and locale: `Mar 16 – 22`. */
+export function formatDays(range: Interval, zone: string, locale: string): string {
+    const format = new Intl.DateTimeFormat(locale, { timeZone: zone, month: 'short', day: 'numeric' });
+    const lastDay = Math.max(range.start, range.end - 1);
+    return format.formatRange(range.start, lastDay);
+}

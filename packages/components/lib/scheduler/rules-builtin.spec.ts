@@ -1,0 +1,257 @@
+import { describe, expect, it } from 'vitest';
+import { SCHEDULER_EVENT_ADAPTER } from './adapter';
+import { expandWindows } from './markings';
+import type { Interval, SchedulerMarking } from './markings';
+import { toOccurrences } from './occurrences';
+import { evaluateRules } from './rules';
+import type { RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
+import { concurrency, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
+import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
+import { CLINIC_APPOINTMENTS, CLINIC_HOURS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
+import type { Appt } from './__fixtures__/clinic-appointments';
+import { ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, berlin } from './__fixtures__/hospital-roster';
+import type { Shift } from './__fixtures__/hospital-roster';
+import { GROUP_SIZE, ROOM_SEATS, TIMETABLE_LECTURES, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
+import type { Lecture } from './__fixtures__/university-timetable';
+import type { SchedulerEvent } from './types';
+
+const ROSTER_RANGE = { start: Date.parse('2026-03-15T23:00:00Z'), end: Date.parse('2026-03-29T00:00:00Z') };
+const CLINIC_WEEK = { start: jerusalem(6, 0), end: jerusalem(13, 0) };
+const iso = (at: number): string => new Date(at).toISOString();
+const span = (range: Interval | undefined): string[] => (range ? [iso(range.start), iso(range.end)] : []);
+
+function evaluate<T>(items: readonly T[], rules: readonly SchedulerRule<T>[], options: Omit<RulesOptions<T>, 'range'> & { range: Interval }): SchedulerViolation[] {
+    const { occurrences } = toOccurrences(items, options.adapter, options.range, options.zone);
+    return evaluateRules(occurrences, rules, options).violations;
+}
+
+const roster = (rules: readonly SchedulerRule<Shift>[], shifts: readonly Shift[] = ROSTER_SHIFTS, range: Interval = ROSTER_RANGE): SchedulerViolation[] =>
+    evaluate(shifts, rules, { adapter: shiftAdapter, zone: ROSTER_ZONE, range, weekStartsOn: 1, markings: [ROSTER_VACATION] });
+
+const clinic = (rules: readonly SchedulerRule<Appt>[], appointments: readonly Appt[] = CLINIC_APPOINTMENTS): SchedulerViolation[] =>
+    evaluate(appointments, rules, { adapter: apptAdapter, zone: CLINIC_ZONE, range: CLINIC_WEEK, markings: CLINIC_LUNCH });
+
+const nurse = (id: string, worker: string, from: string, to: string): Shift =>
+    ({ id, workerId: worker, wardId: 'ward-a', startsAt: from, endsAt: to, role: 'nurse', breakMin: 30 });
+
+describe('built-in rules', () => {
+    it('T-10: on the roster they find exactly the double booking, the 8 h rest, the 46 h week and the unassigned shift', () => {
+        const violations = roster([
+            noDoubleBooking({ dimension: 'worker', severity: 'error' }),
+            minGap({ dimension: 'worker', minutes: 11 * 60 }),
+            maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60 }),
+            requireDimension({ dimension: 'worker', severity: 'info' }),
+        ]);
+        expect(violations.map(v => ({ rule: v.ruleId, severity: v.severity, key: v.key, items: v.occurrenceKeys, range: span(v.range), value: v.value, bound: v.bound }))).toEqual([
+            { rule: 'noDoubleBooking:worker', severity: 'error', key: 'w12', items: ['w12-18-split-c', 'w12-18-split-b'], range: ['2026-03-18T09:00:00.000Z', '2026-03-18T11:00:00.000Z'], value: 2, bound: 2 },
+            { rule: 'minGap:worker', severity: 'warning', key: 'w06', items: ['w06-19-night', 'w06-20-late'], range: ['2026-03-20T05:00:00.000Z', '2026-03-20T13:00:00.000Z'], value: 480, bound: 660 },
+            {
+                rule: 'maxMinutesPerPeriod:worker:week', severity: 'warning', key: 'w11',
+                items: ['w11-16-day', 'w11-17-day', 'w11-18-day', 'w11-19-day', 'w11-20-day', 'w11-21-extra'],
+                range: ['2026-03-15T23:00:00.000Z', '2026-03-22T23:00:00.000Z'], value: 46 * 60, bound: 40 * 60,
+            },
+            { rule: 'requireDimension:worker', severity: 'info', key: undefined, items: ['open-21'], range: ['2026-03-21T07:00:00.000Z', '2026-03-21T15:00:00.000Z'], value: undefined, bound: undefined },
+        ]);
+        expect(violations.map(v => v.message)).toEqual([
+            expect.stringMatching(/^w12 is double-booked, Wed, Mar 18, 10:00\s–\s12:00$/),
+            expect.stringMatching(/^w06: 8 h between items, at least 11 h needed, Fri, Mar 20, 06:00\s–\s14:00$/),
+            expect.stringMatching(/^w11: 46 h of max 40 h, Mar 16\s–\s22$/),
+            expect.stringMatching(/^No worker assigned, Sat, Mar 21, 08:00\s–\s16:00$/),
+        ]);
+    });
+
+    it('T-11: a weighted concurrency limit per room flags the 40-student group in the 30-seat room', () => {
+        const firstWeek = { start: Date.parse('2026-03-01T23:00:00Z'), end: Date.parse('2026-03-08T23:00:00Z') };
+        const seats = concurrency<Lecture>({
+            dimension: 'room', weight: lecture => GROUP_SIZE[lecture.groupId], levels: [{ atLeast: room => ROOM_SEATS[room] + 1, severity: 'error' }],
+        });
+        const violations = evaluate(TIMETABLE_LECTURES, [seats], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: firstWeek });
+        expect(violations.map(v => [v.key, v.value, v.bound, span(v.range)])).toEqual([['R3', 40, 31, ['2026-03-04T08:00:00.000Z', '2026-03-04T09:30:00.000Z']]]);
+        expect(violations[0].message).toMatch(/^R3: 40 of max 30 at once, Wed, Mar 4, 09:00\s–\s10:30$/);
+    });
+
+    it('concurrency levels: a stretch reports only the highest level it reaches; a lower level elsewhere still reports', () => {
+        const levels = concurrency<Shift>({
+            dimension: 'worker',
+            levels: [{ atLeast: 2, severity: 'warning', label: 'double' }, { atLeast: 3, severity: 'error', label: 'triple' }],
+        });
+        // 10:00–13:00 holds two shifts at once with a third from 11:00 to 12:00; 15:30–16:00 holds two.
+        const shifts = [
+            nurse('a', 'w01', berlin(18, 8), berlin(18, 12)), nurse('b', 'w01', berlin(18, 10), berlin(18, 14)), nurse('c', 'w01', berlin(18, 11), berlin(18, 13)),
+            nurse('d', 'w01', berlin(18, 15), berlin(18, 16)), nurse('e', 'w01', berlin(18, 15, 30), berlin(18, 17)),
+        ];
+        expect(roster([levels], shifts).map(v => [v.level?.label, v.value, v.occurrenceKeys, span(v.range)])).toEqual([
+            ['triple', 3, ['a', 'b', 'c'], [Date.parse(berlin(18, 11)), Date.parse(berlin(18, 12))].map(iso)],
+            ['double', 2, ['d', 'e'], [Date.parse(berlin(18, 15, 30)), Date.parse(berlin(18, 16))].map(iso)],
+        ]);
+        // Bands that exclude each other: the double bands either side of the triple touch it, so they are not reported.
+        const bands = concurrency<Shift>({
+            dimension: 'worker',
+            levels: [{ atLeast: 2, atMost: 2, severity: 'warning', label: 'double' }, { atLeast: 3, severity: 'error', label: 'triple' }],
+        });
+        expect(roster([bands], shifts).map(v => [v.level?.label, v.occurrenceKeys])).toEqual([['triple', ['a', 'b', 'c']], ['double', ['d', 'e']]]);
+        // A level given with `above` allows its edge itself: "3 of max 2".
+        const above = concurrency<Shift>({ dimension: 'worker', levels: [{ above: 2, severity: 'error' }] });
+        expect(roster([above], shifts).map(v => v.message)).toEqual([expect.stringMatching(/^w01: 3 of max 2 at once, /)]);
+    });
+
+    it('T-11: a co-taught class counts for each of its teachers', () => {
+        const firstWeek = { start: Date.parse('2026-03-01T23:00:00Z'), end: Date.parse('2026-03-08T23:00:00Z') };
+        const violations = evaluate(TIMETABLE_LECTURES, [noDoubleBooking<Lecture>({ dimension: 'teacher' })], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: firstWeek });
+        // CS102 (t-cohen and t-levi, 10:00–11:30) overlaps SE300 (t-levi, 11:00) on Tuesday: only t-levi is double-booked.
+        expect(violations.map(v => [v.key, v.occurrenceKeys.map(key => key.split('@')[0]), span(v.range)]))
+            .toEqual([['t-levi', ['CS102', 'SE300'], ['2026-03-03T10:00:00.000Z', '2026-03-03T10:30:00.000Z']]]);
+    });
+
+    it('T-12: withinWindows flags appointments outside the doctor\'s hours; duration flags too short and too long', () => {
+        const hours = withinWindows<Appt>({
+            dimension: 'doctor',
+            windows: (doctor, range) => {
+                const { from, to } = CLINIC_HOURS[doctor ?? ''];
+                return expandWindows([{ start: jerusalem(6, from), end: jerusalem(6, to), rrule: 'FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH', timeZone: CLINIC_ZONE }], range, CLINIC_ZONE);
+            },
+        });
+        const outside = clinic([hours]);
+        expect(outside.map(v => [v.key, v.occurrenceKeys])).toEqual([['dr-a', ['appt-05']]]);
+        expect(outside[0].message).toMatch(/^dr-a: outside the available hours, Mon, Dec 7, 16:30\s–\s17:00$/);
+
+        const lengths = clinic([duration<Appt>({ min: 25, max: 45 })]);
+        expect(lengths.map(v => [v.occurrenceKeys[0], v.level?.label, v.value, v.bound])).toEqual([
+            ['appt-03', 'tooShort', 20, 25],
+            ['appt-08', 'tooLong', 60, 45],
+            ['appt-11', 'tooShort', 20, 25],
+        ]);
+        expect(lengths.map(v => v.message)).toEqual(['20 min, shorter than 25 min', '1 h, longer than 45 min', '20 min, shorter than 25 min']);
+        expect(clinic([duration<Appt>({ min: 25 })]).map(v => v.occurrenceKeys[0])).toEqual(['appt-03', 'appt-11']);
+        expect(clinic([duration<Appt>({ max: 45 })]).map(v => v.occurrenceKeys[0])).toEqual(['appt-08']);
+    });
+
+    it('T-9: respectBlocks flags items in a block that applies to them; shade never does', () => {
+        const blocked = clinic([respectBlocks<Appt>()]);
+        expect(blocked.map(v => [v.severity, v.key, v.dimension, v.occurrenceKeys])).toEqual([['error', 'dr-a', 'doctor', ['appt-04']]]);
+        expect(blocked[0].message).toMatch(/^Blocked by Lunch, Mon, Dec 7, 12:15\s–\s12:45$/);
+        expect(roster([respectBlocks<Shift>()]).map(v => v.occurrenceKeys)).toEqual([['w09-25-late']]);
+
+        const shaded: SchedulerMarking[] = CLINIC_LUNCH.map(lunch => ({ ...lunch, effect: 'shade' }));
+        const options = { adapter: apptAdapter, zone: CLINIC_ZONE, range: CLINIC_WEEK, markings: shaded };
+        expect(evaluate(CLINIC_APPOINTMENTS, [respectBlocks<Appt>()], options)).toEqual([]);
+
+        // An override moved into a block is flagged like any item.
+        const roomBooked: SchedulerMarking = { id: 'r1-fair', start: berlinDate('2026-03-16', '13:00'), end: berlinDate('2026-03-16', '14:00'), effect: 'block', label: 'Career fair', dimension: 'room', keys: ['R1'] };
+        const week = { start: Date.parse('2026-03-15T23:00:00Z'), end: Date.parse('2026-03-22T23:00:00Z') };
+        const lectures = evaluate(TIMETABLE_LECTURES, [respectBlocks<Lecture>()], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: week, markings: [roomBooked] });
+        expect(lectures.map(v => [v.key, v.occurrenceKeys])).toEqual([['R1', [`CS101@${berlinDate('2026-03-16', '09:00').getTime()}`]]]);
+        // A block on every room, without a label: each lecture is reported against its own room, the block by its id.
+        const allRooms: SchedulerMarking = { ...roomBooked, id: 'fire-drill', label: undefined, keys: undefined };
+        const drill = evaluate(TIMETABLE_LECTURES, [respectBlocks<Lecture>()], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: week, markings: [allRooms] });
+        expect(drill.map(v => v.key)).toEqual(['R1']);
+        expect(drill[0].message).toMatch(/^Blocked by fire-drill, /);
+        // A block on everything (a holiday) has no dimension and no key.
+        const holiday = evaluate(TIMETABLE_LECTURES, [respectBlocks<Lecture>()], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: week, markings: [{ ...allRooms, dimension: undefined }] });
+        expect(holiday.map(v => [v.key, v.dimension])).toEqual([[undefined, undefined]]);
+    });
+});
+
+describe('edge classes of the interval rules (T-13)', () => {
+    const day = (from: string, to: string): [string, string] => [`2026-03-18T${from}:00+01:00`, `2026-03-18T${to}:00+01:00`];
+    const pair = (a: [string, string], b: [string, string]): Shift[] => [nurse('a', 'w01', ...a), nurse('b', 'w01', ...b)];
+
+    it.each([
+        { name: 'touching (end == start)', shifts: pair(day('08', '12'), day('12', '16')), doubleBooked: 0, gap: 0 },
+        { name: '1 ms overlap', shifts: [nurse('a', 'w01', '2026-03-18T08:00:00.000+01:00', '2026-03-18T12:00:00.001+01:00'), nurse('b', 'w01', ...day('12', '16'))], doubleBooked: 1, gap: undefined },
+        { name: 'a zero-length item inside another', shifts: pair(day('08', '12'), day('10', '10')), doubleBooked: 1, gap: undefined },
+        { name: 'a zero-length item at another\'s end', shifts: pair(day('08', '12'), day('12', '12')), doubleBooked: 0, gap: 0 },
+        { name: 'an item inside a longer one: the gap counts from the longer one\'s end', shifts: [...pair(day('08', '20'), day('09', '10')), nurse('c', 'w01', ...day('20:30', '22'))], doubleBooked: 1, gap: 30 },
+    ])('noDoubleBooking and minGap: $name', ({ shifts, doubleBooked, gap }) => {
+        expect(roster([noDoubleBooking({ dimension: 'worker' })], shifts)).toHaveLength(doubleBooked);
+        expect(roster([minGap({ dimension: 'worker', minutes: 60 })], shifts).map(v => v.value)).toEqual(gap === undefined ? [] : [gap]);
+    });
+
+    it('a night across midnight on the spring-forward night splits by the display zone\'s days', () => {
+        // Sat 28 March 22:00 to Sun 29 March 06:00 Berlin: 2 h on Saturday, 5 h on Sunday (02:00–03:00 does not exist).
+        const night = nurse('dst-night', 'w01', '2026-03-28T22:00:00+01:00', '2026-03-29T06:00:00+02:00');
+        const range = { start: Date.parse('2026-03-27T23:00:00Z'), end: Date.parse('2026-03-29T22:00:00Z') };
+        const violations = roster([maxMinutesPerPeriod({ dimension: 'worker', period: 'day', max: 4 * 60 })], [night], range);
+        expect(violations.map(v => [v.value, span(v.range)])).toEqual([[5 * 60, ['2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z']]]);
+    });
+
+    it('withinWindows: an item ending at the window\'s end is inside; 1 ms past it is not', () => {
+        const morning = withinWindows<Shift>({ windows: () => [{ start: Date.parse(berlin(18, 6)), end: Date.parse(berlin(18, 14)) }] });
+        const shifts = [nurse('in', 'w01', berlin(18, 6), berlin(18, 14)), nurse('out', 'w02', berlin(18, 6), '2026-03-18T14:00:00.001+01:00')];
+        expect(roster([morning], shifts).map(v => [v.key, v.occurrenceKeys])).toEqual([[undefined, ['out']]]);
+    });
+
+    it('respectBlocks: an item touching a block is clear; 1 ms into it is not', () => {
+        const shifts = [nurse('before', 'w09', berlin(22, 16), berlin(23, 0)), nurse('into', 'w09', berlin(22, 16), '2026-03-23T00:00:00.001+01:00')];
+        expect(roster([respectBlocks<Shift>()], shifts).map(v => v.occurrenceKeys)).toEqual([['into']]);
+    });
+});
+
+describe('totals per period', () => {
+    it('counts items by the day they start in the display zone', () => {
+        const exams = maxPerPeriod<Lecture>({ dimension: 'group', period: 'day', max: 1, measure: 'count', severity: 'error' });
+        const july = { start: Date.parse('2026-07-05T22:00:00Z'), end: Date.parse('2026-07-08T22:00:00Z') };
+        const violations = evaluate(TIMETABLE_LECTURES.filter(lecture => lecture.kind === 'exam'), [exams], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: july });
+        // g1 has two exams on 6 July; g2's 00:30 exam is on 7 July in Berlin (6 July in UTC).
+        expect(violations.map(v => [v.key, v.value, v.bound, v.unit])).toEqual([['g1', 2, 1, 'count']]);
+        expect(violations[0].message).toMatch(/^g1: 2 of max 1, Jul 6$/);
+    });
+
+    it('sums minutes by the calendar month in the display zone', () => {
+        // Tuesday 31 March and Wednesday 1 April share a week but not a month.
+        const shifts = [nurse('mar', 'w01', '2026-03-31T08:00:00+02:00', '2026-03-31T16:00:00+02:00'), nurse('apr', 'w01', '2026-04-01T08:00:00+02:00', '2026-04-01T16:00:00+02:00')];
+        const range = { start: Date.parse('2026-03-29T22:00:00Z'), end: Date.parse('2026-04-02T22:00:00Z') };
+        const monthly = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'month', max: 10 * 60 });
+        expect(roster([monthly], shifts, range)).toEqual([]);
+        const overtime = nurse('mar-extra', 'w01', '2026-03-31T17:00:00+02:00', '2026-03-31T20:00:00+02:00');
+        // A zero-length handover adds no minutes and is not listed among the items that make the total.
+        const handover = nurse('handover', 'w01', '2026-03-31T16:00:00+02:00', '2026-03-31T16:00:00+02:00');
+        expect(roster([monthly], [...shifts, overtime, handover], range).map(v => [v.value, v.occurrenceKeys, span(v.range)]))
+            .toEqual([[11 * 60, ['mar', 'mar-extra'], ['2026-02-28T23:00:00.000Z', '2026-03-31T22:00:00.000Z']]]);
+    });
+
+    it('levels on a total report the highest level reached, with its own actions and message', () => {
+        const hours = maxMinutesPerPeriod<Shift>({
+            dimension: 'worker', period: 'week', max: 40 * 60,
+            levels: [
+                { atLeast: 38 * 60, severity: 'warning', label: 'near', actions: ['notify'] },
+                { above: 45 * 60, severity: 'error', label: 'over', actions: ['mark', 'block'], message: v => `${v.key} is over 45 h` },
+            ],
+        });
+        const firstWeek = { start: ROSTER_RANGE.start, end: Date.parse('2026-03-22T23:00:00Z') };
+        const violations = roster([hours], ROSTER_SHIFTS, firstWeek);
+        expect(violations.find(v => v.key === 'w11')).toMatchObject({ severity: 'error', level: { index: 1, label: 'over' }, actions: ['mark', 'block'], message: 'w11 is over 45 h', bound: 45 * 60 });
+        expect(violations.find(v => v.key === 'w01')).toMatchObject({ severity: 'warning', level: { index: 0, label: 'near' }, actions: ['notify'], value: 40 * 60 });
+    });
+});
+
+describe('rule options', () => {
+    it('types and when select the items a rule sees; a message override replaces the default', () => {
+        const firstOnly = noDoubleBooking<Appt>({ dimension: 'doctor', types: ['first'], message: v => `${v.key} has two first visits at once` });
+        expect(clinic([firstOnly]).map(v => v.message)).toEqual(['dr-a has two first visits at once']);
+        const notDana = noDoubleBooking<Appt>({ dimension: 'doctor', when: appt => appt.patientName !== 'Dana Levi', message: 'overbooked' });
+        expect(clinic([notDana])).toEqual([]);
+        expect(clinic([noDoubleBooking<Appt>({ dimension: 'doctor', message: 'overbooked' })]).map(v => v.message)).toEqual(['overbooked']);
+        // A dimension the adapter does not map has no keys, so nothing is double-booked in it.
+        expect(clinic([noDoubleBooking<Appt>({ dimension: 'room' })])).toEqual([]);
+        const followUpsOnly = noDoubleBooking<Appt>({ dimension: 'doctor', types: ['follow-up'] });
+        expect(clinic([followUpsOnly])).toEqual([]);
+    });
+
+    it('requireDimension names the dimension or the label given', () => {
+        const event: SchedulerEvent = { id: 'e', title: 'Planning', start: '2026-03-18T09:00:00Z', end: '2026-03-18T10:00:00Z' };
+        const range = { start: Date.parse('2026-03-18T00:00:00Z'), end: Date.parse('2026-03-19T00:00:00Z') };
+        const [violation] = evaluate([event], [requireDimension<SchedulerEvent>({ dimension: 'calendar', label: 'calendar owner' })], { adapter: SCHEDULER_EVENT_ADAPTER, zone: 'UTC', range });
+        expect(violation.message).toMatch(/^No calendar owner assigned, /);
+    });
+
+    it('minGap with a pair function uses the pair\'s own minimum', () => {
+        const travel = minGap<Shift>({ dimension: 'worker', minutes: (previous, next) => (previous.wardId === next.wardId ? 0 : 60) });
+        const shifts = [nurse('a', 'w01', berlin(18, 6), berlin(18, 10)), { ...nurse('b', 'w01', berlin(18, 10, 30), berlin(18, 14)), wardId: 'ward-c' }];
+        expect(roster([travel], shifts).map(v => [v.value, v.bound])).toEqual([[30, 60]]);
+        expect(roster([travel], [shifts[0], { ...shifts[1], wardId: 'ward-a' }])).toEqual([]);
+        // Of two upper-bound levels, the tighter one ranks higher wherever it is listed: a 30 min gap is critical.
+        const tiers = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: 60, severity: 'error', label: 'critical' }, { below: 120, severity: 'warning', label: 'short' }] });
+        expect(roster([tiers], shifts).map(v => [v.level?.label, v.bound])).toEqual([['critical', 60]]);
+    });
+});
