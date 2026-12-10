@@ -299,6 +299,14 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
         codeTo.dispatchEvent(new Event('input'));
         await settle(fixture);
         expect(rootRules(host)[1]).toEqual(expect.objectContaining({ value: ['A', 'M'] }));
+
+        // An object value (a tampered URL or view state) has no text form: the box is empty, not "[object Object]".
+        host.fields.set(FIELDS);
+        host.query.set(group('and', [cond('name', 'contains', { $ne: null }), cond('name', 'in', ['ada', { $ne: null }])]));
+        await settle(fixture);
+        const shown = all(fixture, '[data-slot="query-value"]').map((v) => `${v.textContent}|${[...v.querySelectorAll('input')].map((i) => i.value).join('|')}`).join('\n');
+        expect(shown).toContain('ada');
+        expect(shown).not.toContain('[object Object]');
     });
 
     it('emits typed values: numbers stay numbers, dates are local ISO days, option lists hold option values', async () => {

@@ -429,11 +429,18 @@ const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Ma
     multiselect: MULTISELECT_MATCHERS,
 };
 
-/** A custom type compares as a select does. */
+/**
+ * A custom type compares as a select does. A field's `operators` may offer any
+ * operator on any type, so an operator its type's table lacks falls back to the
+ * table that owns it: no matcher would match every record of a valid query.
+ */
 function matcherFor(type: QueryFieldType | undefined, operator: QueryOperator): Matcher | undefined {
-    if (type === undefined) return TEXT_MATCHERS[operator];
-    const table = Object.hasOwn(MATCHERS_BY_TYPE, type) ? MATCHERS_BY_TYPE[type] : SELECT_MATCHERS;
-    return table[operator] ?? TEXT_MATCHERS[operator];
+    return typeMatchers(type)[operator] ?? TEXT_MATCHERS[operator] ?? BOOLEAN_MATCHERS[operator] ?? MULTISELECT_MATCHERS[operator];
+}
+
+function typeMatchers(type: QueryFieldType | undefined): Partial<Record<QueryOperator, Matcher>> {
+    if (type === undefined) return TEXT_MATCHERS;
+    return Object.hasOwn(MATCHERS_BY_TYPE, type) ? MATCHERS_BY_TYPE[type] : SELECT_MATCHERS;
 }
 
 // ── Evaluation ──

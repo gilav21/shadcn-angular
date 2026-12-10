@@ -375,6 +375,19 @@ describe('validateQuery', () => {
             codes(cond('signupDate', 'equals', '0100-02-29')),
         ]).toEqual([['missingValue'], ['missingValue'], ['invalidValue'], ['invalidValue'], [], ['invalidValue'], ['invalidValue'], [], [], ['invalidValue'], [], ['invalidValue']]);
         expect(evaluateQuery(group('and', [cond('d', 'contains', '2027')]), { d: '2027-03-14' }, [looseDate])).toBe(true);
+
+        // An offered operator its type has no matcher for reads as the type that owns it, never as "match all".
+        const offered: QueryField[] = [
+            { name: 'on', label: 'On', type: 'toggle', operators: ['isTrue', 'isFalse'] },
+            { name: 'tag', label: 'Tag', type: 'text', operators: ['containsAny', 'containsAll'] },
+        ];
+        const matches = (rule: QueryCondition, row: object) => [validateQuery(group('and', [rule]), offered), evaluateQuery(group('and', [rule]), row, offered)];
+        expect([
+            matches(cond('on', 'isTrue'), { on: false }),
+            matches(cond('on', 'isFalse'), { on: false }),
+            matches(cond('tag', 'containsAny', ['x']), { tag: 'y' }),
+            matches(cond('tag', 'containsAll', ['x']), { tag: 'x' }),
+        ]).toEqual([[[], false], [[], true], [[], false], [[], true]]);
         expect(validateQuery(emptyQuery(), FIELDS)).toEqual([]);
     });
 });

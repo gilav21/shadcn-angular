@@ -469,7 +469,7 @@ _(append-only; never delete entries)_
   - *DURATION:* days and weeks are nominal (same wall time); an all-day event's time
     part rounds up to whole days.
   - *Malformed input:* an END that closes nothing open, and an unclosed VEVENT, are
-    reported as warnings; a date or time outside the calendar throws a RangeError.
+    reported as warnings; a date or time outside the calendar ~~throws a RangeError~~ skips its own event with a warning (changed 2026-12-10, fourth integration review: one bad value lost the whole file).
   - *Export of a DST fold:* a zoned instant in the repeated hour of a fall-back night
     has no TZID wall time, since a reader takes the first pass. Such an end is written
     as an exact `DURATION:PTnS`, so the event round-trips. Such a start is written in
@@ -587,3 +587,9 @@ _(append-only; never delete entries)_
   The test checks that the two halves still give exactly the original occurrences in all four cases (UNTIL or COUNT, rule continuing or ended).
 - **A DST gap after the RDATE.** When a DST gap moved the rule's next occurrence, the following series is built the same way as a split at a moved occurrence (`startAfterGap`). The test has two such cases: the rule continues, or that moved occurrence is its last.
 - **Years 0–99** (second review). `dayNumber` in `recurrence.ts`, `UNTIL` in `rrule.ts`, `rrule-describe.ts` and `ics.ts` (`localTransition`, `vtimezone`) used `Date.UTC`, which reads years 0–99 as 1900–1999. Every civil-date conversion now goes through `utcOf` in the new internal `civil.ts`, which the barrel does not export. Tests: an RRULE `UNTIL=00500105T000000Z` round-trips, and a daily series in the year 50 expands in that year.
+
+### 2026-12-10 — Fourth integration review (`/code-review high` on `dcc6eaa3`)
+
+- **One bad date lost the whole import.** A malformed DTSTART, DTEND, EXDATE, RDATE, RECURRENCE-ID or DURATION threw out of `parseICS`, so a 500-event file with one bad EXDATE imported nothing. The event is now skipped with the warning `Event <uid> was skipped: <reason>`, the way a malformed RRULE is dropped with a warning.
+- **DST fold on export (UC-13, known limit, unchanged).** The review found it again: a zoned start in the repeated hour is written in UTC and loses its `timeZone`. This was decided in review round 1 (both options are lossy), and `toICS`'s JSDoc now says so too.
+

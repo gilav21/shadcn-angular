@@ -241,12 +241,17 @@ describe('parseICS', () => {
         // A leading byte-order mark is no part of BEGIN:VCALENDAR.
         const odd = parseICS(`\uFEFF${event('DTSTART;TZID=constructor:00500601T080000')}`);
         expect([odd.events[0].start, odd.warnings]).toEqual(['0050-06-01T08:00:00', ['TZID "constructor" is not an IANA or Windows time zone; event x was read as floating time']]);
-        for (const value of ['2026-06-01', ';VALUE=DATE:20260230', '20260601T240000Z', '20261301T080000', '20260601T086000Z']) {
-            expect(() => parseICS(event(`DTSTART${value.startsWith(';') ? '' : ':'}${value}`)), value).toThrow(RangeError);
-        }
-        for (const duration of ['P', 'PT', 'P1H', 'PT1D', '1D']) {
-            expect(() => parseICS(event(`DTSTART:20260601T080000Z\nDURATION:${duration}`)), duration).toThrow(RangeError);
-        }
+        // A malformed date or duration skips its own event, with a warning; the next event is still read.
+        const imported = (line: string) => {
+            const { events, warnings } = parseICS(`${event(line)}\n${event('DTSTART:20260601T080000Z').replace('UID:x', 'UID:ok')}`);
+            return [events.map(found => found.id), warnings.map(warning => warning.startsWith('Event x was skipped: '))];
+        };
+        const malformed = [
+            ...['2026-06-01', ';VALUE=DATE:20260230', '20260601T240000Z', '20261301T080000', '20260601T086000Z'].map(value => `DTSTART${value.startsWith(';') ? '' : ':'}${value}`),
+            ...['P', 'PT', 'P1H', 'PT1D', '1D'].map(duration => `DTSTART:20260601T080000Z\nDURATION:${duration}`),
+            'DTSTART:20260601T080000Z\nEXDATE:20260230T080000Z',
+        ];
+        for (const line of malformed) expect(imported(line), line).toEqual([['ok'], [true]]);
     });
 
     it('maps the Windows time zones Outlook emits to valid IANA zones', () => {

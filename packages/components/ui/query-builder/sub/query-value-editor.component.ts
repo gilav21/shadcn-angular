@@ -143,7 +143,7 @@ export class QueryValueEditorComponent {
     protected readonly value = computed(() => this.condition().value);
     protected readonly pairValue = computed(() => (Array.isArray(this.value()) ? (this.value() as unknown[]) : [null, null]));
     protected readonly listValue = computed(() => (Array.isArray(this.value()) ? (this.value() as unknown[]) : []));
-    protected readonly textValue = computed(() => (this.value() == null ? '' : String(this.value())));
+    protected readonly textValue = computed(() => this.textOf(this.value()));
     /** Read as the evaluator reads it: numeric text from a URL or server (`'18'`) shows as 18. */
     protected readonly numberValue = computed(() => toQueryNumber(this.value()));
     protected readonly selectedOption = computed(() => this.options().find((o) => sameOption(o.value, this.value())));
@@ -152,7 +152,7 @@ export class QueryValueEditorComponent {
         const option = this.selectedOption();
         return option ? this.optionKey(option) : undefined;
     });
-    protected readonly chips = computed(() => this.listValue().map(String));
+    protected readonly chips = computed(() => this.listValue().map((item) => this.textOf(item)));
 
     protected readonly optionLabel = (option: QueryFieldOption): string => option.label;
 

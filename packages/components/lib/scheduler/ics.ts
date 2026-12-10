@@ -393,7 +393,8 @@ const STRUCTURAL = new Set(['VCALENDAR', 'VEVENT', 'VTIMEZONE', 'STANDARD', 'DAY
  * @example
  * const { events } = parseICS('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Lunch\r\nDTSTART:20260601T120000Z\r\nDURATION:PT1H\r\nEND:VEVENT\r\nEND:VCALENDAR');
  * // events[0] → { id: 'a', title: 'Lunch', start: '2026-06-01T12:00:00Z', end: '2026-06-01T13:00:00Z' }
- * @throws RangeError for a malformed date or duration value.
+ * A malformed date or duration value skips its event with a warning; the
+ * other events are still read.
  */
 export function parseICS(text: string): ICSImport {
     const result: ICSImport = { events: [], skipped: [], warnings: [] };
@@ -437,8 +438,19 @@ function end(frame: Frame, parent: Frame | undefined, result: ICSImport): void {
     const reader = new EventReader(frame.lines, result.warnings);
     const uid = reader.uid;
     if (uid !== undefined) for (const skipped of frame.pending ?? []) skipped.uid = uid;
-    const event = reader.read();
+    const event = readEvent(reader, result.warnings);
     if (event) result.events.push(event);
+}
+
+/** One malformed date or duration skips its own event, with a warning, not the whole file. */
+function readEvent(reader: EventReader, warnings: string[]): SchedulerEvent | undefined {
+    try {
+        return reader.read();
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        warnings.push(`Event ${reader.uid ?? 'without UID'} was skipped: ${error.message}`);
+        return undefined;
+    }
 }
 
 // ─── Export ─────────────────────────────────────────────────────────────────
@@ -701,6 +713,10 @@ function zonesOf(events: readonly SchedulerEvent[]): Map<string, { from: number;
  * and people without an email; an override's id is rebuilt as
  * `${seriesId}::${recurrenceId}`; an instant with no `timeZone` is written in
  * UTC; fractions of a second are dropped (iCalendar times are whole seconds).
+ * A zoned start in the repeated hour of a fall-back night has no TZID wall
+ * time (a reader takes the first pass), so it is written in UTC: the instant is
+ * kept but the `timeZone` is lost, and a recurring series re-imported from it
+ * repeats in UTC, an hour off its wall time after the next DST change.
  *
  * @example
  * toICS([{ id: 'a', title: 'Lunch', start: '2026-06-01T12:00:00Z', end: '2026-06-01T13:00:00Z' }], { now: Date.UTC(2026, 5, 1) })

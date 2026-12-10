@@ -458,3 +458,11 @@ Five findings. Four were fixed:
 `sameFilter` moved to `lib/query.ts` as the exported `sameQuery`, because the builder and the data-table both need it.
 
 **Not fixed, owner's decision:** a saved version-1 `gt` / `lt` / `between` on an untyped column (or v1 `contains` on a typed column) is migrated, kept and marked, but no longer filters. The first review asked for the opposite: an untyped column offering `gt` made `toSql` / `toMongo` throw on the server. Each fix creates the other failure.
+
+### 2026-12-10 — Fourth integration review (`/code-review high` on `dcc6eaa3`)
+
+Run after the owner accepted the untyped-column behaviour above. Two findings in this spec's code, both fixed:
+
+- **An offered operator with no matcher matched every record.** A field's `operators` can offer `isTrue` / `isFalse` on a custom type, or `containsAny` / `containsAll` on a text field. `validateQuery` accepted the condition, and `matcherFor` found no matcher, so `compileRule` returned "match all". Rule: every operator a field can offer has a matcher. An operator its type's table lacks now falls back to the table that owns it (text, then boolean, then multiselect).
+- **"[object Object]" in the value box.** The single-value text editor and the chip list used `String()`, unlike the range editor. Both now use `textOf`, so an object value from a tampered URL or view state shows as empty.
+
