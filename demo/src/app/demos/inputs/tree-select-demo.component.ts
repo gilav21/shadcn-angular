@@ -15,8 +15,8 @@ import { TREE_SELECT_DEMO_LOCALES } from './tree-select-demo.locales';
 
       <div class="space-y-4 max-w-sm">
         <div class="space-y-2">
-          <ui-label>{{ t().selectFileLabel }}</ui-label>
-          <ui-tree-select [nodes]="treeSelectNodes()" [(ngModel)]="treeSelectValue" [placeholder]="t().browsePlaceholder" />
+          <ui-label for="tree-select-file">{{ t().selectFileLabel }}</ui-label>
+          <ui-tree-select elementId="tree-select-file" [nodes]="treeSelectNodes()" [(ngModel)]="treeSelectValue" [placeholder]="t().browsePlaceholder" />
           <p class="text-sm text-muted-foreground">{{ t().selectedValueLabel }} {{ treeSelectValue() }}</p>
         </div>
 

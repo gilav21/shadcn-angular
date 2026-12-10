@@ -57,6 +57,8 @@ describe('file-upload.utils — cropImageFile', () => {
             [cropImages]="cropImages()"
             [cropAspect]="cropAspect()"
             [maxFiles]="maxFiles()"
+            [maxSize]="maxSize()"
+            [accept]="accept()"
             (cropped)="crops.push($event)"
             (fileError)="errors.push($event.error); rejected.push($event.file.name)"
         />
@@ -66,6 +68,8 @@ class FeaturesHostComponent {
     readonly cropImages = signal(false);
     readonly cropAspect = signal<number | null>(null);
     readonly maxFiles = signal<number | null>(null);
+    readonly maxSize = signal<number | null>(null);
+    readonly accept = signal('');
     readonly crops: CropResult[] = [];
     readonly errors: string[] = [];
     readonly rejected: string[] = [];
@@ -194,6 +198,82 @@ describe('FileUploadComponent — inline crop', () => {
         expect(upload.files()[0].file).toBe(original);
         expect(host.crops).toHaveLength(0);
         expect(upload.isCropOpen()).toBe(false);
+    });
+
+    /** 400x400 of seeded noise saved at a low JPEG quality: re-encoding it at the crop step's 0.92 makes it larger. */
+    async function noisyJpeg(): Promise<File> {
+        const canvas = document.createElement('canvas');
+        canvas.width = 400;
+        canvas.height = 400;
+        const ctx = canvas.getContext('2d')!;
+        const pixels = ctx.createImageData(400, 400);
+        let seed = 1;
+        for (let i = 0; i < pixels.data.length; i++) {
+            seed = (seed * 1664525 + 1013904223) % 4294967296;
+            pixels.data[i] = i % 4 === 3 ? 255 : seed >>> 24;
+        }
+        ctx.putImageData(pixels, 0, 0);
+        const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!), 'image/jpeg', 0.5));
+        return new File([blob], 'noise.jpg', { type: 'image/jpeg' });
+    }
+
+    /** Adds `file` under limits it meets, then tightens `maxSize` before the crop is applied. */
+    async function cropWithin(file: File, maxSize: number): Promise<void> {
+        host.maxSize.set(file.size);
+        upload.addFiles([file]);
+        fixture.detectChanges();
+        seedNatural(400, 400);
+        host.maxSize.set(maxSize);
+        fixture.detectChanges();
+
+        await upload.applyCrop();
+        fixture.detectChanges();
+    }
+
+    it('re-encodes a JPEG at lower quality until the crop fits maxSize', async () => {
+        const original = await noisyJpeg();
+        const limit = Math.ceil(original.size * 1.2);
+
+        await cropWithin(original, limit);
+
+        const [item] = upload.files();
+        expect(item.file).not.toBe(original);
+        expect(item.file.type).toBe('image/jpeg');
+        expect(item.file.size).toBeLessThanOrEqual(limit);
+        expect(host.crops).toHaveLength(1);
+        expect(host.errors).toEqual([]);
+    });
+
+    it('keeps the panel open, with the limit message, when no re-encode fits maxSize', async () => {
+        const original = await noisyJpeg();
+
+        await cropWithin(original, Math.floor(original.size / 2));
+
+        expect(upload.isCropOpen()).toBe(true);
+        expect(upload.files()).toHaveLength(0);
+        expect(host.crops).toHaveLength(0);
+        expect(host.errors).toEqual([]);
+        expect(fixture.nativeElement.querySelector('[data-slot="file-upload-crop-error"]').textContent).toContain('File exceeds maximum size of');
+
+        upload.skipCrop();
+        expect(upload.files()[0].file).toBe(original);
+    });
+
+    it('keeps a cropped PNG that meets the limits', async () => {
+        host.maxSize.set(100_000);
+        host.accept.set('image/png');
+        const original = await pngFile('avatar.png');
+        upload.addFiles([original]);
+        fixture.detectChanges();
+        seedNatural(4, 4);
+
+        upload.setCropRect({ x: 1, y: 1, width: 2, height: 2 });
+        await upload.applyCrop();
+        fixture.detectChanges();
+
+        expect(upload.files()[0].file).not.toBe(original);
+        expect(host.crops).toHaveLength(1);
+        expect(host.errors).toEqual([]);
     });
 
     it('cancelCrop discards the held image and everything queued behind it', async () => {

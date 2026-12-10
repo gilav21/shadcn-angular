@@ -62,7 +62,7 @@ const SAMPLE_NODES: TreeNode[] = [
     imports: [TreeSelectComponent, ReactiveFormsModule, FormsModule]
 })
 class TestHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
     value: string | null = null;
 }
 
@@ -77,7 +77,7 @@ class TestHostComponent {
     imports: [TreeSelectComponent, ReactiveFormsModule]
 })
 class CVATestHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
     control = new FormControl<string | null>(null);
 }
 
@@ -113,7 +113,7 @@ class CVATestHostComponent {
     ]
 })
 class CustomModeTestHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
     selectedLabel = signal('Pick a file...');
 
     onTreeSelection(selection: string[]) {
@@ -494,5 +494,63 @@ describe('TreeSelectComponent — i18n integration', () => {
         const fixture = await setup(undefined, 'es');
         const placeholderEl = fixture.nativeElement.querySelector('.text-muted-foreground');
         expect(placeholderEl.textContent.trim()).toBe('Seleccionar...');
+    });
+});
+
+@Component({
+    template: `<ui-tree-select [nodes]="nodes()" placeholder="Pick one" />`,
+    imports: [TreeSelectComponent]
+})
+class EmptyListHostComponent {
+    readonly nodes = signal<TreeNode[]>([]);
+}
+
+describe('TreeSelect — the mode follows the projection, not the data', () => {
+    it('keeps the same closed combobox, with its placeholder, from an empty list to a loaded one', async () => {
+        const fixture = TestBed.createComponent(EmptyListHostComponent);
+        fixture.detectChanges();
+        const trigger = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('button[role="combobox"]');
+
+        const field = trigger()!;
+        expect(field.textContent).toContain('Pick one');
+
+        fixture.componentInstance.nodes.set(SAMPLE_NODES);
+        fixture.detectChanges();
+
+        expect(trigger()).toBe(field);
+        expect(field.textContent).toContain('Pick one');
+    });
+});
+
+@Component({
+    template: `
+        <ui-tree-select id="trigger-only" [nodes]="nodes">
+            <ui-popover-trigger><span>Open</span></ui-popover-trigger>
+        </ui-tree-select>
+        <ui-tree-select id="content-only" [nodes]="nodes">
+            <ui-popover-content>Panel</ui-popover-content>
+        </ui-tree-select>
+        <ui-tree-select id="trigger-wrapper-only" [nodes]="nodes">
+            <ui-tree-select-trigger><span>Mine</span></ui-tree-select-trigger>
+        </ui-tree-select>
+        <ui-tree-select id="content-wrapper-only" [nodes]="nodes">
+            <ui-tree-select-content><span>Mine</span></ui-tree-select-content>
+        </ui-tree-select>
+    `,
+    imports: [
+        TreeSelectComponent, TreeSelectTriggerComponent, TreeSelectContentComponent,
+        PopoverTriggerComponent, PopoverContentComponent,
+    ]
+})
+class ProjectedOnlyHostComponent {
+    readonly nodes = SAMPLE_NODES;
+}
+
+describe('TreeSelect — any projected trigger or content hands the field to the consumer', () => {
+    it('renders no built-in combobox for each of the four, even with nodes given', () => {
+        const fixture = TestBed.createComponent(ProjectedOnlyHostComponent);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelectorAll('button[role="combobox"]')).toHaveLength(0);
     });
 });

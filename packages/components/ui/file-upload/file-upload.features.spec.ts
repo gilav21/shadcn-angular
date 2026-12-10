@@ -311,18 +311,23 @@ describe('FileUploadComponent — directory drop', () => {
 });
 
 describe('FileUploadComponent — inline crop', () => {
-    it('lets non-image files straight through', () => {
+    it.each([
+        ['a non-image', 'doc.pdf', 'application/pdf', '%PDF', ''],
+        ['an SVG, which the browser cannot decode to a bitmap', 'logo.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"/>', ''],
+        ['a GIF the crop would turn into the PNG accept refuses', 'dot.gif', 'image/gif', 'GIF89a', 'image/gif'],
+    ])('lets %s straight through', (...[, name, type, content, accept]) => {
         TestBed.configureTestingModule({ imports: [FeaturesHostComponent] });
         const fixture = TestBed.createComponent(FeaturesHostComponent);
         fixture.componentInstance.cropImages.set(true);
+        fixture.componentInstance.accept.set(accept);
         fixture.detectChanges();
         const upload: FileUploadComponent = fixture.debugElement.query(By.directive(FileUploadComponent)).componentInstance;
 
-        upload.addFiles([new File(['%PDF'], 'doc.pdf', { type: 'application/pdf' })]);
+        upload.addFiles([new File([content], name, { type })]);
         fixture.detectChanges();
 
         expect(upload.isCropOpen()).toBe(false);
-        expect(upload.files().map(f => f.file.name)).toEqual(['doc.pdf']);
+        expect(upload.files().map(f => f.file.name)).toEqual([name]);
     });
 
     it('a mouse drag moves the crop box, and a drag on its handle resizes it', () => {

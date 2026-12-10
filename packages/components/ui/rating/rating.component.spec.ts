@@ -188,17 +188,40 @@ describe('RatingComponent', () => {
             await fixture.whenStable();
         });
 
-        it('should have disabled buttons in readonly mode', () => {
-            buttons().forEach(btn => {
-                expect((btn as HTMLButtonElement).disabled).toBe(true);
-            });
+        const ratingRoot = (): HTMLElement => fixture.debugElement.query(By.css('[data-slot="rating"]')).nativeElement as HTMLElement;
+
+        it('is one image that states its value, with no button or slider to read out', async () => {
+            component.precision.set(0.5);
+            component.value.set(3.5);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            expect(ratingRoot().getAttribute('role')).toBe('img');
+            expect(ratingRoot().getAttribute('aria-label')).toBe('3.5 out of 5');
+            component.value.set(3.3000000000000003);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            expect(ratingRoot().getAttribute('aria-label')).toBe('3.3 out of 5');
+            expect(buttons()).toHaveLength(0);
+            expect(fixture.debugElement.query(By.css('input[type="range"]'))).toBeNull();
+            expect(ratingRoot().querySelectorAll('[aria-hidden="true"]')).toHaveLength(5);
         });
 
-        it('should not change value on click in readonly mode', () => {
-            const initialValue = component.value();
-            buttons()[4].dispatchEvent(mouse('click', 0));
+        it('stays a set of disabled controls when it is also disabled', async () => {
+            component.disabled.set(true);
             fixture.detectChanges();
-            expect(component.value()).toBe(initialValue);
+            await fixture.whenStable();
+            expect(ratingRoot().getAttribute('role')).toBeNull();
+            expect(buttons()).toHaveLength(5);
+            expect(buttons().every(btn => (btn as HTMLButtonElement).disabled)).toBe(true);
+        });
+
+        it('does not start a swipe from the row', () => {
+            ratingRoot().dispatchEvent(touchEvent('touchstart', 10));
+            ratingRoot().dispatchEvent(touchEvent('touchmove', 40));
+            expect(rating().hoverValue()).toBeNull();
+            expect(component.value()).toBe(3);
         });
 
         it('should have data-readonly attribute', () => {
@@ -352,15 +375,6 @@ describe('RatingComponent', () => {
             r.onMouseLeave();
             expect(r.hoverValue()).toBeNull();
             expect(r.displayValue()).toBe(component.value());
-        });
-
-        it('does not hover when readonly', async () => {
-            component.readonly.set(true);
-            fixture.detectChanges();
-            await fixture.whenStable();
-            const r = rating();
-            buttons()[0].dispatchEvent(mouse('mousemove', 0));
-            expect(r.hoverValue()).toBeNull();
         });
 
         it('ignores hover and mouse-leave on a coarse-pointer (touch) device', () => {
@@ -546,8 +560,8 @@ describe('RatingComponent', () => {
             expect(r.hoverValue()).toBeNull();
         });
 
-        it.each(['disabled', 'readonly'] as const)('a swipe neither previews nor commits while %s', async (state) => {
-            component[state].set(true);
+        it('a swipe neither previews nor commits while disabled', async () => {
+            component.disabled.set(true);
             fixture.detectChanges();
             await fixture.whenStable();
             const r = rating();
@@ -695,6 +709,19 @@ describe('RatingComponent — i18n integration', () => {
         expect(root.getAttribute('dir')).toBe('rtl');
         const stars = root.querySelectorAll('button[data-star]');
         expect(stars[2].getAttribute('aria-label')).toBe('דרג 3 מתוך 5');
+    });
+
+    it('a readonly rating names its value in the locale, after an explicit ariaLabel', async () => {
+        const fixture = await setup({ locale: 'he' });
+        fixture.componentRef.setInput('readonly', true);
+        fixture.componentRef.setInput('value', 4);
+        fixture.detectChanges();
+        const root = fixture.nativeElement.querySelector('[data-slot="rating"]');
+        expect(root.getAttribute('aria-label')).toBe('4 מתוך 5');
+
+        fixture.componentRef.setInput('ariaLabel', 'דירוג המוצר');
+        fixture.detectChanges();
+        expect(root.getAttribute('aria-label')).toBe('דירוג המוצר: 4 מתוך 5');
     });
 
     it('explicit ariaLabel input overrides the locale, but per-star still localises', async () => {

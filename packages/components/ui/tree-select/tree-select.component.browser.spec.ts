@@ -2,6 +2,7 @@ import { Component, effect, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { page } from 'vitest/browser';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TreeSelectComponent } from './tree-select.component';
 import { TreeNode } from '../tree';
@@ -49,7 +50,7 @@ const SAMPLE_NODES: TreeNode[] = [
     imports: [TreeSelectComponent]
 })
 class ClippedTreeSelectHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
 }
 
 function waitFrames(count: number): Promise<void> {
@@ -270,5 +271,144 @@ describe('TreeSelect — the tree shows the control value', () => {
 
         expect(new Set(controlled).size).toBe(2);
         expect(controlled.map(id => document.querySelectorAll(`[id="${id}"]`).length)).toEqual([1, 1]);
+    });
+});
+
+@Component({
+    template: `<ui-tree-select [nodes]="nodes" style="display: block; width: 220px" />`,
+    imports: [TreeSelectComponent]
+})
+class TallTreeSelectHostComponent {
+    readonly nodes: TreeNode[] = Array.from({ length: 80 }, (_, i) => ({ key: `n${i}`, label: `Folder ${i}` }));
+}
+
+describe('TreeSelect — a tree taller than the viewport', () => {
+    let fixture: ComponentFixture<TallTreeSelectHostComponent>;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [TallTreeSelectHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(TallTreeSelectHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+
+    it('stays inside the viewport and scrolls to its last node', async () => {
+        fixture.nativeElement.querySelector('button[role="combobox"]').click();
+        fixture.detectChanges();
+        await waitFrames(6);
+        fixture.detectChanges();
+
+        const panel = document.querySelector('[data-slot="popover-content"]')!;
+        const scroller = panel.querySelector<HTMLElement>('ui-tree')!.parentElement!;
+        expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(globalThis.innerHeight);
+        expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+
+        // The tree's focus ring (2px ring + 2px offset) must fit inside the scroller, which would clip it.
+        const frame = scroller.getBoundingClientRect();
+        const tree = scroller.querySelector('[role="tree"]')!.getBoundingClientRect();
+        expect(tree.top - frame.top).toBeGreaterThanOrEqual(4);
+        expect(tree.left - frame.left).toBeGreaterThanOrEqual(4);
+        expect(frame.right - tree.right).toBeGreaterThanOrEqual(4);
+
+        scroller.scrollTop = scroller.scrollHeight;
+        const last = Array.from(panel.querySelectorAll<HTMLElement>('[role="treeitem"]')).at(-1)!;
+        const box = scroller.getBoundingClientRect();
+        expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom + 1);
+        expect(last.getBoundingClientRect().top).toBeGreaterThanOrEqual(box.top);
+    });
+});
+
+@Component({
+    template: `
+        <label for="category">Category</label>
+        <ui-tree-select id="by-label-for" [nodes]="nodes" elementId="category" placeholder="Pick one" />
+        <span id="region-label">Region</span>
+        <ui-tree-select id="by-labelledby" [nodes]="nodes" ariaLabelledby="region-label" placeholder="Pick one" />
+        <ui-tree-select id="by-aria-label" [nodes]="nodes" ariaLabel="Filter by folder" placeholder="Pick one" />
+        <ui-tree-select id="by-placeholder" [nodes]="nodes" placeholder="Pick one" />
+        <ui-tree-select id="by-id-only" [nodes]="nodes" elementId="orphan" placeholder="Unlabelled" />
+        <ui-tree-select id="by-empty" [nodes]="nodes" elementId="" ariaLabel="" ariaLabelledby="" placeholder="Empty inputs" />
+    `,
+    imports: [TreeSelectComponent]
+})
+class NamedTreeSelectHostComponent {
+    readonly nodes = SAMPLE_NODES;
+}
+
+describe('TreeSelect — the trigger\'s accessible name', () => {
+    let fixture: ComponentFixture<NamedTreeSelectHostComponent>;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [NamedTreeSelectHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(NamedTreeSelectHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+
+    it('comes from a label for it, else its labelledby element, else ariaLabel, else its placeholder, even with an elementId and no label', () => {
+        const trigger = (id: string): Element | null => fixture.nativeElement.querySelector(`#${id} button[role="combobox"]`);
+        const named = (name: string): Element => page.getByRole('combobox', { name, exact: true }).element();
+
+        expect(named('Category')).toBe(trigger('by-label-for'));
+        expect(named('Region')).toBe(trigger('by-labelledby'));
+        expect(named('Filter by folder')).toBe(trigger('by-aria-label'));
+        expect(named('Pick one')).toBe(trigger('by-placeholder'));
+        expect(named('Unlabelled')).toBe(trigger('by-id-only'));
+        expect(named('Empty inputs')).toBe(trigger('by-empty'));
+        expect(trigger('by-empty')!.hasAttribute('id')).toBe(false);
+        expect(trigger('by-empty')!.hasAttribute('aria-labelledby')).toBe(false);
+    });
+});
+
+@Component({
+    template: `<ui-tree-select [nodes]="nodes()" placeholder="Pick one" style="display: block; width: 220px" />`,
+    imports: [TreeSelectComponent]
+})
+class LoadingTreeSelectHostComponent {
+    readonly nodes = signal<TreeNode[]>([]);
+}
+
+describe('TreeSelect — a list that is empty, then loaded', () => {
+    let fixture: ComponentFixture<LoadingTreeSelectHostComponent>;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [LoadingTreeSelectHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(LoadingTreeSelectHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+
+    async function toggle(): Promise<string> {
+        const button: HTMLButtonElement = fixture.nativeElement.querySelector('button[role="combobox"]');
+        button.click();
+        fixture.detectChanges();
+        await waitFrames(6);
+        fixture.detectChanges();
+        return document.getElementById(button.getAttribute('aria-controls')!)?.textContent ?? '';
+    }
+
+    it('opens a line saying so while empty, and the tree once loaded', async () => {
+        expect(await toggle()).toContain('No results found.');
+        await toggle();
+
+        fixture.componentInstance.nodes.set(SAMPLE_NODES);
+        fixture.detectChanges();
+
+        expect(await toggle()).toContain('Documents');
     });
 });

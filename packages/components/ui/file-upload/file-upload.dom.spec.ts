@@ -117,6 +117,39 @@ describe('FileUploadComponent — DOM interactions', () => {
       clickSpy.mockRestore();
     });
 
+    describe('with files listed', () => {
+      const addOne = (): void => {
+        component.addFiles([makeFile('report.pdf', 32, 'application/pdf')]);
+        fixture.detectChanges();
+      };
+      const addMore = (): HTMLButtonElement => {
+        const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
+        return buttons[buttons.length - 1];
+      };
+
+      it('opens the picker from "Add more files" and from no other part of the zone', () => {
+        addOne();
+        const clickSpy = vi.spyOn(input, 'click');
+
+        fixture.nativeElement.querySelector('[data-slot="file-upload"] p.truncate').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        dropzone.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        expect(clickSpy).not.toHaveBeenCalled();
+
+        addMore().click();
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        clickSpy.mockRestore();
+      });
+
+      it('disables "Add more files" once maxFiles is reached', () => {
+        fixture.componentRef.setInput('maxFiles', 2);
+        addOne();
+        expect(addMore().disabled).toBe(false);
+
+        addOne();
+        expect(addMore().disabled).toBe(true);
+      });
+    });
+
     it('adds files from an input change and resets the input value', () => {
       const file = makeFile('picked.pdf', 32, 'application/pdf');
       Object.defineProperty(input, 'files', {

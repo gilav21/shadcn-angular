@@ -119,10 +119,10 @@ waiting idle.
 | `scheduler-data-and-integrations-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `scheduler-grouped-views-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `scheduler-starter-kits-spec.md` | ✅ 2026-12-04 | ⬜ |
-| `query-builder-spec.md` | ✅ 2026-12-04 | ✅ 2026-12-10 Wave 0; tasks 3-6 ⚠️ at the 3-round cap (87, 88, 90, 90), owner to decide; data-table package release due |
+| `query-builder-spec.md` | ✅ 2026-12-04 | ✅ 2026-12-10 Wave 0; tasks 3-6 at the 3-round cap (87, 88, 90, 90), accepted by the owner 2026-12-10; data-table package release due |
 | `form-builder-renderer-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `form-builder-designer-spec.md` | ✅ 2026-12-04 | ⬜ |
-| `diff-viewer-spec.md` | ✅ 2026-12-04 | ✅ 2026-12-05 Wave 0; tasks 2 and 6 ⚠️ (90, 89), owner to decide |
+| `diff-viewer-spec.md` | ✅ 2026-12-04 | ✅ 2026-12-05 Wave 0; tasks 2 and 6 at the cap (90, 89), accepted by the owner 2026-12-10 |
 | `scheduler-rules-casebook.md` (analysis) | ✅ 2026-12-04 | — |
 | `scheduler-core-package-spec.md` | ✅ 2026-12-04 | ⬜ |
 | `scheduler-preferences-spec.md` | ✅ 2026-12-04 | ⬜ |
