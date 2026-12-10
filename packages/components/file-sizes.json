@@ -5494,12 +5494,12 @@
       "lines": 28
     },
     "select/select.component.spec.ts": {
-      "bytes": 52146,
-      "lines": 1288
+      "bytes": 53008,
+      "lines": 1307
     },
     "select/select.component.ts": {
-      "bytes": 30597,
-      "lines": 737
+      "bytes": 31751,
+      "lines": 760
     },
     "select/select.coverage.spec.ts": {
       "bytes": 13240,
@@ -5514,7 +5514,7 @@
       "lines": 361
     },
     "select/sub/select-content.component.ts": {
-      "bytes": 11022,
+      "bytes": 11018,
       "lines": 270
     },
     "select/sub/select-group.component.ts": {
@@ -7588,12 +7588,12 @@
       "lines": 670
     },
     "typeahead.spec.ts": {
-      "bytes": 4665,
-      "lines": 127
+      "bytes": 5517,
+      "lines": 147
     },
     "typeahead.ts": {
-      "bytes": 4269,
-      "lines": 97
+      "bytes": 4681,
+      "lines": 105
     },
     "utils.ts": {
       "bytes": 3776,
