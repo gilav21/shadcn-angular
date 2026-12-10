@@ -17,3 +17,4 @@ export * from './rules-builtin';
 export * from './rules.locales';
 export * from './changes';
 export * from './layout';
+export * from './free-slots';

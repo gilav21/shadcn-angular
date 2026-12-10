@@ -7728,16 +7728,24 @@
       "lines": 684
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 26188,
-      "lines": 268
+      "bytes": 30964,
+      "lines": 323
     },
     "scheduler/changes.ts": {
-      "bytes": 23749,
-      "lines": 435
+      "bytes": 27601,
+      "lines": 509
     },
     "scheduler/dev.ts": {
       "bytes": 806,
       "lines": 21
+    },
+    "scheduler/free-slots.spec.ts": {
+      "bytes": 6351,
+      "lines": 82
+    },
+    "scheduler/free-slots.ts": {
+      "bytes": 7076,
+      "lines": 156
     },
     "scheduler/ics.spec.ts": {
       "bytes": 24117,
@@ -7748,8 +7756,8 @@
       "lines": 730
     },
     "scheduler/index.ts": {
-      "bytes": 708,
-      "lines": 19
+      "bytes": 738,
+      "lines": 20
     },
     "scheduler/item-types.spec.ts": {
       "bytes": 8171,

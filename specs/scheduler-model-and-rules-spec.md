@@ -852,3 +852,37 @@ this branch out of a spec other agents edit.
   about 50 ms a year for 50 wards), and the `instanceId` of a clipped run
   (above). Mutation check: every mutant of the new logic killed, except the
   two equivalent preview-narrowing mutants named above.
+
+**Task 8 decisions and spec bugs:**
+- *Process:* the code of task 8 was written before its tests, against the
+  tests-first rule; the mutation check below stands in for the missing red
+  phase (two survivors showed input classes the first tests missed: windows
+  that touch, and an item starting at the end of the copied range).
+- *Spec bug (UC-24):* `findFreeSlots` cannot put a slot on the wall clock
+  without a zone. It takes `zone`. Slots start every `step` minutes
+  (default 30, a whole number above 0, else `RangeError`) on the wall clock
+  from local midnight: both instants of the hour the clocks repeat, none in
+  the hour they skip; after a half-hour change (Lord Howe Island) they stay
+  on the grid. A slot fits wholly inside `range`.
+- A key is free when nothing of its own overlaps the slot (half-open, so
+  touching is free; a zero-length item takes no time), it is inside one of
+  its `windows` (touching windows are one) and outside every `block` marking
+  that applies to it. A slot has no item type, so a block limited to some
+  types does not close it. Keys listed twice are one key. The result is
+  `{ start, end, keys }`, `keys` being the free ones (in `all` mode, all).
+  With no keys, `all` returns every slot and `any` none.
+- `SchedulerChange<T>` is now `SchedulerItemChange<T> | SchedulerBatchChange<T>`;
+  the builders (`createChange`, `updateChange`, `deleteChange`) return the
+  item change. A batch is applied part by part in order, so a later part may
+  change an item an earlier part created; its inverse inverts each part, last
+  part first.
+- *Spec bug (UC-25):* `copyRange(items, adapter, from, to, options)` cannot
+  move by local days without a zone: `options.zone` is required. `to` is any
+  instant on the first target day. The items whose start lies in `from`
+  (half-open) are copied with new ids, moved by the same whole number of
+  local days (`addDays`), so a 06:00 shift stays at 06:00 across a DST change
+  and a night shift over the change night is an hour shorter or longer. A
+  recurring item and an override are not copied: the series repeats into the
+  target by itself. `dimensionRemap` maps keys per dimension; an unlisted key
+  stays. The adapter writes the copy's times in the new offset
+  (`2026-03-30T06:00:00+02:00`).

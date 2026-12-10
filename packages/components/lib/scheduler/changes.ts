@@ -4,16 +4,18 @@
  * object is applied in the browser, sent to a server, applied there with the
  * same code, and inverted for undo. The builders turn a user's edit of one
  * occurrence (this one, this and following, or all) into such a change, using
- * the time library for overrides, EXDATEs and series splits.
+ * the time library for overrides, EXDATEs and series splits. A batch (a copied
+ * week, an import, a bulk assign) is one change of several, undone as one step.
  */
 import { newItemId } from './adapter';
 import type { ItemRecurrence, SchedulerAdapter, SchedulerWrite } from './adapter';
+import type { Interval } from './markings';
 import { recurs } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { expandRecurrence, splitSeries } from './recurrence';
 import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
-import { fromZoned, zonedParts } from './zoned';
+import { addDays, fromZoned, zonedParts } from './zoned';
 
 /** Which occurrences of a recurring item an edit applies to. */
 export type SchedulerScope = 'this' | 'following' | 'all';
@@ -22,11 +24,11 @@ export type SchedulerScope = 'this' | 'following' | 'all';
 export type SchedulerChangeKind = 'create' | 'update' | 'delete';
 
 /**
- * A change as data. Applying it replaces the items of `before` with the items
- * of `after` that share their id, removes the others and adds the new ones;
- * the inverse swaps the two lists.
+ * A change of some items, as data. Applying it replaces the items of `before`
+ * with the items of `after` that share their id, removes the others and adds
+ * the new ones; the inverse swaps the two lists.
  */
-export interface SchedulerChange<T> {
+export interface SchedulerItemChange<T> {
     readonly kind: SchedulerChangeKind;
     /** For an edit of a recurring item: which occurrences it applies to. */
     readonly scope?: SchedulerScope;
@@ -37,6 +39,15 @@ export interface SchedulerChange<T> {
     /** The stored items as they become. */
     readonly after: readonly T[];
 }
+
+/** Several changes as one step: applied in order, undone in reverse order. */
+export interface SchedulerBatchChange<T> {
+    readonly kind: 'batch';
+    readonly changes: readonly SchedulerChange<T>[];
+}
+
+/** A change as data: of some items, or a batch of changes. */
+export type SchedulerChange<T> = SchedulerItemChange<T> | SchedulerBatchChange<T>;
 
 /** An edit of one occurrence: `changes.start`/`end` are where that occurrence goes. */
 export interface OccurrenceEdit<T> {
@@ -64,6 +75,7 @@ export interface OccurrenceDelete<T> {
  * this.items.update(items => applySchedulerChange(items, change, shiftAdapter));
  */
 export function applySchedulerChange<T>(items: readonly T[], change: SchedulerChange<T>, adapter: SchedulerAdapter<T>): T[] {
+    if (change.kind === 'batch') return change.changes.reduce<T[]>((current, part) => applySchedulerChange(current, part, adapter), [...items]);
     const removed = new Set(change.before.map(item => adapter.id(item)));
     const replacements = new Map(change.after.map(item => [adapter.id(item), item]));
     const result: T[] = [];
@@ -86,14 +98,18 @@ const INVERSE_KIND: Readonly<Record<SchedulerChangeKind, SchedulerChangeKind>> =
 /**
  * The change that undoes `change`. Applying a change and then its inverse
  * gives back the same items; an item the change removed comes back at the
- * end of the array, since a change carries no positions.
+ * end of the array, since a change carries no positions. A batch is undone
+ * part by part, last part first.
  */
+export function invertSchedulerChange<T>(change: SchedulerItemChange<T>): SchedulerItemChange<T>;
+export function invertSchedulerChange<T>(change: SchedulerChange<T>): SchedulerChange<T>;
 export function invertSchedulerChange<T>(change: SchedulerChange<T>): SchedulerChange<T> {
+    if (change.kind === 'batch') return { kind: 'batch', changes: change.changes.map(part => invertSchedulerChange(part)).reverse() };
     return { ...change, kind: INVERSE_KIND[change.kind], before: change.after, after: change.before };
 }
 
 /** A change that adds a new item (from `adapter.create`, `createItem`, a copy…). */
-export function createChange<T>(item: T): SchedulerChange<T> {
+export function createChange<T>(item: T): SchedulerItemChange<T> {
     return { kind: 'create', before: [], after: [item] };
 }
 
@@ -348,7 +364,7 @@ function asMove<T>(edit: OccurrenceEdit<T>): OccurrenceEdit<T> {
  * @example
  * const change = updateChange(lectures, lectureAdapter, { occurrence, scope: 'following', changes: { start, end } }, 'Europe/Berlin');
  */
-export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string): SchedulerChange<T> {
+export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string): SchedulerItemChange<T> {
     const edit = asMove(request);
     const { occurrence } = edit;
     const series = findSeries(items, adapter, occurrence, zone);
@@ -376,7 +392,7 @@ function newOverride<T>(series: Series<T>, occurrence: Occurrence<T>, changes: S
     }, zone);
 }
 
-type Sides<T> = Pick<SchedulerChange<T>, 'before' | 'after'>;
+type Sides<T> = Pick<SchedulerItemChange<T>, 'before' | 'after'>;
 
 function updateAll<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: SchedulerAdapter<T>, zone: string): Sides<T> {
     const rewritten = adapter.write(series.item, shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, series.source), zone);
@@ -414,7 +430,7 @@ function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter:
  * @example
  * const change = deleteChange(lectures, lectureAdapter, { occurrence, scope: 'this' }, 'Europe/Berlin');
  */
-export function deleteChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceDelete<T>, zone: string): SchedulerChange<T> {
+export function deleteChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceDelete<T>, zone: string): SchedulerItemChange<T> {
     const { occurrence } = request;
     const series = findSeries(items, adapter, occurrence, zone);
     const scope = effectiveScope(request.scope, series);
@@ -432,4 +448,62 @@ export function deleteChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
     const excluded = adapter.write(series.item, { exdates: [...series.source.exdates, at] }, zone);
     const override = series.overrides.filter(candidate => candidate.recurrenceId === at).map(candidate => candidate.item);
     return { ...base, before: [series.item, ...override], after: [excluded] };
+}
+
+// ── Copying a range ──
+
+/** Options of `copyRange`. */
+export interface CopyRangeOptions<T> {
+    /** The display zone: copies move by whole days on its wall clock. */
+    zone: string;
+    /** Copies only the items this accepts. */
+    filter?: (item: T) => boolean;
+    /** New keys for the copies, per dimension: `{ worker: { w01: 'w13' } }`. A key not listed stays. */
+    dimensionRemap?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}
+
+/** Whole local days from the day of `from` to the day of `to`. */
+function daysBetween(from: number, to: number, zone: string): number {
+    const dayOf = (at: number): number => {
+        const { year, month, day } = zonedParts(at, zone);
+        return Date.UTC(year, month - 1, day);
+    };
+    return Math.round((dayOf(to) - dayOf(from)) / 86_400_000);
+}
+
+/** Whether `item` belongs to a series: it recurs, or it overrides one occurrence of a series. */
+function inSeries<T>(item: T, adapter: SchedulerAdapter<T>, zone: string): boolean {
+    const recurrence = adapter.recurrence(item, zone);
+    return recurrence !== undefined && (recurs(recurrence) || recurrence.recurrenceId !== undefined);
+}
+
+/**
+ * The batch that copies the items starting in `from` to the range starting
+ * on the day of `to`: each copy gets a new id and moves by the same whole
+ * number of local days, so a 07:00 shift stays at 07:00 across a DST change.
+ * A recurring item and its overrides are not copied: the series already
+ * repeats into the target range.
+ *
+ * @example
+ * const change = copyRange(shifts, shiftAdapter, thisWeek, nextMonday, { zone: 'Europe/Berlin' });
+ * this.shifts.update(items => applySchedulerChange(items, change, shiftAdapter));
+ */
+export function copyRange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, from: Interval, to: number, options: CopyRangeOptions<T>): SchedulerBatchChange<T> {
+    const { zone, filter, dimensionRemap = {} } = options;
+    const days = daysBetween(from.start, to, zone);
+    const copies = items
+        .filter(item => {
+            const start = adapter.start(item, zone);
+            return start >= from.start && start < from.end && !inSeries(item, adapter, zone) && (filter?.(item) ?? true);
+        })
+        .map(item => adapter.write(item, {
+            id: newItemId(),
+            start: addDays(adapter.start(item, zone), days, zone),
+            end: addDays(adapter.end(item, zone), days, zone),
+            dimensions: Object.fromEntries(Object.entries(dimensionRemap).map(([dimension, remap]) => [
+                dimension,
+                adapter.dimensionKeys(item, dimension).map(key => (Object.hasOwn(remap, key) ? remap[key] : key)),
+            ])),
+        }, zone));
+    return { kind: 'batch', changes: copies.map(copy => createChange(copy)) };
 }

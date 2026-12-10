@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { SCHEDULER_EVENT_ADAPTER, defineSchedulerAdapter } from './adapter';
 import type { SchedulerAdapter } from './adapter';
-import { applySchedulerChange, createChange, deleteChange, invertSchedulerChange, updateChange } from './changes';
+import { applySchedulerChange, copyRange, createChange, deleteChange, invertSchedulerChange, updateChange } from './changes';
 import type { SchedulerChange, SchedulerScope } from './changes';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import type { SchedulerEvent } from './types';
 import { zonedParts } from './zoned';
-import { lectureAdapter } from './__fixtures__/adapters';
+import { lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
+import { ROSTER_SHIFTS, ROSTER_ZONE } from './__fixtures__/hospital-roster';
+import type { Shift } from './__fixtures__/hospital-roster';
 import { TIMETABLE_LECTURES, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
 import type { Lecture } from './__fixtures__/university-timetable';
 
@@ -264,5 +266,58 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         expect(classes(applySchedulerChange(orphaned, deleteChange(orphaned, lectureAdapter, { occurrence: orphan, scope: 'following' }, TIMETABLE_ZONE), lectureAdapter), 'CS101')).toEqual([]);
         expect(() => deleteChange(TIMETABLE_LECTURES.filter(lecture => lecture.code !== 'CS101'), lectureAdapter, { occurrence }, TIMETABLE_ZONE))
             .toThrow(/The series "CS101" of occurrence "CS101@\d+" is not among the items/);
+    });
+});
+
+describe('T-27: batches and copyRange', () => {
+    it('a batch applies its changes in order and is undone as one step, last change first', () => {
+        // A new tutorial is created, then moved an hour later, and CS101's 23 March class moves to 10:00: one batch.
+        const tutorial = lectureAdapter.write(TIMETABLE_LECTURES[0], { id: 'TUT-1', start: berlinDate('2026-03-25', '15:00').getTime(), end: berlinDate('2026-03-25', '16:00').getTime(), rrule: null }, TIMETABLE_ZONE);
+        const moved = lectureAdapter.write(tutorial, { start: berlinDate('2026-03-25', '16:00').getTime(), end: berlinDate('2026-03-25', '17:00').getTime() }, TIMETABLE_ZONE);
+        const batch: SchedulerChange<Lecture> = {
+            kind: 'batch',
+            changes: [
+                createChange(tutorial),
+                { kind: 'update', before: [tutorial], after: [moved] },
+                updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS101', '2026-03-23', '09:00'), scope: 'this', changes: later('2026-03-23', '09:00', 1) }, TIMETABLE_ZONE),
+            ],
+        };
+        const changed = roundTrip(batch);
+        expect(lectureAdapter.start(byId(changed, lectureAdapter).get('TUT-1') ?? tutorial)).toBe(berlinDate('2026-03-25', '16:00').getTime());
+        expect(classes(changed, 'CS101')).toContain('03-23 10:00 R1');
+    });
+
+    it('copyRange copies a roster week across the DST change: each shift on the same weekday a week later, at the same wall-clock time', () => {
+        const local = (at: number, days = 0): string => {
+            const { year, month, day, hour, minute } = zonedParts(at, ROSTER_ZONE);
+            const date = new Date(Date.UTC(year, month - 1, day + days));
+            return `${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(hour)}:${pad(minute)}`;
+        };
+        const shown = (shift: Shift, days = 0): string =>
+            `${local(shiftAdapter.start(shift), days)}–${local(shiftAdapter.end(shift), days)} ${shift.workerId ?? '-'} ${shift.wardId}`;
+        // Week 2 (Mon 23 – Sun 29 March, CET) onto week 3 (from Mon 30 March, CEST): the clocks go forward on Sunday 29 March.
+        const week2 = { start: Date.parse('2026-03-23T00:00:00+01:00'), end: Date.parse('2026-03-30T00:00:00+02:00') };
+        const week3 = Date.parse('2026-03-30T00:00:00+02:00');
+        const inWeek2 = ROSTER_SHIFTS.filter(shift => shiftAdapter.start(shift) >= week2.start && shiftAdapter.start(shift) < week2.end);
+        const copied = (change: SchedulerChange<Shift>): Shift[] => (change.kind === 'batch' ? change.changes.flatMap(copied) : [...change.after]);
+        const copies = copied(copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3, { zone: ROSTER_ZONE }));
+        expect(copies.map(shift => shown(shift))).toEqual(inWeek2.map(shift => shown(shift, 7)));
+        expect(copies.map(shift => shown(shift))).toContain('03-30 06:00–03-30 14:00 w02 ward-a');
+        expect(new Set(copies.map(shift => shift.id)).size).toBe(copies.length);
+        // The range is half-open: Monday's 06:00 early shifts start where 00:00–06:00 ends, so nothing is copied.
+        expect(copyRange(ROSTER_SHIFTS, shiftAdapter, { start: week2.start, end: Date.parse('2026-03-23T06:00:00+01:00') }, week3, { zone: ROSTER_ZONE }).changes).toEqual([]);
+        expect(copies.some(copy => ROSTER_SHIFTS.some(shift => shift.id === copy.id))).toBe(false);
+        // Only w01's shifts, handed to w13; the target day may be given by any instant in it.
+        const handedOver = copied(copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3 + 13 * HOUR, { zone: ROSTER_ZONE, filter: shift => shift.workerId === 'w01', dimensionRemap: { worker: { w01: 'w13' }, ward: {} } }));
+        expect(handedOver.map(shift => shown(shift))).toEqual(inWeek2.filter(shift => shift.workerId === 'w01').map(shift => shown({ ...shift, workerId: 'w13' }, 7)));
+    });
+
+    it('copyRange leaves a series and its moved classes alone: they already repeat', () => {
+        const semester = { start: SPRING.start, end: JULY.end };
+        const copied = copyRange(TIMETABLE_LECTURES, lectureAdapter, semester, SPRING.start + 7 * 24 * HOUR, { zone: TIMETABLE_ZONE });
+        const copies = copied.changes.flatMap(change => (change.kind === 'batch' ? [] : change.after));
+        expect(copies.map(copy => `${copy.title} ${copy.slot.begin.toISOString()}`)).toEqual([
+            'Exam EX-CS101 2026-07-13T07:00:00.000Z', 'Exam EX-MA201 2026-07-13T12:00:00.000Z', 'Exam EX-CS102 2026-07-13T07:00:00.000Z', 'Exam EX-SE300 2026-07-13T22:30:00.000Z',
+        ]);
     });
 });
