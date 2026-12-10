@@ -7728,24 +7728,24 @@
       "lines": 684
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 32437,
-      "lines": 340
+      "bytes": 34879,
+      "lines": 364
     },
     "scheduler/changes.ts": {
-      "bytes": 28236,
-      "lines": 516
+      "bytes": 29057,
+      "lines": 528
     },
     "scheduler/dev.ts": {
       "bytes": 806,
       "lines": 21
     },
     "scheduler/free-slots.spec.ts": {
-      "bytes": 7369,
-      "lines": 91
+      "bytes": 7709,
+      "lines": 94
     },
     "scheduler/free-slots.ts": {
-      "bytes": 8165,
-      "lines": 176
+      "bytes": 8268,
+      "lines": 178
     },
     "scheduler/ics.spec.ts": {
       "bytes": 24117,

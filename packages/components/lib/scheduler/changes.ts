@@ -468,7 +468,23 @@ function daysBetween(from: number, to: number, zone: string): number {
         const { year, month, day } = zonedParts(at, zone);
         return Date.UTC(year, month - 1, day);
     };
+    // Both are UTC midnights, so the difference is a whole number of days; rounding only absorbs float error.
     return Math.round((dayOf(to) - dayOf(from)) / 86_400_000);
+}
+
+/**
+ * The dimensions whose keys `dimensionRemap` changes on `item`, each key
+ * once: a dimension it leaves as it is is not written, so a remap never
+ * touches a field it does not change.
+ */
+function remappedKeys<T>(item: T, adapter: SchedulerAdapter<T>, dimensionRemap: Readonly<Record<string, Readonly<Record<string, string>>>>): Record<string, string[]> {
+    const changed: Record<string, string[]> = {};
+    for (const [dimension, remap] of Object.entries(dimensionRemap)) {
+        const keys = adapter.dimensionKeys(item, dimension);
+        const mapped = [...new Set(keys.map(key => (Object.hasOwn(remap, key) ? remap[key] : key)))];
+        if (mapped.length !== keys.length || mapped.some((key, index) => key !== keys[index])) changed[dimension] = mapped;
+    }
+    return changed;
 }
 
 /** Whether `item` belongs to a series: it recurs, or it overrides one occurrence of a series. */
@@ -480,9 +496,9 @@ function inSeries<T>(item: T, adapter: SchedulerAdapter<T>, zone: string): boole
 /**
  * The batch that copies the single items starting in `from` to the range
  * starting on the day of `to` (days counted in the display zone): each copy
- * gets a new id and moves by that whole number of days on the wall clock of
- * its own zone (else the display zone), so a 07:00 shift stays at 07:00
- * across a DST change. Only single items are copied: a recurring item and
+ * gets a new id and its start moves by that whole number of days on the wall
+ * clock of its own zone (else the display zone), so a 07:00 shift stays at
+ * 07:00 across a DST change; it keeps its length, as a repeat of it would. Only single items are copied: a recurring item and
  * its overrides never are, even where the series does not reach the target
  * (an every-other-week rule, a COUNT that ends); copy those occurrences as
  * new items when the target should have them. The copies are created in one
@@ -503,14 +519,10 @@ export function copyRange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, 
             const start = adapter.start(item, zone);
             return start >= from.start && start < from.end && !inSeries(item, adapter, zone) && (filter?.(item) ?? true);
         })
-        .map(item => adapter.write(item, {
-            id: newItemId(),
-            start: move(item, adapter.start(item, zone)),
-            end: move(item, adapter.end(item, zone)),
-            dimensions: Object.fromEntries(Object.entries(dimensionRemap).map(([dimension, remap]) => [
-                dimension,
-                adapter.dimensionKeys(item, dimension).map(key => (Object.hasOwn(remap, key) ? remap[key] : key)),
-            ])),
-        }, zone));
+        .map(item => {
+            const start = move(item, adapter.start(item, zone));
+            const end = start + adapter.end(item, zone) - adapter.start(item, zone);
+            return adapter.write(item, { id: newItemId(), start, end, dimensions: remappedKeys(item, adapter, dimensionRemap) }, zone);
+        });
     return { kind: 'batch', changes: copies.length === 0 ? [] : [{ kind: 'create', before: [], after: copies }] };
 }

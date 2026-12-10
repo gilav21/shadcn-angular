@@ -132,7 +132,9 @@ function calendarsOf<T>(options: FindFreeSlotsOptions<T>, keys: readonly string[
         }
     }
     // A slot has no type, so a block limited to some item types does not close it.
-    const blocksOf = (key: string): MarkingOccurrence[] => blocks.filter(block => markingApplies(block.marking, { type: undefined, dimensions: { [dimension]: [key] } }));
+    // A zero-length block, like a zero-length item, takes no time.
+    const blocksOf = (key: string): MarkingOccurrence[] =>
+        blocks.filter(block => block.end > block.start && markingApplies(block.marking, { type: undefined, dimensions: { [dimension]: [key] } }));
     return keys.map(key => ({
         key,
         busy: merge([...(booked.get(key) ?? []), ...blocksOf(key)]),

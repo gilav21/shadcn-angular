@@ -293,7 +293,7 @@ describe('T-27: batches and copyRange', () => {
         expect(classes(changed, 'CS101')).toContain('03-23 10:00 R1');
     });
 
-    it('copyRange copies a roster week across the DST change: each shift on the same weekday a week later, at the same wall-clock time', () => {
+    describe('copyRange on the roster', () => {
         const local = (at: number, days = 0): string => {
             const { year, month, day, hour, minute } = zonedParts(at, ROSTER_ZONE);
             const date = new Date(Date.UTC(year, month - 1, day + days));
@@ -305,19 +305,43 @@ describe('T-27: batches and copyRange', () => {
         const week2 = { start: Date.parse('2026-03-23T00:00:00+01:00'), end: Date.parse('2026-03-30T00:00:00+02:00') };
         const week3 = Date.parse('2026-03-30T00:00:00+02:00');
         const inWeek2 = ROSTER_SHIFTS.filter(shift => shiftAdapter.start(shift) >= week2.start && shiftAdapter.start(shift) < week2.end);
-        const copied = (change: SchedulerChange<Shift>): Shift[] => (change.kind === 'batch' ? change.changes.flatMap(copied) : [...change.after]);
-        const copies = copied(copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3, { zone: ROSTER_ZONE }));
-        expect(copies.map(shift => shown(shift))).toEqual(inWeek2.map(shift => shown(shift, 7)));
-        expect(copies.map(shift => shown(shift))).toContain('03-30 06:00–03-30 14:00 w02 ward-a');
-        expect(new Set(copies.map(shift => shift.id)).size).toBe(copies.length);
-        // The range is half-open: Monday's 06:00 early shifts start where 00:00–06:00 ends, so nothing is copied.
-        expect(copyRange(ROSTER_SHIFTS, shiftAdapter, { start: week2.start, end: Date.parse('2026-03-23T06:00:00+01:00') }, week3, { zone: ROSTER_ZONE }).changes).toEqual([]);
-        expect(copies.some(copy => ROSTER_SHIFTS.some(shift => shift.id === copy.id))).toBe(false);
-        // Only w01's shifts, handed to w13; the target day may be given by any instant in it.
-        const handedOver = copied(copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3 + 13 * HOUR, { zone: ROSTER_ZONE, filter: shift => shift.workerId === 'w01', dimensionRemap: { worker: { w01: 'w13' }, ward: {} } }));
-        expect(handedOver.map(shift => shown(shift))).toEqual(inWeek2.filter(shift => shift.workerId === 'w01').map(shift => shown({ ...shift, workerId: 'w13' }, 7)));
-        // A dimension the adapter does not map is a mistake, not a no-op.
-        expect(() => copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { room: { r1: 'r2' } } })).toThrow(/maps no dimension room/);
+        const copied = <T,>(change: SchedulerChange<T>): T[] => (change.kind === 'batch' ? change.changes.flatMap(part => copied(part)) : [...change.after]);
+
+        it('copies a week across the DST change: each shift on the same weekday a week later, at the same wall-clock time, with its length', () => {
+            const copies = copied(copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3, { zone: ROSTER_ZONE }));
+            expect(copies.map(shift => shown(shift))).toEqual(inWeek2.map(shift => shown(shift, 7)));
+            expect(copies.map(shift => shown(shift))).toContain('03-30 06:00–03-30 14:00 w02 ward-a');
+            expect(new Set(copies.map(shift => shift.id)).size).toBe(copies.length);
+            expect(copies.some(copy => ROSTER_SHIFTS.some(shift => shift.id === copy.id))).toBe(false);
+            // The range is half-open: the 06:00 early shifts are copied from 06:00 on, and not by 00:00–06:00.
+            const earlyShifts = inWeek2.filter(shift => shiftAdapter.start(shift) === Date.parse('2026-03-23T06:00:00+01:00'));
+            expect(copied(copyRange(ROSTER_SHIFTS, shiftAdapter, { start: Date.parse('2026-03-23T06:00:00+01:00'), end: Date.parse('2026-03-23T06:01:00+01:00') }, week3, { zone: ROSTER_ZONE })))
+                .toHaveLength(earlyShifts.length);
+            expect(earlyShifts.length).toBeGreaterThan(0);
+            expect(copyRange(ROSTER_SHIFTS, shiftAdapter, { start: week2.start, end: Date.parse('2026-03-23T06:00:00+01:00') }, week3, { zone: ROSTER_ZONE }).changes).toEqual([]);
+            // A 02:30 call copied onto the night the clocks skip 02:00–03:00 starts at 03:30 and still lasts 45 minutes.
+            const call = { ...ROSTER_SHIFTS[0], id: 'night-call', startsAt: '2026-03-22T02:30:00+01:00', endsAt: '2026-03-22T03:15:00+01:00' };
+            const sunday = { start: Date.parse('2026-03-22T00:00:00+01:00'), end: Date.parse('2026-03-23T00:00:00+01:00') };
+            const [moved] = copied(copyRange([call], shiftAdapter, sunday, Date.parse('2026-03-29T12:00:00+02:00'), { zone: ROSTER_ZONE }));
+            expect([new Date(shiftAdapter.start(moved)).toISOString(), (shiftAdapter.end(moved) - shiftAdapter.start(moved)) / 60_000]).toEqual(['2026-03-29T01:30:00.000Z', 45]);
+        });
+
+        it('filters and remaps keys; a dimension the adapter does not map throws', () => {
+            // Only w01's shifts, handed to w13; the target day may be given by any instant in it.
+            const handedOver = copied(copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3 + 13 * HOUR, { zone: ROSTER_ZONE, filter: shift => shift.workerId === 'w01', dimensionRemap: { worker: { w01: 'w13' }, ward: {} } }));
+            expect(handedOver.map(shift => shown(shift))).toEqual(inWeek2.filter(shift => shift.workerId === 'w01').map(shift => shown({ ...shift, workerId: 'w13' }, 7)));
+            // Two attendees mapped to one are one key.
+            type Meeting = SchedulerEvent & { people: string[] };
+            const meetings = defineSchedulerAdapter<Meeting>({ id: 'id', start: 'start', end: 'end', title: 'title', dimensions: { attendee: 'people' } });
+            const review: Meeting = { id: 'review', title: 'Review', start: '2026-03-24T10:00:00+01:00', end: '2026-03-24T11:00:00+01:00', people: ['ben', 'ana'] };
+            const [handed] = copied(copyRange([review], meetings, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { attendee: { ana: 'ben' } } }));
+            expect(handed.people).toEqual(['ben']);
+            // A dimension the remap leaves as it is is not written: an unfiled event stays unfiled ('' does not become null).
+            const unfiled: SchedulerEvent = { id: 'unfiled', title: 'Unfiled', start: '2026-03-24T10:00:00+01:00', end: '2026-03-24T11:00:00+01:00', calendarId: '' };
+            const [stillUnfiled] = copied(copyRange([unfiled], SCHEDULER_EVENT_ADAPTER, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { calendar: {} } }));
+            expect(stillUnfiled.calendarId).toBe('');
+            expect(() => copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { room: { r1: 'r2' } } })).toThrow(/maps no dimension room/);
+        });
     });
 
     it('copyRange copies single items only, each on the wall clock of its own zone', () => {

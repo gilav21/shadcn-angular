@@ -195,8 +195,8 @@ explicit, and **every built-in factory is a preset of `defineRule`**.
 | UC-21 | ⚠️ *(rev 3: now `concurrency({ dimension, weight, levels: [{ atLeast: room => seats[room] + 1, … }] })`, see UC-28)* **Weighted capacity (G-2):** `capacity({ dimension: 'room', max: room => seats[room], weight: lecture => groupSize[lecture.groupId] })` flags times when the summed weight exceeds `max`. |
 | UC-22 | **Count or minutes per period (G-3):** `maxPerPeriod({ dimension, period, max, measure: 'count' \| 'minutes' })` ("max 1 exam per day per group"). `maxMinutesPerPeriod` stays as a shorthand for `measure: 'minutes'`. The same measurement is exported as `measurePerPeriod(occurrences, { dimension, period, measure })` → `Map<key, { periodStart, value }[]>` and offered on `RuleContext` as `ctx.measure(...)`. The grouped views use it for per-row "38 h / 40 h" summaries. |
 | UC-23 | **Pair-dependent gap (G-4):** `minGap({ dimension: 'technician', minutes: (prev, next) => travelMinutes(prev.site, next.site) })`, and setup time between product types the same way. |
-| UC-24 | **Free slots (G-5):** `findFreeSlots({ occurrences, dimension, keys, duration, range, windows?, markings?, step?, mode: 'all' \| 'any' })` returns candidate start times where all (or any) of the keys are free, inside their windows, outside blocks, aligned to `step`. Used for "find a time" (all attendees) and public booking (any provider). |
-| UC-25 | **Batch changes (G-6):** a `{ kind: 'batch', changes }` change is applied, inverted and undone as one step; `copyRange(items, adapter, from, to, { filter?, dimensionRemap? })` produces the batch that copies a week (or any range) to another, shifting times by whole days in the display zone so wall-clock times survive DST. |
+| UC-24 | **Free slots (G-5):** `findFreeSlots({ occurrences, dimension, keys, duration, range, zone, windows?, markings?, step?, mode: 'all' \| 'any' })` returns candidate start times where all (or any) of the keys are free, inside their windows, outside blocks, aligned to `step`. Used for "find a time" (all attendees) and public booking (any provider). |
+| UC-25 | **Batch changes (G-6):** a `{ kind: 'batch', changes }` change is applied, inverted and undone as one step; `copyRange(items, adapter, from, to, { zone, filter?, dimensionRemap? })` produces the batch that copies a week (or any range) to another, shifting times by whole days in the display zone so wall-clock times survive DST. |
 
 ### 1.4 Explicitly out of scope
 
@@ -867,7 +867,7 @@ this branch out of a spec other agents edit.
   time). `duration` must be a finite number above 0 (`RangeError`). A slot
   fits wholly inside `range`.
 - A key is free when nothing of its own overlaps the slot (half-open, so
-  touching is free; a zero-length item takes no time), it is inside one of
+  touching is free; a zero-length item or block takes no time), it is inside one of
   its `windows` (touching windows are one) and outside every `block` marking
   that applies to it. A slot has no item type, so a block limited to some
   types does not close it. Keys listed twice are one key. The result is
@@ -882,15 +882,19 @@ this branch out of a spec other agents edit.
   move by local days without a zone: `options.zone` is required. `to` is any
   instant on the first target day. The items whose start lies in `from`
   (half-open) are copied with new ids. The days are counted in the display
-  zone; each copy moves by that many days on the wall clock of its own zone
-  (else the display zone), as its recurrence would, so a 06:00 shift stays at
-  06:00 across a DST change and a night shift over the change night is an
-  hour shorter or longer. Only single items are copied: a recurring item and
+  zone; each copy's start moves by that many days on the wall clock of its
+  own zone (else the display zone) and it keeps its length, as its
+  recurrence would: a 06:00 shift stays at 06:00 across a DST change, a
+  02:30 call copied onto the night that skips 02:00–03:00 starts at 03:30
+  and still lasts 45 minutes, and a night shift over the change night ends
+  an hour later or earlier on the wall clock. Only single items are copied: a recurring item and
   an override never are, even when the series does not reach the target (an
   every-other-week rule, a COUNT that ends inside the source); copying those
   occurrences would duplicate a moved class, so it is left to the host.
-  `dimensionRemap` maps keys per dimension; an unlisted key stays; a
-  dimension the adapter does not map throws. The copies are one `create`
-  change inside the batch (an empty batch when nothing is copied), since
-  applying a part costs a pass over all items. The adapter writes the copy's times in the new offset
+  `dimensionRemap` maps keys per dimension; an unlisted key stays; keys
+  mapped onto one are one key; a dimension is written only when its keys
+  change (so `''` stays `''`); a dimension the adapter does not map throws.
+  The copies are one `create` change inside the batch (an empty batch when
+  nothing is copied), since applying a part costs a pass over all items. The
+  adapter writes the copy's times in the new offset
   (`2026-03-30T06:00:00+02:00`).

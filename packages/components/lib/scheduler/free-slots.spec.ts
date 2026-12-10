@@ -55,9 +55,12 @@ describe('findFreeSlots (T-26)', () => {
         const slots = findFreeSlots({
             occurrences: toOccurrences(CLINIC_APPOINTMENTS, apptAdapter, monday, CLINIC_ZONE).occurrences,
             dimension: 'doctor', keys: DOCTORS, duration: 30, range: monday, zone: CLINIC_ZONE, mode: 'any',
-            // Quiet hours only shade the afternoon, and theatre prep blocks surgeries only: neither closes a slot.
+            // Quiet hours only shade the afternoon, theatre prep blocks surgeries only, and a fire drill takes no time: none closes a slot.
+            // Dr A's ward round, 09:50–11:30, covers her 10:00 follow-up.
             markings: [
                 ...CLINIC_LUNCH,
+                { id: 'ward-round', start: jerusalem(7, 9, 50), end: jerusalem(7, 11, 30), effect: 'block', dimension: 'doctor', keys: ['dr-a'] },
+                { id: 'fire-drill', start: jerusalem(7, 14, 15), end: jerusalem(7, 14, 15), effect: 'block' },
                 { id: 'quiet-hours', start: jerusalem(7, 14), end: jerusalem(7, 16), effect: 'shade' },
                 { id: 'theatre-prep', start: jerusalem(7, 14), end: jerusalem(7, 16), effect: 'block', types: ['surgery'] },
             ],
@@ -66,9 +69,9 @@ describe('findFreeSlots (T-26)', () => {
                 return expandWindows([{ start: jerusalem(6, from), end: jerusalem(6, to), rrule: 'FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH', timeZone: CLINIC_ZONE }], range, CLINIC_ZONE);
             },
         });
-        // Dr A: booked 09:00–09:40, 10:00–10:20 and 12:15–12:45, lunch 12–13. Dr B: booked 13:00–13:45, lunch 16:00–16:30.
+        // Dr A: booked 09:00–09:40 and 12:15–12:45, the round until 11:30, lunch 12–13. Dr B: booked 13:00–13:45, lunch 16:00–16:30.
         expect(shown(slots, CLINIC_ZONE)).toEqual([
-            '08:00 dr-a', '08:30 dr-a', '10:30 dr-a', '11:00 dr-a', '11:30 dr-a', '12:00 dr-b', '12:30 dr-b', '13:00 dr-a', '13:30 dr-a',
+            '08:00 dr-a', '08:30 dr-a', '11:30 dr-a', '12:00 dr-b', '12:30 dr-b', '13:00 dr-a', '13:30 dr-a',
             '14:00 dr-a+dr-b', '14:30 dr-a+dr-b', '15:00 dr-a+dr-b', '15:30 dr-a+dr-b',
             '16:30 dr-b', '17:00 dr-b', '17:30 dr-b', '18:00 dr-b', '18:30 dr-b', '19:00 dr-b', '19:30 dr-b',
         ]);
