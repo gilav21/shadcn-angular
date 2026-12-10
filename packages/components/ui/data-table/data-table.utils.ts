@@ -843,8 +843,14 @@ export function finishedQuery(query: QueryGroup | null, fields: readonly QueryFi
     return kept.rules.length > 0 ? kept : null;
 }
 
-/** Rule ids name rules for the builder; they do not change what a filter matches. */
-const IGNORED_FILTER_KEYS: ReadonlySet<string> = new Set(['id']);
+/**
+ * A key that does not change what a filter matches: a rule id (it names the
+ * rule for the builder), an `undefined` field, or `not: false`, which a group
+ * toggled NOT and back carries and a fresh group lacks.
+ */
+function isInert(key: string, value: unknown): boolean {
+    return key === 'id' || value === undefined || (key === 'not' && value === false);
+}
 
 function sameFilterValue(a: unknown, b: unknown): boolean {
     if (Object.is(a, b)) return true;
@@ -853,7 +859,7 @@ function sameFilterValue(a: unknown, b: unknown): boolean {
     }
     if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
     if (!isRecord(a) || !isRecord(b)) return false;
-    const keys = (record: Record<string, unknown>): string[] => Object.keys(record).filter((key) => !IGNORED_FILTER_KEYS.has(key) && record[key] !== undefined);
+    const keys = (record: Record<string, unknown>): string[] => Object.keys(record).filter((key) => !isInert(key, record[key]));
     const [left, right] = [keys(a), keys(b)];
     return left.length === right.length && left.every((key) => sameFilterValue(a[key], b[key]));
 }
@@ -902,6 +908,33 @@ function migrateLegacyGroup(group: Record<string, unknown>): QueryGroup | undefi
 export function migrateLegacyAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
     if (filter == null) return null;
     return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter) : undefined;
+}
+
+const optionalOf = (value: unknown, type: 'string' | 'boolean'): boolean => value === undefined || typeof value === type;
+
+/** A rule in the shape `validateQuery` and the builder walk: a condition with a field and operator, or a group. */
+function isQueryRuleShape(rule: unknown): rule is QueryRule {
+    if (!isRecord(rule) || !optionalOf(rule['id'], 'string')) return false;
+    if (rule['type'] === 'group') return isQueryGroupShape(rule);
+    return rule['type'] === 'condition' && typeof rule['field'] === 'string' && typeof rule['operator'] === 'string';
+}
+
+function isQueryGroupShape(group: unknown): group is QueryGroup {
+    if (!isRecord(group) || group['type'] !== 'group' || !optionalOf(group['not'], 'boolean')) return false;
+    const { combinator, rules } = group;
+    return (combinator === 'and' || combinator === 'or') && Array.isArray(rules) && rules.every(isQueryRuleShape);
+}
+
+/**
+ * A version-2 token's advanced filter, checked as a version-1 one is: `null`
+ * (or a missing key) is no filter, a query tree is itself, and anything else
+ * is `undefined`, which refuses the token. Validating it against the columns is
+ * not this check's job: a tree on fields the table no longer has is still a
+ * tree, and the builder marks those conditions.
+ */
+export function readAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
+    if (filter == null) return null;
+    return isQueryGroupShape(filter) ? filter : undefined;
 }
 
 /**

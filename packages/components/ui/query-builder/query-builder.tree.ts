@@ -1,4 +1,4 @@
-import { createRuleId, type QueryGroup, type QueryRule } from '../../lib/query';
+import type { QueryGroup, QueryRule } from '../../lib/query';
 
 /**
  * Immutable edits of a query tree by rule id. Every edit returns a new root
@@ -6,13 +6,30 @@ import { createRuleId, type QueryGroup, type QueryRule } from '../../lib/query';
  * keeps its identity, so `@for` rows and their focus survive.
  */
 
+/**
+ * An id for the rule at `path` that no rule seen so far holds. Derived from
+ * the position, not random: a tree bound back without ids after every edit
+ * (a URL round trip drops them) gets the same ids again, so its rows are not
+ * re-created under the user's cursor.
+ */
+function positionalId(path: string, seen: ReadonlySet<string>): string {
+    const base = `rule-${path}`;
+    let id = base;
+    let copy = 1;
+    while (seen.has(id)) {
+        copy++;
+        id = `${base}~${copy}`;
+    }
+    return id;
+}
+
 /** `rule` with an id no earlier rule holds; `seen` collects the ids taken so far. */
-function withUniqueIds(rule: QueryRule, seen: Set<string>): QueryRule {
-    const id = rule.id !== undefined && !seen.has(rule.id) ? rule.id : createRuleId();
+function withUniqueIds(rule: QueryRule, seen: Set<string>, path: string): QueryRule {
+    const id = rule.id !== undefined && !seen.has(rule.id) ? rule.id : positionalId(path, seen);
     const keep = id === rule.id;
     seen.add(id);
     if (rule.type === 'condition') return keep ? rule : { ...rule, id };
-    const rules = rule.rules.map((r) => withUniqueIds(r, seen));
+    const rules = rule.rules.map((r, i) => withUniqueIds(r, seen, `${path}.${i}`));
     return keep && rules.every((r, i) => r === rule.rules[i]) ? rule : { ...rule, id, rules };
 }
 
@@ -25,7 +42,7 @@ function withUniqueIds(rule: QueryRule, seen: Set<string>): QueryRule {
 export function ensureRuleIds(root: QueryGroup): QueryGroup {
     // The root's id is taken too: a child sharing it would be edited as the root.
     const seen = new Set<string>(root.id === undefined ? [] : [root.id]);
-    const rules = root.rules.map((r) => withUniqueIds(r, seen));
+    const rules = root.rules.map((r, i) => withUniqueIds(r, seen, String(i)));
     return rules.every((r, i) => r === root.rules[i]) ? root : { ...root, rules };
 }
 

@@ -136,6 +136,9 @@ describe('saved views', () => {
             { token: 'from an unknown version', changes: { version: 99 } },
             // Version 1 is read, but this filter is nothing a version-1 build wrote: its group has no rules.
             { token: 'at version 1 whose filter it cannot read', changes: { version: 1, advancedFilter: { type: 'group', combinator: 'and' } } },
+            // Version 2 is checked the same way: a group with no rules, or a rule that is not one, is no query tree.
+            { token: 'at version 2 whose filter is no query tree', changes: { advancedFilter: { type: 'group', combinator: 'and' } } },
+            { token: 'at version 2 with a rule that is not one', changes: { advancedFilter: { type: 'group', combinator: 'and', rules: ['amount > 5'] } } },
         ])('changes nothing at all when it refuses a token $token', async ({ changes }) => {
             await arrangeAView();
             const before = JSON.stringify(table().getViewState());

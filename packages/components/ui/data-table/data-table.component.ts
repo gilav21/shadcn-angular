@@ -115,6 +115,7 @@ import {
   parseNlFilterSpec,
   type NlFilterSpec,
   migrateLegacyAdvancedFilter,
+  readAdvancedFilter,
   queryFieldFromColumn,
   finishedQuery,
   sameFilter,
@@ -1234,8 +1235,12 @@ export class DataTableComponent<T>
   readonly advancedFilterGroup = computed<QueryGroup>(() => this.advancedFilter() ?? emptyQuery());
   /** One query field per column, typed by `filterType`, else `editType`, else text. */
   readonly queryFields = computed(() => this.columns().map(queryFieldFromColumn));
-  /** The builder reads the table's language, whatever form the table's `locale` took. */
-  protected readonly queryBuilderLocale = localeForChild(this.t, QUERY_BUILDER_LOCALES);
+  private readonly queryBuilderRegistryLocale = localeForChild(this.t, QUERY_BUILDER_LOCALES);
+  /**
+   * The builder reads the table's language, whatever form the table's `locale`
+   * took; a hand-written table dictionary translates it through `queryBuilder`.
+   */
+  protected readonly queryBuilderLocale = computed(() => ({ ...this.queryBuilderRegistryLocale(), ...this.t().queryBuilder }));
   /**
    * The advanced filter the rows are filtered by, and the one a server is sent:
    * only the conditions the builder accepts, compared by content so an edit
@@ -1251,12 +1256,16 @@ export class DataTableComponent<T>
   protected readonly hasAdvancedFilterRules = computed(() => (this.advancedFilter()?.rules.length ?? 0) > 0);
 
   /**
-   * Stores a tree edited in the builder popover and returns to page 0, so a
-   * narrowing edit cannot strand the view on a page past the end — the same
-   * reset the global and column filter paths perform.
+   * Stores a tree edited in the builder popover and, when the filter that
+   * applies changed, returns to page 0, so a narrowing edit cannot strand the
+   * view on a page past the end — the same reset the global and column filter
+   * paths perform. An edit that applies nothing new yet (a condition just
+   * added, an empty group) keeps the page.
    */
   onAdvancedFilterChange(group: QueryGroup): void {
+    const applied = this.activeAdvancedFilter();
     this.advancedFilter.set(group);
+    if (this.activeAdvancedFilter() === applied) return;
     this.paginationState.update((state) => ({ ...state, pageIndex: 0 }));
   }
 
@@ -3989,9 +3998,9 @@ export class DataTableComponent<T>
    */
   applyViewState(state: DataTableViewState | DataTableViewStateV1 | null | undefined): boolean {
     if (state?.version !== DATA_TABLE_VIEW_STATE_VERSION && state?.version !== 1) return false;
-    // Migrate before touching any state: a version-1 filter that cannot be read refuses the whole token.
+    // Read before touching any state: a filter of either version that is not a query tree refuses the whole token.
     // A store that drops null fields saves "no filter" as a missing key; that is still no filter.
-    const advancedFilter = isViewStateV1(state) ? migrateLegacyAdvancedFilter(state.advancedFilter) : (state.advancedFilter ?? null);
+    const advancedFilter = isViewStateV1(state) ? migrateLegacyAdvancedFilter(state.advancedFilter) : readAdvancedFilter(state.advancedFilter);
     if (advancedFilter === undefined) return false;
 
     this.applyColumnState(state.columns);

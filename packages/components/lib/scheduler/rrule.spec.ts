@@ -9,6 +9,8 @@ describe('parseRRule / formatRRule', () => {
             'FREQ=DAILY',
             'FREQ=DAILY;INTERVAL=2;COUNT=10',
             'FREQ=WEEKLY;UNTIL=20270630T235959Z;BYDAY=MO,WE;WKST=SU',
+            // A year below 100 stays that year: Date.UTC would read 0050 as 1950.
+            'FREQ=DAILY;UNTIL=00500105T000000Z',
             'FREQ=WEEKLY;INTERVAL=2;UNTIL=20270630;BYDAY=TU,SU',
             'FREQ=MONTHLY;UNTIL=20270630T090000;BYDAY=2TU',
             'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1',

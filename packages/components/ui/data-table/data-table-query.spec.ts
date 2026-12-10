@@ -197,6 +197,9 @@ describe('the data-table server-side query contract', () => {
             await settle();
             host.advancedFilter.set({ type: 'group', combinator: 'and', rules: [bob, { type: 'condition', id: 'c2', field: 'name', operator: 'contains', value: null }] });
             await settle();
+            // NOT toggled on and off again: `not: false` says what a missing `not` says.
+            host.advancedFilter.set({ type: 'group', combinator: 'and', not: false, rules: [bob] });
+            await settle();
 
             expect(host.seen).toHaveLength(1);
         });

@@ -1,3 +1,4 @@
+import { utcOf } from './civil';
 import { formatRRule, parseRRule, WEEKDAY_CODES } from './rrule';
 import type { AttendeeStatus, EventPerson, ICSImport, RRuleError, SchedulerEvent, SkippedComponent } from './types';
 import { WINDOWS_TIME_ZONES } from './windows-zones';
@@ -578,7 +579,7 @@ interface LocalTransition extends Transition {
 function localTransition(transition: Transition): LocalTransition {
     const local = transition.epoch + transition.from * MINUTE;
     const [year, month, day] = utcFields(local);
-    return { ...transition, local, year, month, day, weekday: weekdayOf(year, month, day), time: local - Date.UTC(year, month - 1, day) };
+    return { ...transition, local, year, month, day, weekday: weekdayOf(year, month, day), time: local - utcOf(year, month, day) };
 }
 
 function observance({ from, to }: Transition, local: number, rrule?: string): string[] {
@@ -656,7 +657,7 @@ const ZONE_YEARS_AHEAD = 10;
  */
 function vtimezone(zone: string, fromYear: number, toYear: number): string[] {
     const [first, last] = [fromYear - 1, toYear + ZONE_YEARS_AHEAD];
-    const found = transitions(zone, Date.UTC(first, 0, 1), Date.UTC(last + 1, 0, 1));
+    const found = transitions(zone, utcOf(first, 1, 1), utcOf(last + 1, 1, 1));
     const groups = new Map<string, Transition[]>();
     for (const transition of found) {
         const key = `${localTransition(transition).month}/${transition.from}/${transition.to}`;
@@ -664,7 +665,7 @@ function vtimezone(zone: string, fromYear: number, toYear: number): string[] {
     }
     const observances = [...groups.values()].flatMap(group => groupObservances(group, last)).sort((a, b) => a.first - b.first);
     if (observances.length === 0) {
-        const offset = zoneOffset(Date.UTC(fromYear, 0, 1), zone);
+        const offset = zoneOffset(utcOf(fromYear, 1, 1), zone);
         observances.push({ first: 0, lines: observance({ epoch: 0, from: offset, to: offset }, 0) });
     }
     return ['BEGIN:VTIMEZONE', `TZID:${zone}`, ...observances.flatMap(({ lines }) => lines), 'END:VTIMEZONE'];

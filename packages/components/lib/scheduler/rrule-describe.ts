@@ -1,3 +1,4 @@
+import { utcOf } from './civil';
 import { withStartDefaults } from './recurrence';
 import { parseRRule } from './rrule';
 import type { ByDay, Frequency, InstantInput, RRule, RRuleUntil, Weekday } from './types';
@@ -242,7 +243,7 @@ function untilPhrase(until: RRuleUntil, text: RecurrenceTextLocale, series: Desc
     const start = toEpoch(series.start);
     const first = zonedParts(start, zone);
     if (until.kind === 'date') {
-        const dayNumber = ({ year, month, day }: TextDate): number => Date.UTC(year, month - 1, day);
+        const dayNumber = ({ year, month, day }: TextDate): number => utcOf(year, month, day);
         return text.until(dayNumber(until) < dayNumber(first) ? dateOf(first) : dateOf(until));
     }
     const limit = until.kind === 'utc' ? until.epoch : fromZoned(until, zone);
@@ -250,7 +251,7 @@ function untilPhrase(until: RRuleUntil, text: RecurrenceTextLocale, series: Desc
     const day = zonedParts(limit, zone);
     const occurrence = fromZoned({ ...first, year: day.year, month: day.month, day: day.day }, zone);
     if (occurrence <= limit) return text.until(dateOf(day));
-    const previous = new Date(Date.UTC(day.year, day.month - 1, day.day - 1));
+    const previous = new Date(utcOf(day.year, day.month, day.day - 1));
     return text.until({ year: previous.getUTCFullYear(), month: previous.getUTCMonth() + 1, day: previous.getUTCDate() });
 }
 

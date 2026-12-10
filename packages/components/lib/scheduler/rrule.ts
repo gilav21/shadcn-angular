@@ -1,4 +1,5 @@
 import { RRuleError, SUPPORTED_RRULE_PARTS, type ByDay, type Frequency, type RRule, type RRuleUntil, type Weekday } from './types';
+import { utcOf } from './civil';
 import { daysInMonth } from './zoned';
 
 type Part = (typeof SUPPORTED_RRULE_PARTS)[number];
@@ -85,7 +86,7 @@ function until(value: string): RRuleUntil {
     const [hour, minute, second] = [1, 2, 3].map(index => Number(time[index]));
     if (hour > 23 || minute > 59 || second > 59) throw invalid('UNTIL', `"${value}" is not a time of day`);
     return time[4] === 'Z'
-        ? { kind: 'utc', epoch: Date.UTC(year, month - 1, day, hour, minute, second) }
+        ? { kind: 'utc', epoch: utcOf(year, month, day, hour, minute, second) }
         : { kind: 'local', year, month, day, hour, minute, second };
 }
 

@@ -78,6 +78,11 @@ describe('expandRecurrence', () => {
         const counted = expandRecurrence([series('FREQ=DAILY;COUNT=3', at('2026-06-01T09:00', NY), { exdates: [at('2026-06-02T09:00', NY)] })], [], decade);
         expect(starts(counted.occurrences)).toEqual([at('2026-06-01T09:00', NY), at('2026-06-03T09:00', NY)]);
 
+        // A year below 100 stays that year (Date.UTC would read 0050 as 1950), and so does its UNTIL.
+        const ancient = expandRecurrence([series('FREQ=DAILY;UNTIL=00500103T235959Z', at('0050-01-01T09:00', 'UTC'), { timeZone: 'UTC' })], [],
+            { start: at('0049-12-01', 'UTC'), end: at('0050-02-01', 'UTC') });
+        expect(starts(ancient.occurrences)).toEqual(['0050-01-01', '0050-01-02', '0050-01-03'].map(date => at(`${date}T09:00`, 'UTC')));
+
         // No rule: the single occurrence, plus any RDATE.
         const single = expandRecurrence([series(undefined, at('2026-06-03T09:00', NY), { rdates: [at('2026-07-01T10:00', NY)] })], [], decade);
         expect(single.occurrences).toEqual([

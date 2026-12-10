@@ -212,6 +212,22 @@ describe('ui-query-builder — editing (T-8)', () => {
         box.dispatchEvent(new Event('input'));
         await settle(fixture);
         expect(fixture.componentInstance.query()).toEqual(expect.objectContaining({ type: 'group', id: 'root', rules: [expect.objectContaining({ value: 'Grace' })] }));
+
+        // A query bound back without ids after every edit (a `?q=` URL round trip drops them) keeps its rows:
+        // re-reading the same tree gives the same ids, so the text box is not re-created and keeps focus.
+        const withoutIds = (query: QueryGroup): QueryGroup =>
+            JSON.parse(JSON.stringify(query, (key: string, value: unknown) => (key === 'id' ? undefined : value))) as QueryGroup;
+        fixture.componentInstance.query.set(withoutIds(group('and', [cond('name', 'contains', 'ada'), group('or', [cond('name', 'contains', 'x')])])));
+        await settle(fixture);
+        const typing = all(fixture, '[data-slot="query-value"] input')[1] as HTMLInputElement;
+        typing.focus();
+        typing.value = 'xy';
+        typing.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        fixture.componentInstance.query.set(withoutIds(fixture.componentInstance.query()));
+        await settle(fixture);
+        expect(all(fixture, '[data-slot="query-value"] input')[1]).toBe(typing);
+        expect(document.activeElement).toBe(typing);
     });
 });
 

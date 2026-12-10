@@ -169,6 +169,11 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
     expect(component.advancedFilter()).toEqual(tree);
     expect(component.paginationState().pageIndex).toBe(0);
+
+    // An edit that applies nothing new yet (a condition just added) keeps the page the user is on.
+    component.paginationState.set({ pageIndex: 1, pageSize: 1 });
+    component.onAdvancedFilterChange(group('and', [...tree.rules, { type: 'condition', field: 'amount', operator: 'equals', value: null }]));
+    expect(component.paginationState().pageIndex).toBe(1);
     expect(component.paginationState().pageSize).toBe(1);
   });
 
@@ -240,6 +245,12 @@ describe('DataTableComponent advanced filter (T-15)', () => {
   it.each([
     { language: 'a library language', locale: 'he', addCondition: QUERY_BUILDER_LOCALES['he'].addCondition },
     { language: 'a custom right-to-left dictionary', locale: { ...DATA_TABLE_LOCALE_EN, code: 'yi', rtl: true }, addCondition: QUERY_BUILDER_LOCALES['en'].addCondition },
+    // …unless the dictionary brings the builder's words along.
+    {
+      language: 'a custom dictionary with builder words',
+      locale: { ...DATA_TABLE_LOCALE_EN, code: 'yi', rtl: true, queryBuilder: { addCondition: 'צולייגן אַ באַדינג' } },
+      addCondition: 'צולייגן אַ באַדינג',
+    },
   ])('the builder follows the table\'s locale: $language opens a right-to-left builder in its words', async ({ locale, addCondition }) => {
     fixture.componentRef.setInput('locale', locale);
     fixture.detectChanges();

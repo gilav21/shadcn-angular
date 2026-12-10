@@ -586,3 +586,4 @@ _(append-only; never delete entries)_
 
   The test checks that the two halves still give exactly the original occurrences in all four cases (UNTIL or COUNT, rule continuing or ended).
 - **A DST gap after the RDATE.** When a DST gap moved the rule's next occurrence, the following series is built the same way as a split at a moved occurrence (`startAfterGap`). The test has two such cases: the rule continues, or that moved occurrence is its last.
+- **Years 0–99** (second review). `dayNumber` in `recurrence.ts`, `UNTIL` in `rrule.ts`, `rrule-describe.ts` and `ics.ts` (`localTransition`, `vtimezone`) used `Date.UTC`, which reads years 0–99 as 1900–1999. Every civil-date conversion now goes through `utcOf` in the new internal `civil.ts`, which the barrel does not export. Tests: an RRULE `UNTIL=00500105T000000Z` round-trips, and a daily series in the year 50 expands in that year.

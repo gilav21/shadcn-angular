@@ -1,4 +1,5 @@
 import type { LocaleMeta } from '../../lib/i18n';
+import type { QueryBuilderLocale } from '../query-builder';
 
 /**
  * Locale dictionary for `<ui-data-table>` and its filter / pagination
@@ -95,6 +96,12 @@ export interface DataTableLocale extends LocaleMeta {
     advancedFilterButton?: string;
     /** Below the query builder: drops the whole advanced filter. */
     clearAdvancedFilter?: string;
+    /**
+     * Words for the advanced filter's query builder, laid over the builder's
+     * own dictionary for this locale's code. Needed only for a language the
+     * builder does not ship (it falls back to English); a shipped one is found by code.
+     */
+    queryBuilder?: Partial<Omit<QueryBuilderLocale, keyof LocaleMeta>>;
 }
 
 /**
@@ -157,6 +164,8 @@ export const DATA_TABLE_LOCALE_EN = {
     collapseGroup: 'Collapse group',
     advancedFilterButton: 'Filter',
     clearAdvancedFilter: 'Clear all filters',
+    // The builder's own English is the default: nothing to lay over it.
+    queryBuilder: {},
 } satisfies Required<DataTableLocale>;
 
 export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {

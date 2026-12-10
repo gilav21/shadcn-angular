@@ -1,3 +1,4 @@
+import { utcOf } from './civil';
 import { formatRRule, parseRRule } from './rrule';
 import type {
     ByDay,
@@ -32,7 +33,7 @@ interface CalendarDate {
 }
 
 /** Days since 1970-01-01 of a calendar date: local dates as plain integers. */
-const dayNumber = ({ year, month, day }: CalendarDate): number => Date.UTC(year, month - 1, day) / DAY;
+const dayNumber = ({ year, month, day }: CalendarDate): number => utcOf(year, month, day) / DAY;
 
 function dateOf(dayNo: number): CalendarDate {
     // Arithmetic, not a Date: expansion calls this for every candidate day. The
