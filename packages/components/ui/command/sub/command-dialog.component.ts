@@ -8,6 +8,7 @@ import {
   input,
   model,
   OnDestroy,
+  untracked,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { DialogComponent, DialogContentComponent } from '../../dialog';
@@ -15,6 +16,12 @@ import { ShortcutBindingService, ShortcutComponentHandle } from '../../../lib/sh
 import { CommandComponent, CommandService } from '../command.component';
 import { CommandInputComponent } from './command-input.component';
 
+/**
+ * A command palette in a dialog. Put a `<ui-command>` inside it: that is the
+ * form that reaches `shouldFilter`, `source`, `recentKey` and `pushPage()`, and
+ * the one the demo and recipes use. Rows projected straight into the dialog get
+ * filtering with the defaults only, because the dialog does not forward those inputs.
+ */
 @Component({
   selector: 'ui-command-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,6 +41,8 @@ import { CommandInputComponent } from './command-input.component';
   host: { class: 'contents', '[attr.data-slot]': '"command-dialog"' },
 })
 export class CommandDialogComponent implements OnDestroy {
+  private readonly ownService = inject(CommandService);
+
   /** Extra classes merged onto the dialog panel, after `overflow-hidden p-0 shadow-lg` — e.g. a width utility. */
   readonly class = input('');
   readonly classes = computed(() => cn('overflow-hidden p-0 shadow-lg', this.class()));
@@ -44,6 +53,12 @@ export class CommandDialogComponent implements OnDestroy {
    * `ui-command-input` on the next tick.
    */
   open = model(false);
+  /**
+   * Empties the query, leaves any nested page and clears the highlight when the
+   * dialog closes, so reopening starts from the top like most palettes do. Set
+   * `false` to keep the last search and page for the next open.
+   */
+  readonly resetOnClose = input(true);
   /**
    * Set `false` to drop the global key binding entirely (the handle is
    * unregistered) and drive {@link open} yourself. A blank {@link shortcut} or
@@ -76,6 +91,10 @@ export class CommandDialogComponent implements OnDestroy {
         setTimeout(() => {
           this.commandInput()?.focus();
         });
+      } else if (this.resetOnClose()) {
+        // The palette the rows live in: a nested `<ui-command>` owns its own
+        // service, which only its search field is reachable through.
+        untracked(() => (this.commandInput()?.cmdService ?? this.ownService).reset());
       }
     });
 

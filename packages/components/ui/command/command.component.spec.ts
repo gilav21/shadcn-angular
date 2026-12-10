@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, signal } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import {
     CommandComponent,
     CommandInputComponent,
@@ -728,11 +728,27 @@ describe('Command palette keys owned by an IME', () => {
         press({ key: 'Enter' });
         expect(fixture.componentInstance.picked).toEqual(['tokyo']);
 
-        // Safari's Escape on a nested page stays with the palette, or the dialog around it closes.
-        fixture.debugElement.query(By.directive(CommandComponent)).componentInstance.pushPage({ id: 'cities' });
-        const escape = new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, cancelable: true });
-        input.dispatchEvent(escape);
-        expect(escape.defaultPrevented).toBe(true);
+    });
+
+    it('keeps the nested page on the Escape that cancels a candidate, and leaves on a real one', () => {
+        TestBed.configureTestingModule({ imports: [ImeHost] });
+        const fixture = TestBed.createComponent(ImeHost);
+        fixture.detectChanges();
+        const command: CommandComponent = fixture.debugElement.query(By.directive(CommandComponent)).componentInstance;
+        command.pushPage({ id: 'cities' });
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        const escape = (init: KeyboardEventInit): KeyboardEvent => {
+            const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, ...init });
+            input.dispatchEvent(event);
+            return event;
+        };
+
+        expect(escape({ isComposing: true }).defaultPrevented).toBe(false);
+        expect(escape({ keyCode: 229 }).defaultPrevented).toBe(false);
+        expect(command.page()).toEqual({ id: 'cities' });
+
+        expect(escape({}).defaultPrevented).toBe(true);
+        expect(command.page()).toBeNull();
     });
 });
 
@@ -775,5 +791,211 @@ describe('CommandDialogComponent with rows projected straight into it', () => {
         const row: HTMLElement = fixture.nativeElement.querySelector('[data-slot="command-item"]');
         expect(row.textContent?.trim()).toBe('Ada');
         expect(row.classList.contains('hidden')).toBe(false);
+    });
+});
+
+describe('Command palette keyboard walk', () => {
+    @Component({
+        template: `
+            <ui-command>
+                <ui-command-input />
+                <ui-command-list>
+                    @if (showRecent()) {
+                        <ui-command-group heading="Recent"><ui-command-item value="recent">Recent</ui-command-item></ui-command-group>
+                    }
+                    <ui-command-group heading="All">
+                        <ui-command-item value="first">First</ui-command-item>
+                        <ui-command-item value="second">Second</ui-command-item>
+                    </ui-command-group>
+                    <ui-command-group heading="Locked">
+                        <ui-command-item value="locked" [disabled]="true">Locked</ui-command-item>
+                        <ui-command-item value="late" [disabled]="lateDisabled()">Late</ui-command-item>
+                    </ui-command-group>
+                </ui-command-list>
+            </ui-command>
+        `,
+        imports: [
+            CommandComponent, CommandInputComponent, CommandListComponent, CommandItemComponent, CommandGroupComponent,
+        ],
+    })
+    class WalkHost {
+        readonly showRecent = signal(false);
+        readonly lateDisabled = signal(false);
+    }
+
+    function setup(): { fixture: ComponentFixture<WalkHost>; press: (key: string) => void; type: (text: string) => void; active: () => string } {
+        TestBed.configureTestingModule({ imports: [WalkHost] });
+        const fixture = TestBed.createComponent(WalkHost);
+        fixture.detectChanges();
+        const input = (): HTMLInputElement => fixture.nativeElement.querySelector('input');
+        return {
+            fixture,
+            press: key => {
+                input().dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+                fixture.detectChanges();
+            },
+            type: text => {
+                input().value = text;
+                input().dispatchEvent(new Event('input'));
+                fixture.detectChanges();
+            },
+            active: () => fixture.nativeElement.querySelector('[data-slot="command-item"].bg-accent')?.textContent?.trim() ?? '',
+        };
+    }
+
+    it('walks the rows in the order they are on screen, including a group that mounted above the first render', () => {
+        const { fixture, press, active } = setup();
+        fixture.componentInstance.showRecent.set(true);
+        fixture.detectChanges();
+
+        const walked: string[] = [];
+        for (let i = 0; i < 5; i++) {
+            press('ArrowDown');
+            walked.push(active());
+        }
+        expect(walked).toEqual(['Recent', 'First', 'Second', 'Late', 'Recent']);
+
+        press('ArrowUp');
+        expect(active()).toBe('Late');
+    });
+
+    it('starts a fresh query on the topmost match, not the earliest registered one', () => {
+        const { fixture, type, active } = setup();
+        fixture.componentInstance.showRecent.set(true);
+        fixture.detectChanges();
+
+        type('r');
+
+        expect(active()).toBe('Recent');
+    });
+
+    it('skips a disabled row in both directions, including one that became disabled after it registered', () => {
+        const { fixture, press, type, active } = setup();
+        const walk = (key: string, steps: number): string[] => {
+            const seen: string[] = [];
+            for (let i = 0; i < steps; i++) {
+                press(key);
+                seen.push(active());
+            }
+            return seen;
+        };
+
+        expect(walk('ArrowDown', 4)).toEqual(['First', 'Second', 'Late', 'First']);
+        expect(walk('ArrowUp', 2)).toEqual(['Late', 'Second']);
+
+        fixture.componentInstance.lateDisabled.set(true);
+        fixture.detectChanges();
+        expect(walk('ArrowDown', 2)).toEqual(['First', 'Second']);
+
+        type('lock');
+        expect(active()).toBe('');
+        type('fir');
+        expect(active()).toBe('First');
+    });
+});
+
+describe('Command search field as a combobox', () => {
+    @Component({
+        template: `
+            <ui-command>
+                <ui-command-input />
+                <ui-command-list ariaLabel="Results">
+                    <ui-command-item value="alpha">Alpha</ui-command-item>
+                    <ui-command-item value="beta">Beta</ui-command-item>
+                </ui-command-list>
+            </ui-command>
+        `,
+        imports: [CommandComponent, CommandInputComponent, CommandListComponent, CommandItemComponent],
+    })
+    class ComboHost { }
+
+    it('names the list it controls, whether it has options, and the row the highlight is on', () => {
+        TestBed.configureTestingModule({ imports: [ComboHost] });
+        const fixture = TestBed.createComponent(ComboHost);
+        fixture.detectChanges();
+        const root: HTMLElement = fixture.nativeElement;
+        const input = root.querySelector('input')!;
+        const list = root.querySelector('[data-slot="command-list"]')!;
+        const press = (key: string): void => {
+            input.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+            fixture.detectChanges();
+        };
+
+        expect(input.getAttribute('role')).toBe('combobox');
+        expect(list.id).not.toBe('');
+        expect(input.getAttribute('aria-controls')).toBe(list.id);
+        expect(input.getAttribute('aria-expanded')).toBe('true');
+        expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+
+        press('ArrowDown');
+        press('ArrowDown');
+        const beta = root.querySelectorAll('[data-slot="command-item"]')[1];
+        expect(beta.id).not.toBe('');
+        expect(input.getAttribute('aria-activedescendant')).toBe(beta.id);
+
+        input.value = 'nothing like this';
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(input.getAttribute('aria-expanded')).toBe('false');
+        expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    });
+});
+
+describe('CommandDialogComponent reopened', () => {
+    @Component({
+        template: `
+            <ui-command-dialog [(open)]="nestedOpen" shortcutActionId="nested.toggle">
+                <ui-command #nested>
+                    <ui-command-input />
+                    <ui-command-list><ui-command-item value="readme">Readme</ui-command-item></ui-command-list>
+                </ui-command>
+            </ui-command-dialog>
+            <ui-command-dialog [(open)]="directOpen" shortcutActionId="direct.toggle">
+                <ui-command-input />
+                <ui-command-list><ui-command-item value="ada">Ada</ui-command-item></ui-command-list>
+            </ui-command-dialog>
+            <ui-command-dialog [(open)]="keptOpen" [resetOnClose]="false" shortcutActionId="kept.toggle">
+                <ui-command-input />
+                <ui-command-list><ui-command-item value="grace">Grace</ui-command-item></ui-command-list>
+            </ui-command-dialog>
+        `,
+        imports: [
+            CommandDialogComponent, CommandComponent, CommandInputComponent, CommandListComponent, CommandItemComponent,
+        ],
+    })
+    class ReopenHost {
+        readonly nestedOpen = signal(true);
+        readonly directOpen = signal(true);
+        readonly keptOpen = signal(true);
+        readonly nested = viewChild.required<CommandComponent>('nested');
+    }
+
+    it('starts empty on the next open, unless resetOnClose is off', async () => {
+        TestBed.configureTestingModule({ imports: [ReopenHost] });
+        const fixture = TestBed.createComponent(ReopenHost);
+        const host = fixture.componentInstance;
+        const settle = async (): Promise<void> => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+        };
+        const inputs = (): HTMLInputElement[] => [...fixture.nativeElement.querySelectorAll('input')];
+        await settle();
+
+        for (const input of inputs()) {
+            input.value = 'a';
+            input.dispatchEvent(new Event('input'));
+        }
+        await settle();
+        const nested = host.nested();
+        nested.pushPage({ id: 'themes' });
+
+        for (const open of [host.nestedOpen, host.directOpen, host.keptOpen]) open.set(false);
+        await settle();
+        for (const open of [host.nestedOpen, host.directOpen, host.keptOpen]) open.set(true);
+        await settle();
+
+        expect(inputs().map(input => input.value)).toEqual(['', '', 'a']);
+        expect(nested.page()).toBeNull();
     });
 });

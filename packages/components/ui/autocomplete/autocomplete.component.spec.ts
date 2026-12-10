@@ -508,7 +508,7 @@ describe('AutocompleteComponent', () => {
             expect(autocomplete.open()).toBe(true);
         });
 
-        it('selects nothing on the Enter that confirms an IME candidate, composing or Safari style', async () => {
+        it('selects nothing on the Enter that confirms an IME candidate, and keeps the list open on the Escape that cancels one', async () => {
             autocomplete.onFocus();
             fixture.detectChanges();
             await fixture.whenStable();
@@ -517,6 +517,7 @@ describe('AutocompleteComponent', () => {
 
             autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true }));
             autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229 }));
+            autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229 }));
             expect(autocomplete.open()).toBe(true);
 
             autocomplete.onKeydown(new KeyboardEvent('keydown', { key: 'Enter' }));

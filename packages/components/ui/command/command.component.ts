@@ -14,6 +14,17 @@ import { cn } from '../../lib/utils';
 import type { CommandPage, CommandResult, CommandSource } from './command.types';
 import { readRecentValues, unshiftUniqueValue, writeRecentValues } from './command.utils';
 
+/** What a row tells the palette about itself when it registers. */
+interface CommandRegistration {
+  value: string;
+  groupId?: string;
+  onSelect: () => void;
+  /** The row's element: arrow keys walk rows in the order they are on screen, which is not the order they registered in. */
+  element?: Element;
+  /** Read at navigation time, so a row that becomes disabled later is skipped too. */
+  isDisabled?: () => boolean;
+}
+
 export const COMMAND_DIALOG_SHORTCUT_DEFINITIONS = [
   {
     actionId: 'command-dialog.toggle',
@@ -31,7 +42,7 @@ export class CommandService {
   search = signal('');
   shouldFilter = signal(true);
 
-  private readonly items = signal<Map<string, { value: string; groupId?: string; onSelect: () => void }>>(new Map());
+  private readonly items = signal<Map<string, CommandRegistration>>(new Map());
   activeItemId = signal<string | null>(null);
 
   /** Async row provider, set from `ui-command`'s `source` input. `null` (default) leaves the palette purely projection-driven. */
@@ -44,6 +55,9 @@ export class CommandService {
   readonly results = this._results.asReadonly();
 
   private readonly _isLoading = signal(false);
+  /** Id of the `ui-command-list` that holds the rows, for the search field's `aria-controls`. `null` until a list exists. */
+  readonly listId = signal<string | null>(null);
+
   /** `true` from the moment a query is scheduled until its answer lands (or is superseded). */
   readonly isLoading = this._isLoading.asReadonly();
 
@@ -76,8 +90,7 @@ export class CommandService {
       const visibleIds = this.filteredItemIds();
       const active = this.activeItemId();
       if (active && !visibleIds.has(active)) {
-        const first = this.filteredItems()[0];
-        this.activeItemId.set(first || null);
+        this.activeItemId.set(this.firstItem());
       }
     }, { allowSignalWrites: true });
 
@@ -135,6 +148,13 @@ export class CommandService {
     this.search.set('');
     this.activeItemId.set(null);
     return true;
+  }
+
+  /** Back to a freshly opened palette: empty query, top level, nothing highlighted. */
+  reset(): void {
+    this._pages.set([]);
+    this.search.set('');
+    this.activeItemId.set(null);
   }
 
   /** Returns straight to the top level from any depth. */
@@ -206,11 +226,20 @@ export class CommandService {
    * to hide groups whose every item was filtered away.
    * @param onSelect Invoked by {@link selectActive} on Enter; the item wires this
    * to its own click handler, so `disabled` items no-op here.
+   * @param traits The row's element (for screen order) and a `disabled` probe
+   * (so arrow keys skip it). Without them the row is walked in registration
+   * order and never skipped.
    */
-  register(id: string, value: string, groupId?: string, onSelect: () => void = () => { }): void {
+  register(
+    id: string,
+    value: string,
+    groupId?: string,
+    onSelect: () => void = () => { },
+    traits: Pick<CommandRegistration, 'element' | 'isDisabled'> = {},
+  ): void {
     this.items.update(m => {
       const newMap = new Map(m);
-      newMap.set(id, { value, groupId, onSelect });
+      newMap.set(id, { value, groupId, onSelect, ...traits });
       return newMap;
     });
   }
@@ -246,6 +275,9 @@ export class CommandService {
 
   filteredItemIds = computed(() => new Set(this.filteredItems()));
 
+  /** `true` while at least one row passes the filter: the list is a listbox exactly then, and the search field reports it expanded. */
+  readonly hasOptions = computed(() => this.filteredItemIds().size > 0);
+
   visibleGroupIds = computed(() => {
     const visibleItems = this.filteredItems();
     const itemMap = this.items();
@@ -261,33 +293,67 @@ export class CommandService {
   });
 
   /**
-   * Moves the highlight to the next item currently passing the filter, wrapping
-   * from the last back to the first. Bound to ArrowDown by `ui-command-input`.
-   * With nothing active it starts at the first item. `disabled` items are *not*
-   * skipped — they can become active, and Enter on one simply does nothing.
+   * The rows passing the filter, top to bottom as they are rendered. A row that
+   * mounts after the first render (a "Recent" group, a `[source]` list in a new
+   * order) registers last whatever its position, so the registration order is
+   * not the screen order. Sorted when asked, not on every register.
    */
-  moveNext(): void {
-    const items = this.filteredItems();
-    if (!items.length) return;
-    const current = this.activeItemId();
-    const idx = current ? items.indexOf(current) : -1;
-    const nextIdx = (idx + 1) % items.length;
-    this.activeItemId.set(items[nextIdx]);
+  private screenOrder(): string[] {
+    const itemMap = this.items();
+    // A copy: the computed hands out one cached array, and sorting it would reorder it for every reader.
+    return [...this.filteredItems()].sort((a, b) => {
+      const first = itemMap.get(a)?.element;
+      const second = itemMap.get(b)?.element;
+      if (!first || !second) return 0;
+      const position = first.compareDocumentPosition(second);
+      if (position & Node.DOCUMENT_POSITION_DISCONNECTED) return 0;
+      if (position & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+      return position & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
+    });
+  }
+
+  private isEnabled(id: string): boolean {
+    return !this.items().get(id)?.isDisabled?.();
+  }
+
+  /** The topmost row Enter would run, or `null` when every row is filtered out or disabled. */
+  firstItem(): string | null {
+    return this.screenOrder().find(id => this.isEnabled(id)) ?? null;
   }
 
   /**
-   * Mirror of {@link moveNext} for ArrowUp: steps backwards through the filtered
-   * items and wraps from the first to the last. With nothing active it starts at
-   * the last item.
+   * Walks from the highlighted row in `direction` (wrapping) to the first row
+   * that is not `disabled`. With nothing highlighted, ArrowDown starts at the
+   * first row and ArrowUp at the last. Stays put when every row is disabled.
    */
-  movePrev(): void {
-    const items = this.filteredItems();
+  private step(direction: 1 | -1): void {
+    const items = this.screenOrder();
     if (!items.length) return;
     const current = this.activeItemId();
-    const idx = current ? items.indexOf(current) : -1;
-    // idx -1 (nothing active) must not step to -2, which wraps to the second-to-last item.
-    const prevIdx = idx <= 0 ? items.length - 1 : idx - 1;
-    this.activeItemId.set(items[prevIdx]);
+    const from = current ? items.indexOf(current) : -1;
+    // A start of -1 going up must land on the last row, not on -2.
+    let index = from === -1 && direction === -1 ? items.length : from;
+    for (let tried = 0; tried < items.length; tried++) {
+      index = (index + direction + items.length) % items.length;
+      if (this.isEnabled(items[index])) {
+        this.activeItemId.set(items[index]);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Moves the highlight to the next row below the current one that passes the
+   * filter, in on-screen order, wrapping from the last back to the first. Bound
+   * to ArrowDown by `ui-command-input`. `disabled` rows are skipped.
+   */
+  moveNext(): void {
+    this.step(1);
+  }
+
+  /** Mirror of {@link moveNext} for ArrowUp: steps backwards and wraps from the first row to the last. */
+  movePrev(): void {
+    this.step(-1);
   }
 
   /**
@@ -442,7 +508,7 @@ export class CommandComponent {
   /**
    * Imperative escape hatch — delegates to {@link CommandService.moveNext} so a
    * host that renders its own search field (instead of `ui-command-input`) can
-   * drive ArrowDown itself. Same wrapping and same non-skipping of `disabled`.
+   * drive ArrowDown itself. Same wrapping and the same skipping of `disabled` rows.
    */
   moveNext(): void {
     this.service.moveNext();
