@@ -6754,8 +6754,8 @@
       "lines": 18
     },
     "tree-select/tree-select.component.browser.spec.ts": {
-      "bytes": 12281,
-      "lines": 323
+      "bytes": 15654,
+      "lines": 408
     },
     "tree-select/tree-select.component.css": {
       "bytes": 351,
@@ -6766,8 +6766,8 @@
       "lines": 58
     },
     "tree-select/tree-select.component.spec.ts": {
-      "bytes": 22920,
-      "lines": 600
+      "bytes": 20977,
+      "lines": 556
     },
     "tree-select/tree-select.component.ts": {
       "bytes": 13481,
