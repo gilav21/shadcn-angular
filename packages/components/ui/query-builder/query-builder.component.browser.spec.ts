@@ -10,6 +10,7 @@ const FIELDS: QueryField[] = [
     { name: 'age', label: 'Age', type: 'number' },
     { name: 'signupDate', label: 'Signed up', type: 'date' },
     { name: 'country', label: 'Country', type: 'select', options: ['US', 'GB', 'IL'].map((c) => ({ value: c, label: c })) },
+    { name: 'tags', label: 'Tags', type: 'multiselect', options: ['vip', 'trial'].map((t) => ({ value: t, label: t })) },
 ];
 
 let nextId = 0;
@@ -18,10 +19,19 @@ const cond = (field: string, operator: QueryOperator, value?: unknown): QueryCon
 const group = (combinator: 'and' | 'or', rules: QueryRule[], not = false): QueryGroup =>
     ({ type: 'group', id: `g${++nextId}`, combinator, not, rules });
 
-/** A condition of each editor shape, and a nested group: what a real filter screen holds. */
+/**
+ * Every built-in value editor — text, number, number range, date, date range,
+ * select, option list, chips — and a nested negated group: what a real filter
+ * screen holds, and every control the touch test has to measure.
+ */
 const QUERY = group('and', [
     cond('name', 'contains', 'עדה'),
     cond('age', 'between', [18, 65]),
+    cond('age', 'gte', 21),
+    cond('signupDate', 'between', ['2027-01-01', '2027-03-31']),
+    cond('country', 'equals', 'IL'),
+    cond('tags', 'containsAny', ['vip']),
+    cond('name', 'in', ['Ada', 'Grace']),
     group('or', [cond('country', 'in', ['IL']), cond('signupDate', 'gt', '2027-03-14')], true),
 ]);
 
@@ -67,7 +77,7 @@ beforeEach(() => {
 afterEach(async () => {
     await emulateTouch(false);
     await page.viewport(initialSize[0], initialSize[1]);
-    document.body.querySelectorAll('[ng-version]').forEach((el) => el.remove());
+    for (const el of document.body.querySelectorAll('[ng-version]')) el.remove();
 });
 
 describe('ui-query-builder — he locale (T-12)', () => {
@@ -83,6 +93,10 @@ describe('ui-query-builder — he locale (T-12)', () => {
         expect(Array.from(root.querySelectorAll('button')).some((b) => b.textContent?.trim() === he.addCondition)).toBe(true);
         expect(root.querySelector('[data-slot="query-group"]')?.getAttribute('aria-label')).toBe('קבוצה 1 (התאמה לכולם)');
         expect(root.querySelector('[role="combobox"]')?.getAttribute('aria-label')).toBe('שדה לתנאי 1');
+        const firstCondition = root.querySelector<HTMLElement>('[data-slot="query-condition"]')!;
+        expect(firstCondition.querySelectorAll('[role="combobox"]')[1]?.textContent?.trim()).toBe(he.operators.contains);
+        const combinator = root.querySelector<HTMLElement>('[data-slot="query-combinator"]')!;
+        expect(Array.from(combinator.querySelectorAll('button'), (b) => b.textContent?.trim())).toEqual([he.and, he.or]);
 
         // Left to right: field, operator, value. Right to left: the same order from the right edge.
         const rtlRow = firstRow(rtl);
@@ -117,7 +131,7 @@ describe('ui-query-builder — small screens and touch (T-13)', () => {
         await emulateTouch(true);
         const fixture = await render(() => undefined);
         const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
-        const small = Array.from(root.querySelectorAll<HTMLElement>('button, input'))
+        const small = Array.from(root.querySelectorAll<HTMLElement>('button, input, [role="combobox"], [role="button"]'))
             .filter((el) => el.getClientRects().length > 0)
             .map((el) => ({ el, box: el.getBoundingClientRect() }))
             .filter(({ box }) => box.height < 44 || box.width < 44)

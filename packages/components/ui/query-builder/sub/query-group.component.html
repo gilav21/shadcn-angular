@@ -22,10 +22,11 @@
       </div>
     }
     @if (showNot()) {
-      <ui-button class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+      <ui-button
         size="sm"
         data-slot="query-not"
         [variant]="group().not ? 'secondary' : 'outline'"
+        class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         [aria-pressed]="!!group().not"
         (clicked)="builder.toggleNot(groupKey())"
       >{{ t().not }}</ui-button>
@@ -63,11 +64,11 @@
   }
 
   <div data-slot="query-group-actions" class="flex flex-wrap">
-    <ui-button class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" size="sm" variant="outline" (clicked)="builder.addCondition(groupKey())">
+    <ui-button size="sm" variant="outline" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (clicked)="builder.addCondition(groupKey())">
       <ui-icon name="plus" size="xs" />{{ t().addCondition }}
     </ui-button>
     @if (canAddGroup()) {
-      <ui-button class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" size="sm" variant="ghost" (clicked)="builder.addGroup(groupKey())">
+      <ui-button size="sm" variant="ghost" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (clicked)="builder.addGroup(groupKey())">
         <ui-icon name="plus" size="xs" />{{ t().addGroup }}
       </ui-button>
     }
