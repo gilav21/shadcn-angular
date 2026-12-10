@@ -23,6 +23,11 @@ describe('markings', () => {
         const [easter] = expandMarkings(TIMETABLE_MARKINGS, { start: Date.parse('2026-04-05T00:00:00Z'), end: Date.parse('2026-04-07T00:00:00Z') }, 'Europe/Berlin');
         expect(easter).toMatchObject({ start: Date.parse('2026-04-05T22:00:00Z'), end: Date.parse('2026-04-06T22:00:00Z') });
         expect(easter.marking.id).toBe('easter-monday');
+        // A weekly all-day Sunday covers the whole local day, 23 hours on the spring-forward Sunday.
+        const sundays: SchedulerMarking = { id: 'closed-sundays', start: '2026-03-22', end: '2026-03-23', allDay: true, rrule: 'FREQ=WEEKLY', effect: 'skip' };
+        const lateMarch = { start: Date.parse('2026-03-22T00:00:00Z'), end: Date.parse('2026-03-31T00:00:00Z') };
+        expect(expandMarkings([sundays], lateMarch, ROSTER_ZONE).map(sunday => [sunday.start, sunday.end].map(at => new Date(at).toISOString())))
+            .toEqual([['2026-03-21T23:00:00.000Z', '2026-03-22T23:00:00.000Z'], ['2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z']]);
 
         // A New York lunch shown in Berlin keeps 12:00 New York across the US DST change on 8 March.
         const nyLunch: SchedulerMarking = { id: 'ny-lunch', start: '2026-03-02T12:00:00', end: '2026-03-02T13:00:00', timeZone: 'America/New_York', rrule: 'FREQ=WEEKLY', effect: 'block' };

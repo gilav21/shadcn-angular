@@ -3,9 +3,9 @@
  * item is one occurrence; a recurring item expands through the time library,
  * with overrides, EXDATEs and skip markings applied.
  */
-import type { SchedulerAdapter } from './adapter';
+import type { ItemRecurrence, SchedulerAdapter } from './adapter';
 import { devWarn } from './dev';
-import { expandMarkings, intersects, markingsOn } from './markings';
+import { allDayEnd, expandMarkings, intersects, markingsOn } from './markings';
 import type { Interval, SchedulerMarking } from './markings';
 import { expandRecurrence } from './recurrence';
 import type { ExpandedOccurrence, RecurrenceOverride, RecurrenceSource } from './types';
@@ -52,6 +52,8 @@ interface Collected<T> {
     sources: RecurrenceSource[];
     overrides: RecurrenceOverride[];
     series: Map<string, T>;
+    /** Sources of all-day series: each repeat lasts whole local days. */
+    allDay: Map<string, RecurrenceSource>;
 }
 
 function dimensionsOf<T>(item: T, adapter: SchedulerAdapter<T>): Record<string, readonly string[]> {
@@ -63,15 +65,57 @@ function base<T>(item: T, adapter: SchedulerAdapter<T>): Pick<Occurrence<T>, 'it
     return { item, id: adapter.id(item), allDay: adapter.allDay(item), type: adapter.type(item), dimensions: dimensionsOf(item, adapter) };
 }
 
+interface Collecting<T> {
+    collected: Collected<T>;
+    adapter: SchedulerAdapter<T>;
+    zone: string;
+    /** Occurrence keys an override already replaces. */
+    overridden: Set<string>;
+}
+
+interface Placed<T> {
+    item: T;
+    id: string;
+    start: number;
+    end: number;
+}
+
+function collectOverride<T>(state: Collecting<T>, placed: Placed<T>, seriesId: string, recurrenceId: number): void {
+    const key = `${seriesId}@${recurrenceId}`;
+    if (state.overridden.has(key)) {
+        devWarn(`Items "${placed.id}" and another both replace the occurrence ${key}; the first is shown and "${placed.id}" ignored`);
+        return;
+    }
+    state.overridden.add(key);
+    state.collected.overrides.push({ seriesId, recurrenceId, start: placed.start, end: placed.end, ref: placed.item });
+}
+
+function collectSeries<T>(state: Collecting<T>, placed: Placed<T>, recurrence: ItemRecurrence & { rrule: string }): void {
+    const { collected, adapter } = state;
+    const seriesId = recurrence.seriesId ?? placed.id;
+    if (collected.series.has(seriesId)) {
+        devWarn(`Two series share the series id "${seriesId}"; the first is shown and "${placed.id}" ignored`);
+        return;
+    }
+    collected.series.set(seriesId, placed.item);
+    // Expanded as wall-clock time in the item's zone; an all-day series then gets whole local days per repeat.
+    const source: RecurrenceSource = {
+        seriesId, start: placed.start, end: placed.end, allDay: false, timeZone: adapter.timeZone(placed.item) ?? state.zone,
+        rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates,
+    };
+    collected.sources.push(source);
+    if (adapter.allDay(placed.item)) collected.allDay.set(seriesId, source);
+}
+
 /**
  * Sorts items into singles (already placed), series sources and overrides.
  * Duplicates keep the first and warn in dev mode: two items with one id, two
  * series with one series id, two overrides of one occurrence.
  */
 function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: Interval, zone: string): Collected<T> {
-    const collected: Collected<T> = { singles: [], sources: [], overrides: [], series: new Map() };
+    const collected: Collected<T> = { singles: [], sources: [], overrides: [], series: new Map(), allDay: new Map() };
+    const state: Collecting<T> = { collected, adapter, zone, overridden: new Set() };
     const seen = new Set<string>();
-    const overridden = new Set<string>();
     for (const item of items) {
         const id = adapter.id(item);
         if (seen.has(id)) {
@@ -79,29 +123,11 @@ function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: In
             continue;
         }
         seen.add(id);
-        const start = adapter.start(item, zone);
-        const end = adapter.end(item, zone);
+        const placed: Placed<T> = { item, id, start: adapter.start(item, zone), end: adapter.end(item, zone) };
         const recurrence = adapter.recurrence(item, zone);
-        if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) {
-            const key = `${recurrence.seriesId}@${recurrence.recurrenceId}`;
-            if (overridden.has(key)) {
-                devWarn(`Items "${id}" and another both replace the occurrence ${key}; the first is shown and "${id}" ignored`);
-                continue;
-            }
-            overridden.add(key);
-            collected.overrides.push({ seriesId: recurrence.seriesId, recurrenceId: recurrence.recurrenceId, start, end, ref: item });
-        } else if (recurrence?.rrule) {
-            const seriesId = recurrence.seriesId ?? id;
-            if (collected.series.has(seriesId)) {
-                devWarn(`Two series share the series id "${seriesId}"; the first is shown and "${id}" ignored`);
-                continue;
-            }
-            collected.series.set(seriesId, item);
-            // Expanded as wall-clock time in the item's zone, so an all-day series stays on the display zone's midnights.
-            collected.sources.push({ seriesId, start, end, allDay: false, timeZone: adapter.timeZone(item) ?? zone, rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates });
-        } else if (intersects({ start, end }, range)) {
-            collected.singles.push({ ...base(item, adapter), key: id, start, end, isRecurring: false, isOverride: false });
-        }
+        if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) collectOverride(state, placed, recurrence.seriesId, recurrence.recurrenceId);
+        else if (recurrence?.rrule) collectSeries(state, placed, { ...recurrence, rrule: recurrence.rrule });
+        else if (intersects(placed, range)) collected.singles.push({ ...base(item, adapter), key: id, start: placed.start, end: placed.end, isRecurring: false, isOverride: false });
     }
     return collected;
 }
@@ -109,11 +135,12 @@ function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: In
 function fromExpanded<T>(expanded: ExpandedOccurrence, collected: Collected<T>, adapter: SchedulerAdapter<T>): Occurrence<T> {
     const isOverride = expanded.override !== undefined;
     const item = (isOverride ? expanded.override : collected.series.get(expanded.seriesId)) as T;
+    const allDay = isOverride ? undefined : collected.allDay.get(expanded.seriesId);
     return {
         ...base(item, adapter),
         key: `${expanded.seriesId}@${expanded.originalStart}`,
         start: expanded.start,
-        end: expanded.end,
+        end: allDay ? allDayEnd(expanded.start, allDay, allDay.timeZone) : expanded.end,
         isRecurring: true,
         isOverride,
         seriesId: expanded.seriesId,

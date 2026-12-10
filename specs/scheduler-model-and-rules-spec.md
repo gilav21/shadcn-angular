@@ -514,7 +514,7 @@ packages/components/lib/scheduler/
 |---|------|--------|--------|-----------|-------|---------------|
 | 1 | Commit the three fixtures; write failing T-1…T-7, T-20 | UC-1…UC-7, UC-19 | ⚠️ Done, review < 91 | 2026-12-10 20:58 | 83 (best of 3 rounds: 83, 83, 72) | Reviewed with task 2. The fixtures held up; the review rounds kept finding input classes the first tests did not sample (DST-length days, typed all-day creates), each now a row of an existing test. |
 | 2 | Implement `adapter.ts`, `item-types.ts` | UC-1…UC-7, UC-19 | ⚠️ Done, review < 91 | 2026-12-10 20:58 | 83 (best of 3 rounds: 83, 83, 72) | Write-back in the stored form is the hard part; the create path needed three rounds of fixes (all-day length, defaults under drop keys, unmapped fields). Open findings are listed in the build log. |
-| 3 | Write failing T-8, T-9; implement `markings.ts`, `occurrences.ts` | UC-8…UC-10 | ⬜ Not started | — | — | — |
+| 3 | Write failing T-8, T-9; implement `markings.ts`, `occurrences.ts` | UC-8…UC-10 | ⚠️ Done, review < 91 | 2026-12-10 21:05 | 88 (best of 3 rounds: 88, 80, 78) | Each round found a real time-boundary class (skips read over the view only, all-day repeats on DST days); each became a row of an existing test. Open findings are in the build log. |
 | 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⬜ Not started | — | — | — |
 | 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⬜ Not started | — | — | — |
 | 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⬜ Not started | — | — | — |
@@ -642,3 +642,19 @@ the keys an item was created on; the default `create` dropped unmapped
   runtime `expect` on a constant next to their type assertions;
 - a function-read dimension needs `patch()` even when the views only group by it.
 
+
+**Task 3: open review findings after 3 rounds (best score 88).** Fixed along
+the way: skips are expanded from the earliest occurrence, so a view that starts
+mid-occurrence agrees with the previous one; a recurring all-day marking or
+item lasts whole local days per repeat (23 or 25 hours on DST days); duplicate
+series and overrides keep the first; `truncated` is tested. Left open, all
+minor:
+- a recurring skip marking cut by the cap warns in dev mode but does not set
+  `OccurrenceResult.truncated`;
+- `keys` without `dimension` scopes nothing (applies to every item) with no
+  dev notice; `keys: []` and `types: []` apply to nothing;
+- a window whose end is before its start becomes a zero-length interval
+  rather than disappearing;
+- an item with `recurrenceId` but no `seriesId` is treated as a single item
+  without a notice;
+- T-9 bundles several scoping behaviours in one test.

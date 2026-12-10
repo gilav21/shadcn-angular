@@ -9,6 +9,7 @@ import { readTime } from './adapter';
 import type { TimeValue } from './adapter';
 import { devWarn } from './dev';
 import { expandRecurrence } from './recurrence';
+import { addDays } from './zoned';
 import type { RecurrenceSource, TimeWindow } from './types';
 
 /** A half-open time range `[start, end)`, epoch ms. */
@@ -79,7 +80,21 @@ function windowIntervals(period: SchedulerWindow, range: Interval, zone: string,
     const source: RecurrenceSource = { seriesId, start, end, allDay: false, timeZone: at, rrule: period.rrule, exdates: period.exdates?.map(date => readTime(date, at)) };
     const expansion = expandRecurrence([source], [], range);
     if (expansion.truncated) devWarn(`The recurring marking "${seriesId}" has more occurrences in the range than the cap; the rest are left out`);
-    return expansion.occurrences.map(occurrence => ({ start: occurrence.start, end: occurrence.end }));
+    const allDay = period.allDay === true || (typeof period.start === 'string' && DATE_ONLY.test(period.start));
+    return expansion.occurrences.map(occurrence => ({ start: occurrence.start, end: allDay ? allDayEnd(occurrence.start, source, at) : occurrence.end }));
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY = 86_400_000;
+
+/**
+ * The end of a repeat of an all-day span: as many local days after `start` as
+ * the first one lasts, so a repeat on a DST-change day covers 23 or 25 hours.
+ *
+ * @example allDayEnd(sundayBeforeEaster, { start: firstSunday, end: firstMonday }, 'Europe/Berlin')
+ */
+export function allDayEnd(start: number, first: Interval, zone: string): number {
+    return addDays(start, Math.round((first.end - first.start) / DAY), zone);
 }
 
 /**

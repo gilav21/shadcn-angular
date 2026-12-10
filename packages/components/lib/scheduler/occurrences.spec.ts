@@ -130,6 +130,21 @@ describe('toOccurrences', () => {
         expect(occurrences).toHaveLength(1);
         expect(occurrences[0]).toMatchObject({ item: holiday, allDay: true, start: Date.parse('2026-03-19T23:00:00Z'), end: Date.parse('2026-03-20T23:00:00Z') });
         expect(error).toHaveBeenCalledWith(expect.stringContaining('"h"'));
+        // A weekly all-day item repeats over whole local days: 23 hours on the spring-forward Sunday.
+        const sundays: SchedulerEvent = { id: 'market', title: 'Market', start: '2026-03-22', end: '2026-03-23', rrule: 'FREQ=WEEKLY;COUNT=2' };
+        const repeats = toOccurrences([sundays], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE).occurrences;
+        expect(repeats.map(repeat => [repeat.start, repeat.end].map(at => new Date(at).toISOString()))).toEqual([
+            ['2026-03-21T23:00:00.000Z', '2026-03-22T23:00:00.000Z'],
+            ['2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z'],
+        ]);
+    });
+
+    it('T-8: a series past the occurrence cap is cut and says so', () => {
+        const daily: SchedulerEvent = { id: 'tick', title: 'Tick', start: '2026-03-02T00:00:00Z', end: '2026-03-02T00:00:30Z', rrule: 'FREQ=DAILY' };
+        const twentyYears = { start: Date.parse('2026-01-01T00:00:00Z'), end: Date.parse('2046-01-01T00:00:00Z') };
+        const { occurrences, truncated } = toOccurrences([daily], SCHEDULER_EVENT_ADAPTER, twentyYears, 'UTC');
+        expect(truncated).toBe(true);
+        expect(occurrences.length).toBeLessThan(20 * 365);
     });
 
     it('T-8: a zero-length item at the range start is inside; one at the range end is not', () => {
