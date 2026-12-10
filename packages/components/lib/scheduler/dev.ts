@@ -4,9 +4,15 @@
  * on a plain Node server, so the checks cost nothing where nobody reads them.
  */
 
-/** Whether dev-mode checks run: Angular's `ngDevMode` is set and not `false`. */
+declare const ngDevMode: unknown;
+
+/**
+ * Whether dev-mode checks run: Angular's `ngDevMode` is set and not `false`.
+ * Read as the bare global, so the production build's `ngDevMode=false`
+ * define strips the checks from the bundle.
+ */
 export function schedulerDevMode(): boolean {
-    return Boolean((globalThis as { ngDevMode?: unknown }).ngDevMode);
+    return typeof ngDevMode !== 'undefined' && Boolean(ngDevMode);
 }
 
 /** Reports a misuse in dev mode, prefixed so the source is obvious in a busy console. */

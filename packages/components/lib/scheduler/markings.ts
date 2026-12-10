@@ -7,6 +7,7 @@
  */
 import { readTime } from './adapter';
 import type { TimeValue } from './adapter';
+import { devWarn } from './dev';
 import { expandRecurrence } from './recurrence';
 import type { RecurrenceSource, TimeWindow } from './types';
 
@@ -73,7 +74,9 @@ function windowIntervals(period: SchedulerWindow, range: Interval, zone: string,
     if (!period.rrule) return intersects({ start, end }, range) ? [{ start, end }] : [];
     // Expanded as wall-clock time in its zone, so an all-day window stays on local midnights.
     const source: RecurrenceSource = { seriesId, start, end, allDay: false, timeZone: at, rrule: period.rrule, exdates: period.exdates?.map(date => readTime(date, at)) };
-    return expandRecurrence([source], [], range).occurrences.map(occurrence => ({ start: occurrence.start, end: occurrence.end }));
+    const expansion = expandRecurrence([source], [], range);
+    if (expansion.truncated) devWarn(`The recurring marking "${seriesId}" has more occurrences in the range than the cap; the rest are left out`);
+    return expansion.occurrences.map(occurrence => ({ start: occurrence.start, end: occurrence.end }));
 }
 
 /**

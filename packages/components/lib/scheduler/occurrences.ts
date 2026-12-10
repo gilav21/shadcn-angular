@@ -14,7 +14,10 @@ import type { ExpandedOccurrence, RecurrenceOverride, RecurrenceSource } from '.
 export interface Occurrence<T> {
     /** The developer's own item: the series for a generated occurrence, the override item for a moved one. */
     readonly item: T;
-    /** Unique per occurrence: the item id, or `seriesId@originalStart` for a recurring one. */
+    /**
+     * Unique per occurrence: the item id, or `seriesId@originalStart` for a
+     * recurring one (an override has the key of the occurrence it replaces).
+     */
     readonly key: string;
     /** The id of `item`. */
     readonly id: string;
@@ -60,10 +63,15 @@ function base<T>(item: T, adapter: SchedulerAdapter<T>): Pick<Occurrence<T>, 'it
     return { item, id: adapter.id(item), allDay: adapter.allDay(item), type: adapter.type(item), dimensions: dimensionsOf(item, adapter) };
 }
 
-/** Sorts items into singles (already placed), series sources and overrides. Duplicate ids: the first wins. */
+/**
+ * Sorts items into singles (already placed), series sources and overrides.
+ * Duplicates keep the first and warn in dev mode: two items with one id, two
+ * series with one series id, two overrides of one occurrence.
+ */
 function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: Interval, zone: string): Collected<T> {
     const collected: Collected<T> = { singles: [], sources: [], overrides: [], series: new Map() };
     const seen = new Set<string>();
+    const overridden = new Set<string>();
     for (const item of items) {
         const id = adapter.id(item);
         if (seen.has(id)) {
@@ -75,9 +83,19 @@ function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: In
         const end = adapter.end(item, zone);
         const recurrence = adapter.recurrence(item, zone);
         if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) {
+            const key = `${recurrence.seriesId}@${recurrence.recurrenceId}`;
+            if (overridden.has(key)) {
+                devWarn(`Items "${id}" and another both replace the occurrence ${key}; the first is shown and "${id}" ignored`);
+                continue;
+            }
+            overridden.add(key);
             collected.overrides.push({ seriesId: recurrence.seriesId, recurrenceId: recurrence.recurrenceId, start, end, ref: item });
         } else if (recurrence?.rrule) {
             const seriesId = recurrence.seriesId ?? id;
+            if (collected.series.has(seriesId)) {
+                devWarn(`Two series share the series id "${seriesId}"; the first is shown and "${id}" ignored`);
+                continue;
+            }
             collected.series.set(seriesId, item);
             // Expanded as wall-clock time in the item's zone, so an all-day series stays on the display zone's midnights.
             collected.sources.push({ seriesId, start, end, allDay: false, timeZone: adapter.timeZone(item) ?? zone, rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates });
@@ -103,7 +121,9 @@ function fromExpanded<T>(expanded: ExpandedOccurrence, collected: Collected<T>, 
     };
 }
 
-const byStartThenKey = <T>(a: Occurrence<T>, b: Occurrence<T>): number => a.start - b.start || a.key.localeCompare(b.key);
+/** Code-unit order of keys, the same in every runtime locale. */
+const compareKeys = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+const byStartThenKey = <T>(a: Occurrence<T>, b: Occurrence<T>): number => a.start - b.start || compareKeys(a.key, b.key);
 
 /**
  * Places `items` in `range` (half-open, epoch ms): single items as they are,

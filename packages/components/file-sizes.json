@@ -7720,16 +7720,16 @@
       "lines": 88
     },
     "scheduler/adapter.spec.ts": {
-      "bytes": 20843,
-      "lines": 277
+      "bytes": 23596,
+      "lines": 304
     },
     "scheduler/adapter.ts": {
-      "bytes": 29865,
-      "lines": 656
+      "bytes": 31296,
+      "lines": 679
     },
     "scheduler/dev.ts": {
-      "bytes": 654,
-      "lines": 15
+      "bytes": 806,
+      "lines": 21
     },
     "scheduler/ics.spec.ts": {
       "bytes": 24117,
@@ -7740,36 +7740,36 @@
       "lines": 730
     },
     "scheduler/index.ts": {
-      "bytes": 394,
-      "lines": 11
+      "bytes": 510,
+      "lines": 13
     },
     "scheduler/item-types.spec.ts": {
-      "bytes": 7378,
-      "lines": 125
+      "bytes": 7846,
+      "lines": 129
     },
     "scheduler/item-types.ts": {
-      "bytes": 6796,
-      "lines": 148
+      "bytes": 7016,
+      "lines": 151
     },
     "scheduler/markings.spec.ts": {
-      "bytes": 5173,
-      "lines": 64
+      "bytes": 6574,
+      "lines": 84
     },
     "scheduler/markings.ts": {
-      "bytes": 5526,
-      "lines": 123
+      "bytes": 5739,
+      "lines": 126
     },
     "scheduler/node-only.spec.ts": {
       "bytes": 2596,
       "lines": 45
     },
     "scheduler/occurrences.spec.ts": {
-      "bytes": 6702,
-      "lines": 94
+      "bytes": 10222,
+      "lines": 130
     },
     "scheduler/occurrences.ts": {
-      "bytes": 6688,
-      "lines": 139
+      "bytes": 7577,
+      "lines": 159
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 28808,

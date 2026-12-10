@@ -3,6 +3,7 @@
  * defaults, colour and creation rules. The adapter's `type` accessor picks
  * the type of each item.
  */
+import { newItemId } from './adapter';
 import type { SchedulerAdapter, SchedulerDraft, SchedulerNewItem } from './adapter';
 import { devWarn } from './dev';
 
@@ -119,9 +120,11 @@ export type SchedulerNewItemInput<T> = Omit<SchedulerNewItem<T>, 'values'> & { v
  * @example createItem(shiftAdapter, shiftType, { start, dimensions: { worker: ['w02'] }, values: { role: 'nurse' } }, 'Europe/Berlin')
  */
 export function createItem<T>(adapter: SchedulerAdapter<T>, type: SchedulerItemType<T> | undefined, input: SchedulerNewItemInput<T>, zone?: string): T {
-    const end = input.end ?? input.start + (type?.defaultDuration ?? DEFAULT_DURATION) * MINUTE;
+    // An all-day item without an end gets the adapter's whole day, unless its type sets a length.
+    const length = input.allDay ? type?.defaultDuration : type?.defaultDuration ?? DEFAULT_DURATION;
+    const end = input.end ?? (length === undefined ? undefined : input.start + length * MINUTE);
     const values = fromForm(input.values ?? {}, type);
-    const newItem: SchedulerNewItem<T> = { ...input, id: input.id ?? globalThis.crypto.randomUUID(), end, type: input.type ?? type?.id, values };
+    const newItem: SchedulerNewItem<T> = { ...input, id: input.id ?? newItemId(), end, type: input.type ?? type?.id, values };
     const defaults = type?.defaults?.(adapter.draft(newItem, zone)) ?? {};
     return adapter.create({ ...newItem, values: { ...defaults, ...values } }, zone);
 }

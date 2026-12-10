@@ -602,3 +602,22 @@ _(append-only; never delete entries)_
 - *T-9* is split: the marking side (expansion, scoping, `markingsOn`) is
   tested in task 3; the rule side (`respectBlocks`, shade never a violation)
   with the rules in task 4.
+- *New items' dimension keys are strings.* A new item has no stored value to
+  copy a shape from, so the default `create` writes keys as strings (a
+  numeric key column needs `create()`); writing to an existing item keeps the
+  stored shape, numbers included.
+- *An item with its own zone* has a fixed offset rewritten to that zone's
+  offset when the time is written (`end` keeps its old form until written).
+- *Fixture deviation:* §2 asks for a night shift followed by an *early* shift
+  8 hours later; the roster uses w06's 14:00 *late* shift after the 06:00
+  end, which is the same 8-hour rest case.
+- *Duplicates in `toOccurrences`* keep the first and warn in dev mode: two
+  items with one id, two series with one series id, two overrides of one
+  occurrence. An override whose series is missing is shown on its own (as the
+  time library does for ICS data).
+- *A recurring marking cut by the occurrence cap* warns in dev mode.
+- *`adapter.get(item, field, zone?)`* takes the display zone so floating times
+  read as `start()` reads them; dev mode reads the bare `ngDevMode` global so
+  the production define strips the checks; new ids use `getRandomValues`
+  (`randomUUID` needs a secure context). ISO text with an impossible date or
+  time (`2026-02-30`, `24:30`) is refused; the short offset `+01` is read.

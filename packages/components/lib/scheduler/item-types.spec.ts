@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { defineSchedulerAdapter } from './adapter';
+import { SCHEDULER_EVENT_ADAPTER } from './adapter';
 import { applyFormValue, createItem, formFieldKeys, isCreatable, isEditable, itemFormValue, resolveItemType } from './item-types';
 import type { SchedulerItemType } from './item-types';
 import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
@@ -80,6 +81,9 @@ describe('item types', () => {
         const untyped = createItem(apptAdapter, undefined, { start, dimensions: {} });
         expect(untyped.end).toBe(start + 60 * MINUTE);
         expect(untyped.apptId).toMatch(/^[\da-f-]{36}$/);
+        // An all-day item with no end and no type length lasts the whole day, not the 60-minute default.
+        const leave = createItem(SCHEDULER_EVENT_ADAPTER, undefined, { id: 'leave', start: Date.parse('2026-03-15T23:00:00Z'), allDay: true, values: { title: 'Leave' } }, ROSTER_ZONE);
+        expect(leave).toMatchObject({ id: 'leave', start: '2026-03-16', end: '2026-03-17', allDay: true, title: 'Leave' });
     });
 
     it('T-6: creatable and editable default to true; the type and the adapter must both allow an edit', () => {

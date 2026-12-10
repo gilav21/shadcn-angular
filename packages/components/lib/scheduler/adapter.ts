@@ -6,7 +6,7 @@
  */
 import { schedulerDevMode } from './dev';
 import type { SchedulerEvent } from './types';
-import { fromZoned, zoneOffset, zonedParts } from './zoned';
+import { addDays, fromZoned, zoneOffset, zonedParts } from './zoned';
 
 /** A time as the developer stores it: an ISO 8601 string, a `Date`, or epoch milliseconds. */
 export type TimeValue = string | number | Date;
@@ -173,8 +173,8 @@ export interface SchedulerAdapter<T> {
     dimensionKeys(item: T, dimension: string): string[];
     /** Series data, or undefined when the adapter has no `recurrence`. */
     recurrence(item: T, zone?: string): ItemRecurrence | undefined;
-    /** A mapped field (`start`, `title`, a dimension name…) or else the property of that name. */
-    get(item: T, field: string): unknown;
+    /** A mapped field (`start`, `title`, a dimension name…) or else the property of that name. Times are read in `zone`, like `start()`. */
+    get(item: T, field: string, zone?: string): unknown;
     /** Returns a new item with `changes` written in the item's own shapes; the original is untouched. */
     write(item: T, changes: SchedulerWrite<T>, zone?: string): T;
     /** Builds a new item from a draft. */
@@ -185,13 +185,12 @@ export interface SchedulerAdapter<T> {
 
 const MINUTE = 60_000;
 const DEFAULT_LENGTH = 60 * MINUTE;
-const DAY = 24 * 60 * MINUTE;
 
 // ── Time values: read any form, write back in the form that was read ──
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(.+))?$/;
 const ISO_TIME = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(.*)$/;
-const ISO_OFFSET = /^(?:Z|[+-]\d{2}:?\d{2})?$/i;
+const ISO_OFFSET = /^(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i;
 
 type IsoZone = { kind: 'date' } | { kind: 'floating' } | { kind: 'utc' } | { kind: 'offset'; minutes: number; colon: boolean };
 
@@ -233,6 +232,12 @@ function isoZone(suffix: string): IsoZone {
     return { kind: 'offset', minutes: offsetMinutes(suffix), colon: suffix.includes(':') };
 }
 
+/** Whether the fields name a real calendar date and clock time (no 13th month, no 31 February, no 25:00). */
+function isRealWall(wall: Wall): boolean {
+    const probe = new Date(Date.UTC(wall.year, wall.month - 1, wall.day));
+    return probe.getUTCMonth() === wall.month - 1 && probe.getUTCDate() === wall.day && wall.hour < 24 && wall.minute < 60 && wall.second < 60;
+}
+
 function epochOf(wall: Wall, isoZoneOf: IsoZone, zone: string): number {
     const utc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second, wall.millisecond);
     switch (isoZoneOf.kind) {
@@ -248,12 +253,14 @@ function parseIso(text: string, zone: string): ParsedIso {
     if (!date) throw notIso(text);
     const [, year, month, day, timeText] = date;
     const ymd = { year: Number(year), month: Number(month), day: Number(day) };
+    if (!isRealWall({ ...ymd, hour: 0, minute: 0, second: 0, millisecond: 0 })) throw notIso(text);
     if (!timeText) return { form: { zone: { kind: 'date' }, seconds: false, fraction: 0 }, epoch: fromZoned(ymd, zone) };
     const time = ISO_TIME.exec(timeText);
     if (!time || !ISO_OFFSET.test(time[5])) throw notIso(text);
     const [, hour, minute, second = '0', fraction = '', suffix] = time;
     const form: IsoForm = { zone: isoZone(suffix), seconds: Boolean(time[3]), fraction: fraction.length };
     const wall: Wall = { ...ymd, hour: Number(hour), minute: Number(minute), second: Number(second), millisecond: Number(fraction.padEnd(3, '0').slice(0, 3)) };
+    if (!isRealWall(wall)) throw notIso(text);
     return { form, epoch: epochOf(wall, form.zone, zone) };
 }
 
@@ -342,6 +349,19 @@ const NEW_ALL_DAY_TIME: Readonly<Record<SchedulerTimeShape, NewTime>> = { ...NEW
 function newTime(epoch: number, shape: SchedulerTimeShape, zone: string, allDay: boolean): TimeValue {
     const writers = allDay ? NEW_ALL_DAY_TIME : NEW_TIME;
     return writers[shape](epoch, zone);
+}
+
+/**
+ * A random version-4 UUID for a new item. Built on `crypto.getRandomValues`
+ * because `randomUUID` only exists in secure contexts (not on a plain-http
+ * intranet page).
+ */
+export function newItemId(): string {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 // ── Accessors ──
@@ -467,11 +487,11 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         };
     }
 
-    get(item: T, field: string): unknown {
+    get(item: T, field: string, zone?: string): unknown {
         switch (field) {
             case 'id': return this.id(item);
-            case 'start': return this.start(item);
-            case 'end': return this.end(item);
+            case 'start': return this.start(item, zone);
+            case 'end': return this.end(item, zone);
             case 'title': return this.title(item);
             case 'type': return this.type(item);
             default:
@@ -508,7 +528,8 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         if (changes.start !== undefined) patch.start = shaped(changes.start, startValue);
         if (changes.end !== undefined) patch.end = shaped(changes.end, read(this.config.end, item) ?? startValue);
         if (changes.start !== undefined || changes.end !== undefined) {
-            patch.durationMinutes = ((changes.end ?? this.end(item, zone)) - (changes.start ?? this.start(item, zone))) / MINUTE;
+            // Never negative: a start moved past the end leaves a zero-length item, as reading one would.
+            patch.durationMinutes = Math.max(0, (changes.end ?? this.end(item, zone)) - (changes.start ?? this.start(item, zone))) / MINUTE;
         }
         if (changes.allDay !== undefined) patch.allDay = changes.allDay;
         if (changes.timeZone !== undefined) patch.timeZone = changes.timeZone;
@@ -566,10 +587,12 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
 
     draft(newItem: SchedulerNewItem<T>, zone = 'UTC'): SchedulerDraft<T> {
         const allDay = newItem.allDay ?? false;
-        const endMs = Math.max(newItem.start, newItem.end ?? newItem.start + (allDay ? DAY : DEFAULT_LENGTH));
+        // An all-day item lasts to the next midnight in the zone, 23 or 25 hours away on a DST day.
+        const defaultEnd = allDay ? addDays(newItem.start, 1, zone) : newItem.start + DEFAULT_LENGTH;
+        const endMs = Math.max(newItem.start, newItem.end ?? defaultEnd);
         const shape = this.config.timeShape ?? 'iso';
         return {
-            id: newItem.id ?? globalThis.crypto.randomUUID(),
+            id: newItem.id ?? newItemId(),
             start: newTime(newItem.start, shape, zone, allDay),
             end: newTime(endMs, shape, zone, allDay),
             startMs: newItem.start,

@@ -56,12 +56,20 @@ describe('defineSchedulerAdapter', () => {
         const base = { id: 'code' as const, duration: (lecture: Lecture) => lecture.slot.minutes };
         expect(() => defineSchedulerAdapter<Lecture>({ ...base, start: lecture => lecture.slot.begin }))
             .toThrow('`start` is read with a function, so the scheduler cannot move items; provide `patch()`');
-        expect(() => defineSchedulerAdapter<Lecture>({ id: 'code', start: 'rule', end: 'rule', dimensions: { room: lecture => lecture.roomIds } }))
-            .toThrow('`dimensions.room` is read with a function, so the scheduler cannot reassign items; provide `patch()`');
-        expect(() => defineSchedulerAdapter<Lecture>({ ...base, start: 'rule' }))
-            .toThrow('`duration` is read with a function, so the scheduler cannot resize items; provide `patch()`');
-        expect(() => defineSchedulerAdapter<Lecture>({ id: 'code', start: 'rule', end: 'rule', recurrence: { rrule: lecture => lecture.rule } }))
-            .toThrow('`recurrence.rrule` is read with a function, so the scheduler cannot edit series; provide `patch()`');
+        // The roster adapter with one field read through a function, the way a developer would write it.
+        const roster = { ...shiftAdapter.config };
+        const cases: [Partial<typeof roster>, string][] = [
+            [{ end: shift => shift.endsAt }, '`end` is read with a function, so the scheduler cannot resize items'],
+            [{ end: undefined, duration: shift => (Date.parse(shift.endsAt) - Date.parse(shift.startsAt)) / 60_000 }, '`duration` is read with a function, so the scheduler cannot resize items'],
+            [{ allDay: shift => shift.breakMin === 0 }, '`allDay` is read with a function, so the scheduler cannot change all-day items'],
+            [{ timeZone: () => ROSTER_ZONE }, '`timeZone` is read with a function, so the scheduler cannot change zones'],
+            [{ id: shift => `${shift.workerId}-${shift.startsAt}` }, '`id` is read with a function, so the scheduler cannot copy items'],
+            [{ dimensions: { worker: shift => shift.workerId, ward: 'wardId' } }, '`dimensions.worker` is read with a function, so the scheduler cannot reassign items'],
+            [{ recurrence: { rrule: shift => (shift.role === 'nurse' ? 'FREQ=WEEKLY' : undefined) } }, '`recurrence.rrule` is read with a function, so the scheduler cannot edit series'],
+        ];
+        for (const [change, message] of cases) {
+            expect(() => defineSchedulerAdapter<Shift>({ ...roster, ...change })).toThrow(`${message}; provide \`patch()\``);
+        }
 
         // With patch, or outside dev mode, the definition stands.
         expect(lectureAdapter.start(lectureByCode('PH110'))).toBe(Date.parse('2026-03-04T08:00:00Z'));
@@ -127,6 +135,12 @@ describe('defineSchedulerAdapter', () => {
         expect(() => milestones.start({ id: 'm', due: 'next Tuesday' })).toThrow('Not an ISO 8601 date or date-time: "next Tuesday"');
         expect(() => milestones.write({ id: 'm', due: '02/03/2026' }, { start: 0 })).toThrow('Not an ISO 8601');
         expect(() => milestones.start({ id: 'm', due: '2026-03-02T09:00 CET' })).toThrow('Not an ISO 8601');
+        // Well-formed but not a real date or time: refused, not rolled over into the next month.
+        for (const due of ['2026-13-45T10:00:00Z', '2026-02-30', '2026-03-30T24:30:00+02:00']) {
+            expect(() => milestones.start({ id: 'm', due })).toThrow(`Not an ISO 8601 date or date-time: "${due}"`);
+        }
+        // ISO's short offset form.
+        expect(milestones.start({ id: 'm', due: '2026-03-02T09:00+01' })).toBe(Date.parse('2026-03-02T08:00:00Z'));
     });
 
     it('T-3: a stored duration is written back in minutes through its own property', () => {
@@ -134,21 +148,26 @@ describe('defineSchedulerAdapter', () => {
         const slots = defineSchedulerAdapter<Slot>({ id: 'id', start: 'at', duration: 'minutes' });
         expect(slots.write({ id: 's', at: 0, minutes: 30 }, { start: HOUR, end: 3 * HOUR })).toEqual({ id: 's', at: HOUR, minutes: 120 });
         expect(slots.write({ id: 's', at: 0, minutes: 30 }, { end: HOUR })).toEqual({ id: 's', at: 0, minutes: 60 });
+        // A start moved past the end stores a zero length, never a negative one.
+        expect(slots.write({ id: 's', at: 0, minutes: 30 }, { start: HOUR })).toEqual({ id: 's', at: HOUR, minutes: 0 });
     });
 
     it.each([
-        { timeShape: 'iso' as const, allDay: false, start: '2026-03-30T07:00:00+02:00', end: '2026-03-30T08:00:00+02:00' },
-        { timeShape: 'iso-utc' as const, allDay: false, start: '2026-03-30T05:00:00Z', end: '2026-03-30T06:00:00Z' },
-        { timeShape: 'iso' as const, allDay: true, start: '2026-03-30', end: '2026-03-31' },
-        { timeShape: 'date' as const, allDay: false, start: new Date('2026-03-30T05:00:00Z'), end: new Date('2026-03-30T06:00:00Z') },
-        { timeShape: 'epoch' as const, allDay: false, start: Date.parse('2026-03-30T05:00:00Z'), end: Date.parse('2026-03-30T06:00:00Z') },
-    ])('UC-1: the default create writes every mapped property, times as $timeShape (all-day: $allDay)', ({ timeShape, allDay, start, end }) => {
-        type Booking = { ref: string; from: TimeValue; to: TimeValue; whole?: boolean; tz?: string; kind?: string; rooms: number[]; desk?: string; rule?: string; note?: string };
+        { timeShape: 'iso' as const, allDay: false, at: '2026-03-30T05:00:00Z', hours: 1, start: '2026-03-30T07:00:00+02:00', end: '2026-03-30T08:00:00+02:00' },
+        { timeShape: 'iso-utc' as const, allDay: false, at: '2026-03-30T05:00:00Z', hours: 1, start: '2026-03-30T05:00:00Z', end: '2026-03-30T06:00:00Z' },
+        { timeShape: 'iso' as const, allDay: true, at: '2026-03-29T22:00:00Z', hours: 24, start: '2026-03-30', end: '2026-03-31' },
+        // 25 October is 25 hours long in Berlin: the default all-day end is the next midnight, not 24 hours on.
+        { timeShape: 'iso' as const, allDay: true, at: '2026-10-24T22:00:00Z', hours: 25, start: '2026-10-25', end: '2026-10-26' },
+        { timeShape: 'date' as const, allDay: false, at: '2026-03-30T05:00:00Z', hours: 1, start: new Date('2026-03-30T05:00:00Z'), end: new Date('2026-03-30T06:00:00Z') },
+        { timeShape: 'epoch' as const, allDay: false, at: '2026-03-30T05:00:00Z', hours: 1, start: Date.parse('2026-03-30T05:00:00Z'), end: Date.parse('2026-03-30T06:00:00Z') },
+    ])('UC-1: the default create writes every mapped property, times as $timeShape (all-day: $allDay, $start)', ({ timeShape, allDay, hours, start, end, ...row }) => {
+        // A new item has no stored value to copy a shape from, so keys are written as strings.
+        type Booking = { ref: string; from: TimeValue; to: TimeValue; whole?: boolean; tz?: string; kind?: string; rooms: string | string[]; desk?: string; rule?: string; note?: string };
         const bookings = defineSchedulerAdapter<Booking>({
             id: 'ref', start: 'from', end: 'to', allDay: 'whole', timeZone: 'tz', type: 'kind', timeShape,
             dimensions: { room: 'rooms', desk: 'desk' }, recurrence: { rrule: 'rule' },
         });
-        const at = Date.parse('2026-03-30T05:00:00Z');
+        const at = Date.parse(row.at);
         const created = bookings.create({
             id: 'b1', start: at, allDay, type: 'meeting', timeZone: ROSTER_ZONE, rrule: 'FREQ=DAILY',
             dimensions: { room: ['3', '4'], desk: ['d7'] }, values: { note: 'quarterly' },
@@ -157,8 +176,12 @@ describe('defineSchedulerAdapter', () => {
             ref: 'b1', from: start, to: end, whole: allDay || undefined,
             tz: ROSTER_ZONE, kind: 'meeting', rooms: ['3', '4'], desk: 'd7', rule: 'FREQ=DAILY', note: 'quarterly',
         });
-        expect(bookings.end(created, ROSTER_ZONE) - bookings.start(created, ROSTER_ZONE)).toBe(allDay ? 24 * HOUR : HOUR);
-        expect(bookings.create({ start: at }).ref).toMatch(/^[\da-f-]{36}$/);
+        expect(bookings.end(created, ROSTER_ZONE) - bookings.start(created, ROSTER_ZONE)).toBe(hours * HOUR);
+        // A generated id is a v4 UUID, also where `crypto.randomUUID` is missing (a plain-http page).
+        const realCrypto = globalThis.crypto;
+        vi.stubGlobal('crypto', { getRandomValues: <A extends Uint8Array>(bytes: A): A => realCrypto.getRandomValues(bytes) });
+        expect(bookings.create({ start: at }).ref).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
+        vi.unstubAllGlobals();
         // One key: a value, unless the dimension is declared a list.
         expect(bookings.create({ start: at, dimensions: { room: ['3'] } }).rooms).toBe('3');
         const listed = defineSchedulerAdapter<Booking>({ ...bookings.config, listDimensions: ['room'] });
@@ -234,6 +257,10 @@ describe('defineSchedulerAdapter', () => {
             .toEqual(['w06-19-night', shiftAdapter.start(shift), shiftAdapter.end(shift), 'nurse · ward-b', 'shift', ['w06'], 'north']);
         expect(apptAdapter.title({ ...CLINIC_APPOINTMENTS[0] })).toBe('Dana Levi');
         expect(defineSchedulerAdapter<Shift>({ id: 'id', start: 'startsAt', end: 'endsAt' }).title(shift)).toBe('w06-19-night');
+        // A floating time is read in the zone given, as start() reads it.
+        const standup: SchedulerEvent = { id: 'standup', title: 'Stand-up', start: '2026-03-20T09:00:00', end: '2026-03-20T09:15:00' };
+        expect(SCHEDULER_EVENT_ADAPTER.get(standup, 'start', ROSTER_ZONE)).toBe(Date.parse('2026-03-20T08:00:00Z'));
+        expect(SCHEDULER_EVENT_ADAPTER.get(standup, 'end', ROSTER_ZONE)).toBe(Date.parse('2026-03-20T08:15:00Z'));
     });
 });
 

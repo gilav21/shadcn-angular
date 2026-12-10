@@ -66,6 +66,42 @@ describe('toOccurrences', () => {
         const { occurrences, skippedOccurrences } = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, SPRING, TIMETABLE_ZONE, [semester]);
         expect(occurrences.map(occurrence => occurrence.item.code)).toEqual(['CS101-0316']);
         expect(skippedOccurrences.length).toBeGreaterThan(30);
+        expect(skippedOccurrences.every(occurrence => occurrence.isRecurring && !occurrence.isOverride)).toBe(true);
+    });
+
+    it('T-8: a skip cancels occurrences that start inside it, not those that run into it or start at its end', () => {
+        // Good Friday, 3 April: a night shift from the evening before runs into it; one starting at its end (midnight) follows it.
+        const nights: SchedulerEvent = { id: 'nights', title: 'Night', start: '2026-04-01T22:00:00+02:00', end: '2026-04-02T02:00:00+02:00', rrule: 'FREQ=DAILY;COUNT=3' };
+        const midnights: SchedulerEvent = { id: 'midnights', title: 'Backup', start: '2026-04-02T00:00:00+02:00', end: '2026-04-02T01:00:00+02:00', rrule: 'FREQ=DAILY;COUNT=3' };
+        const { occurrences, skippedOccurrences } = toOccurrences([nights, midnights], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE, TIMETABLE_MARKINGS);
+        const iso = (list: readonly Occurrence<SchedulerEvent>[]): string[] => list.map(occurrence => `${occurrence.id} ${new Date(occurrence.start).toISOString()}`);
+        expect(iso(skippedOccurrences)).toEqual(['midnights 2026-04-02T22:00:00.000Z', 'nights 2026-04-03T20:00:00.000Z']);
+        expect(iso(occurrences)).toEqual([
+            'nights 2026-04-01T20:00:00.000Z', 'midnights 2026-04-01T22:00:00.000Z', 'nights 2026-04-02T20:00:00.000Z', 'midnights 2026-04-03T22:00:00.000Z',
+        ]);
+    });
+
+    it('T-8: a series is expanded in its own zone under another display zone', () => {
+        const nyStandup: SchedulerEvent = { id: 'ny', title: 'NY stand-up', start: '2026-03-02T09:00:00', end: '2026-03-02T09:15:00', timeZone: 'America/New_York', rrule: 'FREQ=WEEKLY;COUNT=3' };
+        const { occurrences } = toOccurrences([nyStandup], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE);
+        // 09:00 New York: 14:00 UTC, then 13:00 UTC after the US change on 8 March (Berlin changes only on the 29th).
+        expect(occurrences.map(occurrence => new Date(occurrence.start).toISOString())).toEqual(['2026-03-02T14:00:00.000Z', '2026-03-09T13:00:00.000Z', '2026-03-16T13:00:00.000Z']);
+    });
+
+    it('T-8: a second series with the same series id, or a second override of one occurrence, is ignored with a dev notice', () => {
+        vi.stubGlobal('ngDevMode', true);
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const weekly: SchedulerEvent = { id: 'yoga', title: 'Yoga', start: '2026-03-02T18:00:00+01:00', end: '2026-03-02T19:00:00+01:00', rrule: 'FREQ=WEEKLY;COUNT=2', seriesId: 'yoga' };
+        const clone: SchedulerEvent = { ...weekly, id: 'yoga-copy', title: 'Yoga (imported twice)' };
+        const moved: SchedulerEvent = { id: 'yoga-0302', title: 'Yoga (late)', start: '2026-03-02T20:00:00+01:00', end: '2026-03-02T21:00:00+01:00', seriesId: 'yoga', recurrenceId: weekly.start };
+        const movedAgain: SchedulerEvent = { ...moved, id: 'yoga-0302-b', start: '2026-03-02T21:00:00+01:00', end: '2026-03-02T22:00:00+01:00' };
+        const { occurrences } = toOccurrences([weekly, clone, moved, movedAgain], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE);
+        expect(occurrences.map(occurrence => [occurrence.id, occurrence.key])).toEqual([
+            ['yoga-0302', `yoga@${Date.parse(weekly.start)}`],
+            ['yoga', `yoga@${Date.parse('2026-03-09T17:00:00Z')}`],
+        ]);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"yoga-copy"'));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"yoga-0302-b"'));
     });
 
     it('T-8: all-day items cover the display zone\'s day; duplicate ids keep the first, with a dev notice', () => {

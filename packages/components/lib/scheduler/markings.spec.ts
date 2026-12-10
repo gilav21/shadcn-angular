@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expandMarkings, expandWindows, markingApplies, markingsOn } from './markings';
 import type { SchedulerMarking } from './markings';
 import { toOccurrences } from './occurrences';
@@ -10,6 +10,11 @@ import { TIMETABLE_MARKINGS } from './__fixtures__/university-timetable';
 const CLINIC_WEEK = { start: jerusalem(6, 0), end: jerusalem(13, 0) };
 const ROSTER_RANGE = { start: Date.parse('2026-03-15T23:00:00Z'), end: Date.parse('2026-03-29T00:00:00Z') };
 
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
+
 describe('markings', () => {
     it('T-9: a recurring marking repeats in its own zone; an all-day marking covers the display zone\'s day', () => {
         const lunches = expandMarkings(CLINIC_LUNCH, CLINIC_WEEK, CLINIC_ZONE).filter(lunch => lunch.marking.id === 'lunch-dr-a');
@@ -18,6 +23,21 @@ describe('markings', () => {
         const [easter] = expandMarkings(TIMETABLE_MARKINGS, { start: Date.parse('2026-04-05T00:00:00Z'), end: Date.parse('2026-04-07T00:00:00Z') }, 'Europe/Berlin');
         expect(easter).toMatchObject({ start: Date.parse('2026-04-05T22:00:00Z'), end: Date.parse('2026-04-06T22:00:00Z') });
         expect(easter.marking.id).toBe('easter-monday');
+
+        // A New York lunch shown in Berlin keeps 12:00 New York across the US DST change on 8 March.
+        const nyLunch: SchedulerMarking = { id: 'ny-lunch', start: '2026-03-02T12:00:00', end: '2026-03-02T13:00:00', timeZone: 'America/New_York', rrule: 'FREQ=WEEKLY', effect: 'block' };
+        const march = { start: Date.parse('2026-03-01T00:00:00Z'), end: Date.parse('2026-03-17T00:00:00Z') };
+        expect(expandMarkings([nyLunch], march, ROSTER_ZONE).map(lunch => new Date(lunch.start).toISOString()))
+            .toEqual(['2026-03-02T17:00:00.000Z', '2026-03-09T16:00:00.000Z', '2026-03-16T16:00:00.000Z']);
+    });
+
+    it('T-9: a recurring marking cut by the occurrence cap says so in dev mode', () => {
+        vi.stubGlobal('ngDevMode', true);
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const daily: SchedulerMarking = { id: 'daily-standup', start: '2026-01-01T09:00:00', end: '2026-01-01T09:15:00', rrule: 'FREQ=DAILY', effect: 'shade' };
+        const twentyYears = { start: Date.parse('2026-01-01T00:00:00Z'), end: Date.parse('2046-01-01T00:00:00Z') };
+        expect(expandMarkings([daily], twentyYears, ROSTER_ZONE).length).toBeLessThan(20 * 365);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('"daily-standup"'));
     });
 
     it('T-9: block markings apply to the items they touch, limited by dimension keys and types; shade never blocks', () => {
