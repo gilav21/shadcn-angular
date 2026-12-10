@@ -573,8 +573,6 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env
  * const { added, removed } = previewChange(state, { remove: [dragged.key], add: [{ ...dragged, start, end }] });
  */
 export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>): ViolationDiff {
-    // Nothing to diff with no rules; skips copying the schedule on every drag frame.
-    if (state.rules.length === 0) return { added: [], removed: [] };
     const env = environment(state.options);
     const taken = new Set(delta.remove ?? []);
     const added = delta.add ?? [];

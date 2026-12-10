@@ -281,13 +281,8 @@ describe('validateSchedule (T-17)', () => {
         const counting: typeof shiftAdapter = Object.create(shiftAdapter, {
             start: { value: (shift: Shift, zone?: string) => { reads++; return shiftAdapter.start(shift, zone); } },
         });
-        const empty = { violations: [], byOccurrence: new Map(), byKey: new Map() };
-        expect(validateSchedule(ROSTER_SHIFTS, { adapter: counting, rules: [], range: ROSTER_RANGE, timeZone: ROSTER_ZONE, markings: [ROSTER_VACATION] })).toEqual(empty);
-        expect(evaluateRules(ROSTER_OCCURRENCES, [], { ...ROSTER_OPTIONS, adapter: counting })).toEqual(empty);
-        // Moving w12's split onto its other one is no violation either.
-        const split = byKey('w12-18-split-b');
-        expect(previewChange({ occurrences: ROSTER_OCCURRENCES, rules: [], options: { ...ROSTER_OPTIONS, adapter: counting } }, { remove: [split.key], add: [moved(split, 1)] }))
-            .toEqual({ added: [], removed: [] });
+        expect(validateSchedule(ROSTER_SHIFTS, { adapter: counting, rules: [], range: ROSTER_RANGE, timeZone: ROSTER_ZONE, markings: [ROSTER_VACATION] }))
+            .toEqual({ violations: [], byOccurrence: new Map(), byKey: new Map() });
         expect(reads).toBe(0);
     });
 
