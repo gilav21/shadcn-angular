@@ -432,3 +432,16 @@ pattern validated twice. Note for task 3: error codes are camelCase
 renderer maps them. Mutation check re-run with min-side-only inclusivity, kept
 `g` flag, eager form read, rating 0 and unchecked rule conditions: **13/13
 killed**.
+
+**Review round 2 (tasks 1–2): 86.** Fixed: `validateFormSchema(schema:
+unknown)` checks `label` / `description` / `placeholder` / `options` / `props`
+/ validator `message` shapes, so malformed `options` no longer throws; a
+validator that cannot check its field's value shape (`minLength` on a number,
+`email` on a list) is reported as `validatorNotApplicable`; **custom validators
+now run on empty values** (as Angular runs every validator — "fill in A or B"
+must fail on a blank A; built-ins still pass an empty value); a custom
+validator's text/number `params` are carried and interpolated into its schema
+message; `visibleFieldKeys` / `pruneHiddenValues` / `defaultFormValue` default
+to the shared empty `fieldTypes` so the compile cache hits. URL tests now pin
+the http/https restriction (`javascript:`, `mailto:`, `ftp:`) and email tests
+the dotted domain. Mutation check: **18/18 killed**.

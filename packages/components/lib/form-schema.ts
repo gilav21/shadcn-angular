@@ -194,7 +194,8 @@ export type FormSchemaIssueCode =
     | 'invalidLayout'
     | 'invalidShape'
     | 'invalidRule'
-    | 'invalidBound';
+    | 'invalidBound'
+    | 'validatorNotApplicable';
 
 /** Options shared by the checking functions. */
 export interface FormSchemaOptions {
@@ -238,6 +239,11 @@ function interpolate(template: string, values: Readonly<Record<string, string | 
 }
 
 // ── Walking the schema ──
+
+const NO_FIELD_TYPES: readonly FormFieldTypeDefinition[] = [];
+
+/** A schema arrives as JSON from storage: every object is checked before it is read. */
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isFieldNode = (node: FormNode): node is FormFieldNode => node.kind === 'field';
 
@@ -312,7 +318,7 @@ function structuredCloneIfObject(value: unknown): unknown {
 }
 
 /** A fresh value with every field at its default. */
-export function defaultFormValue(schema: FormSchema, fieldTypes: readonly FormFieldTypeDefinition[] = []): FormValue {
+export function defaultFormValue(schema: FormSchema, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormValue {
     const value: FormValue = {};
     for (const field of formFields(schema)) {
         value[field.key] = field.defaultValue === undefined ? emptyValue(field, fieldTypes) : structuredCloneIfObject(field.defaultValue);
@@ -336,7 +342,7 @@ const SHAPE_TESTS: Readonly<Record<ValueShape, (value: unknown, field: FormField
     string: (value) => typeof value === 'string',
     number: (value) => typeof value === 'number' && Number.isFinite(value),
     boolean: (value) => typeof value === 'boolean',
-    list: (value, field) => Array.isArray(value) && (!field.options || value.every((item) => isOptionValue(item, field))),
+    list: (value, field) => Array.isArray(value) && value.every((item) => item !== null && isOptionValue(item, field)),
     date: isIsoDay,
     time: (value) => typeof value === 'string' && TIME.test(value),
     option: (value, field) => isOptionValue(value, field),
@@ -349,8 +355,8 @@ function matchesShape(value: unknown, shape: ValueShape, field: FormFieldNode): 
 }
 
 function isOptionValue(value: unknown, field: FormFieldNode): boolean {
-    if (!field.options) return typeof value === 'string' || typeof value === 'number';
-    return field.options.some((option) => option.value === value);
+    if (!Array.isArray(field.options)) return typeof value === 'string' || typeof value === 'number';
+    return field.options.some((option: unknown) => isRecord(option) && option['value'] === value);
 }
 
 // ── Rules ──
@@ -408,16 +414,18 @@ function uniqueFields(fields: readonly FormFieldNode[]): FormFieldNode[] {
     return [...unique.values()];
 }
 
+const isOption = (option: unknown): option is FormFieldOption =>
+    isRecord(option) && (typeof option['value'] === 'string' || typeof option['value'] === 'number');
+
 function toQueryFields(fields: readonly FormFieldNode[], fieldTypes: readonly FormFieldTypeDefinition[]): QueryField[] {
     return fields.map((field) => ({
         name: field.key,
         label: field.key,
         type: ruleTypeOf(field, fieldTypes),
-        options: field.options?.map((option) => ({ value: option.value, label: String(option.value) })),
+        options: Array.isArray(field.options) ? field.options.filter(isOption).map((option) => ({ value: option.value, label: String(option.value) })) : undefined,
     }));
 }
 
-const NO_FIELD_TYPES: readonly FormFieldTypeDefinition[] = [];
 const compiledCache = new WeakMap<FormSchema, WeakMap<readonly FormFieldTypeDefinition[], CompiledFormSchema>>();
 
 /**
@@ -501,13 +509,13 @@ export function evaluateFormState(compiled: CompiledFormSchema, value: FormValue
 }
 
 /** The keys of the fields `value` shows, in document order. */
-export function visibleFieldKeys(schema: FormSchema, value: FormValue, fieldTypes: readonly FormFieldTypeDefinition[] = []): ReadonlySet<string> {
+export function visibleFieldKeys(schema: FormSchema, value: FormValue, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): ReadonlySet<string> {
     const states = evaluateFormState(compileFormSchema(schema, fieldTypes), value);
     return new Set([...states].filter(([, state]) => state.visible).map(([key]) => key));
 }
 
 /** `value` with only the keys of visible fields — what a form submits unless it keeps hidden values. */
-export function pruneHiddenValues(schema: FormSchema, value: FormValue, fieldTypes: readonly FormFieldTypeDefinition[] = []): FormValue {
+export function pruneHiddenValues(schema: FormSchema, value: FormValue, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormValue {
     const keep = visibleFieldKeys(schema, value, fieldTypes);
     return Object.fromEntries(Object.entries(value).filter(([key]) => keep.has(key)));
 }
@@ -638,13 +646,18 @@ function builtInMessage(code: BuiltInErrorCode, options: FormValidateOptions): s
     return options.messages?.[code] ?? DEFAULT_MESSAGES[code];
 }
 
+/** The text and number entries of a custom validator's `params`: what its schema `message` can interpolate. */
+function scalarParams(params: Readonly<Record<string, unknown>> | undefined): Params {
+    return Object.fromEntries(Object.entries(params ?? {}).filter((entry): entry is [string, string | number] => typeof entry[1] === 'string' || typeof entry[1] === 'number'));
+}
+
 function runValidator(value: unknown, spec: FormValidatorSpec, context: FieldCheckContext): FormFieldError | null {
     const { options } = context;
     if (spec.kind === 'required') return null;
     if (spec.kind === 'custom') {
         const validate = options.validators?.[spec.name];
         const failure = validate?.(value, { field: context.field, value: context.form(), params: spec.params ?? {} }) ?? null;
-        return failure === null ? null : makeError(spec.name, {}, spec.message, failure, options);
+        return failure === null ? null : makeError(spec.name, scalarParams(spec.params), spec.message, failure, options);
     }
     const params = checkFailure(value, spec);
     return params ? makeError(spec.kind, params, spec.message, builtInMessage(spec.kind, options), options) : null;
@@ -668,21 +681,28 @@ function isEmptyFor(field: FormFieldNode, value: unknown): boolean {
 }
 
 /**
- * One field's errors. An empty value fails only `required`; every other
- * check passes it, as Angular's validators do, so an optional field may be
- * left blank. A hidden or disabled field has none.
+ * One field's errors. An empty value fails `required` and passes every other
+ * built-in check, as Angular's built-in validators do, so an optional field
+ * may be left blank. Custom validators run on empty values too, as Angular
+ * runs every validator — "fill in A or B" must be able to fail on a blank A.
+ * A hidden or disabled field has none.
  */
 export function validateFieldValue(field: CompiledFormField, state: FormFieldState, input: FormFieldValidationInput, options: FormValidateOptions = {}): FormFieldError[] {
     if (!state.visible || !state.enabled) return [];
     const { value } = input;
     const specs = field.node.validators ?? [];
-    if (isEmptyFor(field.node, value)) {
-        if (!state.required) return [];
+    const empty = isEmptyFor(field.node, value);
+    const errors: FormFieldError[] = [];
+    if (empty && state.required) {
         const declared = specs.find((spec) => spec.kind === 'required');
-        return [makeError('required', {}, declared?.message, builtInMessage('required', options), options)];
+        errors.push(makeError('required', {}, declared?.message, builtInMessage('required', options), options));
     }
     const context: FieldCheckContext = { field: field.node, form: input.form, options };
-    return specs.map((spec) => runValidator(value, spec, context)).filter((error): error is FormFieldError => error !== null);
+    for (const spec of empty ? specs.filter((candidate) => candidate.kind === 'custom') : specs) {
+        const error = runValidator(value, spec, context);
+        if (error) errors.push(error);
+    }
+    return errors;
 }
 
 /**
@@ -714,8 +734,6 @@ const STATIC_KINDS: ReadonlySet<unknown> = new Set(['heading', 'text', 'divider'
 const VALIDATOR_KINDS: ReadonlySet<string> = new Set(['required', 'email', 'url', 'minLength', 'maxLength', 'minItems', 'maxItems', 'min', 'max', 'pattern', 'custom']);
 const BOUND_PAIRS: readonly (readonly [FormValidatorKind, FormValidatorKind])[] = [['min', 'max'], ['minLength', 'maxLength'], ['minItems', 'maxItems']];
 
-/** A schema arrives as JSON from storage: every object is checked before it is read. */
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** One node of {@link walkNodes}. */
 function walkNode(node: unknown, path: string, report: IssueSink, out: Located<FormFieldNode>[]): void {
@@ -835,19 +853,44 @@ function boundProblem(spec: ValueSpec, shape: ValueShape | null): string | null 
     const value: unknown = spec.value;
     if (spec.kind === 'pattern') return typeof value === 'string' ? null : 'a pattern is a string';
     if (spec.kind !== 'min' && spec.kind !== 'max') return Number.isInteger(value) && Number(value) >= 0 ? null : `${spec.kind} is a whole number of 0 or more`;
-    return MIN_MAX_PROBLEMS[shape ?? 'custom'](value);
+    // Any other shape was already reported as validatorNotApplicable; null is a custom type.
+    const ordered = shape === 'number' || shape === 'date' || shape === 'time' ? shape : 'custom';
+    return MIN_MAX_PROBLEMS[ordered](value);
 }
 
 const isNumber = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
-const notOrdered = (): string => 'min / max apply only to number, date and time fields';
+
+const isLocalizedText = (value: unknown): boolean =>
+    typeof value === 'string' || (isRecord(value) && Object.values(value).every((text) => typeof text === 'string'));
+
+/** The parts of a field the renderer reads as objects; a wrong shape is reported, never read. */
+function checkFieldShape({ node, path }: Located<FormFieldNode>, report: IssueSink): void {
+    for (const property of ['label', 'description', 'placeholder'] as const) {
+        const text: unknown = node[property];
+        if ((property === 'label' || text !== undefined) && !isLocalizedText(text)) {
+            report(`${path}.${property}`, 'invalidShape', `${property} is a string or a { [locale]: string } map.`);
+        }
+    }
+    const options: unknown = node.options;
+    if (options !== undefined && (!Array.isArray(options) || !options.every(isOption))) {
+        report(`${path}.options`, 'invalidShape', 'options is an array of { value: string | number, label }.');
+    }
+    const props: unknown = node.props;
+    if (props !== undefined && !isRecord(props)) report(`${path}.props`, 'invalidShape', 'props is an object of control inputs.');
+}
 
 /** What a `min` / `max` value must be, per value shape; a custom type takes a number or a string. */
-const MIN_MAX_PROBLEMS: Readonly<Record<ValueShape | 'custom', (value: unknown) => string | null>> = {
+const MIN_MAX_PROBLEMS: Readonly<Record<'number' | 'date' | 'time' | 'custom', (value: unknown) => string | null>> = {
     number: (value) => (isNumber(value) ? null : 'a number field takes a number bound'),
     date: (value) => (isIsoDay(value) ? null : 'a date field takes a YYYY-MM-DD bound'),
     time: (value) => (typeof value === 'string' && TIME.test(value) ? null : 'a time field takes an HH:mm bound'),
     custom: (value) => (isNumber(value) || typeof value === 'string' ? null : 'a bound is a number or a string'),
-    string: notOrdered, boolean: notOrdered, list: notOrdered, option: notOrdered,
+};
+
+/** The value shapes a validator kind can check; `required` and `custom` suit every field. */
+const APPLIES_TO: Readonly<Partial<Record<FormValidatorKind, readonly ValueShape[]>>> = {
+    minLength: ['string'], maxLength: ['string'], email: ['string'], url: ['string'], pattern: ['string'],
+    minItems: ['list'], maxItems: ['list'], min: ['number', 'date', 'time'], max: ['number', 'date', 'time'],
 };
 
 function checkValidatorSpec(spec: unknown, path: string, shape: ValueShape | null, env: FieldCheckEnv): void {
@@ -856,10 +899,23 @@ function checkValidatorSpec(spec: unknown, path: string, shape: ValueShape | nul
         return;
     }
     const typed = spec as unknown as FormValidatorSpec;
+    const shapes = APPLIES_TO[typed.kind];
+    if (shape !== null && shapes && !shapes.includes(shape)) {
+        env.report(`${path}.kind`, 'validatorNotApplicable', `${typed.kind} cannot check this field's value, so it would never fail — it applies to ${shapes.join(' / ')} values.`);
+        return;
+    }
+    if (typed.message !== undefined && !isLocalizedText(typed.message)) {
+        env.report(`${path}.message`, 'invalidShape', 'message is a string or a { [locale]: string } map.');
+    }
     if ('value' in typed) {
         const problem = boundProblem(typed, shape);
         if (problem) env.report(`${path}.value`, 'invalidBound', `${JSON.stringify(typed.value)} cannot be used here: ${problem}.`);
     }
+    checkValidatorTarget(typed, path, env);
+}
+
+/** What a pattern or a custom validator names: a regular expression that compiles, a function that was supplied. */
+function checkValidatorTarget(typed: FormValidatorSpec, path: string, env: FieldCheckEnv): void {
     if (typed.kind === 'pattern' && typeof typed.value === 'string') {
         try {
             patternOf(typed);
@@ -909,6 +965,7 @@ function checkValidators({ node, path }: Located<FormFieldNode>, env: FieldCheck
 
 function checkField(located: Located<FormFieldNode>, firstPath: ReadonlyMap<string, string>, env: FieldCheckEnv): void {
     const { node, path } = located;
+    checkFieldShape(located, env.report);
     checkValidators(located, env);
     checkType(located, env);
     if (typeof node.key !== 'string' || node.key === '') {
@@ -932,13 +989,18 @@ function checkField(located: Located<FormFieldNode>, firstPath: ReadonlyMap<stri
  * when `validators` is given) and rules (`validateQuery`'s checks, a field
  * depending on itself, visibility loops). An empty list means valid.
  */
-export function validateFormSchema(schema: FormSchema, options: FormSchemaCheckOptions = {}): FormSchemaIssue[] {
+export function validateFormSchema(schema: unknown, options: FormSchemaCheckOptions = {}): FormSchemaIssue[] {
     const issues: FormSchemaIssue[] = [];
     const report: IssueSink = (path, code, message) => issues.push({ path, code, message });
     if (!isRecord(schema)) {
         report('', 'invalidShape', 'A form schema is an object: { version: 1, nodes: [...] }.');
         return issues;
     }
+    return checkSchema(schema as unknown as FormSchema, options, issues, report);
+}
+
+/** {@link validateFormSchema} once `schema` is known to be an object; every nested part is still checked before use. */
+function checkSchema(schema: FormSchema, options: FormSchemaCheckOptions, issues: FormSchemaIssue[], report: IssueSink): FormSchemaIssue[] {
     if (schema.version !== FORM_SCHEMA_VERSION) {
         report('version', 'unsupportedVersion', `Schema version ${String(schema.version)} is not supported — this renderer reads version ${FORM_SCHEMA_VERSION}.`);
         return issues;

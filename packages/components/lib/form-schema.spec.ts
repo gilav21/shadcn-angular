@@ -65,12 +65,12 @@ describe('T-3 validateFormValue', () => {
         const bad: FormValue = {
             ...ADA,
             firstName: 'A'.repeat(51),
-            email: 'ada@',
+            email: 'ada@localhost',
             dateOfBirth: '2010-05-01',
             yearsExperience: 61,
             cv: [cv, new File(['x'], 'portfolio.docx')],
             skills: ['css'],
-            portfolio: 'ada.dev',
+            portfolio: 'javascript:alert(1)',
             coverLetter: 'x'.repeat(2001),
         };
         const errors = validateFormValue(JOB_APPLICATION, bad);
@@ -87,6 +87,13 @@ describe('T-3 validateFormValue', () => {
         expect(errors['firstName'][0]).toEqual({ code: 'maxLength', message: 'Maximum 50 characters', params: { requiredLength: 50, actualLength: 51 } });
         expect(errors['yearsExperience'][0].message).toBe('Must be at most 60');
         expect(errors['skills'][0].message).toBe('Select at least 2');
+        for (const portfolio of ['ada.dev', 'mailto:ada@ada.dev', 'ftp://ada.dev/cv.pdf']) {
+            expect(codes(validateFormValue(JOB_APPLICATION, { ...ADA, portfolio }))).toEqual({ portfolio: ['url'] });
+        }
+        for (const email of ['ada@', 'ada lovelace@ada.dev', '@ada.dev', 'ada@ada.']) {
+            expect(codes(validateFormValue(JOB_APPLICATION, { ...ADA, email }))).toEqual({ email: ['email'] });
+        }
+        expect(validateFormValue(JOB_APPLICATION, { ...ADA, email: 'ada.lovelace+jobs@mail.ada.dev', portfolio: 'http://ada.dev' })).toEqual({});
 
         const claim = { ...defaultFormValue(INSURANCE_CLAIM), policyNumber: 'HM123456', incidentDate: '2025-12-31', amount: 0, description: 'Water leak.' };
         expect(codes(validateFormValue(INSURANCE_CLAIM, claim))).toEqual({
@@ -169,8 +176,21 @@ describe('T-3 validateFormValue', () => {
         const errors = validateFormValue(schema, { isbn: '12345', email: 'a@b.co', confirm: 'a@b.com' }, { validators });
         expect(errors).toEqual({
             isbn: [{ code: 'isbn', message: 'Not an ISBN-13', params: {} }],
-            confirm: [{ code: 'same', message: 'Type the same email twice', params: {} }],
+            confirm: [{ code: 'same', message: 'Type the same email twice', params: { other: 'email' } }],
         });
+    });
+
+    it('a custom validator runs on an empty value too, and its schema message interpolates its params', () => {
+        const oneOf: FormCustomValidator = (value, { value: form, params }) =>
+            (isEmpty(value) && isEmpty(form[String(params['other'])]) ? 'Fill one in' : null);
+        const isEmpty = (v: unknown): boolean => v === '' || v === null || v === undefined;
+        const schema = single(
+            field({ key: 'phone', type: 'phone', validators: [{ kind: 'custom', name: 'oneOf', params: { other: 'email', min: 1, flags: ['x'] }, message: 'Give a phone or an {other} ({min}+, {flags})' }] }),
+            field({ key: 'email', type: 'email' }),
+        );
+        const errors = validateFormValue(schema, { phone: null, email: '' }, { validators: { oneOf } });
+        expect(errors).toEqual({ phone: [{ code: 'oneOf', message: 'Give a phone or an email (1+, {flags})', params: { other: 'email', min: 1 } }] });
+        expect(validateFormValue(schema, { phone: null, email: 'a@b.co' }, { validators: { oneOf } })).toEqual({});
     });
 
     it('message precedence: schema message > supplied locale messages > English default, localized and interpolated', () => {
@@ -381,6 +401,8 @@ describe('T-12 validateFormSchema (unit)', () => {
                         { kind: 'field', key: 'a', type: 'text', label: 'A', validators: { kind: 'required' } },
                         { kind: 'field', key: 'b', type: 'text', label: 'B', validators: [null], visibleWhen: { type: 'condition', field: 'a', operator: 'isNotEmpty' } },
                         { kind: 'field', key: 'c', type: 'text', label: 'C', enabledWhen: { type: 'group', combinator: 'and', rules: [null] } },
+                        { kind: 'field', key: 'd', type: 'select', label: { en: 5 }, options: 'x,y', props: 'wide', defaultValue: 'x', visibleWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'd', operator: 'equals', value: 'x' }] } },
+                        { kind: 'field', key: 'e', type: 'checkboxes', label: 'E', description: ['no'], options: [null, { value: {} }], defaultValue: [null], validators: [{ kind: 'required', message: 42 }] },
                     ],
                 },
             ],
@@ -393,6 +415,28 @@ describe('T-12 validateFormSchema (unit)', () => {
             { path: 'steps[2].nodes[3].validators[0].kind', code: 'unknownValidator' },
             { path: 'steps[2].nodes[3].visibleWhen', code: 'invalidRule' },
             { path: 'steps[2].nodes[4].enabledWhen', code: 'invalidRule' },
+            { path: 'steps[2].nodes[5].label', code: 'invalidShape' },
+            { path: 'steps[2].nodes[5].options', code: 'invalidShape' },
+            { path: 'steps[2].nodes[5].props', code: 'invalidShape' },
+            { path: 'steps[2].nodes[5].visibleWhen', code: 'ruleCycle' },
+            { path: 'steps[2].nodes[6].defaultValue', code: 'invalidDefault' },
+            { path: 'steps[2].nodes[6].description', code: 'invalidShape' },
+            { path: 'steps[2].nodes[6].options', code: 'invalidShape' },
+            { path: 'steps[2].nodes[6].validators[0].message', code: 'invalidShape' },
+        ]);
+    });
+
+    it("reports a validator that cannot check its field's value, so it would never fail", () => {
+        expect(issues(single(
+            field({ key: 'age', type: 'number', validators: [{ kind: 'minLength', value: 3 }, { kind: 'email' }] }),
+            field({ key: 'name', type: 'text', validators: [{ kind: 'minItems', value: 2 }, { kind: 'required' }, { kind: 'custom', name: 'x' }] }),
+            field({ key: 'tags', type: 'tags', validators: [{ kind: 'pattern', value: 'a' }, { kind: 'maxItems', value: 3 }] }),
+            field({ key: 'score', type: 'stars', validators: [{ kind: 'minLength', value: 3 }] }),
+        ), { fieldTypes: [{ type: 'stars', component: class {} }] })).toEqual([
+            { path: 'nodes[0].validators[0].kind', code: 'validatorNotApplicable' },
+            { path: 'nodes[0].validators[1].kind', code: 'validatorNotApplicable' },
+            { path: 'nodes[1].validators[0].kind', code: 'validatorNotApplicable' },
+            { path: 'nodes[2].validators[0].kind', code: 'validatorNotApplicable' },
         ]);
     });
 
@@ -410,7 +454,7 @@ describe('T-12 validateFormSchema (unit)', () => {
             { path: 'nodes[1].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[2].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[3].validators[0].value', code: 'invalidBound' },
-            { path: 'nodes[3].validators[1].value', code: 'invalidBound' },
+            { path: 'nodes[3].validators[1].kind', code: 'validatorNotApplicable' },
             { path: 'nodes[4].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[5].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[6].validators[0].value', code: 'invalidBound' },
