@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cdp, page } from 'vitest/browser';
+import { interpolate } from '../../lib/i18n';
 import type { QueryCondition, QueryField, QueryGroup, QueryOperator, QueryRule } from '../../lib/query';
 import { QueryBuilderComponent, QUERY_BUILDER_LOCALES } from '../query-builder';
 
@@ -97,8 +98,8 @@ describe('ui-query-builder — he locale (T-12)', () => {
         const root = (rtl.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
         expect(root.getAttribute('dir')).toBe('rtl');
         expect(Array.from(root.querySelectorAll('button')).some((b) => b.textContent?.trim() === he.addCondition)).toBe(true);
-        expect(root.querySelector('[data-slot="query-group"]')?.getAttribute('aria-label')).toBe('קבוצה 1 (התאמה לכולם)');
-        expect(root.querySelector('[role="combobox"]')?.getAttribute('aria-label')).toBe('שדה לתנאי 1');
+        expect(root.querySelector('[data-slot="query-group"]')?.getAttribute('aria-label')).toBe(interpolate(he.group, { n: 1, mode: he.matchAll }));
+        expect(root.querySelector('[role="combobox"]')?.getAttribute('aria-label')).toBe(interpolate(he.field, { n: 1 }));
         const firstCondition = root.querySelector<HTMLElement>('[data-slot="query-condition"]')!;
         expect(firstCondition.querySelectorAll('[role="combobox"]')[1]?.textContent?.trim()).toBe(he.operators.contains);
         const combinator = root.querySelector<HTMLElement>('[data-slot="query-combinator"]')!;
@@ -119,9 +120,15 @@ describe('ui-query-builder — he locale (T-12)', () => {
 });
 
 describe('ui-query-builder — small screens and touch (T-13)', () => {
-    it('at 320px stacks field, operator and value on separate rows in every condition, with nothing overflowing', async () => {
+    // Both directions: a physical-side margin or indent would push a mirrored row off the left edge.
+    it.each([{ dir: 'ltr', locale: undefined }, { dir: 'rtl', locale: 'he' }])(
+        'at 320px ($dir) stacks field, operator and value on separate rows in every condition, with nothing overflowing',
+        async ({ locale }) => {
         await page.viewport(320, 640);
-        const fixture = await render((h) => h.width.set('100%'));
+        const fixture = await render((h) => {
+            h.width.set('100%');
+            h.locale.set(locale);
+        });
         const rows = allRows(fixture);
         expect(rows).toHaveLength(9);
         for (const { field, operator, value } of rows) {
@@ -134,7 +141,8 @@ describe('ui-query-builder — small screens and touch (T-13)', () => {
         const overflowing = Array.from(root.querySelectorAll<HTMLElement>('button, input, [role="combobox"]'))
             .filter((el) => el.getBoundingClientRect().right > globalThis.innerWidth + 0.5 || el.getBoundingClientRect().left < -0.5);
         expect(overflowing).toEqual([]);
-    });
+        },
+    );
 
     it('gives every control a 44px touch target on a coarse pointer, on a 320px phone', async () => {
         await page.viewport(320, 640);
