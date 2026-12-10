@@ -90,7 +90,10 @@ function collectOverride<T>(state: Collecting<T>, placed: Placed<T>, seriesId: s
     state.collected.overrides.push({ seriesId, recurrenceId, start: placed.start, end: placed.end, ref: placed.item });
 }
 
-function collectSeries<T>(state: Collecting<T>, placed: Placed<T>, recurrence: ItemRecurrence & { rrule: string }): void {
+/** An item recurs when it has a rule or RDATEs: RFC 5545 lets RDATEs alone make the set (and a split can leave just those). */
+export const recurs = (recurrence: ItemRecurrence): boolean => !!recurrence.rrule || recurrence.rdates.length > 0;
+
+function collectSeries<T>(state: Collecting<T>, placed: Placed<T>, recurrence: ItemRecurrence): void {
     const { collected, adapter } = state;
     const seriesId = recurrence.seriesId ?? placed.id;
     if (collected.series.has(seriesId)) {
@@ -126,7 +129,7 @@ function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: In
         const placed: Placed<T> = { item, id, start: adapter.start(item, zone), end: adapter.end(item, zone) };
         const recurrence = adapter.recurrence(item, zone);
         if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) collectOverride(state, placed, recurrence.seriesId, recurrence.recurrenceId);
-        else if (recurrence?.rrule) collectSeries(state, placed, { ...recurrence, rrule: recurrence.rrule });
+        else if (recurrence !== undefined && recurs(recurrence)) collectSeries(state, placed, recurrence);
         else if (intersects(placed, range)) collected.singles.push({ ...base(item, adapter), key: id, start: placed.start, end: placed.end, isRecurring: false, isOverride: false });
     }
     return collected;

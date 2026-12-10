@@ -8,9 +8,12 @@
  */
 import { newItemId } from './adapter';
 import type { ItemRecurrence, SchedulerAdapter, SchedulerWrite } from './adapter';
+import { recurs } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { splitSeries } from './recurrence';
-import type { RecurrenceSource } from './types';
+import { formatRRule, parseRRule } from './rrule';
+import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
+import { fromZoned, zonedParts } from './zoned';
 
 /** Which occurrences of a recurring item an edit applies to. */
 export type SchedulerScope = 'this' | 'following' | 'all';
@@ -106,10 +109,26 @@ interface Series<T> {
     at: number;
 }
 
-/** Splits a series; `splitSeries` filters each list it is given, so both halves keep their lists. */
+/**
+ * Splits a series; `splitSeries` filters each list it is given, so both halves
+ * keep their lists. A series of RDATEs alone has no rule to cut: its dates are
+ * divided at `at`, which starts the following half.
+ */
 function splitAt(source: SeriesSource, at: number, seriesId: string): { original: SeriesSource; following: SeriesSource } {
+    if (!source.rrule) {
+        const [before, from] = [(date: number): boolean => date < at, (date: number): boolean => date > at];
+        return {
+            original: { ...source, exdates: source.exdates.filter(before), rdates: source.rdates.filter(before) },
+            following: { ...source, seriesId, start: at, end: at + source.end - source.start, exdates: source.exdates.filter(from), rdates: source.rdates.filter(from) },
+        };
+    }
     const { original, following } = splitSeries(source, at, seriesId);
     return { original: original as SeriesSource, following: following as SeriesSource };
+}
+
+/** Whether `item` is the recurring item of series `seriesId` (its series id is its own id unless it names one). */
+function isMasterOf<T>(seriesId: string, item: T, recurrence: ItemRecurrence | undefined, adapter: SchedulerAdapter<T>): recurrence is ItemRecurrence {
+    return recurrence !== undefined && recurs(recurrence) && (recurrence.seriesId ?? adapter.id(item)) === seriesId;
 }
 
 /**
@@ -124,8 +143,10 @@ function findSeries<T>(items: readonly T[], adapter: SchedulerAdapter<T>, occurr
     for (const item of items) {
         const recurrence = adapter.recurrence(item, zone);
         if (recurrence?.recurrenceId !== undefined && recurrence.seriesId === seriesId) overrides.push({ item, recurrenceId: recurrence.recurrenceId });
-        else if (recurrence?.rrule && (recurrence.seriesId ?? adapter.id(item)) === seriesId) found ??= { item, recurrence };
+        else if (isMasterOf(seriesId, item, recurrence, adapter)) found ??= { item, recurrence };
     }
+    // An override whose series is gone is shown on its own (task 3), so it is edited as a single item.
+    if (found === undefined && occurrence.isOverride) return undefined;
     if (found === undefined) throw new RangeError(`The series "${seriesId}" of occurrence "${occurrence.key}" is not among the items`);
     const { item, recurrence } = found;
     const source: SeriesSource = {
@@ -168,19 +189,101 @@ function seriesWrite<T>(adapter: SchedulerAdapter<T>, series: Pick<RecurrenceSou
     return { rrule: series.rrule ?? null, ...datesWrite(adapter, series) };
 }
 
+const DAY = 86_400_000;
+
+/** `instant`'s wall-clock reading in `zone`, as if that reading were UTC: differences are calendar days and time of day. */
+function wallClock(instant: number, zone: string): number {
+    const { year, month, day, hour, minute, second, millisecond } = zonedParts(instant, zone);
+    return Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
+}
+
+function fromWallClock(wall: number, zone: string): number {
+    const date = new Date(wall);
+    return fromZoned({
+        year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),
+        hour: date.getUTCHours(), minute: date.getUTCMinutes(), second: date.getUTCSeconds(), millisecond: date.getUTCMilliseconds(),
+    }, zone);
+}
+
+/** How far an occurrence moved on the series' wall clock: the whole move, and the calendar days in it. */
+interface WallMove {
+    zone: string;
+    wall: number;
+    days: number;
+}
+
+function wallMove(from: number, to: number, zone: string): WallMove {
+    const before = wallClock(from, zone);
+    const after = wallClock(to, zone);
+    const midnight = (wall: number): number => wall - (((wall % DAY) + DAY) % DAY);
+    return { zone, wall: after - before, days: Math.round((midnight(after) - midnight(before)) / DAY) };
+}
+
+/** A stored date moved the same way: same days later, same change of time of day, across a DST change too. */
+const moveDate = (move: WallMove, date: number): number => fromWallClock(wallClock(date, move.zone) + move.wall, move.zone);
+
+function movedUntil(until: RRuleUntil, move: WallMove): RRuleUntil {
+    switch (until.kind) {
+        case 'utc': return { kind: 'utc', epoch: moveDate(move, until.epoch) };
+        case 'date': {
+            const date = new Date(Date.UTC(until.year, until.month - 1, until.day + move.days));
+            return { kind: 'date', year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+        }
+        default: {
+            const date = new Date(Date.UTC(until.year, until.month - 1, until.day, until.hour, until.minute, until.second) + move.wall);
+            return {
+                kind: 'local', year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),
+                hour: date.getUTCHours(), minute: date.getUTCMinutes(), second: date.getUTCSeconds(),
+            };
+        }
+    }
+}
+
 /**
- * The same edit moved onto a series (or its following half): a new start
- * shifts the series, and its EXDATEs and RDATEs, by as much as the occurrence
- * moved, so a cancelled class stays cancelled; a new end keeps the
- * occurrence's new length. Dates the edit writes itself win.
+ * The rule's days moved by `days`: weekdays turn (an ordinal stays, so the
+ * second Monday becomes the second Tuesday) and month days shift. A move that
+ * would push a month day out of its month, or a rule that names months, cannot
+ * be expressed this way and is refused.
  */
-function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWrite<T>, occurrence: Occurrence<T>, series: Pick<RecurrenceSource, 'start'> & SeriesDates): SchedulerWrite<T> {
+function movedDays(rule: RRule, days: number): Pick<RRule, 'byDay' | 'byMonthDay'> {
+    if (days === 0) return {};
+    if (rule.byMonth !== undefined || rule.byMonthDay?.some(day => day < 1 || day + days < 1 || day + days > 28)) {
+        throw new RangeError('This series names its months or month days, so moving it to another day would change which dates it falls on; edit its rule instead');
+    }
+    const turn = (weekday: Weekday): Weekday => (((weekday + days) % 7) + 7) % 7 as Weekday;
+    return {
+        ...(rule.byDay ? { byDay: rule.byDay.map(entry => ({ ...entry, weekday: turn(entry.weekday) })) } : {}),
+        ...(rule.byMonthDay ? { byMonthDay: rule.byMonthDay.map(day => day + days) } : {}),
+    };
+}
+
+/**
+ * The same edit moved onto a series (or its following half). The rule's
+ * occurrences move as the acted-on occurrence moved on the series' wall clock:
+ * the start, every EXDATE and RDATE (so a cancelled class stays cancelled),
+ * UNTIL and the rule's days, so a class dragged from Saturday 09:00 to Sunday
+ * 09:00 recurs on Sundays at 09:00, across a DST change too. The series'
+ * length changes by as much as the occurrence's did, so an override's own
+ * length never spreads to the series. Dates the edit writes itself win.
+ */
+function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWrite<T>, occurrence: Occurrence<T>, series: SeriesSource): SchedulerWrite<T> {
     const newStart = changes.start ?? occurrence.start;
     const newEnd = changes.end ?? occurrence.end + (newStart - occurrence.start);
-    const delta = newStart - occurrence.start;
-    const shift = (dates: number[]): number[] => dates.map(date => date + delta);
-    const dates = delta === 0 ? {} : datesWrite(adapter, { exdates: shift(series.exdates), rdates: shift(series.rdates) });
-    return { ...dates, ...changes, start: series.start + delta, end: series.start + delta + (newEnd - newStart) };
+    const length = series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
+    const move = wallMove(occurrence.start, newStart, series.timeZone);
+    const start = moveDate(move, series.start);
+    if (move.wall === 0) return { ...changes, start, end: start + length };
+    const moved = {
+        // The following half of a split may be a single occurrence plus RDATEs, with no rule left.
+        ...(series.rrule ? { rrule: movedRule(series.rrule, move) } : {}),
+        ...datesWrite(adapter, { exdates: series.exdates.map(date => moveDate(move, date)), rdates: series.rdates.map(date => moveDate(move, date)) }),
+    };
+    return { ...moved, ...changes, start, end: start + length };
+}
+
+function movedRule(text: string, move: WallMove): string {
+    const rule = parseRRule(text);
+    return formatRRule({ ...rule, ...movedDays(rule, move.days), ...(rule.until ? { until: movedUntil(rule.until, move) } : {}) });
 }
 
 const movesTime = <T>(changes: SchedulerWrite<T>, occurrence: Occurrence<T>): boolean =>
@@ -242,7 +345,9 @@ function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter:
     const followingId = newItemId();
     const { original, following } = splitAt(series.source, at, followingId);
     const kept = adapter.write(series.item, seriesWrite(adapter, original), zone);
-    const split = adapter.write(series.item, { ...seriesWrite(adapter, following), id: followingId, start: following.start, end: following.end }, zone);
+    // The new half is its own series: a master that names itself as its series (an ICS UID) must not hand that name on.
+    const ownSeries = adapter.config.recurrence?.seriesId ? { seriesId: followingId } : {};
+    const split = adapter.write(series.item, { ...seriesWrite(adapter, following), ...ownSeries, id: followingId, start: following.start, end: following.end }, zone);
     const moved = adapter.write(split, shiftedForSeries(adapter, withoutSeriesFields(edit.changes), edit.occurrence, following), zone);
     const later = series.overrides.filter(override => override.recurrenceId >= at);
     const repointed = movesTime(edit.changes, edit.occurrence) ? [] : later.map(override => adapter.write(override.item, { seriesId: followingId }, zone));
@@ -276,6 +381,7 @@ export function deleteChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
         const ended = adapter.write(series.item, seriesWrite(adapter, original), zone);
         return { ...base, before: [series.item, ...overridesFrom(at)], after: [ended] };
     }
+    if (!adapter.config.recurrence?.exdates) throw new RangeError('Deleting one occurrence of a series needs `recurrence.exdates` in the adapter, to store the cancelled date');
     const excluded = adapter.write(series.item, { exdates: [...series.source.exdates, at] }, zone);
     const override = series.overrides.filter(candidate => candidate.recurrenceId === at).map(candidate => candidate.item);
     return { ...base, before: [series.item, ...override], after: [excluded] };

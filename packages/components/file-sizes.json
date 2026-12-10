@@ -7728,12 +7728,12 @@
       "lines": 684
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 12936,
-      "lines": 151
+      "bytes": 21157,
+      "lines": 228
     },
     "scheduler/changes.ts": {
-      "bytes": 14694,
-      "lines": 282
+      "bytes": 20544,
+      "lines": 388
     },
     "scheduler/dev.ts": {
       "bytes": 806,
@@ -7776,8 +7776,8 @@
       "lines": 162
     },
     "scheduler/occurrences.ts": {
-      "bytes": 9062,
-      "lines": 189
+      "bytes": 9283,
+      "lines": 192
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 28808,
