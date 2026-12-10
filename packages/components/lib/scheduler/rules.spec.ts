@@ -138,14 +138,14 @@ describe('host data', () => {
 
     it('a bound from the key\'s data uses each worker\'s contract; a worker without that data is never flagged', () => {
         const firstWeek = { ...ROSTER_OPTIONS, range: { start: ROSTER_RANGE.start, end: Date.parse('2026-03-22T23:00:00Z') } };
-        const contract = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 0, levels: [{ above: { fromKey: 'contractMinutes', plus: 5 * 60 }, severity: 'warning' }] });
+        const contract = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', levels: [{ above: { fromKey: 'contractMinutes', plus: 5 * 60 }, severity: 'warning' }] });
         const flagged = (keyData: RulesOptions<Shift>['keyData']): unknown[] =>
             evaluateRules(ROSTER_OCCURRENCES, [contract], { ...firstWeek, keyData }).violations.map(v => [v.key, v.value, v.bound]);
         // w11 works 46 h on a 20 h contract; everyone else stays within 40 h + 5 h.
         expect(flagged((...[, worker]) => CONTRACTS[worker])).toEqual([['w11', 46 * 60, 25 * 60]]);
         expect(flagged((...[, worker]) => (worker === 'w11' ? {} : CONTRACTS[worker]))).toEqual([]);
         // A level with only an upper bound reports that bound: a short week of at most 16 h (w01 works 8 h, w02 24 h).
-        const short = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 0, levels: [{ atMost: 16 * 60, severity: 'info' }] });
+        const short = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', levels: [{ atMost: 16 * 60, severity: 'info' }] });
         const week = [nurseShift('a', 'w01', 16), nurseShift('b', 'w02', 16), nurseShift('c', 'w02', 17), nurseShift('d', 'w02', 18)];
         const shortWeeks = evaluateRules(toOccurrences(week, shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences, [short], firstWeek).violations;
         expect(shortWeeks.map(v => [v.key, v.value, v.bound])).toEqual([['w01', 8 * 60, 16 * 60]]);
@@ -217,7 +217,7 @@ describe('previewChange', () => {
             ...ROSTER_RULES,
             nightsInARow,
             concurrency<Shift>({ dimension: 'ward', weight: shift => (shift.workerId === 'w01' ? 2 : 1), levels: [{ atLeast: 3, severity: 'warning' }, { atLeast: 5, severity: 'error' }] }),
-            minGap<Shift>({ id: 'rest-tiers', dimension: 'worker', minutes: 0, levels: [{ below: 8 * 60, severity: 'error' }, { below: 11 * 60, severity: 'warning' }] }),
+            minGap<Shift>({ id: 'rest-tiers', dimension: 'worker', levels: [{ below: 8 * 60, severity: 'error' }, { below: 11 * 60, severity: 'warning' }] }),
             maxPerPeriod<Shift>({ dimension: 'worker', period: 'day', max: 1, measure: 'count' }),
             withinWindows<Shift>({
                 dimension: 'worker',
@@ -364,12 +364,12 @@ describe('minGap lookaround', () => {
         const shifts: Shift[] = [nurseShift('sun', 'w01', 22), { ...nurseShift('mon', 'w01', 23), startsAt: berlin(23, 2), endsAt: berlin(23, 8) }];
         shifts[0] = { ...shifts[0], startsAt: berlin(22, 12), endsAt: berlin(22, 20) };
         const range = { start: Date.parse(berlin(23, 0)), end: Date.parse(berlin(24, 0)) };
-        const tiers = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: 11 * 60, severity: 'warning' }] });
+        const tiers = minGap<Shift>({ dimension: 'worker', levels: [{ below: 11 * 60, severity: 'warning' }] });
         const occurrences = toOccurrences(shifts, shiftAdapter, evaluationRange([tiers], { range, zone: ROSTER_ZONE }), ROSTER_ZONE).occurrences;
         expect(evaluateRules(occurrences, [tiers], { adapter: shiftAdapter, zone: ROSTER_ZONE, range }).violations.map(v => v.value)).toEqual([6 * 60]);
-        const perWorker = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: { fromKey: 'restMinutes' }, severity: 'warning' }] });
+        const perWorker = minGap<Shift>({ dimension: 'worker', levels: [{ below: { fromKey: 'restMinutes' }, severity: 'warning' }] });
         expect(ruleRange(perWorker, { range, zone: ROSTER_ZONE }).start).toBe(Date.parse(berlin(22, 0)));
-        const everyGap = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ severity: 'info' }] });
+        const everyGap = minGap<Shift>({ dimension: 'worker', levels: [{ severity: 'info' }] });
         expect(ruleRange(everyGap, { range, zone: ROSTER_ZONE }).start).toBe(Date.parse(berlin(22, 0)));
     });
 });
@@ -414,5 +414,10 @@ describe('types', () => {
         // @ts-expect-error the filter receives an Appt, which has no wardId
         noDoubleBooking<Appt>({ dimension: 'doctor', when: appt => appt.wardId === 'x' });
         expect(noDoubleBooking<Appt>({ dimension: 'doctor' }).groupBy).toBe('doctor');
+        // A limit or the levels that replace it, never neither.
+        // @ts-expect-error minGap needs minutes or levels
+        minGap<Shift>({ dimension: 'worker' });
+        // @ts-expect-error maxPerPeriod needs max or levels
+        maxPerPeriod<Shift>({ dimension: 'worker', period: 'week' });
     });
 });
