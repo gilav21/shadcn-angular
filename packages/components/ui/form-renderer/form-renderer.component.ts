@@ -105,11 +105,9 @@ export class FormRendererComponent implements FormRendererContext {
     /** Disabled by a parent form (Reactive Forms `disable()`). */
     protected readonly parentDisabled = signal(false);
     readonly formDisabled = computed(() => this.disabled() || this.parentDisabled());
-    private readonly submitAttempted = signal(false);
-    readonly submitted = this.submitAttempted.asReadonly();
     private readonly rebuilds = signal(0);
     readonly generation = this.rebuilds.asReadonly();
-    readonly requiredText = computed(() => this.t().required);
+    readonly strings = this.i18n.t;
     /** The last value the renderer itself produced; any other value was written from outside. */
     private produced: FormValue | undefined;
     protected readonly announcement = signal('');
@@ -175,7 +173,11 @@ export class FormRendererComponent implements FormRendererContext {
     /** Controls that cannot be cleared (radio, file, tags) follow an outside write only when rebuilt. */
     protected readonly rebuildOnOutsideWrite = effect(() => {
         const value = this.value();
-        if (value === this.produced) return;
+        // An equal copy (a store, a spread in a valueChange handler) is not a new value: rebuilding would drop focus.
+        if (this.produced !== undefined && sameValue(value, this.produced)) {
+            this.produced = value;
+            return;
+        }
         const first = this.produced === undefined;
         this.produced = value;
         if (!first) untracked(() => this.rebuilds.update((count) => count + 1));
@@ -215,7 +217,6 @@ export class FormRendererComponent implements FormRendererContext {
      * the first. Returns whether the form was submitted.
      */
     submit(): boolean {
-        this.submitAttempted.set(true);
         this.markAllTouched();
         if (!this.valid()) {
             // Cleared first and set after the render, so a repeated submit with the same count is announced again.
@@ -238,7 +239,6 @@ export class FormRendererComponent implements FormRendererContext {
         this.value.set(defaultFormValue(this.schema(), this.fieldTypes()));
         this.produced = this.value();
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
-        this.submitAttempted.set(false);
         this.announcement.set('');
         this.rebuilds.update((count) => count + 1);
     }

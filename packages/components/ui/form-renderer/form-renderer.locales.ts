@@ -20,8 +20,14 @@ export interface FormRendererLocale extends LocaleMeta {
     errorSummary: string;
     /** Announced after a valid submit. */
     submitted: string;
-    /** Read after a required group's legend, where no control can carry aria-required; the visible marker is an aria-hidden asterisk. */
+    /**
+     * Read after the label of a required field whose control cannot carry
+     * `aria-required` (a group, a button, a range, a canvas); the visible
+     * marker is an aria-hidden asterisk.
+     */
     required: string;
+    /** Placeholder of a `tags` field that sets none. */
+    addItem: string;
     /** The dev panel shown instead of a broken schema. */
     schemaIssues: string;
     url: string;
@@ -40,6 +46,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} fields need attention',
         submitted: 'Form submitted',
         required: 'required',
+        addItem: 'Add item',
         schemaIssues: 'This form cannot be shown: its schema has {count} problems',
         url: 'Enter a valid web address',
         minItems: 'Select at least {requiredCount}',
@@ -56,6 +63,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} שדות דורשים תיקון',
         submitted: 'הטופס נשלח',
         required: 'חובה',
+        addItem: 'הוספת פריט',
         schemaIssues: 'לא ניתן להציג את הטופס: נמצאו {count} בעיות בהגדרה שלו',
         url: 'יש להזין כתובת אינטרנט תקינה',
         minItems: 'יש לבחור לפחות {requiredCount}',
@@ -72,6 +80,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} حقول تحتاج إلى تصحيح',
         submitted: 'تم إرسال النموذج',
         required: 'مطلوب',
+        addItem: 'إضافة عنصر',
         schemaIssues: 'لا يمكن عرض هذا النموذج: في مخططه {count} مشكلات',
         url: 'أدخل عنوان ويب صالحًا',
         minItems: 'اختر {requiredCount} على الأقل',
@@ -87,6 +96,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} Felder müssen korrigiert werden',
         submitted: 'Formular gesendet',
         required: 'Pflichtfeld',
+        addItem: 'Eintrag hinzufügen',
         schemaIssues: 'Dieses Formular kann nicht angezeigt werden: sein Schema hat {count} Fehler',
         url: 'Geben Sie eine gültige Webadresse ein',
         minItems: 'Wählen Sie mindestens {requiredCount}',
@@ -102,6 +112,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} champs à corriger',
         submitted: 'Formulaire envoyé',
         required: 'obligatoire',
+        addItem: 'Ajouter un élément',
         schemaIssues: 'Ce formulaire ne peut pas être affiché : son schéma comporte {count} problèmes',
         url: 'Saisissez une adresse web valide',
         minItems: 'Sélectionnez au moins {requiredCount}',
@@ -117,6 +128,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} campos necesitan corrección',
         submitted: 'Formulario enviado',
         required: 'obligatorio',
+        addItem: 'Añadir elemento',
         schemaIssues: 'No se puede mostrar este formulario: su esquema tiene {count} problemas',
         url: 'Introduce una dirección web válida',
         minItems: 'Selecciona al menos {requiredCount}',
@@ -132,6 +144,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} 件の項目を修正してください',
         submitted: 'フォームを送信しました',
         required: '必須',
+        addItem: '項目を追加',
         schemaIssues: 'このフォームは表示できません: スキーマに {count} 件の問題があります',
         url: '有効なウェブアドレスを入力してください',
         minItems: '{requiredCount} 個以上選択してください',
@@ -147,6 +160,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '有 {count} 个字段需要修改',
         submitted: '表单已提交',
         required: '必填',
+        addItem: '添加项目',
         schemaIssues: '无法显示此表单：其架构有 {count} 个问题',
         url: '请输入有效的网址',
         minItems: '请至少选择 {requiredCount} 项',
@@ -162,6 +176,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: 'Нужно исправить полей: {count}',
         submitted: 'Форма отправлена',
         required: 'обязательно',
+        addItem: 'Добавить элемент',
         schemaIssues: 'Форму нельзя показать: в её схеме проблем — {count}',
         url: 'Введите корректный веб-адрес',
         minItems: 'Выберите не меньше {requiredCount}',
@@ -177,6 +192,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         errorSummary: '{count} campos precisam de correção',
         submitted: 'Formulário enviado',
         required: 'obrigatório',
+        addItem: 'Adicionar item',
         schemaIssues: 'Não é possível exibir este formulário: o esquema tem {count} problemas',
         url: 'Insira um endereço da web válido',
         minItems: 'Selecione pelo menos {requiredCount}',

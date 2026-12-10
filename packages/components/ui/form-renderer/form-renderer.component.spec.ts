@@ -2,7 +2,7 @@ import { Component, signal, type Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it } from 'vitest';
-import { pruneHiddenValues, validateFormValue, type FormSchema, type FormValue } from '../../lib/form-schema';
+import { pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormSchema, type FormValue } from '../../lib/form-schema';
 import { CheckboxComponent } from '../checkbox';
 import { ChipListComponent } from '../chip-list';
 import { ColorPickerComponent } from '../color-picker';
@@ -24,6 +24,7 @@ import { SwitchComponent } from '../switch';
 import { TextareaComponent } from '../textarea';
 import { TimePickerComponent } from '../time-picker';
 import { ToggleGroupComponent } from '../toggle-group';
+import { FORM_BUILT_IN_BINDINGS } from './form-renderer.bindings';
 import { FormRendererComponent } from './form-renderer.component';
 import { JOB_APPLICATION } from './__fixtures__/job-application';
 
@@ -70,6 +71,19 @@ const controlIn = <T>(key: string, type: Type<T>): T[] =>
         .map((debug) => debug.componentInstance as T);
 const labelText = (key: string): string => fieldOf(key)?.querySelector(':is([data-slot="field-label"], [data-slot="field-legend"])')?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
 const nativeIn = (key: string, selector = 'input'): HTMLInputElement => fieldOf(key)?.querySelector(selector) as HTMLInputElement;
+
+/**
+ * The field's `<label for>` names an element inside its control, and that element
+ * says required: by `aria-required` where its role takes it, else the label text does.
+ */
+function labelNamesRequiredControl(key: string): boolean {
+    const label = fieldOf(key)?.querySelector('label');
+    const target = label?.htmlFor ? document.getElementById(label.htmlFor) : null;
+    if (!target?.closest(`[data-slot="form-renderer-field"][data-key="${key}"] [data-slot="form-renderer-control"]`)) return false;
+    return FORM_BUILT_IN_BINDINGS[key as BuiltInFormFieldType].ariaRequired
+        ? target.getAttribute('aria-required') === 'true'
+        : !target.hasAttribute('aria-required') && (label?.textContent ?? '').includes('(required)');
+}
 
 async function type(key: string, text: string, selector = 'input'): Promise<void> {
     const input = nativeIn(key, selector);
@@ -124,13 +138,28 @@ describe('T-1 rendering', () => {
             ['tags', ChipListComponent], ['slider', SliderComponent], ['rating', RatingComponent], ['color', ColorPickerComponent],
             ['otp', InputOTPComponent], ['signature', SignaturePadComponent], ['file', FileUploadComponent], ['toggle-group', ToggleGroupComponent],
         ];
-        await render({ version: 1, nodes: types.map(([fieldType]) => ({ kind: 'field', key: fieldType, type: fieldType, label: fieldType, options })) });
+        await render({
+            version: 1,
+            description: 'Every built-in type, each required.',
+            nodes: [
+                { kind: 'text', text: 'Fill in every field.' },
+                ...types.map(([fieldType]): FormNode => ({ kind: 'field', key: fieldType, type: fieldType, label: fieldType, options, validators: [{ kind: 'required' }] })),
+            ],
+        });
         for (const [key, control] of types) {
             expect(controlIn(key, control).length, key).toBeGreaterThan(0);
         }
         expect(controlIn('checkboxes', CheckboxComponent)).toHaveLength(2);
-        const input = controlIn('password', InputComponent)[0];
-        expect(input.type()).toBe('password');
+        expect(['email', 'url', 'password'].map((key) => controlIn(key, InputComponent)[0].type())).toEqual(['email', 'url', 'password']);
+        expect(root().querySelector('[data-slot="form-renderer-text"]')?.textContent?.trim()).toBe('Fill in every field.');
+        expect(root().querySelector('[data-slot="form-renderer-description"]')?.textContent?.trim()).toBe('Every built-in type, each required.');
+
+        const labelled = types.map(([key]) => key).filter((key) => FORM_BUILT_IN_BINDINGS[key as BuiltInFormFieldType].labelling !== 'group');
+        expect(labelled.filter((key) => !labelNamesRequiredControl(key))).toEqual([]);
+        // A reset rebuilds every control; the new elements must be wired again.
+        renderer().reset();
+        await settle();
+        expect(labelled.filter((key) => !labelNamesRequiredControl(key))).toEqual([]);
     });
 
     it('an empty schema renders no fields and a valid form', async () => {
@@ -166,6 +195,12 @@ describe('T-2 value', () => {
         expect(controlIn('dateOfBirth', DatePickerComponent)[0].date()).toEqual(new Date(1985, 5, 1));
         expect(controlIn('skills', CheckboxComponent).map((box) => box.checked())).toEqual([false, false, true, false]);
         expect(controlIn('needsVisa', SwitchComponent)[0].checked()).toBe(false);
+
+        // An equal copy, as a store or a spreading valueChange handler hands back, keeps the controls (and focus).
+        const firstName = controlIn('firstName', InputComponent)[0];
+        host.value.set({ ...host.value() });
+        await settle();
+        expect(controlIn('firstName', InputComponent)[0]).toBe(firstName);
     });
 
     it('option values keep their type, and an outside write reaches radio, select, toggle group, tags and file controls', async () => {
@@ -230,6 +265,15 @@ describe('T-4 validation display', () => {
         renderer().markAllTouched();
         await settle();
         expect(root().querySelectorAll('[data-slot="field-error"]')).toHaveLength(Object.keys(renderer().errors()).length);
+    });
+
+    it('a field revealed after a failed submit shows its error without being touched', async () => {
+        await render();
+        renderer().submit();
+        await settle();
+        controlIn('needsVisa', SwitchComponent)[0].checked.set(true);
+        await settle();
+        expect(fieldOf('visaType')?.querySelector('[data-slot="field-error"]')?.textContent?.trim()).toBe('This field is required');
     });
 
     it('a he locale shows the field locale messages', async () => {

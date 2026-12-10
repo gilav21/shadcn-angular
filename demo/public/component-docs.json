@@ -8805,7 +8805,7 @@
             {
               "name": "showErrors",
               "type": "unknown",
-              "description": ""
+              "description": "A submit touches every field, hidden ones too, so a field revealed after it shows its errors at once."
             },
             {
               "name": "value",
@@ -8842,7 +8842,7 @@
             {
               "name": "showErrors",
               "type": "unknown",
-              "description": ""
+              "description": "A submit touches every field, hidden ones too, so a field revealed after it shows its errors at once."
             },
             {
               "name": "value",

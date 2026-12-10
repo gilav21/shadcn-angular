@@ -10,6 +10,7 @@ import {
     type FormValue,
     type FormValueReader,
 } from '../../lib/form-schema';
+import type { FormRendererLocale } from './form-renderer.locales';
 
 /** What a field of `<ui-form-renderer>` reads from its form. */
 export interface FormRendererContext {
@@ -19,15 +20,13 @@ export interface FormRendererContext {
     readonly textLocale: Signal<string>;
     /** Whether the whole form is disabled (input, Reactive Forms or Signal Forms). */
     readonly formDisabled: Signal<boolean>;
-    /** Set once a submit was attempted: every error shows from then on. */
-    readonly submitted: Signal<boolean>;
     readonly fieldTypes: Signal<readonly FormFieldTypeDefinition[]>;
     /** Writes one field's value. */
     setFieldValue(key: string, value: unknown): void;
     /** Marks a field touched; the renderer also reports it to a parent form. */
     touchField(key: string): void;
-    /** Read after a required group's legend, where no control can carry `aria-required`. */
-    readonly requiredText: Signal<string>;
+    /** The form's UI strings in its language. */
+    readonly strings: Signal<FormRendererLocale>;
     /** Bumped when the value is replaced from outside, so controls that cannot be cleared are rebuilt. */
     readonly generation: Signal<number>;
 }

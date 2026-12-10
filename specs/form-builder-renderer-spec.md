@@ -498,3 +498,44 @@ option labels unchecked).
 - *Two writes without change detection between them* (a host `value.set` and
   then a control event in the same tick) lose the first write, as for any
   two-way `model()`. The tests settle between them.
+- *`aria-required` only where the role takes it.* A binding says whether its
+  target's role supports `aria-required` (textbox, combobox, checkbox, switch,
+  radiogroup). The date and color buttons, the slider's range input, the
+  signature canvas, groups and custom types get a screen-reader "(required)"
+  in their label or legend instead.
+- *Rewiring.* The id/ARIA wiring re-runs after every rebuild of the controls
+  (it reads `generation`), so a reset or an outside write does not strand the
+  label's `for`.
+- *An equal copy is not an outside write.* A value equal key by key to the one
+  the renderer produced (a store, a `{...$event}` handler) does not rebuild the
+  controls, so focus stays. A real outside write does rebuild them, and focus
+  inside the form is lost: that is the price of reaching controls that keep
+  their own state.
+- *No separate "submitted" flag.* A submit touches every field, hidden ones
+  included, so a field revealed after a failed submit shows its error at once.
+  A schema switch after a submit starts its new fields untouched.
+- *Open for task 4:* the error summary reads "1 fields need attention" for a
+  single error. It needs a singular form, which belongs to T-8.
+
+**Review round 1 (task 3): 80.** Fixed: groups (checkboxes, rating, otp, file,
+toggle-group) report `aria-invalid` on their fieldset and say "required" in
+the legend; time and duration became groups; touched is ignored while focus
+moves inside the field; outside writes rebuild the controls; the live region
+stays in the accessibility tree; phone targets only the tel input; the section
+uses `cn()`. Tests were added for numeric option values and for outside writes
+to radio, select, toggle group, tags and file. The registry got its category,
+description and tags. Mutation check: **18/18 killed**.
+
+**Review round 2 (task 3): 82.** Fixed: controls are rewired after a rebuild;
+`aria-required` is kept off roles that do not support it; an equal copy does
+not rebuild; the redundant submitted flag was removed; effects became
+`protected readonly` fields; the tags placeholder now comes from the locale.
+T-1 checks, for every label/inline type, that the label's `for` names an
+element inside the control and that the field reads as required, both before
+and after a reset. Mutation check: **24/24 killed**. The added breaks:
+- not rewired after a rebuild;
+- the target gets no id;
+- `aria-required` set on any role;
+- an equal copy rebuilds;
+- a submit does not touch hidden fields;
+- the slider target is wrong.

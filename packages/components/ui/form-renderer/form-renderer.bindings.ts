@@ -18,9 +18,16 @@ export type FormFieldLabelling = 'label' | 'inline' | 'group';
 export interface FormBuiltInBinding {
     readonly labelling: FormFieldLabelling;
     readonly target: string;
+    /**
+     * Whether the target's role takes `aria-required` (textbox, combobox,
+     * checkbox, radiogroup…). A button, a range or a canvas does not: such a
+     * field says "required" in its label text instead, as a group does.
+     */
+    readonly ariaRequired: boolean;
 }
 
-const TEXT_INPUT: FormBuiltInBinding = { labelling: 'label', target: 'input' };
+const TEXT_INPUT: FormBuiltInBinding = { labelling: 'label', target: 'input', ariaRequired: true };
+const GROUP: FormBuiltInBinding = { labelling: 'group', target: '', ariaRequired: false };
 
 /** One entry per built-in type; the template's `@switch` renders the control itself. */
 export const FORM_BUILT_IN_BINDINGS: Readonly<Record<BuiltInFormFieldType, FormBuiltInBinding>> = {
@@ -28,32 +35,33 @@ export const FORM_BUILT_IN_BINDINGS: Readonly<Record<BuiltInFormFieldType, FormB
     email: TEXT_INPUT,
     url: TEXT_INPUT,
     password: TEXT_INPUT,
-    textarea: { labelling: 'label', target: 'textarea' },
+    textarea: { labelling: 'label', target: 'textarea', ariaRequired: true },
     number: TEXT_INPUT,
     currency: TEXT_INPUT,
-    phone: { labelling: 'label', target: 'input[type="tel"]' },
-    date: { labelling: 'label', target: 'button' },
-    time: { labelling: 'group', target: '' },
-    duration: { labelling: 'group', target: '' },
-    select: { labelling: 'label', target: '[role="combobox"]' },
-    radio: { labelling: 'group', target: '[role="radiogroup"]' },
-    checkbox: { labelling: 'inline', target: 'input' },
-    switch: { labelling: 'inline', target: '[role="switch"]' },
-    checkboxes: { labelling: 'group', target: '' },
+    phone: { labelling: 'label', target: 'input[type="tel"]', ariaRequired: true },
+    date: { labelling: 'label', target: 'button', ariaRequired: false },
+    time: GROUP,
+    duration: GROUP,
+    select: { labelling: 'label', target: '[role="combobox"]', ariaRequired: true },
+    radio: { labelling: 'group', target: '[role="radiogroup"]', ariaRequired: true },
+    checkbox: { labelling: 'inline', target: 'input', ariaRequired: true },
+    switch: { labelling: 'inline', target: '[role="switch"]', ariaRequired: true },
+    checkboxes: GROUP,
     tags: TEXT_INPUT,
-    slider: TEXT_INPUT,
-    rating: { labelling: 'group', target: '' },
-    color: { labelling: 'label', target: 'button' },
-    otp: { labelling: 'group', target: '' },
-    signature: { labelling: 'group', target: 'canvas' },
-    file: { labelling: 'group', target: '' },
-    'toggle-group': { labelling: 'group', target: '' },
+    slider: { labelling: 'label', target: 'input', ariaRequired: false },
+    rating: GROUP,
+    color: { labelling: 'label', target: 'button', ariaRequired: false },
+    otp: GROUP,
+    signature: { labelling: 'group', target: 'canvas', ariaRequired: false },
+    file: GROUP,
+    'toggle-group': GROUP,
 };
 
 /** A custom type renders through the outlet: a `<label for>` naming the first focusable element it draws. */
 export const FORM_CUSTOM_BINDING: FormBuiltInBinding = {
     labelling: 'label',
     target: 'input, textarea, select, button, [tabindex]:not([tabindex="-1"])',
+    ariaRequired: false,
 };
 
 const pad = (n: number): string => String(n).padStart(2, '0');

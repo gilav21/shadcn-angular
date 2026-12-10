@@ -112,11 +112,14 @@ export class FormRendererFieldComponent {
     protected readonly placeholder = computed(() => this.text(this.node().placeholder));
 
     protected readonly classes = computed(() => cn(this.class()));
-    protected readonly requiredText = this.form.requiredText;
+    protected readonly strings = this.form.strings;
+    /** Whether "required" must be spoken from the label text, because the control cannot carry `aria-required`. */
+    protected readonly requiredInText = computed(() => this.required() && !this.binding().ariaRequired);
     protected readonly required = computed(() => this.model().state().required);
     protected readonly disabled = computed(() => this.form.formDisabled() || !this.model().state().enabled);
     protected readonly errors = computed(() => this.model().errors());
-    protected readonly showErrors = computed(() => (this.model().touched() || this.form.submitted()) && this.errors().length > 0);
+    /** A submit touches every field, hidden ones too, so a field revealed after it shows its errors at once. */
+    protected readonly showErrors = computed(() => this.model().touched() && this.errors().length > 0);
     protected readonly describedBy = computed(() => {
         const ids = [this.description() ? this.descriptionId() : '', this.showErrors() ? this.errorId() : ''].filter(Boolean);
         return ids.length > 0 ? ids.join(' ') : null;
@@ -181,17 +184,21 @@ export class FormRendererFieldComponent {
         return { [binding.output ?? 'valueChange']: (value: unknown) => this.set(binding.fromControl ? binding.fromControl(value) : value) };
     });
 
-    constructor() {
-        // The chip list is ControlValueAccessor-only: it has no input for its chips.
-        effect(() => {
-            const chips = this.chipList();
-            if (chips) chips.writeValue(this.list().map(String));
-        });
-        // The controls do not all take an id or ARIA inputs, so the field writes them onto the element the label names.
-        afterRenderEffect({
-            write: () => this.wireTarget(),
-        });
-    }
+    /** The chip list is ControlValueAccessor-only: it has no input for its chips. */
+    protected readonly writeChips = effect(() => {
+        const chips = this.chipList();
+        if (chips) chips.writeValue(this.list().map(String));
+    });
+    /**
+     * The controls do not all take an id or ARIA inputs, so the field writes them
+     * onto the element the label names, again after every rebuild.
+     */
+    protected readonly wireControl = afterRenderEffect({
+        write: () => {
+            this.generation();
+            this.wireTarget();
+        },
+    });
 
     /** A schema `props` entry, for the controls' optional inputs. */
     protected prop(name: string): unknown {
@@ -305,7 +312,7 @@ export class FormRendererFieldComponent {
             setAttribute(element, 'aria-describedby', this.describedBy());
         }
         element.setAttribute('aria-invalid', String(this.showErrors()));
-        element.setAttribute('aria-required', String(this.required()));
+        if (this.binding().ariaRequired) element.setAttribute('aria-required', String(this.required()));
     }
 }
 
