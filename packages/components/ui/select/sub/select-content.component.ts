@@ -13,7 +13,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { cn, getClippingRect } from '../../../lib/utils';
 import { jumpIndex } from '../../../lib/typeahead';
-import { SELECT, revealSelectOption, selectItemText } from '../select.component';
+import { isSelectItemDisabled, SELECT, revealSelectOption, selectItemText } from '../select.component';
 
 @Component({
     selector: 'ui-select-content',
@@ -203,7 +203,7 @@ export class SelectContentComponent implements AfterViewInit {
         }
 
         const rows = Array.from(this.contentEl.nativeElement.querySelectorAll<HTMLElement>('[data-slot="select-item"]'));
-        const items = rows.filter(row => !row.hasAttribute('data-disabled'));
+        const items = rows.filter(row => !isSelectItemDisabled(row));
 
         if (!items.length || this.focusByKey(event, rows)) return;
         this.walkItems(event, items);
@@ -234,7 +234,7 @@ export class SelectContentComponent implements AfterViewInit {
     /** Typing, Home, End, PageUp and PageDown focus an item; `true` when the key was one of them. */
     private focusByKey(event: KeyboardEvent, rows: readonly HTMLElement[]): boolean {
         const current = rows.indexOf(this.document.activeElement as HTMLElement);
-        const isEnabled = (i: number): boolean => !rows[i].hasAttribute('data-disabled');
+        const isEnabled = (i: number): boolean => !isSelectItemDisabled(rows[i]);
         const target = this.select?.typeahead.handle(event, rows.map(selectItemText), current, isEnabled)
             ?? jumpIndex(event.key, current, rows.length, isEnabled);
         if (target === null) return false;

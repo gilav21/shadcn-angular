@@ -37,6 +37,11 @@ export function revealSelectOption(list: HTMLElement, option: HTMLElement): void
     list.scrollTop += Math.max(0, option.getBoundingClientRect().bottom - listBottom);
 }
 
+/** Whether a projected `<ui-select-item>` is marked disabled (it carries `data-disabled`). */
+export function isSelectItemDisabled(item: HTMLElement): boolean {
+    return item.dataset['disabled'] !== undefined;
+}
+
 /** The visible text of a projected `<ui-select-item>`, whitespace collapsed. */
 export function selectItemText(item: HTMLElement): string {
     return (item.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -592,7 +597,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
             : [...this.itemElements].map(([value, item]) => ({
                 value: value as T,
                 label: selectItemText(item),
-                disabled: item.hasAttribute('data-disabled'),
+                disabled: isSelectItemDisabled(item),
             }));
         const current = rows.findIndex(row => row.value === this.internalValue());
         const target = this.typeahead.handle(event, rows.map(row => row.label), current, i => !rows[i].disabled);
