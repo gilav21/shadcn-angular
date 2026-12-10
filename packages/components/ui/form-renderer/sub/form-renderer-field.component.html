@@ -24,13 +24,13 @@
         <div data-slot="form-renderer-control">
           <ng-container [ngTemplateOutlet]="control" />
         </div>
-        <ui-field-label [for]="id()">{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /><ng-container [ngTemplateOutlet]="requiredText" /></ui-field-label>
+        <ui-field-label [for]="id()" [attr.id]="labelId()">{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /><ng-container [ngTemplateOutlet]="requiredText" /></ui-field-label>
       </ui-field>
       <ng-container [ngTemplateOutlet]="help" />
     }
     @default {
       <ui-field>
-        <ui-field-label [for]="id()">{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /><ng-container [ngTemplateOutlet]="requiredText" /></ui-field-label>
+        <ui-field-label [for]="id()" [attr.id]="labelId()">{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /><ng-container [ngTemplateOutlet]="requiredText" /></ui-field-label>
         <div data-slot="form-renderer-control">
           <ng-container [ngTemplateOutlet]="control" />
         </div>
@@ -107,7 +107,7 @@
       }
       @case ('slider') {
         <ui-slider [value]="number() ?? numberProp('min') ?? 0" (valueChange)="set($event)" [min]="numberProp('min') ?? 0"
-          [max]="numberProp('max') ?? 100" [step]="numberProp('step') ?? 1" [ariaLabel]="label()" [disabled]="disabled()" />
+          [max]="numberProp('max') ?? 100" [step]="numberProp('step') ?? 1" [disabled]="disabled()" />
       }
       @case ('rating') {
         <ui-rating [value]="number() ?? 0" (valueChange)="set($event)" [max]="numberProp('max') ?? 5" [ariaLabel]="label()" [disabled]="disabled()" />

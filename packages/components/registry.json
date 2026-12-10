@@ -6913,7 +6913,7 @@
       "form",
       "schema",
       "dynamic-form",
-      "json-schema",
+      "form-builder",
       "validation"
     ],
     "files": [

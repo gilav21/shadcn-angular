@@ -309,6 +309,8 @@ export class FormRendererFieldComponent {
         if (!element) return;
         if (!group) {
             element.id = this.id();
+            // A control that names itself (a placeholder, "Amount") would hide the label: labelledby outranks aria-label.
+            element.setAttribute('aria-labelledby', this.labelId());
             setAttribute(element, 'aria-describedby', this.describedBy());
         }
         element.setAttribute('aria-invalid', String(this.showErrors()));

@@ -331,7 +331,7 @@ decision**, following `project_datatable-rte-addon-split` precedent.
 |---|------|--------|--------|-----------|-------|---------------|
 | 1 | Decide + log closure/addon split; write failing T-3, T-12 (unit part); fixtures | UC-4, UC-10 | ⚠️ Capped (3 rounds) | 2026-12-10 20:55 | 88 | Reviewed with task 2 (its tests only make sense with the lib). Fixtures are real-shaped and carried every review round; the reviewers kept finding malformed-JSON classes, so a casebook of stored-schema shapes up front would have saved two rounds. |
 | 2 | Implement `lib/form-schema.ts` (types, schema validation, value validation, defaults, visibility via `evaluateQuery`) | UC-4, UC-5, UC-10 | ⚠️ Capped (3 rounds) | 2026-12-10 20:55 | 88 | 100% covered, 31 tests, 20/20 mutations killed; rules reuse `compileQuery`/`validateQuery`. Scores 86 → 86 → 88; round 3's findings are fixed after the cap (see log), only nits remain. |
-| 3 | Write failing T-1, T-2, T-4, T-5, T-13; implement renderer core, bindings table, field/section subs | UC-1…UC-5, UC-11 | ⬜ Not started | — | — | — |
+| 3 | Write failing T-1, T-2, T-4, T-5, T-13; implement renderer core, bindings table, field/section subs | UC-1…UC-5, UC-11 | ⚠️ Capped (3 rounds) | 2026-12-10 21:59 | 82 | Accessibility wiring dominated all three rounds: the controls name and describe themselves inconsistently, so the field writes id, labelledby, describedby, invalid and required onto a per-type target, and the tests now check the accessible name. Round-3 findings were fixed after the cap; 26/26 mutations killed. |
 | 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⬜ Not started | — | — | — |
 | 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⬜ Not started | — | — | — |
 | 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⬜ Not started | — | — | — |
@@ -539,3 +539,21 @@ and after a reset. Mutation check: **24/24 killed**. The added breaks:
 - an equal copy rebuilds;
 - a submit does not touch hidden fields;
 - the slider target is wrong.
+
+**Review round 3 (task 3): 82 — cap reached; row marked ⚠️ 82.** Fixed after
+the cap, because they are real UC-11 defects: a control that names itself
+(select's placeholder, currency's "Amount", slider's `ariaLabel`) hid the
+schema label. The field now points every labelled target at its label with
+`aria-labelledby`, which outranks `aria-label`, and the slider no longer passes
+`ariaLabel`. T-1's helper resolves the accessible name in accname order and
+requires it to start with the field label. T-5 covers `enabledWhen`. The
+`json-schema` registry tag was dropped, because JSON Schema is out of scope
+(§1.4). Mutation check: **26/26 killed**. The added breaks: the control names
+itself; `enabledWhen` ignored.
+**Open nits (not fixed):**
+- `aria-invalid` is still written onto group fieldsets and onto the date and
+  color buttons, where ARIA 1.2 deprecates it. T-18 (axe, task 7) decides
+  whether it stays.
+- The error-summary test compares the count against the same expression the
+  component uses. Task 4's T-8 must use a field that fails two checks, to pin
+  fields counted rather than errors.

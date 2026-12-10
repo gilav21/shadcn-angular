@@ -72,17 +72,31 @@ const controlIn = <T>(key: string, type: Type<T>): T[] =>
 const labelText = (key: string): string => fieldOf(key)?.querySelector(':is([data-slot="field-label"], [data-slot="field-legend"])')?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
 const nativeIn = (key: string, selector = 'input'): HTMLInputElement => fieldOf(key)?.querySelector(selector) as HTMLInputElement;
 
+/** The accessible name by accname precedence: `aria-labelledby`, then `aria-label`, then the `<label>`s. */
+function accessibleName(element: HTMLElement): string {
+    const ids = element.getAttribute('aria-labelledby');
+    const ariaLabel = element.getAttribute('aria-label');
+    let name: string;
+    if (ids) name = ids.split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    else if (ariaLabel) name = ariaLabel;
+    else name = Array.from((element as HTMLInputElement).labels ?? []).map((label) => label.textContent ?? '').join(' ');
+    return name.replaceAll(/\s+/g, ' ').trim();
+}
+
 /**
- * The field's `<label for>` names an element inside its control, and that element
- * says required: by `aria-required` where its role takes it, else the label text does.
+ * The field's `<label for>` names an element inside its control; that element's
+ * accessible name is the field label; and it says required: by `aria-required`
+ * where its role takes it, else in its name.
  */
 function labelNamesRequiredControl(key: string): boolean {
     const label = fieldOf(key)?.querySelector('label');
     const target = label?.htmlFor ? document.getElementById(label.htmlFor) : null;
     if (!target?.closest(`[data-slot="form-renderer-field"][data-key="${key}"] [data-slot="form-renderer-control"]`)) return false;
+    const name = accessibleName(target);
+    if (name.split(' ')[0] !== key) return false;
     return FORM_BUILT_IN_BINDINGS[key as BuiltInFormFieldType].ariaRequired
         ? target.getAttribute('aria-required') === 'true'
-        : !target.hasAttribute('aria-required') && (label?.textContent ?? '').includes('(required)');
+        : !target.hasAttribute('aria-required') && name.includes('(required)');
 }
 
 async function type(key: string, text: string, selector = 'input'): Promise<void> {
@@ -333,14 +347,17 @@ describe('T-5 conditional fields', () => {
             nodes: [
                 { kind: 'field', key: 'company', type: 'switch', label: 'Registered company' },
                 { kind: 'field', key: 'vat', type: 'text', label: 'VAT number', requiredWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'company', operator: 'isTrue' }] } },
+                { kind: 'field', key: 'companyName', type: 'text', label: 'Company name', enabledWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'company', operator: 'isTrue' }] } },
             ],
         });
         expect(nativeIn('vat').getAttribute('aria-required')).toBe('false');
         expect(labelText('vat')).toBe('VAT number');
+        expect(nativeIn('companyName').disabled).toBe(true);
         controlIn('company', SwitchComponent)[0].checked.set(true);
         await settle();
         expect(nativeIn('vat').getAttribute('aria-required')).toBe('true');
         expect(labelText('vat')).toBe('VAT number *');
+        expect(nativeIn('companyName').disabled).toBe(false);
     });
 });
 
