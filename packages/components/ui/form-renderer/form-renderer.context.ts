@@ -1,4 +1,4 @@
-import { computed, InjectionToken, signal, type Signal } from '@angular/core';
+import { computed, InjectionToken, signal, type Signal, type TemplateRef } from '@angular/core';
 import {
     fieldRuleState,
     validateFieldValue,
@@ -10,6 +10,7 @@ import {
     type FormValue,
     type FormValueReader,
 } from '../../lib/form-schema';
+import type { FormFieldTemplateContext } from './form-renderer.directives';
 import type { FormRendererLocale } from './form-renderer.locales';
 
 /** What a field of `<ui-form-renderer>` reads from its form. */
@@ -29,6 +30,8 @@ export interface FormRendererContext {
     readonly strings: Signal<FormRendererLocale>;
     /** Bumped when the value is replaced from outside, so controls that cannot be cleared are rebuilt. */
     readonly generation: Signal<number>;
+    /** The consumer's `uiFormField` templates, by field type. */
+    readonly fieldTemplates: Signal<ReadonlyMap<string, TemplateRef<FormFieldTemplateContext>>>;
 }
 
 export const FORM_RENDERER = new InjectionToken<FormRendererContext>('FORM_RENDERER');

@@ -8760,6 +8760,34 @@
           "methods": []
         },
         {
+          "className": "FormFieldTemplateDirective",
+          "file": "packages/components/ui/form-renderer/form-renderer.directives.ts",
+          "kind": "directive",
+          "selector": "ng-template[uiFormField]",
+          "description": "Renders every field of one type with your template instead of the built-in control. The renderer keeps the label, description and error; the template draws the control and wires it through `ctx`. ```html <ng-template uiFormField=\"text\" let-ctx> <input [id]=\"ctx.id\" [value]=\"ctx.value\" [attr.aria-describedby]=\"ctx.describedBy\" [attr.aria-invalid]=\"ctx.invalid\" (input)=\"ctx.setValue($any($event.target).value)\" /> </ng-template> ```",
+          "inputs": [
+            {
+              "name": "type",
+              "type": "string",
+              "description": "The field type this template renders, built-in or custom.",
+              "required": true,
+              "default": "{ alias: 'uiFormField' }"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "FormRendererActionsComponent",
+          "file": "packages/components/ui/form-renderer/sub/form-renderer-actions.component.ts",
+          "kind": "component",
+          "selector": "ui-form-renderer-actions",
+          "description": "Replaces the submit and reset buttons of `<ui-form-renderer>` with your own. A `type=\"submit\"` button inside submits the form (validating it first), a `type=\"reset\"` one resets it. On a stepped form, Back and Next stay; these actions show on the last step. Zero-box: it renders no element of its own, so it has no `class` input; style the buttons you project.",
+          "inputs": [],
+          "outputs": [],
+          "methods": []
+        },
+        {
           "className": "FormRendererFieldComponent",
           "file": "packages/components/ui/form-renderer/sub/form-renderer-field.component.ts",
           "kind": "component",

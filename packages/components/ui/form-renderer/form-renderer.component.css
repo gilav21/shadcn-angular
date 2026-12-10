@@ -6,6 +6,8 @@
     [data-slot="form-renderer"],
     [data-slot="form-renderer-nodes"] {
         display: grid;
+        /* A track of 0 minimum: a wide child (the stepper's row, a long word) scrolls or wraps inside the form instead of widening it past a phone. */
+        grid-template-columns: minmax(0, 1fr);
         gap: calc(1.5rem * var(--_d));
     }
 

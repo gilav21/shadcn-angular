@@ -50,7 +50,9 @@
 </ng-template>
 
 <ng-template #control>
-  @if (customType(); as definition) {
+  @if (template(); as override) {
+    <ng-container [ngTemplateOutlet]="override" [ngTemplateOutletContext]="templateContext()" />
+  } @else if (customType(); as definition) {
     <ng-container [uiComponentOutlet]="definition.component" [inputs]="customInputs()" [outputs]="customOutputs()" />
   } @else {
     @switch (type()) {

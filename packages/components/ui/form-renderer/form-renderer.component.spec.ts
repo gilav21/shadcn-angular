@@ -1,4 +1,4 @@
-import { Component, signal, type Type } from '@angular/core';
+import { Component, computed, input, output, signal, type Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
@@ -29,6 +29,8 @@ import { TimePickerComponent } from '../time-picker';
 import { ToggleGroupComponent } from '../toggle-group';
 import { FORM_BUILT_IN_BINDINGS } from './form-renderer.bindings';
 import { FormRendererComponent } from './form-renderer.component';
+import { FormFieldTemplateDirective } from './form-renderer.directives';
+import { FormRendererActionsComponent } from './sub/form-renderer-actions.component';
 import { INSURANCE_CLAIM } from './__fixtures__/insurance-claim';
 import { JOB_APPLICATION } from './__fixtures__/job-application';
 
@@ -688,5 +690,140 @@ describe('T-11 Reactive Forms', () => {
         await settle();
         expect(renderer().activeStep()).toBe(0);
         expect(stepStatus()).toBe('');
+    });
+});
+
+/** A consumer's own control: a row of star buttons, with a model-style value pair. */
+@Component({
+    selector: 'ui-test-stars',
+    template: `@for (star of stars(); track star) {
+        <button type="button" [attr.aria-pressed]="star <= value()" [disabled]="disabled()" (click)="valueChange.emit(star)">{{ star }}</button>
+    }`,
+})
+class StarsControl {
+    readonly value = input(0);
+    readonly max = input(5);
+    readonly disabled = input(false);
+    readonly valueChange = output<number>();
+    protected readonly stars = computed(() => Array.from({ length: this.max() }, (...[, index]: [unknown, number]) => index + 1));
+}
+
+const FEEDBACK: FormSchema = {
+    version: 1,
+    nodes: [
+        { kind: 'field', key: 'name', type: 'text', label: 'Name', validators: [{ kind: 'required' }] },
+        { kind: 'field', key: 'stars', type: 'stars', label: 'How was it?', props: { max: 3 }, validators: [{ kind: 'min', value: 1 }] },
+        { kind: 'field', key: 'comment', type: 'textarea', label: 'Comment' },
+    ],
+};
+
+@Component({
+    imports: [FormRendererComponent, FormFieldTemplateDirective, FormRendererActionsComponent],
+    template: `
+        <ui-form-renderer [schema]="schema()" [fieldTypes]="fieldTypes" [(value)]="value" (formSubmit)="submitted.push($event)">
+            @if (overrideText()) {
+                <ng-template uiFormField="text" let-ctx>
+                    <input data-test="own-input" [id]="ctx.id" [value]="ctx.value" [attr.aria-describedby]="ctx.describedBy"
+                        [attr.aria-invalid]="ctx.invalid" (input)="ctx.setValue($any($event.target).value)" />
+                </ng-template>
+            }
+            @if (ownActions()) {
+                <ui-form-renderer-actions>
+                    <button type="submit" data-test="send">Send feedback</button>
+                </ui-form-renderer-actions>
+            }
+        </ui-form-renderer>
+    `,
+})
+class CustomHost {
+    readonly schema = signal<FormSchema>(FEEDBACK);
+    readonly fieldTypes = [{ type: 'stars', component: StarsControl, defaultValue: 0, ruleType: 'number' as const }];
+    readonly value = signal<FormValue>({});
+    readonly overrideText = signal(false);
+    readonly ownActions = signal(false);
+    readonly submitted: FormValue[] = [];
+}
+
+async function renderCustom(options: { overrideText?: boolean; ownActions?: boolean; schema?: FormSchema } = {}): Promise<CustomHost> {
+    const created = TestBed.createComponent(CustomHost);
+    fixture = created;
+    created.componentInstance.overrideText.set(options.overrideText ?? false);
+    created.componentInstance.ownActions.set(options.ownActions ?? false);
+    if (options.schema) created.componentInstance.schema.set(options.schema);
+    await settle();
+    return created.componentInstance;
+}
+
+const starsPressed = (): number => fieldOf('stars')?.querySelectorAll('button[aria-pressed="true"]').length ?? 0;
+
+describe('T-15 custom mode', () => {
+    it('a custom type renders its component with the schema props, starts at its default and round-trips its value', async () => {
+        const host = await renderCustom();
+        const stars = fieldOf('stars')!.querySelectorAll<HTMLButtonElement>('button');
+        expect(stars).toHaveLength(3);
+        expect(host.value()['stars']).toBe(0);
+        // The label names the control's first button.
+        expect(fieldOf('stars')!.querySelector('label')!.htmlFor).toBe(stars[0].id);
+
+        stars[1].click();
+        await settle();
+        expect(host.value()['stars']).toBe(2);
+        host.value.set({ ...host.value(), stars: 3 });
+        await settle();
+        expect(starsPressed()).toBe(3);
+    });
+
+    it('a uiFormField template replaces every field of its type, wired through ctx; other types stay built in', async () => {
+        const host = await renderCustom({ overrideText: true });
+        const own = fieldOf('name')!.querySelector<HTMLInputElement>('[data-test="own-input"]')!;
+        expect(own).not.toBeNull();
+        expect(fieldOf('name')!.querySelector('ui-input')).toBeNull();
+        expect(fieldOf('comment')!.querySelector('ui-textarea')).not.toBeNull();
+        expect(fieldOf('name')!.querySelector('label')!.htmlFor).toBe(own.id);
+        // The renderer cannot know the template's role: the label says required.
+        expect(labelText('name')).toContain('(required)');
+
+        renderer().submit();
+        await settle();
+        expect(own.getAttribute('aria-invalid')).toBe('true');
+        const errorId = fieldOf('name')!.querySelector('[data-slot="field-error"]')!.id;
+        expect(own.getAttribute('aria-describedby')).toBe(errorId);
+
+        own.value = 'Ada';
+        own.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle();
+        expect(host.value()['name']).toBe('Ada');
+        expect(own.getAttribute('aria-invalid')).toBe('false');
+    });
+
+    it('ui-form-renderer-actions replaces submit and reset; its submit button validates and submits the form', async () => {
+        const host = await renderCustom({ ownActions: true });
+        expect(button('form-renderer-submit')).toBeNull();
+        const send = root().querySelector<HTMLButtonElement>('[data-slot="form-renderer-actions"] [data-test="send"]')!;
+        send.click();
+        await settle();
+        expect(host.submitted).toHaveLength(0);
+        expect(summaryText()).toBe('2 fields need attention');
+
+        host.value.set({ name: 'Ada', stars: 2, comment: '' });
+        await settle();
+        send.click();
+        await settle();
+        expect(host.submitted).toEqual([{ name: 'Ada', stars: 2, comment: '' }]);
+    });
+
+    it('on a stepped form the custom actions replace submit on the last step only', async () => {
+        await renderCustom({ ownActions: true, schema: INSURANCE_CLAIM });
+        expect(button('form-renderer-next')).not.toBeNull();
+        expect(root().querySelector('[data-test="send"]')).toBeNull();
+        const host = fixture.componentInstance as CustomHost;
+        host.value.set({ ...host.value(), policyNumber: 'hm-123456', incidentDate: '2026-03-02', amount: 1200, description: 'A branch fell on the roof during the storm.' });
+        await settle();
+        expect(renderer().nextStep()).toBe(true);
+        await settle();
+        expect(renderer().nextStep()).toBe(true);
+        await settle();
+        expect(button('form-renderer-next')).toBeNull();
+        expect(root().querySelector('[data-test="send"]')).not.toBeNull();
     });
 });

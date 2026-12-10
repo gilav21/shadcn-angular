@@ -707,3 +707,38 @@ follow-up and the plural categories (task 6), both recorded above.
   always fills the defaults before the first normalize. Only a `fieldTypes`
   change can reach that branch, so it is left to task 6's custom-type tests
   (T-15).
+
+**Task 6 — LocalizedText, RTL, custom mode, responsive: decisions and spec bugs.**
+- *Already in place from tasks 1–4, now tested:* `LocalizedText` resolves
+  locale → `en` → first key (T-14 with `CONTACT_HE` in `he` and in `de`).
+  The host's `dir` mirrors the layout: in Hebrew the first column is on the
+  right, measured. `--density-form` scales the gaps (T-16, computed style).
+- *Bug found by T-16:* the stepped claim rendered 334 px wide at 320 px. The
+  form's grid track was `auto`, so it grew to the stepper row's min-content,
+  and the stepper's own `overflow-x-auto` never engaged. The form and nodes
+  grids now use `minmax(0, 1fr)`, so any wide child scrolls or wraps inside
+  the form. T-16 checks all three fixtures at 320 px, RTL included, and that
+  the stepper, fields and actions stay on screen.
+- *`uiFormField` template* (`form-renderer.directives.ts`,
+  `FormFieldTemplateDirective`): replaces the control of every field of its
+  type, built-in or custom; the last template for a type wins. The renderer
+  keeps the label, description and error.
+  **Spec gap:** UC-13 lists `ctx.value/setValue/errors/id/describedBy`, but a
+  template also needs to know whether the errors are *shown*, to set
+  `aria-invalid`. `ctx` adds `invalid`, `required`, `disabled` and the schema
+  `field`. The renderer cannot know the template's role, so a templated
+  required field says "(required)" in its label text, as a group does.
+- *`<ui-form-renderer-actions>`* is zero-box (`display: contents`, no `class`
+  input, per the CLAUDE.md exception). It replaces both submit and reset, so
+  `showReset` is ignored while it is projected. **Spec gap:** UC-13 does not
+  say what happens on a stepped form. Back and Next stay; the custom actions
+  replace submit on the last step only.
+- *Plural categories* (the follow-up from task 4): `errorSummary` and
+  `schemaIssues` are now `FormRendererPlural` (`{ other, one?, two?, few?,
+  many?, zero? }`), picked with `Intl.PluralRules` by the locale code;
+  `errorSummaryOne` is gone. Russian has one/few/many and Arabic
+  one/two/few/many/other. This changes the locale shape, which is acceptable
+  pre-1.0.
+- The first CLI run had 2 failures; they did not reproduce (2246/2246 on the
+  rerun) and the failing test names were not captured.
+- Mutation check: **23/23 killed**.

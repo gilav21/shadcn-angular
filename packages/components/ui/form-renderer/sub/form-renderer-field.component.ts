@@ -53,6 +53,14 @@ import {
     type FormBuiltInBinding,
 } from '../form-renderer.bindings';
 import { FORM_RENDERER, type FormFieldModel } from '../form-renderer.context';
+import type { FormFieldTemplateContext } from '../form-renderer.directives';
+
+/**
+ * A field drawn by the consumer's template: labelled by `<label for>` on
+ * `ctx.id`, wired by the template itself, and "required" said in the label
+ * text, because the renderer cannot know the template's role.
+ */
+const TEMPLATE_BINDING: FormBuiltInBinding = { labelling: 'label', target: '', ariaRequired: false };
 
 /**
  * One field of `<ui-form-renderer>`: its label, control, description and
@@ -98,8 +106,11 @@ export class FormRendererFieldComponent {
     /** The generation whose control holds focus: a rebuild removes that control, and its focus loss is not the user leaving. */
     private focusedGeneration: number | null = null;
     protected readonly customType = computed(() => this.form.fieldTypes().find((definition) => definition.type === this.type()));
+    /** The consumer's `uiFormField` template for this type, which replaces the control. */
+    protected readonly template = computed(() => this.form.fieldTemplates().get(this.type()));
     private readonly binding = computed<FormBuiltInBinding>(() => {
         const type = this.type();
+        if (this.template()) return TEMPLATE_BINDING;
         return isBuiltInFieldType(type) ? FORM_BUILT_IN_BINDINGS[type] : FORM_CUSTOM_BINDING;
     });
     protected readonly labelling = computed(() => this.binding().labelling);
@@ -129,6 +140,20 @@ export class FormRendererFieldComponent {
     });
 
     protected readonly value = computed(() => this.model().value());
+    protected readonly templateContext = computed<FormFieldTemplateContext>(() => ({
+        $implicit: {
+            value: this.value(),
+            setValue: this.setValue,
+            errors: this.errors(),
+            invalid: this.showErrors(),
+            id: this.id(),
+            describedBy: this.describedBy(),
+            required: this.required(),
+            disabled: this.disabled(),
+            field: this.node(),
+        },
+    }));
+    private readonly setValue = (value: unknown): void => this.set(value);
     protected readonly textValue = computed(() => {
         const value = this.value();
         return typeof value === 'string' ? value : '';

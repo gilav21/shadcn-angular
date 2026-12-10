@@ -3,6 +3,8 @@ import {
     ChangeDetectionStrategy,
     Component,
     computed,
+    contentChild,
+    contentChildren,
     effect,
     ElementRef,
     forwardRef,
@@ -41,7 +43,9 @@ import { ButtonComponent } from '../button';
 import { SeparatorComponent } from '../separator';
 import { StepperComponent, type StepConfig } from '../stepper';
 import { FORM_RENDERER, FormFieldModel, type FormFieldModelHost, type FormRendererContext } from './form-renderer.context';
-import { FORM_RENDERER_LOCALES, formRendererMessages, type FormRendererLocale } from './form-renderer.locales';
+import { FormFieldTemplateDirective } from './form-renderer.directives';
+import { FormRendererActionsComponent } from './sub/form-renderer-actions.component';
+import { FORM_RENDERER_LOCALES, formRendererMessages, pluralForm, type FormRendererLocale, type FormRendererPlural } from './form-renderer.locales';
 import { FormRendererFieldComponent } from './sub/form-renderer-field.component';
 import { FormRendererSectionComponent } from './sub/form-renderer-section.component';
 
@@ -115,6 +119,12 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     private readonly rebuilds = signal(0);
     readonly generation = this.rebuilds.asReadonly();
     readonly strings = this.i18n.t;
+    private readonly templates = contentChildren(FormFieldTemplateDirective);
+    /** The last `uiFormField` template for a type wins. */
+    readonly fieldTemplates = computed(() => new Map(this.templates().map((directive) => [directive.type(), directive.template])));
+    /** Whether the consumer projected `<ui-form-renderer-actions>` in place of the submit and reset buttons. */
+    private readonly actions = contentChild(FormRendererActionsComponent);
+    protected readonly customActions = computed(() => this.actions() !== undefined);
     private onChange: (value: FormValue) => void = () => undefined;
     private onTouched: () => void = () => undefined;
     /** The last value the renderer itself produced; any other value was written from outside. */
@@ -189,7 +199,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     protected readonly title = computed(() => this.text(this.schema().title));
     protected readonly description = computed(() => this.text(this.schema().description));
     protected readonly submitText = computed(() => this.submitLabel() ?? this.t().submit);
-    protected readonly issuesTitle = computed(() => interpolate(this.t().schemaIssues, { count: this.issues().length }));
+    protected readonly issuesTitle = computed(() => this.counted(this.t().schemaIssues, this.issues().length));
 
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
@@ -368,6 +378,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         }, { injector: this.injector });
     }
 
+    private counted(forms: FormRendererPlural, count: number): string {
+        return interpolate(pluralForm(forms, count, this.t().code), { count });
+    }
+
     private stepText(index: number): string {
         const steps = this.stepConfigs();
         return interpolate(this.t().stepOf, { current: index + 1, total: steps.length, title: steps[index]?.title ?? '' });
@@ -375,7 +389,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
 
     /** Announces how many fields need attention, then focuses the first of them once it is rendered. */
     private reportErrors(count: number): void {
-        const summary = count === 1 ? this.t().errorSummaryOne : interpolate(this.t().errorSummary, { count });
+        const summary = this.counted(this.t().errorSummary, count);
         // Cleared first and set after the render, so a repeated submit with the same count is announced again.
         this.announcement.set('');
         afterNextRender(() => {

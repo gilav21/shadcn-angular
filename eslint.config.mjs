@@ -146,6 +146,7 @@ export default tseslint.config(
     files: [
       'packages/components/ui/field-mapper/sub/field-mapper-item.directive.ts',
       'packages/components/ui/field-mapper/sub/field-mapper-link-label.directive.ts',
+      'packages/components/ui/form-renderer/form-renderer.directives.ts',
       'packages/components/ui/infinite-canvas/addons/node-editor/node-editor-node.directive.ts',
       'packages/components/ui/infinite-canvas/infinite-canvas-item.directive.ts',
       'packages/components/ui/sortable/sortable.component.ts',

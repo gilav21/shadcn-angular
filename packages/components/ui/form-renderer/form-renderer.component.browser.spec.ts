@@ -4,18 +4,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import type { FormSchema } from '../../lib/form-schema';
 import { FormRendererComponent } from './form-renderer.component';
+import { CONTACT_HE } from './__fixtures__/contact-he';
+import { INSURANCE_CLAIM } from './__fixtures__/insurance-claim';
 import { JOB_APPLICATION } from './__fixtures__/job-application';
 
 /**
- * T-6: section columns and spans, measured as rendered geometry in a real
- * browser at a phone and a desktop width.
+ * T-6, T-14, T-16: layout measured as rendered geometry and computed style in
+ * a real browser.
  */
 @Component({
     imports: [FormRendererComponent],
-    template: `<ui-form-renderer [schema]="schema()" />`,
+    template: `<ui-form-renderer [schema]="schema()" [locale]="locale()" />`,
 })
 class Host {
     readonly schema = signal<FormSchema>(JOB_APPLICATION);
+    readonly locale = signal('en');
 }
 
 const SPANS: FormSchema = {
@@ -39,9 +42,10 @@ const SPANS: FormSchema = {
 
 let fixture: ComponentFixture<Host>;
 
-async function render(schema: FormSchema): Promise<void> {
+async function render(schema: FormSchema, locale = 'en'): Promise<void> {
     fixture = TestBed.createComponent(Host);
     fixture.componentInstance.schema.set(schema);
+    fixture.componentInstance.locale.set(locale);
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -49,6 +53,9 @@ async function render(schema: FormSchema): Promise<void> {
 
 const box = (key: string): DOMRect =>
     (fixture.nativeElement as HTMLElement).querySelector(`[data-slot="form-renderer-field"][data-key="${key}"]`)!.getBoundingClientRect();
+const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+const textOf = (selector: string): string => root().querySelector(selector)?.textContent?.trim() ?? '';
+const labelOf = (key: string): string => textOf(`[data-key="${key}"] [data-slot="field-label"]`).replace(' *', '').split(' (')[0];
 const grid = (): DOMRect => (fixture.nativeElement as HTMLElement).querySelector('[data-slot="form-renderer-grid"]')!.getBoundingClientRect();
 
 let initialSize: readonly [number, number];
@@ -117,5 +124,66 @@ describe('T-6 layout', () => {
         await fixture.whenStable();
         expect(box('street').width).toBeCloseTo(grid().width, 0);
         expect(box('number').top).toBeGreaterThanOrEqual(box('street').bottom);
+    });
+});
+
+describe('T-14 localized text and RTL', () => {
+    it('schema text resolves to the locale, then en, then the first key', async () => {
+        await page.viewport(1024, 768);
+        await render(CONTACT_HE, 'he');
+        expect(textOf('[data-slot="form-renderer-title"]')).toBe('צרו קשר');
+        expect(labelOf('name')).toBe('שם');
+        // Only French has the phone description: the first key.
+        expect(textOf('[data-key="phone"] [data-slot="field-description"]')).toBe('Facultatif');
+        TestBed.resetTestingModule();
+
+        // German is not in the schema: en.
+        await render(CONTACT_HE, 'de');
+        expect(textOf('[data-slot="form-renderer-title"]')).toBe('Contact us');
+        expect(labelOf('name')).toBe('Name');
+        expect(textOf('[data-key="phone"] [data-slot="field-description"]')).toBe('Facultatif');
+    });
+
+    it('an RTL locale mirrors the layout: the first column is on the right', async () => {
+        await page.viewport(1024, 768);
+        await render(CONTACT_HE, 'he');
+        expect(box('name').top).toBe(box('email').top);
+        expect(box('name').left).toBeGreaterThan(box('email').right);
+        expect(getComputedStyle(root().querySelector('[data-slot="form-renderer"]')!).direction).toBe('rtl');
+        TestBed.resetTestingModule();
+
+        await render(CONTACT_HE, 'en');
+        expect(box('email').left).toBeGreaterThan(box('name').right);
+    });
+});
+
+describe('T-16 responsive and density', () => {
+    it('at 320px no form overflows the viewport, stepped and RTL ones included', async () => {
+        await page.viewport(320, 640);
+        for (const [schema, locale] of [[JOB_APPLICATION, 'en'], [INSURANCE_CLAIM, 'en'], [CONTACT_HE, 'he']] as const) {
+            await render(schema, locale);
+            const form = root().querySelector<HTMLElement>('[data-slot="form-renderer"]')!;
+            expect(form.scrollWidth).toBeLessThanOrEqual(form.clientWidth);
+            expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+            // The stepper, the fields and the actions all stay on screen.
+            for (const field of root().querySelectorAll('ui-stepper, [data-slot="form-renderer-field"], [data-slot="form-renderer-actions"]')) {
+                const rect = field.getBoundingClientRect();
+                expect(rect.left).toBeGreaterThanOrEqual(0);
+                expect(rect.right).toBeLessThanOrEqual(320);
+            }
+            TestBed.resetTestingModule();
+        }
+    });
+
+    it('--density-form scales the gaps between fields', async () => {
+        await page.viewport(1024, 768);
+        await render(JOB_APPLICATION);
+        const nodes = root().querySelector<HTMLElement>('[data-slot="form-renderer-nodes"]')!;
+        const sectionGrid = root().querySelector<HTMLElement>('[data-slot="form-renderer-grid"]')!;
+        const base = [Number.parseFloat(getComputedStyle(nodes).rowGap), Number.parseFloat(getComputedStyle(sectionGrid).rowGap)];
+        expect(base[0]).toBeGreaterThan(0);
+        root().querySelector<HTMLElement>('ui-form-renderer')!.style.setProperty('--density-form', '0.5');
+        expect(Number.parseFloat(getComputedStyle(nodes).rowGap)).toBeCloseTo(base[0] / 2, 1);
+        expect(Number.parseFloat(getComputedStyle(sectionGrid).rowGap)).toBeCloseTo(base[1] / 2, 1);
     });
 });
