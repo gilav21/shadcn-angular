@@ -811,14 +811,23 @@ this branch out of a spec other agents edit.
   added an asymmetric pair (the function gets the pair in time order).
 - `coverage({ dimension, min })`: `min` is a `RuleBound`; a function of the
   key and instant is read at every item edge and every whole hour of the
-  display zone (read from the wall clock, so a half-hour clock change keeps
-  its hours), so a minimum may change on the hour with no item there. Each
+  display zone, and at every clock change (an hourly step from local
+  midnight lands on both; after a half-hour change its floor is read too), so
+  a minimum may change on the hour with no item there. Each
   run below one minimum is one violation of the key alone (no occurrences,
   `key`, exact `range`, `value` = the fewest items in the run, `bound` = its
   minimum, unit `count`, the `belowMin` message). Where the minimum changes a
   new run starts, so a rising minimum is never hidden behind the earlier one.
-  Keys come from the options' `keys` (each once) when given, so a key with no
-  items is reported; else from the items. A zero-length item covers no time.
+  The keys checked are the options' `keys` and every key with items, each
+  once: the `keys` option must answer for every dimension, so a host listing
+  only workers answers `[]` for wards, and that must not switch coverage off.
+  A key with no items is reported. A zero-length item covers no time.
+  In a preview, `ctx.comparedKeys` names the keys whose violations are
+  compared and coverage checks only those (12 ms → 2.5 ms per preview with a
+  50-ward universe over 20k items). `ctx.keys` itself is not narrowed, so a
+  custom rule that reads the universe sees the same in a preview as in a full
+  evaluation. Removing the narrowing leaves the output unchanged by design
+  (those keys' violations are dropped); its two mutants are equivalent.
   A key listed twice on one item counts once, in every rule (`keysIn`). No
   levels yet (task 8b adds levels to every measurable rule).
   *Known limit:* a run is clipped to the visible range, so one crossing its

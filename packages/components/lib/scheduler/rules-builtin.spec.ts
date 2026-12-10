@@ -332,6 +332,18 @@ describe('coverage (T-22)', () => {
         expect(violations[0].message).toMatch(/^ward-a: 2, below the minimum of 3, /);
         expect([...(byKey.get('ward')?.keys() ?? [])]).toEqual(['ward-a', 'ward-c', 'ward-d']);
         expect(byKey.get('ward')?.get('ward-a')).toEqual([violations[0]]);
+    });
+
+    it('checks the listed wards and every ward with shifts, each once', () => {
+        // A host listing only its workers still has its wards checked.
+        const workersOnly = { ...options, keys: (dimension: string) => (dimension === 'worker' ? ['w01'] : []) };
+        expect(evaluateRules(occurrences, rules, workersOnly).violations.map(v => v.key)).toEqual(['ward-a', 'ward-c']);
+        // A ward listed twice on one shift is still one nurse.
+        const twice = occurrences.map(occurrence => ({ ...occurrence, dimensions: { ...occurrence.dimensions, ward: [...occurrence.dimensions['ward'], ...occurrence.dimensions['ward']] } }));
+        expect(evaluateRules(twice, rules, options).violations).toEqual(evaluateRules(occurrences, rules, options).violations);
+    });
+
+    it('reads the minimum on every whole hour of the display zone, and a new minimum starts a new run', () => {
         // A range starting mid-hour reports nothing before its start, and still reads the minimum on the hour inside it.
         const fromHalfPastFive = { ...options, range: { start: Date.parse(berlin(17, 5, 30)), end: tuesdayMorning.end } };
         expect(gaps(evaluateRules(occurrences, rules, fromHalfPastFive).violations.filter(v => v.key !== 'ward-d'))).toEqual([
@@ -344,18 +356,16 @@ describe('coverage (T-22)', () => {
             ['ward-a', iso(Date.parse(berlin(17, 2))), iso(Date.parse(berlin(17, 4))), 2, 3, 0],
             ['ward-a', iso(Date.parse(berlin(17, 4))), iso(Date.parse(berlin(17, 6))), 2, 4, 0],
         ]);
-        // A ward listed twice on one shift is still one nurse.
-        const twice = occurrences.map(occurrence => ({ ...occurrence, dimensions: { ...occurrence.dimensions, ward: [...occurrence.dimensions['ward'], ...occurrence.dimensions['ward']] } }));
-        expect(evaluateRules(twice, rules, options).violations).toEqual(violations);
-        // Lord Howe Island turns its clocks back half an hour at 02:00 on 5 April 2026: the 06:00 minimum still starts at 06:00.
+        // Lord Howe Island moves its clocks by half an hour at 02:00: back on 5 April 2026, forward on 4 October.
         const lordHowe = 'Australia/Lord_Howe';
-        const morning = { start: Date.parse('2026-04-05T00:00:00+11:00'), end: Date.parse('2026-04-05T08:00:00+10:30') };
-        const fromSix = coverage<Shift>({ dimension: 'ward', min: (...[, at]) => (zonedParts(at, lordHowe).hour >= 6 ? 2 : 1) });
-        const alone = nurse('alone', 'w01', '2026-04-05T00:00:00+11:00', '2026-04-05T08:00:00+10:30');
-        expect(gaps(evaluate([alone], [fromSix], { adapter: shiftAdapter, zone: lordHowe, range: morning })))
-            .toEqual([['ward-a', '2026-04-04T19:30:00.000Z', iso(morning.end), 1, 2, 0]]);
-        // With no key universe given, only wards with shifts are checked.
-        expect(evaluateRules(occurrences, rules, { ...options, keys: undefined }).violations.map(v => v.key)).toEqual(['ward-a', 'ward-c']);
+        const alone = (from: string, to: string, fromHour: number): string[] => {
+            const fromThen = coverage<Shift>({ dimension: 'ward', min: (...[, at]) => (zonedParts(at, lordHowe).hour >= fromHour ? 2 : 1) });
+            const range = { start: Date.parse(from), end: Date.parse(to) };
+            return evaluate([nurse('alone', 'w01', from, to)], [fromThen], { adapter: shiftAdapter, zone: lordHowe, range }).map(v => iso(v.range?.start ?? Number.NaN));
+        };
+        // 06:00 after the fall back is 19:30Z; 02:30, the first instant of 02:00–03:00 after the spring forward, is 15:30Z.
+        expect([alone('2026-04-05T00:00:00+11:00', '2026-04-05T08:00:00+10:30', 6), alone('2026-10-04T00:00:00+10:30', '2026-10-04T04:00:00+11:00', 2)])
+            .toEqual([['2026-04-04T19:30:00.000Z'], ['2026-10-03T15:30:00.000Z']]);
     });
 
     it('previewChange: a fourth nurse closes the gap; a nurse calling in sick widens it, reported at its lowest count', () => {

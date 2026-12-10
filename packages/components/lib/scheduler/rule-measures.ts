@@ -166,6 +166,18 @@ export interface PeriodValue {
     value: number;
 }
 
+const NO_KEYS: readonly string[] = [];
+
+/**
+ * The keys of an occurrence in a dimension, each once; none when the adapter
+ * does not map that dimension. A key listed twice on one item still counts it once.
+ */
+export function keysIn<T>(occurrence: Occurrence<T>, dimension: string): readonly string[] {
+    const keys = occurrence.dimensions[dimension] ?? NO_KEYS;
+    // Called per item on every evaluation and preview: only a list of two or more can repeat a key.
+    return keys.length < 2 ? keys : [...new Set(keys)];
+}
+
 /**
  * The same totals `maxPerPeriod` checks, for display: each key's minutes or
  * items in each period, only the periods where it has some. The grouped views
@@ -175,14 +187,6 @@ export interface PeriodValue {
  * const hours = measurePerPeriod(occurrences, { dimension: 'worker', period: 'week', zone: 'Europe/Berlin' });
  * hours.get('w01') // [{ periodStart: monday, value: 2400 }]
  */
-/**
- * The keys of an occurrence in a dimension, each once; none when the adapter
- * does not map that dimension. A key listed twice on one item still counts it once.
- */
-export function keysIn<T>(occurrence: Occurrence<T>, dimension: string): readonly string[] {
-    return [...new Set(occurrence.dimensions[dimension])];
-}
-
 export function measurePerPeriod<T>(occurrences: readonly Occurrence<T>[], options: MeasurePerPeriodOptions): Map<string, PeriodValue[]> {
     const { dimension, period, measure = 'minutes', zone, weekStartsOn = 1 } = options;
     const byKey = new Map<string, Occurrence<T>[]>();

@@ -4,14 +4,14 @@ import type { Occurrence } from './occurrences';
 import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
 import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
 import { expandWindows } from './markings';
-import { concurrency, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
+import { concurrency, coverage, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
 import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
 import { GROUP_SIZE, ROOM_SEATS, TIMETABLE_LECTURES, TIMETABLE_MARKINGS, TIMETABLE_ZONE } from './__fixtures__/university-timetable';
 import type { Lecture } from './__fixtures__/university-timetable';
 import type { Appt } from './__fixtures__/clinic-appointments';
-import { CONTRACTS, ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, WORKERS, berlin } from './__fixtures__/hospital-roster';
+import { CONTRACTS, ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, WARDS, WORKERS, berlin } from './__fixtures__/hospital-roster';
 import type { Shift } from './__fixtures__/hospital-roster';
 
 afterEach(() => {
@@ -223,16 +223,19 @@ describe('previewChange', () => {
                 dimension: 'worker',
                 windows: (...[, range]) => expandWindows([{ start: berlin(15, 5), end: berlin(15, 23), rrule: 'FREQ=DAILY', timeZone: ROSTER_ZONE }], range, ROSTER_ZONE),
             }),
+            // Two nurses per ward at night, one by day; Ward D has no shifts, so it is short throughout and never changes.
+            coverage<Shift>({ dimension: 'ward', min: (...[, at]) => (new Date(at).getUTCHours() < 5 ? 2 : 1) }),
         ];
+        const options: RulesOptions<Shift> = { ...ROSTER_OPTIONS, keys: dimension => (dimension === 'ward' ? [...WARDS, 'ward-d'] : []) };
         const full = (occurrences: readonly Occurrence<Shift>[]): Set<string> =>
-            new Set(evaluateRules(occurrences, rules, ROSTER_OPTIONS).violations.map(identity));
+            new Set(evaluateRules(occurrences, rules, options).violations.map(identity));
         const before = full(ROSTER_OCCURRENCES);
         for (let move = 0; move < 300; move++) {
             const target = ROSTER_OCCURRENCES[Math.floor(random() * ROSTER_OCCURRENCES.length)];
             const worker = random() < 0.3 ? WORKERS[Math.floor(random() * WORKERS.length)] : undefined;
             const next = moved(target, Math.round((random() - 0.5) * 60), worker);
             const delta = deltaFor(random(), target, next, move);
-            const preview = previewChange({ occurrences: ROSTER_OCCURRENCES, rules, options: ROSTER_OPTIONS }, delta);
+            const preview = previewChange({ occurrences: ROSTER_OCCURRENCES, rules, options }, delta);
             const after = full([...ROSTER_OCCURRENCES.filter(occurrence => !delta.remove?.includes(occurrence.key)), ...(delta.add ?? [])]);
             const added = [...after].filter(violation => !before.has(violation));
             const removed = [...before].filter(violation => !after.has(violation));

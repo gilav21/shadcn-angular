@@ -487,15 +487,19 @@ export interface CoverageOptions<T> extends BuiltinRuleOptions<T> {
 const HOUR = 60 * MINUTE;
 
 /**
- * Each whole hour of the display zone strictly inside the range, read from the
- * wall clock: a fixed hourly step lands on hh:30 after a half-hour clock
- * change (Lord Howe Island), so each step is floored to its local hour.
+ * Every instant strictly inside the range where the display zone's wall-clock
+ * hour changes. Clocks change on a whole local hour, so an hourly step from
+ * local midnight lands on every hour and on every clock change; after a
+ * half-hour change (Lord Howe Island) it lands on hh:30, so its floor, the
+ * whole hour, is read too.
  */
 function wholeHours(range: Interval, zone: string): number[] {
     const hours = new Set<number>();
+    const inside = (instant: number): boolean => instant > range.start && instant < range.end;
     for (let at = startOfDay(range.start, zone); at < range.end; at += HOUR) {
-        const hour = at - zonedParts(at, zone).minute * MINUTE;
-        if (hour > range.start && hour < range.end) hours.add(hour);
+        for (const hour of [at, at - zonedParts(at, zone).minute * MINUTE]) {
+            if (inside(hour)) hours.add(hour);
+        }
     }
     return [...hours];
 }
@@ -509,7 +513,7 @@ function coverageEdges<T>(list: readonly Occurrence<T>[], range: Interval, hours
 
 interface Gap {
     range: Interval;
-    /** The fewest items in the gap, and the minimum where that was. */
+    /** The fewest items in the run, and its one minimum. */
     value: number;
     bound: number;
 }
@@ -552,8 +556,9 @@ function addToGaps(gaps: Gap[], slice: Gap): void {
  * help desk left unstaffed. Each run of time below the minimum is one
  * violation of the key alone, with no items (`occurrenceKeys: []`), its
  * `key` and exact `range`; `evaluateRules(...).byKey` lists them so a view
- * draws them in the key's row. Keys come from the options' `keys` when given,
- * so a ward with no shifts at all is reported too. The minimum is read at
+ * draws them in the key's row. The keys checked are the options' `keys` and
+ * every key with items, each once, so a ward with no shifts at all is
+ * reported too. The minimum is read at
  * every item edge and every whole hour; a run below one minimum reports the
  * fewest items in it. A run is clipped to the visible range, so one crossing
  * its start gets a new `instanceId` when the range moves.
@@ -575,9 +580,11 @@ export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
         groupBy: dimension,
         check: ctx => {
             const lists = new Map(ctx.byKey(dimension));
-            const keys = new Set(ctx.keys(dimension) ?? lists.keys());
+            const keys = [...new Set([...(ctx.keys(dimension) ?? []), ...lists.keys()])];
+            const compared = ctx.comparedKeys;
+            const checked = compared === undefined ? keys : keys.filter(key => compared.has(key));
             const hours = wholeHours(ctx.range, ctx.zone);
-            return [...keys].flatMap(key => keyGaps(ctx, key, lists.get(key) ?? [], hours));
+            return checked.flatMap(key => keyGaps(ctx, key, lists.get(key) ?? [], hours));
         },
     };
 }

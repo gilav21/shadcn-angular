@@ -130,6 +130,12 @@ export interface RuleContext<T> {
     dimensionKeys(item: T, dimension: string): string[];
     /** The key universe of a dimension (the options' `keys`), or undefined when none was given. */
     keys(dimension: string): readonly string[] | undefined;
+    /**
+     * In a preview, the keys of the rule's `groupBy` whose violations are
+     * compared; undefined in a full evaluation. A grouped rule may skip every
+     * other key, since what it reports for them is dropped.
+     */
+    readonly comparedKeys: ReadonlySet<string> | undefined;
     /** The record of a key (the options' `keyData`). */
     keyData(dimension: string, key: string): unknown;
     /**
@@ -358,7 +364,7 @@ function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>): Sch
     };
 }
 
-function createContext<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], range: Interval, env: Env<T>): RuleContext<T> {
+function createContext<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], range: Interval, env: Env<T>, affected?: ReadonlySet<string>): RuleContext<T> {
     const groups = new Map<string, [string, Occurrence<T>[]][]>();
     let markings: MarkingOccurrence[] | undefined;
     return {
@@ -383,6 +389,7 @@ function createContext<T>(rule: SchedulerRule<T>, occurrences: readonly Occurren
         get: (item, field) => env.adapter.get(item, field, env.zone),
         dimensionKeys: (item, dimension) => env.adapter.dimensionKeys(item, dimension),
         keys: dimension => env.keys?.(dimension, range),
+        comparedKeys: affected,
         keyData: (dimension, key) => env.keyData?.(dimension, key),
         measure: options => measurePerPeriod(occurrences, { ...options, zone: env.zone, weekStartsOn: env.weekStartsOn }),
         violation: input => makeViolation(rule, input),
@@ -407,15 +414,21 @@ function inView<T>(violation: SchedulerViolation, byKey: ReadonlyMap<string, Occ
     return involved.length === 0 || involved.some(occurrence => intersects(occurrence, visible));
 }
 
-function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, only?: (occurrence: Occurrence<T>) => boolean): SchedulerViolation[] {
+/** A preview's re-run of a grouped rule: only the items with an affected key, and only those keys. */
+interface PreviewScope<T> {
+    readonly touches: (occurrence: Occurrence<T>) => boolean;
+    readonly affected: ReadonlySet<string>;
+}
+
+function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, scope?: PreviewScope<T>): SchedulerViolation[] {
     const range = ruleRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
     // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
     const selected = occurrences
-        .filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (only?.(occurrence) ?? true))
+        .filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true))
         .sort(byStartThenKey);
     let violations: readonly SchedulerViolation[];
     try {
-        violations = rule.check(createContext(rule, selected, range, env));
+        violations = rule.check(createContext(rule, selected, range, env, scope?.affected));
     } catch (error) {
         return [ruleFailure(rule, error, env)];
     }
@@ -541,7 +554,8 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env
     // (a grouped rule's violations carry their key: see `groupBy`), plus the rule's own failure.
     const failed = failureId(rule);
     const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : affected.has(violation.key));
-    return difference(runRule(rule, sides.before, env, touches).filter(ofAffected), runRule(rule, sides.after, env, touches).filter(ofAffected));
+    const scope: PreviewScope<T> = { touches, affected };
+    return difference(runRule(rule, sides.before, env, scope).filter(ofAffected), runRule(rule, sides.after, env, scope).filter(ofAffected));
 }
 
 /**
