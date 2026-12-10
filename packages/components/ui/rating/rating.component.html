@@ -3,98 +3,111 @@
     [attr.data-slot]="'rating'"
     [attr.data-readonly]="readonly() || null"
     [attr.data-disabled]="isDisabled() || null"
+    [attr.role]="asImage() ? 'img' : null"
+    [attr.aria-label]="asImage() ? valueAriaLabel() : null"
     style="touch-action: none"
     [attr.dir]="dir()"
     (mouseleave)="onMouseLeave()"
     (touchstart)="onTouchStart($event)"
 >
-    <input
-        #rangeInput
-        type="range"
-        class="sr-only"
-        min="0"
-        [max]="resolvedMax()"
-        [step]="precision()"
-        [value]="value()"
-        [disabled]="isDisabled() || readonly()"
-        [attr.aria-label]="resolvedAriaLabel()"
-        (keydown)="onKeydown($event)"
-    />
+    @if (!asImage()) {
+        <input
+            #rangeInput
+            type="range"
+            class="sr-only"
+            min="0"
+            [max]="resolvedMax()"
+            [step]="precision()"
+            [value]="value()"
+            [disabled]="isDisabled() || readonly()"
+            [attr.aria-label]="resolvedAriaLabel()"
+            (keydown)="onKeydown($event)"
+        />
+    }
     <!-- The glyphs take no pointer events: a preview change replaces them, and a touch
          whose target is removed never reports its end to anything on the page. -->
+    <ng-template #glyph let-star>
+        @if (getStarFill(star) === 'full') {
+            <svg
+                xmlns="http://www.w3.org/2000/svg"
+                pointer-events="none"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                [class]="glyphClasses()"
+            >
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+        } @else if (getStarFill(star) === 'half') {
+            <svg
+                xmlns="http://www.w3.org/2000/svg"
+                pointer-events="none"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                [class]="glyphClasses()"
+            >
+                <defs>
+                    <linearGradient [id]="gradientIdPrefix + star.index">
+                        @if (isRtl()) {
+                            <stop offset="50%" stop-color="transparent"/>
+                            <stop offset="50%" stop-color="currentColor"/>
+                        } @else {
+                            <stop offset="50%" stop-color="currentColor"/>
+                            <stop offset="50%" stop-color="transparent"/>
+                        }
+                    </linearGradient>
+                </defs>
+                <polygon
+                    points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                    [attr.fill]="'url(#' + gradientIdPrefix + star.index + ')'"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+            </svg>
+        } @else {
+            <svg
+                xmlns="http://www.w3.org/2000/svg"
+                pointer-events="none"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                [class]="glyphClasses()"
+            >
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+        }
+    </ng-template>
     @for (star of stars(); track star.index) {
-        <button
-            type="button"
-            data-star
-            [class]="starClasses(star)"
-            [attr.aria-label]="starAriaLabel(star.index + 1)"
-            [disabled]="isDisabled() || readonly()"
-            (mousemove)="onStarHover($event, star.index)"
-            (click)="onStarClick($event, star.index)"
-            (touchstart)="onStarTouchStart($event, star.index)"
-        >
-            @if (getStarFill(star) === 'full') {
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    pointer-events="none"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    [class]="glyphClasses()"
-                >
-                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                </svg>
-            } @else if (getStarFill(star) === 'half') {
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    pointer-events="none"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    [class]="glyphClasses()"
-                >
-                    <defs>
-                        <linearGradient [id]="gradientIdPrefix + star.index">
-                            @if (isRtl()) {
-                                <stop offset="50%" stop-color="transparent"/>
-                                <stop offset="50%" stop-color="currentColor"/>
-                            } @else {
-                                <stop offset="50%" stop-color="currentColor"/>
-                                <stop offset="50%" stop-color="transparent"/>
-                            }
-                        </linearGradient>
-                    </defs>
-                    <polygon
-                        points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
-                        [attr.fill]="'url(#' + gradientIdPrefix + star.index + ')'"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    />
-                </svg>
-            } @else {
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    pointer-events="none"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    [class]="glyphClasses()"
-                >
-                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-                </svg>
-            }
-        </button>
+        @if (asImage()) {
+            <span aria-hidden="true" [class]="starClasses(star)">
+                <ng-container *ngTemplateOutlet="glyph; context: { $implicit: star }" />
+            </span>
+        } @else {
+            <button
+                type="button"
+                data-star
+                [class]="starClasses(star)"
+                [attr.aria-label]="starAriaLabel(star.index + 1)"
+                [disabled]="isDisabled() || readonly()"
+                (mousemove)="onStarHover($event, star.index)"
+                (click)="onStarClick($event, star.index)"
+                (touchstart)="onStarTouchStart($event, star.index)"
+            >
+                <ng-container *ngTemplateOutlet="glyph; context: { $implicit: star }" />
+            </button>
+        }
     }
 </div>

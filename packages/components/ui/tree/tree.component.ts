@@ -129,7 +129,7 @@ export class TreeComponent {
 
     activeDescendantId = computed(() => {
         const focused = this.focusedKey();
-        if (!focused) return null;
+        if (focused === null) return null;
         return this.items().find(item => item.value() === focused)?.id() ?? null;
     });
 
@@ -235,9 +235,9 @@ export class TreeComponent {
      * leaves nothing visibly focused. Does not select anything — see {@link toggleSelected}.
      */
     focus(key?: string | null): void {
-        if (key) {
+        if (typeof key === 'string') {
             this.focusedKey.set(key);
-        } else if (!this.focusedKey() && this.items().length > 0) {
+        } else if (this.focusedKey() === null && this.items().length > 0) {
             // Default to first item if nothing triggered
             this.focusedKey.set(this.items()[0].value());
         }
@@ -303,7 +303,7 @@ export class TreeComponent {
 
         const traverse = (list: TreeNode[], parentKey?: string): void => {
             for (const node of list) {
-                if (parentKey) {
+                if (parentKey !== undefined) {
                     map.set(node.key, parentKey);
                 }
                 if (node.children) {
@@ -331,7 +331,7 @@ export class TreeComponent {
             let current = key;
             for (;;) {
                 const parent = parentMap.get(current);
-                if (!parent) break;
+                if (parent === undefined) break;
                 ancestors.push(parent);
                 current = parent;
             }
@@ -403,7 +403,7 @@ export class TreeComponent {
 
         const currentFocus = this.focusedKey();
         const itemValues = items.map(i => i.value());
-        const currentIndex = currentFocus ? itemValues.indexOf(currentFocus) : -1;
+        const currentIndex = currentFocus === null ? -1 : itemValues.indexOf(currentFocus);
 
         event.preventDefault();
         this.dispatchKeyAction(event.key, { items, itemValues, currentFocus, currentIndex, expandKey, collapseKey });
@@ -418,7 +418,7 @@ export class TreeComponent {
             case 'ArrowDown': this.handleArrowDown(itemValues, currentIndex, items.length); break;
             case 'ArrowUp': this.handleArrowUp(itemValues, currentIndex, items.length); break;
             case 'Enter':
-            case ' ': if (currentFocus) this.toggleSelected(currentFocus); break;
+            case ' ': if (currentFocus !== null) this.toggleSelected(currentFocus); break;
             case 'Home': if (itemValues.length > 0) this.focusedKey.set(itemValues[0]); break;
             case 'End': {
                 const last = itemValues.at(-1);
@@ -458,7 +458,7 @@ export class TreeComponent {
         currentFocus: string | null,
         currentIndex: number
     ): void {
-        if (!currentFocus) return;
+        if (currentFocus === null) return;
         const item = items.find(i => i.value() === currentFocus);
         if (!item?.hasChildren()) return;
 
@@ -473,7 +473,7 @@ export class TreeComponent {
     }
 
     private handleCollapse(items: readonly TreeItemComponent[], currentFocus: string | null): void {
-        if (!currentFocus) return;
+        if (currentFocus === null) return;
 
         if (this.isExpanded(currentFocus)) {
             this.toggleExpanded(currentFocus);
@@ -482,7 +482,7 @@ export class TreeComponent {
 
         const currentItem = items.find(i => i.value() === currentFocus);
         const parentKey = currentItem?.parentItem?.value() ?? this.parentMap()?.get(currentFocus);
-        if (parentKey) {
+        if (parentKey !== undefined) {
             this.focusedKey.set(parentKey);
             if (this.isExpanded(parentKey)) {
                 this.toggleExpanded(parentKey);

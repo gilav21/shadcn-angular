@@ -13,6 +13,7 @@ import {
   OnDestroy,
   ChangeDetectorRef,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
@@ -35,6 +36,7 @@ let nextRatingId = 0;
       multi: true,
     },
   ],
+  imports: [NgTemplateOutlet],
   templateUrl: './rating.component.html',
   host: { class: 'inline-flex' },
 })
@@ -82,6 +84,17 @@ export class RatingComponent implements ControlValueAccessor, OnDestroy {
   protected readonly dir = this.i18n.dir;
   /** Effective `aria-label` on the rating group — explicit input wins; otherwise the locale's `rating`. */
   readonly resolvedAriaLabel = computed(() => this.ariaLabel() ?? this.t().rating);
+  /**
+   * A display-only rating (readonly, not disabled) is one image that states its value: its
+   * stars are not controls, so the page offers no buttons or slider to a screen reader.
+   */
+  protected readonly asImage = computed(() => this.readonly() && !this.isDisabled());
+  /** Accessible name of the image: the value out of the maximum, after the consumer's own `ariaLabel` when there is one. */
+  protected readonly valueAriaLabel = computed(() => {
+    const stated = interpolate(this.t().valueLabel, { value: this.value(), total: this.resolvedMax() });
+    const label = this.ariaLabel();
+    return label ? `${label}: ${stated}` : stated;
+  });
   /** Per-star `aria-label`, interpolated from the locale's `rateAriaLabel`. */
   starAriaLabel(starValue: number): string {
     return interpolate(this.t().rateAriaLabel, {

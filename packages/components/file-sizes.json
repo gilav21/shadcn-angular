@@ -1430,8 +1430,8 @@
       "lines": 339
     },
     "context-menu/context-menu.component.spec.ts": {
-      "bytes": 28858,
-      "lines": 668
+      "bytes": 29200,
+      "lines": 674
     },
     "context-menu/context-menu.component.ts": {
       "bytes": 8693,
@@ -1446,8 +1446,8 @@
       "lines": 126
     },
     "context-menu/context-menu.placement.browser.spec.ts": {
-      "bytes": 23103,
-      "lines": 510
+      "bytes": 26218,
+      "lines": 577
     },
     "context-menu/context-menu.separator.browser.spec.ts": {
       "bytes": 1382,
@@ -1486,16 +1486,16 @@
       "lines": 306
     },
     "context-menu/sub/context-menu-sub-content.component.ts": {
-      "bytes": 12952,
-      "lines": 314
+      "bytes": 13761,
+      "lines": 324
     },
     "context-menu/sub/context-menu-sub-trigger.component.ts": {
-      "bytes": 5422,
+      "bytes": 5485,
       "lines": 133
     },
     "context-menu/sub/context-menu-sub.component.ts": {
-      "bytes": 8592,
-      "lines": 209
+      "bytes": 9572,
+      "lines": 236
     },
     "context-menu/sub/context-menu-trigger.component.ts": {
       "bytes": 2343,
@@ -2110,8 +2110,8 @@
       "lines": 74
     },
     "dropdown-menu/dropdown-menu.component.spec.ts": {
-      "bytes": 35824,
-      "lines": 852
+      "bytes": 36470,
+      "lines": 868
     },
     "dropdown-menu/dropdown-menu.component.ts": {
       "bytes": 7944,
@@ -2130,8 +2130,8 @@
       "lines": 9
     },
     "dropdown-menu/sub/dropdown-menu-content.component.ts": {
-      "bytes": 5287,
-      "lines": 148
+      "bytes": 5426,
+      "lines": 149
     },
     "dropdown-menu/sub/dropdown-menu-item.component.css": {
       "bytes": 230,
@@ -2150,8 +2150,8 @@
       "lines": 22
     },
     "dropdown-menu/sub/dropdown-menu-sub-content.component.ts": {
-      "bytes": 5411,
-      "lines": 148
+      "bytes": 5550,
+      "lines": 149
     },
     "dropdown-menu/sub/dropdown-menu-sub-trigger.component.ts": {
       "bytes": 5062,
@@ -3702,8 +3702,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 38158,
-      "lines": 925
+      "bytes": 38839,
+      "lines": 938
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3714,8 +3714,8 @@
       "lines": 154
     },
     "menubar/sub/menubar-content.component.ts": {
-      "bytes": 4733,
-      "lines": 129
+      "bytes": 4868,
+      "lines": 130
     },
     "menubar/sub/menubar-item.component.css": {
       "bytes": 222,
@@ -3738,8 +3738,8 @@
       "lines": 23
     },
     "menubar/sub/menubar-sub-content.component.ts": {
-      "bytes": 5251,
-      "lines": 147
+      "bytes": 5386,
+      "lines": 148
     },
     "menubar/sub/menubar-sub-trigger.component.css": {
       "bytes": 229,
@@ -4106,12 +4106,12 @@
       "lines": 15
     },
     "pagination/pagination.component.spec.ts": {
-      "bytes": 20244,
-      "lines": 447
+      "bytes": 20565,
+      "lines": 456
     },
     "pagination/pagination.component.ts": {
-      "bytes": 7912,
-      "lines": 196
+      "bytes": 8174,
+      "lines": 201
     },
     "pagination/pagination.locales.ts": {
       "bytes": 2487,
@@ -4402,24 +4402,24 @@
       "lines": 2
     },
     "rating/rating.component.browser.spec.ts": {
-      "bytes": 6161,
-      "lines": 144
+      "bytes": 7327,
+      "lines": 173
     },
     "rating/rating.component.html": {
-      "bytes": 4017,
-      "lines": 100
+      "bytes": 4387,
+      "lines": 113
     },
     "rating/rating.component.spec.ts": {
-      "bytes": 29922,
-      "lines": 729
+      "bytes": 31272,
+      "lines": 751
     },
     "rating/rating.component.ts": {
-      "bytes": 15772,
-      "lines": 434
+      "bytes": 16739,
+      "lines": 451
     },
     "rating/rating.locales.ts": {
-      "bytes": 1501,
-      "lines": 28
+      "bytes": 2084,
+      "lines": 32
     },
     "rating/rating.stories.ts": {
       "bytes": 6283,
@@ -4438,8 +4438,8 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 28727,
-      "lines": 630
+      "bytes": 29643,
+      "lines": 644
     },
     "resizable/resizable.component.ts": {
       "bytes": 1190,
@@ -4454,8 +4454,8 @@
       "lines": 156
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 15160,
-      "lines": 386
+      "bytes": 15566,
+      "lines": 391
     },
     "resizable/sub/resizable-panel.component.ts": {
       "bytes": 4843,
@@ -6194,16 +6194,16 @@
       "lines": 278
     },
     "stepper/stepper.component.ts": {
-      "bytes": 10893,
-      "lines": 262
+      "bytes": 11402,
+      "lines": 270
     },
     "stepper/stepper.coverage.spec.ts": {
-      "bytes": 7823,
-      "lines": 221
+      "bytes": 8230,
+      "lines": 234
     },
     "stepper/stepper.guard.spec.ts": {
-      "bytes": 7582,
-      "lines": 215
+      "bytes": 8271,
+      "lines": 234
     },
     "stepper/stepper.stories.ts": {
       "bytes": 15020,
@@ -6818,11 +6818,11 @@
       "lines": 35
     },
     "tree/tree.component.spec.ts": {
-      "bytes": 28151,
-      "lines": 705
+      "bytes": 30106,
+      "lines": 749
     },
     "tree/tree.component.ts": {
-      "bytes": 19306,
+      "bytes": 19417,
       "lines": 508
     },
     "tree/tree.stories.ts": {
