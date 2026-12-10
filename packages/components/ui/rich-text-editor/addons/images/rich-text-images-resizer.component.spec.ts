@@ -7,6 +7,10 @@ const LABELS_EN: RichTextImageResizerLabels = {
     center: 'Center',
     floatRight: 'Float right',
     deleteImage: 'Delete image',
+    resizeHandles: {
+        nw: 'Resize from top left', ne: 'Resize from top right', sw: 'Resize from bottom left', se: 'Resize from bottom right',
+        n: 'Resize from top', s: 'Resize from bottom', w: 'Resize from left', e: 'Resize from right',
+    },
 };
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -53,7 +57,7 @@ describe('RichTextImageResizerComponent', () => {
                 emitted = true;
             });
 
-            const mockEvent = { preventDefault: () => {}, stopPropagation: () => {} } as any;
+            const mockEvent = { button: 0, preventDefault: () => {}, stopPropagation: () => {} } as any;
             component.onDeleteClick(mockEvent);
 
             expect(emitted).toBe(false);
@@ -85,7 +89,7 @@ describe('RichTextImageResizerComponent', () => {
                 emitted = true;
             });
 
-            const mockEvent = { preventDefault: () => {}, stopPropagation: () => {} } as any;
+            const mockEvent = { button: 0, preventDefault: () => {}, stopPropagation: () => {} } as any;
             component.onAlignClick(mockEvent, 'center');
 
             expect(emitted).toBe(false);
@@ -150,15 +154,48 @@ describe('RichTextImageResizerComponent', () => {
         type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
         function dragHandle(handle: Handle, deltaX: number, deltaY = 0): void {
-            const start = {
-                clientX: 0,
-                clientY: 0,
-                preventDefault: () => {},
-                stopPropagation: () => {},
-            } as unknown as MouseEvent;
+            const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
             component.startResize(start, handle);
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: deltaX, clientY: deltaY }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: deltaX, clientY: deltaY, bubbles: true }));
         }
+
+        it('keeps resizing the image it started on when the selection moves to another', () => {
+            const other = buildImage(300, 300);
+
+            dragHandle('se', 20);
+            fixture.componentRef.setInput('target', other);
+            fixture.detectChanges();
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, bubbles: true }));
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+
+            expect([img.style.width, other.style.width]).toEqual(['150px', '']);
+        });
+
+        it('starts no resize from a right or middle press', () => {
+            let ended = 0;
+            component.resizeEnd.subscribe(() => ended++);
+
+            for (const button of [1, 2]) {
+                component.startResize(new MouseEvent('mousedown', { button, clientX: 0, clientY: 0 }), 'se');
+                document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, bubbles: true }));
+                document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+            }
+
+            expect([img.style.width, ended]).toEqual(['', 0]);
+        });
+
+        it('a resize that replaces an unreleased one reports it first', () => {
+            let ended = 0;
+            component.resizeEnd.subscribe(() => ended++);
+
+            dragHandle('se', 50);
+            // The release is lost; the next press is on a handle again.
+            component.startResize(new MouseEvent('mousedown', { clientX: 0, clientY: 0 }), 'se');
+
+            expect(ended).toBe(1);
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+            expect(ended).toBe(2);
+        });
 
         it('grows width and height (keeping aspect) when dragging the SE handle right', () => {
             dragHandle('se', 50);
@@ -216,7 +253,7 @@ describe('RichTextImageResizerComponent', () => {
             dragHandle('se', 100000);
             expect(img.style.width).toBe('10000px');
             expect(img.style.height).toBe('5000px');
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
 
             const tall = buildImage(20, 5000);
             retarget(tall);
@@ -237,7 +274,7 @@ describe('RichTextImageResizerComponent', () => {
                 // every drag is judged on what it wrote itself.
                 banner.removeAttribute('style');
                 dragHandle('e', dx);
-                document.dispatchEvent(new MouseEvent('mouseup'));
+                document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
                 return [banner.style.width, banner.style.height];
             };
 
@@ -257,7 +294,7 @@ describe('RichTextImageResizerComponent', () => {
             expect(width).toBeLessThanOrEqual(10000);
             expect(height).toBeLessThanOrEqual(10000);
             expect(width / height).toBeCloseTo(10 / 10000, 6);
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
 
             // A maxWidth is the width ceiling: at 50:1 and a 500px cap, the floor
             // (1000x20) is out of reach too.
@@ -322,7 +359,7 @@ describe('RichTextImageResizerComponent', () => {
                 // 100px drag on the broken one was a degenerate input for it.
                 dragHandle('e', 100000);
                 expect(img.style.width).toBe('10000px');
-                document.dispatchEvent(new MouseEvent('mouseup'));
+                document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
 
                 dragHandle('e', -5000);
                 expect(img.style.width).toBe('20px');
@@ -335,11 +372,11 @@ describe('RichTextImageResizerComponent', () => {
             component.resizeEnd.subscribe(() => (ended = true));
 
             dragHandle('se', 50);
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             expect(ended).toBe(true);
 
             // After mouseup, further mousemove should not change dimensions.
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 0 }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 0, bubbles: true }));
             expect(img.style.width).toBe('150px');
         });
 
@@ -353,18 +390,13 @@ describe('RichTextImageResizerComponent', () => {
             };
             globalThis.addEventListener('error', onError);
             try {
-                const start = {
-                    clientX: 0,
-                    clientY: 0,
-                    preventDefault: () => {},
-                    stopPropagation: () => {},
-                } as unknown as MouseEvent;
+                const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
                 component.startResize(start, 'se');
                 fixture.componentRef.setInput('target', null);
                 fixture.detectChanges();
 
-                document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0 }));
-                document.dispatchEvent(new MouseEvent('mouseup'));
+                document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, bubbles: true }));
+                document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             } finally {
                 globalThis.removeEventListener('error', onError);
             }
@@ -375,31 +407,21 @@ describe('RichTextImageResizerComponent', () => {
         it('does nothing on startResize when there is no target', () => {
             fixture.componentRef.setInput('target', null);
             fixture.detectChanges();
-            const start = {
-                clientX: 0,
-                clientY: 0,
-                preventDefault: () => {},
-                stopPropagation: () => {},
-            } as unknown as MouseEvent;
+            const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
             // Should be a no-op (no listeners added, no throw).
             expect(() => component.startResize(start, 'se')).not.toThrow();
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0 }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, bubbles: true }));
             expect(img.style.width).toBe('');
         });
 
         it('calls preventDefault and stopPropagation on startResize', () => {
-            const preventDefault = vi.fn();
-            const stopPropagation = vi.fn();
-            const start = {
-                clientX: 0,
-                clientY: 0,
-                preventDefault,
-                stopPropagation,
-            } as unknown as MouseEvent;
+            const start = new MouseEvent('mousedown', { clientX: 0, clientY: 0 });
+            const preventDefault = vi.spyOn(start, 'preventDefault');
+            const stopPropagation = vi.spyOn(start, 'stopPropagation');
             component.startResize(start, 'se');
             expect(preventDefault).toHaveBeenCalled();
             expect(stopPropagation).toHaveBeenCalled();
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         });
 
         describe('touch input', () => {
@@ -454,6 +476,50 @@ describe('RichTextImageResizerComponent', () => {
                 // After touchend, further touchmove must not change dimensions.
                 dispatchTouch('touchmove', 200, 0);
                 expect(img.style.width).toBe('150px');
+            });
+
+            const resting = { identifier: 1, clientX: 900, clientY: 900 };
+            const finger = (clientX: number, identifier = 7) => ({ identifier, clientX, clientY: 0 });
+            const withFingers = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+                Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
+
+            it('follows its own finger, with another resting and a second one on a handle', () => {
+                let ended = 0;
+                component.resizeEnd.subscribe(() => ended++);
+                const second = finger(400, 9);
+                component.startResize(withFingers('touchstart', [resting, finger(0)], [finger(0)]), 'se');
+                component.startResize(withFingers('touchstart', [resting, finger(0), second], [second]), 'se');
+
+                document.dispatchEvent(withFingers('touchmove', [resting, finger(50), second], [finger(50)]));
+                document.dispatchEvent(withFingers('touchend', [resting, finger(50)], [second]));
+                expect(img.style.width).toBe('150px');
+                expect(ended).toBe(0);
+
+                document.dispatchEvent(withFingers('touchend', [resting], [finger(50)]));
+                expect(ended).toBe(1);
+            });
+
+            it('a cancelled resize puts the image size back and reports no resize', () => {
+                let ended = 0;
+                component.resizeEnd.subscribe(() => ended++);
+                component.startResize(withFingers('touchstart', [finger(0)], [finger(0)]), 'se');
+                document.dispatchEvent(withFingers('touchmove', [finger(50)], [finger(50)]));
+                expect(img.style.width).toBe('150px');
+
+                document.dispatchEvent(withFingers('touchcancel', [], [finger(50)]));
+
+                expect(img.getAttribute('style')).toBeNull();
+                expect(ended).toBe(0);
+            });
+
+            it('a cancelled resize keeps what was styled while it ran', () => {
+                component.startResize(withFingers('touchstart', [finger(0)], [finger(0)]), 'se');
+                document.dispatchEvent(withFingers('touchmove', [finger(50)], [finger(50)]));
+                img.style.cssFloat = 'right';
+
+                document.dispatchEvent(withFingers('touchcancel', [], [finger(50)]));
+
+                expect(img.getAttribute('style')).toBe('float: right;');
             });
         });
     });
@@ -652,7 +718,7 @@ describe('RichTextImageResizerComponent', () => {
             component.startResize(new MouseEvent('mousedown', { clientX: 0, clientY: 0 }), 'se');
 
             fixture.destroy();
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0 }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 0, bubbles: true }));
 
             expect(img.style.width).toBe('');
         });
@@ -721,6 +787,26 @@ describe('RichTextImageResizerComponent', () => {
             del!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
 
             expect(removed).toHaveLength(1);
+            img.remove();
+        });
+
+        it('does not delete or align on a right or middle press', () => {
+            const img = mountWithImage();
+            const removed: HTMLElement[] = [];
+            const aligned: string[] = [];
+            component.imageRemove.subscribe((t) => removed.push(t));
+            component.alignmentChange.subscribe((a) => aligned.push(a));
+            const labels = [component.labels().deleteImage, component.resolvedAlignmentLabels()['right']];
+            const targets = overlayButtons().filter((b) => labels.includes(b.getAttribute('aria-label')!));
+            expect(targets).toHaveLength(2);
+
+            for (const target of targets) {
+                for (const button of [1, 2]) {
+                    target.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, detail: 1 }));
+                }
+            }
+
+            expect([removed, aligned, img.dataset['align']]).toEqual([[], [], undefined]);
             img.remove();
         });
 

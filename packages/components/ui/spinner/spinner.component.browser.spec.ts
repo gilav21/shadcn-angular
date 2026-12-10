@@ -23,6 +23,30 @@ describe('Spinner layout (real browser)', () => {
         expect(rect.height).toBeCloseTo(height, 0);
     });
 
+    it.each([
+        { variant: 'ring', part: 'svg', root: 'svg', width: 48, height: 48 },
+        { variant: 'dots', part: '[data-slot="spinner"] > div', root: '[data-slot="spinner"]', width: 19.2, height: 19.2 },
+        { variant: 'bars', part: '[data-slot="spinner"] > div', root: '[data-slot="spinner"]', width: 9.6, height: 48 },
+        { variant: 'pulse', part: '[data-slot="spinner"]', root: '[data-slot="spinner"]', width: 48, height: 48 },
+    ])('applies class and customSize to the $variant variant', async ({ variant, part, root, width, height }) => {
+        await TestBed.configureTestingModule({ imports: [SpinnerComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(SpinnerComponent);
+        fixture.componentRef.setInput('variant', variant);
+        fixture.componentRef.setInput('customSize', 48);
+        fixture.componentRef.setInput('class', 'opacity-50');
+        fixture.detectChanges();
+        const host = fixture.nativeElement as HTMLElement;
+
+        // Computed, not the rendered box: the animations scale and move it.
+        const style = getComputedStyle(host.querySelector(part)!);
+        expect([Number.parseFloat(style.width), Number.parseFloat(style.height)])
+            .toEqual([expect.closeTo(width, 1), expect.closeTo(height, 1)]);
+        // The pulse animates its own opacity, so read the utility, not the frame it happens to be on.
+        const painted = host.querySelector(root)!;
+        painted.getAnimations().forEach(animation => animation.cancel());
+        expect(getComputedStyle(painted).opacity).toBe('0.5');
+    });
+
     it('spins the ring', async () => {
         await TestBed.configureTestingModule({ imports: [SpinnerComponent] }).compileComponents();
         const fixture = TestBed.createComponent(SpinnerComponent);

@@ -429,6 +429,11 @@
           "default": "300"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<AreaChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "series",
           "type": "ChartSeries[]",
           "description": "One filled area per series. Points are matched across series **by position**, not by name: the x axis categories are taken from the *first* series' `data[].name`, so every series should carry the same number of points in the same order. Each entry's `color` overrides the palette colour picked from the series index; `id` (falling back to `name`) is the key used by the legend and {@link toggleSeries}, so give series an `id` to toggle same-named series separately (they are always drawn separately). Two categories may share a name: points are positioned by index. Array order is paint order — and when {@link stacked} is on, stack order: the first series sits at the bottom. The y domain is nice-rounded over zero and the *visible* series, so negative values are drawn below a visible zero line and an overlapping area fills to that line. In a stacked area, positives and negatives accumulate in array order; `'percent'` mode scales a category by its absolute total (`|v| / Σ|v|`). A missing value (`NaN`, `null`, `undefined` or infinite) is a gap in an overlapping area and counts as 0 in a stacked one.",
@@ -802,8 +807,7 @@
         {
           "name": "backButtonText",
           "type": "string",
-          "description": "Label of the breadcrumb's back button, for localisation. Only visible while drilled down.",
-          "default": "'Back'"
+          "description": "Label of the breadcrumb's back button; only visible while drilled down. Unset, it comes from {@link locale}."
         },
         {
           "name": "barGap",
@@ -848,6 +852,11 @@
           "default": "300"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<BarChartDrilldownLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "showBreadcrumb",
           "type": "boolean",
           "description": "Render the breadcrumb row — the {@link backButtonText} button plus the current series name. It only appears while drilled down; hiding it leaves {@link onDrillUp} as the only way back, so wire your own control if you turn it off.",
@@ -874,7 +883,7 @@
         {
           "name": "title",
           "type": "string | undefined",
-          "description": "Human-readable chart name. Used to prefix the SVG's accessible summary and, at the top level, as the breadcrumb caption — it falls back to `'Overview'` when unset. See {@link currentSeriesName}."
+          "description": "Human-readable chart name. Used to prefix the SVG's accessible summary and, at the top level, in that name only — the breadcrumb appears once drilled down. It falls back to the locale's `overview` when unset. See {@link currentSeriesName}."
         },
         {
           "name": "width",
@@ -950,6 +959,11 @@
           "type": "number",
           "description": "Design height of the SVG coordinate system, in px. Combined with the measured width it fixes the `aspect-ratio`, so the chart keeps its proportions while scaling — height is never measured from the DOM.",
           "default": "300"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<BarChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "orientation",
@@ -1222,7 +1236,7 @@
         {
           "name": "selectionChange",
           "type": "string[]",
-          "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection."
+          "description": "The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection. In edit mode a pointer click anywhere on a widget, or Enter / Space while the widget itself has focus, selects it; Enter and Space on a control inside the widget are that control's."
         }
       ],
       "methods": []
@@ -1374,6 +1388,11 @@
           "default": "300"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<BoxplotLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "orientation",
           "type": "ChartOrientation",
           "description": "`'vertical'` (default) runs the category axis across the width and the value axis up the height; `'horizontal'` transposes both, which reads better for long category labels.",
@@ -1446,7 +1465,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<BreadcrumbLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the breadcrumb and its own parts. Falls back to `UI_LOCALE_ID` when not set. It does not reach other content projected into the breadcrumb, which follows `UI_LOCALE_ID`."
         }
       ],
       "outputs": [],
@@ -1616,6 +1635,11 @@
           "default": "340"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<BubbleChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "maxRadius",
           "type": "number",
           "description": "Radius in px given to the largest `z`. Radii interpolate by the square root of the normalized `z`, so bubble *area* — not diameter — is proportional to magnitude, which is what readers judge. Bubbles are not de-overlapped, so a wide {@link minRadius}–`maxRadius` span on clustered points will occlude; the plot area does not grow to accommodate it.",
@@ -1709,6 +1733,11 @@
           "type": "string",
           "description": "Name of the metric, shown beside the chart and folded into the accessible label.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<BulletChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "min",
@@ -1940,6 +1969,11 @@
           "type": "string",
           "description": "Extra classes merged onto the dialog panel, e.g. a width utility.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ConfirmDialogLocale>",
+          "description": "Locale for the default strings below. Falls back to `UI_LOCALE_ID`."
         }
       ],
       "outputs": [
@@ -2028,7 +2062,7 @@
         {
           "name": "dir",
           "type": "ChartDirection",
-          "description": "Accepted for API parity with the cartesian charts, but the calendar does not read it: weeks always run in the writing direction inherited from the DOM. Wrap the host in `dir=\"rtl\"` to flip it.",
+          "description": "Accepted for API parity with the cartesian charts, but the calendar does not read it: weeks always run left to right, on a right-to-left page too.",
           "default": "'auto'"
         },
         {
@@ -2042,6 +2076,11 @@
           "type": "string",
           "description": "Colour of the lowest value in {@link valueDomain}. Any CSS colour `parseColor` accepts (hex, `rgb()`, `hsl()`, `oklch()`, a basic named colour) — {@link sequentialColorScale} interpolates its H/S/L channels along the shorter hue arc. `var(--…)` and other unresolved values cannot be interpolated: the nearer endpoint is shown instead.",
           "default": "'hsl(214, 95%, 92%)'"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<CalendarHeatmapLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showLegend",
@@ -2081,7 +2120,7 @@
       "file": "packages/components/ui/calendar/calendar.component.ts",
       "kind": "component",
       "selector": "ui-calendar",
-      "description": "",
+      "description": "Month grid following the WAI-ARIA date picker pattern: one tab stop, arrow keys move by day and week, Home/End to the ends of the week, PageUp/PageDown by month and, with Shift, by year.",
       "projectsContent": false,
       "inputs": [
         {
@@ -2091,14 +2130,31 @@
           "default": "''"
         },
         {
+          "name": "disabledDate",
+          "type": "(date: Date) => boolean",
+          "description": "Rejects individual days: return `true` to make a day unselectable. Called with local midnight, on every change detection pass, so keep it cheap."
+        },
+        {
           "name": "locale",
           "type": "LocaleInput<CalendarLocale>",
-          "description": "Locale id or inline {@link CalendarLocale} overrides for day/month names and control labels."
+          "description": "Locale id or inline {@link CalendarLocale} overrides for day/month names and control labels. Screen readers hear days and weekday headers as `Intl` names them for its `code`; for a language `Intl` lacks, in the app locale."
+        },
+        {
+          "name": "max",
+          "type": "CalendarDateValue",
+          "description": "Latest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored.",
+          "default": "null"
+        },
+        {
+          "name": "min",
+          "type": "CalendarDateValue",
+          "description": "Earliest selectable day (`Date` or `'YYYY-MM-DD'`); its time of day is ignored.",
+          "default": "null"
         },
         {
           "name": "mode",
           "type": "CalendarMode",
-          "description": "Selection behaviour, which also dictates the shape carried by {@link selected}: `'single'` → `Date`, `'range'` → {@link DateRange}, `'multi'` → `Date[]`. Changing it at runtime does not convert an already-set value, so reset {@link selected} alongside it.",
+          "description": "Selection behaviour, which also dictates the shape carried by {@link selected}: `'single'` → `Date`, `'range'` → {@link DateRange}, `'multi'` → `Date[]`. Whatever the mode, only days are selected: the time of day is {@link time}. Changing it at runtime does not convert an already-set value, so reset {@link selected} alongside it.",
           "default": "'single'"
         },
         {
@@ -2110,14 +2166,8 @@
         {
           "name": "selected",
           "type": "Date | DateRange | Date[] | string | string[] | null",
-          "description": "Two-way selection. Accepts `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in; always emits parsed `Date`s (or a {@link DateRange}) on the way out. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
+          "description": "Two-way selection, as days: `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in (a time of day on a `Date` is ignored); always emits `Date`s at the start of their day (or a {@link DateRange}) on the way out, and never a time. A range written end-before-start reads as start-to-end everywhere in the calendar. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
           "default": "null"
-        },
-        {
-          "name": "selectedTimeRange",
-          "type": "TimeRange",
-          "description": "Two-way `HH:mm` pair backing the `timeMode: 'range'` footer. Acts as the time-of-day applied to days picked afterwards; days already in {@link selected} keep the time they were stored with.",
-          "default": "{ start: '', end: '' }"
         },
         {
           "name": "showMonthSelect",
@@ -2134,20 +2184,31 @@
         {
           "name": "showYearSelect",
           "type": "boolean",
-          "description": "Replaces the static year caption with a `ui-select` year picker listing the current year back 100 years — years beyond that range are unreachable from the UI (navigate with {@link previousMonth} or set {@link selected} instead).",
+          "description": "Replaces the static year caption with a `ui-select` year picker. It lists {@link yearRange}, else the years of {@link min} to {@link max} (a missing end reaching 100 years from the other and always including the current year), else the current year back 100 years. With nothing selected the calendar opens within {@link yearRange}.",
           "default": "false"
+        },
+        {
+          "name": "time",
+          "type": "CalendarTime",
+          "description": "Two-way time of day of the footer shown by {@link showTimeSelect}, apart from {@link selected}: `start` is the one field of `timeMode: 'single'` and the first of `'range'`, `end` the second. The calendar only reports it; combine it with a day yourself (the date pickers do).",
+          "default": "{ start: '', end: '' }"
         },
         {
           "name": "timeMode",
           "type": "CalendarTimeMode",
-          "description": "Shape of the time footer when {@link showTimeSelect} is on: `'single'` shows one time field bound to {@link updateTime}, `'range'` shows start/end fields whose values are mirrored into {@link selectedTimeRange}. Ignored while {@link showTimeSelect} is `false`.",
+          "description": "Shape of the time footer when {@link showTimeSelect} is on: `'single'` shows one time field, `'range'` shows start/end fields; both are held in {@link time}. Ignored while {@link showTimeSelect} is `false`.",
           "default": "'single'"
         },
         {
           "name": "weekStartsOn",
-          "type": "0 | 1 | 2 | 3 | 4 | 5 | 6",
+          "type": "CalendarWeekStart",
           "description": "First column of the week as a `Date.getDay()` index — `0` = Sunday (default), `1` = Monday, … `6` = Saturday. Rotates both the weekday header and the leading blank cells of the grid.",
           "default": "0"
+        },
+        {
+          "name": "yearRange",
+          "type": "CalendarYearRange",
+          "description": "The years the year select lists, both ends included. Overrides what {@link min} and {@link max} imply."
         }
       ],
       "outputs": [
@@ -2160,13 +2221,13 @@
         {
           "name": "selected",
           "type": "Date | DateRange | Date[] | string | string[] | null",
-          "description": "Two-way selection. Accepts `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in; always emits parsed `Date`s (or a {@link DateRange}) on the way out. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
+          "description": "Two-way selection, as days: `Date`s, `'YYYY-MM-DD'` strings, or arrays of either on the way in (a time of day on a `Date` is ignored); always emits `Date`s at the start of their day (or a {@link DateRange}) on the way out, and never a time. A range written end-before-start reads as start-to-end everywhere in the calendar. The first non-null value also scrolls the calendar to that month — later changes do not move the view.",
           "default": "null"
         },
         {
-          "name": "selectedTimeRange",
-          "type": "TimeRange",
-          "description": "Two-way `HH:mm` pair backing the `timeMode: 'range'` footer. Acts as the time-of-day applied to days picked afterwards; days already in {@link selected} keep the time they were stored with.",
+          "name": "time",
+          "type": "CalendarTime",
+          "description": "Two-way time of day of the footer shown by {@link showTimeSelect}, apart from {@link selected}: `start` is the one field of `timeMode: 'single'` and the first of `'range'`, `end` the second. The calendar only reports it; combine it with a day yourself (the date pickers do).",
           "default": "{ start: '', end: '' }"
         }
       ],
@@ -2213,7 +2274,7 @@
         {
           "name": "locale",
           "type": "string",
-          "description": "BCP-47 locale used to format `Date`/epoch-ms period labels. Ignored for label-string periods, which are printed verbatim.",
+          "description": "BCP-47 locale used to format `Date`/epoch-ms period labels. Ignored for label-string periods, which are printed verbatim. The accessible name's language is the app's (`UI_LOCALE_ID`), not this one.",
           "default": "'en-US'"
         },
         {
@@ -3221,7 +3282,7 @@
       "file": "packages/components/ui/collapsible/sub/collapsible-trigger.component.ts",
       "kind": "component",
       "selector": "ui-collapsible-trigger",
-      "description": "",
+      "description": "Toggles the enclosing `<ui-collapsible>`. Wrapping plain content, it is the button itself; wrapping a control (a button, link, field, `<summary>` or editable text), it adds no role or tab stop of its own. Keys and clicks that type into a projected field never toggle, so an editable-only trigger is toggled by the pointer beside the field: give it a button too if keyboard users must reach it.",
       "projectsContent": false,
       "inputs": [
         {
@@ -3425,6 +3486,11 @@
           "type": "number",
           "description": "Design height of the SVG coordinate system, in px. Combined with the measured width it fixes the `aspect-ratio`, so the chart keeps its proportions while scaling — height is never measured from the DOM.",
           "default": "300"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<ColumnRangeChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showGrid",
@@ -4215,7 +4281,7 @@
         {
           "name": "class",
           "type": "string",
-          "description": "Extra classes for the floating panel, merged after the defaults (`min-w-[8rem]`, popover colours, `max-w-[calc(100vw-16px)]` / `max-h-[calc(100vh-16px)]` scroll clamps, enter animation). The panel is portalled to `document.body` with `position: fixed` and `z-index: 9999`, so apart from the theme tokens and the host's resolved `dir`, which are copied onto the portal, it inherits nothing from the host — width, padding and colours must be set here rather than on an ancestor. Avoid overriding `position`/`left`/`top`: they are re-applied from the clamped coordinates on every open.",
+          "description": "Extra classes for the floating panel, merged after the defaults (`min-w-[8rem]`, popover colours, `max-w-[calc(100vw-16px)]` / `max-h-[calc(100dvh-16px)]` scroll clamps, enter animation). The panel is portalled to `document.body` with `position: fixed` and `z-index: 9999`, so apart from the theme tokens and the host's resolved `dir`, which are copied onto the portal, it inherits nothing from the host — width, padding and colours must be set here rather than on an ancestor. Avoid overriding `position`/`left`/`top`: they are re-applied from the clamped coordinates on every open.",
           "default": "''"
         }
       ],
@@ -4335,7 +4401,7 @@
         {
           "name": "class",
           "type": "string",
-          "description": "Extra classes for the flyout panel, merged after the defaults. Like the root content this is portalled to `document.body` (`position: fixed`, `z-index: 10000` so it stacks above the root menu), positioned 4px to the inline-end of its trigger — flipping to the other side, then clamping 8px inside the viewport, when it would overflow. Overriding `position`/ `left`/`top` fights that logic.",
+          "description": "Extra classes for the flyout panel, merged after the defaults. Like the root content it scrolls when taller than the viewport and is portalled to `document.body` (`position: fixed`, `z-index: 10000` so it stacks above the root menu), positioned 4px to the inline-end of its trigger — flipping to the other side, then clamping 8px inside the viewport, when it would overflow. Overriding `position`/`left`/`top` fights that logic.",
           "default": "''"
         }
       ],
@@ -4460,7 +4526,7 @@
       "file": "packages/components/ui/currency-input/currency-input.component.ts",
       "kind": "component",
       "selector": "ui-currency-input",
-      "description": "An amount of money, written the way the reader's locale writes it. ### The value is major units `12.34` means twelve dollars thirty-four, not 1234 cents. Integer minor units cannot drift and would be the safer type in isolation — but a consumer binding `[(value)]` to a field their API calls `price` would get `1234` where they expect `12.34` and divide by 100 by hand, reintroducing the float in their code without the rounding this control does. Surprise costs more than the drift. The drift is bounded instead of ignored: {@link CurrencyInputComponent.onBlur} rounds to the currency's own scale, so an amount can never carry more precision than the currency has — which is where accumulated float error becomes visible. {@link minorUnits} is there for consumers who want the integer. ### Formatting happens at rest, never mid-keystroke While the field has focus it shows a plain editable number; on blur it shows the locale's full formatting. Reformatting as someone types moves the caret out from under them. See `specs/form-controls-small-spec.md` §3.2 and §3.6. ### Focus is watched on the wrapper, not the field The bubbling focusin/focusout pair is used rather than focus/blur. The inner field is inside `ui-input`, which declares no outputs, so a blur binding on it would attach the native DOM event to the host element — and focus and blur do not bubble, so an event raised on the real field never arrives. ### The field asks for a numeric keypad without being a number field A number field refuses a comma, which is the decimal separator across most of Europe, and strips the formatting this control exists to show. Declaring the input mode gives the keypad without any of the rest.",
+      "description": "An amount of money, written the way the reader's locale writes it. ### The value is major units `12.34` means twelve dollars thirty-four, not 1234 cents. Integer minor units cannot drift and would be the safer type in isolation — but a consumer binding `[(value)]` to a field their API calls `price` would get `1234` where they expect `12.34` and divide by 100 by hand, reintroducing the float in their code without the rounding this control does. Surprise costs more than the drift. The drift is bounded instead of ignored: {@link CurrencyInputComponent.onBlur} rounds a typed amount to the currency's own scale, so an amount a person enters can never carry more precision than the currency has — which is where accumulated float error becomes visible. A value written in by a form is shown rounded but kept as it was written, until the person edits it. {@link minorUnits} is there for consumers who want the integer. ### Formatting happens at rest, never mid-keystroke While the field has focus it shows a plain editable number; on blur it shows the locale's full formatting. Reformatting as someone types moves the caret out from under them. See `specs/form-controls-small-spec.md` §3.2 and §3.6. ### Focus is watched on the wrapper, not the field The bubbling focusin/focusout pair is used rather than focus/blur. The inner field is inside `ui-input`, which declares no outputs, so a blur binding on it would attach the native DOM event to the host element — and focus and blur do not bubble, so an event raised on the real field never arrives. ### The field asks for a numeric keypad without being a number field A number field refuses a comma, which is the decimal separator across most of Europe, and strips the formatting this control exists to show. Declaring the input mode gives the keypad without any of the rest.",
       "projectsContent": false,
       "inputs": [
         {
@@ -4494,12 +4560,12 @@
         {
           "name": "max",
           "type": "number | undefined",
-          "description": "Upper bound, enforced on blur."
+          "description": "Upper bound, enforced on a typed amount when the edit ends (blur or Enter). A value written in by a form is not clamped."
         },
         {
           "name": "min",
           "type": "number | undefined",
-          "description": "Lower bound, enforced on blur so typing is never interrupted."
+          "description": "Lower bound, enforced on a typed amount when the edit ends (blur or Enter) so typing is never interrupted. A value written in by a form is not clamped."
         },
         {
           "name": "placeholder",
@@ -4605,6 +4671,11 @@
           "default": "''"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<DataTableRangeChartLocale>",
+          "description": "Locale for the dialog's own strings and the charts in it. Falls back to `UI_LOCALE_ID`."
+        },
+        {
           "name": "open",
           "type": "boolean",
           "description": "Two-way dialog visibility.",
@@ -4619,8 +4690,7 @@
         {
           "name": "title",
           "type": "string",
-          "description": "Dialog title.",
-          "default": "'Chart'"
+          "description": "Dialog title. Unset, it comes from {@link locale}."
         }
       ],
       "outputs": [
@@ -4832,7 +4902,7 @@
         {
           "name": "enableCellFlash",
           "type": "boolean",
-          "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Requires a stable {@link getRowId}; with the default id function the table warns and skips flashing.",
+          "description": "Briefly highlights cells whose value changed between two {@link data} emissions — for live/streaming feeds. Rows are matched by {@link getRowId}: the default one uses `row.id`, and identifies a row without one by its content, so that a changed row reads as a new one. The dev-mode warning appears whenever the default is in use, even if every row has an `id`. A cell is unchanged if it holds the same primitive (a Date or a wrapper counts by its `valueOf`), or a plain object, array, Set or Map of equal content. Any other object, and any value that refers back to itself, is equal only to itself, so a column holding new instances on every fetch needs an `accessorFn` returning what it shows. A cell whose accessor throws is not watched. What counts is the value shown, so cells also flash when new `columns`, or a signal an `accessorFn` reads, change it over the same data.",
           "default": "false"
         },
         {
@@ -5576,6 +5646,24 @@
       "methods": []
     },
     {
+      "name": "DataTableCellFlashDirective",
+      "file": "packages/components/ui/data-table/sub/data-table-cell-flash.directive.ts",
+      "kind": "directive",
+      "selector": "[uiDataTableCellFlash]",
+      "description": "Shows a data table cell's flash: its direction as `data-flash`, which the stylesheet tints, and a bright pulse settling into that tint. The pulse is placed by the flash's start, so a cell that moves, or is created while the flash runs, shows what is left of it, and every new flash pulses from the beginning. Lifecycle hooks rather than an effect: every data cell carries this, flashing or not.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "flash",
+          "type": "CellFlash | null",
+          "description": "The cell's flash as {@link DataTableComponent.getCellFlash} gives it: `null` while the cell is not flashing.",
+          "default": "null, { alias: 'uiDataTableCellFlash' }"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
       "name": "DataTableColumnHeaderComponent",
       "file": "packages/components/ui/data-table/sub/data-table-column-header.component.ts",
       "kind": "component",
@@ -5606,6 +5694,11 @@
           "type": "boolean",
           "description": "When false the header renders plain text instead of a button — no sort affordance, no keyboard target, and {@link sort} never fires.",
           "default": "true"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<DataTableLocale>",
+          "description": "Locale dictionary or registry key for {@link sortAriaLabel}. `<ui-data-table>` passes its own resolved locale; falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "sortIndex",
@@ -5916,26 +6009,52 @@
         {
           "name": "disabled",
           "type": "boolean",
-          "description": "Disables the trigger button and makes {@link toggleOpen} a no-op. Driven only by this input — {@link setDisabledState} ignores `control.disable()`.",
+          "description": "Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}.",
           "default": "false"
+        },
+        {
+          "name": "disabledDate",
+          "type": "(date: Date) => boolean",
+          "description": "Rejects individual days; see the calendar's `disabledDate`."
         },
         {
           "name": "locale",
           "type": "string",
-          "description": "BCP 47 tag passed to the calendar and to `toLocaleDateString` for the trigger label — it selects month/day names and field order, not a timezone.",
-          "default": "'en'"
+          "description": "BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`."
+        },
+        {
+          "name": "max",
+          "type": "CalendarDateValue",
+          "description": "Latest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `max`.",
+          "default": "null"
+        },
+        {
+          "name": "min",
+          "type": "CalendarDateValue",
+          "description": "Earliest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `min`.",
+          "default": "null"
         },
         {
           "name": "placeholder",
           "type": "string",
-          "description": "Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one.",
-          "default": "'Pick a date'"
+          "description": "Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one. Defaults to the locale dictionary's `datePlaceholder`."
         },
         {
           "name": "showTime",
           "type": "boolean",
           "description": "Adds the calendar's time-of-day selector and includes 2-digit hours and minutes in the trigger label. Also changes dismissal: with time on, picking a day keeps the popup open so the time can still be set, instead of closing on selection (see {@link onDateSelect}).",
           "default": "false"
+        },
+        {
+          "name": "time",
+          "type": "string",
+          "description": "The time of day of the value as `HH:mm`, apart from the day, for `[(time)]` two-way binding with {@link timeChange}. The value is always its day combined with this time (midnight while it is empty), whether or not {@link showTime} shows the field. Like {@link date}, only a non-empty initial value is applied; a value written through a form control brings its own time.",
+          "default": "''"
+        },
+        {
+          "name": "yearRange",
+          "type": "CalendarYearRange",
+          "description": "The years the year select lists; derived from {@link min} and {@link max} when unset."
         }
       ],
       "outputs": [
@@ -5943,6 +6062,11 @@
           "name": "dateChange",
           "type": "Date | null",
           "description": "Emits on every calendar selection (the `[(date)]` half). Fires alongside the `ControlValueAccessor` change callback, so forms and two-way binding stay in sync."
+        },
+        {
+          "name": "timeChange",
+          "type": "string",
+          "description": "Emits the `HH:mm` of the time field on every change (the `[(time)]` half). The value changes with it and is emitted through {@link dateChange} and the form control."
         }
       ],
       "methods": []
@@ -5964,26 +6088,52 @@
         {
           "name": "disabled",
           "type": "boolean",
-          "description": "Disables the trigger and makes {@link toggleOpen} a no-op. Driven only by this input — {@link setDisabledState} ignores `control.disable()`.",
+          "description": "Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}.",
           "default": "false"
+        },
+        {
+          "name": "disabledDate",
+          "type": "(date: Date) => boolean",
+          "description": "Rejects individual days; see the calendar's `disabledDate`."
         },
         {
           "name": "locale",
           "type": "string",
-          "description": "BCP 47 tag passed to the calendar and to `toLocaleDateString` for both trigger labels — it selects month/day names and field order, not a timezone.",
-          "default": "'en'"
+          "description": "BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`."
+        },
+        {
+          "name": "max",
+          "type": "CalendarDateValue",
+          "description": "Latest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `max`.",
+          "default": "null"
+        },
+        {
+          "name": "min",
+          "type": "CalendarDateValue",
+          "description": "Earliest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `min`.",
+          "default": "null"
         },
         {
           "name": "placeholder",
           "type": "string",
-          "description": "Muted text on the trigger while no start date is chosen. Once only a start exists the label becomes `<start> - ...`; with both it is `<start> - <end>`.",
-          "default": "'Pick a date range'"
+          "description": "Muted text on the trigger while no start date is chosen. Once only a start exists the label becomes `<start> - ...`; with both it is `<start> - <end>`. Defaults to the locale dictionary's `dateRangePlaceholder`."
         },
         {
           "name": "showTime",
           "type": "boolean",
-          "description": "Adds the calendar's start/end time selectors (reported through {@link timeRangeChange}, kept separate from the dates) and appends 2-digit hours and minutes to both trigger labels. It also suppresses the auto-close once both ends are picked, so the times can still be set.",
+          "description": "Adds the calendar's start/end time selectors (see {@link time}) and appends 2-digit hours and minutes to both trigger labels. It also suppresses the auto-close once both ends are picked, so the times can still be set.",
           "default": "false"
+        },
+        {
+          "name": "time",
+          "type": "CalendarTime",
+          "description": "The `HH:mm` of the start and end fields, apart from the days, for `[(time)]` two-way binding with {@link timeChange}. Each end of the value is its day combined with its time (midnight while empty), whether or not {@link showTime} shows the fields. Only a non-empty initial value is applied; a range written through a form control brings its own times.",
+          "default": "{ start: '', end: '' }"
+        },
+        {
+          "name": "yearRange",
+          "type": "CalendarYearRange",
+          "description": "The years the year select lists; derived from {@link min} and {@link max} when unset."
         }
       ],
       "outputs": [
@@ -5993,9 +6143,9 @@
           "description": "Emits the range on every calendar click — including the half-finished `{ start, end: null }` state after the first click — so a consumer must check `end` before treating it as a complete range. Fires alongside the `ControlValueAccessor` change callback."
         },
         {
-          "name": "timeRangeChange",
-          "type": "TimeRange",
-          "description": "Emits the `HH:mm` start/end times when {@link showTime} is on. Times are tracked separately from {@link rangeChange} and are never merged into the `Date` objects."
+          "name": "timeChange",
+          "type": "CalendarTime",
+          "description": "Emits the `HH:mm` start/end times on every change of the fields (the `[(time)]` half). The range changes with them and is emitted through {@link rangeChange} and the form control."
         }
       ],
       "methods": []
@@ -7430,7 +7580,7 @@
         {
           "name": "accept",
           "type": "string",
-          "description": "Comma-separated filter in native `accept` syntax — extensions (`.pdf`), wildcard MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured, and it is re-checked in JS on drop (where the browser cannot enforce it). Empty (default) accepts everything. A rejected file is dropped silently from the list and reported on {@link fileError} only.",
+          "description": "Comma-separated filter in native `accept` syntax — extensions (`.pdf`), wildcard MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured in any case, and it is re-checked in JS on drop (where the browser cannot enforce it). Empty (default) accepts everything. A rejected file is dropped silently from the list and reported on {@link fileError} only.",
           "default": "''"
         },
         {
@@ -7699,6 +7849,11 @@
           "default": "300"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<FunnelChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "percentageMode",
           "type": "PercentageMode",
           "description": "What each stage's printed percentage is measured against. `'first'` (default) compares every stage to the top of the funnel — overall retention. `'previous'` compares it to the stage directly above — step-by-step conversion, which isolates where the drop-off happens. Either way the first stage is 100%, and a zero reference yields 0% instead of a division blow-up. Affects the in-chart labels, the tooltip's \"Share\" row, and the per-stage aria-labels — never the geometry, which always scales off the largest value.",
@@ -7762,6 +7917,11 @@
           "type": "string",
           "description": "Caption under the readout, describing what is being measured. Also folded into the gauge's accessible label.",
           "default": "''"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<GaugeChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "max",
@@ -7879,7 +8039,7 @@
         {
           "name": "dir",
           "type": "ChartDirection",
-          "description": "Accepted for API parity with the cartesian charts, but the grid does not read it: row/column order comes from {@link data} and the labels follow the ambient DOM direction. Wrap the host in `dir=\"rtl\"` to flip it.",
+          "description": "Accepted for API parity with the cartesian charts, but the grid does not read it: row/column order comes from {@link data}, and the grid is always laid out left to right, on a right-to-left page too.",
           "default": "'auto'"
         },
         {
@@ -7887,6 +8047,11 @@
           "type": "string",
           "description": "Colour of the lowest value in {@link valueDomain}. Any CSS colour `parseColor` accepts (hex, `rgb()`, `hsl()`, `oklch()`, a basic named colour) — {@link sequentialColorScale} interpolates its H/S/L channels along the shorter hue arc. `var(--…)` and other unresolved values cannot be interpolated: the nearer endpoint is shown instead.",
           "default": "'hsl(214, 95%, 93%)'"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<HeatmapLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "maxCellSize",
@@ -7997,6 +8162,11 @@
           "type": "number",
           "description": "Height of the SVG in px, applied literally. The bottom 28px are reserved for the value-axis labels.",
           "default": "300"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<HistogramLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showGrid",
@@ -8990,7 +9160,7 @@
       "file": "packages/components/ui/infinite-canvas/infinite-canvas.component.ts",
       "kind": "component",
       "selector": "ui-infinite-canvas",
-      "description": "The infinite-canvas engine: an infinitely pannable and zoomable plane. It knows nothing about nodes, ports or connections — those belong to products built on top of it (`node-editor`, `whiteboard`, `mind-map`). What it owns is the hard part: the transform model, the pointer state machine, and (from phase 2) culling and recycling. ### Why the hot path looks the way it does The app is **zoneless**, so every signal write schedules a change-detection pass. Writing the viewport to a signal on `pointermove` would cost a full CD tick per frame and burn the frame budget before a pixel is drawn. So pan and zoom mutate one plain object and write `style.transform` directly from a `requestAnimationFrame` callback — Angular is not involved in a pan frame at all. That is what keeps panning smooth even when projected item components are expensive. `viewportChange` is therefore emitted when the interaction **settles**, not per frame. Read {@link viewport} for the live value. ```html <ui-infinite-canvas class=\"h-[600px] w-full\" #c=\"uiInfiniteCanvas\" /> <ui-button (click)=\"c.resetView()\">Reset</ui-button> ```",
+      "description": "The infinite-canvas engine: an infinitely pannable and zoomable plane. It knows nothing about nodes, ports or connections — those belong to products built on top of it (`node-editor`, `whiteboard`, `mind-map`). What it owns is the hard part: the transform model, the pointer state machine, and (from phase 2) culling and recycling. ### Why the hot path looks the way it does The app is **zoneless**, so every signal write schedules a change-detection pass. Writing the viewport to a signal on `pointermove` would cost a full CD tick per frame and burn the frame budget before a pixel is drawn. So pan and zoom mutate one plain object and write `style.transform` directly from a `requestAnimationFrame` callback — Angular is not involved in a pan frame at all. That is what keeps panning smooth even when projected item components are expensive. `viewportChange` is therefore emitted when the interaction **settles**, not per frame. Read {@link viewport} for the live value. ### Controls on the canvas Content keeps what it uses. A field (shadow-root ones included) or a widget that works with arrows keeps its keys, as does any control that has already called `preventDefault()`; arrows, `+`, `-` and `0` still drive the canvas from a button, link or checkbox. A press on a control is that control's, inside an item or projected outside one, while a press on anything else outside an item pans. ```html <ui-infinite-canvas class=\"h-[600px] w-full\" #c=\"uiInfiniteCanvas\" /> <ui-button (click)=\"c.resetView()\">Reset</ui-button> ```",
       "projectsContent": true,
       "inputs": [
         {
@@ -9249,6 +9419,11 @@
           "description": "`aria-labelledby` for the visually hidden input, when an external element already labels the field."
         },
         {
+          "name": "characters",
+          "type": "InputOtpCharacters",
+          "description": "What the code is made of. `digits` rejects everything else; `alphanumeric` asks touch devices for a text keyboard. Unset, letters and digits are both accepted behind a numeric keypad."
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra classes merged onto the row that holds the slots, not onto an individual slot.",
@@ -9280,15 +9455,20 @@
         {
           "name": "value",
           "type": "string",
-          "description": "Two-way code. Typed input is stripped to alphanumerics, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
+          "description": "Two-way code. Typed input is stripped to {@link characters}, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
           "default": "''"
         }
       ],
       "outputs": [
         {
+          "name": "completed",
+          "type": "string",
+          "description": "The full code, once, when a user edit fills the last slot, or changes a full code with a new one (paste, autofill). Retyping a character of a full code, undo and redo do not emit, and neither does a write from outside."
+        },
+        {
           "name": "value",
           "type": "string",
-          "description": "Two-way code. Typed input is stripped to alphanumerics, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
+          "description": "Two-way code. Typed input is stripped to {@link characters}, upper-cased and truncated to {@link maxLength}, so what is written back may differ from what was typed. A write from a form (`formControlName`, `ngModel`) lands here too and is rendered as-is, without sanitising.",
           "default": "''"
         }
       ],
@@ -9533,7 +9713,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<KanbanLocale>",
-          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the board, its columns and its dialogs. Falls back to `UI_LOCALE_ID` when not set. It does not reach other content projected into the board, which follows `UI_LOCALE_ID`."
         },
         {
           "name": "rtl",
@@ -9914,6 +10094,11 @@
           "type": "number",
           "description": "Height of the SVG in px, applied literally (not scaled). It is also the y-axis extent: {@link series} values are mapped between `height - 28` and `12` in user space, leaving the bottom band for the category labels.",
           "default": "300"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<LineChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "series",
@@ -10555,6 +10740,11 @@
       "projectsContent": false,
       "inputs": [
         {
+          "name": "ariaLabel",
+          "type": "string | undefined",
+          "description": "Accessible name of the field. Unset, name it with an external `<label for>` via {@link elementId}."
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra classes merged onto the wrapper that frames the field and the stepper buttons, not onto the inner `<input>`.",
@@ -10567,6 +10757,11 @@
           "default": "false"
         },
         {
+          "name": "elementId",
+          "type": "string | undefined",
+          "description": "Id of the inner `<input>`, so a `<label for>` outside the component reaches it; an `id` on the host does not."
+        },
+        {
           "name": "locale",
           "type": "string",
           "description": "BCP-47 locale tag used by the input's `lang` attribute so browsers apply locale-appropriate number-pad layout and grouping for accessibility tools. Falls back to the app-wide `UI_LOCALE_ID`. The internal parse/format remains locale-neutral (JS Number) — a fully locale-aware parse/format is a follow-up task."
@@ -10574,12 +10769,12 @@
         {
           "name": "max",
           "type": "number | undefined",
-          "description": "Upper bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing above it is allowed until the field loses focus."
+          "description": "Upper bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing above it is allowed until then; a value written in by a form is not clamped."
         },
         {
           "name": "min",
           "type": "number | undefined",
-          "description": "Lower bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing below it is allowed until the field loses focus."
+          "description": "Lower bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing below it is allowed until then; a value written in by a form is not clamped."
         },
         {
           "name": "placeholder",
@@ -10771,6 +10966,11 @@
           "type": "OrgLineType",
           "description": "Connector shape — `'curved'` bezier (default) or `'straight'` elbow polyline.",
           "default": "'curved'"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<OrgChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "nodeHeight",
@@ -11082,7 +11282,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<PaginationLocale>",
-          "description": "Locale dictionary or registry key (`'en'`, `'he'`, …). Falls back to the app-wide `UI_LOCALE_ID` token when not set."
+          "description": "Locale dictionary or registry key (`'en'`, `'he'`, …) for the pagination and its own parts. Falls back to the app-wide `UI_LOCALE_ID` token when not set. It does not reach other content projected into the pagination, which follows `UI_LOCALE_ID`."
         },
         {
           "name": "siblingCount",
@@ -11316,6 +11516,11 @@
       "projectsContent": false,
       "inputs": [
         {
+          "name": "ariaLabel",
+          "type": "string | undefined",
+          "description": "Accessible name of the number field, for use without a visible label."
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra CSS classes for the outer wrapper (the `ui-input-group`).",
@@ -11338,6 +11543,11 @@
           "type": "boolean",
           "description": "Disables both the country selector and the number input.",
           "default": "false"
+        },
+        {
+          "name": "elementId",
+          "type": "string | undefined",
+          "description": "`id` of the number field, so an external `<label for>` can reach it."
         },
         {
           "name": "locale",
@@ -11383,8 +11593,7 @@
         {
           "name": "backButtonText",
           "type": "string",
-          "description": "Label on the breadcrumb's back button. Change it to localise, or to name the parent level (\"All regions\").",
-          "default": "'Back'"
+          "description": "Label on the breadcrumb's back button, e.g. to name the parent level (\"All regions\"). Unset, it comes from {@link locale}."
         },
         {
           "name": "class",
@@ -11415,6 +11624,11 @@
           "type": "LegendPosition",
           "description": "Which side the legend sits on, and hence the chart container's flex direction. `'left'`/`'right'` stack the legend below the disc on mobile and beside it from the `sm` breakpoint up; `'top'`/`'bottom'` always stack. `'none'` suppresses the legend just like `showLegend: false`.",
           "default": "'right'"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<PieChartDrilldownLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showBreadcrumb",
@@ -11449,7 +11663,7 @@
         {
           "name": "title",
           "type": "string | undefined",
-          "description": "Name of the top level. Used as the breadcrumb/aria label while not drilled in, where it falls back to `'Overview'`; while drilled in the current series' `name` replaces it. See {@link currentSeriesName}."
+          "description": "Name of the top level in the accessible name, falling back to the locale's `overview`; while drilled in the current series' `name` replaces it, there and in the breadcrumb. See {@link currentSeriesName}."
         }
       ],
       "outputs": [
@@ -11513,6 +11727,11 @@
           "type": "LegendPosition",
           "description": "Which side the legend sits on, and hence the container's flex direction. `'left'`/`'right'` stack the legend below the disc on mobile and beside it from the `sm` breakpoint up; `'top'`/`'bottom'` always stack. `'none'` suppresses the legend just like `showLegend: false`.",
           "default": "'right'"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<PieChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "showLabels",
@@ -11761,6 +11980,11 @@
           "type": "number",
           "description": "Number of concentric background rings, evenly spaced from the centre out to the full radius. The outermost ring sits at {@link maxValue}; the rings are decoration only and carry no printed tick values.",
           "default": "4"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<RadarChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "maxValueInput",
@@ -14231,6 +14455,11 @@
           "default": "320"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<ScatterChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "pointRadius",
           "type": "number",
           "description": "Radius of each point circle, in px of user space. The hovered/focused point is drawn 2px larger.",
@@ -15718,7 +15947,7 @@
           "name": "toDataURL",
           "signature": "toDataURL(type?: SignatureImageType | \"svg\")",
           "returns": "string | null",
-          "description": "The signature in another format, without widening the value type. `'svg'` is line art rather than a bitmap: a tenth the size, printable at any resolution, and what a PDF actually wants. The value stays a PNG on purpose, so this is the only way to reach the other formats.",
+          "description": "The signature in another format, without widening the value type. `'svg'` is line art rather than a bitmap: a tenth the size, printable at any resolution, and what a PDF actually wants. The value stays a PNG on purpose, so this is the only way to reach the other formats. `'image/jpeg'` has no transparency, so the ink is put on white paper, or on black when the ink on the pad is light enough to vanish on white.",
           "params": [
             {
               "name": "type",
@@ -16300,13 +16529,13 @@
         {
           "name": "class",
           "type": "string",
-          "description": "Extra classes merged onto the spinner element — `text-*` is the usual one, since every variant paints itself in `currentColor`.",
+          "description": "Extra classes merged onto the spinner element (the ring's `<svg>`, the other variants' `<output>`) — `text-*` is the usual one, since every variant paints itself in `currentColor`.",
           "default": "''"
         },
         {
           "name": "customSize",
           "type": "number | null",
-          "description": "Exact pixel size, applied inline and taking precedence over {@link size}. Use it when the spinner must match a specific control's height. `null` keeps the preset.",
+          "description": "Exact pixel size, applied inline and taking precedence over {@link size}. Use it when the spinner must match a specific control's height: the ring and pulse are that wide and high, bars that high and a fifth as wide, and each dot two fifths of it. `null` keeps the preset.",
           "default": "null"
         },
         {
@@ -16530,6 +16759,11 @@
           "type": "number",
           "description": "Design height of the SVG coordinate system, in px. Combined with the measured width it fixes the `aspect-ratio`, so the chart keeps its proportions while scaling — height is never measured from the DOM. It covers the SVG only; the legend adds its own height below it.",
           "default": "300"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<StackedBarChartLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "series",
@@ -17369,7 +17603,7 @@
         {
           "name": "disabled",
           "type": "boolean",
-          "description": "Disables the native `<textarea>`. This input is the only source of the disabled state — {@link setDisabledState} is deliberately a no-op.",
+          "description": "Disables the native `<textarea>`. OR-ed with the state a form pushes through {@link setDisabledState}.",
           "default": "false"
         },
         {
@@ -17704,6 +17938,11 @@
           "default": "'end'"
         },
         {
+          "name": "maxVisible",
+          "type": "number",
+          "description": "Most toasts on screen at once; the rest queue until one leaves. Unset, there is no limit. The limit lives on `ToastService`, so it applies to every toaster."
+        },
+        {
           "name": "vertical",
           "type": "\"top\" | \"center\" | \"bottom\"",
           "description": "Vertical anchor of the fixed stack (default `'bottom'`). Toasts are always appended in arrival order, so `'bottom'` grows downward — newest at the bottom — rather than pushing older ones up.",
@@ -17751,6 +17990,12 @@
           "name": "duration",
           "type": "number | undefined",
           "description": "Total lifetime in ms. Purely presentational here — it is the denominator of the progress bar; the actual dismissal timer lives in `ToastService`."
+        },
+        {
+          "name": "inLiveRegion",
+          "type": "boolean",
+          "description": "Set when an `aria-live` region already surrounds the toast, as inside `ui-toaster`. A polite toast then declares no region of its own — one inserted together with its text is announced unreliably. A `destructive` toast stays an `alert`.",
+          "default": "false"
         },
         {
           "name": "loading",
@@ -17809,6 +18054,11 @@
           "type": "\"start\" | \"center\" | \"end\"",
           "description": "",
           "default": "'end'"
+        },
+        {
+          "name": "maxVisible",
+          "type": "number",
+          "description": ""
         },
         {
           "name": "vertical",
@@ -18550,6 +18800,11 @@
           "default": "320"
         },
         {
+          "name": "locale",
+          "type": "LocaleInput<TreemapLocale>",
+          "description": "Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
           "name": "minLabelHeight",
           "type": "unknown",
           "description": "Shortest rectangle, in px, that still gets a label. Below this the label is dropped rather than clipped.",
@@ -18810,7 +19065,7 @@
         {
           "name": "locale",
           "type": "LocaleInput<WaterfallChartLocale>",
-          "description": "Locale dictionary or registry key for each bar's accessible name. Falls back to `UI_LOCALE_ID` when not set."
+          "description": "Locale dictionary or registry key for the tooltip rows and accessible names. Falls back to `UI_LOCALE_ID` when not set."
         },
         {
           "name": "negativeColor",

@@ -18,7 +18,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { cn } from '../../lib/utils';
 import { motionScale, prefersReducedMotion } from '../../lib/media';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import { createFlip, type FlipHandle } from '../../lib/flip';
 import { startAutoScroll, type AutoScrollController } from '../../lib/auto-scroll';
 import { acquireAriaLive, type AriaLiveHandle } from '../../lib/sortable-aria-live';
@@ -130,21 +130,21 @@ export class SortableHandleDirective {
     onMouseDown(event: MouseEvent): void {
         if (!this.parent || !this.item || event.button !== 0) return;
         event.stopPropagation();
-        this.parent.startDrag(this.item.index(), event.clientX, event.clientY);
+        this.parent.startDrag(this.item.index(), event.clientX, event.clientY, event);
     }
 
     /**
      * Host `touchstart` counterpart to {@link onMouseDown} — the handle is
      * fully usable on touch-only devices. Calls `preventDefault()` (paired
      * with the host's `touch-none` class) so the gesture drags the row
-     * instead of scrolling the page; tracks the first touch point only.
+     * instead of scrolling the page; follows the finger on the handle only.
      */
     onTouchStart(event: TouchEvent): void {
         if (!this.parent || !this.item || event.touches.length === 0) return;
         event.stopPropagation();
         event.preventDefault();
-        const touch = event.touches[0];
-        this.parent.startDrag(this.item.index(), touch.clientX, touch.clientY);
+        const { x, y } = pointOf(event);
+        this.parent.startDrag(this.item.index(), x, y, event);
     }
 }
 
@@ -816,10 +816,15 @@ export class SortableComponent<T> {
      *
      * @param startX Pointer clientX at press time — deltas are measured from it.
      * @param startY Pointer clientY at press time.
+     * @param start The press itself: the drag then follows that mouse or finger
+     * alone. Without it, any pointer moves the item and the first release drops it.
      */
-    startDrag(fromIndex: number, startX: number, startY: number): void {
-        if (this.disabled()) return;
+    startDrag(fromIndex: number, startX: number, startY: number, start?: MouseEvent | TouchEvent): void {
+        if (this.disabled() || (start && isDragHeld(this.dragCleanup, start))) return;
         this.dragCleanup?.();
+        // A replaced drag never ends: let go of the list it was hovering and stop its auto-scroll.
+        this._hoverPeer()?.onForeignLeave();
+        this.clearDragState();
         this.captureRects();
         this.draggedEl = this.collectItemElements()[fromIndex] ?? null;
         this._dragReducedMotion.set(prefersReducedMotion());
@@ -828,14 +833,25 @@ export class SortableComponent<T> {
         this._dragDelta.set({ x: 0, y: 0 });
         this._placeholderRect.set(this.rects[fromIndex] ?? null);
         this.dragStartLength = this.items().length;
-        if (this.autoScroll()) {
-            this.autoScroller = startAutoScroll();
-        }
+        this.autoScroller = this.autoScroll() ? startAutoScroll() : null;
 
         this.dragCleanup = onPointerDrag(
             (clientX, clientY) => this.onDragMove(fromIndex, startX, startY, clientX, clientY),
-            () => this.onDragEnd(),
+            (event) => {
+                if (event.type === 'touchcancel') this.abandonDrag();
+                else this.onDragEnd();
+            },
+            start,
         );
+    }
+
+    /** A cancelled touch changes nothing: the item animates back and nothing is emitted. */
+    private abandonDrag(): void {
+        this.dragCleanup = null;
+        this._hoverPeer()?.onForeignLeave();
+        this.flip.measure();
+        this.clearDragState();
+        this.schedulePlay();
     }
 
     private captureRects(): void {

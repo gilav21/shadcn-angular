@@ -18,7 +18,7 @@ import {
   NgZone,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { cn } from '../../lib/utils';
+import { cn, isRtl } from '../../lib/utils';
 import { VirtualAxis } from './virtual-scroll.axis';
 
 /**
@@ -59,6 +59,12 @@ export interface VirtualCell<T> {
   readonly index: number;
   readonly row: number;
   readonly column: number;
+}
+
+/** One rendered row of a single-axis list: the consumer's own item, and its place in `items`. */
+export interface VirtualRow<T> {
+  readonly item: T;
+  readonly index: number;
 }
 
 /** The rendered window on both axes — payload of `(cellWindowChange)`. */
@@ -208,8 +214,9 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     return cn(overflow[this.orientation()], 'relative h-full w-full contain-strict', 'will-change-scroll', this.class());
   });
 
-  loadingClasses = computed(() =>
-    cn('py-4 flex justify-center absolute bottom-0 left-0 right-0')
+  /** Overlays the bottom of the viewport; its sticky anchor in the template keeps it there wherever the list is scrolled. */
+  readonly loadingClasses = computed(() =>
+    cn('py-4 flex justify-center absolute bottom-0 inset-x-0')
   );
 
   constructor() {
@@ -254,6 +261,10 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
 
     effect((onCleanup) => {
       const els = this.itemElements();
+      // When the stored sizes are re-based (a new list, a new estimate) the rows
+      // that keep their elements must be measured again, and the browser only
+      // reports an element it is asked to observe afresh.
+      this.measurementsInSync();
       els.forEach(el => this.resizeObserver?.observe(el.nativeElement));
       onCleanup(() => {
         this.resizeObserver?.disconnect();
@@ -285,7 +296,95 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
   onScroll(event: Event): void {
     const target = event.target as HTMLElement;
     this.scrollTop.set(target.scrollTop);
-    this.scrollLeft.set(target.scrollLeft);
+    this.scrollLeft.set(this.inlineScroll(target));
+  }
+
+  /**
+   * How far the viewport is scrolled from its inline start. The browser reports
+   * `scrollLeft` as 0 at the start and increasingly NEGATIVE toward the end in a
+   * right-to-left list (and never negative in a left-to-right one), so its
+   * magnitude is the distance whichever way the text runs. Every inline offset
+   * the maths uses goes through here.
+   */
+  private inlineScroll(container: HTMLElement): number {
+    return this.orientation() === 'vertical' ? 0 : Math.abs(container.scrollLeft);
+  }
+
+  /** The `scrollLeft` that is `distance` from the inline start. */
+  private inlineOffset(container: HTMLElement, distance: number): number {
+    return isRtl(container) ? -distance : distance;
+  }
+
+  /**
+   * Keeps the stored measurements true to the list in front of us. A size
+   * belongs to the item it was measured on, so when `items` is replaced (a
+   * filter, a sort, a prepend) or the estimate changes, what no longer fits is
+   * dropped and the totals are rebuilt. Everything that reads an axis reads this
+   * first; it is a pure function of its inputs, so reading it again is free. Its
+   * value is a generation that moves when stored sizes were dropped or re-based,
+   * which is what tells the readers (and the observer effect) that the sizes
+   * changed under them; an appended page moves nothing.
+   */
+  private readonly measurementsInSync = computed(() => {
+    // Tracked up front: with nothing measured yet `retain` asks no owner, and the list would go unwatched.
+    this.items();
+    const columns = this.gridColumns();
+    const rowEstimate = this.minItemHeight();
+    const columnEstimate = this.minItemWidth();
+
+    let changed = false;
+    if (columns !== this.syncedColumns) {
+      // Every row is a different set of cells now, whatever its first cell is.
+      this.rowAxis.reset();
+      this.columnAxis.reset();
+      this.syncedColumns = columns;
+      changed = true;
+    }
+
+    if (this.isGrid()) {
+      changed = this.rowAxis.retain(row => this.rowOwner(row), rowEstimate) || changed;
+      changed = this.columnAxis.retain(column => this.columnOwner(column), columnEstimate) || changed;
+    } else if (this.isHorizontal()) {
+      changed = this.columnAxis.retain(column => this.columnOwner(column), columnEstimate) || changed;
+      this.rowAxis.reset();
+    } else {
+      changed = this.rowAxis.retain(row => this.rowOwner(row), rowEstimate) || changed;
+      this.columnAxis.reset();
+    }
+    if (changed) this.syncGeneration++;
+    return this.syncGeneration;
+  });
+
+  private syncedColumns = 1;
+  private syncGeneration = 0;
+
+  /**
+   * What a measurement is of: the item's `id` when it has one, so a refetch that
+   * hands back new objects for the same rows keeps what was measured; else the
+   * item itself.
+   */
+  private ownerOf(item: T | undefined): unknown {
+    return (item as VirtualItem | undefined)?.id ?? item;
+  }
+
+  /** What a row measurement is of: the row's first item. */
+  private rowOwner(row: number): unknown {
+    return this.ownerOf(this.items()[this.isGrid() ? row * this.gridColumns() : row]);
+  }
+
+  /**
+   * What a column measurement is of: in a list, the item itself; in a grid, the
+   * column, which is the same column whichever rows the data puts under it (a new
+   * column count resets everything on its own).
+   */
+  private columnOwner(column: number): unknown {
+    return this.isGrid() ? column : this.ownerOf(this.items()[column]);
+  }
+
+  /** The one dependency every axis reader tracks: the list is in sync, and no measurement has landed since. */
+  private layout(): void {
+    this.measurementsInSync();
+    this.measurementVersion();
   }
 
   /** The axis the main `viewportRange` / `renderRange` / padding computeds run on. */
@@ -310,11 +409,12 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
   }
 
   private getOffsetForIndex(index: number): number {
+    this.measurementsInSync();
     return this.mainAxis().offsetForIndex(index, this.mainEstimate());
   }
 
   viewportRange = computed(() => {
-    this.measurementVersion();
+    this.layout();
     return this.mainAxis().window(
       this.mainScroll(),
       this.mainViewport(),
@@ -346,7 +446,7 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
   private readonly columnViewportRange = computed(() => {
     if (!this.isGrid()) return { start: 0, end: 1 };
 
-    this.measurementVersion();
+    this.layout();
     return this.columnAxis.window(
       this.scrollLeft(),
       this.containerWidth(),
@@ -373,14 +473,10 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
    * nothing to do with what is on screen. Read {@link visibleCellRows} for the
    * grid instead.
    */
-  visibleItems = computed(() => {
+  readonly visibleItems = computed((): VirtualRow<T>[] => {
     if (this.isGrid()) return [];
     const { start, end } = this.renderRange();
-    const items = this.items();
-    return items.slice(start, end).map((item, idx) => ({
-      ...item,
-      _virtualIndex: start + idx
-    }));
+    return this.items().slice(start, end).map((item, offset) => ({ item, index: start + offset }));
   });
 
   /**
@@ -412,13 +508,13 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
 
   paddingTop = computed(() => {
     if (this.isHorizontal()) return 0;
-    this.measurementVersion();
+    this.layout();
     return this.rowAxis.offsetForIndex(this.renderRange().start, this.minItemHeight());
   });
 
   paddingBottom = computed(() => {
     if (this.isHorizontal()) return 0;
-    this.measurementVersion();
+    this.layout();
     const estimate = this.minItemHeight();
     const total = this.rowAxis.totalSize(this.gridRows(), estimate);
     return Math.max(0, total - this.rowAxis.offsetForIndex(this.renderRange().end, estimate));
@@ -426,7 +522,7 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
 
   /** Leading spacer on the X axis. Zero unless the column axis is virtualized. */
   readonly paddingStart = computed(() => {
-    this.measurementVersion();
+    this.layout();
     if (this.isHorizontal()) return this.columnAxis.offsetForIndex(this.renderRange().start, this.minItemWidth());
     if (this.isGrid()) return this.columnAxis.offsetForIndex(this.columnRenderRange().start, this.minItemWidth());
     return 0;
@@ -434,7 +530,7 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
 
   /** Trailing spacer on the X axis. Zero unless the column axis is virtualized. */
   readonly paddingEnd = computed(() => {
-    this.measurementVersion();
+    this.layout();
     const estimate = this.minItemWidth();
     if (this.isHorizontal()) {
       const total = this.columnAxis.totalSize(this.totalItems(), estimate);
@@ -451,6 +547,7 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     // Scroll anchoring: a row (or column) that grows ABOVE/BEFORE the viewport
     // would otherwise shove the content the user is reading. Both axes are
     // corrected, including in grid mode.
+    this.measurementsInSync();
     const adjustment = { top: 0, left: 0 };
     // Both thresholds are the UNBUFFERED viewport start of their axis, so a
     // buffered row and a buffered column behave identically.
@@ -488,12 +585,12 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     if (index === -1) return;
 
     if (this.isHorizontal()) {
-      const delta = this.columnAxis.record(index, box.inlineSize, this.minItemWidth());
+      const delta = this.columnAxis.record(index, box.inlineSize, this.minItemWidth(), this.columnOwner(index));
       if (delta !== 0 && index < firstMain) adjustment.left += delta;
       return;
     }
 
-    const delta = this.rowAxis.record(index, box.blockSize, this.minItemHeight());
+    const delta = this.rowAxis.record(index, box.blockSize, this.minItemHeight(), this.rowOwner(index));
     if (delta !== 0 && index < firstMain) adjustment.top += delta;
   }
 
@@ -513,11 +610,11 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     const column = Number.parseInt(el.dataset['column'] ?? '-1', 10);
 
     if (row !== -1) {
-      const delta = this.rowAxis.record(row, box.blockSize, this.minItemHeight());
+      const delta = this.rowAxis.record(row, box.blockSize, this.minItemHeight(), this.rowOwner(row));
       if (delta !== 0 && row < firstRow) adjustment.top += delta;
     }
     if (column !== -1) {
-      const delta = this.columnAxis.record(column, box.inlineSize, this.minItemWidth());
+      const delta = this.columnAxis.record(column, box.inlineSize, this.minItemWidth(), this.columnOwner(column));
       if (delta !== 0 && column < firstColumn) adjustment.left += delta;
     }
   }
@@ -528,8 +625,8 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
       this.scrollTop.set(container.scrollTop);
     }
     if (adjustment.left !== 0) {
-      container.scrollLeft += adjustment.left;
-      this.scrollLeft.set(container.scrollLeft);
+      container.scrollLeft += this.inlineOffset(container, adjustment.left);
+      this.scrollLeft.set(this.inlineScroll(container));
     }
   }
 
@@ -547,13 +644,15 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     const container = this.containerRef()?.nativeElement;
     if (!container) return;
 
+    // The browser clamps a jump past the end, and fires no scroll event when it
+    // is already there, so what the window follows is read back, not assumed.
     if (this.isHorizontal()) {
-      container.scrollTo({ left: offset, behavior: 'instant' });
-      this.scrollLeft.set(offset);
+      container.scrollTo({ left: this.inlineOffset(container, offset), behavior: 'instant' });
+      this.scrollLeft.set(this.inlineScroll(container));
       return;
     }
     container.scrollTo({ top: offset, behavior: 'instant' });
-    this.scrollTop.set(offset);
+    this.scrollTop.set(container.scrollTop);
   }
 
   /** Jumps to a grid cell, scrolling both axes. Falls back to {@link scrollToIndex} outside `'both'` mode. */
@@ -565,11 +664,12 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     const container = this.containerRef()?.nativeElement;
     if (!container) return;
 
+    this.measurementsInSync();
     const top = this.rowAxis.offsetForIndex(row, this.minItemHeight());
     const left = this.columnAxis.offsetForIndex(column, this.minItemWidth());
-    container.scrollTo({ top, left, behavior: 'instant' });
-    this.scrollTop.set(top);
-    this.scrollLeft.set(left);
+    container.scrollTo({ top, left: this.inlineOffset(container, left), behavior: 'instant' });
+    this.scrollTop.set(container.scrollTop);
+    this.scrollLeft.set(this.inlineScroll(container));
   }
 
   /** Jumps to the first item. Exact, since offset zero needs no height estimates. */
@@ -588,21 +688,17 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     if (!container) return;
 
     if (this.isHorizontal()) {
-      container.scrollLeft = container.scrollWidth;
-      this.scrollLeft.set(container.scrollLeft);
+      container.scrollLeft = this.inlineOffset(container, container.scrollWidth);
+      this.scrollLeft.set(this.inlineScroll(container));
       return;
     }
     container.scrollTop = container.scrollHeight;
     this.scrollTop.set(container.scrollTop);
   }
 
-  /**
-   * Row identity for `@for`/`ngFor`. Prefers the item's own `id`, then the
-   * internal `_virtualIndex`, and finally `0` — items with neither all collapse
-   * onto the same key, so give large lists stable ids.
-   */
-  trackByFn(item: T & { id?: string | number; _virtualIndex?: number }): string | number {
-    return item.id ?? item._virtualIndex ?? 0;
+  /** Row identity for `@for`: the item's own `id` when it has one, else its index. */
+  trackByFn(row: VirtualRow<T>): string | number {
+    return (row.item as VirtualItem).id ?? row.index;
   }
 
   /** Cell identity for the `'both'` grid loop — the flat index, which is unique by construction. */
@@ -614,9 +710,9 @@ export class VirtualScrollComponent<T extends object = VirtualItem> implements A
     const container = this.containerRef()?.nativeElement;
     if (!container) return 0;
     if (this.isHorizontal()) {
-      const { scrollLeft, scrollWidth, clientWidth } = container;
+      const { scrollWidth, clientWidth } = container;
       if (scrollWidth <= clientWidth) return 0;
-      return scrollLeft / (scrollWidth - clientWidth);
+      return this.inlineScroll(container) / (scrollWidth - clientWidth);
     }
     const { scrollTop, scrollHeight, clientHeight } = container;
     if (scrollHeight <= clientHeight) return 0;

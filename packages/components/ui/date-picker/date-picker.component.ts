@@ -7,6 +7,7 @@ import {
   signal,
   forwardRef,
   effect,
+  untracked,
   ElementRef,
   inject,
   ViewChild,
@@ -15,8 +16,18 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn, getClippingRect } from '../../lib/utils';
+import { UI_LOCALE_ID, createLocaleSelector } from '../../lib/i18n';
+import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES } from '../../lib/i18n/calendar.locales';
 import { anchorToTopLayer, type TopLayerAlign, type TopLayerHandle } from '../../lib/top-layer';
-import { CalendarComponent } from '../calendar';
+import {
+  CalendarComponent,
+  atTime,
+  dateLocale,
+  timeOfDay,
+  type CalendarDateValue,
+  type CalendarTime,
+  type CalendarYearRange,
+} from '../calendar';
 export { DateRangePickerComponent } from './sub/date-range-picker.component';
 
 export type PopupPosition = { offsetX: number; actualSide: 'top' | 'bottom' };
@@ -118,10 +129,12 @@ export function promotePopup(panel: HTMLElement, anchor: HTMLElement): TopLayerH
 export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   /** Merged onto the trigger button, whose default width is `w-full sm:w-[240px]` — use it to widen/narrow the field or restyle the border. The popup is unaffected. */
   readonly class = input('');
-  /** Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one. */
-  readonly placeholder = input('Pick a date');
-  /** Disables the trigger button and makes {@link toggleOpen} a no-op. Driven only by this input — {@link setDisabledState} ignores `control.disable()`. */
+  /** Muted text shown on the trigger while no date is selected; replaced by {@link formatDate} output once there is one. Defaults to the locale dictionary's `datePlaceholder`. */
+  readonly placeholder = input<string>();
+  /** Disables the trigger button and makes {@link toggleOpen} a no-op. OR-ed with the state a form pushes through {@link setDisabledState}. */
   readonly disabled = input(false);
+  private readonly formDisabled = signal(false);
+  protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
   /**
    * Adds the calendar's time-of-day selector and includes 2-digit hours and
    * minutes in the trigger label. Also changes dismissal: with time on, picking
@@ -129,8 +142,21 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
    * on selection (see {@link onDateSelect}).
    */
   readonly showTime = input(false);
-  /** BCP 47 tag passed to the calendar and to `toLocaleDateString` for the trigger label — it selects month/day names and field order, not a timezone. */
-  readonly locale = input('en');
+  /** BCP 47 tag for the calendar and the trigger label — month/day names and field order, not a timezone. Falls back to `UI_LOCALE_ID`. */
+  readonly locale = input<string>();
+  private readonly globalLocale = inject(UI_LOCALE_ID);
+  private readonly i18n = createLocaleSelector(this.locale, CALENDAR_LOCALES);
+  protected readonly placeholderText = computed(
+    () => this.placeholder() ?? this.i18n().datePlaceholder ?? CALENDAR_LOCALE_EN.datePlaceholder,
+  );
+  /** Earliest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `min`. */
+  readonly min = input<CalendarDateValue>(null);
+  /** Latest selectable day (`Date` or `'YYYY-MM-DD'`); see the calendar's `max`. */
+  readonly max = input<CalendarDateValue>(null);
+  /** Rejects individual days; see the calendar's `disabledDate`. */
+  readonly disabledDate = input<(date: Date) => boolean>();
+  /** The years the year select lists; derived from {@link min} and {@link max} when unset. */
+  readonly yearRange = input<CalendarYearRange>();
   /**
    * Initial/externally-set date, for `[(date)]` two-way binding with
    * {@link dateChange}. Pushing `null` clears the selection back to the
@@ -140,9 +166,22 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   readonly date = input<Date | null>(null);
   /** Emits on every calendar selection (the `[(date)]` half). Fires alongside the `ControlValueAccessor` change callback, so forms and two-way binding stay in sync. */
   readonly dateChange = output<Date | null>();
+  /**
+   * The time of day of the value as `HH:mm`, apart from the day, for `[(time)]` two-way
+   * binding with {@link timeChange}. The value is always its day combined with this time
+   * (midnight while it is empty), whether or not {@link showTime} shows the field. Like
+   * {@link date}, only a non-empty initial value is applied; a value written through a form
+   * control brings its own time.
+   */
+  readonly time = input('');
+  /** Emits the `HH:mm` of the time field on every change (the `[(time)]` half). The value changes with it and is emitted through {@link dateChange} and the form control. */
+  readonly timeChange = output<string>();
 
   readonly isOpen = signal(false);
+  /** The value: the picked day at {@link timeValue}. */
   readonly internalValue = signal<Date | null>(null);
+  private readonly timeValue = signal('');
+  protected readonly calendarTime = computed<CalendarTime>(() => ({ start: this.timeValue(), end: '' }));
   private onChange: (value: Date | null) => void = () => { };
   private onTouched: () => void = () => { };
 
@@ -156,8 +195,15 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private topLayer: TopLayerHandle | null = null;
 
   private isFirstDateInput = true;
+  private isFirstTimeInput = true;
 
   constructor() {
+    // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
+    effect(() => {
+      if (!this.isDisabled()) return;
+      this.keepFocusFromTheClosingPopup();
+      this.isOpen.set(false);
+    });
     // Non-modal layer: the stack gives Escape to the innermost open layer.
     bindOverlayLayer(() => this.isOpen(), {
       modal: false,
@@ -171,7 +217,14 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
       const isInitialRun = this.isFirstDateInput;
       this.isFirstDateInput = false;
       if (dateInput === null && isInitialRun) return;
-      this.internalValue.set(dateInput);
+      untracked(() => this.write(dateInput));
+    });
+    effect(() => {
+      const timeInput = this.time();
+      const isInitialRun = this.isFirstTimeInput;
+      this.isFirstTimeInput = false;
+      if (timeInput === '' && isInitialRun) return;
+      untracked(() => this.applyTime(timeInput));
     });
     effect(() => {
       if (!this.isOpen()) {
@@ -185,6 +238,24 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
         });
       });
     });
+  }
+
+  /** The focused day goes away with the popup, so the trigger takes the focus back. */
+  private closeAfterPick(): void {
+    if (this.popupEl?.nativeElement.contains(document.activeElement)) this.triggerEl?.nativeElement.focus();
+    this.isOpen.set(false);
+  }
+
+  /**
+   * Focus inside a popup that goes away falls to the document, and the disabled trigger
+   * cannot take it, so the element around them does.
+   */
+  private keepFocusFromTheClosingPopup(): void {
+    const holder = this.triggerEl?.nativeElement.parentElement;
+    if (!holder || !this.popupEl?.nativeElement.contains(document.activeElement)) return;
+    holder.tabIndex = -1;
+    holder.addEventListener('blur', () => holder.removeAttribute('tabindex'), { once: true });
+    holder.focus();
   }
 
   /** Releases the top-layer promotion when the component is torn down while open. */
@@ -229,9 +300,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.topLayer = null;
   }
 
-  /** Opens or closes the calendar popup (the trigger's click handler); ignored while {@link disabled}. Opening re-runs the flip/shift positioning against the viewport. */
+  /** Opens or closes the calendar popup (the trigger's click handler); ignored while the input or the form disables the picker. Opening re-runs the flip/shift positioning against the viewport. */
   toggleOpen(): void {
-    if (!this.disabled()) {
+    if (!this.isDisabled()) {
       this.isOpen.update(v => !v);
     }
   }
@@ -243,17 +314,46 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
    * selection). The popup closes here unless {@link showTime} is set.
    */
   onDateSelect(value: unknown): void {
-    let selectedDate: Date | null = null;
-    if (value instanceof Date) {
-      selectedDate = value;
-    }
-    this.internalValue.set(selectedDate);
-    this.dateChange.emit(selectedDate);
-    this.onChange(selectedDate);
+    this.publish(value instanceof Date ? atTime(value, this.timeValue()) : null);
     this.onTouched();
     if (!this.showTime()) {
-      this.isOpen.set(false);
+      this.closeAfterPick();
     }
+  }
+
+  /**
+   * Calendar `timeChange` handler: stores the time, emits {@link timeChange}, and moves a
+   * picked day to it, which is emitted like any other selection.
+   */
+  onTimeChange(time: CalendarTime): void {
+    this.timeValue.set(time.start);
+    this.timeChange.emit(time.start);
+    const day = this.internalValue();
+    if (day) this.publish(atTime(day, time.start));
+    this.onTouched();
+  }
+
+  private publish(value: Date | null): void {
+    this.internalValue.set(value);
+    this.dateChange.emit(value);
+    this.onChange(value);
+  }
+
+  /** Takes a value from outside: it brings its own time. */
+  private write(value: Date | null): void {
+    // The parent echoing back the day this picker just emitted brings nothing new: the time
+    // field keeps what the user left in it, so `[(date)]` and `[(time)]` stay in step.
+    const held = this.internalValue();
+    if (value && value.getTime() === held?.getTime()) return;
+    this.internalValue.set(value);
+    this.timeValue.set(value ? timeOfDay(value) : '');
+  }
+
+  /** Takes a time from outside: a picked day moves to it, silently like any input. */
+  private applyTime(time: string): void {
+    this.timeValue.set(time);
+    const day = this.internalValue();
+    if (day) this.internalValue.set(atTime(day, time));
   }
 
   /**
@@ -271,7 +371,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
 
   /**
    * Renders the trigger label: long month, numeric day and year in
-   * {@link locale}, plus 2-digit hour and minute when {@link showTime} is on.
+   * {@link locale} (or `UI_LOCALE_ID`), plus 2-digit hour and minute when {@link showTime} is on.
    * Exposed so a host template can reuse the exact same label formatting.
    */
   formatDate(date: Date): string {
@@ -281,12 +381,12 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
       day: 'numeric',
       ...(this.showTime() ? { hour: '2-digit', minute: '2-digit' } : {})
     };
-    return date.toLocaleDateString(this.locale(), options);
+    return date.toLocaleDateString(dateLocale(this.locale(), this.globalLocale()), options);
   }
 
   /** `ControlValueAccessor`: sets the displayed date. Unlike the {@link date} input this *does* accept `null`, which clears the selection back to the {@link placeholder}. */
   writeValue(value: Date | null): void {
-    this.internalValue.set(value);
+    this.write(value);
   }
 
   /** `ControlValueAccessor`: the callback fires on each calendar selection, with the same value as {@link dateChange}. */
@@ -299,9 +399,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.onTouched = fn;
   }
 
-  /** `ControlValueAccessor` no-op — bind the {@link disabled} input instead; `control.disable()` alone will not disable the trigger. */
-  setDisabledState(): void {
-    // Disabled state is managed via the disabled input binding
+  /** `ControlValueAccessor`: `control.disable()` disables the trigger. */
+  setDisabledState(isDisabled: boolean): void {
+    this.formDisabled.set(isDisabled);
   }
 }
 

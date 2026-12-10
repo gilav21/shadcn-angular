@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
     SortableComponent,
@@ -170,5 +171,47 @@ describe('SortableComponent nesting (browser-only, real pointer)', () => {
         expect(host.roots().map(r => r.id).sort((x, y) => x.localeCompare(y))).toEqual(['a', 'b', 'c']);
         expect(lastRow.children).toHaveLength(ownChildBefore);
         document.body.removeChild(f.nativeElement);
+    });
+});
+
+describe('SortableComponent auto-scroll of a replaced drag (browser)', () => {
+    it('stops the first drag scrolling once another replaces it', () => {
+        const frames = new Map<number, FrameRequestCallback>();
+        let nextFrame = 1;
+        const request = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => {
+            frames.set(nextFrame, callback);
+            return nextFrame++;
+        });
+        const cancel = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(id => {
+            frames.delete(id);
+        });
+        const scroll = vi.spyOn(globalThis, 'scrollBy').mockImplementation(() => undefined);
+        const runFrames = (): void => {
+            const due = [...frames.values()];
+            frames.clear();
+            for (const frame of due) frame(0);
+        };
+        try {
+            const fixture = TestBed.createComponent(BrowserHost);
+            fixture.detectChanges();
+            const sortable = fixture.debugElement.query(By.directive(SortableComponent))
+                .componentInstance as SortableComponent<TestRow>;
+
+            // Held at the bottom edge of the viewport, so the first drag scrolls the page.
+            sortable.startDrag(0, 5, 5);
+            globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 5, clientY: globalThis.innerHeight - 2 }));
+            runFrames();
+            expect(scroll).toHaveBeenCalled();
+            sortable.startDrag(1, 5, 40);
+            globalThis.dispatchEvent(new MouseEvent('mouseup'));
+            scroll.mockClear();
+            runFrames();
+
+            expect(scroll).not.toHaveBeenCalled();
+        } finally {
+            scroll.mockRestore();
+            request.mockRestore();
+            cancel.mockRestore();
+        }
     });
 });

@@ -316,9 +316,9 @@ const STYLES_THEME_BLOCK = `
 
 /**
  * Unlayered and placed after the main `:root` so it beats it (an `@layer base`
- * rule would lose). `setRootVar` edits the FIRST `:root {` in the file, so this
- * one must never come before the token block. An inline style or a later rule
- * still overrides it.
+ * rule would lose). `setRootVar` edits only top-level `:root` rules, so it never
+ * touches this one inside its `@media`. An inline style or a later rule still
+ * overrides it.
  */
 const STYLES_REDUCED_MOTION_BLOCK = `
 @media (prefers-reduced-motion: reduce) {

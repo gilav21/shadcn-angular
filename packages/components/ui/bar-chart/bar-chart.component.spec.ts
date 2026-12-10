@@ -279,6 +279,7 @@ describe('BarChartComponent', () => {
         expect(ticks[0]).toBe(0);
         // The axis ends on the data maximum's nice bound, not on max * 1.1.
         expect(ticks[ticks.length - 1]).toBe(30);
+        expect(component.dataRange()).toEqual({ min: 0, max: 30 });
     });
 
     it('should position a tick along the vertical axis', () => {

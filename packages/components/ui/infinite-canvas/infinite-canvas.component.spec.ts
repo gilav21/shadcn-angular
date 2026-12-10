@@ -135,12 +135,21 @@ describe('InfiniteCanvasComponent (phase 1 — transform, pointer, keyboard)', (
     it('stops panning when the canvas loses focus mid-drag', async () => {
       pointer('pointerdown', { clientX: 0, clientY: 0 });
       pointer('pointermove', { clientX: 50, clientY: 0 });
-      root.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+      root.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 
       expect(canvas.mode).toBe('idle');
       pointer('pointermove', { clientX: 500, clientY: 0 });
       await nextFrame();
       expect(canvas.viewport.x).toBe(50);
+    });
+
+    it('goes on panning when a control inside loses focus, as a recycled card does', () => {
+      const control = root.appendChild(document.createElement('button'));
+      pointer('pointerdown', { clientX: 0, clientY: 0 });
+
+      control.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+
+      expect(canvas.mode).toBe('panning');
     });
   });
 
@@ -197,7 +206,7 @@ describe('InfiniteCanvasComponent (phase 1 — transform, pointer, keyboard)', (
       pressItem(100, 100);
       expect(canvas.mode).toBe('idle');
 
-      root.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+      root.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
 
       pointer('pointerdown', { clientX: 200, clientY: 200, pointerId: 2 });
       expect(canvas.mode).toBe('panning');

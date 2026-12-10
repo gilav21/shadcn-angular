@@ -9,6 +9,9 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TreeComponent, TreeNode } from '../tree';
 import { PopoverTriggerComponent, PopoverContentComponent } from '../popover';
 
+/** The built-in popup; each instance numbers its own. */
+const POPUP = '[id^="ui-tree-select-popup-"]';
+
 const SAMPLE_NODES: TreeNode[] = [
     {
         key: 'documents',
@@ -182,7 +185,7 @@ describe('TreeSelect Integration', () => {
 
         fixture.detectChanges();
 
-        const panel = document.querySelector('#tree-select-popup');
+        const panel = document.querySelector(POPUP);
         expect(panel?.querySelector('ui-tree')?.textContent).toContain('Documents');
         expect(panel?.querySelector('ui-tree')?.textContent).toContain('Images');
     });
@@ -266,7 +269,7 @@ describe('TreeSelect ControlValueAccessor', () => {
 
         component.control.markAsUntouched();
         await open();
-        const node = document.querySelector<HTMLElement>('#tree-select-popup [data-key="images"] > div');
+        const node = document.querySelector<HTMLElement>(`${POPUP} [data-key="images"] > div`);
         node?.click();
         fixture.detectChanges();
         expect(component.control.value).toBe('images');
@@ -299,7 +302,7 @@ describe('TreeSelect Custom Mode', () => {
 
     it('should not render default tree in custom mode', () => {
         expect(fixture.nativeElement.querySelector('[data-slot="tree-select-trigger"]')).toBeNull();
-        expect(document.querySelector('#tree-select-popup')).toBeNull();
+        expect(document.querySelector(POPUP)).toBeNull();
     });
 
     const panelText = (): string | undefined =>
@@ -483,7 +486,7 @@ describe('TreeSelectComponent — i18n integration', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
-        const tree = document.querySelector('#tree-select-popup ui-tree');
+        const tree = document.querySelector(`${POPUP} ui-tree`);
         expect(tree?.closest('div[dir]')?.getAttribute('dir')).toBe('rtl');
     });
 

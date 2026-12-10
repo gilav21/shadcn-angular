@@ -167,3 +167,36 @@ describe('changeThemeCore() — presets', () => {
         expect(css).toContain('--density: 1;');
     });
 });
+
+// ---------------------------------------------------------------------------
+// changeThemeCore — what a theme may and may not change
+// ---------------------------------------------------------------------------
+
+describe('changeThemeCore() — your stylesheet', () => {
+    let mockFs: MockFs;
+    const customised = ':root {\n    --background: hotpink;\n    --primary: black;\n}\n.dark {\n    --background: navy;\n}\n';
+
+    beforeEach(async () => {
+        mockFs = await setupFs();
+    });
+
+    it.each([
+        ['an accent theme keeps', 'rose', 'hotpink'],
+        ['a base theme replaces', 'slate', 'oklch(1 0 0)'],
+    ])('%s base colours you changed', async (...[, theme, background]) => {
+        mockFs.readFile = vi.fn(() => Promise.resolve(customised));
+        await changeThemeCore(theme, '/project');
+        expect(written(mockFs)).toContain(`--background: ${background};`);
+    });
+
+    it('refuses a stylesheet with no :root block instead of reporting success', async () => {
+        mockFs.readFile = vi.fn(() => Promise.resolve('@import "tailwindcss";\n'));
+        await expect(changeThemeCore('rose', '/project')).rejects.toThrow('Could not find :root');
+        expect(mockFs.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('says the dark colours are unchanged when there is no .dark block', async () => {
+        mockFs.readFile = vi.fn(() => Promise.resolve(':root {\n    --background: white;\n    --primary: black;\n}\n'));
+        await expect(changeThemeCore('rose', '/project')).resolves.toContain('no .dark block');
+    });
+});

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
+import fsExtra from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
 import { performInstall, planInstall, previewComponentMerges } from './install.js';
@@ -326,9 +327,9 @@ describe('project-wide steps that fail', () => {
             expected: { stage: 'npm', component: null, file: null, message: expect.stringContaining('ENOTFOUND registry.npmjs.org') },
         },
         {
-            // A directory where the lockfile belongs: the write fails, as it does on a read-only checkout.
+            // The lockfile reads fine but cannot be written, as on a read-only checkout.
             step: 'the lockfile write',
-            arrange: () => fs.mkdirSync(path.join(project, 'components.lock.json')),
+            arrange: () => vi.spyOn(fsExtra, 'writeJson').mockRejectedValue(new Error('EACCES: permission denied')),
             expected: { stage: 'lockfile', component: null, file: null, message: expect.stringContaining('components.lock.json') },
         },
     ])('is recorded as one failure of the right stage: $step', async ({ arrange, expected }) => {
@@ -338,6 +339,105 @@ describe('project-wide steps that fail', () => {
 
         expect(result.failures).toEqual([expected]);
         expect(read(path.join(ui, 'int-lib/a.ts'))).toBe(upstream('component', 'int-lib/a.ts'));
+    });
+});
+
+describe('a file still holding conflict markers', () => {
+    it('is left as it is, and the install says so instead of passing it off as updated', async () => {
+        const name = define({ name: 'int-marked', files: ['int-marked/a.ts', 'int-marked/b.ts'] });
+        const marked = '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n';
+        write(path.join(ui, 'int-marked/a.ts'), marked);
+        write(path.join(ui, 'int-marked/b.ts'), 'older\n');
+
+        const result = await install({ components: [name], overwrite: [name] });
+
+        expect(read(path.join(ui, 'int-marked/a.ts'))).toBe(marked);
+        expect(result.failures).toMatchObject([{ component: name, file: 'int-marked/a.ts' }]);
+        expect(result.installed).toEqual([]);
+        // Its other files wait too: their merge base is the component's ref, which cannot move.
+        expect(read(path.join(ui, 'int-marked/b.ts'))).toBe('older\n');
+    });
+});
+
+describe('a file a base and its addon both ship', () => {
+    it('is merged once, so the conflict the base writes does not hold the addon back', async () => {
+        const base = define({ name: 'int-base', files: ['int-base/s.ts'] });
+        const addon = define({ name: 'int-addon', files: ['int-base/s.ts', 'int-addon/own.ts'] });
+        write(path.join(ui, 'int-base/s.ts'), 'a\nOURS\nc\n');
+        seedLockfile('int-base', 'V1', { 'int-base/s.ts': 'a\nb\nc\n' });
+        const seeded = lockfile();
+        write(path.join(project, 'components.lock.json'), JSON.stringify({
+            version: 2, files: seeded.files, components: { 'int-base': { ref: 'V1' }, 'int-addon': { ref: 'V1' } },
+        }));
+        served.set('int-base/s.ts', 'a\nTHEIRS\nc\n');
+        vi.mocked(resolveRef).mockResolvedValue('V2');
+        vi.mocked(fetchAtRef).mockResolvedValue('a\nb\nc\n');
+
+        const result = await install({ components: [base, addon], overwrite: [base, addon] });
+
+        expect(result.failures).toEqual([]);
+        expect(result.mergeReport.mergedConflicted).toEqual(['int-base/s.ts']);
+        expect(lockfile().components).toMatchObject({ 'int-base': { ref: 'V2' }, 'int-addon': { ref: 'V2' } });
+    });
+});
+
+describe('a shared file when only the second component can overwrite or merge it', () => {
+    it('is still overwritten for the one the person chose to overwrite', async () => {
+        const spec = 'int-owned/s.spec.ts';
+        const addon = define({ name: 'int-new-addon', files: ['int-new-addon/own.ts'], testFiles: [spec] });
+        const base = define({ name: 'int-owned', files: ['int-owned/s.ts'], testFiles: [spec] });
+        write(path.join(ui, 'int-owned/s.ts'), '// my edit\n');
+        write(path.join(ui, spec), '// my spec edit\n');
+
+        // The new addon comes first, as `add` lists new components before overwritten ones.
+        const result = await install({ components: [addon, base], overwrite: [base], forceOverwrite: true, includeTests: true });
+
+        expect(read(path.join(ui, spec))).toBe(upstream('component', spec));
+        expect(result.installed).toEqual([addon, base]);
+    });
+});
+
+describe('a shared file when only the second component has a ref to merge from', () => {
+    it('is merged from that ref, not kept for want of one', async () => {
+        const addon = define({ name: 'int-refless', files: ['int-ref/s.ts'] });
+        const base = define({ name: 'int-ref', files: ['int-ref/s.ts'] });
+        write(path.join(ui, 'int-ref/s.ts'), 'A\nb\nc\n');
+        seedLockfile('int-ref', 'V1', { 'int-ref/s.ts': 'a\nb\nc\n' });
+        served.set('int-ref/s.ts', 'a\nb\nC\n');
+        vi.mocked(resolveRef).mockResolvedValue('V2');
+        vi.mocked(fetchAtRef).mockResolvedValue('a\nb\nc\n');
+
+        await install({ components: [addon, base], overwrite: [addon, base] });
+
+        expect(read(path.join(ui, 'int-ref/s.ts'))).toBe('A\nb\nC\n');
+    });
+});
+
+describe('an install says which components took the new version in full', () => {
+    it.each([
+        { row: 'is new', files: ['int-out/a.ts'], tests: [], local: {}, offline: [], expected: 'current' },
+        {
+            row: 'keeps an edited file that has no baseline to merge',
+            files: ['int-out/a.ts', 'int-out/b.ts'], tests: [], local: { 'int-out/a.ts': '// my edit\n' }, offline: [], expected: 'behind',
+        },
+        {
+            row: 'could not fetch one of its source files',
+            files: ['int-out/a.ts', 'int-out/b.ts'], tests: [], local: {}, offline: ['int-out/b.ts'], expected: 'behind',
+        },
+        {
+            row: 'could only not fetch its spec',
+            files: ['int-out/a.ts'], tests: ['int-out/a.spec.ts'], local: {}, offline: ['int-out/a.spec.ts'], expected: 'current',
+        },
+    ])('a component that $row is $expected', async ({ files, tests, local, offline, expected }) => {
+        const c = define({ name: 'int-out', files, testFiles: tests });
+        for (const [file, text] of Object.entries(local)) write(path.join(ui, file), text);
+        for (const file of offline) unreachable.add(file);
+
+        const result = await install({ components: [c], overwrite: [c], includeTests: tests.length > 0 });
+
+        expect({ current: result.current, behind: result.behind }).toEqual(
+            expected === 'current' ? { current: [c], behind: [] } : { current: [], behind: [c] },
+        );
     });
 });
 
@@ -353,24 +453,89 @@ describe('previewComponentMerges (update --dry-run)', () => {
         write(path.join(ui, 'int-prev/b.ts'), '// my edit\n');
         unreachable.add('int-prev/b.ts');
 
-        const previews = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+        const { previews, behind } = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
 
         expect(previews).toEqual([
             { file: 'int-prev/a.ts', outcome: 'fellback-kept' },
             { file: 'int-prev/b.ts', outcome: 'error', reason: expect.stringContaining('fetch failed') },
         ]);
+        expect(behind).toEqual([w]);
+    });
+
+    it('leaves a component behind when the peer file the run would update is the one it keeps', async () => {
+        const w = define({ name: 'int-prev-peer', files: ['int-prev-peer/a.ts'], peerFiles: ['int-prev-peer/p.ts'] });
+        write(path.join(ui, 'int-prev-peer/p.ts'), '// my edit\n');
+
+        const scan = { ...emptyScan(), peerFilesToUpdate: new Set(['int-prev-peer/p.ts']) };
+        const { previews, behind } = await previewComponentMerges([w], scan, { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+
+        expect(previews).toContainEqual({ file: 'int-prev-peer/p.ts', outcome: 'fellback-kept' });
+        expect(behind).toEqual([w]);
+    });
+
+    it('previews a file still holding conflict markers as unresolved and leaves its component behind', async () => {
+        const w = define({ name: 'int-prev-marked', files: ['int-prev-marked/a.ts'] });
+        write(path.join(ui, 'int-prev-marked/a.ts'), '<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+
+        const { previews, behind } = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+
+        expect(previews).toEqual([{ file: 'int-prev-marked/a.ts', outcome: 'unresolved' }]);
+        expect(behind).toEqual([w]);
+    });
+
+    it('counts a component as behind when its only trouble is a file it could not preview', async () => {
+        const w = define({ name: 'int-prev-err', files: ['int-prev-err/a.ts'] });
+        unreachable.add('int-prev-err/a.ts');
+
+        const { behind } = await previewComponentMerges([w], emptyScan(), { components: [w], cwd: project, config: getDefaultConfig(), options: OPTIONS });
+
+        expect(behind).toEqual([w]);
+    });
+
+    it('decides a file two components share once, and leaves both behind when it would be kept', async () => {
+        const a = define({ name: 'int-sh-a', files: ['int-sh/shared.ts', 'int-sh/a.ts'] });
+        const b = define({ name: 'int-sh-b', files: ['int-sh/shared.ts', 'int-sh/b.ts'] });
+        write(path.join(ui, 'int-sh/shared.ts'), '// my edit\n');
+
+        const { previews, behind } = await previewComponentMerges(
+            [a, b], emptyScan(), { components: [a, b], cwd: project, config: getDefaultConfig(), options: OPTIONS },
+        );
+
+        expect(previews).toEqual([
+            { file: 'int-sh/shared.ts', outcome: 'fellback-kept' },
+            { file: 'int-sh/a.ts', outcome: 'created' },
+            { file: 'int-sh/b.ts', outcome: 'created' },
+        ]);
+        expect(behind).toEqual([a, b]);
+    });
+
+    it('lets the component that has a ref decide a shared file first, as the real run does', async () => {
+        const addon = define({ name: 'int-refless-prev', files: ['int-ref-prev/s.ts'] });
+        const base = define({ name: 'int-ref-prev', files: ['int-ref-prev/s.ts'] });
+        write(path.join(ui, 'int-ref-prev/s.ts'), 'A\nb\nc\n');
+        seedLockfile('int-ref-prev', 'V1', { 'int-ref-prev/s.ts': 'a\nb\nc\n' });
+        served.set('int-ref-prev/s.ts', 'a\nb\nC\n');
+        vi.mocked(fetchAtRef).mockResolvedValue('a\nb\nc\n');
+
+        const { previews, behind } = await previewComponentMerges(
+            [addon, base], emptyScan(), { components: [addon, base], cwd: project, config: getDefaultConfig(), options: OPTIONS },
+        );
+
+        expect(previews).toEqual([{ file: 'int-ref-prev/s.ts', outcome: 'merged-clean' }]);
+        expect(behind).toEqual([]);
     });
 
     it('previews a block against the configured blocks path', async () => {
         const b = define({ name: 'int-prev-block', type: 'block', files: ['int-prev-block/page.ts'] });
         write(path.join(project, 'custom', 'blocks', 'int-prev-block/page.ts'), upstream('block', 'int-prev-block/page.ts'));
 
-        const previews = await previewComponentMerges(
+        const { previews, behind } = await previewComponentMerges(
             [b], emptyScan(),
             { components: [b], cwd: project, config: getDefaultConfig(), options: OPTIONS, blocksPath: 'custom/blocks' },
         );
 
         expect(previews).toEqual([{ file: 'int-prev-block/page.ts', outcome: 'skipped' }]);
+        expect(behind).toEqual([]);
     });
 });
 

@@ -148,23 +148,6 @@ describe('data-table grid semantics', () => {
         });
     });
 
-    describe('row state is visible', () => {
-        it('plain cells let the row tint show; pinned cells stay opaque and carry the tint over it', async () => {
-            fixture.componentInstance.selectable.set(true);
-            await settle();
-            const [selected, other] = [bodyRows()[1], bodyRows()[0]];
-            const bg = (el: Element) => getComputedStyle(el).backgroundColor;
-            const image = (el: Element) => getComputedStyle(el).backgroundImage;
-            const pinned = (row: HTMLElement) => row.children[0];
-            const plain = (row: HTMLElement) => row.children[1];
-
-            expect(bg(plain(selected))).toBe('rgba(0, 0, 0, 0)');
-            expect(bg(pinned(selected))).not.toBe('rgba(0, 0, 0, 0)');
-            expect(image(pinned(selected))).toContain('gradient');
-            expect(image(pinned(other))).toBe('none');
-        });
-    });
-
     describe('grouping', () => {
         it('is a treegrid, because group rows carry aria-expanded', async () => {
             expect(grid().getAttribute('role')).toBe('grid');

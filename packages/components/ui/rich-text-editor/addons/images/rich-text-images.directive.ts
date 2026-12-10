@@ -231,6 +231,7 @@ export class RichTextImagesDirective {
             center: l.center,
             floatRight: l.floatRight,
             deleteImage: l.deleteImage,
+            resizeHandles: l.resizeHandles,
         };
     });
 

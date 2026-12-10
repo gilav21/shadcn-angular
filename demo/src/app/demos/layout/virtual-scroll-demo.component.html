@@ -159,14 +159,14 @@
         <span>{{ t().renderedLabel }} {{ virtualScrollVisibleCount() }} items</span>
       </div>
       <div class="flex gap-2">
-        <ui-button variant="outline" size="sm" (click)="loadMoreBottom()" (keydown.enter)="loadMoreBottom()"
+        <ui-button variant="outline" size="sm" (clicked)="loadMoreBottom()"
           [disabled]="virtualScrollLoading() || !virtualScrollHasMoreBottom()">
           {{ t().loadMore }}
         </ui-button>
-        <ui-button variant="outline" size="sm" (click)="scrollVirtualToTop()" (keydown.enter)="scrollVirtualToTop()">
+        <ui-button variant="outline" size="sm" (clicked)="scrollVirtualToTop()">
           {{ t().top }}
         </ui-button>
-        <ui-button variant="outline" size="sm" (click)="scrollVirtualToBottom()" (keydown.enter)="scrollVirtualToBottom()">
+        <ui-button variant="outline" size="sm" (clicked)="scrollVirtualToBottom()">
           {{ t().bottom }}
         </ui-button>
       </div>

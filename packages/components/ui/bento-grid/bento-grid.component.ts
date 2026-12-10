@@ -17,13 +17,14 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { cn, isRtl } from '../../lib/utils';
+import { startedOnControl } from '../../lib/a11y';
 import {
     ContextMenuComponent,
     ContextMenuContentComponent,
     ContextMenuItemComponent,
 } from '../context-menu';
 import { UiComponentOutletDirective } from '../component-outlet.directive';
-import { onLongPress, onPointerDrag } from '../../lib/touch';
+import { onLongPress, onPointerDrag, pointOf, isDragHeld } from '../../lib/touch';
 import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
 import { BENTO_GRID_LOCALES, type BentoGridLocale } from './bento-grid.locales';
 
@@ -156,7 +157,12 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
      * they cannot shrink), so the array may be shorter than the one you passed in.
      */
     readonly itemsChange = output<DashboardItem[]>();
-    /** The ids currently selected, after every {@link toggleSelection} / {@link clearSelection} and whenever {@link editable} going false clears a non-empty selection. */
+    /**
+     * The ids currently selected, after every {@link toggleSelection} / {@link clearSelection}
+     * and whenever {@link editable} going false clears a non-empty selection. In edit mode a
+     * pointer click anywhere on a widget, or Enter / Space while the widget itself has focus,
+     * selects it; Enter and Space on a control inside the widget are that control's.
+     */
     readonly selectionChange = output<string[]>();
     /**
      * A widget dragged in from outside was dropped. `x`/`y` carry the target cell
@@ -300,6 +306,21 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
             return newIds;
         });
         this.selectionChange.emit(this.selectedItemIds());
+    }
+
+    /**
+     * A pointer press selects the widget wherever it lands, so one filled by a control can still
+     * be selected. A click with no press behind it (`detail` 0) is a key's, on a control's behalf.
+     */
+    protected onItemClick(event: MouseEvent, id: string): void {
+        if (event.detail === 0 && startedOnControl(event)) return;
+        this.toggleSelection(id, event.ctrlKey || event.metaKey);
+    }
+
+    /** Enter and Space select only when the widget itself has focus, never a control inside it. */
+    protected onItemKeydown(event: Event, id: string): void {
+        if (event.target !== event.currentTarget) return;
+        this.toggleSelection(id, false);
     }
 
     /** Drops the whole selection and emits an empty {@link selectionChange}. Unlike {@link toggleSelection} this runs even when {@link editable} is false. */
@@ -945,21 +966,21 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
     }
 
     /**
-     * Begins a resize from a grip. Works with both mouse and touch — it reads the
-     * first touch point and then tracks the pointer through the shared
-     * `onPointerDrag` helper, so no separate touch handler is needed. Directions
+     * Begins a resize from a grip. Works with both mouse and touch — it tracks the
+     * pointer or finger that grabbed through the shared `onPointerDrag` helper, so no separate touch handler is needed. Directions
      * are mirrored automatically in RTL. While dragging only a preview moves;
-     * {@link itemsChange} is emitted once on release, after shrinking any
-     * neighbours the new rectangle swallowed. Widgets cannot go below 1×1.
+     * {@link itemsChange} is emitted once on release (never for a cancelled
+     * touch), after shrinking any neighbours the new rectangle swallowed.
+     * Widgets cannot go below 1×1.
      * No-op while {@link editable} is false.
      */
     onResizeStart(event: MouseEvent | TouchEvent, item: DashboardItem, direction: ResizeDirection): void {
-        if (!this.editable()) return;
+        if (!this.editable() || ('button' in event && event.button !== 0)) return;
         event.preventDefault();
         event.stopPropagation();
+        if (isDragHeld(this.resizeDragCleanup, event) || isDragHeld(this.touchDragCleanup, event)) return;
 
-        const startClientX = event instanceof MouseEvent ? event.clientX : event.touches[0].clientX;
-        const startClientY = event instanceof MouseEvent ? event.clientY : event.touches[0].clientY;
+        const { x: startClientX, y: startClientY } = pointOf(event);
 
         const element = (event.target as HTMLElement).closest<HTMLElement>('.bento-item');
         if (!element) return;
@@ -992,9 +1013,15 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         };
         this.resizePreview.set({ id: item.id, cols: item.cols, rows: item.rows, x: item.x, y: item.y });
 
+        this.resizeDragCleanup?.();
         this.resizeDragCleanup = onPointerDrag(
             (clientX, clientY) => this.handleResizeMove(clientX, clientY),
-            () => this.handleResizeEnd()
+            (end) => {
+                // A cancelled touch changes nothing: without a preview there is nothing to commit.
+                if (end.type === 'touchcancel') this.resizePreview.set(null);
+                this.handleResizeEnd();
+            },
+            event
         );
     }
 
@@ -1036,8 +1063,9 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
 
     /**
      * Touch equivalent of {@link onDragStart}: tracks the finger, moves the drop
-     * preview and, on release, commits the move via {@link itemsChange} — the
-     * HTML5 `drop` handlers never run on touch. Yields to an in-progress resize
+     * preview and, on release, commits the move via {@link itemsChange} (a
+     * cancelled touch commits nothing) — the HTML5 `drop` handlers never run on
+     * touch. Yields to an in-progress resize
      * ({@link onResizeStart}) and is a no-op while {@link editable} is false or
      * when the touch did not start on the drag handle.
      * Only internal moves are supported this way; dragging a widget in from
@@ -1048,21 +1076,27 @@ export class BentoGridComponent implements AfterViewInit, OnDestroy {
         if (this.resizingItemId()) return;
         // Only the grip drags: a touchstart on the body must stay a native scroll gesture.
         if (!(event.target as Element | null)?.closest('[data-slot="bento-drag-handle"]')) return;
+        if (isDragHeld(this.touchDragCleanup, event)) return;
 
-        const touch = event.touches[0];
+        const { x, y } = pointOf(event);
         const element = (event.target as HTMLElement).closest<HTMLElement>('.bento-item');
         const rect = element?.getBoundingClientRect() ?? { left: 0, top: 0 };
 
         this.dragOffset.set({
-            x: touch.clientX - rect.left,
-            y: touch.clientY - rect.top
+            x: x - rect.left,
+            y: y - rect.top
         });
 
         this.draggedItemId.set(item.id);
 
+        this.touchDragCleanup?.();
         this.touchDragCleanup = onPointerDrag(
             (clientX, clientY) => this.handleTouchDragMove(clientX, clientY, item),
-            () => this.handleTouchDragEnd()
+            (end) => {
+                if (end.type === 'touchcancel') this.dropPreview.set(null);
+                this.handleTouchDragEnd();
+            },
+            event
         );
     }
 

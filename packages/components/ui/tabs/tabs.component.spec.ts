@@ -141,3 +141,41 @@ describe('Tabs Integration', () => {
         expect(triggers[1].nativeElement.getAttribute('aria-selected')).toBe('true');
     });
 });
+
+@Component({
+    imports: [TabsComponent, TabsListComponent, TabsTriggerComponent],
+    template: `
+        <ui-tabs defaultValue="a">
+            <ui-tabs-list>
+                <ui-tabs-trigger value="a">A</ui-tabs-trigger>
+                <ui-tabs-trigger value="b">B</ui-tabs-trigger>
+                <ui-tabs-trigger value="c">C</ui-tabs-trigger>
+            </ui-tabs-list>
+        </ui-tabs>
+    `,
+})
+class ArrowedTabsHost {}
+
+describe('TabsComponent arrow keys', () => {
+    it('move focus and the active tab, wrapping, and leave chords and other keys alone', () => {
+        const fixture = TestBed.createComponent(ArrowedTabsHost);
+        fixture.detectChanges();
+        const tabs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]'));
+        let at = tabs[0];
+        const press = (key: string, modifiers: KeyboardEventInit = {}): string => {
+            at.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
+            fixture.detectChanges();
+            at = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')!;
+            return at.textContent!.trim();
+        };
+
+        expect(press('ArrowRight')).toBe('B');
+        expect(document.activeElement).toBe(tabs[1]);
+        expect(press('End')).toBe('C');
+        expect(press('ArrowRight')).toBe('A');
+        expect(press('ArrowLeft')).toBe('C');
+        expect(press('Home')).toBe('A');
+        expect(press('ArrowRight', { altKey: true })).toBe('A');
+        expect(press('a')).toBe('A');
+    });
+});

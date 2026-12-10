@@ -15,7 +15,9 @@ import path from 'node:path';
 import postcss, { type Root } from 'postcss';
 import { REPO_ROOT } from './repo-fixtures';
 import { getStylesTemplate } from '../src/templates/styles.js';
-import { readRootVar, setRootVar } from '../src/utils/styles-vars.js';
+import { readRootVar, setRootVar, type Sheet } from '../src/utils/styles-vars.js';
+
+const asCss = (css: string): Sheet => ({ css, syntax: 'css' });
 
 /**
  * A CSS time literal, negative ones included (a negative `animation-delay`
@@ -91,7 +93,7 @@ function unscaledInlineTimes(relPath: string): string[] {
 /** Library files that start a Web Animation (`el.animate(…)`) without reading the motion scale. */
 function unscaledWebAnimations(relPath: string): string[] {
     const source = readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
-    const startsWebAnimation = /\b(?!this\b)\w+\.animate\(/.test(source);
+    const startsWebAnimation = /\b(?!this\b)\w+\.animate(?:\?\.)?\(/.test(source);
     return startsWebAnimation && !source.includes('motionScale(') ? [relPath] : [];
 }
 
@@ -185,7 +187,7 @@ describe('set-motion on the stylesheet init writes', () => {
         await setRootVar(file, '--motion', '1.5');
 
         const css = readFileSync(file, 'utf8');
-        expect(readRootVar(css, '--motion')).toBe('1.5');
+        expect(readRootVar(asCss(css), '--motion')).toBe('1.5');
         expect(reducedMotionRules(postcss.parse(css)).map((rule) => rule.text)).toEqual([':root { --motion: 0; }']);
     });
 });

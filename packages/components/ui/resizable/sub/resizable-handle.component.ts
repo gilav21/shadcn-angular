@@ -11,6 +11,7 @@ import {
   AfterViewInit,
   OnDestroy,
 } from '@angular/core';
+import { isDragHeld, onPointerDrag, pointOf } from '../../../lib/touch';
 import { cn, isRtl } from '../../../lib/utils';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { RESIZABLE_LOCALES, type ResizableLocale } from '../resizable.locales';
@@ -117,16 +118,15 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   private readonly direction = computed(() => this.group?.direction() ?? 'horizontal');
   private readonly adjacent = signal<AdjacentPanels | null>(null);
 
-  // Store cleanup functions
-  private listeners: (() => void)[] = [];
+  private dragCleanup: (() => void) | null = null;
 
   ngOnDestroy(): void {
     this.cleanupListeners();
   }
 
   private cleanupListeners(): void {
-    this.listeners.forEach(remove => remove());
-    this.listeners = [];
+    this.dragCleanup?.();
+    this.dragCleanup = null;
     this.isDragging.set(false);
     this.document.body.style.cursor = '';
     this.document.body.style.userSelect = '';
@@ -189,26 +189,30 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     );
   });
 
-  /** Begins a resize from a single-finger touch, cancelling the default so the page does not scroll under the drag. Multi-touch is ignored, so a pinch never starts a resize. */
+  /**
+   * Begins a resize from one finger on the handle, cancelling the default so the page does not
+   * scroll under the drag. Fingers resting elsewhere do not matter; two landing together on the bar
+   * are a pinch and start nothing, and while a finger drags any handle of the group a second is ignored.
+   */
   onTouchStart(event: TouchEvent): void {
-    if (event.touches.length === 1) {
-      event.preventDefault();
-      this.startDrag(event.touches[0].clientX, event.touches[0].clientY, true);
-    }
+    if (event.targetTouches.length !== 1) return;
+    event.preventDefault();
+    if (isDragHeld(this.group?.heldDrag, event)) return;
+    this.startDrag(event);
   }
 
   /**
    * Begins a mouse resize of the nearest panel on each side, which need not be
    * immediate siblings. Each panel is clamped to its own `minSize`/`maxSize`
-   * (10–90% by default) and the move is dropped outright when either would leave
-   * its range, so a fast drag stops dead at the limit. The axis is the group's
+   * (10–90% by default): a drag past a limit settles the pair on it. The axis is the group's
    * current `direction`, and the delta is mirrored in RTL. Listeners are on
-   * `document`, so the drag survives the pointer leaving the handle and ends on
+   * `window`, so the drag survives the pointer leaving the handle and ends on
    * mouseup anywhere.
    */
   onMouseDown(event: MouseEvent): void {
+    if (event.button !== 0) return;
     event.preventDefault();
-    this.startDrag(event.clientX, event.clientY, false);
+    this.startDrag(event);
   }
 
   /**
@@ -325,47 +329,45 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const { isHorizontal, rtl, containerSize, startX, startY } = ctx;
     const beforeLimits = this.limitsOf(beforeEl);
     const afterLimits = this.limitsOf(afterEl);
+    const total = ((startSizeBefore + startSizeAfter) / containerSize) * 100;
+    let lastBefore = Number.NaN;
     return (clientX: number, clientY: number): void => {
       let delta = isHorizontal ? clientX - startX : clientY - startY;
       if (isHorizontal && rtl) delta = -delta;
-      const newPercentBefore = ((startSizeBefore + delta) / containerSize) * 100;
-      const newPercentAfter = ((startSizeAfter - delta) / containerSize) * 100;
-      if (newPercentBefore >= beforeLimits.min && newPercentAfter >= afterLimits.min &&
-        newPercentBefore <= beforeLimits.max && newPercentAfter <= afterLimits.max) {
-        this.writeSize(beforeEl, newPercentBefore);
-        this.writeSize(afterEl, newPercentAfter);
-        this.resized.emit({ delta, sizes: [Math.round(newPercentBefore), Math.round(newPercentAfter)] });
-      }
+      const wantedBefore = ((startSizeBefore + delta) / containerSize) * 100;
+      // A pointer sample past a limit settles the pair on it, as the arrow keys do. Dropping the
+      // sample instead leaves the divider short of the limit whenever the pointer moves fast.
+      const clampedBefore = Math.min(Math.max(wantedBefore, beforeLimits.min), beforeLimits.max);
+      const newPercentAfter = Math.min(Math.max(total - clampedBefore, afterLimits.min), afterLimits.max);
+      const newPercentBefore = total - newPercentAfter;
+      // Pinned at a limit the pair does not move, so there is nothing to write or announce.
+      if (newPercentBefore === lastBefore) return;
+      lastBefore = newPercentBefore;
+      this.writeSize(beforeEl, newPercentBefore);
+      this.writeSize(afterEl, newPercentAfter);
+      this.resized.emit({ delta, sizes: [Math.round(newPercentBefore), Math.round(newPercentAfter)] });
     };
   }
 
-  private attachListeners(isTouch: boolean, isHorizontal: boolean, onMove: (x: number, y: number) => void): void {
-    const onMouseMove = (e: MouseEvent): void => onMove(e.clientX, e.clientY);
-    const onTouchMove = (e: TouchEvent): void => {
-      if (e.touches.length === 1) { e.preventDefault(); onMove(e.touches[0].clientX, e.touches[0].clientY); }
-    };
-    const onEnd = (): void => { this.cleanupListeners(); };
+  private attachListeners(start: MouseEvent | TouchEvent, isHorizontal: boolean, onMove: (x: number, y: number) => void): void {
     const doc = this.document;
     doc.body.style.cursor = isHorizontal ? 'col-resize' : 'row-resize';
     doc.body.style.userSelect = 'none';
-    if (isTouch) {
-      doc.addEventListener('touchmove', onTouchMove, { passive: false });
-      doc.addEventListener('touchend', onEnd);
-      this.listeners.push(
-        () => doc.removeEventListener('touchmove', onTouchMove),
-        () => doc.removeEventListener('touchend', onEnd)
-      );
-    } else {
-      doc.addEventListener('mousemove', onMouseMove);
-      doc.addEventListener('mouseup', onEnd);
-      this.listeners.push(
-        () => doc.removeEventListener('mousemove', onMouseMove),
-        () => doc.removeEventListener('mouseup', onEnd)
-      );
-    }
+    this.dragCleanup = onPointerDrag(
+      (clientX, clientY, event) => {
+        if ('touches' in event) event.preventDefault();
+        onMove(clientX, clientY);
+      },
+      () => this.cleanupListeners(),
+      start,
+    );
+    // A mouse drag on another handle must not make the group forget the finger it holds.
+    if (this.group && 'touches' in start) this.group.heldDrag = this.dragCleanup;
   }
 
-  private startDrag(startX: number, startY: number, isTouch: boolean): void {
+  private startDrag(start: MouseEvent | TouchEvent): void {
+    const { x: startX, y: startY } = pointOf(start);
+    this.cleanupListeners();
     this.isDragging.set(true);
     const handleEl = this.el.nativeElement as HTMLElement;
     const groupEl = handleEl.closest<HTMLElement>('[data-slot="resizable-panel-group"]');
@@ -384,6 +386,6 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const onMove = this.buildMoveHandler(
       { isHorizontal, rtl: this.isOwnDirectionRtl(), containerSize, startX, startY },
       beforeEl, afterEl, startSizeBefore, startSizeAfter);
-    this.attachListeners(isTouch, isHorizontal, onMove);
+    this.attachListeners(start, isHorizontal, onMove);
   }
 }

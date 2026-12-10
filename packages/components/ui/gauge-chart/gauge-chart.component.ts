@@ -6,7 +6,9 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ChartDirection, GaugeThreshold } from '../../lib/chart.types';
-import { describeArc, formatChartValue, getChartColor } from '../../lib/chart.utils';
+import { describeArc, formatChartValue, withChartTitle, getChartColor } from '../../lib/chart.utils';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { GAUGE_CHART_LOCALES, type GaugeChartLocale } from './gauge-chart.locales';
 
 const START_ANGLE = Math.PI; // left
 const SWEEP = Math.PI;       // semicircle over the top
@@ -45,6 +47,9 @@ export class GaugeChartComponent {
     readonly showValue = input(true);
     /** Extra classes merged onto the `block` host — typically `text-*` for the readout, or margins. The SVG's own size comes from {@link size}. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<GaugeChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, GAUGE_CHART_LOCALES);
     /** Chart title, prefixed to the accessible label. Supply it when the gauge has no visible heading beside it. */
     readonly title = input<string | undefined>(undefined);
     /** Text direction for the labels: `'auto'` inherits from the document. The arc itself always sweeps left-to-right and does not mirror in RTL. */
@@ -86,8 +91,8 @@ export class GaugeChartComponent {
     readonly displayValue = computed(() => `${formatChartValue(this.value())}${this.unit()}`);
 
     readonly ariaLabel = computed(() => {
-        const base = this.title() ? `${this.title()}. ` : '';
         const lbl = this.label() ? `${this.label()}: ` : '';
-        return `${base}Gauge. ${lbl}${this.displayValue()} of ${formatChartValue(this.max())}${this.unit()}.`;
+        const max = `${formatChartValue(this.max())}${this.unit()}`;
+        return withChartTitle(this.t().summary(`${lbl}${this.displayValue()}`, max), this.title());
     });
 }

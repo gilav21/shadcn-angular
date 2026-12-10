@@ -241,6 +241,8 @@ describe('ContextMenuSubContentComponent', () => {
         try {
             content.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
             vi.advanceTimersByTime(50);
+            // Leaving twice with no return between (Escape after the pointer left) must not arm a second close.
+            content.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
             content.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
             vi.advanceTimersByTime(100);
             expect(subComponent().isOpen()).toBe(true);

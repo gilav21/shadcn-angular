@@ -30,7 +30,11 @@ export default defineConfig({
             // emits no lcov, and the Sonar scan silently scores this package as
             // uncovered instead of reporting the failure.
             reportOnFailure: true,
-            include: ['packages/cli/src/**/*.ts', 'packages/cli/scripts/**/*.ts'],
+            include: [
+                'packages/cli/src/**/*.ts',
+                'packages/cli/scripts/**/*.ts',
+                'packages/cli/scripts/**/*-lib.mjs',
+            ],
             exclude: [
                 '**/*.spec.ts',
                 '**/*.test.ts',

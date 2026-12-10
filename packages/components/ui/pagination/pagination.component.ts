@@ -6,12 +6,11 @@ import {
   computed,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
-import { createLocaleBindings, provideComponentLocale, type LocaleInput } from '../../lib/i18n';
+import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { PAGINATION_LOCALES, type PaginationLocale } from './pagination.locales';
 
 @Component({
   selector: 'ui-pagination',
-  providers: [provideComponentLocale(() => PaginationComponent)],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav
@@ -30,7 +29,7 @@ import { PAGINATION_LOCALES, type PaginationLocale } from './pagination.locales'
               [class]="navButtonClasses()"
               [disabled]="currentPage() <= 1"
               data-slot="pagination-previous"
-              (click)="onPageChange(currentPage() - 1)">
+              (click)="onPrevious()">
               <svg class="h-4 w-4 rtl:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
               </svg>
@@ -115,8 +114,10 @@ export class PaginationComponent {
   readonly siblingCount = input(1);
 
   /**
-   * Locale dictionary or registry key (`'en'`, `'he'`, …). Falls back to the
-   * app-wide `UI_LOCALE_ID` token when not set.
+   * Locale dictionary or registry key (`'en'`, `'he'`, …) for the pagination and
+   * its own parts. Falls back to the app-wide `UI_LOCALE_ID` token when not set.
+   * It does not reach other content projected into the pagination, which follows
+   * `UI_LOCALE_ID`.
    */
   readonly locale = input<LocaleInput<PaginationLocale>>();
 
@@ -186,7 +187,12 @@ export class PaginationComponent {
     return [1, -1, ...range(leftSiblingIndex, rightSiblingIndex), -1, total];
   });
 
-  /** Requests a page. Emits {@link pageChange} only for an in-range page that differs from {@link currentPage}, so it is safe to call from prev/next arithmetic that may run off either end. */
+  /** Steps back one page; from a current page past the end it lands on the last page, so the enabled button is never dead. */
+  protected onPrevious(): void {
+    this.onPageChange(Math.min(this.currentPage() - 1, this.totalPages()));
+  }
+
+  /** Requests a page. Emits {@link pageChange} only for an in-range page that differs from {@link currentPage}, so an out-of-range request is ignored, not clamped: a caller that must always move (like `onPrevious`) clamps first. */
   onPageChange(page: number): void {
     if (page >= 1 && page <= this.totalPages() && page !== this.currentPage()) {
       this.pageChange.emit(page);

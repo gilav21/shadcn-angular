@@ -7,27 +7,30 @@ import {
   output,
   ElementRef,
   viewChild,
+  inject,
+  DestroyRef,
 } from '@angular/core';
-import { cn } from '../../lib/utils';
+import { cn, isRtl } from '../../lib/utils';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { FILE_UPLOAD_LOCALE_EN, FILE_UPLOAD_LOCALES, type FileUploadLocale } from './file-upload.locales';
 import { ButtonComponent } from '../button';
 import { ProgressComponent } from '../progress';
-import { onPointerDrag } from '../../lib/touch';
+import { onPointerDrag, isDragHeld } from '../../lib/touch';
 import type { CropRect, CropResult } from './file-upload.types';
 import {
   clampCropRect,
   collectDroppedFiles,
   cropKeyStep,
   cropImageFile,
+  fitAspect,
   initialCropRect,
   isImageFile,
 } from './file-upload.utils';
 
-/** First pointer position of a mouse or touch event, or `null` for a touch that carries none. */
+/** Where a mouse press or the finger that just landed is, or `null` for a touch that carries none. */
 function pointerPosition(event: MouseEvent | TouchEvent): { x: number; y: number } | null {
   if ('touches' in event) {
-    const touch = event.touches[0];
+    const touch = event.changedTouches?.[0] ?? event.touches[0];
     return touch ? { x: touch.clientX, y: touch.clientY } : null;
   }
   return { x: event.clientX, y: event.clientY };
@@ -52,7 +55,7 @@ export interface FileUploadItem {
 export class FileUploadComponent {
   /**
    * Comma-separated filter in native `accept` syntax — extensions (`.pdf`), wildcard
-   * MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured, and it is
+   * MIME (`image/*`) and exact MIME (`application/pdf`) are all honoured in any case, and it is
    * re-checked in JS on drop (where the browser cannot enforce it). Empty (default)
    * accepts everything. A rejected file is dropped silently from the list and reported
    * on {@link fileError} only.
@@ -161,6 +164,10 @@ export class FileUploadComponent {
   /** The selected region, in the SOURCE image's pixels. */
   readonly cropRect = this._cropRect.asReadonly();
 
+  private readonly _cropPending = signal(false);
+  /** `true` from the panel opening until its image has loaded or failed; {@link applyCrop} does nothing meanwhile. */
+  readonly cropPending = this._cropPending.asReadonly();
+
   private readonly _isCropping = signal(false);
   /** `true` while {@link applyCrop} is re-encoding — the Apply button's busy state. */
   readonly isCropping = this._isCropping.asReadonly();
@@ -174,6 +181,11 @@ export class FileUploadComponent {
   private cropDragCleanup: (() => void) | null = null;
 
   readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
+
+  constructor() {
+    // Releases the crop preview and drag listeners, and leaves a crop still encoding with nowhere to land.
+    inject(DestroyRef).onDestroy(() => this.cancelCrop());
+  }
 
   /**
    * Slots already spoken for against {@link maxFiles}: the queued files plus every
@@ -202,6 +214,8 @@ export class FileUploadComponent {
     cn(
       'relative flex min-h-[100px] sm:min-h-[150px] cursor-pointer items-center justify-center rounded-lg border-2 border-dashed p-4 sm:p-6 transition-colors',
       'hover:border-primary/50 hover:bg-accent/50',
+      // The control is the visually hidden input inside, so its keyboard focus has to show here.
+      'has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-ring has-[>input:focus-visible]:ring-offset-2 ring-offset-background',
       this.isDragging() && 'border-primary bg-accent',
       this.isDisabled() && 'cursor-not-allowed opacity-50'
     )
@@ -358,6 +372,7 @@ export class FileUploadComponent {
     this._cropPreview.set(URL.createObjectURL(next));
     this._cropNatural.set({ width: 0, height: 0 });
     this._cropRect.set({ x: 0, y: 0, width: 0, height: 0 });
+    this._cropPending.set(true);
   }
 
   /**
@@ -371,6 +386,12 @@ export class FileUploadComponent {
     const natural = { width: img.naturalWidth, height: img.naturalHeight };
     this._cropNatural.set(natural);
     this._cropRect.set(initialCropRect(natural, this.cropAspect()));
+    this._cropPending.set(false);
+  }
+
+  /** `(error)` handler for the same `<img>`: lets {@link applyCrop} report an image the browser cannot show. */
+  onCropImageError(): void {
+    this._cropPending.set(false);
   }
 
   /** Replaces the selection, clamped inside the image. Use it to drive the crop from your own UI. */
@@ -384,27 +405,35 @@ export class FileUploadComponent {
    * image. A re-encode failure falls back to queueing the original untouched
    * and reports it on {@link fileError} — a crop that cannot run must not lose
    * the user's file.
+   *
+   * Does nothing while the image is still loading; one the browser cannot show
+   * takes the same fallback as a failed re-encode. A result arriving after
+   * {@link skipCrop}, {@link cancelCrop} or the component's destruction is
+   * discarded.
    */
   async applyCrop(): Promise<void> {
     const original = this._cropFile();
-    if (!original || this._isCropping()) return;
+    // Before the image is measured the selection is empty, and would encode as a blank 1x1.
+    if (!original || this._isCropping() || this._cropPending()) return;
 
     this._isCropping.set(true);
+    const panel = this._cropPreview();
     const rect = clampCropRect(this._cropRect(), this._cropNatural());
-    try {
-      const file = await cropImageFile(original, rect);
-      this.closeCropPanel();
-      this.enqueue(file);
+    // `null` stands for an image that could not be shown or re-encoded, reported below.
+    const file = this.cropBoxStyle() ? await cropImageFile(original, rect).catch(() => null) : null;
+    this._isCropping.set(false);
+    // The object URL is new for every panel, so a different one means this image was dealt with meanwhile.
+    if (this._cropPreview() !== panel) return;
+
+    this.closeCropPanel();
+    this.enqueue(file ?? original);
+    if (file) {
       this.cropped.emit({ original, file, rect });
-    } catch {
-      this.closeCropPanel();
-      this.enqueue(original);
+    } else {
       this.fileError.emit({ file: original, error: this.t().cropFailed ?? FILE_UPLOAD_LOCALE_EN.cropFailed });
-    } finally {
-      this._isCropping.set(false);
-      this.filesChange.emit(this.files());
-      this.openNextCrop();
     }
+    this.filesChange.emit(this.files());
+    this.openNextCrop();
   }
 
   /** Queues the held image uncropped and moves on. Emits no {@link cropped}. */
@@ -431,6 +460,7 @@ export class FileUploadComponent {
     if (preview) URL.revokeObjectURL(preview);
     this._cropPreview.set(null);
     this._cropFile.set(null);
+    this._cropPending.set(false);
   }
 
   /**
@@ -446,13 +476,20 @@ export class FileUploadComponent {
     );
   }
 
-  /** Touch/mouse drag on the bottom-end handle, resizing the box and honouring {@link cropAspect}. */
+  /**
+   * Touch/mouse drag on the bottom-end handle, resizing the box and honouring
+   * {@link cropAspect}. Right-to-left, that handle is on the left: dragging it
+   * outwards grows the box leftwards, sliding it only once it reaches the
+   * image's edge, as the left-to-right drag does at the other side.
+   */
   startCropResize(event: MouseEvent | TouchEvent, frame: HTMLElement): void {
     this.beginCropDrag(event, frame, (dx, dy, origin, scale) => {
-      const aspect = this.cropAspect();
-      const width = origin.width + dx * scale;
-      const height = aspect === null || aspect <= 0 ? origin.height + dy * scale : width / aspect;
-      this.setCropRect({ ...origin, width, height });
+      const rtl = isRtl(frame);
+      const width = origin.width + (rtl ? -dx : dx) * scale;
+      const height = origin.height + dy * scale;
+      const natural = this._cropNatural();
+      const sized = clampCropRect(fitAspect({ ...origin, width, height }, this.cropAspect(), natural), natural);
+      this.setCropRect(rtl ? { ...sized, x: origin.x + origin.width - sized.width } : sized);
     });
   }
 
@@ -462,9 +499,10 @@ export class FileUploadComponent {
     update: (dx: number, dy: number, origin: CropRect, scale: number) => void,
   ): void {
     const start = pointerPosition(event);
-    if (!start) return;
+    if (!start || ('button' in event && event.button !== 0)) return;
     event.preventDefault();
     event.stopPropagation();
+    if (isDragHeld(this.cropDragCleanup, event)) return;
 
     const origin = this._cropRect();
     const box = frame.getBoundingClientRect();
@@ -474,6 +512,7 @@ export class FileUploadComponent {
     this.cropDragCleanup = onPointerDrag(
       (clientX, clientY) => update(clientX - start.x, clientY - start.y, origin, scale),
       () => { this.cropDragCleanup = null; },
+      event,
     );
   }
 
@@ -489,7 +528,8 @@ export class FileUploadComponent {
     if (!next) return;
 
     event.preventDefault();
-    this.setCropRect(next);
+    // Only a resize is refitted: a move keeps whatever shape the box was given.
+    this.setCropRect(next.width === rect.width ? next : fitAspect(next, this.cropAspect(), this._cropNatural()));
   }
 
   /** The crop box in percentages of the displayed image, for absolute positioning. */
@@ -569,20 +609,24 @@ export class FileUploadComponent {
   }
 
   private isAccepted(file: File, accept: string): boolean {
-    const acceptedTypes = accept.split(',').map((t) => t.trim());
-    return acceptedTypes.some((type) => {
+    // An empty entry would match every file the browser gives no MIME type.
+    const acceptedTypes = accept.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    const name = file.name.toLowerCase();
+    const mime = file.type.toLowerCase();
+    return acceptedTypes.length === 0 || acceptedTypes.some((type) => {
+      if (type === '*/*') return true;
       if (type.startsWith('.')) {
-        return file.name.toLowerCase().endsWith(type.toLowerCase());
+        return name.endsWith(type);
       }
       if (type.endsWith('/*')) {
-        return file.type.startsWith(type.slice(0, -1));
+        return mime.startsWith(type.slice(0, -1));
       }
-      return file.type === type;
+      return mime === type;
     });
   }
 
   /**
-   * Human-readable byte count using binary (1024) steps up to `GB`, one decimal place
+   * Human-readable byte count using binary (1024) steps up to `TB`, one decimal place
    * with trailing zeros trimmed (`1.5 MB`, `10 KB`). `null` → `''`, `0` → `'0 B'`.
    * Units are not localised.
    */
@@ -590,8 +634,8 @@ export class FileUploadComponent {
     if (bytes === null) return '';
     if (bytes === 0) return '0 B';
     const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
     return `${Number.parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
   }
 }

@@ -68,6 +68,7 @@
     [ngModel]="inputValue()"
     (ngModelChange)="onInputChange($event)"
     (keydown)="onKeyDown($event)"
+    (paste)="onPaste($event)"
     class="flex-1 min-w-[5rem] bg-transparent border-none outline-none shadow-none focus-visible:ring-0 p-0"
     variant="ghost"
   />

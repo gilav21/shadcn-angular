@@ -81,45 +81,55 @@ export function getDefaultConfig(): Config {
     };
 }
 
-function validateTailwind(obj: Record<string, unknown>): boolean {
-    if (!obj['tailwind'] || typeof obj['tailwind'] !== 'object') return false;
+function tailwindProblem(obj: Record<string, unknown>): string | null {
+    if (!obj['tailwind'] || typeof obj['tailwind'] !== 'object') return 'tailwind must be an object with css and baseColor';
     const tw = obj['tailwind'] as Record<string, unknown>;
-    return typeof tw['css'] === 'string' && typeof tw['baseColor'] === 'string';
+    if (typeof tw['css'] !== 'string') return 'tailwind.css must be a string';
+    return typeof tw['baseColor'] === 'string' ? null : 'tailwind.baseColor must be a string';
 }
 
-function validateAliases(obj: Record<string, unknown>): boolean {
-    if (!obj['aliases'] || typeof obj['aliases'] !== 'object') return false;
+function aliasesProblem(obj: Record<string, unknown>): string | null {
+    if (!obj['aliases'] || typeof obj['aliases'] !== 'object') return 'aliases must be an object';
     const aliases = obj['aliases'] as Record<string, unknown>;
-    if (typeof aliases['components'] !== 'string' || typeof aliases['utils'] !== 'string' || typeof aliases['ui'] !== 'string') return false;
-    if ('blocks' in aliases && aliases['blocks'] !== undefined && typeof aliases['blocks'] !== 'string') return false;
-    return true;
+    for (const key of ['components', 'utils', 'ui']) {
+        if (typeof aliases[key] !== 'string') return `aliases.${key} must be a string`;
+    }
+    if ('blocks' in aliases && aliases['blocks'] !== undefined && typeof aliases['blocks'] !== 'string') return 'aliases.blocks must be a string';
+    return null;
 }
 
-function validateUpdate(obj: Record<string, unknown>): boolean {
-    if (!('update' in obj) || obj['update'] === undefined) return true;
-    if (typeof obj['update'] !== 'object' || obj['update'] === null) return false;
+function updateProblem(obj: Record<string, unknown>): string | null {
+    if (!('update' in obj) || obj['update'] === undefined) return null;
+    if (typeof obj['update'] !== 'object' || obj['update'] === null) return 'update must be an object';
     const upd = obj['update'] as Record<string, unknown>;
-    return !('overwrite' in upd) || upd['overwrite'] === undefined || typeof upd['overwrite'] === 'boolean';
+    const ok = !('overwrite' in upd) || upd['overwrite'] === undefined || typeof upd['overwrite'] === 'boolean';
+    return ok ? null : 'update.overwrite must be true or false';
 }
 
-function validateTests(obj: Record<string, unknown>): boolean {
-    if (!('tests' in obj) || obj['tests'] === undefined) return true;
-    if (typeof obj['tests'] !== 'object' || obj['tests'] === null) return false;
+function testsProblem(obj: Record<string, unknown>): string | null {
+    if (!('tests' in obj) || obj['tests'] === undefined) return null;
+    if (typeof obj['tests'] !== 'object' || obj['tests'] === null) return 'tests must be an object';
     const tests = obj['tests'] as Record<string, unknown>;
-    if ('include' in tests && tests['include'] !== undefined && typeof tests['include'] !== 'boolean') return false;
-    return !('runner' in tests) || tests['runner'] === undefined || isTestRunner(tests['runner']);
+    if ('include' in tests && tests['include'] !== undefined && typeof tests['include'] !== 'boolean') return 'tests.include must be true or false';
+    const ok = !('runner' in tests) || tests['runner'] === undefined || isTestRunner(tests['runner']);
+    return ok ? null : `tests.runner must be one of ${TEST_RUNNERS.join(', ')}`;
 }
 
-function validateConfig(data: unknown): data is Config {
-    if (!data || typeof data !== 'object') return false;
+/** The first thing wrong with a parsed components.json, named by key, or `null` when it is valid. */
+function configProblem(data: unknown): string | null {
+    if (!data || typeof data !== 'object') return 'it must be a JSON object';
     const obj = data as Record<string, unknown>;
-    if (!validateTailwind(obj)) return false;
-    if (!validateAliases(obj)) return false;
-    if ('prefix' in obj && obj['prefix'] !== undefined && !isValidPrefix(obj['prefix'])) return false;
-    if (!validateUpdate(obj)) return false;
-    return validateTests(obj);
+    const prefixOk = !('prefix' in obj) || obj['prefix'] === undefined || isValidPrefix(obj['prefix']);
+    return tailwindProblem(obj) ?? aliasesProblem(obj)
+        ?? (prefixOk ? null : 'prefix is not a valid selector prefix (lowercase letters, digits and dashes, starting with a letter)')
+        ?? updateProblem(obj) ?? testsProblem(obj);
 }
 
+/**
+ * The project's config, or `null` when there is no `components.json` (the project was never
+ * initialized). A file that exists but cannot be used throws with the reason, so it is never
+ * mistaken for "not initialized" (whose advice, running init, would overwrite it).
+ */
 export async function getConfig(cwd: string): Promise<Config | null> {
     const configPath = path.join(cwd, 'components.json');
 
@@ -127,16 +137,15 @@ export async function getConfig(cwd: string): Promise<Config | null> {
         return null;
     }
 
+    let data: unknown;
     try {
-        const data: unknown = await fs.readJson(configPath);
-        if (!validateConfig(data)) {
-            console.error('Error: components.json is missing required fields (tailwind.css, tailwind.baseColor, aliases.components, aliases.utils, aliases.ui).');
-            return null;
-        }
-        return data;
-    } catch {
-        return null;
+        data = await fs.readJson(configPath);
+    } catch (error) {
+        throw new Error(`components.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
     }
+    const problem = configProblem(data);
+    if (problem !== null) throw new Error(`components.json is invalid: ${problem}.`);
+    return data as Config;
 }
 
 /**

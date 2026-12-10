@@ -31,7 +31,7 @@ vi.mock('../utils/paths.js', () => ({
 // ---------------------------------------------------------------------------
 
 function makeCss(extraVars = ''): string {
-    return `:root {\n    --radius: 0.625rem;\n    --density: 1;${extraVars}\n    --background: oklch(1 0 0);\n}\n.dark {\n    --background: oklch(0.145 0 0);\n}\n`;
+    return `:root {\n    --radius: 0.625rem;\n    --density: 1;${extraVars}\n    --background: oklch(1 0 0);\n    --primary: black;\n}\n.dark {\n    --background: oklch(0.145 0 0);\n}\n`;
 }
 
 // ---------------------------------------------------------------------------
@@ -122,6 +122,23 @@ describe('setDensityCore() — per-component density', () => {
 
         const written = (mockFs.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string;
         expect(written).toContain('--density-button: 1.25;');
+    });
+
+    it('writes nothing when any component in the list is unknown', async () => {
+        mockFs.readFile = vi.fn(() => Promise.resolve(makeCss()));
+        mockFs.writeFile = vi.fn(() => Promise.resolve());
+
+        for (const unknown of ['bogus', 'constructor']) {
+            await expect(setDensityCore(1, ['card', unknown], '/project')).rejects.toThrow(`Unknown component "${unknown}"`);
+        }
+        expect(mockFs.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('treats an empty component list as none, so an MCP client sending [] sets the global density', async () => {
+        mockFs.readFile = vi.fn(() => Promise.resolve(makeCss()));
+        mockFs.writeFile = vi.fn(() => Promise.resolve());
+
+        await expect(setDensityCore(1, [], '/project')).resolves.toContain('global');
     });
 
     it('appends a per-component var if not present in the file', async () => {

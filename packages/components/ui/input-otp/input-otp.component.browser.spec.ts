@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, it, expect } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { InputOTPComponent } from './input-otp.component';
+import { InputOTPComponent, type InputOtpCharacters } from './input-otp.component';
 
 /**
  * Browser-only: selection-based typing, Tab order, paste and the RTL layout all
@@ -40,6 +40,13 @@ const activeSlot = (fixture: ComponentFixture<unknown>): number =>
     slots(fixture).findIndex(slot => slot.hasAttribute('data-active'));
 const testId = (fixture: ComponentFixture<unknown>, id: string): HTMLElement =>
     root(fixture).querySelector(`[data-testid="${id}"]`)!;
+
+const paste = (fixture: ComponentFixture<unknown>, text: string): void => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    hidden(fixture).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+};
 
 describe('InputOTPComponent keyboard model (browser)', () => {
     it('typing lands in the highlighted slot after arrows and after a slot click', async () => {
@@ -159,13 +166,6 @@ describe('InputOTPComponent keyboard model (browser)', () => {
 });
 
 describe('InputOTPComponent paste (browser)', () => {
-    const paste = (fixture: ComponentFixture<unknown>, text: string): void => {
-        const data = new DataTransfer();
-        data.setData('text/plain', text);
-        hidden(fixture).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
-        fixture.detectChanges();
-    };
-
     it.each([
         ['an empty field', '', '987654', '987654', 5],
         ['a partly filled field', '123', '987654', '987654', 5],
@@ -184,5 +184,74 @@ describe('InputOTPComponent paste (browser)', () => {
         expect(fixture.componentInstance.code()).toBe(expected);
         expect(fixture.componentInstance.emissions).toEqual([expected]);
         expect(activeSlot(fixture)).toBe(active);
+    });
+});
+
+@Component({
+    template: `<ui-input-otp [maxLength]="4" [characters]="characters()" [(value)]="code" (completed)="completed.push($event)" />`,
+    imports: [InputOTPComponent],
+})
+class CompletingHost {
+    readonly characters = signal<InputOtpCharacters | undefined>(undefined);
+    readonly code = signal('');
+    readonly completed: string[] = [];
+}
+
+function mountCompleting(characters?: InputOtpCharacters): ComponentFixture<CompletingHost> {
+    const fixture = TestBed.createComponent(CompletingHost);
+    fixture.componentInstance.characters.set(characters);
+    fixture.detectChanges();
+    return fixture;
+}
+
+describe('InputOTPComponent completed (browser)', () => {
+    it('fires when a user edit fills the last slot, and for nothing else', async () => {
+        const fixture = mountCompleting();
+        const { code, completed } = fixture.componentInstance;
+
+        await userEvent.click(slots(fixture)[0]);
+        await userEvent.keyboard('481');
+        expect(completed).toEqual([]);
+        await userEvent.keyboard('5');
+        expect(completed).toEqual(['4815']);
+
+        // Correcting one character of a full code fills no slot.
+        await userEvent.keyboard('6');
+        expect(code()).toBe('4816');
+        expect(completed).toEqual(['4815']);
+
+        // A paste replaces every slot; the same code again changes nothing.
+        paste(fixture, '2342');
+        paste(fixture, '2342');
+        expect(completed).toEqual(['4815', '2342']);
+
+        // A write from outside is not the user's.
+        code.set('');
+        fixture.detectChanges();
+        code.set('9999');
+        fixture.detectChanges();
+        expect(completed).toEqual(['4815', '2342']);
+    });
+});
+
+describe('InputOTPComponent character sets (browser)', () => {
+    it.each([
+        [undefined, 'numeric', '4B79'],
+        ['digits', 'numeric', '4729'],
+        ['alphanumeric', 'text', '4B79'],
+    ] as const)('with characters=%s asks for the %s keyboard and accepts what it should', async (...[characters, keyboard, typed]) => {
+        const fixture = mountCompleting(characters);
+        expect(hidden(fixture).getAttribute('inputmode')).toBe(keyboard);
+        // A text keyboard must not suggest or correct a code.
+        expect([hidden(fixture).getAttribute('autocorrect'), hidden(fixture).spellcheck]).toEqual(['off', false]);
+
+        await userEvent.click(slots(fixture)[0]);
+        await userEvent.keyboard('4b7c29');
+        fixture.detectChanges();
+        // Past the last slot, each further character replaces it.
+        expect(fixture.componentInstance.code()).toBe(typed);
+
+        paste(fixture, 'code: 8x1-3y5');
+        expect(fixture.componentInstance.code()).toBe(characters === 'digits' ? '8135' : 'CODE');
     });
 });

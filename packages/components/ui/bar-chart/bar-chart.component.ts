@@ -23,10 +23,12 @@ import {
 import {
   getChartColor,
   formatChartValue,
-  getChartSummary,
+  withChartTitle,
   getPointAriaLabel,
 } from '../../lib/chart.utils';
 import { linearScale, zeroBasedDomain } from '../../lib/chart-scale';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { BAR_CHART_LOCALES, type BarChartLocale } from './bar-chart.locales';
 
 /** Room, in px, a horizontal bar's value label needs between the bar end and the plot edge. */
 const LABEL_ROOM = 32;
@@ -97,6 +99,9 @@ export class BarChartComponent implements AfterViewInit {
   yAxisLabel = input('');
   /** Extra classes merged onto the chart container, which already carries `relative block w-full`. */
   class = input('');
+  /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+  readonly locale = input<LocaleInput<BarChartLocale>>();
+  private readonly t = createLocaleSelector(this.locale, BAR_CHART_LOCALES);
   /** Human-readable chart name, used only to prefix the SVG's accessible summary. */
   title = input<string | undefined>(undefined);
   /**
@@ -290,8 +295,10 @@ export class BarChartComponent implements AfterViewInit {
   });
 
   chartAriaLabel = computed(() => {
-    const type = this.isVertical() ? 'Column chart' : 'Bar chart';
-    return getChartSummary(type, this.data().length, this.title());
+    const t = this.t();
+    const count = this.data().length;
+    const summary = this.isVertical() ? t.columnSummary(count) : t.barSummary(count);
+    return withChartTitle(summary, this.title());
   });
 
   containerClasses = computed(() => cn('relative block w-full', this.class()));

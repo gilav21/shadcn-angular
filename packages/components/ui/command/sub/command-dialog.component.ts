@@ -12,13 +12,16 @@ import {
 import { cn } from '../../../lib/utils';
 import { DialogComponent, DialogContentComponent } from '../../dialog';
 import { ShortcutBindingService, ShortcutComponentHandle } from '../../../lib/shortcut-binding.service';
-import { CommandComponent } from '../command.component';
+import { CommandComponent, CommandService } from '../command.component';
 import { CommandInputComponent } from './command-input.component';
 
 @Component({
   selector: 'ui-command-dialog',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DialogComponent, DialogContentComponent, CommandComponent],
+  // Projected rows resolve their injector here, not at the `ui-command` in this template. Without
+  // an instance of its own, every dialog used without a `ui-command` shares the root one.
+  providers: [CommandService],
   template: `
     <ui-dialog [(open)]="open">
       <ui-dialog-content [class]="classes()">

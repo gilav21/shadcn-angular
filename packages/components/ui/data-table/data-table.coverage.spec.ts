@@ -523,12 +523,12 @@ describe('DataTableComponent branch coverage', () => {
       const col = { accessorKey: 'name', _width: '200px' } as CellStyleColumn;
       component.onResizeStart(new MouseEvent('mousedown', { clientX: 0 }), col);
       // Dragging right shrinks an RTL column, down to the 80px default minimum.
-      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 1000 }));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 1000, bubbles: true }));
       expect(component.columnWidths()['name']).toBe('80px');
-      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40 }));
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX: 40, bubbles: true }));
       expect(component.columnWidths()['name']).toBe('160px');
 
-      document.dispatchEvent(new MouseEvent('mouseup'));
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
       expect(emitted).toEqual({ columnKey: 'name', oldWidth: '200px', newWidth: '160px' });
     });
   });

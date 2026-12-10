@@ -96,8 +96,8 @@ describe('Popover Integration', () => {
 
     it('exposes the trigger width as --trigger-width on the open content', async () => {
         const trigger = fixture.debugElement.query(By.css('[data-slot="popover-trigger"]')).nativeElement as HTMLElement;
-        trigger.style.display = 'inline-block';
-        trigger.style.width = '137px';
+        // jsdom has no layout, so the width the trigger reports is given.
+        trigger.getBoundingClientRect = () => new DOMRect(0, 0, 137, 20);
         trigger.click();
         fixture.detectChanges();
         await fixture.whenStable();

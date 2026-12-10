@@ -23,6 +23,10 @@ export class VirtualAxis {
 
     private readonly corrections = new Map<number, number>();
     private readonly sizes = new Map<number, number>();
+    /** What each stored size was measured on: a size belongs to that item and no other. */
+    private readonly owners = new Map<number, unknown>();
+    /** The estimate the corrections are measured against. */
+    private basis: number | undefined;
 
     constructor(chunkSize = 500) {
         this.chunkSize = chunkSize;
@@ -34,19 +38,55 @@ export class VirtualAxis {
     }
 
     /**
-     * Record a fresh measurement. Returns the delta applied — `0` when the
+     * Record a fresh measurement of what `owner` (the item, row or column that
+     * sits at `index`) rendered at. Returns the delta applied — `0` when the
      * change was below the noise threshold and nothing was stored, which the
      * caller uses to decide whether a scroll correction is needed.
      */
-    record(index: number, measured: number, estimate: number): number {
+    record(index: number, measured: number, estimate: number, owner: unknown): number {
         const previous = this.size(index, estimate);
         const delta = measured - previous;
         if (Math.abs(delta) < NOISE_THRESHOLD) return 0;
 
         this.sizes.set(index, measured);
+        this.owners.set(index, owner);
+        this.basis = estimate;
         const chunk = Math.floor(index / this.chunkSize);
         this.corrections.set(chunk, (this.corrections.get(chunk) ?? 0) + delta);
         return delta;
+    }
+
+    /**
+     * Brings the stored measurements in line with the list as it is now, at the
+     * estimate it is now: a size is kept only while `owner(index)` is still the
+     * thing it was measured on, so a filtered, sorted or prepended list never
+     * hands a row another row's height, and an appended page keeps everything.
+     * The per-chunk corrections are rebuilt against `estimate`, so changing it
+     * leaves the totals consistent with the sizes that remain. Returns whether
+     * anything moved: a size was dropped, or the estimate under stored sizes changed.
+     */
+    retain(owner: (index: number) => unknown, estimate: number): boolean {
+        let changed = this.sizes.size > 0 && estimate !== this.basis;
+        this.basis = estimate;
+        this.corrections.clear();
+        for (const [index, size] of this.sizes) {
+            if (this.owners.get(index) !== owner(index)) {
+                this.sizes.delete(index);
+                this.owners.delete(index);
+                changed = true;
+                continue;
+            }
+            const chunk = Math.floor(index / this.chunkSize);
+            this.corrections.set(chunk, (this.corrections.get(chunk) ?? 0) + size - estimate);
+        }
+        return changed;
+    }
+
+    /** Forgets every measurement: the axis is not in use, or the list it measured is gone. */
+    reset(): void {
+        this.sizes.clear();
+        this.owners.clear();
+        this.corrections.clear();
     }
 
     /** Pixel offset of the item at `index` from the start of the axis. */

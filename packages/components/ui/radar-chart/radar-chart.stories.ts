@@ -23,6 +23,11 @@ const meta: Meta<RadarChartComponent> = {
             options: ['ltr', 'rtl', 'auto'],
             description: 'Reading direction. `auto` detects the DOM direction at render time.',
         },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         size: 320,
@@ -33,6 +38,7 @@ const meta: Meta<RadarChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 
@@ -60,7 +66,7 @@ const TEMPLATE = `
     <ui-radar-chart
         [series]="series" [size]="size" [levels]="levels" [maxValueInput]="maxValueInput"
         [fillOpacity]="fillOpacity" [showLegend]="showLegend"
-        [class]="class" [title]="title" [dir]="dir" />`;
+        [class]="class" [title]="title" [locale]="locale" [dir]="dir" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

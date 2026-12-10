@@ -29,7 +29,7 @@ describe('OrgChartComponent', () => {
         expect(label()).toBe('Organization chart with 3 members');
         fixture.componentRef.setInput('title', 'Leadership');
         fixture.detectChanges();
-        expect(label()).toBe('Leadership: Organization chart with 3 members');
+        expect(label()).toBe('Leadership. Organization chart with 3 members');
     });
 
     it('should return initials for a name', () => {

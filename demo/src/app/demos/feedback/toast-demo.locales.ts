@@ -25,6 +25,9 @@ export interface ToastDemoLocale extends LocaleMeta {
   buttonPause: string;
   pauseDescription: string;
   pauseAction: string;
+  buttonLimit: string;
+  buttonSticky: string;
+  stickyDescription: string;
 }
 
 export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
@@ -54,6 +57,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'Toast with action',
     pauseDescription: 'Hover it or Tab to it — the timer pauses.',
     pauseAction: 'Undo',
+    buttonLimit: 'Show at most 2',
+    buttonSticky: 'Sticky toast',
+    stickyDescription: 'This one stays until you close it.',
   },
   he: {
     code: 'he',
@@ -82,6 +88,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'הודעה עם פעולה',
     pauseDescription: 'רחפו מעליה או הגיעו אליה עם Tab — הטיימר נעצר.',
     pauseAction: 'ביטול',
+    buttonLimit: 'הצג לכל היותר 2',
+    buttonSticky: 'הודעה קבועה',
+    stickyDescription: 'ההודעה נשארת עד שתסגרו אותה.',
   },
   ar: {
     code: 'ar',
@@ -110,6 +119,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'إشعار مع إجراء',
     pauseDescription: 'مرّر المؤشر فوقه أو انتقل إليه بمفتاح Tab — يتوقف المؤقت.',
     pauseAction: 'تراجع',
+    buttonLimit: 'اعرض 2 كحد أقصى',
+    buttonSticky: 'إشعار ثابت',
+    stickyDescription: 'يبقى هذا الإشعار حتى تغلقه.',
   },
   de: {
     code: 'de',
@@ -137,6 +149,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'Toast mit Aktion',
     pauseDescription: 'Mit der Maus oder per Tab darauf gehen — der Timer pausiert.',
     pauseAction: 'Rückgängig',
+    buttonLimit: 'Höchstens 2 anzeigen',
+    buttonSticky: 'Dauerhafter Toast',
+    stickyDescription: 'Bleibt, bis du ihn schließt.',
   },
   fr: {
     code: 'fr',
@@ -164,6 +179,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'Toast avec action',
     pauseDescription: 'Survolez-le ou atteignez-le avec Tab — le minuteur se met en pause.',
     pauseAction: 'Annuler',
+    buttonLimit: 'Afficher 2 au maximum',
+    buttonSticky: 'Notification persistante',
+    stickyDescription: 'Elle reste jusqu’à sa fermeture.',
   },
   es: {
     code: 'es',
@@ -191,6 +209,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'Toast con acción',
     pauseDescription: 'Pasa el ratón o llega con Tab: el temporizador se pausa.',
     pauseAction: 'Deshacer',
+    buttonLimit: 'Mostrar 2 como máximo',
+    buttonSticky: 'Aviso fijo',
+    stickyDescription: 'Permanece hasta que lo cierres.',
   },
   ja: {
     code: 'ja',
@@ -218,6 +239,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'アクション付きトースト',
     pauseDescription: 'ホバーするか Tab で移動すると、タイマーが一時停止します。',
     pauseAction: '元に戻す',
+    buttonLimit: '最大 2 件まで表示',
+    buttonSticky: '固定トースト',
+    stickyDescription: '閉じるまで表示されます。',
   },
   zh: {
     code: 'zh',
@@ -245,6 +269,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: '带操作的提示',
     pauseDescription: '悬停或用 Tab 键聚焦时，计时器会暂停。',
     pauseAction: '撤销',
+    buttonLimit: '最多显示 2 条',
+    buttonSticky: '常驻提示',
+    stickyDescription: '关闭之前一直保留。',
   },
   ru: {
     code: 'ru',
@@ -272,6 +299,9 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'Уведомление с действием',
     pauseDescription: 'Наведите курсор или перейдите Tab — таймер приостанавливается.',
     pauseAction: 'Отменить',
+    buttonLimit: 'Не больше 2 на экране',
+    buttonSticky: 'Постоянное уведомление',
+    stickyDescription: 'Остаётся, пока вы его не закроете.',
   },
   pt: {
     code: 'pt',
@@ -299,5 +329,8 @@ export const TOAST_DEMO_LOCALES: Record<string, ToastDemoLocale> = {
     buttonPause: 'Toast com ação',
     pauseDescription: 'Passe o rato ou use Tab — o temporizador fica em pausa.',
     pauseAction: 'Desfazer',
+    buttonLimit: 'Mostrar no máximo 2',
+    buttonSticky: 'Aviso fixo',
+    stickyDescription: 'Fica até você fechar.',
   },
 };

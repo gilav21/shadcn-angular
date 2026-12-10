@@ -6,7 +6,7 @@ import {
   classifyMerge, mergeWriteFile, previewMergeFile, emptyMergeReport, shouldAdvanceRef,
   hasUnresolvedConflicts, formatMergeSummary, type MergeWriteContext, type MergeReport,
 } from './merge.js';
-import { emptyManifest, recordFile, recordComponentRef, getComponentRef, type Manifest } from './manifest.js';
+import { emptyManifest, recordFile, recordComponentRef, getComponentRef, hashContent, type Manifest } from './manifest.js';
 
 vi.mock('./ref.js', () => ({ fetchAtRef: vi.fn() }));
 import { fetchAtRef } from './ref.js';
@@ -69,6 +69,21 @@ describe('classifyMerge', () => {
     expect(d.conflicts).toBe(0);
   });
 
+  it.each([['LF', '\n'], ['CRLF', '\r\n']])(
+    'keeps reporting a conflict, and writes nothing, for a file still holding its markers (%s)',
+    (...[, eol]: [string, string]) => {
+      const base = 'a\nb\nc\n';
+      const theirs = 'a\nTHEIRS\nc\n';
+      const first = classifyMerge({ ours: 'a\nOURS\nc\n', theirs, base, isClean: false, forceWholeFile: false });
+      const onDisk = (first.content ?? '').replaceAll('\n', eol);
+      // The recorded baseline is now THEIRS, so a naive re-merge sees "only ours changed".
+      const again = classifyMerge({ ours: onDisk, theirs, base: theirs, isClean: false, forceWholeFile: false });
+      expect(again).toEqual({ content: null, outcome: 'unresolved', conflicts: 1 });
+      const forced = classifyMerge({ ours: onDisk, theirs, base: theirs, isClean: false, forceWholeFile: true });
+      expect(forced.outcome).toBe('overwritten');
+    },
+  );
+
   it('merges with conflict markers when edit and upstream change overlap', () => {
     const base = 'a\nb\nc\n';
     const ours = 'a\nOURS\nc\n';
@@ -125,6 +140,10 @@ describe('shouldAdvanceRef (component-level, conservative)', () => {
 
   it('advances after a conflict (the baseline advances like a git merge)', () => {
     expect(shouldAdvanceRef(['merged-conflict', 'skipped'], 0)).toBe(true);
+  });
+
+  it('does NOT advance while a file still holds unresolved markers (the upstream never reached it)', () => {
+    expect(shouldAdvanceRef(['refreshed', 'unresolved'], 0)).toBe(false);
   });
 
   it('does NOT advance when any file fell back (a sibling is still at the old version)', () => {
@@ -282,6 +301,21 @@ describe('mergeWriteFile (IO orchestration)', () => {
     const o2 = await mergeWriteFile(FILE, ctx({ theirs: 'a\nb\nC2\n', manifest: m }));
     expect(o2).toBe('merged-clean'); // must re-merge, NOT 'refreshed'
     expect(await fs.readFile(path.join(dir, FILE), 'utf-8')).toBe('A\nb\nC2\n'); // the 'A' edit survives
+  });
+
+  it('keeps the old baseline for a file still holding its markers, so a later merge still sees the upstream it missed', async () => {
+    const m = emptyManifest();
+    recordComponentRef(m, 'button', 'V1');
+    recordFile(m, FILE, 'a\nb\nc\n', 'button'); // baseline = pristine V1
+    await writeOurs('a\n<<<<<<< ours\nOURS\n=======\nT1\n>>>>>>> theirs\nc\n');
+    fetchAtRefMock.mockResolvedValue('a\nb\nc\n');
+    const c = ctx({ theirs: 'a\nT2\nc\n', manifest: m }); // upstream moved on to V2
+
+    expect(await mergeWriteFile(FILE, c)).toBe('unresolved');
+
+    expect(c.report.mergedConflicted).toContain(FILE);
+    expect(await fs.readFile(path.join(dir, FILE), 'utf-8')).toContain('OURS');
+    expect(m.files[FILE].sha256).toBe(hashContent('a\nb\nc\n'));
   });
 
   it('preserves OURS CRLF line endings on a clean 3-way merge (M2)', async () => {

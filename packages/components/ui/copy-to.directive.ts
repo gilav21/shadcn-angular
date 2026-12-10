@@ -8,6 +8,7 @@ import {
 	NgZone,
 	OnDestroy,
 } from '@angular/core';
+import { motionScale } from '../lib/media';
 import { type LocaleInput, createLocaleSelector } from '../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../lib/i18n/common.locales';
 
@@ -82,11 +83,18 @@ export class CopyToDirective implements OnDestroy {
 		this.renderer.setStyle(el, 'pointer-events', 'none');
 		this.renderer.setStyle(el, 'z-index', '9999');
 		this.renderer.setStyle(el, 'white-space', 'nowrap');
-		this.renderer.setStyle(el, 'animation', 'fadeIn calc(0.15s * var(--motion, 1)) ease-in');
 		const text = this.renderer.createText(this.t().copied);
 		this.renderer.appendChild(el, text);
 		this.renderer.appendChild(document.body, el);
 		this.indicatorEl = el;
+		// Not a CSS animation: a directive has no stylesheet to define its keyframes in. Absent in jsdom.
+		el.animate?.(
+			[
+				{ opacity: 0, transform: 'translateX(-50%) translateY(4px)' },
+				{ opacity: 1, transform: 'translateX(-50%) translateY(0)' },
+			],
+			{ duration: 150 * motionScale(), easing: 'ease-in' },
+		);
 
 		this.timeoutId = setTimeout(() => {
 			this.clearIndicator();

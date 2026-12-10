@@ -1,9 +1,11 @@
+import { errorMessage } from '../utils/error-message.js';
 import fs from 'fs-extra';
 import path from 'node:path';
 import prompts from 'prompts';
 import chalk from 'chalk';
 import ora from 'ora';
 import { getDefaultConfig, type Config } from '../utils/config.js';
+import { parseLevel } from '../utils/level.js';
 import { DEFAULT_PREFIX, isValidPrefix } from '../utils/prefix.js';
 import { initProject, toAlias } from '../core/init-core.js';
 import { setDensityCore, DENSITY_MULTIPLIERS } from './set-density.js';
@@ -44,8 +46,8 @@ export interface InitDefaults {
 }
 
 function parseLevelFlag(raw: string, valid: Record<number, number>, flag: string, hint: string): number {
-    const level = Number.parseInt(raw, 10);
-    if (Number.isNaN(level) || !(level in valid)) {
+    const level = parseLevel(raw);
+    if (!(level in valid)) {
         throw new Error(`Invalid ${flag} "${raw}" — ${hint}`);
     }
     return level;
@@ -314,7 +316,7 @@ async function runInitProject(cwd: string, config: Config, createShortcutRegistr
         console.log('');
     } catch (error) {
         spinner.fail('Failed to initialize project');
-        console.error(error);
+        console.error(chalk.red(errorMessage(error)));
         process.exit(1);
     }
 }

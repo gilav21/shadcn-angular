@@ -3,7 +3,7 @@
 // The conformance half of these tests (T-value-model, T-cva-roundtrip,
 // T-no-feedback-loop) is the contract every control in this bundle is born
 // with; the rest is money.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Component, signal, type ModelSignal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
@@ -148,6 +148,33 @@ describe('CurrencyInputComponent', () => {
 
         afterEach(() => reactive.destroy());
 
+        it('renders what the control already holds when the field is created', async () => {
+            const preset = TestBed.createComponent(ReactiveHostComponent);
+            preset.componentInstance.control.setValue(1234.5);
+            preset.detectChanges();
+
+            // Two `ngModel` layers write on their own ticks before the native field has it.
+            await vi.waitFor(() => expect(preset.nativeElement.querySelector('input').value).toBe('$1,234.50'));
+            preset.destroy();
+        });
+
+        it('keeps a correction written back while the typed value is being published', async () => {
+            const { control } = reactive.componentInstance;
+            control.valueChanges.subscribe(value => {
+                if (value === 250) control.setValue(100, { emitEvent: false });
+            });
+            const field: HTMLInputElement = reactive.nativeElement.querySelector('input');
+
+            field.dispatchEvent(new Event('focusin', { bubbles: true }));
+            field.value = '250';
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            await reactiveSettle();
+            field.dispatchEvent(new Event('focusout', { bubbles: true }));
+            await reactiveSettle();
+
+            await vi.waitFor(() => expect(field.value).toBe('$100.00'));
+        });
+
         it('renders what the control holds', async () => {
             reactive.componentInstance.control.setValue(42);
             await reactiveSettle();
@@ -256,6 +283,83 @@ describe('CurrencyInputComponent', () => {
             await type('250');
 
             expect(host.amount()).toBe(100);
+        });
+
+        /** A form submitted by Enter reads the value before any blur: it must already be the settled one. */
+        it('settles on Enter, as leaving the field does, and shows what it settled on', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+            expect(host.amount()).toBe(250);
+
+            // Another key, even with the amount out of range, settles nothing.
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+            await settle();
+            expect(host.amount()).toBe(250);
+
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            await settle();
+
+            expect(host.amount()).toBe(100);
+            expect(field().value).toBe('100');
+        });
+
+        it('keeps the edit when a form writes back the value the field already holds', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+
+            const control = fixture.debugElement.children[0].componentInstance as CurrencyInputComponent;
+            control.writeValue(250);
+            await blurField();
+
+            expect(host.amount()).toBe(100);
+        });
+
+        it('leaves a value written in while the field is being edited alone when it is left', async () => {
+            host.max.set(100);
+            await settle();
+            await type('1.234', { blur: false });
+
+            host.amount.set(500);
+            await settle();
+            await blurField();
+
+            expect(host.amount()).toBe(500);
+        });
+
+        it('leaves Enter that confirms an input method candidate to the input method', async () => {
+            host.max.set(100);
+            await settle();
+            await type('250', { blur: false });
+
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+            await settle();
+            expect(host.amount()).toBe(250);
+        });
+
+        it('leaves text that is no amount to its owner when Enter is pressed', async () => {
+            host.max.set(100);
+            await settle();
+            await type('abc', { blur: false });
+            field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            await settle();
+            expect(field().value).toBe('abc');
+        });
+
+        it('leaves a value that was written in alone when the field is only tabbed through', async () => {
+            host.max.set(100);
+            host.amount.set(1.005);
+            await settle();
+            await focusField();
+            await blurField();
+            expect(host.amount()).toBeCloseTo(1.005, 9);
+
+            host.amount.set(500);
+            await settle();
+            await focusField();
+            await blurField();
+            expect(host.amount()).toBe(500);
         });
 
         /** Typing past a bound has to be allowed, or `250` is unreachable via `2`, `5`, `0`. */

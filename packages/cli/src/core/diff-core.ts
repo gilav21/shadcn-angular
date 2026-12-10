@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
-import { fetchAndTransform, normalizeContent, type FetchOptions } from './fetch.js';
+import { fetchAndTransform, normalizeContent, type FetchOptions, type SourceKind } from './fetch.js';
+import { kindOf, targetDirFor, type InstallTargets } from './plan.js';
 import { registry, type ComponentName } from '../registry/index.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 
@@ -13,10 +14,12 @@ export interface SymbolDiff {
 
 export interface FileDiff {
     file: string;
-    /** Unified-style diff text, or null when identical / not installed / summary mode. */
+    /** Unified-style diff text, or null when identical / missing / summary mode. */
     diff: string | null;
     /** Changed public symbols — populated in summary mode. */
     summary?: SymbolDiff;
+    /** The registry ships this file and it is not on disk. */
+    missing?: boolean;
     error?: string;
 }
 
@@ -164,15 +167,16 @@ export function symbolDiff(local: string, remote: string): SymbolDiff {
 }
 
 async function diffOneFile(
-    file: string, targetDir: string, options: FetchOptions, utilsAlias: string, prefix: string, mode: DiffMode,
+    file: string, source: { readonly dir: string; readonly kind: SourceKind },
+    options: FetchOptions, utilsAlias: string, prefix: string, mode: DiffMode,
 ): Promise<FileDiff> {
-    const targetPath = path.join(targetDir, file);
-    if (!await fs.pathExists(targetPath)) return { file, diff: null };
+    const targetPath = path.join(source.dir, file);
+    if (!await fs.pathExists(targetPath)) return { file, diff: null, missing: true };
     try {
         const local = normalizeContent(await fs.readFile(targetPath, 'utf-8'));
         // Apply the project's configured selector prefix so a custom-prefix
         // install doesn't read as "changed" against the default-prefix remote.
-        const remote = normalizeContent(await fetchAndTransform(file, options, utilsAlias, prefix));
+        const remote = normalizeContent(await fetchAndTransform(file, options, utilsAlias, prefix, source.kind));
         if (local === remote) return { file, diff: null };
         if (mode === 'summary') return { file, diff: null, summary: symbolDiff(local, remote) };
         return { file, diff: unifiedDiff(file, local, remote) };
@@ -182,18 +186,20 @@ async function diffOneFile(
 }
 
 export async function diffComponentFiles(
-    name: ComponentName, targetDir: string, options: FetchOptions, utilsAlias: string,
+    name: ComponentName, targets: InstallTargets, options: FetchOptions, utilsAlias: string,
     prefix: string = DEFAULT_PREFIX, mode: DiffMode = 'full',
 ): Promise<ComponentDiff> {
+    const kind = kindOf(name);
+    const source = { dir: targetDirFor(targets, kind), kind };
     const files: FileDiff[] = [];
     for (const file of registry[name].files) {
-        files.push(await diffOneFile(file, targetDir, options, utilsAlias, prefix, mode));
+        files.push(await diffOneFile(file, source, options, utilsAlias, prefix, mode));
     }
-    // A component "has changes" if any file differs OR could not be fetched —
-    // the latter preserves the original CLI's "Could not fetch remote version"
+    // A component "has changes" if any file differs, is missing OR could not be fetched —
+    // the last preserves the original CLI's "Could not fetch remote version"
     // report (and its inclusion in the diff count).
     const hasChanges = files.some(f =>
-        f.diff !== null || f.error !== undefined
+        f.diff !== null || f.missing === true || f.error !== undefined
         || (f.summary !== undefined && (f.summary.added.length > 0 || f.summary.removed.length > 0)),
     );
     return { name, files, hasChanges };

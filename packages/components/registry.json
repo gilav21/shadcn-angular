@@ -255,6 +255,7 @@
       "button/button.component.html",
       "button/button.component.ts",
       "button/confirm-dialog.component.ts",
+      "button/confirm-dialog.locales.ts",
       "button/confirm.directive.ts",
       "button/index.ts"
     ],
@@ -314,6 +315,7 @@
       "calendar/calendar.component.css",
       "calendar/calendar.component.html",
       "calendar/calendar.component.ts",
+      "calendar/calendar.utils.ts",
       "calendar/index.ts"
     ],
     "libFiles": [
@@ -328,7 +330,8 @@
       "select"
     ],
     "testFiles": [
-      "calendar/calendar.component.spec.ts"
+      "calendar/calendar.component.spec.ts",
+      "calendar/calendar.utils.spec.ts"
     ]
   },
   "card": {
@@ -384,6 +387,7 @@
       "carousel/sub/carousel-previous.component.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -434,6 +438,9 @@
       "collapsible/index.ts",
       "collapsible/sub/collapsible-content.component.ts",
       "collapsible/sub/collapsible-trigger.component.ts"
+    ],
+    "libFiles": [
+      "a11y.ts"
     ],
     "testFiles": [
       "collapsible/collapsible.component.spec.ts"
@@ -564,6 +571,7 @@
       "actions"
     ],
     "files": [
+      "context-menu/context-menu-panel.utils.ts",
       "context-menu/context-menu.component.ts",
       "context-menu/index.ts",
       "context-menu/sub/context-menu-content.component.ts",
@@ -579,6 +587,7 @@
     ],
     "libFiles": [
       "menu-activation.ts",
+      "observers.ts",
       "overlay-stack.service.ts",
       "theme-presets.ts",
       "touch.ts"
@@ -619,6 +628,11 @@
       "date-picker/sub/date-range-picker.component.ts"
     ],
     "libFiles": [
+      "i18n/calendar.locales.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "overlay-stack.service.ts",
       "top-layer.ts"
     ],
@@ -892,6 +906,8 @@
     ],
     "files": [
       "data-table/data-table-column-builder.ts",
+      "data-table/data-table.cell-content.ts",
+      "data-table/data-table.cell-flash.css",
       "data-table/data-table.component.css",
       "data-table/data-table.component.html",
       "data-table/data-table.component.ts",
@@ -901,6 +917,7 @@
       "data-table/data-table.types.ts",
       "data-table/data-table.utils.ts",
       "data-table/index.ts",
+      "data-table/sub/data-table-cell-flash.directive.ts",
       "data-table/sub/data-table-column-header.component.html",
       "data-table/sub/data-table-column-header.component.ts",
       "data-table/sub/data-table-date-filter.component.html",
@@ -940,7 +957,6 @@
       "data-table/data-table-grid-semantics.spec.ts",
       "data-table/data-table-key-scope.spec.ts",
       "data-table/data-table-paste.spec.ts",
-      "data-table/data-table-pinned-resize.spec.ts",
       "data-table/data-table-query.spec.ts",
       "data-table/data-table-roving-focus.spec.ts",
       "data-table/data-table-view-state.spec.ts",
@@ -1314,6 +1330,7 @@
       "infinite-canvas/infinite-canvas.types.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -1974,6 +1991,7 @@
       "popover"
     ],
     "testFiles": [
+      "phone-input/phone-input.component.number.spec.ts",
       "phone-input/phone-input.component.spec.ts",
       "phone-input/phone-input.coverage.spec.ts"
     ]
@@ -2112,7 +2130,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "touch.ts"
     ],
     "testFiles": [
       "resizable/resizable.component.spec.ts"
@@ -2335,7 +2354,8 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "numeric-step.ts"
+      "numeric-step.ts",
+      "touch.ts"
     ],
     "testFiles": [
       "slider/slider.component.spec.ts"
@@ -2894,7 +2914,8 @@
       "parsers/image-validator.ts",
       "parsers/svg-sanitizer.ts",
       "shortcut-binding.service.ts",
-      "theme-presets.ts"
+      "theme-presets.ts",
+      "touch.ts"
     ],
     "breaking": [
       {
@@ -2966,6 +2987,7 @@
         "from": "[allowedResourceHosts] on <ui-rich-text-editor>",
         "to": "[allowedImageHosts]",
         "note": "Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links. Same values, same matching.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-rename",
         "rename": {
           "allowedResourceHosts": "allowedImageHosts"
@@ -2975,6 +2997,7 @@
         "kind": "input",
         "from": "[inheritResourcePolicy] on <ui-rich-text-editor>",
         "note": "Removed. An editor or view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any element that had it set to false: it inherits now unless you give it a list of its own.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-drop",
         "drop": [
           "inheritResourcePolicy"
@@ -3009,6 +3032,7 @@
         "from": "(remoteResource) on <ui-rich-text-editor>",
         "to": "(imageBlocked)",
         "note": "Emits only for a remote image or background the policy BLOCKED; allowed and no-policy decisions no longer fire. A handler that filtered on `allowed` can drop the filter.",
+        "on": "ui-rich-text-editor",
         "codemod": "output-rename",
         "rename": {
           "remoteResource": "imageBlocked"
@@ -3019,6 +3043,7 @@
         "from": "[showCount] + [showWordCount] on <ui-rich-text-editor>",
         "to": "counter=\"characters\" | \"words\" | \"both\"",
         "note": "One input for the counter row (CounterMode). Two literal booleans become the matching value; bound expressions become a ternary you may want to simplify.",
+        "on": "ui-rich-text-editor",
         "codemod": "rte-counter"
       },
       {
@@ -3026,6 +3051,7 @@
         "from": "[historyLimit] + [historyDebounceMs] + [recordExternalWrites] on <ui-rich-text-editor>",
         "to": "[history]=\"{ limit, debounceMs, recordExternalWrites }\"",
         "note": "One RichTextHistoryOptions object; unset fields keep the defaults (100, 450, false).",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "history",
@@ -3116,6 +3142,7 @@
         "from": "[allowedResourceHosts] on <ui-rich-text-view>",
         "to": "[allowedImageHosts]",
         "note": "Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links.",
+        "on": "ui-rich-text-view",
         "codemod": "input-rename",
         "rename": {
           "allowedResourceHosts": "allowedImageHosts"
@@ -3125,6 +3152,7 @@
         "kind": "input",
         "from": "[inheritResourcePolicy] on <ui-rich-text-view>",
         "note": "Removed. A view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any view that had it set to false: it inherits now unless you give it a list of its own.",
+        "on": "ui-rich-text-view",
         "codemod": "input-drop",
         "drop": [
           "inheritResourcePolicy"
@@ -3135,6 +3163,7 @@
         "from": "(remoteResource) on <ui-rich-text-view>",
         "to": "(imageBlocked)",
         "note": "Emits only for a remote image or background the policy BLOCKED.",
+        "on": "ui-rich-text-view",
         "codemod": "output-rename",
         "rename": {
           "remoteResource": "imageBlocked"
@@ -3156,12 +3185,17 @@
     "files": [
       "pie-chart/index.ts",
       "pie-chart/pie-chart.component.html",
-      "pie-chart/pie-chart.component.ts"
+      "pie-chart/pie-chart.component.ts",
+      "pie-chart/pie-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "pie-chart/pie-chart.component.spec.ts"
@@ -3181,12 +3215,17 @@
     "files": [
       "pie-chart-drilldown/index.ts",
       "pie-chart-drilldown/pie-chart-drilldown.component.html",
-      "pie-chart-drilldown/pie-chart-drilldown.component.ts"
+      "pie-chart-drilldown/pie-chart-drilldown.component.ts",
+      "pie-chart-drilldown/pie-chart-drilldown.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "pie-chart-drilldown/pie-chart-drilldown.component.spec.ts"
@@ -3206,6 +3245,7 @@
     "files": [
       "bar-chart/bar-chart.component.html",
       "bar-chart/bar-chart.component.ts",
+      "bar-chart/bar-chart.locales.ts",
       "bar-chart/index.ts"
     ],
     "libFiles": [
@@ -3214,6 +3254,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3234,6 +3278,7 @@
     "files": [
       "bar-chart-drilldown/bar-chart-drilldown.component.html",
       "bar-chart-drilldown/bar-chart-drilldown.component.ts",
+      "bar-chart-drilldown/bar-chart-drilldown.locales.ts",
       "bar-chart-drilldown/index.ts"
     ],
     "libFiles": [
@@ -3242,6 +3287,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3262,7 +3311,8 @@
     "files": [
       "stacked-bar-chart/index.ts",
       "stacked-bar-chart/stacked-bar-chart.component.html",
-      "stacked-bar-chart/stacked-bar-chart.component.ts"
+      "stacked-bar-chart/stacked-bar-chart.component.ts",
+      "stacked-bar-chart/stacked-bar-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
@@ -3270,6 +3320,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3290,6 +3344,7 @@
     "files": [
       "column-range-chart/column-range-chart.component.html",
       "column-range-chart/column-range-chart.component.ts",
+      "column-range-chart/column-range-chart.locales.ts",
       "column-range-chart/index.ts"
     ],
     "libFiles": [
@@ -3298,6 +3353,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -3350,12 +3409,17 @@
     "files": [
       "org-chart/index.ts",
       "org-chart/org-chart.component.html",
-      "org-chart/org-chart.component.ts"
+      "org-chart/org-chart.component.ts",
+      "org-chart/org-chart.locales.ts"
     ],
     "libFiles": [
       "chart.types.ts",
       "chart.utils.ts",
-      "color.ts"
+      "color.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "org-chart/org-chart.component.spec.ts"
@@ -3389,6 +3453,7 @@
       "bento-grid/sub/bento-grid-item.component.ts"
     ],
     "libFiles": [
+      "a11y.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -3966,6 +4031,7 @@
       "shortcut-bindings-dialog/shortcut-bindings-dialog.locales.ts"
     ],
     "libFiles": [
+      "i18n/common.locales.ts",
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
@@ -4449,7 +4515,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "media.ts"
     ],
     "testFiles": [
       "copy-to.directive.spec.ts"
@@ -4507,10 +4574,16 @@
     ],
     "files": [
       "data-table-range-chart/data-table-range-chart.component.html",
-      "data-table-range-chart/data-table-range-chart.component.ts"
+      "data-table-range-chart/data-table-range-chart.component.ts",
+      "data-table-range-chart/data-table-range-chart.locales.ts"
     ],
     "libFiles": [
-      "chart.types.ts"
+      "chart.types.ts",
+      "i18n/common.locales.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "dependencies": [
       "bar-chart",
@@ -4583,7 +4656,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "touch.ts"
     ],
     "testFiles": [
       "chart-brush/chart-brush.component.spec.ts",
@@ -4604,7 +4678,8 @@
     "files": [
       "line-chart/index.ts",
       "line-chart/line-chart.component.html",
-      "line-chart/line-chart.component.ts"
+      "line-chart/line-chart.component.ts",
+      "line-chart/line-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
@@ -4613,6 +4688,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4637,6 +4716,7 @@
     "files": [
       "area-chart/area-chart.component.html",
       "area-chart/area-chart.component.ts",
+      "area-chart/area-chart.locales.ts",
       "area-chart/index.ts"
     ],
     "libFiles": [
@@ -4646,6 +4726,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4709,7 +4793,8 @@
     "files": [
       "scatter-chart/index.ts",
       "scatter-chart/scatter-chart.component.html",
-      "scatter-chart/scatter-chart.component.ts"
+      "scatter-chart/scatter-chart.component.ts",
+      "scatter-chart/scatter-chart.locales.ts"
     ],
     "libFiles": [
       "chart-interaction.ts",
@@ -4717,6 +4802,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4741,6 +4830,7 @@
     "files": [
       "bubble-chart/bubble-chart.component.html",
       "bubble-chart/bubble-chart.component.ts",
+      "bubble-chart/bubble-chart.locales.ts",
       "bubble-chart/index.ts"
     ],
     "libFiles": [
@@ -4749,6 +4839,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4773,11 +4867,16 @@
     "files": [
       "gauge-chart/gauge-chart.component.html",
       "gauge-chart/gauge-chart.component.ts",
+      "gauge-chart/gauge-chart.locales.ts",
       "gauge-chart/index.ts"
     ],
     "libFiles": [
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "testFiles": [
       "gauge-chart/gauge-chart.component.spec.ts"
@@ -4797,6 +4896,7 @@
     "files": [
       "bullet-chart/bullet-chart.component.html",
       "bullet-chart/bullet-chart.component.ts",
+      "bullet-chart/bullet-chart.locales.ts",
       "bullet-chart/index.ts"
     ],
     "libFiles": [
@@ -4804,6 +4904,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "testFiles": [
@@ -4824,6 +4928,7 @@
     "files": [
       "histogram/histogram.component.html",
       "histogram/histogram.component.ts",
+      "histogram/histogram.locales.ts",
       "histogram/histogram.types.ts",
       "histogram/histogram.utils.ts",
       "histogram/index.ts"
@@ -4833,6 +4938,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4854,6 +4963,7 @@
     "files": [
       "boxplot/boxplot.component.html",
       "boxplot/boxplot.component.ts",
+      "boxplot/boxplot.locales.ts",
       "boxplot/boxplot.types.ts",
       "boxplot/boxplot.utils.ts",
       "boxplot/index.ts"
@@ -4863,6 +4973,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4883,6 +4997,7 @@
     "files": [
       "candlestick/candlestick.component.html",
       "candlestick/candlestick.component.ts",
+      "candlestick/candlestick.locales.ts",
       "candlestick/candlestick.types.ts",
       "candlestick/candlestick.utils.ts",
       "candlestick/index.ts"
@@ -4892,6 +5007,10 @@
       "chart-scale.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4913,6 +5032,7 @@
       "treemap/index.ts",
       "treemap/treemap.component.html",
       "treemap/treemap.component.ts",
+      "treemap/treemap.locales.ts",
       "treemap/treemap.types.ts",
       "treemap/treemap.utils.ts"
     ],
@@ -4920,6 +5040,10 @@
       "chart-responsive.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -4940,12 +5064,17 @@
     "files": [
       "radar-chart/index.ts",
       "radar-chart/radar-chart.component.html",
-      "radar-chart/radar-chart.component.ts"
+      "radar-chart/radar-chart.component.ts",
+      "radar-chart/radar-chart.locales.ts"
     ],
     "libFiles": [
       "chart-polar.ts",
       "chart.types.ts",
-      "chart.utils.ts"
+      "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts"
     ],
     "dependencies": [
       "chart-legend",
@@ -4969,6 +5098,7 @@
     "files": [
       "heatmap/heatmap.component.html",
       "heatmap/heatmap.component.ts",
+      "heatmap/heatmap.locales.ts",
       "heatmap/index.ts"
     ],
     "libFiles": [
@@ -4978,6 +5108,10 @@
       "chart.types.ts",
       "chart.utils.ts",
       "color.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -5001,6 +5135,7 @@
     "files": [
       "calendar-heatmap/calendar-heatmap.component.html",
       "calendar-heatmap/calendar-heatmap.component.ts",
+      "calendar-heatmap/calendar-heatmap.locales.ts",
       "calendar-heatmap/index.ts"
     ],
     "libFiles": [
@@ -5010,6 +5145,10 @@
       "chart.types.ts",
       "chart.utils.ts",
       "color.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -5033,12 +5172,17 @@
     "files": [
       "funnel-chart/funnel-chart.component.html",
       "funnel-chart/funnel-chart.component.ts",
+      "funnel-chart/funnel-chart.locales.ts",
       "funnel-chart/index.ts"
     ],
     "libFiles": [
       "chart-responsive.ts",
       "chart.types.ts",
       "chart.utils.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
       "observers.ts"
     ],
     "dependencies": [
@@ -5203,6 +5347,7 @@
         "from": "[uiRteEmojiOrder] on <ui-rich-text-editor uiRteEmoji>",
         "to": "[uiRteEmoji]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteEmoji` keeps the defaults, `[uiRteEmoji]=\"false\"` turns it off, `[uiRteEmoji]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteEmoji",
@@ -5342,6 +5487,7 @@
         "from": "[uiRteHistoryButton] on <ui-rich-text-editor uiRteHistory>",
         "to": "[uiRteHistory]=\"{ toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteHistory` keeps the defaults, `[uiRteHistory]=\"false\"` turns it off, `[uiRteHistory]=\"{ toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteHistory",
@@ -5403,6 +5549,7 @@
         "from": "[uiRteColorsOrder] on <ui-rich-text-editor uiRteColors>",
         "to": "[uiRteColors]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteColors` keeps the defaults, `[uiRteColors]=\"false\"` turns it off, `[uiRteColors]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteColors",
@@ -5462,6 +5609,7 @@
         "from": "[uiRteTypographyOrder] on <ui-rich-text-editor uiRteTypography>",
         "to": "[uiRteTypography]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTypography` keeps the defaults, `[uiRteTypography]=\"false\"` turns it off, `[uiRteTypography]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteTypography",
@@ -5527,6 +5675,7 @@
         "from": "[uiRteLinksOrder] + [uiRteLinksToolbar] + [uiRteLinksSlashCommand] on <ui-rich-text-editor uiRteLinks>",
         "to": "[uiRteLinks]=\"{ order, slashCommand, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteLinks` keeps the defaults, `[uiRteLinks]=\"false\"` turns it off, `[uiRteLinks]=\"{ order, slashCommand, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteLinks",
@@ -5588,6 +5737,7 @@
         "from": "[uiRteTablesOrder] on <ui-rich-text-editor uiRteTables>",
         "to": "[uiRteTables]=\"{ order }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTables` keeps the defaults, `[uiRteTables]=\"false\"` turns it off, `[uiRteTables]=\"{ order }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteTables",
@@ -5635,7 +5785,8 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
-      "parsers/image-validator.ts"
+      "parsers/image-validator.ts",
+      "touch.ts"
     ],
     "dependencies": [
       "button",
@@ -5660,6 +5811,7 @@
         "from": "[uiRteImagesUploader] + [uiRteImagesAutoUpload] + [uiRteImagesSources] on <ui-rich-text-editor uiRteImages>",
         "to": "[uiRteImagesUpload]=\"{ uploader, auto, sources }\"",
         "note": "One RichTextImagesUploadOptions object; unset fields keep the defaults (no uploader, auto false, sources all).",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteImagesUpload",
@@ -5675,6 +5827,7 @@
         "from": "[uiRteImagesResize] + [uiRteImagesAlignment] + [uiRteImagesDefaultWidth] + [uiRteImagesDefaultHeight] + [uiRteImagesDefaultAlignment] + [uiRteImagesMinWidth] + [uiRteImagesMaxWidth] + [uiRteImagesLockAspectRatio] on <ui-rich-text-editor uiRteImages>",
         "to": "[uiRteImagesLayout]=\"{ resize, alignment, defaultWidth, defaultHeight, defaultAlignment, minWidth, maxWidth, lockAspectRatio }\"",
         "note": "One RichTextImagesLayoutOptions object; unset fields keep the defaults (resize and alignment on, inline, minWidth 20, aspect ratio locked).",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteImagesLayout",
@@ -5695,6 +5848,7 @@
         "from": "[uiRteImagesOrder] + [uiRteImagesToolbar] on <ui-rich-text-editor uiRteImages>",
         "to": "[uiRteImages]=\"{ order, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteImages` keeps the defaults, `[uiRteImages]=\"false\"` turns it off, `[uiRteImages]=\"{ order, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteImages",
@@ -5833,6 +5987,7 @@
         "from": "[uiRteFileImportOrder] + [uiRteFileImportToolbar] on <ui-rich-text-editor uiRteFileImport>",
         "to": "[uiRteFileImport]=\"{ order, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteFileImport` keeps the defaults, `[uiRteFileImport]=\"false\"` turns it off, `[uiRteFileImport]=\"{ order, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteFileImport",
@@ -5944,6 +6099,7 @@
         "from": "[uiRteOutlineButton] + [uiRteOutlineOrder] + [uiRteOutlineSlashCommand] on <ui-rich-text-editor uiRteOutline>",
         "to": "[uiRteOutline]=\"{ order, slashCommand, toolbar }\"",
         "note": "The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteOutline` keeps the defaults, `[uiRteOutline]=\"false\"` turns it off, `[uiRteOutline]=\"{ order, slashCommand, toolbar }\"` overrides the fields you name.",
+        "on": "ui-rich-text-editor",
         "codemod": "input-merge",
         "merge": {
           "into": "uiRteOutline",

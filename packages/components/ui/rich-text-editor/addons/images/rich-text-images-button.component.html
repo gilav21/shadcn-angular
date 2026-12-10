@@ -41,9 +41,7 @@
           class="w-full"
           data-slot="rte-images-insert"
           [disabled]="interactionDisabled()"
-          (click)="onInsertUrl(imageSrc, imageAlt)"
-          (keydown.enter)="onInsertUrl(imageSrc, imageAlt)"
-          (keydown.space)="onInsertUrl(imageSrc, imageAlt)"
+          (clicked)="onInsertUrl(imageSrc, imageAlt)"
         >
           {{ locale().insert }}
         </ui-button>

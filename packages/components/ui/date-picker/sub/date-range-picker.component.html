@@ -3,7 +3,7 @@
     #triggerEl
     type="button"
     [class]="buttonClasses()"
-    [disabled]="disabled()"
+    [disabled]="isDisabled()"
     (click)="toggleOpen()"
     [attr.aria-expanded]="isOpen()"
     [attr.aria-haspopup]="'dialog'"
@@ -16,7 +16,7 @@
     } @else if (rangeValue().start) {
       <span>{{ formatDate(rangeValue().start!) }} - ...</span>
     } @else {
-      <span class="text-muted-foreground">{{ placeholder() }}</span>
+      <span class="text-muted-foreground">{{ placeholderText() }}</span>
     }
   </button>
 
@@ -34,12 +34,16 @@
         [selected]="rangeValue()"
         [showTimeSelect]="showTime()"
         timeMode="range"
-        [selectedTimeRange]="timeRange()"
+        [time]="timeValue()"
         [showMonthSelect]="true"
         [showYearSelect]="true"
         [locale]="locale()"
+        [min]="min()"
+        [max]="max()"
+        [disabledDate]="disabledDate()"
+        [yearRange]="yearRange()"
         (selectedChange)="onRangeSelect($event)"
-        (selectedTimeRangeChange)="onTimeRangeChange($event)"
+        (timeChange)="onTimeChange($event)"
       />
     </div>
   }

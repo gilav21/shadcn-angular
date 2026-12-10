@@ -1,8 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 import { AutocompleteComponent } from './autocomplete.component';
 
 interface Fruit {
@@ -187,5 +187,58 @@ describe('AutocompleteComponent — chip remove button', () => {
         expect([fine.width, fine.height]).toEqual([16, 16]);
         expect(coarse.width).toBeGreaterThanOrEqual(44);
         expect(coarse.height).toBeGreaterThanOrEqual(44);
+    });
+});
+
+@Component({
+    template: `<ui-autocomplete [options]="options" [displayWith]="displayWith" valueAttribute="value"
+        [multiple]="true" [value]="options" [disabled]="disabled()" />`,
+    imports: [AutocompleteComponent],
+})
+class FilledChipHost {
+    readonly options = fruits;
+    readonly displayWith = (opt: Fruit): string => opt.name;
+    readonly disabled = signal(false);
+}
+
+/** Only a real browser clicks a button on Space release, which a focus move in between cancels. */
+describe('AutocompleteComponent — keys on a chip remove button', () => {
+    async function render() {
+        const fixture = TestBed.createComponent(FilledChipHost);
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+        return {
+            fixture,
+            input: root.querySelector('input')!,
+            removers: () => root.querySelectorAll<HTMLButtonElement>('[data-slot="chip-remove"]'),
+        };
+    }
+
+    it.each(['{Enter}', ' '])('removes that chip on %j and returns focus to the text box', async (key) => {
+        const { fixture, input, removers } = await render();
+        let heardOutside = 0;
+        (fixture.nativeElement as HTMLElement).addEventListener('keydown', () => heardOutside++);
+        removers()[0].focus();
+
+        await userEvent.keyboard(key);
+        await fixture.whenStable();
+
+        expect(removers()).toHaveLength(1);
+        expect(removers()[0].parentElement?.textContent?.trim()).toBe('Banana');
+        expect(document.activeElement).toBe(input);
+        expect(heardOutside).toBe(0);
+    });
+
+    it('cannot remove a chip while disabled', async () => {
+        const { fixture, removers } = await render();
+        fixture.componentInstance.disabled.set(true);
+        await fixture.whenStable();
+
+        removers()[0].focus();
+        await userEvent.keyboard('{Enter} ');
+        await userEvent.click(removers()[0], { force: true });
+        await fixture.whenStable();
+
+        expect(removers()).toHaveLength(2);
     });
 });

@@ -1,11 +1,15 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+    findEnglishHelperCalls,
     findInlineTemplateLiterals,
     findInputDefaultLiterals,
     findTemplateLiterals,
     withoutAllowed,
 } from './check-i18n-lib.js';
-import { rootFromArgs } from './check-i18n.js';
+import { checkI18n, rootFromArgs } from './check-i18n.js';
 
 const FILE = 'packages/components/ui/example/example.component.html';
 
@@ -47,6 +51,9 @@ const LITERALS = `<div class="relative">
   <img [src]="url()" [alt]="name() ?? 'Avatar'" />
   <span (keydown)="onKey($event, (e) => e.key)" class="sr-only">Press Enter to open</span>
   <span [class.sr-only]="compact()">Show details</span>
+  <button [attr.aria-label]="open() ? ('Open menu') : t().openMenu"></button>
+  <button [attr.aria-label]="['Remove', chip].join(' ')"></button>
+  <button [attr.aria-label]="\`\${count()} \${unit() ?? 'files'}\`"></button>
 </div>`;
 
 /** The same controls once their strings come from the locale dictionary. */
@@ -77,6 +84,9 @@ const LOCALIZED = `<div class="relative">
   <img src="/divider.svg" alt="" />
   <button (click)="items.forEach((i) => i.close())" [aria-label]="t().closeAll"></button>
   <span [class.sr-only]="compact()">{{ t().showDetails }}</span>
+  <button [attr.aria-label]="['grid', 'list'].includes(view()) ? (t().switchView) : t().close"></button>
+  <button [attr.aria-label]="format(('short'), [id(), 'name'])"></button>
+  <button [attr.aria-label]="\`\${t().page} \${labels['next']}\`"></button>
 </div>`;
 
 describe('findTemplateLiterals', () => {
@@ -104,6 +114,9 @@ describe('findTemplateLiterals', () => {
             [35, '[alt]', 'Avatar'],
             [36, 'sr-only', 'Press Enter to open'],
             [37, 'sr-only', 'Show details'],
+            [38, '[attr.aria-label]', 'Open menu'],
+            [39, '[attr.aria-label]', 'Remove'],
+            [40, '[attr.aria-label]', 'files'],
         ]);
     });
 
@@ -167,6 +180,12 @@ describe('findInputDefaultLiterals', () => {
             'export function openDialogAction(o: Options = {}): ActionDefinition {',
             "    return { id: o.id ?? DEFAULT_ID, label: o.label ?? 'Open dialog' };",
             '}',
+            'export class MoreComponent {',
+            "    readonly menuName = computed(() => this.ariaLabel() ?? ('Menu'));",
+            "    readonly pickerName = computed(() => this.ariaLabel() ?? // unset; the picker's own",
+            "        'Picker');",
+            "    readonly zoomLabel = input(/* the host's */ 'Zoom');",
+            '}',
         ].join('\n');
         expect(findInputDefaultLiterals(source, FILE).map((v) => [v.line, v.where, v.text])).toEqual([
             [8, 'ariaLabel default', 'Canvas'],
@@ -178,6 +197,9 @@ describe('findInputDefaultLiterals', () => {
             [25, 'expandLabel fallback', 'Expand'],
             [27, 'logoAlt default', 'Company logo'],
             [28, 'copied fallback', 'Copied'],
+            [34, 'ariaLabel fallback', 'Menu'],
+            [35, 'ariaLabel fallback', 'Picker'],
+            [37, 'zoomLabel default', 'Zoom'],
         ]);
     });
 
@@ -195,6 +217,9 @@ describe('findInputDefaultLiterals', () => {
             "    readonly chartAriaLabel = computed(() => getChartSummary('Waterfall chart', this.data().length));",
             "    readonly resolvedLabel = computed(() => this.ariaLabel() ?? 'Select');",
             '    readonly frameLabel = computed(() => this.labels()[this.index()] ?? this.t().frame(this.index() + 1));',
+            "    readonly countLabel = computed(() => new Intl.NumberFormat('en-US').format(this.count()));",
+            "    readonly orderLabel = computed(() => new Set(['asc', 'desc']).has(this.direction()) ? this.t().ordered : this.t().unordered);",
+            "    readonly kindLabel = computed(() => ['up'].some(this.is) || ['down'].every(this.is) || ['left'].findIndex(this.is) > 0 ? this.t().a : this.t().b);",
             '}',
         ].join('\n');
         expect(findInputDefaultLiterals(source, FILE).map((v) => [v.line, v.where, v.text])).toEqual([
@@ -203,6 +228,89 @@ describe('findInputDefaultLiterals', () => {
             [5, 'sortAriaLabel initializer', ', not sorted.'],
             [11, 'ariaLabel fallback', 'Select'],
         ]);
+    });
+});
+
+describe('findEnglishHelperCalls', () => {
+    it('flags every call of getChartSummary, whatever it is passed, but not the import or a comment naming it', () => {
+        const source = [
+            "import { getChartSummary, withChartTitle } from '../../lib/chart.utils';",
+            "/** Not getChartSummary('Doc', 1), which is English. */",
+            'export class ExampleComponent {',
+            "    readonly ariaLabel = computed(() => getChartSummary('Waterfall chart', this.data().length));",
+            '    readonly summary = computed(() =>',
+            '        getChartSummary(',
+            '            this.kind(),',
+            '            this.data().length));',
+            "    // getChartSummary('Line chart', 2)",
+            '    readonly name = computed(() => withChartTitle(this.t().summary(2), this.title())); // not getChartSummary(type, n)',
+            "    /* a11y */ readonly spoken = computed(() => getChartSummary('Pareto chart', 2));",
+            '}',
+        ].join('\n');
+        expect(findEnglishHelperCalls(source, FILE).map((v) => [v.line, v.where, v.text])).toEqual([
+            [4, 'getChartSummary', "'Waterfall chart'"],
+            [6, 'getChartSummary', 'this.kind()'],
+            [11, 'getChartSummary', "'Pareto chart'"],
+        ]);
+        const renamed = [
+            "import { getChartSummary as summarize } from '../../lib/chart.utils';",
+            "import * as chart from '../../lib/chart.utils';",
+            "export const name = chart.getChartSummary('Funnel chart', 4);",
+        ].join('\n');
+        expect(findEnglishHelperCalls(renamed, FILE).map((v) => [v.line, v.text])).toEqual([
+            [1, 'getChartSummary as summarize'],
+            [3, "'Funnel chart'"],
+        ]);
+        const handedOn = [
+            "import { getChartSummary } from '../../lib/chart.utils';",
+            "export { getChartSummary as summarize } from '../../lib/chart.utils';",
+            'const summarize = getChartSummary;',
+            'export class ExampleComponent {',
+            '    readonly summary = getChartSummary;',
+            '}',
+        ].join('\n');
+        expect(findEnglishHelperCalls(handedOn, FILE).map((v) => v.line)).toEqual([2, 3, 5]);
+        const own = [
+            'export class ExampleComponent {',
+            "    getChartSummary(): string { return this.t().summary; }",
+            '    readonly name = computed(() => this.getChartSummary());',
+            '}',
+        ].join('\n');
+        expect(findEnglishHelperCalls(own, FILE)).toEqual([]);
+    });
+});
+
+describe('checkI18n', () => {
+    it('fails on an allowance that no longer matches a literal', () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'check-i18n-'));
+        const dir = path.join(root, 'packages/components/ui/grid');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(path.join(dir, 'grid.component.html'), '<button [attr.aria-label]="row + \'x\' + col"></button>\n');
+        const file = 'packages/components/ui/grid/grid.component.html';
+        const allowlist = [
+            { file, text: 'x', reason: 'dimension separator' },
+            { file, text: 'Close', reason: 'was removed from the template' },
+        ];
+        try {
+            expect(checkI18n(root, allowlist).map((v) => [v.file, v.where, v.text])).toEqual([[file, 'stale allowance', 'Close']]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it('fails a component whose summary comes from the English helper', () => {
+        const root = mkdtempSync(path.join(tmpdir(), 'check-i18n-'));
+        const dir = path.join(root, 'packages/components/ui/pareto-chart');
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+            path.join(dir, 'pareto-chart.component.ts'),
+            "export class ParetoChartComponent {\n    readonly ariaLabel = computed(() => getChartSummary('Pareto chart', 3));\n}\n",
+        );
+        try {
+            expect(checkI18n(root, []).map((v) => [v.line, v.where, v.text])).toEqual([[2, 'getChartSummary', "'Pareto chart'"]]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 });
 

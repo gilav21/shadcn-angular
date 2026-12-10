@@ -21,10 +21,12 @@
 /*
  * A fieldset carries the grouping natively, so its user-agent margin, padding
  * and implicit minimum width are reset here rather than fought in the class
- * list.
+ * list. Layered, so that a consumer's margin and padding utilities still win.
  */
-[data-slot="duration-input"] {
-    margin: 0;
-    padding-block: 0;
-    min-inline-size: 0;
+@layer components {
+    [data-slot="duration-input"] {
+        margin: 0;
+        padding-block: 0;
+        min-inline-size: 0;
+    }
 }

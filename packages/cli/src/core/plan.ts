@@ -3,9 +3,11 @@ import path from 'node:path';
 import chalk from 'chalk';
 import { fetchAndTransform, normalizeContent, type FetchOptions, type SourceKind } from './fetch.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
+import { countConflictMarkers } from './merge3.js';
+import { readManifest } from './manifest.js';
 import { getBlocksAlias, type Config } from '../utils/config.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
-import { registry, type BreakingChange, type ComponentName } from '../registry/index.js';
+import { registry, getComponentNames, type BreakingChange, type ComponentName } from '../registry/index.js';
 
 export interface AddOptions extends FetchOptions {
     yes?: boolean;
@@ -67,6 +69,87 @@ export function kindOf(name: ComponentName): SourceKind {
 
 export function targetDirFor(targets: InstallTargets, kind: SourceKind): string {
     return kind === 'block' ? targets.blocksDir : targets.uiDir;
+}
+
+/**
+ * Registry entries with at least one of their files present, each looked for in the
+ * directory its kind lives in (a block is not under the ui directory). Detecting by ANY
+ * file (not just `files[0]`) is deliberate: when a component's file set changes across
+ * versions — its entry file renamed or moved, files added — keying solely on the current
+ * `files[0]` makes a stale older install invisible, so it is reported as neither
+ * update-available nor missing and the consumer keeps shipping stale code with a clean bill
+ * of health (report B6b).
+ *
+ * A block counts only when the lockfile also records the file: block names are everyday ones
+ * (`login`, `dashboard`), so a path alone may well be the person's own page.
+ */
+export async function installedComponents(cwd: string, targets: InstallTargets): Promise<ComponentName[]> {
+    const names: ComponentName[] = [];
+    const owners = fileOwners();
+    for (const name of getComponentNames()) {
+        const present = await presentEvidence(targets, name, owners);
+        if (present.length === 0) continue;
+        if (kindOf(name) === 'block') {
+            const { files } = await readManifest(cwd);
+            if (!present.some(file => files[file] !== undefined)) continue;
+        }
+        names.push(name);
+    }
+    return names;
+}
+
+async function presentEvidence(
+    targets: InstallTargets, name: ComponentName, owners: ReadonlyMap<string, number>,
+): Promise<string[]> {
+    const dir = targetDirFor(targets, kindOf(name));
+    const present: string[] = [];
+    for (const file of evidenceFiles(name, owners)) {
+        if (await fs.pathExists(path.join(dir, file))) present.push(file);
+    }
+    return present;
+}
+
+/** The files of `name` on disk that still hold the CLI's conflict markers. */
+export async function filesWithConflictMarkers(targets: InstallTargets, name: ComponentName): Promise<string[]> {
+    const dir = targetDirFor(targets, kindOf(name));
+    const { files, peerFiles = [], testFiles = [] } = registry[name];
+    const marked: string[] = [];
+    for (const file of [...files, ...peerFiles, ...testFiles]) {
+        const p = path.join(dir, file);
+        if (await fs.pathExists(p) && countConflictMarkers(await fs.readFile(p, 'utf-8')) > 0) marked.push(file);
+    }
+    return marked;
+}
+
+export async function componentsWithConflictMarkers(
+    targets: InstallTargets, names: Iterable<ComponentName>,
+): Promise<ComponentName[]> {
+    const holding: ComponentName[] = [];
+    for (const name of names) {
+        if ((await filesWithConflictMarkers(targets, name)).length > 0) holding.push(name);
+    }
+    return holding;
+}
+
+/** How many registry entries ship each file; an addon ships some of its base's files. */
+function fileOwners(): Map<string, number> {
+    const owners = new Map<string, number>();
+    for (const name of getComponentNames()) {
+        for (const file of registry[name].files) {
+            const key = contentKey(kindOf(name), file);
+            owners.set(key, (owners.get(key) ?? 0) + 1);
+        }
+    }
+    return owners;
+}
+
+/**
+ * The files whose presence proves `name` is installed. A file another entry ships too proves
+ * only that one of them is: a project with just the base editor must not read as having every
+ * addon installed. Every entry ships a file of its own (asserted in the doctor spec).
+ */
+function evidenceFiles(name: ComponentName, owners: ReadonlyMap<string, number>): readonly string[] {
+    return registry[name].files.filter(file => owners.get(contentKey(kindOf(name), file)) === 1);
 }
 
 /** Cache key for a fetched file: a component and a block may declare the same relative path. */

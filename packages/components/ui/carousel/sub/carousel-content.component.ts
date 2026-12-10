@@ -1,9 +1,13 @@
 import {
+    afterNextRender,
     Component,
     ChangeDetectionStrategy,
     input,
     computed,
+    DestroyRef,
+    ElementRef,
     inject,
+    viewChild,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { CAROUSEL } from '../carousel.component';
@@ -12,7 +16,7 @@ import { CAROUSEL } from '../carousel.component';
     selector: 'ui-carousel-content',
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-    <div [class]="classes()" tabindex="0" [attr.data-slot]="'carousel-content'">
+    <div #track [class]="classes()" tabindex="0" [attr.data-slot]="'carousel-content'">
       <ng-content />
     </div>
   `,
@@ -27,6 +31,18 @@ export class CarouselContentComponent {
      */
     class = input('');
     readonly carousel = inject(CAROUSEL);
+    private readonly track = viewChild.required<ElementRef<HTMLElement>>('track');
+
+    private readonly destroyRef = inject(DestroyRef);
+
+    constructor() {
+        // After the first render, so the slides are in the track; the server renders no scrolling to follow.
+        afterNextRender(() => {
+            const track = this.track().nativeElement;
+            this.carousel.attachContent(track);
+            this.destroyRef.onDestroy(() => this.carousel.detachContent(track));
+        });
+    }
 
     classes = computed(() => {
         const isHorizontal = this.carousel.orientation() === 'horizontal';

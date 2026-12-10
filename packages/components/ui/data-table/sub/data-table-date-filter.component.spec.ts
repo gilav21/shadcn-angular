@@ -203,12 +203,24 @@ describe('DataTableDateRangeFilterComponent', () => {
     expect(component.effectivePresets()).toEqual(customPresets);
   });
 
-  it('should restore selected range from input', async () => {
+  it('should restore selected range from input, and read one written end-before-start as start-to-end', async () => {
     const range: DateRange = { start: new Date(2024, 3, 1), end: new Date(2024, 3, 30) };
     fixture.componentRef.setInput('selected', range);
     fixture.detectChanges();
     await fixture.whenStable();
     expect(component.selectedValue()).toEqual(range);
+
+    fixture.componentRef.setInput('selected', { start: range.end, end: range.start });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(component.selectedValue()).toEqual(range);
+  });
+
+  it('puts a preset written end-before-start in day order before storing and emitting it', () => {
+    component.applyPreset({ label: 'Backwards', range: { start: new Date(2024, 0, 31), end: new Date(2024, 0, 1) } });
+    const ordered = { start: new Date(2024, 0, 1), end: new Date(2024, 0, 31) };
+    expect(emitted).toEqual(ordered);
+    expect(component.selectedValue()).toEqual(ordered);
   });
 
   it('should render localized preset labels for Hebrew', () => {
@@ -318,6 +330,11 @@ describe('dateRangeFilterFn', () => {
     expect(dateRangeFilterFn({ id: 3, date: new Date(2024, 5, 20) }, range, (r: Row) => r.date)).toBe(true);
     expect(dateRangeFilterFn({ id: 4, date: new Date(2024, 5, 9) }, range, (r: Row) => r.date)).toBe(false);
     expect(dateRangeFilterFn({ id: 5, date: new Date(2024, 5, 21) }, range, (r: Row) => r.date)).toBe(false);
+
+    // The same range written end-before-start.
+    const backwards: DateRange = { start: end, end: start };
+    expect(dateRangeFilterFn({ id: 2, date: new Date(2024, 5, 15) }, backwards, (r: Row) => r.date)).toBe(true);
+    expect(dateRangeFilterFn({ id: 4, date: new Date(2024, 5, 9) }, backwards, (r: Row) => r.date)).toBe(false);
   });
 
   it('should filter with only start date', () => {
