@@ -491,7 +491,8 @@ export interface ValidateScheduleOptions<T> extends Omit<RulesOptions<T>, 'zone'
  * Checks stored items against rules in one call, with no Angular: places them
  * over the range the rules read (skip markings applied) and evaluates. A
  * server runs it on the same items, rules and options as the scheduler, so it
- * reports exactly the violations the UI shows.
+ * reports exactly the violations the UI shows. With no rules it reads no
+ * item and reports nothing.
  *
  * @example
  * const { violations } = validateSchedule(shifts, { adapter: shiftAdapter, rules: shiftRules, range: week, timeZone: 'Europe/Berlin' });
@@ -499,6 +500,8 @@ export interface ValidateScheduleOptions<T> extends Omit<RulesOptions<T>, 'zone'
  */
 export function validateSchedule<T>(items: readonly T[], options: ValidateScheduleOptions<T>): RuleEvaluation {
     const { rules, timeZone, ...rest } = options;
+    // UC-26: with no rules the scheduler is a plain calendar; no item is even placed.
+    if (rules.length === 0) return { violations: [], byOccurrence: new Map(), byKey: new Map() };
     const rulesOptions: RulesOptions<T> = { ...rest, zone: timeZone };
     const { occurrences } = toOccurrences(items, options.adapter, evaluationRange(rules, rulesOptions), timeZone, options.markings);
     return evaluateRules(occurrences, rules, rulesOptions);
@@ -570,6 +573,8 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env
  * const { added, removed } = previewChange(state, { remove: [dragged.key], add: [{ ...dragged, start, end }] });
  */
 export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>): ViolationDiff {
+    // Nothing to diff with no rules; skips copying the schedule on every drag frame.
+    if (state.rules.length === 0) return { added: [], removed: [] };
     const env = environment(state.options);
     const taken = new Set(delta.remove ?? []);
     const added = delta.add ?? [];

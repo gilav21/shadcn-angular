@@ -276,6 +276,21 @@ describe('validateSchedule (T-17)', () => {
         ]);
     });
 
+    it('T-28: with no rules nothing is a violation, and the engine reads no item: the double booking just sits there', () => {
+        let reads = 0;
+        const counting: typeof shiftAdapter = Object.create(shiftAdapter, {
+            start: { value: (shift: Shift, zone?: string) => { reads++; return shiftAdapter.start(shift, zone); } },
+        });
+        const empty = { violations: [], byOccurrence: new Map(), byKey: new Map() };
+        expect(validateSchedule(ROSTER_SHIFTS, { adapter: counting, rules: [], range: ROSTER_RANGE, timeZone: ROSTER_ZONE, markings: [ROSTER_VACATION] })).toEqual(empty);
+        expect(evaluateRules(ROSTER_OCCURRENCES, [], { ...ROSTER_OPTIONS, adapter: counting })).toEqual(empty);
+        // Moving w12's split onto its other one is no violation either.
+        const split = byKey('w12-18-split-b');
+        expect(previewChange({ occurrences: ROSTER_OCCURRENCES, rules: [], options: { ...ROSTER_OPTIONS, adapter: counting } }, { remove: [split.key], add: [moved(split, 1)] }))
+            .toEqual({ added: [], removed: [] });
+        expect(reads).toBe(0);
+    });
+
     it('on the timetable: the full room and the double-booked teacher, and no class on a holiday the markings skip', () => {
         const firstWeek = { start: Date.parse('2026-03-01T23:00:00Z'), end: Date.parse('2026-03-08T23:00:00Z') };
         const rules = [
