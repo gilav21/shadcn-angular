@@ -14,7 +14,7 @@
     (dragover)="onDragOver($event)"
     (dragleave)="onDragLeave($event)"
     (drop)="onDrop($event)"
-    (click)="openFilePicker()"
+    (click)="onDropzoneClick()"
   >
     <input
       #fileInput
@@ -115,7 +115,8 @@
           type="button"
           variant="outline"
           class="w-full text-sm text-primary hover:underline"
-          (clicked)="openFilePicker(); $event.stopPropagation()"
+          [disabled]="isDisabled()"
+          (clicked)="openFilePicker()"
         >
           {{ t().addMoreFiles }}
         </ui-button>

@@ -135,6 +135,15 @@ export function isImageFile(file: File): boolean {
 }
 
 /**
+ * An image the crop step can cut. SVG is not one: `createImageBitmap` rejects an
+ * SVG blob, so cropping it could only fail, and re-encoding would throw away the
+ * vector it is.
+ */
+export function isCroppableImage(file: File): boolean {
+    return isImageFile(file) && file.type !== 'image/svg+xml';
+}
+
+/**
  * A centred starting selection for `natural`-sized image, honouring `aspect`
  * (width / height) when one is given. Returns the largest such rectangle that
  * fits, so the user starts from the most useful default rather than a corner.
@@ -225,8 +234,9 @@ function resizeBy(rect: CropRect, delta: number, aspect: number | null): CropRec
  *
  * Rejects for a non-image, so the caller can skip rather than corrupt. The
  * output MIME follows the input except for formats a canvas cannot re-encode
- * losslessly — SVG and GIF become PNG, since `toBlob` would otherwise hand back
- * a PNG under a lying MIME type.
+ * losslessly — GIF, BMP and AVIF become PNG, since `toBlob` would otherwise hand
+ * back a PNG under a lying MIME type. SVG rejects: the browser cannot decode it
+ * to a bitmap (see {@link isCroppableImage}).
  */
 export async function cropImageFile(file: File, rect: CropRect): Promise<File> {
     if (!isImageFile(file)) {

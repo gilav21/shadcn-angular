@@ -24,6 +24,7 @@ import {
   cropImageFile,
   fitAspect,
   initialCropRect,
+  isCroppableImage,
   isImageFile,
 } from './file-upload.utils';
 
@@ -104,8 +105,10 @@ export class FileUploadComponent {
    * {@link skipCrop}) releases it. `false` (the default) queues every file
    * straight away.
    *
-   * Non-image files bypass the step entirely rather than erroring, so a mixed
-   * drop still works — and a batch is cropped one image at a time, in order.
+   * Non-image files, and SVG (a vector a canvas would flatten to pixels, and
+   * the browser's bitmap decoder rejects), bypass the step entirely rather than
+   * erroring, so a mixed drop still works — and a batch is cropped one image at
+   * a time, in order.
    */
   readonly cropImages = input(false);
   /** Locks the crop box to this width/height ratio (`1` for an avatar). `null` (default) lets it be any shape. */
@@ -212,10 +215,12 @@ export class FileUploadComponent {
 
   readonly dropzoneClasses = computed(() =>
     cn(
-      'relative flex min-h-[100px] sm:min-h-[150px] cursor-pointer items-center justify-center rounded-lg border-2 border-dashed p-4 sm:p-6 transition-colors',
+      'relative flex min-h-[100px] sm:min-h-[150px] items-center justify-center rounded-lg border-2 border-dashed p-4 sm:p-6 transition-colors',
       'hover:border-primary/50 hover:bg-accent/50',
       // The control is the visually hidden input inside, so its keyboard focus has to show here.
       'has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-ring has-[>input:focus-visible]:ring-offset-2 ring-offset-background',
+      // Once files are listed the zone is a drop target only: a click on a row is not a request for the picker.
+      this.files().length === 0 && 'cursor-pointer',
       this.isDragging() && 'border-primary bg-accent',
       this.isDisabled() && 'cursor-not-allowed opacity-50'
     )
@@ -273,6 +278,11 @@ export class FileUploadComponent {
     });
   }
 
+  /** `(click)` handler for the dropzone: opens the picker while it is empty. With files listed, the "Add more" button is the way in. */
+  onDropzoneClick(): void {
+    if (this.files().length === 0) this.openFilePicker();
+  }
+
   /**
    * Opens the OS file dialog by clicking the hidden `<input type="file">`. Safe to call
    * from your own trigger, but browsers only honour it inside a user-gesture handler.
@@ -302,14 +312,15 @@ export class FileUploadComponent {
    * programmatically. Each file is checked against {@link accept} then {@link maxSize}
    * (first failure wins, emitting one {@link fileError}); survivors are appended with
    * `status: 'pending'`, a fresh `crypto.randomUUID()` id and — for `image/*` — an
-   * object-URL `preview` that this component revokes on remove/clear. Once
+   * object-URL `preview` that this component revokes on remove/clear. Previews of
+   * queued files outlive the component, so items you keep stay usable after it is
+   * destroyed; call {@link clearFiles} first to release them when you discard the
+   * queue. Once
    * {@link maxFiles} is reached every remaining file is refused with its own
    * {@link fileError}, and {@link filesChange} is emitted once at the end.
    */
   addFiles(newFiles: File[]): void {
     const maxFiles = this.maxFiles();
-    const maxSize = this.maxSize();
-    const accept = this.accept();
 
     let available = maxFiles === null ? newFiles.length : maxFiles - this.claimedSlots();
 
@@ -319,19 +330,13 @@ export class FileUploadComponent {
         continue;
       }
 
-      if (accept && !this.isAccepted(file, accept)) {
-        this.fileError.emit({ file, error: this.t().fileTypeNotAccepted });
-        continue;
-      }
-      if (maxSize !== null && file.size > maxSize) {
-        this.fileError.emit({
-          file,
-          error: interpolate(this.t().fileTooLarge, { size: this.formatSize(maxSize) }),
-        });
+      const rejection = this.limitError(file);
+      if (rejection) {
+        this.fileError.emit({ file, error: rejection });
         continue;
       }
 
-      if (this.cropImages() && isImageFile(file)) {
+      if (this.cropImages() && isCroppableImage(file)) {
         this.cropQueue.update((q) => [...q, file]);
         available--;
         continue;
@@ -343,6 +348,18 @@ export class FileUploadComponent {
 
     this.filesChange.emit(this.files());
     this.openNextCrop();
+  }
+
+  /** The message for the first of {@link accept} then {@link maxSize} that `file` breaks, or `null` when it meets both. */
+  private limitError(file: File): string | null {
+    const accept = this.accept();
+    if (accept && !this.isAccepted(file, accept)) return this.t().fileTypeNotAccepted;
+
+    const maxSize = this.maxSize();
+    if (maxSize !== null && file.size > maxSize) {
+      return interpolate(this.t().fileTooLarge, { size: this.formatSize(maxSize) });
+    }
+    return null;
   }
 
   /** Wraps an accepted file and appends it to the queue. The single place a `FileUploadItem` is minted. */
@@ -404,7 +421,9 @@ export class FileUploadComponent {
    * place of the original, emits {@link cropped}, and moves on to the next
    * image. A re-encode failure falls back to queueing the original untouched
    * and reports it on {@link fileError} — a crop that cannot run must not lose
-   * the user's file.
+   * the user's file. So does a result that breaks {@link accept} or
+   * {@link maxSize}, which the original met: the limits hold for what is queued,
+   * not only for what was picked.
    *
    * Does nothing while the image is still loading; one the browser cannot show
    * takes the same fallback as a failed re-encode. A result arriving after
@@ -420,15 +439,20 @@ export class FileUploadComponent {
     const panel = this._cropPreview();
     const rect = clampCropRect(this._cropRect(), this._cropNatural());
     // `null` stands for an image that could not be shown or re-encoded, reported below.
-    const file = this.cropBoxStyle() ? await cropImageFile(original, rect).catch(() => null) : null;
+    const encoded = this.cropBoxStyle() ? await cropImageFile(original, rect).catch(() => null) : null;
     this._isCropping.set(false);
     // The object URL is new for every panel, so a different one means this image was dealt with meanwhile.
     if (this._cropPreview() !== panel) return;
+
+    // The re-encode can break the limits the original met: JPEG at quality 0.92 can outgrow `maxSize`, and a GIF comes back as PNG.
+    const file = encoded && !this.limitError(encoded) ? encoded : null;
 
     this.closeCropPanel();
     this.enqueue(file ?? original);
     if (file) {
       this.cropped.emit({ original, file, rect });
+    } else if (encoded) {
+      this.fileError.emit({ file: original, error: this.t().cropRejected ?? FILE_UPLOAD_LOCALE_EN.cropRejected });
     } else {
       this.fileError.emit({ file: original, error: this.t().cropFailed ?? FILE_UPLOAD_LOCALE_EN.cropFailed });
     }

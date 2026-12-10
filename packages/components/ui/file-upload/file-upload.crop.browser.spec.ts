@@ -57,6 +57,8 @@ describe('file-upload.utils — cropImageFile', () => {
             [cropImages]="cropImages()"
             [cropAspect]="cropAspect()"
             [maxFiles]="maxFiles()"
+            [maxSize]="maxSize()"
+            [accept]="accept()"
             (cropped)="crops.push($event)"
             (fileError)="errors.push($event.error); rejected.push($event.file.name)"
         />
@@ -66,6 +68,8 @@ class FeaturesHostComponent {
     readonly cropImages = signal(false);
     readonly cropAspect = signal<number | null>(null);
     readonly maxFiles = signal<number | null>(null);
+    readonly maxSize = signal<number | null>(null);
+    readonly accept = signal('');
     readonly crops: CropResult[] = [];
     readonly errors: string[] = [];
     readonly rejected: string[] = [];
@@ -194,6 +198,64 @@ describe('FileUploadComponent — inline crop', () => {
         expect(upload.files()[0].file).toBe(original);
         expect(host.crops).toHaveLength(0);
         expect(upload.isCropOpen()).toBe(false);
+    });
+
+/** 400x400 of seeded noise saved at a low JPEG quality: re-encoding it at the crop step's 0.92 makes it larger. */
+    async function noisyJpeg(): Promise<File> {
+        const canvas = document.createElement('canvas');
+        canvas.width = 400;
+        canvas.height = 400;
+        const ctx = canvas.getContext('2d')!;
+        const pixels = ctx.createImageData(400, 400);
+        let seed = 1;
+        for (let i = 0; i < pixels.data.length; i++) {
+            seed = (seed * 1664525 + 1013904223) % 4294967296;
+            pixels.data[i] = i % 4 === 3 ? 255 : seed >>> 24;
+        }
+        ctx.putImageData(pixels, 0, 0);
+        const blob = await new Promise<Blob>(resolve => canvas.toBlob(b => resolve(b!), 'image/jpeg', 0.5));
+        return new File([blob], 'noise.jpg', { type: 'image/jpeg' });
+    }
+
+    const tinyGif = (): File => new File(
+        [Uint8Array.from(atob('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='), c => c.codePointAt(0)!)],
+        'dot.gif',
+        { type: 'image/gif' },
+    );
+
+    it.each([
+        ['maxSize', async () => { const file = await noisyJpeg(); host.maxSize.set(file.size); return file; }, 400],
+        ['accept', async () => { host.accept.set('image/gif'); return tinyGif(); }, 1],
+    ] as const)('queues the original, and says so, when the cropped result breaks %s', async (...[, pick, side]) => {
+        const original = await pick();
+        upload.addFiles([original]);
+        fixture.detectChanges();
+        seedNatural(side, side);
+
+        await upload.applyCrop();
+        fixture.detectChanges();
+
+        expect(upload.files()).toHaveLength(1);
+        expect(upload.files()[0].file).toBe(original);
+        expect(host.crops).toHaveLength(0);
+        expect(host.errors).toEqual([expect.stringContaining('limits')]);
+    });
+
+    it('keeps a cropped result that meets the limits', async () => {
+        host.maxSize.set(100_000);
+        host.accept.set('image/png');
+        const original = await pngFile('avatar.png');
+        upload.addFiles([original]);
+        fixture.detectChanges();
+        seedNatural(4, 4);
+
+        upload.setCropRect({ x: 1, y: 1, width: 2, height: 2 });
+        await upload.applyCrop();
+        fixture.detectChanges();
+
+        expect(upload.files()[0].file).not.toBe(original);
+        expect(host.crops).toHaveLength(1);
+        expect(host.errors).toEqual([]);
     });
 
     it('cancelCrop discards the held image and everything queued behind it', async () => {
