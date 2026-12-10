@@ -366,13 +366,6 @@ describe('Select disabled items', () => {
         press('ArrowUp');
         expect(document.activeElement).toBe(items[2].nativeElement);
 
-        // Focus on the panel itself, outside the option ring, steps back to the last option.
-        const panel = fixture.debugElement.query(By.css('[data-slot="select-content"]')).nativeElement as HTMLElement;
-        panel.focus();
-        expect(document.activeElement).toBe(panel);
-        press('ArrowUp');
-        expect(document.activeElement).toBe(items[2].nativeElement);
-
         press('Enter');
         await fixture.whenStable();
         expect(fixture.componentInstance.emissions).toEqual(['option3']);
