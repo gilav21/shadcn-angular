@@ -657,6 +657,11 @@ describe('Menubar submenu', () => {
         expect(document.activeElement).toBe(items[1]);
         keydown(items[1], 'ArrowUp');
         expect(document.activeElement).toBe(items[0]);
+
+        // Focus on the submenu panel itself, outside its item ring, steps back to the last item.
+        menuEl.focus();
+        keydown(menuEl, 'ArrowUp');
+        expect(document.activeElement).toBe(items.at(-1));
     });
 
     it('closes the submenu and refocuses the trigger with ArrowLeft from content (LTR)', () => {

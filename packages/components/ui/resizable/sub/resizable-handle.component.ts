@@ -330,6 +330,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const beforeLimits = this.limitsOf(beforeEl);
     const afterLimits = this.limitsOf(afterEl);
     const total = ((startSizeBefore + startSizeAfter) / containerSize) * 100;
+    let lastBefore = Number.NaN;
     return (clientX: number, clientY: number): void => {
       let delta = isHorizontal ? clientX - startX : clientY - startY;
       if (isHorizontal && rtl) delta = -delta;
@@ -339,6 +340,9 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
       const clampedBefore = Math.min(Math.max(wantedBefore, beforeLimits.min), beforeLimits.max);
       const newPercentAfter = Math.min(Math.max(total - clampedBefore, afterLimits.min), afterLimits.max);
       const newPercentBefore = total - newPercentAfter;
+      // Pinned at a limit the pair does not move, so there is nothing to write or announce.
+      if (newPercentBefore === lastBefore) return;
+      lastBefore = newPercentBefore;
       this.writeSize(beforeEl, newPercentBefore);
       this.writeSize(afterEl, newPercentAfter);
       this.resized.emit({ delta, sizes: [Math.round(newPercentBefore), Math.round(newPercentAfter)] });

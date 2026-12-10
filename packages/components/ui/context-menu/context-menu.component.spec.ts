@@ -564,6 +564,12 @@ describe('ContextMenu as a keyboard menu', () => {
         expect(focused()).toBe('Link');
         press('ArrowUp');
         expect(focused()).toBe('Email');
+        // Focus on the flyout panel itself, outside its item ring, steps back to the last item.
+        const flyoutPanel = document.activeElement!.closest<HTMLElement>('[role="menu"]')!;
+        flyoutPanel.focus();
+        expect(document.activeElement).toBe(flyoutPanel);
+        press('ArrowUp');
+        expect(focused()).toBe('Link');
         press('ArrowLeft');
         await settle();
         expect(focused()).toBe('Share');

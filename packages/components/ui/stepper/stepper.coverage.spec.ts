@@ -97,6 +97,15 @@ describe('StepperComponent — data-driven public API', () => {
     expect(host.activeStep()).toBe(0);
   });
 
+  it('nextStep with no steps rendered stays on the first step', () => {
+    host.steps.set([]);
+    fixture.detectChanges();
+    host.last.set(-1);
+    stepper.nextStep();
+    expect(host.activeStep()).toBe(0);
+    expect(host.last()).toBe(-1);
+  });
+
   it('linear mode disables and dims unreachable triggers, and goToStep is a no-op when navigation is blocked', () => {
     host.linear.set(true);
     fixture.detectChanges();

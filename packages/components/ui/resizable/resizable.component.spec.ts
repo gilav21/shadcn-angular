@@ -476,6 +476,14 @@ describe('Resizable panel limits and state', () => {
         expect(panels[0].nativeElement.style.flexBasis).toBe('40%');
         expect(panels[1].nativeElement.style.flexBasis).toBe('60%');
 
+        // Held past the limit, the pair no longer moves: nothing more is announced.
+        const sizes: number[][] = [];
+        const handle = fixture.debugElement.query(By.directive(ResizableHandleComponent)).componentInstance as ResizableHandleComponent;
+        handle.resized.subscribe(e => sizes.push(e.sizes));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 300, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 250, clientY: 0 }));
+        expect(sizes).toEqual([]);
+
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 

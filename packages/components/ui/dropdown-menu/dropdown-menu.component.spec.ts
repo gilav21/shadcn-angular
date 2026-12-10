@@ -661,6 +661,11 @@ describe('DropdownMenu submenu content', () => {
         list[0].focus();
         key(list[0], 'ArrowUp');
         expect(document.activeElement).toBe(list.at(-1));
+
+        // Focus on the submenu panel itself, outside its item ring, steps back to the last item.
+        subPanel(fixture).focus();
+        key(subPanel(fixture), 'ArrowUp');
+        expect(document.activeElement).toBe(list.at(-1));
     });
 
     it('exposes DROPDOWN_MENU_SUB through the sub component injector', () => {
