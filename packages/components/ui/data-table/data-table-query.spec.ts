@@ -7,11 +7,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import type { QueryGroup } from '../../lib/query';
 import { DataTableComponent } from './data-table.component';
 import type {
     ColumnDef,
     DataTableQuery,
-    FilterGroup,
     PaginationState,
     SortState,
 } from './data-table.types';
@@ -67,7 +67,7 @@ class HostComponent {
     readonly sortState = signal<SortState>({ column: '', direction: null });
     readonly multiSortState = signal<SortState[]>([]);
     readonly columnFilters = signal<Record<string, unknown>>({});
-    readonly advancedFilter = signal<FilterGroup | null>(null);
+    readonly advancedFilter = signal<QueryGroup | null>(null);
     readonly paginationState = signal<PaginationState>({ pageIndex: 0, pageSize: 10 });
     readonly seen: DataTableQuery[] = [];
 }
@@ -156,10 +156,10 @@ describe('the data-table server-side query contract', () => {
         });
 
         it('carries the advanced filter tree', async () => {
-            const tree: FilterGroup = {
+            const tree: QueryGroup = {
                 type: 'group',
                 combinator: 'and',
-                rules: [{ type: 'condition', column: 'name', operator: 'equals', value: 'Bob' }],
+                rules: [{ type: 'condition', id: 'c1', field: 'name', operator: 'equals', value: 'Bob' }],
             };
             host.advancedFilter.set(tree);
             await settle();

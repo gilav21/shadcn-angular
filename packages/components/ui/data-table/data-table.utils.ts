@@ -1,10 +1,9 @@
+import type { QueryField, QueryFieldOption, QueryFieldType, QueryGroup, QueryOperator, QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
+    ColumnDef,
     DataTableDisplayRow,
-    FilterGroup,
-    FilterOperator,
-    FilterRule,
 } from './data-table.types';
 
 export interface RowRange {
@@ -761,7 +760,7 @@ export function renumberDataRows<T>(rows: readonly DataTableDisplayRow<T>[]): Da
     });
 }
 
-// ── Advanced filter evaluation (A5) ──
+// ── Cell text and the advanced filter ──
 /**
  * A cell as text for matching. `stringifyValue` would JSON-quote a Date
  * (`"2024-03-05T..."`), so `startsWith` and `equals` could never match one.
@@ -771,58 +770,52 @@ export function cellText(value: unknown): string {
     return stringifyValue(value);
 }
 
-/** An empty cell is no number, so it never satisfies a numeric comparison (only `isEmpty` selects blanks). */
-function compareNumbers(cell: unknown, value: unknown, test: (a: number, b: number) => boolean): boolean {
-    const a = toAggregatableNumber(cell);
-    const b = toAggregatableNumber(value);
-    return a !== null && b !== null && test(a, b);
-}
-
-function looseEquals(cell: unknown, value: unknown): boolean {
-    const a = toAggregatableNumber(cell);
-    const b = toAggregatableNumber(value);
-    if (a !== null && b !== null) return a === b;
-    return cellText(cell).toLowerCase() === cellText(value).toLowerCase();
-}
-
-const FILTER_OPS: Record<FilterOperator, (cell: unknown, value: unknown) => boolean> = {
-    isEmpty: (cell) => cellText(cell).trim() === '',
-    isNotEmpty: (cell) => cellText(cell).trim() !== '',
-    equals: (cell, value) => looseEquals(cell, value),
-    notEquals: (cell, value) => !looseEquals(cell, value),
-    contains: (cell, value) => cellText(cell).toLowerCase().includes(cellText(value).toLowerCase()),
-    notContains: (cell, value) => !cellText(cell).toLowerCase().includes(cellText(value).toLowerCase()),
-    startsWith: (cell, value) => cellText(cell).toLowerCase().startsWith(cellText(value).toLowerCase()),
-    endsWith: (cell, value) => cellText(cell).toLowerCase().endsWith(cellText(value).toLowerCase()),
-    gt: (cell, value) => compareNumbers(cell, value, (a, b) => a > b),
-    gte: (cell, value) => compareNumbers(cell, value, (a, b) => a >= b),
-    lt: (cell, value) => compareNumbers(cell, value, (a, b) => a < b),
-    lte: (cell, value) => compareNumbers(cell, value, (a, b) => a <= b),
+const EDIT_TYPE_TO_FILTER_TYPE: Readonly<Record<NonNullable<ColumnDef<unknown>['editType']>, QueryFieldType>> = {
+    text: 'text',
+    number: 'number',
+    date: 'date',
+    checkbox: 'boolean',
+    select: 'select',
 };
 
-/** Test a single cell value against an advanced-filter operator. */
-export function matchesCondition(cell: unknown, operator: FilterOperator, value: unknown): boolean {
-    return (FILTER_OPS[operator] ?? (() => true))(cell, value);
-}
-
-function evaluateRule(rule: FilterRule, getValue: (column: string) => unknown): boolean {
-    if (rule.type === 'group') {
-        return evaluateAdvancedFilter(rule, getValue);
-    }
-    return matchesCondition(getValue(rule.column), rule.operator, rule.value);
+/** An edit option as a query option: a value that is not text or a number is compared by its text. */
+function toQueryOption(option: { label: string; value: unknown }): QueryFieldOption {
+    const { label, value } = option;
+    return { label, value: typeof value === 'number' || typeof value === 'string' ? value : stringifyValue(value) };
 }
 
 /**
- * Evaluate an advanced-filter group tree against a row. An empty group matches
- * everything; `and` requires every rule, `or` requires any. Nested groups recurse.
+ * The query-builder field a column offers: its accessor key and header, the
+ * column's `filterType`, else the type its `editType` implies, else `text`.
+ * Options come from `filterOptions`, else — for a `select` editor — from
+ * `editOptions`.
  */
-export function evaluateAdvancedFilter(
-    group: FilterGroup,
-    getValue: (column: string) => unknown,
-): boolean {
-    if (group.rules.length === 0) return true;
-    const results = group.rules.map((rule) => evaluateRule(rule, getValue));
-    return group.combinator === 'and' ? results.every(Boolean) : results.some(Boolean);
+export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
+    const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : 'text');
+    const options = column.filterOptions
+        ?? (column.editType === 'select' && column.editOptions ? column.editOptions.map(toQueryOption) : undefined);
+    const field: QueryField = { name: String(column.accessorKey), label: column.header, type };
+    return options ? { ...field, options } : field;
+}
+
+/** A rule of a version-1 view-state token: conditions named their column `column`. */
+type LegacyRule =
+    | { readonly type: 'condition'; readonly column: string; readonly operator: QueryOperator; readonly value?: unknown }
+    | { readonly type: 'group'; readonly combinator: 'and' | 'or'; readonly rules: readonly LegacyRule[] };
+
+function migrateLegacyRule(rule: LegacyRule): QueryRule {
+    if (rule.type === 'group') return migrateLegacyAdvancedFilter(rule);
+    const { column, ...condition } = rule;
+    return { ...condition, field: column };
+}
+
+/**
+ * A version-1 token's advanced filter as a `QueryGroup`: every condition's
+ * `column` becomes `field`, at every depth. The twelve version-1 operators
+ * keep their names and meaning, so nothing else changes.
+ */
+export function migrateLegacyAdvancedFilter(group: Extract<LegacyRule, { type: 'group' }>): QueryGroup {
+    return { type: 'group', combinator: group.combinator, rules: group.rules.map(migrateLegacyRule) };
 }
 
 /**

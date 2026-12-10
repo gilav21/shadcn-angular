@@ -8,6 +8,7 @@ import { DATA_TABLE_LOCALES, type DataTableLocale } from './data-table.locales';
 import { dateFilterFn } from './sub/data-table-date-filter.component';
 import { dateRangeFilterFn } from './sub/data-table-date-range-filter.component';
 import { DateRange } from '../calendar';
+import type { QueryGroup } from '../../lib/query';
 import { By } from '@angular/platform-browser';
 
 // jest's jsdom environment does not expose structuredClone (vitest's does);
@@ -4110,10 +4111,17 @@ describe('DataTableComponent - Export & Clipboard', () => {
         expect(query.columnFilters).toEqual({});
     });
 
-    it('queryState carries per-column filters', () => {
+    it('queryState carries per-column filters and the advanced filter, so a server export matches what the user sees', () => {
+        const tree: QueryGroup = {
+            type: 'group',
+            combinator: 'and',
+            rules: [{ type: 'condition', id: 'c1', field: 'score', operator: 'gte', value: 30 }],
+        };
         component.onColumnFilterChange('name', 'Bob');
+        component.onAdvancedFilterChange(tree);
         fixture.detectChanges();
         expect(component.queryState().columnFilters).toEqual({ name: 'Bob' });
+        expect(component.queryState().advancedFilter).toEqual(tree);
     });
 
     it('copyRowToClipboard writes tab-separated cell values', async () => {

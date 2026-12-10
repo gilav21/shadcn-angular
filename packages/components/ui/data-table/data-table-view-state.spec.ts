@@ -14,7 +14,8 @@ import {
     toEditedDateValue,
     toLocalDateString,
 } from './data-table.utils';
-import type { CellEditEvent, ColumnDef, DataTableViewState, FilterGroup } from './data-table.types';
+import type { QueryGroup } from '../../lib/query';
+import type { CellEditEvent, ColumnDef, DataTableViewState } from './data-table.types';
 
 interface Row {
     id: number;
@@ -155,10 +156,11 @@ describe('saved views', () => {
     });
 
     it('carries an advanced filter tree through the round trip', async () => {
-        const tree: FilterGroup = {
+        const tree: QueryGroup = {
             type: 'group',
             combinator: 'and',
-            rules: [{ type: 'condition', column: 'name', operator: 'equals', value: 'Bob' }],
+            not: true,
+            rules: [{ type: 'condition', id: 'c1', field: 'due', operator: 'between', value: ['2026-03-01', '2026-03-31'] }],
         };
         table().advancedFilter.set(tree);
         await settle();
@@ -169,6 +171,47 @@ describe('saved views', () => {
 
         expect(table().applyViewState(saved)).toBe(true);
         expect(table().advancedFilter()).toEqual(tree);
+    });
+
+    /*
+     * T-16. A version-1 token predates the query builder: its conditions name
+     * a `column`, not a `field`. Tokens live in consumers' databases, so they
+     * are migrated, never refused.
+     */
+    it('applies a version-1 token, renaming every nested condition column to field', async () => {
+        const v1 = {
+            version: 1,
+            columns: [],
+            sort: { column: 'name', direction: 'desc' },
+            sortStates: [],
+            columnFilters: {},
+            globalFilter: '',
+            pagination: { pageIndex: 0, pageSize: 10 },
+            advancedFilter: {
+                type: 'group',
+                combinator: 'or',
+                rules: [
+                    { type: 'condition', column: 'name', operator: 'contains', value: 'Person 1' },
+                    { type: 'group', combinator: 'and', rules: [{ type: 'condition', column: 'id', operator: 'gt', value: 38 }] },
+                ],
+            },
+        };
+
+        expect(table().applyViewState(v1 as unknown as DataTableViewState)).toBe(true);
+        await settle();
+
+        expect(table().advancedFilter()).toEqual({
+            type: 'group',
+            combinator: 'or',
+            rules: [
+                { type: 'condition', field: 'name', operator: 'contains', value: 'Person 1' },
+                { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'id', operator: 'gt', value: 38 }] },
+            ],
+        });
+        expect(table().sortState()).toEqual({ column: 'name', direction: 'desc' });
+        // "Person 1", "Person 10" … "Person 19" by name, plus ids 39 and 40.
+        expect(table().filteredData().map((row) => row.id)).toEqual([1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 39, 40]);
+        expect(table().getViewState().version).toBe(2);
     });
 });
 

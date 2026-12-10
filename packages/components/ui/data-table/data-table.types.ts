@@ -1,4 +1,5 @@
 import { TemplateRef, Type } from '@angular/core';
+import type { QueryFieldOption, QueryFieldType, QueryGroup } from '../../lib/query';
 
 export type SortDirection = 'asc' | 'desc' | '' | null;
 
@@ -64,6 +65,17 @@ export interface ColumnDef<T> {
      */
     editType?: 'text' | 'number' | 'select' | 'checkbox' | 'date';
     editOptions?: Array<{ label: string; value: unknown }>;
+    /**
+     * The field type the advanced filter's query builder gives this column:
+     * its operators and value editor. Falls back to the {@link editType}
+     * (`checkbox` reads as `boolean`), then to `text`.
+     */
+    filterType?: QueryFieldType;
+    /**
+     * The choices a `select` / `multiselect` {@link filterType} offers. A
+     * `select` {@link editType} offers its {@link editOptions} when this is unset.
+     */
+    filterOptions?: readonly QueryFieldOption[];
     valueSetter?: (row: T, newValue: unknown) => T;
     editValidator?: (value: unknown, row: T) => boolean | string;
     footer?: string | ((rows: T[]) => string);
@@ -231,6 +243,8 @@ export interface DataTableExportQuery {
     sort: SortState;
     /** Full multi-column sort state (highest priority first); empty when unused. */
     sortStates: SortState[];
+    /** The advanced filter tree, or `null` when the builder is unused. Field names are accessor keys. */
+    advancedFilter: QueryGroup | null;
 }
 
 /**
@@ -255,8 +269,8 @@ export interface DataTableQuery {
     readonly sort: SortState;
     /** Full multi-column sort state (highest priority first); empty when unused. */
     readonly sortStates: readonly SortState[];
-    /** The advanced filter tree, or `null` when the builder is unused. */
-    readonly advancedFilter: FilterGroup | null;
+    /** The advanced filter tree, or `null` when the builder is unused. Field names are accessor keys. */
+    readonly advancedFilter: QueryGroup | null;
     /** Which page, and how big. */
     readonly page: PaginationState;
 }
@@ -276,8 +290,12 @@ export interface DataTableResult<T> {
     readonly total: number;
 }
 
-/** The schema version {@link DataTableViewState} is written at. */
-export const DATA_TABLE_VIEW_STATE_VERSION = 1;
+/**
+ * The schema version {@link DataTableViewState} is written at. Version 2 holds
+ * the advanced filter as a `QueryGroup` (conditions name a `field`); a
+ * version-1 token (conditions name a `column`) is still applied, migrated.
+ */
+export const DATA_TABLE_VIEW_STATE_VERSION = 2;
 
 /**
  * Everything needed to restore what a user set up — a saved view.
@@ -304,43 +322,12 @@ export interface DataTableViewState {
     /** Per-column filter values, keyed by `accessorKey`. */
     readonly columnFilters: Record<string, unknown>;
     /** The advanced filter tree, or `null`. */
-    readonly advancedFilter: FilterGroup | null;
+    readonly advancedFilter: QueryGroup | null;
     /** Global (search box) filter value. */
     readonly globalFilter: string;
     /** Which page, and how big. */
     readonly pagination: PaginationState;
 }
-
-export type FilterOperator =
-    | 'equals'
-    | 'notEquals'
-    | 'contains'
-    | 'notContains'
-    | 'startsWith'
-    | 'endsWith'
-    | 'gt'
-    | 'gte'
-    | 'lt'
-    | 'lte'
-    | 'isEmpty'
-    | 'isNotEmpty';
-
-/** A single leaf condition in an advanced-filter tree. */
-export interface FilterCondition {
-    type: 'condition';
-    column: string;
-    operator: FilterOperator;
-    value?: unknown;
-}
-
-/** An AND/OR group of conditions and nested groups. */
-export interface FilterGroup {
-    type: 'group';
-    combinator: 'and' | 'or';
-    rules: FilterRule[];
-}
-
-export type FilterRule = FilterCondition | FilterGroup;
 
 export type SubRowSelectionMode = 'self' | 'descendants' | 'filteredDescendants';
 

@@ -25,7 +25,8 @@ import { cn, isRtl, stringifyValue } from "../../lib/utils";
 import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "../../lib/touch";
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
-import { createLocaleBindings, interpolate, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
+import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
+import { compileQuery, countConditions, emptyQuery, type QueryGroup } from "../../lib/query";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
@@ -55,10 +56,7 @@ import {
 } from "../popover";
 import { DataTableColumnHeaderComponent } from "./sub/data-table-column-header.component";
 import { DataTablePaginationComponent } from "./sub/data-table-pagination.component";
-import {
-  DataTableFilterBuilderComponent,
-  DEFAULT_FILTER_BUILDER_LABELS,
-} from "./sub/data-table-filter-builder.component";
+import { QUERY_BUILDER_LOCALES, QueryBuilderComponent } from "../query-builder";
 import { UiComponentOutletDirective } from "../component-outlet.directive";
 import { ButtonComponent } from "../button";
 import { IconComponent } from "../icon";
@@ -101,7 +99,6 @@ import {
   RangeChartPayload,
   FillSeriesEvent,
   CellsPasteEvent,
-  FilterGroup,
 } from "./data-table.types";
 import {
   computeRowRange,
@@ -116,7 +113,8 @@ import {
   parseClipboardGrid,
   parseNlFilterSpec,
   type NlFilterSpec,
-  evaluateAdvancedFilter,
+  migrateLegacyAdvancedFilter,
+  queryFieldFromColumn,
   asEditableDate,
   toEditedDateValue,
 } from "./data-table.utils";
@@ -125,6 +123,11 @@ import { AiProvider, runAiTask } from "../../lib/ai";
 import { lastValueFrom } from "rxjs";
 
 const EMPTY_RECORD: Readonly<Record<string, never>> = Object.freeze({});
+
+/** A version-1 token's advanced filter, typed as written then: conditions name a `column`. */
+function migrateLegacyFilter(filter: unknown): QueryGroup | null {
+  return filter ? migrateLegacyAdvancedFilter(filter as Parameters<typeof migrateLegacyAdvancedFilter>[0]) : null;
+}
 
 /** The per-column `aria-label` templates, each interpolating `{column}`. */
 type ColumnLabelKey = 'filterColumnAriaLabel' | 'columnMenuAriaLabel' | 'resizeColumnAriaLabel';
@@ -354,7 +357,7 @@ function columnMinWidthPx(col: CellStyleColumn): number {
     PopoverContentComponent,
     DataTableColumnHeaderComponent,
     DataTablePaginationComponent,
-    DataTableFilterBuilderComponent,
+    QueryBuilderComponent,
     DataTableCellFlashDirective,
     UiComponentOutletDirective,
     ButtonComponent,
@@ -1216,39 +1219,29 @@ export class DataTableComponent<T>
     }
   }
 
-  /** Advanced AND/OR filter tree (A5). Applied in addition to global/column filters. */
-  readonly advancedFilter = model<FilterGroup | null>(null);
-  /** Show the advanced-filter builder button in the toolbar. */
+  /**
+   * The advanced AND / OR / NOT filter, a `QueryGroup` whose field names are
+   * accessor keys. Applied on top of the global and column filters. Two-way,
+   * so a saved query can be set and the builder's edits read back.
+   */
+  readonly advancedFilter = model<QueryGroup | null>(null);
+  /** Show the advanced-filter button, which opens a `ui-query-builder` over the columns, in the toolbar. */
   readonly enableAdvancedFilter = input(false);
-  /** Non-null filter group for the builder UI (an empty AND group when unset). */
-  readonly advancedFilterGroup = computed<FilterGroup>(
-    () => this.advancedFilter() ?? { type: "group", combinator: "and", rules: [] },
-  );
-  /** {key,header} pairs offered by the builder (the user-defined columns). */
-  readonly filterBuilderColumns = computed(() =>
-    this.columns().map((c) => ({ key: String(c.accessorKey), header: c.header })),
-  );
-  /** Localized strings for the builder (locale `advancedFilter` section over English defaults). */
-  readonly filterBuilderLabels = computed(
-    () => this.t().advancedFilter ?? DEFAULT_FILTER_BUILDER_LABELS,
-  );
+  /** What the builder edits: the advanced filter, or an empty AND group while there is none. */
+  readonly advancedFilterGroup = computed<QueryGroup>(() => this.advancedFilter() ?? emptyQuery());
+  /** One query field per column, typed by `filterType`, else `editType`, else text. */
+  readonly queryFields = computed(() => this.columns().map(queryFieldFromColumn));
+  /** The builder reads the table's language, whatever form the table's `locale` took. */
+  protected readonly queryBuilderLocale = localeForChild(this.t, QUERY_BUILDER_LOCALES);
   /** Number of leaf conditions in the active advanced filter (for the toolbar badge). */
-  readonly advancedFilterCount = computed(() => this._countConditions(this.advancedFilter()));
-
-  private _countConditions(group: FilterGroup | null): number {
-    if (!group) return 0;
-    return group.rules.reduce(
-      (sum, rule) => sum + (rule.type === "group" ? this._countConditions(rule) : 1),
-      0,
-    );
-  }
+  readonly advancedFilterCount = computed(() => countConditions(this.advancedFilter()));
 
   /**
    * Stores a tree edited in the builder popover and returns to page 0, so a
    * narrowing edit cannot strand the view on a page past the end — the same
    * reset the global and column filter paths perform.
    */
-  onAdvancedFilterChange(group: FilterGroup): void {
+  onAdvancedFilterChange(group: QueryGroup): void {
     this.advancedFilter.set(group);
     this.paginationState.update((state) => ({ ...state, pageIndex: 0 }));
   }
@@ -1327,13 +1320,14 @@ export class DataTableComponent<T>
   private applyAdvancedFilter(data: T[]): T[] {
     const group = this.advancedFilter();
     if (!group || group.rules.length === 0) return data;
-    const columns = this.enhancedColumns();
-    return data.filter((row) =>
-      evaluateAdvancedFilter(group, (column) => {
-        const col = columns.find((c) => String(c.accessorKey) === column);
-        return this.getCellValue(row, col?.accessorKey ?? column, col);
-      }),
-    );
+    const columns = new Map(this.enhancedColumns().map((c) => [String(c.accessorKey), c]));
+    const matches = compileQuery<T>(group, this.queryFields(), {
+      getValue: (row, field) => {
+        const col = columns.get(field);
+        return this.getCellValue(row, col?.accessorKey ?? field, col);
+      },
+    });
+    return data.filter(matches);
   }
 
   private applyGlobalFilterToData(data: T[], globalFilterValue: string): T[] {
@@ -3970,6 +3964,10 @@ export class DataTableComponent<T>
   /**
    * Restore a {@link getViewState} token. Returns whether it was applied.
    *
+   * A version-1 token — written before the advanced filter became a
+   * `QueryGroup` — is applied with its filter migrated (each condition's
+   * `column` becomes `field`), because tokens are persisted data.
+   *
    * A token from an unknown version is **refused outright** rather than
    * applied field by field. Half-restoring a saved view is worse than refusing
    * it: the user gets a table that is nearly right and has no way to tell which
@@ -3979,13 +3977,13 @@ export class DataTableComponent<T>
    * @publicApi
    */
   applyViewState(state: DataTableViewState | null | undefined): boolean {
-    if (state?.version !== DATA_TABLE_VIEW_STATE_VERSION) return false;
+    if (state?.version !== DATA_TABLE_VIEW_STATE_VERSION && state?.version !== 1) return false;
 
     this.applyColumnState(state.columns);
     this.sortState.set(state.sort);
     this.multiSortState.set(state.sortStates);
     this.columnFilters.set(state.columnFilters);
-    this.advancedFilter.set(state.advancedFilter);
+    this.advancedFilter.set(state.version === 1 ? migrateLegacyFilter(state.advancedFilter) : state.advancedFilter);
     this.globalFilter.set(state.globalFilter);
     this.paginationState.set(state.pagination);
     return true;
@@ -4388,6 +4386,7 @@ export class DataTableComponent<T>
       columnFilters: this.columnFilters(),
       sort: this.sortState(),
       sortStates: this.multiSortState(),
+      advancedFilter: this.advancedFilter(),
     };
   }
 
