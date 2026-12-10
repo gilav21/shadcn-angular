@@ -8088,12 +8088,6 @@
       "projectsContent": false,
       "inputs": [
         {
-          "name": "locale",
-          "type": "string",
-          "description": "",
-          "default": "'en'"
-        },
-        {
           "name": "schema",
           "type": "FormSchema",
           "description": "",
