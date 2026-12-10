@@ -757,4 +757,13 @@ follow-up and the plural categories (task 6), both recorded above.
   `fieldTypes` change finds the key already present. Without a parent form,
   `onChange` is a no-op. So the `fieldTypes` swap test it was deferred to
   would not kill it either.
-- Mutation check: **28/28 killed**.
+- Round 2 scored 87. Fixed:
+  - T-15 now pins every `ctx` field: `errors`, `required`, `disabled`
+    (through the form's `disabled`), `field`, and `invalid` meaning *shown*
+    (`false` before the submit although the error exists).
+  - With the requested tag now driving schema text, a right-to-left language
+    without a word table (`fa`, `ur`) showed its text unmirrored. `dir` now
+    also checks a small set of right-to-left languages. The plural rules stay
+    those of the word table's language, because that table wrote the forms.
+  - The `FormRendererLocale` doc comment was back on its own declaration.
+- Mutation check: **35/35 killed**.

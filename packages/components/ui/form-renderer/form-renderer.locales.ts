@@ -3,18 +3,18 @@ import type { FormValidatorKind } from '../../lib/form-schema';
 import { FIELD_ERROR_LOCALES } from '../field';
 
 /**
- * Locale dictionary for `<ui-form-renderer>`: its own words, plus the error
- * messages for the checks `ui-field`'s locales do not cover (`url`,
- * `minItems`, `maxItems`). The other messages come from `FIELD_ERROR_LOCALES`,
- * so a translation fixed there is fixed here. `{placeholders}` interpolate.
- */
-/**
  * A text with a count, one form per CLDR plural category the language uses
  * (`Intl.PluralRules`): Russian and Arabic need more than one/other. A
  * category a language does not use, or that a locale leaves out, reads `other`.
  */
 export type FormRendererPlural = { readonly other: string } & Readonly<Partial<Record<Intl.LDMLPluralRule, string>>>;
 
+/**
+ * Locale dictionary for `<ui-form-renderer>`: its own words, plus the error
+ * messages for the checks `ui-field`'s locales do not cover (`url`,
+ * `minItems`, `maxItems`). The other messages come from `FIELD_ERROR_LOCALES`,
+ * so a translation fixed there is fixed here. `{placeholders}` interpolate.
+ */
 export interface FormRendererLocale extends LocaleMeta {
     submit: string;
     reset: string;

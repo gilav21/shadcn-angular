@@ -730,7 +730,7 @@ class StarsControl {
 const FEEDBACK: FormSchema = {
     version: 1,
     nodes: [
-        { kind: 'field', key: 'name', type: 'text', label: 'Name', validators: [{ kind: 'required' }] },
+        { kind: 'field', key: 'name', type: 'text', label: 'Name', placeholder: 'Your name', validators: [{ kind: 'required' }] },
         { kind: 'field', key: 'stars', type: 'stars', label: 'How was it?', props: { max: 3 }, validators: [{ kind: 'min', value: 1 }] },
         { kind: 'field', key: 'comment', type: 'textarea', label: 'Comment' },
     ],
@@ -739,11 +739,13 @@ const FEEDBACK: FormSchema = {
 @Component({
     imports: [FormRendererComponent, FormFieldTemplateDirective, FormRendererActionsComponent],
     template: `
-        <ui-form-renderer [schema]="schema()" [fieldTypes]="fieldTypes" [(value)]="value" [showReset]="true" (formSubmit)="submitted.push($event)">
+        <ui-form-renderer [schema]="schema()" [fieldTypes]="fieldTypes" [(value)]="value" [showReset]="true" [disabled]="disabled()" (formSubmit)="submitted.push($event)">
             @if (overrideText()) {
                 <ng-template uiFormField="text" let-ctx>
                     <input data-test="own-input" [id]="ctx.id" [value]="ctx.value" [attr.aria-describedby]="ctx.describedBy"
-                        [attr.aria-invalid]="ctx.invalid" (input)="ctx.setValue($any($event.target).value)" />
+                        [attr.aria-invalid]="ctx.invalid" [attr.aria-required]="ctx.required" [disabled]="ctx.disabled"
+                        [attr.data-errors]="ctx.errors.length" [attr.data-placeholder]="ctx.field.placeholder"
+                        (input)="ctx.setValue($any($event.target).value)" />
                 </ng-template>
             }
             @if (ownActions()) {
@@ -761,6 +763,7 @@ class CustomHost {
     readonly value = signal<FormValue>({});
     readonly overrideText = signal(false);
     readonly ownActions = signal(false);
+    readonly disabled = signal(false);
     readonly submitted: FormValue[] = [];
 }
 
@@ -802,6 +805,12 @@ describe('T-15 custom mode', () => {
         expect(fieldOf('name')!.querySelector('label')!.htmlFor).toBe(own.id);
         // The renderer cannot know the template's role: the label says required.
         expect(labelText('name')).toContain('(required)');
+        expect(own.getAttribute('aria-required')).toBe('true');
+        expect(own.dataset['placeholder']).toBe('Your name');
+        // The error exists from the start, but is shown only after a submit.
+        expect(own.dataset['errors']).toBe('1');
+        expect(own.getAttribute('aria-invalid')).toBe('false');
+        expect(own.hasAttribute('aria-describedby')).toBe(false);
 
         renderer().submit();
         await settle();
@@ -814,6 +823,11 @@ describe('T-15 custom mode', () => {
         await settle();
         expect(host.value()['name']).toBe('Ada');
         expect(own.getAttribute('aria-invalid')).toBe('false');
+        expect(own.dataset['errors']).toBe('0');
+
+        host.disabled.set(true);
+        await settle();
+        expect(own.disabled).toBe(true);
     });
 
     it('ui-form-renderer-actions replaces submit and reset; its submit button validates and submits the form', async () => {
@@ -881,6 +895,11 @@ describe('T-14 localized text', () => {
         host.locale.set('it');
         await settle();
         expect(title()).toBe('Contattaci');
+        expect(root().querySelector('ui-form-renderer')!.getAttribute('dir')).toBeNull();
+        // Persian has no word table either, but it is written right to left.
+        host.locale.set('fa');
+        await settle();
+        expect(root().querySelector('ui-form-renderer')!.getAttribute('dir')).toBe('rtl');
         // A regional tag picks its own region.
         host.locale.set('pt-PT');
         await settle();

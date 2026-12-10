@@ -52,6 +52,11 @@ import { FormRendererSectionComponent } from './sub/form-renderer-section.compon
 let rendererCount = 0;
 
 const NO_FIELD_TYPES: readonly FormFieldTypeDefinition[] = [];
+/**
+ * Languages written right to left. A locale with a word table says so itself
+ * (`rtl`); this covers one without (`fa`, `ur`), whose schema text still shows.
+ */
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv', 'ckb']);
 const NO_VALIDATORS: Readonly<Record<string, FormCustomValidator>> = {};
 
 /** Elements a keyboard user can land on, for moving focus to the first invalid field. */
@@ -110,7 +115,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     readonly idPrefix = `form-renderer-${++rendererCount}`;
     private readonly i18n = createLocaleBindings(this.locale, FORM_RENDERER_LOCALES);
     protected readonly t = this.i18n.t;
-    protected readonly dir = this.i18n.dir;
+    protected readonly dir = computed<'rtl' | null>(() => {
+        if (this.i18n.dir()) return 'rtl';
+        return RTL_LANGUAGES.has(this.textLocale().split(/[-_]/)[0]) ? 'rtl' : null;
+    });
     /**
      * The language schema text resolves to: the requested locale, even one the
      * renderer has no word table for (`it`, `pt-PT`), so a schema can carry
@@ -389,6 +397,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         }, { injector: this.injector });
     }
 
+    /** Plural rules of the word table's language, which wrote `forms`, not of the requested tag. */
     private counted(forms: FormRendererPlural, count: number): string {
         return interpolate(pluralForm(forms, count, this.t().code), { count });
     }
