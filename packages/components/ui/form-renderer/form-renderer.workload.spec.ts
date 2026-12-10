@@ -84,6 +84,12 @@ function measureOnce(): Run {
         fixture.detectChanges(false);
         samples.push(performance.now() - t0);
     }
+    // The series below must time real rule work: flipping f3 shows its five dependants.
+    const shown = (): number => fixture.nativeElement.querySelectorAll('[data-key]').length;
+    const before = shown();
+    renderer.setFieldValue('f3', true);
+    fixture.detectChanges(false);
+    expect(shown() - before).toBe(5);
     const ruleSamples: number[] = [];
     for (let i = 0; i < KEYSTROKES; i++) {
         const t0 = performance.now();

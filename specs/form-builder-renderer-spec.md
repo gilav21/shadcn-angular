@@ -335,7 +335,7 @@ decision**, following `project_datatable-rte-addon-split` precedent.
 | 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⚠️ Capped (3 rounds) | 2026-12-10 22:34 | 89 | Steps were straightforward on top of a linear ui-stepper; the review rounds were about what a step change says and where focus goes, and about pinning every breakpoint edge in real geometry. Round-3 findings fixed after the cap; 36/36 mutations killed. |
 | 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⚠️ Capped (3 rounds) | 2026-12-10 23:28 | 87 | One CVA serves both form systems; the hard part was where defaults live (the bridges, through `withFormDefaults`, not the engine) and keeping the parent's touched/dirty/reset state in step with the screen. 24/25 mutations killed; round-3 findings documented, two fixed. |
 | 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⚠️ Capped (3 rounds) | 2026-12-11 00:13 | 87 | Locale, RTL and density were already in place, so the work was custom mode and finding what the tests had never sampled: a stepper that widened the form past 320 px, schema text tied to the word table instead of the requested locale, and buttons the form could not disable. Round-3 findings fixed after the cap; 38/38 mutations killed. |
-| 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | 🔄 In review | 2026-12-11 00:32 | — | Pending review. |
+| 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | ✅ Done | 2026-12-11 00:45 | 91 | The consumer e2e earned its place at once: the registry entry shipped no barrel, so an install could not import the component. Review pushed the tests from shape to outcome (submission count, a benchmark that proves its rules fire) and the copy-paste snippets to wiring every ctx state. 8/8 §2.4 mutants killed. |
 
 ## Definition of Done (per task)
 
@@ -785,9 +785,9 @@ follow-up and the plural categories (task 6), both recorded above.
   of 3. First render **44.7 ms** (budget 150), keystroke p95 **0.60 ms**
   (budget 8). It logs through `console.error`, the one console method the lint
   allows, as the other workload specs do.
-- *T-18 Storybook:* 8 stories (Job Application, All Field Types, Insurance
-  Claim, Errors Shown, RTL, Dark, Custom Mode, Mobile 320). `test-storybook:a11y`
-  passes 8/8. It finds 0 stories from a `.t3` worktree (a Windows glob escape,
+- *T-18 Storybook:* 9 stories (Job Application, All Field Types, Insurance
+  Claim, Errors Shown, RTL, Dark, Custom Mode, Named Validators, Mobile 320).
+  `test-storybook:a11y` passes 9/9. It finds 0 stories from a `.t3` worktree (a Windows glob escape,
   and a junction resolves back to the same path), so it ran from a detached
   checkout at `D:/tmp/wt-fr7` with `node_modules` linked.
   **Follow-up, not this spec:** the dark theme's `--destructive` text on
@@ -804,6 +804,10 @@ follow-up and the plural categories (task 6), both recorded above.
   from the barrel when `files[]` already holds it, so a consumer got no barrel
   and `@/components/ui/form-renderer` did not resolve. The entry now lists the
   barrel; e2e passes 1/1.
+- *Shipped-code change:* `focusWithin` iterates its `NodeList` with
+  `Array.from`. The first Storybook build failed on `for…of` over a
+  `NodeList` (TS2488): a tsconfig without `DOM.Iterable`, as a consumer may
+  have, cannot iterate one. Behaviour is unchanged.
 - `sync-registry --fix` is in sync; `form-schema-reactive.ts` is still in
   `libFiles`. `docs:regen` refreshed component docs, API docs, file sizes and
   `llms.txt` (`documentation.json` restored).
@@ -847,3 +851,10 @@ follow-up and the plural categories (task 6), both recorded above.
     label.
   - Docs: errors show once touched or submitted; consumer import paths; the
     `keepHiddenValues` exception.
+- Round 2 scored **91** (passed). Fixed anyway: the story count in this log,
+  the `Array.from` change recorded, the Signal Forms snippet made
+  self-contained, `form` imported in the docs snippet, a docs note to pass the
+  renderer's `fieldTypes`/`validators` to the parent check, T-17 asserting that
+  flipping `f3` shows exactly five fields before timing it, an unused story
+  input removed. Not done here: filing an issue for the dark `--destructive`
+  contrast, which is for the lead.

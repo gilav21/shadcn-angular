@@ -136,7 +136,7 @@ parent's schema. The library does not import `@angular/forms/signals`, so the
 adapter lives in your code:
 
 ```ts
-import { validate, type ValidationError } from '@angular/forms/signals';
+import { form, validate, type ValidationError } from '@angular/forms/signals';
 import { validateFormValue, withFormDefaults, type FormErrors } from './components/lib/form-schema';
 
 function schemaErrors(errors: FormErrors): ValidationError[] {
@@ -158,6 +158,10 @@ value literally — a missing switch is "empty", not "off". Adding the schema's
 defaults first makes the parent agree with what the renderer shows. Hidden
 fields (`visibleWhen` false) are never validated and are dropped from the
 submitted value, unless you set `keepHiddenValues`.
+
+With your own field types or named `custom` validators, pass the same ones the
+renderer gets, or the parent judges by different defaults and checks:
+`validateFormValue(schema, withFormDefaults(schema, value(), fieldTypes), { fieldTypes, validators })`.
 
 With Reactive Forms, `formSchemaValidator` from `./components/lib/form-schema-reactive` does
 the same and adds the defaults for you:

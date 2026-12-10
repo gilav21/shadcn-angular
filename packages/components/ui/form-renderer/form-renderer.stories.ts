@@ -122,11 +122,10 @@ const URL_TEMPLATE = `<ng-template uiFormField="url" let-ctx>
     selector: 'ui-form-renderer-errors-story',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [FormRendererComponent],
-    template: `<ui-form-renderer [schema]="schema()" [locale]="locale()" />`,
+    template: `<ui-form-renderer [schema]="schema()" />`,
 })
 class FormRendererErrorsStoryComponent {
     readonly schema = input<FormSchema>(JOB_APPLICATION);
-    readonly locale = input('en');
     private readonly renderer = viewChild.required(FormRendererComponent);
 
     constructor() {

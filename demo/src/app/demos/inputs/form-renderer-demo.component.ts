@@ -69,7 +69,15 @@ const STEPS_CODE = `schema: FormSchema = {
   ],
 };`;
 
-const SIGNAL_CODE = `model = signal({ profile: {} as FormValue });
+const SIGNAL_CODE = `import { form, FormField, validate, type ValidationError } from '@angular/forms/signals';
+import { validateFormValue, withFormDefaults, type FormErrors, type FormValue } from './components/lib/form-schema';
+
+function schemaErrors(errors: FormErrors): ValidationError[] {
+  return Object.entries(errors).flatMap(([key, list]) =>
+    list.map((error) => ({ kind: \`\${key}.\${error.code}\`, message: error.message })));
+}
+
+model = signal({ profile: {} as FormValue });
 profileForm = form(this.model, (path) => {
   validate(path.profile, ({ value }) =>
     schemaErrors(validateFormValue(schema, withFormDefaults(schema, value()))));
