@@ -38,13 +38,18 @@
       </button>
     </ui-popover-trigger>
     <ui-popover-content [id]="popupId" class="w-(--trigger-width) max-w-[calc(100vw-2rem)] p-2" align="start" strategy="fixed">
-      <div class="max-h-[min(24rem,calc(100dvh-4rem))] overflow-y-auto" [attr.dir]="dir()">
-        <ui-tree
-          [data]="nodes()"
-          [selectable]="'single'"
-          class="w-full"
-          (selectionChange)="onSelectionChange($event)"
-        />
+      <!-- The padding and negative margin give the tree's focus ring (4px) room inside the scroller, which would clip it. -->
+      <div class="-m-1 max-h-[min(24rem,calc(100dvh-4rem))] scroll-p-1 overflow-y-auto p-1" [attr.dir]="dir()">
+        @if (nodes().length > 0) {
+          <ui-tree
+            [data]="nodes()"
+            [selectable]="'single'"
+            class="w-full"
+            (selectionChange)="onSelectionChange($event)"
+          />
+        } @else {
+          <p class="px-2 py-1.5 text-sm text-muted-foreground">{{ t().noResults }}</p>
+        }
       </div>
     </ui-popover-content>
   } @else {

@@ -307,6 +307,13 @@ describe('TreeSelect — a tree taller than the viewport', () => {
         expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(globalThis.innerHeight);
         expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
 
+        // The tree's focus ring (2px ring + 2px offset) must fit inside the scroller, which would clip it.
+        const frame = scroller.getBoundingClientRect();
+        const tree = scroller.querySelector('[role="tree"]')!.getBoundingClientRect();
+        expect(tree.top - frame.top).toBeGreaterThanOrEqual(4);
+        expect(tree.left - frame.left).toBeGreaterThanOrEqual(4);
+        expect(frame.right - tree.right).toBeGreaterThanOrEqual(4);
+
         scroller.scrollTop = scroller.scrollHeight;
         const last = Array.from(panel.querySelectorAll<HTMLElement>('[role="treeitem"]')).at(-1)!;
         const box = scroller.getBoundingClientRect();

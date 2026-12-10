@@ -108,11 +108,14 @@ export class TreeSelectComponent implements ControlValueAccessor {
    * `ngModel`/`formControl` over this input — do not use both.
    */
   value = input<string | null | undefined>(undefined);
-  /** Accessible name of the built-in trigger. Falls back to the placeholder; ignored when {@link ariaLabelledby} is set. */
+  /** Accessible name of the built-in trigger. Falls back to the placeholder, unless {@link elementId} is set; ignored when {@link ariaLabelledby} is set. */
   readonly ariaLabel = input<string | undefined>(undefined);
   /** Id of the element that names the built-in trigger, such as a visible "Category" label. Wins over {@link ariaLabel}. */
   readonly ariaLabelledby = input<string | undefined>(undefined);
-  /** Id of the built-in trigger button, so a `<label for>` outside the component reaches it; an `id` on the host does not. */
+  /**
+   * Id of the built-in trigger button, so a `<label for>` outside the component reaches it; an `id` on the host
+   * does not. Setting it hands the name to that label: the placeholder no longer names the trigger as well.
+   */
   readonly elementId = input<string | undefined>(undefined);
 
   /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
@@ -150,9 +153,12 @@ export class TreeSelectComponent implements ControlValueAccessor {
     () => !this.projectedTrigger() && !this.projectedContent() && !this.customTrigger() && !this.customContent(),
   );
 
-  protected readonly triggerLabel = computed(() =>
-    this.ariaLabelledby() ? null : (this.ariaLabel() ?? this.placeholder() ?? this.t().selectPlaceholder),
-  );
+  protected readonly triggerLabel = computed(() => {
+    if (this.ariaLabelledby()) return null;
+    // An aria-label outranks a `<label for>`, so a trigger given an elementId carries none unless asked.
+    if (this.elementId()) return this.ariaLabel() ?? null;
+    return this.ariaLabel() ?? this.placeholder() ?? this.t().selectPlaceholder;
+  });
 
   selectedNode = computed(() => {
     const val = this.internalValue();
