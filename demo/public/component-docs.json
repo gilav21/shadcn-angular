@@ -17591,7 +17591,7 @@
               "name": "toDataURL",
               "signature": "toDataURL(type?: SignatureImageType | \"svg\")",
               "returns": "string | null",
-              "description": "The signature in another format, without widening the value type. `'svg'` is line art rather than a bitmap: a tenth the size, printable at any resolution, and what a PDF actually wants. The value stays a PNG on purpose, so this is the only way to reach the other formats.",
+              "description": "The signature in another format, without widening the value type. `'svg'` is line art rather than a bitmap: a tenth the size, printable at any resolution, and what a PDF actually wants. The value stays a PNG on purpose, so this is the only way to reach the other formats. `'image/jpeg'` has no transparency, so the ink is put on white paper, or on black when the ink on the pad is light enough to vanish on white.",
               "params": [
                 {
                   "name": "type",

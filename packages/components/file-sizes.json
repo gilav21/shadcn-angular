@@ -222,12 +222,12 @@
       "lines": 91
     },
     "autocomplete/autocomplete.component.spec.ts": {
-      "bytes": 31718,
-      "lines": 838
+      "bytes": 32476,
+      "lines": 853
     },
     "autocomplete/autocomplete.component.ts": {
-      "bytes": 27125,
-      "lines": 656
+      "bytes": 27347,
+      "lines": 658
     },
     "autocomplete/autocomplete.coverage.spec.ts": {
       "bytes": 8571,
@@ -1286,8 +1286,8 @@
       "lines": 55
     },
     "command/command.component.spec.ts": {
-      "bytes": 28031,
-      "lines": 695
+      "bytes": 31771,
+      "lines": 779
     },
     "command/command.component.ts": {
       "bytes": 16707,
@@ -1314,8 +1314,8 @@
       "lines": 11
     },
     "command/sub/command-dialog.component.ts": {
-      "bytes": 4163,
-      "lines": 114
+      "bytes": 4400,
+      "lines": 117
     },
     "command/sub/command-empty.component.ts": {
       "bytes": 906,
@@ -1326,8 +1326,8 @@
       "lines": 55
     },
     "command/sub/command-input.component.ts": {
-      "bytes": 5084,
-      "lines": 129
+      "bytes": 5349,
+      "lines": 133
     },
     "command/sub/command-item.component.css": {
       "bytes": 222,
@@ -3405,13 +3405,17 @@
       "bytes": 709,
       "lines": 26
     },
+    "input-mask.directive.browser.spec.ts": {
+      "bytes": 6028,
+      "lines": 145
+    },
     "input-mask.directive.spec.ts": {
       "bytes": 11220,
       "lines": 299
     },
     "input-mask.directive.ts": {
-      "bytes": 11120,
-      "lines": 293
+      "bytes": 12474,
+      "lines": 301
     },
     "input-mask.stories.ts": {
       "bytes": 3835,
@@ -5482,8 +5486,8 @@
       "lines": 22
     },
     "select/select.component.browser.spec.ts": {
-      "bytes": 16097,
-      "lines": 375
+      "bytes": 19214,
+      "lines": 449
     },
     "select/select.component.css": {
       "bytes": 776,
@@ -5510,8 +5514,8 @@
       "lines": 334
     },
     "select/sub/select-content.component.ts": {
-      "bytes": 9117,
-      "lines": 236
+      "bytes": 9810,
+      "lines": 250
     },
     "select/sub/select-group.component.ts": {
       "bytes": 386,
@@ -5538,8 +5542,8 @@
       "lines": 11
     },
     "select/sub/select-trigger.component.ts": {
-      "bytes": 4996,
-      "lines": 133
+      "bytes": 5040,
+      "lines": 134
     },
     "select/sub/select-value.component.ts": {
       "bytes": 2213,

@@ -25,6 +25,7 @@ import { SELECT, revealSelectOption } from '../select.component';
         [style]="positionStyles()"
         role="listbox"
         tabindex="-1"
+        [attr.id]="select?.listId"
         [attr.data-slot]="'select-content'"
         [attr.data-position]="position()"
         (keydown)="onKeydown($event)">
@@ -72,14 +73,26 @@ export class SelectContentComponent implements AfterViewInit {
                     this.focusContent();
                 }, 0);
             } else {
-                if (this.previousActiveElement && this.document.body.contains(this.previousActiveElement)) {
-                    this.previousActiveElement.focus();
-                }
-                this.previousActiveElement = null;
+                this.restorePreviousFocus();
                 this.effectivePosition.set(this.select?.position() ?? this.position());
                 this.effectiveSide.set(this.side());
             }
         });
+    }
+
+    /**
+     * Gives focus back to where it was before the popup opened, but only focus that closing the
+     * popup would lose: after a click or Tab onto another control it stays there.
+     */
+    private restorePreviousFocus(): void {
+        const previous = this.previousActiveElement;
+        this.previousActiveElement = null;
+        if (!previous || !this.document.body.contains(previous)) return;
+
+        const active = this.document.activeElement;
+        const lost = !active || active === this.document.body || !!this.contentEl?.nativeElement.contains(active);
+        // A click on plain page text leaves focus on the body too: do not scroll back for it.
+        if (lost) previous.focus({ preventScroll: true });
     }
 
     ngAfterViewInit(): void {
@@ -199,7 +212,8 @@ export class SelectContentComponent implements AfterViewInit {
             items[nextIndex]?.focus();
         } else if (event.key === 'ArrowUp') {
             event.preventDefault();
-            const prevIndex = (currentIndex - 1 + items.length) % items.length;
+            // Nothing focused (-1) must not step to -2, which wraps to the second-to-last item.
+            const prevIndex = (Math.max(currentIndex, 0) - 1 + items.length) % items.length;
             items[prevIndex]?.focus();
         } else if (event.key === 'Enter' || event.key === ' ') {
             if (currentIndex >= 0) {

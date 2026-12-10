@@ -29,7 +29,7 @@ import { SkeletonComponent } from '../../skeleton';
         [attr.aria-expanded]="select?.open()"
         [attr.data-state]="select?.open() ? 'open' : 'closed'"
         [attr.aria-label]="resolvedAriaLabel()"
-        aria-controls="select-content"
+        [attr.aria-controls]="select?.listId"
         [attr.data-slot]="'select-trigger'"
         (click)="onClick($event)"
         (keydown)="onKeyDown($event)"
@@ -112,7 +112,7 @@ export class SelectTriggerComponent {
     }
 
     /**
-     * Enter, Space and ArrowDown open the parent select — they never close it,
+     * Enter, Space, ArrowDown and ArrowUp open the parent select — they never close it,
      * so the popup's own handler owns Escape/Tab. Ignored while the select is
      * disabled.
      */
@@ -123,6 +123,7 @@ export class SelectTriggerComponent {
             case 'Enter':
             case ' ':
             case 'ArrowDown':
+            case 'ArrowUp':
                 event.preventDefault();
                 if (!this.select?.open()) {
                     this.select?.open.set(true);
