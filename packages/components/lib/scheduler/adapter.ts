@@ -610,17 +610,22 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
     /** The default `create`: every written field must be a property. */
     private assignNew(draft: SchedulerDraft<T>): T {
         const item: Record<string, unknown> = {};
+        // A value the new item has must land somewhere: an unmapped field fails, as it does in write().
         const set = (field: string, accessor: unknown, value: unknown): void => {
-            if (value === undefined || accessor === undefined) return;
+            if (value === undefined) return;
             if (typeof accessor !== 'string') throw cannotWrite(field, 'create', accessor);
             item[accessor] = value;
+        };
+        // The length is written through whichever of end and duration the adapter maps (a milestone maps neither).
+        const setLength = (field: string, accessor: unknown, value: unknown): void => {
+            if (accessor !== undefined) set(field, accessor, value);
         };
         for (const [name, keys] of Object.entries(draft.dimensions)) set(`dimensions.${name}`, this.config.dimensions?.[name], dimensionValue(keys, this.listDimensions.has(name) || keys.length > 1 ? [] : ''));
         Object.assign(item, draft.values);
         set('id', this.config.id, draft.id);
         set('start', this.config.start, draft.start);
-        if (this.config.duration === undefined) set('end', this.config.end, draft.end);
-        set('duration', this.config.duration, draft.durationMinutes);
+        if (this.config.duration === undefined) setLength('end', this.config.end, draft.end);
+        setLength('duration', this.config.duration, draft.durationMinutes);
         if (draft.allDay) set('allDay', this.config.allDay, true);
         set('timeZone', this.config.timeZone, draft.timeZone);
         if (typeof this.config.type === 'string') set('type', this.config.type, draft.type);

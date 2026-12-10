@@ -191,6 +191,8 @@ describe('defineSchedulerAdapter', () => {
     it('UC-2: creating, copying or writing a function-read field without its hook names the field', () => {
         const noCreate = defineSchedulerAdapter<Lecture>({ ...lectureAdapter.config, create: undefined });
         expect(() => noCreate.create({ start: 0 })).toThrow('`start` is read with a function, so the scheduler cannot create items; provide `create()`');
+        // A new all-day item on an adapter that maps no all-day flag would silently become a timed one.
+        expect(() => apptAdapter.create({ start: 0, allDay: true })).toThrow('`allDay` is not mapped by the adapter');
         type Row = { key: { value: string }; at: number; to: number; zone?: string };
         vi.stubGlobal('ngDevMode', true);
         expect(() => defineSchedulerAdapter<Row>({ id: row => row.key.value, start: 'at', end: 'to' }))

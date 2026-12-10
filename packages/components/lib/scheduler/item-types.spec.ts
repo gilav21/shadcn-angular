@@ -3,6 +3,7 @@ import { defineSchedulerAdapter } from './adapter';
 import { SCHEDULER_EVENT_ADAPTER } from './adapter';
 import { applyFormValue, createItem, formFieldKeys, isCreatable, isEditable, itemFormValue, resolveItemType } from './item-types';
 import type { SchedulerItemType } from './item-types';
+import type { SchedulerEvent } from './types';
 import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS } from './__fixtures__/clinic-appointments';
 import type { Appt } from './__fixtures__/clinic-appointments';
@@ -32,7 +33,7 @@ const SHIFT_FORM = {
 
 const shiftType: SchedulerItemType<Shift> = {
     id: 'shift', label: 'Shift', color: 'var(--chart-2)', defaultDuration: 8 * 60, form: SHIFT_FORM,
-    defaults: draft => ({ breakMin: draft.durationMinutes >= 6 * 60 ? 30 : 0, role: 'nurse' }),
+    defaults: draft => ({ breakMin: draft.durationMinutes >= 6 * 60 ? 30 : 0, role: 'nurse', wardId: 'ward-a', workerId: null }),
 };
 
 const apptTypes: SchedulerItemType<Appt>[] = [
@@ -69,20 +70,22 @@ describe('item types', () => {
 
     it('T-6: a new item gets the type\'s defaults and default duration, under the values the user gave', () => {
         const start = Date.parse('2026-03-23T06:00:00Z');
-        const created = createItem(shiftAdapter, shiftType, { id: 'new', start, dimensions: { worker: ['w02'], ward: ['ward-a'] }, values: { role: 'doctor' } }, ROSTER_ZONE);
+        const created = createItem(shiftAdapter, shiftType, { id: 'new', start, dimensions: { worker: ['w02'], ward: ['ward-b'] }, values: { role: 'doctor' } }, ROSTER_ZONE);
+        // The keys the item was created on beat the type's default ward and worker.
         expect(created).toEqual({
-            id: 'new', workerId: 'w02', wardId: 'ward-a', role: 'doctor', breakMin: 30,
+            id: 'new', workerId: 'w02', wardId: 'ward-b', role: 'doctor', breakMin: 30,
             startsAt: '2026-03-23T07:00:00+01:00', endsAt: '2026-03-23T15:00:00+01:00',
         });
         const short = createItem(shiftAdapter, shiftType, { id: 'short', start, end: start + 4 * 60 * MINUTE, dimensions: {}, values: {} }, ROSTER_ZONE);
-        expect(short.breakMin).toBe(0);
+        expect(short).toMatchObject({ breakMin: 0, wardId: 'ward-a', workerId: null });
         expect(short.endsAt).toBe('2026-03-23T11:00:00+01:00');
         // No type: a 60-minute default.
         const untyped = createItem(apptAdapter, undefined, { start, dimensions: {} });
         expect(untyped.end).toBe(start + 60 * MINUTE);
         expect(untyped.apptId).toMatch(/^[\da-f-]{36}$/);
-        // An all-day item with no end and no type length lasts the whole day, not the 60-minute default.
-        const leave = createItem(SCHEDULER_EVENT_ADAPTER, undefined, { id: 'leave', start: Date.parse('2026-03-15T23:00:00Z'), allDay: true, values: { title: 'Leave' } }, ROSTER_ZONE);
+        // An all-day item with no end lasts the whole day: the type's length is for timed items.
+        const leaveType: SchedulerItemType<SchedulerEvent> = { id: 'leave', label: 'Leave', defaultDuration: 8 * 60 };
+        const leave = createItem(SCHEDULER_EVENT_ADAPTER, leaveType, { id: 'leave', start: Date.parse('2026-03-15T23:00:00Z'), allDay: true, values: { title: 'Leave' } }, ROSTER_ZONE);
         expect(leave).toMatchObject({ id: 'leave', start: '2026-03-16', end: '2026-03-17', allDay: true, title: 'Leave' });
     });
 

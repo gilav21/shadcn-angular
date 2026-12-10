@@ -65,8 +65,8 @@ describe('toOccurrences', () => {
         const semester = { id: 'closed', start: '2026-03-01', end: '2026-07-01', allDay: true, effect: 'skip' as const, types: ['lecture'] };
         const { occurrences, skippedOccurrences } = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, SPRING, TIMETABLE_ZONE, [semester]);
         expect(occurrences.map(occurrence => occurrence.item.code)).toEqual(['CS101-0316']);
-        expect(skippedOccurrences.length).toBeGreaterThan(30);
-        expect(skippedOccurrences.every(occurrence => occurrence.isRecurring && !occurrence.isOverride)).toBe(true);
+        const generated = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, SPRING, TIMETABLE_ZONE).occurrences.filter(occurrence => !occurrence.isOverride);
+        expect(skippedOccurrences.map(occurrence => occurrence.key)).toEqual(generated.map(occurrence => occurrence.key));
     });
 
     it('T-8: a skip cancels occurrences that start inside it, not those that run into it or start at its end', () => {
@@ -79,6 +79,23 @@ describe('toOccurrences', () => {
         expect(iso(occurrences)).toEqual([
             'nights 2026-04-01T20:00:00.000Z', 'midnights 2026-04-01T22:00:00.000Z', 'nights 2026-04-02T20:00:00.000Z', 'midnights 2026-04-03T22:00:00.000Z',
         ]);
+        // The Good Friday night runs into Saturday: a Saturday view still knows it was skipped.
+        const saturday = { start: Date.parse('2026-04-03T22:00:00Z'), end: Date.parse('2026-04-04T22:00:00Z') };
+        const later = toOccurrences([nights, midnights], SCHEDULER_EVENT_ADAPTER, saturday, ROSTER_ZONE, TIMETABLE_MARKINGS);
+        expect(iso(later.skippedOccurrences)).toEqual(['nights 2026-04-03T20:00:00.000Z']);
+        expect(iso(later.occurrences)).toEqual(['midnights 2026-04-03T22:00:00.000Z']);
+    });
+
+    it('T-8: an override moved onto another occurrence\'s start sorts by key; an override without its series is shown alone', () => {
+        const [moved] = TIMETABLE_LECTURES.filter(lecture => lecture.code === 'CS101-0316').map(lecture => ({ ...lecture, slot: { begin: berlinDate('2026-03-23', '09:00'), minutes: 90 } }));
+        const others = TIMETABLE_LECTURES.filter(lecture => lecture.code !== 'CS101-0316');
+        const week = { start: Date.parse('2026-03-22T23:00:00Z'), end: Date.parse('2026-03-23T23:00:00Z') };
+        const { occurrences } = toOccurrences([...others, moved], lectureAdapter, week, TIMETABLE_ZONE);
+        // Both start at 09:00 on 23 March; the override's key (original start 16 March) sorts first.
+        expect(occurrences.filter(occurrence => occurrence.start === berlinDate('2026-03-23', '09:00').getTime()).map(occurrence => occurrence.id)).toEqual(['CS101-0316', 'CS101']);
+
+        const orphan = toOccurrences([moved], lectureAdapter, week, TIMETABLE_ZONE).occurrences;
+        expect(orphan).toMatchObject([{ id: 'CS101-0316', key: `CS101@${berlinDate('2026-03-16', '09:00').getTime()}`, isOverride: true, isRecurring: true }]);
     });
 
     it('T-8: a series is expanded in its own zone under another display zone', () => {

@@ -145,7 +145,10 @@ export function toOccurrences<T>(
 ): OccurrenceResult<T> {
     const collected = collect(items, adapter, range, zone);
     const expansion = expandRecurrence(collected.sources, collected.overrides, range);
-    const skips = expandMarkings(markings.filter(marking => marking.effect === 'skip'), range, zone);
+    // Skips are expanded from the earliest occurrence start, so an occurrence that began before the range
+    // is skipped (or not) the same way in every view that shows it.
+    const earliest = expansion.occurrences.reduce((first, occurrence) => Math.min(first, occurrence.start), range.start);
+    const skips = expandMarkings(markings.filter(marking => marking.effect === 'skip'), { start: earliest, end: range.end }, zone);
     const occurrences = [...collected.singles];
     const skippedOccurrences: Occurrence<T>[] = [];
     for (const expanded of expansion.occurrences) {

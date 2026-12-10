@@ -18,7 +18,10 @@ export type Interval = TimeWindow;
 export interface SchedulerWindow {
     start: TimeValue;
     end: TimeValue;
-    /** Date-only `start`/`end` cover whole days of the display zone. */
+    /**
+     * Marks a whole-day window for views (drawn in the all-day row). Date-only
+     * `start`/`end` cover whole days of `timeZone`, or of the display zone.
+     */
     allDay?: boolean;
     /** RFC 5545 RRULE: the window repeats, keeping its wall-clock time in `timeZone`. */
     rrule?: string;

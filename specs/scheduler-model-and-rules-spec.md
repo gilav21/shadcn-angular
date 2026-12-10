@@ -512,8 +512,8 @@ packages/components/lib/scheduler/
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Commit the three fixtures; write failing T-1…T-7, T-20 | UC-1…UC-7, UC-19 | ⬜ Not started | — | — | — |
-| 2 | Implement `adapter.ts`, `item-types.ts` | UC-1…UC-7, UC-19 | ⬜ Not started | — | — | — |
+| 1 | Commit the three fixtures; write failing T-1…T-7, T-20 | UC-1…UC-7, UC-19 | ⚠️ Done, review < 91 | 2026-12-10 20:58 | 83 (best of 3 rounds: 83, 83, 72) | Reviewed with task 2. The fixtures held up; the review rounds kept finding input classes the first tests did not sample (DST-length days, typed all-day creates), each now a row of an existing test. |
+| 2 | Implement `adapter.ts`, `item-types.ts` | UC-1…UC-7, UC-19 | ⚠️ Done, review < 91 | 2026-12-10 20:58 | 83 (best of 3 rounds: 83, 83, 72) | Write-back in the stored form is the hard part; the create path needed three rounds of fixes (all-day length, defaults under drop keys, unmapped fields). Open findings are listed in the build log. |
 | 3 | Write failing T-8, T-9; implement `markings.ts`, `occurrences.ts` | UC-8…UC-10 | ⬜ Not started | — | — | — |
 | 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⬜ Not started | — | — | — |
 | 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⬜ Not started | — | — | — |
@@ -593,8 +593,9 @@ _(append-only; never delete entries)_
 - *Skip markings* cancel generated occurrences only. An override (a moved
   occurrence) and a single item were placed by someone on purpose and are
   never skipped.
-- *All-day* items, markings and windows cover the display zone's day (date-only
-  values are read as that zone's midnight); recurring ones are expanded as
+- *All-day* items, markings and windows cover a whole day of their own zone, or
+  of the display zone when they have none (date-only values are read as that
+  zone's midnight); recurring ones are expanded as
   wall-clock time in their zone.
 - *T-20* is extended task by task: each module's spec asserts that its own
   public surface is typed as `T` (adapter and item types in tasks 1–2,
@@ -621,3 +622,22 @@ _(append-only; never delete entries)_
   the production define strips the checks; new ids use `getRandomValues`
   (`randomUUID` needs a secure context). ISO text with an impossible date or
   time (`2026-02-30`, `24:30`) is refused; the short offset `+01` is read.
+
+**Tasks 1–2: open review findings after 3 rounds (best score 83).** Fixed in
+round 3: a typed all-day create was zero-length; a type's  replaced
+the keys an item was created on; the default  dropped unmapped
+// values silently (it now names the field, like
+). Left open, all minor:
+- the default  with  writes the display zone's offset
+  even when the new item has its own  (the first write moves it to
+  the item zone's offset);
+- the ISO reader refuses the RFC 3339 space separator and a lowercase   (Postgres text output) and does not range-check an offset such as ;
+- an empty stored numeric array () gets string keys on the next
+  write (no shape to copy);
+- a floating time in the repeated fall-back hour reads as the first of the two;
+- the unknown-type dev warning repeats on every  call;
+- a missing id reads as the string "undefined" with no notice;
+- T-1 and T-2 group several behaviours in one test; two T-20 tests keep a
+  runtime  on a constant next to their type assertions;
+- a function-read dimension needs  even when the views only group by it.
+

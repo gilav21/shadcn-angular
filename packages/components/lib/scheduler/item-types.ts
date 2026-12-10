@@ -120,13 +120,19 @@ export type SchedulerNewItemInput<T> = Omit<SchedulerNewItem<T>, 'values'> & { v
  * @example createItem(shiftAdapter, shiftType, { start, dimensions: { worker: ['w02'] }, values: { role: 'nurse' } }, 'Europe/Berlin')
  */
 export function createItem<T>(adapter: SchedulerAdapter<T>, type: SchedulerItemType<T> | undefined, input: SchedulerNewItemInput<T>, zone?: string): T {
-    // An all-day item without an end gets the adapter's whole day, unless its type sets a length.
-    const length = input.allDay ? type?.defaultDuration : type?.defaultDuration ?? DEFAULT_DURATION;
+    // An all-day item without an end gets the adapter's whole day: a type's length is for timed items.
+    const length = input.allDay ? undefined : type?.defaultDuration ?? DEFAULT_DURATION;
     const end = input.end ?? (length === undefined ? undefined : input.start + length * MINUTE);
     const values = fromForm(input.values ?? {}, type);
     const newItem: SchedulerNewItem<T> = { ...input, id: input.id ?? newItemId(), end, type: input.type ?? type?.id, values };
-    const defaults = type?.defaults?.(adapter.draft(newItem, zone)) ?? {};
+    const defaults = withoutGivenDimensions(type?.defaults?.(adapter.draft(newItem, zone)) ?? {}, adapter, input.dimensions);
     return adapter.create({ ...newItem, values: { ...defaults, ...values } }, zone);
+}
+
+/** A type's defaults never replace the keys the item was created on (the row it was dropped in). */
+function withoutGivenDimensions<T>(defaults: SchedulerFormValue, adapter: SchedulerAdapter<T>, dimensions: SchedulerNewItem<T>['dimensions']): SchedulerFormValue {
+    const given = new Set<unknown>(Object.keys(dimensions ?? {}).map(name => adapter.config.dimensions?.[name]));
+    return Object.fromEntries(Object.entries(defaults).filter(([key]) => !given.has(key)));
 }
 
 /**

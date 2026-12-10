@@ -63,6 +63,9 @@ describe('markings', () => {
         expect(markingApplies(followUpsOnly, { type: undefined, dimensions: {} })).toBe(false);
         expect(markingApplies(ROSTER_VACATION, { type: 'shift', dimensions: { ward: ['ward-c'] } })).toBe(false);
         expect(markingApplies({ ...ROSTER_VACATION, keys: undefined }, { type: 'shift', dimensions: {} })).toBe(true);
+        // Shared leave of two workers applies to either of them.
+        const sharedLeave = { ...ROSTER_VACATION, keys: ['w09', 'w10'] };
+        expect(['w09', 'w10', 'w11'].map(worker => markingApplies(sharedLeave, { type: 'shift', dimensions: { worker: [worker] } }))).toEqual([true, true, false]);
     });
 
     it('T-9: the roster vacation blocks only w09, only in week 2', () => {
@@ -77,6 +80,14 @@ describe('markings', () => {
         const late = { start: jerusalem(7, 15), end: jerusalem(7, 20) };
         expect(expandWindows([weekdays, late], { start: jerusalem(7, 0), end: jerusalem(8, 0) }, CLINIC_ZONE)).toEqual([{ start: jerusalem(7, 8), end: jerusalem(7, 20) }]);
         expect(expandWindows([], CLINIC_WEEK, CLINIC_ZONE)).toEqual([]);
+        // Touching windows join; a window inside an earlier one does not shorten it.
+        const morning = { start: jerusalem(7, 8), end: jerusalem(7, 12) };
+        const afternoon = { start: jerusalem(7, 12), end: jerusalem(7, 16) };
+        const meeting = { start: jerusalem(7, 9), end: jerusalem(7, 10) };
+        expect(expandWindows([morning, meeting, afternoon], CLINIC_WEEK, CLINIC_ZONE)).toEqual([{ start: jerusalem(7, 8), end: jerusalem(7, 16) }]);
+        expect(expandWindows([{ start: jerusalem(7, 8), end: jerusalem(7, 18) }, meeting], CLINIC_WEEK, CLINIC_ZONE)).toEqual([{ start: jerusalem(7, 8), end: jerusalem(7, 18) }]);
+        // An end before the start is an empty window.
+        expect(expandWindows([{ start: jerusalem(7, 12), end: jerusalem(7, 8) }], CLINIC_WEEK, CLINIC_ZONE)).toEqual([{ start: jerusalem(7, 12), end: jerusalem(7, 12) }]);
         // An EXDATE removes one day of a recurring window.
         const holiday = { ...weekdays, exdates: [jerusalem(8, 8)] };
         expect(expandWindows([holiday], { start: jerusalem(7, 0), end: jerusalem(10, 0) }, CLINIC_ZONE)).toEqual([7, 9].map(day => ({ start: jerusalem(day, 8), end: jerusalem(day, 16) })));
