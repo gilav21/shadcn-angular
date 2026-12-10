@@ -1,27 +1,39 @@
 /**
- * Reading and editing custom properties of one CSS rule without a CSS parser.
- * Everything is located on a copy of the source with comments, strings and nested
- * rules blanked out, so none of them can pass for the rule or its declarations;
+ * Reading and editing custom properties of the page-wide rules of one selector without
+ * a CSS parser. Everything is located on a copy of the source with comments, strings and
+ * nested rules blanked out, so none of them can pass for a rule or its declarations;
  * edits are then made to the original by position.
  */
+
+/** Plain CSS has only block comments; SCSS, Sass and Less also have `//` line comments. */
+export type Syntax = 'css' | 'scss';
+
+/** `//` starts a comment only in the preprocessors: in CSS it can be a value (`--sep: //`). */
+export function syntaxOf(file: string): Syntax {
+    return /\.(?:scss|sass|less)$/i.test(file) ? 'scss' : 'css';
+}
 
 /**
  * Escapes and unquoted `url(...)`, which hide what looks like a quote or a comment; then
  * block comments, SCSS line comments (a `//` after a space or a rule boundary), quoted
  * strings and SCSS `#{...}`.
  */
-const COMMENT_OR_STRING = new RegExp(
-    [
-        String.raw`\\[\s\S]`,
-        String.raw`url\([^'"\n)]*\)`,
-        String.raw`/\*[\s\S]*?\*/`,
-        String.raw`(?<![^\s;{}])//[^\n]*`,
-        String.raw`"(?:[^"\\\n]|\\.)*"`,
-        String.raw`'(?:[^'\\\n]|\\.)*'`,
-        String.raw`#\{[^{}\n]*\}`,
-    ].join('|'),
-    'g',
-);
+function commentOrString(syntax: Syntax): RegExp {
+    return new RegExp(
+        [
+            String.raw`\\[\s\S]`,
+            String.raw`url\([^'"\n)]*\)`,
+            String.raw`/\*[\s\S]*?\*/`,
+            ...(syntax === 'scss' ? [String.raw`(?<![^\s;{}])//[^\n]*`] : []),
+            String.raw`"(?:[^"\\\n]|\\.)*"`,
+            String.raw`'(?:[^'\\\n]|\\.)*'`,
+            String.raw`#\{[^{}\n]*\}`,
+        ].join('|'),
+        'g',
+    );
+}
+
+const PATTERNS: Readonly<Record<Syntax, RegExp>> = { css: commentOrString('css'), scss: commentOrString('scss') };
 
 interface Block {
     /** Index just after the opening brace. */
@@ -42,11 +54,16 @@ function escapeRegex(text: string): string {
 }
 
 /** Same length as the source: comments become spaces, everything else matched becomes filler. */
-function mask(css: string): string {
-    return css.replace(COMMENT_OR_STRING, (match) => {
+function mask(css: string, syntax: Syntax): string {
+    return css.replace(PATTERNS[syntax], (match) => {
         const comment = match.startsWith('/');
         return (comment ? ' ' : 'x').repeat(match.length);
     });
+}
+
+/** The source with its comments blanked and everything else, strings included, as written. */
+export function withoutComments(css: string, syntax: Syntax): string {
+    return css.replace(PATTERNS[syntax], match => (match.startsWith('/') ? ' '.repeat(match.length) : match));
 }
 
 /** How many braces are open at `index` of a masked source. */
@@ -71,39 +88,43 @@ function blockAt(masked: string, start: number): Block | null {
     return null;
 }
 
-function findBlocks(css: string, selector: string): Block[] {
-    const masked = mask(css);
-    const opening = new RegExp(String.raw`${escapeRegex(selector)}\s*\{`, 'g');
-    return Array.from(masked.matchAll(opening), match => blockAt(masked, match.index + match[0].length))
-        .filter(block => block !== null);
-}
-
-/** The first rule for `selector`: the one the token commands read and edit. */
-function findBlock(css: string, selector: string): Block | null {
-    return findBlocks(css, selector).at(0) ?? null;
-}
-
 /**
  * The rules that style the whole page as `selector`: top-level ones whose selector list
- * names it on its own (or on `html` / `:root`), so `.card.dark` is not one of them.
+ * names it on its own (or on `html` / `:root`), so `.card.dark` is not one of them. Rules
+ * inside `@media` apply only sometimes, so they are never counted. Rules inside `@layer`
+ * are kept apart: they lose to unlayered ones, yet a file whose tokens all sit in
+ * `@layer base { :root { … } }` (the Tailwind v3 shadcn layout) has no other. In source order.
  */
-function pageRules(css: string, selector: string): Block[] {
-    const masked = mask(css);
+function pageRules(css: string, selector: string, syntax: Syntax): { topLevel: Block[]; layered: Block[] } {
+    const masked = mask(css, syntax);
     const names = new Set([selector, `html${selector}`, `:root${selector}`]);
-    const rules: Block[] = [];
-    let depth = 0;
+    const topLevel: Block[] = [];
+    const layered: Block[] = [];
+    // Whether each open brace is an `@layer` block; any other kind hides what is inside it.
+    const open: boolean[] = [];
     // Where the selector list of the next rule starts: one pass, however large the stylesheet.
     let preludeStart = 0;
     for (const { 0: char, index } of masked.matchAll(/[{};]/g)) {
-        const opensPageRule = char === '{' && depth === 0
-            && masked.slice(preludeStart, index).split(',').some(part => names.has(part.trim()));
-        const block = opensPageRule ? blockAt(masked, index + 1) : null;
-        if (block) rules.push(block);
-        if (char === '{') depth += 1;
-        if (char === '}') depth -= 1;
+        const prelude = masked.slice(preludeStart, index);
         preludeStart = index + 1;
+        if (char === '}') open.pop();
+        if (char !== '{') continue;
+        const block = open.every(Boolean) && namesAny(prelude, names) ? blockAt(masked, index + 1) : null;
+        if (block) (open.length === 0 ? topLevel : layered).push(block);
+        open.push(/^\s*@layer\b/.test(prelude));
     }
-    return rules;
+    return { topLevel, layered };
+}
+
+/** The rules a command edits: the top-level ones, or the layered ones when that is all the file has. */
+function editableRules(css: string, selector: string, syntax: Syntax): Block[] {
+    const { topLevel, layered } = pageRules(css, selector, syntax);
+    return topLevel.length > 0 ? topLevel : layered;
+}
+
+/** Whether a selector list names one of `names` on its own. */
+function namesAny(selectorList: string, names: ReadonlySet<string>): boolean {
+    return selectorList.split(',').some(part => names.has(part.trim()));
 }
 
 /** Where the values of every live declaration of `name` sit, relative to the block. */
@@ -125,10 +146,10 @@ function closeOpenDeclaration(css: string, block: Block, upTo: number): string {
 }
 
 /** Turns a commented-out declaration of the rule itself into a live one, or returns null. */
-function reviveCommented(css: string, block: Block, name: string, value: string): string | null {
+function reviveCommented(css: string, block: Block, name: string, value: string, syntax: Syntax): string | null {
     const commented = new RegExp(String.raw`^/\*\s*(${escapeRegex(name)}\s*:\s*)[^;]*;\s*\*/$`);
     // Whole comments only: a `/* */` written inside a line comment is not one of them.
-    const comments = Array.from(css.slice(block.start, block.end).matchAll(COMMENT_OR_STRING));
+    const comments = Array.from(css.slice(block.start, block.end).matchAll(PATTERNS[syntax]));
     for (const comment of comments) {
         const declaration = commented.exec(comment[0]);
         if (!declaration || depthAt(block.body, comment.index) !== 0) continue;
@@ -139,16 +160,42 @@ function reviveCommented(css: string, block: Block, name: string, value: string)
     return null;
 }
 
-/** Adds a declaration at the end of the block. */
+/**
+ * The leading whitespace of the last line of the rule's body that starts a declaration, else
+ * of the last line with anything on it. A comment at column 0 or the continuation line of a
+ * long value is not how the declarations are laid out.
+ */
+function indentOfLastLine(css: string, block: Block, lineStart: number): string | null {
+    // The first piece is what follows the opening brace on its own line: not a line of the body.
+    const [, ...lines] = css.slice(block.start, lineStart).split('\n');
+    // The body is the source with nested rules and comments blanked, character for character: a
+    // line is a declaration's when what is left of it, at the same offsets, starts one.
+    let offset = css.slice(block.start, lineStart).indexOf('\n') + 1;
+    const entries = lines.map((line) => {
+        // A nested rule's prelude (`a:hover {`) keeps its brace in the body; a declaration has none.
+        const own = /^\s*[\w-]+\s*:[^{}]*$/.test(block.body.slice(offset, offset + line.length));
+        offset += line.length + 1;
+        return { line, own };
+    }).reverse();
+    const last = entries.find(entry => entry.own) ?? entries.find(entry => entry.line.trim() !== '');
+    return last === undefined ? null : /^\s*/.exec(last.line)?.[0] ?? '';
+}
+
+/** Adds a declaration at the end of the block, laid out like the declarations already there. */
 function appendDeclaration(css: string, block: Block, name: string, value: string): string {
     const closed = closeOpenDeclaration(css, block, block.body.length);
     const end = block.end + closed.length - css.length;
-    const head = closed.slice(0, end);
-    const newline = head.endsWith('\n') ? '' : '\n';
-    return `${head}${newline}    ${name}: ${value};\n${closed.slice(end)}`;
+    const eol = closed.includes('\r\n') ? '\r\n' : '\n';
+    const lineStart = closed.lastIndexOf('\n', end - 1) + 1;
+    const beforeBrace = closed.slice(lineStart, end);
+    if (lineStart > block.start && beforeBrace.trim() === '') {
+        const indent = indentOfLastLine(closed, block, lineStart) ?? `${beforeBrace}    `;
+        return `${closed.slice(0, lineStart)}${indent}${name}: ${value};${eol}${closed.slice(lineStart)}`;
+    }
+    return `${closed.slice(0, end)}${eol}    ${name}: ${value};${eol}${closed.slice(end)}`;
 }
 
-function setVar(css: string, block: Block, name: string, value: string): string {
+function setVar(css: string, block: Block, name: string, value: string, syntax: Syntax): string {
     const spans = valueSpans(block.body, name);
     if (spans.length > 0) {
         // Last first, so the earlier positions stay valid.
@@ -157,42 +204,55 @@ function setVar(css: string, block: Block, name: string, value: string): string 
             css,
         );
     }
-    return reviveCommented(css, block, name, value) ?? appendDeclaration(css, block, name, value);
+    return reviveCommented(css, block, name, value, syntax) ?? appendDeclaration(css, block, name, value);
 }
 
-/** True when the stylesheet has a rule for `selector`. */
-export function hasBlock(css: string, selector: string): boolean {
-    return findBlock(css, selector) !== null;
+/** True when the stylesheet has a page-wide rule for `selector`. */
+export function hasBlock(css: string, selector: string, syntax: Syntax): boolean {
+    return editableRules(css, selector, syntax).length > 0;
 }
 
-/** The value in effect for `name` in the rule, or null when the rule or the variable is absent. */
-export function readVarInBlock(css: string, selector: string, name: string): string | null {
-    const block = findBlock(css, selector);
-    if (!block) return null;
-    const span = valueSpans(block.body, name).at(-1);
-    return span ? css.slice(block.start + span.from, block.start + span.to) : null;
-}
-
-/**
- * The value of `name` from the page-wide rules for `selector`, the later one winning.
- * Rules inside `@media` apply only sometimes and `@layer` rules lose to unlayered
- * ones, so neither is counted.
- */
-export function readPageVar(css: string, selector: string, name: string): string | null {
-    const span = pageRules(css, selector)
+/** The last value `name` is given in the rules, or null when none of them declares it. */
+function lastValue(css: string, rules: readonly Block[], name: string): string | null {
+    const span = rules
         .flatMap(block => valueSpans(block.body, name)
             .map(({ from, to }) => ({ from: block.start + from, to: block.start + to })))
         .at(-1);
     return span ? css.slice(span.from, span.to) : null;
 }
 
-/** The stylesheet with every variable set in the rule, or null when there is no such rule. */
-export function setVarsInBlock(css: string, selector: string, vars: Record<string, string>): string | null {
+/**
+ * The values `name` is given in the page-wide rules for `selector`, the later one winning:
+ * `unlayered` from top-level rules and `layered` from rules inside `@layer`. The cascade
+ * decides per variable and an unlayered declaration beats a layered one, wherever each sits.
+ */
+export function readVarLayers(
+    css: string, selector: string, name: string, syntax: Syntax,
+): { readonly unlayered: string | null; readonly layered: string | null } {
+    const { topLevel, layered } = pageRules(css, selector, syntax);
+    return { unlayered: lastValue(css, topLevel, name), layered: lastValue(css, layered, name) };
+}
+
+/** The value in effect for `name` in the page-wide rules for `selector`, or null when none sets it. */
+export function readPageVar(css: string, selector: string, name: string, syntax: Syntax): string | null {
+    const { unlayered, layered } = readVarLayers(css, selector, name, syntax);
+    return unlayered ?? layered;
+}
+
+/**
+ * The stylesheet with every variable set, or null when there is no page-wide rule for the
+ * selector. A variable is set where the cascade takes it from: the last rule that declares
+ * it, else the last rule, where nothing after it can override the new declaration.
+ */
+export function setVarsInBlock(
+    css: string, selector: string, vars: Record<string, string>, syntax: Syntax,
+): string | null {
     let result = css;
     for (const [name, value] of Object.entries(vars)) {
-        const block = findBlock(result, selector);
-        if (!block) return null;
-        result = setVar(result, block, name, value);
+        const rules = editableRules(result, selector, syntax);
+        const target = [...rules].reverse().find(rule => valueSpans(rule.body, name).length > 0) ?? rules.at(-1);
+        if (!target) return null;
+        result = setVar(result, target, name, value, syntax);
     }
     return result;
 }
