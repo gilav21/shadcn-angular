@@ -126,15 +126,18 @@ export const Dialog: Story = {
     template: `
       <ui-button (click)="open = true">Open Command Dialog (⌘K)</ui-button>
       <ui-command-dialog [(open)]="open">
-        <ui-command-input placeholder="Type a command or search..." ariaLabel="Search command" />
-        <ui-command-list ariaLabel="Results">
-          <ui-command-empty>No results found.</ui-command-empty>
-          <ui-command-group heading="Suggestions">
-            <ui-command-item value="calendar"><span>Calendar</span></ui-command-item>
-            <ui-command-item value="search-emoji"><span>Search Emoji</span></ui-command-item>
-            <ui-command-item value="calculator"><span>Calculator</span></ui-command-item>
-          </ui-command-group>
-        </ui-command-list>
+        <ui-command>
+          <ui-command-input placeholder="Type a command or search..." ariaLabel="Search command" />
+          <ui-command-list ariaLabel="Results">
+            <ui-command-empty>No results found.</ui-command-empty>
+            <ui-command-group heading="Suggestions">
+              <ui-command-item value="calendar"><span>Calendar</span></ui-command-item>
+              <ui-command-item value="search-emoji"><span>Search Emoji</span></ui-command-item>
+              <ui-command-item value="calculator"><span>Calculator</span></ui-command-item>
+              <ui-command-item value="billing" [disabled]="true"><span>Billing (disabled)</span></ui-command-item>
+            </ui-command-group>
+          </ui-command-list>
+        </ui-command>
       </ui-command-dialog>
     `,
   }),

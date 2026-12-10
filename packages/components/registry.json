@@ -54,6 +54,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "top-layer.ts"
     ],
     "dependencies": [
@@ -123,6 +124,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -549,6 +551,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "shortcut-binding.service.ts"
     ],
     "shortcutDefinitions": [
@@ -586,6 +589,7 @@
       "context-menu/sub/context-menu-trigger.directive.ts"
     ],
     "libFiles": [
+      "ime.ts",
       "menu-activation.ts",
       "observers.ts",
       "overlay-stack.service.ts",
@@ -633,6 +637,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts",
       "top-layer.ts"
     ],
@@ -1228,6 +1233,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -1428,6 +1434,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -1461,6 +1468,7 @@
     ],
     "libFiles": [
       "a11y.ts",
+      "ime.ts",
       "menu-activation.ts",
       "overlay-stack.service.ts",
       "touch.ts"
@@ -1839,6 +1847,7 @@
       "menubar/sub/menubar-trigger.component.ts"
     ],
     "libFiles": [
+      "ime.ts",
       "menu-activation.ts",
       "overlay-stack.service.ts",
       "touch.ts"
@@ -2056,6 +2065,7 @@
     ],
     "libFiles": [
       "a11y.ts",
+      "ime.ts",
       "overlay-stack.service.ts",
       "theme-presets.ts"
     ],
@@ -2230,6 +2240,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts"
     ],
     "dependencies": [
@@ -2290,6 +2301,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts"
     ],
     "testFiles": [
@@ -2792,6 +2804,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "input-group.token.ts"
     ],
     "dependencies": [
@@ -2822,6 +2835,7 @@
     ],
     "libFiles": [
       "a11y.ts",
+      "ime.ts",
       "overlay-stack.service.ts",
       "top-layer.ts"
     ],
@@ -3620,6 +3634,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts"
     ],
     "dependencies": [
@@ -4291,6 +4306,7 @@
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
+      "ime.ts",
       "overlay-stack.service.ts",
       "touch.ts"
     ],

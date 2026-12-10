@@ -385,14 +385,15 @@ custom tag. The item's keyboard path is pinned by
 
 ## `typescript:S1874` — IME `event.keyCode === 229`
 
-`chip-list.component.ts`, `command/sub/command-input.component.ts` and
-`autocomplete.component.ts` read the deprecated `keyCode` on purpose. Safari fires
-the `keydown` that confirms an IME candidate *after* `compositionend`, with
+`lib/ime.ts` (`isImeKey`, shared by chip-list, command-input, autocomplete and the
+overlay stack) reads the deprecated `keyCode` on purpose. Safari fires
+the `keydown` that ends an IME composition *after* `compositionend`, with
 `isComposing` already `false`; `keyCode === 229` is the only signal left on that
 event, and no non-deprecated property carries it. Without the check, confirming
 a Japanese or Chinese candidate with Enter would also commit the chip or run the
-highlighted row. The matching ESLint rule is switched off for those files in
-`eslint.config.mjs`. Scoped to those three files.
+highlighted row, and cancelling one with Escape would also close the dialog or
+list. The matching ESLint rule is switched off for that file in
+`eslint.config.mjs`. Scoped to that one file.
 
 ## `Web:S6842` — `role="grid"` on the calendar's `<table>`
 

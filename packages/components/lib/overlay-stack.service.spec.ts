@@ -163,7 +163,7 @@ describe('OverlayStackService — Escape', () => {
         unregister.forEach(fn => fn());
     });
 
-    it('Escape that was preventDefault-ed, or arrives mid-composition, dismisses nothing', () => {
+    it('Escape that was preventDefault-ed, or belongs to an IME, dismisses nothing', () => {
         const root = mount(`<div data-submenu><button type="button">Export as…</button></div>`);
         const submenu = root.querySelector<HTMLElement>('[data-submenu]')!;
         const item = submenu.querySelector('button')!;
@@ -180,6 +180,8 @@ describe('OverlayStackService — Escape', () => {
         submenu.removeEventListener('keydown', consume);
 
         escape(item, { isComposing: true });
+        // Safari reports the Escape that cancels a candidate after compositionend, with only keyCode left.
+        escape(item, { keyCode: 229 });
         item.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
         expect(log).toEqual([]);
         expect(stack.isTopmost(menu)).toBe(true);

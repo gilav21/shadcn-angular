@@ -222,12 +222,12 @@
       "lines": 92
     },
     "autocomplete/autocomplete.component.spec.ts": {
-      "bytes": 32476,
-      "lines": 853
+      "bytes": 32604,
+      "lines": 854
     },
     "autocomplete/autocomplete.component.ts": {
-      "bytes": 27574,
-      "lines": 663
+      "bytes": 27540,
+      "lines": 664
     },
     "autocomplete/autocomplete.coverage.spec.ts": {
       "bytes": 8571,
@@ -1118,8 +1118,8 @@
       "lines": 486
     },
     "chip-list/chip-list.component.ts": {
-      "bytes": 14314,
-      "lines": 340
+      "bytes": 14084,
+      "lines": 336
     },
     "chip-list/chip-list.locales.ts": {
       "bytes": 1033,
@@ -1286,20 +1286,20 @@
       "lines": 55
     },
     "command/command.component.spec.ts": {
-      "bytes": 31771,
-      "lines": 779
+      "bytes": 42236,
+      "lines": 1033
     },
     "command/command.component.ts": {
-      "bytes": 16707,
-      "lines": 460
+      "bytes": 19463,
+      "lines": 523
     },
     "command/command.features.spec.ts": {
       "bytes": 17064,
       "lines": 487
     },
     "command/command.stories.ts": {
-      "bytes": 12572,
-      "lines": 257
+      "bytes": 12748,
+      "lines": 260
     },
     "command/command.types.ts": {
       "bytes": 2114,
@@ -1314,8 +1314,8 @@
       "lines": 11
     },
     "command/sub/command-dialog.component.ts": {
-      "bytes": 4400,
-      "lines": 117
+      "bytes": 5626,
+      "lines": 141
     },
     "command/sub/command-empty.component.ts": {
       "bytes": 906,
@@ -1326,20 +1326,20 @@
       "lines": 55
     },
     "command/sub/command-input.component.ts": {
-      "bytes": 5349,
-      "lines": 133
+      "bytes": 5456,
+      "lines": 135
     },
     "command/sub/command-item.component.css": {
       "bytes": 222,
       "lines": 9
     },
     "command/sub/command-item.component.ts": {
-      "bytes": 4811,
-      "lines": 135
+      "bytes": 4920,
+      "lines": 138
     },
     "command/sub/command-list.component.ts": {
-      "bytes": 1700,
-      "lines": 46
+      "bytes": 2090,
+      "lines": 56
     },
     "command/sub/command-separator.component.ts": {
       "bytes": 592,
@@ -7335,6 +7335,10 @@
       "bytes": 729,
       "lines": 21
     },
+    "ime.ts": {
+      "bytes": 887,
+      "lines": 18
+    },
     "input-group.token.ts": {
       "bytes": 811,
       "lines": 18
@@ -7364,12 +7368,12 @@
       "lines": 32
     },
     "overlay-stack.service.spec.ts": {
-      "bytes": 9012,
-      "lines": 215
+      "bytes": 9154,
+      "lines": 217
     },
     "overlay-stack.service.ts": {
-      "bytes": 6761,
-      "lines": 173
+      "bytes": 6826,
+      "lines": 175
     },
     "page-builder.types.ts": {
       "bytes": 2516,

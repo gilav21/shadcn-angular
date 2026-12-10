@@ -22,6 +22,7 @@ import { createLocaleBindings, type LocaleInput } from '../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
 import { PopoverComponent, PopoverContentComponent, PopoverTriggerComponent } from '../popover';
 import { CommandComponent, CommandListComponent, CommandItemComponent, CommandEmptyComponent, CommandService } from '../command';
+import { isImeKey } from '../../lib/ime';
 import { HighlightPipe } from './highlight.pipe';
 import { BadgeComponent } from '../badge';
 
@@ -507,8 +508,8 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * does any key an IME is composing with.
      */
     onKeydown(event: KeyboardEvent): void {
-        // A key an IME is using (229: Safari's confirming Enter) picks a candidate, not a row.
-        if (this.isDisabled() || event.isComposing || (event.key === 'Enter' && event.keyCode === 229)) return;
+        // A key an IME is using picks or cancels a candidate, not a row.
+        if (this.isDisabled() || isImeKey(event)) return;
         switch (event.key) {
             case 'ArrowDown': this.handleArrowDown(event); break;
             case 'ArrowUp': this.handleArrowUp(event); break;
