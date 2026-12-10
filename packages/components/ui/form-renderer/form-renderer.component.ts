@@ -111,7 +111,16 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     private readonly i18n = createLocaleBindings(this.locale, FORM_RENDERER_LOCALES);
     protected readonly t = this.i18n.t;
     protected readonly dir = this.i18n.dir;
-    readonly textLocale = computed(() => this.t().code);
+    /**
+     * The language schema text resolves to: the requested locale, even one the
+     * renderer has no word table for (`it`, `pt-PT`), so a schema can carry
+     * languages the UI words do not.
+     */
+    readonly textLocale = computed(() => {
+        const requested = this.locale();
+        if (typeof requested === 'string') return requested;
+        return requested?.code ?? this.t().code;
+    });
 
     /** Disabled by a parent form (Reactive Forms `disable()`). */
     protected readonly parentDisabled = signal(false);
@@ -125,6 +134,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     /** Whether the consumer projected `<ui-form-renderer-actions>` in place of the submit and reset buttons. */
     private readonly actions = contentChild(FormRendererActionsComponent);
     protected readonly customActions = computed(() => this.actions() !== undefined);
+    /** Where the custom actions show: in place of submit, so on a stepped form only on the last step. */
+    protected readonly showCustomActions = computed(() => this.customActions() && (!this.stepped() || this.lastStep()));
     private onChange: (value: FormValue) => void = () => undefined;
     private onTouched: () => void = () => undefined;
     /** The last value the renderer itself produced; any other value was written from outside. */

@@ -741,4 +741,20 @@ follow-up and the plural categories (task 6), both recorded above.
   pre-1.0.
 - The first CLI run had 2 failures; they did not reproduce (2246/2246 on the
   rerun) and the failing test names were not captured.
-- Mutation check: **23/23 killed**.
+- Round 1 scored 84. Fixed:
+  - Schema text followed the UI word table's code, not the requested locale,
+    so `it` (no table) or `pt-PT` never picked its own schema key.
+    `textLocale` is now the requested tag. T-14 moved down to a component test,
+    with maps that do not list `en` first, an off-table locale and a regional tag.
+  - Projecting actions had hidden the built-in Reset on the steps before the
+    last. Reset now shows on every step, and the custom actions replace it only
+    where they show. T-15 pins both, plus a projected reset button.
+  - The renderer's plural wiring is pinned at the component level: Russian, 5
+    errors, the "many" form.
+- *Task 5's surviving mutant is equivalent, not deferred.* A non-replaced
+  normalize changes the value only when a key is missing. Under a parent form
+  that never happens: `writeValue` always fills the defaults first, and a
+  `fieldTypes` change finds the key already present. Without a parent form,
+  `onChange` is a no-op. So the `fieldTypes` swap test it was deferred to
+  would not kill it either.
+- Mutation check: **28/28 killed**.

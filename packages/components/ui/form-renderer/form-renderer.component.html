@@ -31,9 +31,9 @@
         <ng-content select="ui-form-renderer-actions" />
       } @else {
         <ui-button data-slot="form-renderer-submit" type="submit" [disabled]="formDisabled()">{{ submitText() }}</ui-button>
-        @if (showReset()) {
-          <ui-button data-slot="form-renderer-reset" type="reset" variant="outline" [disabled]="formDisabled()">{{ t().reset }}</ui-button>
-        }
+      }
+      @if (showReset() && !showCustomActions()) {
+        <ui-button data-slot="form-renderer-reset" type="reset" variant="outline" [disabled]="formDisabled()">{{ t().reset }}</ui-button>
       }
     </div>
   }

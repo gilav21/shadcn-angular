@@ -54,8 +54,6 @@ async function render(schema: FormSchema, locale = 'en'): Promise<void> {
 const box = (key: string): DOMRect =>
     (fixture.nativeElement as HTMLElement).querySelector(`[data-slot="form-renderer-field"][data-key="${key}"]`)!.getBoundingClientRect();
 const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
-const textOf = (selector: string): string => root().querySelector(selector)?.textContent?.trim() ?? '';
-const labelOf = (key: string): string => textOf(`[data-key="${key}"] [data-slot="field-label"]`).replace(' *', '').split(' (')[0];
 const grid = (): DOMRect => (fixture.nativeElement as HTMLElement).querySelector('[data-slot="form-renderer-grid"]')!.getBoundingClientRect();
 
 let initialSize: readonly [number, number];
@@ -127,23 +125,7 @@ describe('T-6 layout', () => {
     });
 });
 
-describe('T-14 localized text and RTL', () => {
-    it('schema text resolves to the locale, then en, then the first key', async () => {
-        await page.viewport(1024, 768);
-        await render(CONTACT_HE, 'he');
-        expect(textOf('[data-slot="form-renderer-title"]')).toBe('צרו קשר');
-        expect(labelOf('name')).toBe('שם');
-        // Only French has the phone description: the first key.
-        expect(textOf('[data-key="phone"] [data-slot="field-description"]')).toBe('Facultatif');
-        TestBed.resetTestingModule();
-
-        // German is not in the schema: en.
-        await render(CONTACT_HE, 'de');
-        expect(textOf('[data-slot="form-renderer-title"]')).toBe('Contact us');
-        expect(labelOf('name')).toBe('Name');
-        expect(textOf('[data-key="phone"] [data-slot="field-description"]')).toBe('Facultatif');
-    });
-
+describe('T-14 RTL', () => {
     it('an RTL locale mirrors the layout: the first column is on the right', async () => {
         await page.viewport(1024, 768);
         await render(CONTACT_HE, 'he');

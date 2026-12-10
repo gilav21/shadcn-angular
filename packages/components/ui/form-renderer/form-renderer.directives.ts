@@ -15,7 +15,9 @@ export interface FormFieldControlContext {
     readonly id: string;
     /** Ids of the description and the shown error, for `aria-describedby`; `null` when there are none. */
     readonly describedBy: string | null;
+    /** Whether the field is required now (`requiredWhen` included). */
     readonly required: boolean;
+    /** Whether the field is disabled, by the form or by `enabledWhen`. */
     readonly disabled: boolean;
     /** The schema node, for its `props` and `options`. */
     readonly field: FormFieldNode;

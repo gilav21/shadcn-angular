@@ -30,6 +30,8 @@ import { ToggleGroupComponent } from '../toggle-group';
 import { FORM_BUILT_IN_BINDINGS } from './form-renderer.bindings';
 import { FormRendererComponent } from './form-renderer.component';
 import { FormFieldTemplateDirective } from './form-renderer.directives';
+import { FORM_RENDERER_LOCALES, type FormRendererLocale } from './form-renderer.locales';
+import type { LocaleInput } from '../../lib/i18n';
 import { FormRendererActionsComponent } from './sub/form-renderer-actions.component';
 import { INSURANCE_CLAIM } from './__fixtures__/insurance-claim';
 import { JOB_APPLICATION } from './__fixtures__/job-application';
@@ -266,6 +268,23 @@ describe('T-2 value', () => {
     });
 });
 
+@Component({
+    imports: [FormRendererComponent],
+    template: `<ui-form-renderer [schema]="schema()" [locale]="locale()" />`,
+})
+class LocaleHost {
+    readonly schema = signal<FormSchema>(JOB_APPLICATION);
+    readonly locale = signal<LocaleInput<FormRendererLocale>>('en');
+}
+
+async function renderLocalized(schema: FormSchema, locale: string): Promise<void> {
+    const created = TestBed.createComponent(LocaleHost);
+    fixture = created;
+    created.componentInstance.schema.set(schema);
+    created.componentInstance.locale.set(locale);
+    await settle();
+}
+
 describe('T-4 validation display', () => {
     it('errors appear after touch/submit only, aria-invalid set, valid()/errors() match validateFormValue', async () => {
         const host = await render();
@@ -298,18 +317,18 @@ describe('T-4 validation display', () => {
         expect(fieldOf('visaType')?.querySelector('[data-slot="field-error"]')?.textContent?.trim()).toBe('This field is required');
     });
 
-    it('a he locale shows the field locale messages', async () => {
-        @Component({ imports: [FormRendererComponent], template: `<ui-form-renderer [schema]="schema" locale="he" />` })
-        class HeHost {
-            readonly schema = JOB_APPLICATION;
-        }
-        const he = TestBed.createComponent(HeHost);
-        he.detectChanges();
-        await he.whenStable();
-        (he.debugElement.query(By.directive(FormRendererComponent)).componentInstance as FormRendererComponent).markAllTouched();
-        he.detectChanges();
-        const message = (he.nativeElement as HTMLElement).querySelector('[data-key="firstName"] [data-slot="field-error"]');
-        expect(message?.textContent?.trim()).toBe('שדה חובה');
+    it('a locale shows its field messages, and counts errors in its own plural forms', async () => {
+        await renderLocalized(JOB_APPLICATION, 'he');
+        renderer().markAllTouched();
+        await settle();
+        expect(fieldOf('firstName')?.querySelector('[data-slot="field-error"]')?.textContent?.trim()).toBe('שדה חובה');
+
+        // Five fields: Russian's "many" form, which English rules would never pick.
+        (fixture.componentInstance as LocaleHost).locale.set('ru');
+        await settle();
+        renderer().submit();
+        await settle();
+        expect(summaryText()).toBe('Нужно исправить 5 полей');
     });
 });
 
@@ -720,7 +739,7 @@ const FEEDBACK: FormSchema = {
 @Component({
     imports: [FormRendererComponent, FormFieldTemplateDirective, FormRendererActionsComponent],
     template: `
-        <ui-form-renderer [schema]="schema()" [fieldTypes]="fieldTypes" [(value)]="value" (formSubmit)="submitted.push($event)">
+        <ui-form-renderer [schema]="schema()" [fieldTypes]="fieldTypes" [(value)]="value" [showReset]="true" (formSubmit)="submitted.push($event)">
             @if (overrideText()) {
                 <ng-template uiFormField="text" let-ctx>
                     <input data-test="own-input" [id]="ctx.id" [value]="ctx.value" [attr.aria-describedby]="ctx.describedBy"
@@ -730,6 +749,7 @@ const FEEDBACK: FormSchema = {
             @if (ownActions()) {
                 <ui-form-renderer-actions>
                     <button type="submit" data-test="send">Send feedback</button>
+                    <button type="reset" data-test="clear">Start over</button>
                 </ui-form-renderer-actions>
             }
         </ui-form-renderer>
@@ -799,6 +819,7 @@ describe('T-15 custom mode', () => {
     it('ui-form-renderer-actions replaces submit and reset; its submit button validates and submits the form', async () => {
         const host = await renderCustom({ ownActions: true });
         expect(button('form-renderer-submit')).toBeNull();
+        expect(button('form-renderer-reset')).toBeNull();
         const send = root().querySelector<HTMLButtonElement>('[data-slot="form-renderer-actions"] [data-test="send"]')!;
         send.click();
         await settle();
@@ -810,11 +831,16 @@ describe('T-15 custom mode', () => {
         send.click();
         await settle();
         expect(host.submitted).toEqual([{ name: 'Ada', stars: 2, comment: '' }]);
+
+        root().querySelector<HTMLButtonElement>('[data-test="clear"]')!.click();
+        await settle();
+        expect(host.value()).toEqual({ name: '', stars: 0, comment: '' });
     });
 
-    it('on a stepped form the custom actions replace submit on the last step only', async () => {
+    it('on a stepped form the custom actions replace submit and reset on the last step only', async () => {
         await renderCustom({ ownActions: true, schema: INSURANCE_CLAIM });
         expect(button('form-renderer-next')).not.toBeNull();
+        expect(button('form-renderer-reset')).not.toBeNull();
         expect(root().querySelector('[data-test="send"]')).toBeNull();
         const host = fixture.componentInstance as CustomHost;
         host.value.set({ ...host.value(), policyNumber: 'hm-123456', incidentDate: '2026-03-02', amount: 1200, description: 'A branch fell on the roof during the storm.' });
@@ -824,6 +850,44 @@ describe('T-15 custom mode', () => {
         expect(renderer().nextStep()).toBe(true);
         await settle();
         expect(button('form-renderer-next')).toBeNull();
+        expect(button('form-renderer-reset')).toBeNull();
         expect(root().querySelector('[data-test="send"]')).not.toBeNull();
+    });
+});
+
+/** No map lists `en` first, so "the first key" and "en" give different answers. */
+const LOCALIZED: FormSchema = {
+    version: 1,
+    title: { he: 'צרו קשר', it: 'Contattaci', en: 'Contact us' },
+    nodes: [
+        { kind: 'field', key: 'name', type: 'text', label: { he: 'שם', 'pt-BR': 'Seu nome', 'pt-PT': 'O seu nome', en: 'Name' } },
+        { kind: 'field', key: 'note', type: 'text', label: { fr: 'Remarque', he: 'הערה' } },
+    ],
+};
+
+describe('T-14 localized text', () => {
+    it('schema text resolves to the requested locale, its language, then en, then the first key', async () => {
+        const title = (): string => root().querySelector('[data-slot="form-renderer-title"]')?.textContent?.trim() ?? '';
+        const label = (key: string): string => labelText(key);
+        await renderLocalized(LOCALIZED, 'he');
+        expect([title(), label('name'), label('note')]).toEqual(['צרו קשר', 'שם', 'הערה']);
+
+        const host = fixture.componentInstance as LocaleHost;
+        // German: no German text, so en, then the first key.
+        host.locale.set('de');
+        await settle();
+        expect([title(), label('name'), label('note')]).toEqual(['Contact us', 'Name', 'Remarque']);
+        // Italian has no word table of its own, but the schema's Italian still shows.
+        host.locale.set('it');
+        await settle();
+        expect(title()).toBe('Contattaci');
+        // A regional tag picks its own region.
+        host.locale.set('pt-PT');
+        await settle();
+        expect(label('name')).toBe('O seu nome');
+        // A word table passed as an object resolves schema text by its code.
+        host.locale.set({ ...FORM_RENDERER_LOCALES['en'], code: 'it' });
+        await settle();
+        expect(title()).toBe('Contattaci');
     });
 });
