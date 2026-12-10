@@ -175,11 +175,23 @@ export interface PeriodValue {
  * const hours = measurePerPeriod(occurrences, { dimension: 'worker', period: 'week', zone: 'Europe/Berlin' });
  * hours.get('w01') // [{ periodStart: monday, value: 2400 }]
  */
+/**
+ * The keys of an occurrence in a dimension, each once; none when the adapter
+ * does not map that dimension. A key listed twice on one item still counts it once.
+ */
+export function keysIn<T>(occurrence: Occurrence<T>, dimension: string): readonly string[] {
+    return [...new Set(occurrence.dimensions[dimension])];
+}
+
 export function measurePerPeriod<T>(occurrences: readonly Occurrence<T>[], options: MeasurePerPeriodOptions): Map<string, PeriodValue[]> {
     const { dimension, period, measure = 'minutes', zone, weekStartsOn = 1 } = options;
     const byKey = new Map<string, Occurrence<T>[]>();
     for (const occurrence of occurrences) {
-        for (const key of new Set(occurrence.dimensions[dimension])) byKey.set(key, [...(byKey.get(key) ?? []), occurrence]);
+        for (const key of keysIn(occurrence, dimension)) {
+            const list = byKey.get(key) ?? [];
+            list.push(occurrence);
+            byKey.set(key, list);
+        }
     }
     return new Map([...byKey].map(([key, list]) => [
         key,

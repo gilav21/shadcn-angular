@@ -811,13 +811,18 @@ this branch out of a spec other agents edit.
   added an asymmetric pair (the function gets the pair in time order).
 - `coverage({ dimension, min })`: `min` is a `RuleBound`; a function of the
   key and instant is read at every item edge and every whole hour of the
-  display zone, so a minimum may change on the hour with no item there. Each
-  run below the minimum is one violation of the key alone (no occurrences,
-  `key`, exact `range`, `value` = the fewest items in the run, `bound` = the
-  minimum where that was, unit `count`, the `belowMin` message). Keys come from
-  the options' `keys` when given, so a key with no items is reported; else
-  from the items. A zero-length item covers no time. No levels yet (task 8b
-  adds levels to every measurable rule).
+  display zone (read from the wall clock, so a half-hour clock change keeps
+  its hours), so a minimum may change on the hour with no item there. Each
+  run below one minimum is one violation of the key alone (no occurrences,
+  `key`, exact `range`, `value` = the fewest items in the run, `bound` = its
+  minimum, unit `count`, the `belowMin` message). Where the minimum changes a
+  new run starts, so a rising minimum is never hidden behind the earlier one.
+  Keys come from the options' `keys` (each once) when given, so a key with no
+  items is reported; else from the items. A zero-length item covers no time.
+  A key listed twice on one item counts once, in every rule (`keysIn`). No
+  levels yet (task 8b adds levels to every measurable rule).
+  *Known limit:* a run is clipped to the visible range, so one crossing its
+  start gets a new `instanceId` when the range moves.
 - `evaluateRules(...).byKey` is `Map<dimension, Map<key, violations>>` of the
   key-level violations only (no occurrences); occurrence violations stay in
   `byOccurrence`.
@@ -825,4 +830,6 @@ this branch out of a spec other agents edit.
   measure })` cannot count days without a zone. It takes `zone` and
   `weekStartsOn` (default 1) and returns, per key, only the periods where the
   key has some time or items. `ctx.measure(...)` fills both from the rule's
-  options. The totals live in `rule-measures.ts`, shared with `maxPerPeriod`.
+  options; it sees the rule's occurrences, so a rule needing whole periods
+  sets `lookaround: (range, clock) => periodRange(range, period, clock)`.
+  The totals live in `rule-measures.ts`, shared with `maxPerPeriod`.

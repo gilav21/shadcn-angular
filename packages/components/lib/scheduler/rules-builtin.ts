@@ -11,7 +11,7 @@ import type { PeriodMeasure, PeriodTotal, RulePeriod, Segment } from './rule-mea
 import { boundValue, compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, keysIn, levelEdge, resolveLevels } from './rules';
 import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
-import { startOfDay } from './zoned';
+import { startOfDay, zonedParts } from './zoned';
 
 /** Options every built-in rule takes. */
 export interface BuiltinRuleOptions<T> {
@@ -486,13 +486,24 @@ export interface CoverageOptions<T> extends BuiltinRuleOptions<T> {
 
 const HOUR = 60 * MINUTE;
 
-/** Where the count or the minimum can change: the range's edges, each item's edges and each whole hour in between. */
-function coverageEdges<T>(list: readonly Occurrence<T>[], range: Interval, zone: string): number[] {
-    const inside = (instant: number): boolean => instant > range.start && instant < range.end;
-    const edges = new Set([range.start, range.end, ...list.flatMap(occurrence => [occurrence.start, occurrence.end]).filter(inside)]);
-    for (let hour = startOfDay(range.start, zone) + HOUR; hour < range.end; hour += HOUR) {
-        if (inside(hour)) edges.add(hour);
+/**
+ * Each whole hour of the display zone strictly inside the range, read from the
+ * wall clock: a fixed hourly step lands on hh:30 after a half-hour clock
+ * change (Lord Howe Island), so each step is floored to its local hour.
+ */
+function wholeHours(range: Interval, zone: string): number[] {
+    const hours = new Set<number>();
+    for (let at = startOfDay(range.start, zone); at < range.end; at += HOUR) {
+        const hour = at - zonedParts(at, zone).minute * MINUTE;
+        if (hour > range.start && hour < range.end) hours.add(hour);
     }
+    return [...hours];
+}
+
+/** Where the count or the minimum can change: the range's edges, each item's edges and each whole hour in between. */
+function coverageEdges<T>(list: readonly Occurrence<T>[], range: Interval, hours: readonly number[]): number[] {
+    const inside = (instant: number): boolean => instant > range.start && instant < range.end;
+    const edges = new Set([range.start, range.end, ...hours, ...list.flatMap(occurrence => [occurrence.start, occurrence.end]).filter(inside)]);
     return [...edges].sort((a, b) => a - b);
 }
 
@@ -504,14 +515,14 @@ interface Gap {
 }
 
 /** The runs of time in `range` where fewer of `list` overlap than the minimum; a zero-length item covers no time. */
-function coverageGaps<T>(list: readonly Occurrence<T>[], range: Interval, need: (at: number) => number, zone: string): Gap[] {
+function coverageGaps<T>(list: readonly Occurrence<T>[], range: Interval, need: (at: number) => number, hours: readonly number[]): Gap[] {
     // A zero-length item starts and ends at the same edge, so it never adds to a count.
     const starts = list.map(occurrence => occurrence.start).sort((a, b) => a - b);
     const ends = list.map(occurrence => occurrence.end).sort((a, b) => a - b);
     const gaps: Gap[] = [];
     let started = 0;
     let ended = 0;
-    const edges = coverageEdges(list, range, zone);
+    const edges = coverageEdges(list, range, hours);
     for (const [index, at] of edges.slice(0, -1).entries()) {
         while (started < starts.length && starts[started] <= at) started++;
         while (ended < ends.length && ends[ended] <= at) ended++;
@@ -519,16 +530,21 @@ function coverageGaps<T>(list: readonly Occurrence<T>[], range: Interval, need: 
         const min = need(at);
         // An unknown minimum (a `fromKey` bound with no such number) is NaN: not a gap.
         if (Number.isNaN(min) || count >= min) continue;
-        const end = edges[index + 1];
-        const last = gaps.at(-1);
-        if (last?.range.end === at) {
-            last.range = { start: last.range.start, end };
-            if (count < last.value) Object.assign(last, { value: count, bound: min });
-        } else {
-            gaps.push({ range: { start: at, end }, value: count, bound: min });
-        }
+        addToGaps(gaps, { range: { start: at, end: edges[index + 1] }, value: count, bound: min });
     }
     return gaps;
+}
+
+/** Extends the last run with a slice that continues it under the same minimum, keeping its fewest items; else starts a run. */
+function addToGaps(gaps: Gap[], slice: Gap): void {
+    const last = gaps.at(-1);
+    // A run spans one minimum: where it changes, the shortfall changes, so a new run starts.
+    if (last?.range.end === slice.range.start && last.bound === slice.bound) {
+        last.range = { start: last.range.start, end: slice.range.end };
+        last.value = Math.min(last.value, slice.value);
+    } else {
+        gaps.push(slice);
+    }
 }
 
 /**
@@ -537,15 +553,18 @@ function coverageGaps<T>(list: readonly Occurrence<T>[], range: Interval, need: 
  * violation of the key alone, with no items (`occurrenceKeys: []`), its
  * `key` and exact `range`; `evaluateRules(...).byKey` lists them so a view
  * draws them in the key's row. Keys come from the options' `keys` when given,
- * so a ward with no shifts at all is reported too.
+ * so a ward with no shifts at all is reported too. The minimum is read at
+ * every item edge and every whole hour; a run below one minimum reports the
+ * fewest items in it. A run is clipped to the visible range, so one crossing
+ * its start gets a new `instanceId` when the range moves.
  *
  * @example coverage({ dimension: 'ward', min: (ward, at) => (isNight(at) ? 3 : 2) })
  */
 export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
     const { dimension, min } = options;
-    const keyGaps = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] =>
-        // `min` is required, so its value is always a number.
-        coverageGaps(list, ctx.range, at => Number(boundValue(min, key, at, ctx.keyData(dimension, key))), ctx.zone).map(gap => {
+    const keyGaps = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], hours: readonly number[]): SchedulerViolation[] =>
+        // A bound that gives no number is NaN, which `coverageGaps` reads as unknown.
+        coverageGaps(list, ctx.range, at => Number(boundValue(min, key, at, ctx.keyData(dimension, key))), hours).map(gap => {
             const message = text(ctx, 'belowMin', {
                 key, value: formatValue(gap.value, 'count', ctx.messages), bound: formatValue(gap.bound, 'count', ctx.messages), when: formatSpan(gap.range, ctx.zone, ctx.locale),
             });
@@ -556,8 +575,9 @@ export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
         groupBy: dimension,
         check: ctx => {
             const lists = new Map(ctx.byKey(dimension));
-            const keys = ctx.keys(dimension) ?? [...lists.keys()];
-            return keys.flatMap(key => keyGaps(ctx, key, lists.get(key) ?? []));
+            const keys = new Set(ctx.keys(dimension) ?? lists.keys());
+            const hours = wholeHours(ctx.range, ctx.zone);
+            return [...keys].flatMap(key => keyGaps(ctx, key, lists.get(key) ?? [], hours));
         },
     };
 }

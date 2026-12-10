@@ -12,13 +12,15 @@ import { expandMarkings, intersects } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
-import { MINUTE, measurePerPeriod } from './rule-measures';
+import { MINUTE, keysIn, measurePerPeriod } from './rule-measures';
 import type { MeasurePerPeriodOptions, PeriodValue } from './rule-measures';
 import { ruleMessages } from './rules.locales';
 import type { RuleMessages } from './rules.locales';
 import type { Weekday } from './types';
 import { weekStartFor } from './week-start';
 import { addDays } from './zoned';
+
+export { keysIn } from './rule-measures';
 
 
 // ── Types ──
@@ -130,7 +132,12 @@ export interface RuleContext<T> {
     keys(dimension: string): readonly string[] | undefined;
     /** The record of a key (the options' `keyData`). */
     keyData(dimension: string, key: string): unknown;
-    /** `measurePerPeriod` over the rule's occurrences, in the display zone and week. */
+    /**
+     * `measurePerPeriod` over the rule's occurrences, in the display zone and
+     * week. They are the visible range's (and the rule's lookaround's), so a
+     * rule that needs whole periods sets
+     * `lookaround: (range, clock) => periodRange(range, period, clock)`.
+     */
     measure(options: Omit<MeasurePerPeriodOptions, 'zone' | 'weekStartsOn'>): Map<string, PeriodValue[]>;
     violation(input: ViolationInput<T>): SchedulerViolation;
 }
@@ -247,11 +254,6 @@ function canonicalLocale(locale = 'en'): string {
 /** The first day of the week: the options' own, or the locale's. */
 function weekStartOf<T>(options: Pick<RulesOptions<T>, 'weekStartsOn' | 'locale'>): Weekday {
     return options.weekStartsOn ?? weekStartFor(canonicalLocale(options.locale));
-}
-
-/** The keys of an occurrence in a dimension; none when the adapter does not map that dimension. */
-export function keysIn<T>(occurrence: Occurrence<T>, dimension: string): readonly string[] {
-    return occurrence.dimensions[dimension] ?? [];
 }
 
 /** How a rule is named in messages. */
@@ -430,7 +432,9 @@ function indexByKey(violations: readonly SchedulerViolation[]): Map<string, Map<
         const { dimension, key } = violation;
         if (violation.occurrenceKeys.length > 0 || dimension === undefined || key === undefined) continue;
         const keys = index.get(dimension) ?? new Map<string, SchedulerViolation[]>();
-        keys.set(key, [...(keys.get(key) ?? []), violation]);
+        const list = keys.get(key) ?? [];
+        list.push(violation);
+        keys.set(key, list);
         index.set(dimension, keys);
     }
     return index;
