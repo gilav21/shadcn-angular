@@ -57,6 +57,8 @@ interface Reached<T> {
     occurrences: readonly Occurrence<T>[];
     unit: RuleUnit;
     message: string;
+    /** The bound named in the violation; default: the level's edge. */
+    bound?: number;
     instanceId?: string;
 }
 
@@ -68,7 +70,7 @@ function levelViolation<T>(ctx: RuleContext<T>, options: BuiltinRuleOptions<T>, 
         key: reached.key,
         range: reached.range,
         value: reached.value,
-        bound: levelEdge(level),
+        bound: reached.bound ?? levelEdge(level),
         unit: reached.unit,
         severity: level.level.severity,
         actions: level.level.actions ?? options.actions,
@@ -264,8 +266,10 @@ export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
         const level = highestLevel(resolveLevels(levelsFor(previous, next), key, previous.end, ctx.keyData(dimension, key)), gap);
         if (!level) return [];
         const range = { start: previous.end, end: next.start };
-        const message = text(ctx, 'gap', { key, value: formatMinutes(gap, ctx.messages), bound: formatMinutes(levelEdge(level), ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale) });
-        return [levelViolation(ctx, options, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message })];
+        // A gap is too short below a level's upper edge; a band (8 h to 11 h) names that edge, not its floor.
+        const needed = level.below ?? level.atMost ?? levelEdge(level);
+        const message = text(ctx, 'gap', { key, value: formatMinutes(gap, ctx.messages), bound: formatMinutes(needed, ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale) });
+        return [levelViolation(ctx, options, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message, bound: needed })];
     };
     return {
         ...base(options, `minGap:${dimension}`),

@@ -599,15 +599,31 @@ export function formatValue(value: number, unit: RuleUnit | undefined, messages:
     return unit === 'minutes' ? formatMinutes(value, messages) : String(Math.round(value * 100) / 100);
 }
 
+// Building an Intl.DateTimeFormat costs about 0.1 ms, which is most of a rule run with many violations: keep one per shape, locale and zone.
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormat(shape: 'span' | 'days', locale: string, zone: string): Intl.DateTimeFormat {
+    const id = `${shape}|${locale}|${zone}`;
+    let format = formats.get(id);
+    if (format === undefined) {
+        const parts: Intl.DateTimeFormatOptions = shape === 'span'
+            ? { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+            : { month: 'short', day: 'numeric' };
+        format = new Intl.DateTimeFormat(locale, { ...parts, timeZone: zone });
+        formats.set(id, format);
+    }
+    return format;
+}
+
 /** A time range in the display zone and locale: `Wed, Mar 18, 10:00 – 12:00`. */
 export function formatSpan(range: Interval, zone: string, locale: string): string {
-    const format = new Intl.DateTimeFormat(locale, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const format = dateFormat('span', locale, zone);
     return range.end > range.start ? format.formatRange(range.start, range.end) : format.format(range.start);
 }
 
 /** The days of a period in the display zone and locale: `Mar 16 – 22`. */
 export function formatDays(range: Interval, zone: string, locale: string): string {
-    const format = new Intl.DateTimeFormat(locale, { timeZone: zone, month: 'short', day: 'numeric' });
+    const format = dateFormat('days', locale, zone);
     const lastDay = Math.max(range.start, range.end - 1);
     return format.formatRange(range.start, lastDay);
 }

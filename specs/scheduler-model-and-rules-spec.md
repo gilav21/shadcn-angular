@@ -515,7 +515,7 @@ packages/components/lib/scheduler/
 | 1 | Commit the three fixtures; write failing T-1…T-7, T-20 | UC-1…UC-7, UC-19 | ⚠️ Done, review < 91 | 2026-12-10 20:58 | 83 (best of 3 rounds: 83, 83, 72) | Reviewed with task 2. The fixtures held up; the review rounds kept finding input classes the first tests did not sample (DST-length days, typed all-day creates), each now a row of an existing test. |
 | 2 | Implement `adapter.ts`, `item-types.ts` | UC-1…UC-7, UC-19 | ⚠️ Done, review < 91 | 2026-12-10 20:58 | 83 (best of 3 rounds: 83, 83, 72) | Write-back in the stored form is the hard part; the create path needed three rounds of fixes (all-day length, defaults under drop keys, unmapped fields). Open findings are listed in the build log. |
 | 3 | Write failing T-8, T-9; implement `markings.ts`, `occurrences.ts` | UC-8…UC-10 | ⚠️ Done, review < 91 | 2026-12-10 21:05 | 88 (best of 3 rounds: 88, 80, 78) | Each round found a real time-boundary class (skips read over the view only, all-day repeats on DST days); each became a row of an existing test. Open findings are in the build log. |
-| 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⬜ Not started | — | — | — |
+| 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⚠️ Done, review < 91 | 2026-12-10 21:58 | 85 (best of 3 rounds: 78, 85, 80) | The engine was right early; the levels were not. Each round found a new class of "highest level wins" (lower-only items lost, then doubled, then cut at the view edge). The view-edge case is still open; see the build log. |
 | 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⬜ Not started | — | — | — |
 | 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⬜ Not started | — | — | — |
 | 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⬜ Not started | — | — | — |
@@ -658,3 +658,57 @@ minor:
 - an item with `recurrenceId` but no `seriesId` is treated as a single item
   without a notice;
 - T-9 bundles several scoping behaviours in one test.
+
+**Task 4 decisions and spec bugs:**
+- *Spec bug — `capacity`:* §3.1 lists a `capacity` factory, but T-11 needs a
+  weighted count with per-key limits, which is `concurrency({ weight, levels })`;
+  a separate `capacity` would duplicate it, so there is none.
+- *Level ranking:* "the greatest lower bound wins" does not rank levels that
+  have only an upper bound (minGap tiers). Levels rank by greater lower bound,
+  then smaller upper bound, then later index.
+- *Concurrency reports per item (UC-28):* time splits into conflicts (runs
+  where some level holds); each item reports only the highest level it
+  reaches, one violation per level, spanning every stretch its items are in.
+  A level's bound is read where it was first reached.
+- *Limit wording:* "of max N−1" for a whole-count `atLeast`, "of max N" for
+  `above`, "limit of N reached" for a fractional or duration `atLeast`, "below
+  the minimum of N" for an upper-bound-only level (two messages added to all
+  ten locales). A minGap band names its upper edge.
+- *Markings* are passed as `SchedulerMarking[]` and expanded per rule range on
+  first use; `perItem` marks rules evaluated per occurrence (preview runs them
+  on the changed items only).
+- *Count per period* counts an item in the period it starts in; minutes are
+  split across period boundaries in the display zone. A zero-length item adds
+  no minutes and is not listed in a minutes total.
+- *previewChange* treats a violation's `occurrenceKeys` as a set, re-runs a
+  grouped rule for the affected keys only (plus its failure violation) and a
+  non-grouped rule whole. A grouped rule must set `key` (dev warning otherwise).
+- *Bounds:* a `{ fromKey }` bound without a number in the key's data is NaN
+  and never matches (an unknown limit is not a broken one).
+- *minGap's default lookaround* is the widest fixed level bound, else one day.
+- *Locales* are canonicalised once (`zh_TW` works, an invalid tag falls back
+  to English); `zh-TW` gets the Simplified Chinese text (known limit).
+- *withinWindows* ignores items with no key in its dimension
+  (`requireDimension` reports those). Zero-length items count at their
+  instant; touching items do not overlap.
+
+**Task 4: open review findings after 3 rounds (best score 85; rounds 78, 85, 80).**
+Fixed after round 3: date formatters are cached per locale and zone (they
+dominated a run with many violations); a minGap band level names its upper
+edge in the message and `bound`. Left open:
+- *(major)* concurrency has no lookaround, so a conflict that escalates past
+  the end of the view shows a lower level for its visible items until the view
+  reaches the escalation (UC-15/UC-28). Needs the engine to extend a rule's
+  range while a conflict runs, or a lookaround of the longest item;
+- §3.2 budgets were measured only on clean schedules; the T-21 perf test should
+  include violations (re-measure after the formatter cache);
+- `levelReports` filters stretches per item, O(items × stretches) for one
+  huge conflict (2,000 staggered items in one ward: 35 ms);
+- with a time-varying bound, a report's bound may be read at a later instant
+  than where the level was first reached;
+- a perItem rule that fails because of an item the change deletes: the preview
+  removes the failure but does not add the violations it was hiding;
+- `maxPerPeriod` requires `max` even when `levels` replace it;
+- `MINUTE` is public through the barrel; `adapter.ts` and `item-types.ts` keep
+  private copies;
+- some tests still group several behaviours (respectBlocks scoping, messages).

@@ -273,5 +273,11 @@ describe('rule options', () => {
         // Of two upper-bound levels, the tighter one ranks higher wherever it is listed: a 30 min gap is critical.
         const tiers = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: 60, severity: 'error', label: 'critical' }, { below: 120, severity: 'warning', label: 'short' }] });
         expect(roster([tiers], shifts).map(v => [v.level?.label, v.bound])).toEqual([['critical', 60]]);
+        // A band level (at least 15 min, below 45 min) names the time needed, not its floor.
+        const band = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ atLeast: 15, below: 45, severity: 'info' }] });
+        expect(roster([band], shifts).map(v => v.message)).toEqual([expect.stringMatching(/^w01: 30 min between items, at least 45 min needed, /)]);
+        // The upper edge may be inclusive; a level with no upper edge names its floor.
+        const gapWith = (level: RuleLevel): number | undefined => roster([minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [level] })], shifts)[0].bound;
+        expect([gapWith({ atLeast: 15, atMost: 44, severity: 'info' }), gapWith({ atLeast: 15, severity: 'info' })]).toEqual([44, 15]);
     });
 });
