@@ -213,6 +213,7 @@ export class AppComponent {
     { id: 'toggle', name: 'Toggle', category: 'Inputs', icon: '🔀' },
     { id: 'toggle-group', name: 'Toggle Group', category: 'Inputs', icon: '🎛️' },
     { id: 'tree-select', name: 'Tree Select', category: 'Inputs', icon: '🌲' },
+    { id: 'query-builder', name: 'Query Builder', category: 'Inputs', icon: '🔎' },
 
     // Layout
     { id: 'aspect-ratio', name: 'Aspect Ratio', category: 'Layout', icon: '📐' },

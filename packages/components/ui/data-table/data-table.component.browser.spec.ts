@@ -4,7 +4,6 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { DataTableComponent } from './data-table.component';
 import { ColumnDef, SortDirection } from './data-table.types';
-import { DataTableFilterBuilderComponent } from './sub/data-table-filter-builder.component';
 import { DataTableDateFilterComponent } from './sub/data-table-date-filter.component';
 import { DataTableDateRangeFilterComponent } from './sub/data-table-date-range-filter.component';
 import { DataTableMultiselectFilterComponent } from './sub/data-table-multiselect-filter.component';
@@ -265,7 +264,7 @@ interface Rendered {
 }
 
 /** A table carrying every built-in control that can render, in one of its row modes. */
-async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 'floating'): Promise<Rendered> {
+async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 'floating' | 'advanced-filter'): Promise<Rendered> {
     const fixture = TestBed.createComponent(DataTableComponent<TouchRow>);
     const ref = fixture.componentRef;
     ref.setInput('data', TOUCH_ROWS);
@@ -289,6 +288,8 @@ async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 
             { accessorKey: 'name', header: 'Name', enableFiltering: true },
             { accessorKey: 'n', header: 'N' },
         ] satisfies ColumnDef<TouchRow>[]);
+    } else if (mode === 'advanced-filter') {
+        ref.setInput('advancedFilter', { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'name', operator: 'contains', value: 'a' }] });
     } else {
         ref.setInput('enableRowExpansion', true);
         ref.setInput('enableCellRangeSelection', true);
@@ -299,22 +300,8 @@ async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 
     table.registerHeaderAction({ id: 'touch', onClick: () => undefined });
     fixture.detectChanges();
     if (mode === 'flat') table.cellRange.set({ startRow: 0, startCol: 'name', endRow: 1, endCol: 'n' });
-    fixture.detectChanges();
-    await fixture.whenStable();
-    return { host: fixture.nativeElement as HTMLElement, destroy: () => fixture.destroy() };
-}
-
-async function renderFilterBuilder(): Promise<Rendered> {
-    const fixture = TestBed.createComponent(DataTableFilterBuilderComponent);
-    fixture.componentRef.setInput('group', {
-        type: 'group',
-        combinator: 'and',
-        rules: [
-            { type: 'condition', column: 'name', operator: 'contains', value: 'Al' },
-            { type: 'group', combinator: 'or', rules: [{ type: 'condition', column: 'name', operator: 'equals', value: 'Beta' }] },
-        ],
-    });
-    fixture.componentRef.setInput('columns', [{ key: 'name', header: 'Name' }]);
+    // The builder's popover lives in the top layer, outside the host.
+    if (mode === 'advanced-filter') (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="advanced-filter-trigger"]')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
     return { host: fixture.nativeElement as HTMLElement, destroy: () => fixture.destroy() };
@@ -386,7 +373,6 @@ describe('DataTableComponent touch targets (browser)', () => {
         { control: 'row expander', render: () => renderTouchTable('flat'), label: 'Expand row', fine: [23, 28] },
         { control: 'sub-row expander', render: () => renderTouchTable('tree'), label: 'Expand sub-rows', fine: [24, 24] },
         { control: 'group toggle', render: () => renderTouchTable('grouped'), label: 'Collapse group', fine: [24, 24] },
-        { control: 'filter-builder remove condition', render: renderFilterBuilder, label: 'Remove condition', fine: [28, 28] },
     ])('grows the $control button to 44x44 on a coarse pointer only', async ({ render, label, fine }) => {
         const find = (host: HTMLElement): HTMLElement => labelled(host, label);
         await emulateTouch(false);
@@ -402,16 +388,12 @@ describe('DataTableComponent touch targets (browser)', () => {
 
     it.each([
         { control: 'advanced-filter toolbar', render: () => renderTouchTable('flat'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('[data-slot="advanced-filter-trigger"]')!, fineHeight: 32 },
+        { control: 'clear advanced filter', render: () => renderTouchTable('advanced-filter'), find: () => byText('button', 'Clear all filters')(document.body), fineHeight: 32 },
         { control: 'columns toolbar', render: () => renderTouchTable('flat'), find: byText('button', 'Columns'), fineHeight: 32 },
         { control: 'global filter input', render: () => renderTouchTable('flat'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('input[placeholder="Filter..."]')!, fineHeight: 32 },
         { control: 'floating filter input', render: () => renderTouchTable('floating'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('input[placeholder="Name"]')!, fineHeight: 28 },
         { control: 'column sort', render: () => renderTouchTable('flat'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('ui-data-table-column-header button')!, fineHeight: 32 },
         { control: 'range chart', render: () => renderTouchTable('flat'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('[data-slot="range-actions"] button')!, fineHeight: 24 },
-        { control: 'filter-builder AND/OR toggle', render: renderFilterBuilder, find: byText('button', 'AND'), fineHeight: 24 },
-        { control: 'filter-builder remove group', render: renderFilterBuilder, find: byText('button', 'Remove group'), fineHeight: 16 },
-        { control: 'filter-builder add condition', render: renderFilterBuilder, find: byText('button', '+ Condition'), fineHeight: 32 },
-        { control: 'filter-builder column select', render: renderFilterBuilder, find: (h: HTMLElement) => h.querySelector<HTMLElement>('select')!, fineHeight: 32 },
-        { control: 'filter-builder value input', render: renderFilterBuilder, find: (h: HTMLElement) => h.querySelector<HTMLElement>('input')!, fineHeight: 32 },
         { control: 'date filter', render: renderFilter(DataTableDateFilterComponent), find: byText('button', 'Today'), fineHeight: 28 },
         { control: 'date-range filter preset', render: renderFilter(DataTableDateRangeFilterComponent), find: byText('button', 'Today'), fineHeight: 28 },
         { control: 'multiselect filter', render: renderFilter(DataTableMultiselectFilterComponent, { options: ['Alpha', 'Beta'] }), find: byText('button', 'Select all'), fineHeight: 28 },

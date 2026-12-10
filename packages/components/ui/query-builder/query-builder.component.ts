@@ -1,0 +1,234 @@
+import {
+    ChangeDetectionStrategy,
+    Component,
+    ElementRef,
+    afterRenderEffect,
+    computed,
+    contentChild,
+    contentChildren,
+    effect,
+    inject,
+    input,
+    isDevMode,
+    model,
+    signal,
+    type TemplateRef,
+} from '@angular/core';
+import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
+import {
+    changeConditionField,
+    createCondition,
+    createGroup,
+    emptyQuery,
+    validateQuery,
+    type QueryCombinator,
+    type QueryCondition,
+    type QueryField,
+    type QueryFieldType,
+    type QueryGroup,
+    type QueryIssue,
+    type QueryOperator,
+} from '../../lib/query';
+import { cn } from '../../lib/utils';
+import { QUERY_BUILDER, type QueryBuilderContext } from './query-builder.context';
+import { QUERY_BUILDER_LOCALES, type QueryBuilderLocale } from './query-builder.locales';
+import {
+    ensureRuleIds,
+    focusAfterRemoval,
+    numberRules,
+    removeRule as withoutRule,
+    replaceRule,
+    updateGroup,
+    type FocusTarget,
+} from './query-builder.tree';
+import { QueryFieldLabelDirective } from './query-field-label.directive';
+import { QueryValueEditorDirective, type QueryValueEditorContext } from './query-value-editor.directive';
+import { QueryGroupComponent } from './sub/query-group.component';
+
+let nextBuilderId = 0;
+
+/**
+ * A nested boolean query editor: groups of conditions joined by AND / OR,
+ * optionally negated, over typed fields. Operators and value editors follow
+ * each field's type. The query is plain JSON — evaluate it with
+ * `evaluateQuery`, or convert it with `toSql` / `toMongo` / `toJsonLogic`.
+ *
+ * ```html
+ * <ui-query-builder [fields]="fields" [(query)]="query" />
+ * ```
+ */
+@Component({
+    selector: 'ui-query-builder',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [QueryGroupComponent],
+    templateUrl: './query-builder.component.html',
+    styleUrl: './query-builder.component.css',
+    providers: [{ provide: QUERY_BUILDER, useExisting: QueryBuilderComponent }],
+    host: {
+        '[class]': 'classes()',
+        '[attr.dir]': 'dir()',
+        'data-slot': 'query-builder',
+    },
+})
+export class QueryBuilderComponent implements QueryBuilderContext {
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+    /** The fields a condition can test. A condition on a field missing here renders as invalid, never dropped. */
+    readonly fields = input.required<readonly QueryField[]>();
+    /**
+     * The query, two-way. Every edit emits a new tree — rules off the edited
+     * path keep their identity — and gives each rule an `id` if it had none.
+     */
+    readonly query = model<QueryGroup>(emptyQuery());
+    /** The most levels of groups, the root included: at the limit "Add group" disappears. */
+    readonly maxDepth = input(3);
+    /** Offers the NOT toggle on each group. */
+    readonly allowNot = input(true);
+    /** Offers "Add group". */
+    readonly allowGroups = input(true);
+    /** The combinators offered; with one, the AND / OR toggle is hidden. */
+    readonly combinators = input<readonly QueryCombinator[]>(['and', 'or']);
+    /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID`. */
+    readonly locale = input<LocaleInput<QueryBuilderLocale>>();
+    /** Extra classes for the host. */
+    readonly class = input('');
+
+    private readonly i18n = createLocaleBindings(this.locale, QUERY_BUILDER_LOCALES);
+    readonly t = this.i18n.t;
+    protected readonly dir = this.i18n.dir;
+
+    private readonly valueEditors = contentChildren(QueryValueEditorDirective);
+    private readonly fieldLabel = contentChild(QueryFieldLabelDirective);
+
+    readonly idPrefix = `query-builder-${++nextBuilderId}`;
+
+    /** The query with an id on every rule: what is rendered and edited. */
+    readonly tree = computed(() => ensureRuleIds(this.query()));
+    readonly fieldIndex = computed(() => new Map(this.fields().map((f) => [f.name, f])));
+    readonly numbers = computed(() => numberRules(this.tree()));
+    /** Every incomplete or invalid condition, in tree order. */
+    readonly issues = computed<QueryIssue[]>(() => validateQuery(this.tree(), this.fields()));
+    /** True when every condition is complete (empty groups are). */
+    readonly valid = computed(() => this.issues().length === 0);
+    readonly issueById = computed(() => new Map(this.issues().map((issue) => [issue.id ?? '', issue])));
+    readonly fieldLabelTemplate = computed<TemplateRef<{ $implicit: QueryField }> | undefined>(() => this.fieldLabel()?.template);
+
+    private readonly announced = signal({ text: '', count: 0 });
+    /**
+     * The text of the polite live region. Every other announcement ends in a
+     * no-break space, so a repeat ("Condition removed" twice) still changes the
+     * region and is spoken again.
+     */
+    readonly announcement = computed(() => {
+        const { text, count } = this.announced();
+        return count % 2 === 0 ? text : `${text}\u00a0`;
+    });
+    private readonly pendingFocus = signal<FocusTarget | null>(null);
+    private readonly warnedFields = new Set<string>();
+
+    protected readonly classes = computed(() => cn('@container block w-full', this.class()));
+
+    /** A dev-mode warning per undeclared field: such a rule renders invalid rather than silently disappearing. */
+    protected readonly warnUndeclared = effect(() => {
+        if (!isDevMode()) return;
+        for (const issue of this.issues()) {
+            if (issue.code === 'unknownField' && !this.warnedFields.has(issue.message)) {
+                this.warnedFields.add(issue.message);
+                console.error(`[query-builder] ${issue.message}`);
+            }
+        }
+    });
+
+    protected readonly applyFocus = afterRenderEffect(() => {
+        const target = this.pendingFocus();
+        if (!target) return;
+        // A rule is a condition row or a nested group: both carry `data-rule-id`.
+        const selector = 'ruleId' in target
+            ? `[data-rule-id="${CSS.escape(target.ruleId)}"]`
+            : `[data-group-key="${CSS.escape(target.groupKey ?? 'root')}"] > [data-slot="query-group-actions"]`;
+        const scope = this.host.nativeElement.querySelector(selector);
+        const control = scope?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])');
+        control?.focus();
+        this.pendingFocus.set(null);
+    });
+
+    // ── QueryBuilderContext ──
+
+    groupLabel(groupKey: string | null, group: QueryGroup): string {
+        const t = this.t();
+        const modes = group.not ? [t.matchNotAll, t.matchNone] : [t.matchAll, t.matchAny];
+        const mode = group.combinator === 'or' ? modes[1] : modes[0];
+        return interpolate(t.group, { n: this.numbers().groups.get(groupKey) ?? 0, mode });
+    }
+
+    conditionNumber(id: string): number {
+        return this.numbers().conditions.get(id) ?? 0;
+    }
+
+    groupNumber(groupKey: string | null): number {
+        return this.numbers().groups.get(groupKey) ?? 0;
+    }
+
+    label(key: 'field' | 'operator' | 'value' | 'valueFrom' | 'valueTo' | 'removeCondition', id: string): string {
+        return interpolate(this.t()[key], { n: this.conditionNumber(id) });
+    }
+
+    operatorLabel(type: QueryFieldType | undefined, operator: QueryOperator): string {
+        const t = this.t();
+        return (type === 'date' ? t.dateOperators[operator] : undefined) ?? t.operators[operator] ?? operator;
+    }
+
+    issueMessage(issue: QueryIssue, condition: QueryCondition): string {
+        return interpolate(this.t().issues[issue.code], { field: condition.field });
+    }
+
+    valueEditorFor(type: QueryFieldType | undefined): TemplateRef<{ $implicit: QueryValueEditorContext }> | undefined {
+        return this.valueEditors().find((editor) => editor.type() === type)?.template;
+    }
+
+    addCondition(groupKey: string | null): void {
+        const condition = createCondition(this.fields()[0]);
+        this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, rules: [...g.rules, condition] })));
+        this.notify(this.t().conditionAdded, { ruleId: condition.id ?? '' });
+    }
+
+    addGroup(groupKey: string | null): void {
+        // A new group starts with the first allowed combinator: with `['or']` it must never be AND.
+        const group = createGroup(this.combinators()[0] ?? 'and');
+        this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, rules: [...g.rules, group] })));
+        this.notify(this.t().groupAdded, { groupKey: group.id ?? null });
+    }
+
+    removeRule(groupKey: string | null, group: QueryGroup, id: string): void {
+        const removed = group.rules.find((r) => r.id === id);
+        const focus = focusAfterRemoval(group, groupKey, id);
+        this.edit(withoutRule(this.tree(), id));
+        this.notify(removed?.type === 'group' ? this.t().groupRemoved : this.t().conditionRemoved, focus);
+    }
+
+    setCombinator(groupKey: string | null, combinator: QueryCombinator): void {
+        this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, combinator })));
+    }
+
+    toggleNot(groupKey: string | null): void {
+        this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, not: !g.not })));
+    }
+
+    updateCondition(next: QueryCondition): void {
+        this.edit(replaceRule(this.tree(), next.id ?? '', next));
+    }
+
+    changeField(condition: QueryCondition, name: string | undefined): void {
+        const field = name === undefined ? undefined : this.fieldIndex().get(name);
+        if (field) this.updateCondition(changeConditionField(condition, field, this.fields()));
+    }
+
+    private edit(next: QueryGroup): void {
+        this.query.set(next);
+    }
+
+    private notify(message: string, focus: FocusTarget): void {
+        this.announced.update(({ count }) => ({ text: message, count: count + 1 }));
+        this.pendingFocus.set(focus);
+    }
+}

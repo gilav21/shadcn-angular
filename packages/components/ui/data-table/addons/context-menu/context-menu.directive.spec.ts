@@ -114,7 +114,7 @@ class FakeHost<T> extends DataTableAddonHost<T> {
     return (row as Record<string, unknown>)[String(key)];
   }
   queryState(): DataTableExportQuery {
-    return { globalFilter: '', columnFilters: {}, sort: { column: '', direction: null }, sortStates: [] };
+    return { globalFilter: '', columnFilters: {}, sort: { column: '', direction: null }, sortStates: [], advancedFilter: null };
   }
   setBusy(): void {}
   busyLabel(): string | null {

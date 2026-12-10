@@ -210,24 +210,24 @@
       "lines": 1
     },
     "autocomplete/autocomplete.component.browser.spec.ts": {
-      "bytes": 9517,
-      "lines": 244
+      "bytes": 10086,
+      "lines": 256
     },
     "autocomplete/autocomplete.component.css": {
       "bytes": 279,
       "lines": 10
     },
     "autocomplete/autocomplete.component.html": {
-      "bytes": 4566,
-      "lines": 91
+      "bytes": 4624,
+      "lines": 92
     },
     "autocomplete/autocomplete.component.spec.ts": {
       "bytes": 32476,
       "lines": 853
     },
     "autocomplete/autocomplete.component.ts": {
-      "bytes": 27347,
-      "lines": 658
+      "bytes": 27574,
+      "lines": 663
     },
     "autocomplete/autocomplete.coverage.spec.ts": {
       "bytes": 8571,
@@ -1610,7 +1610,7 @@
       "lines": 2
     },
     "data-table/addons/context-menu/context-menu.directive.spec.ts": {
-      "bytes": 43167,
+      "bytes": 43189,
       "lines": 1107
     },
     "data-table/addons/context-menu/context-menu.directive.ts": {
@@ -1634,8 +1634,8 @@
       "lines": 2
     },
     "data-table/addons/export/export.directive.spec.ts": {
-      "bytes": 10599,
-      "lines": 318
+      "bytes": 10861,
+      "lines": 325
     },
     "data-table/addons/export/export.directive.ts": {
       "bytes": 4635,
@@ -1666,8 +1666,12 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 15552,
-      "lines": 393
+      "bytes": 13058,
+      "lines": 265
+    },
+    "data-table/data-table-advanced-filter.workload.spec.ts": {
+      "bytes": 7781,
+      "lines": 139
     },
     "data-table/data-table-ai.spec.ts": {
       "bytes": 7476,
@@ -1714,7 +1718,7 @@
       "lines": 62
     },
     "data-table/data-table-query.spec.ts": {
-      "bytes": 7912,
+      "bytes": 7953,
       "lines": 223
     },
     "data-table/data-table-roving-focus.spec.ts": {
@@ -1726,8 +1730,8 @@
       "lines": 41
     },
     "data-table/data-table-view-state.spec.ts": {
-      "bytes": 11643,
-      "lines": 293
+      "bytes": 15700,
+      "lines": 368
     },
     "data-table/data-table-virtual-scroll.spec.ts": {
       "bytes": 7092,
@@ -1742,28 +1746,28 @@
       "lines": 16
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 36720,
-      "lines": 736
+      "bytes": 35673,
+      "lines": 718
     },
     "data-table/data-table.component.css": {
       "bytes": 4973,
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 70418,
-      "lines": 1542
+      "bytes": 70453,
+      "lines": 1543
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 344911,
-      "lines": 7577
+      "bytes": 345352,
+      "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 258829,
-      "lines": 6901
+      "bytes": 260461,
+      "lines": 6918
     },
     "data-table/data-table.coverage.spec.ts": {
-      "bytes": 20093,
-      "lines": 546
+      "bytes": 19950,
+      "lines": 544
     },
     "data-table/data-table.host.spec.ts": {
       "bytes": 7012,
@@ -1774,28 +1778,28 @@
       "lines": 117
     },
     "data-table/data-table.locales.ts": {
-      "bytes": 31241,
-      "lines": 647
+      "bytes": 30278,
+      "lines": 614
     },
     "data-table/data-table.spreadsheet.ts": {
       "bytes": 2430,
       "lines": 56
     },
     "data-table/data-table.stories.ts": {
-      "bytes": 78022,
-      "lines": 1938
+      "bytes": 79037,
+      "lines": 1955
     },
     "data-table/data-table.types.ts": {
-      "bytes": 15722,
-      "lines": 497
+      "bytes": 16951,
+      "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 30995,
-      "lines": 885
+      "bytes": 34533,
+      "lines": 946
     },
     "data-table/index.ts": {
-      "bytes": 675,
-      "lines": 14
+      "bytes": 616,
+      "lines": 13
     },
     "data-table/sub/data-table-cell-flash.directive.ts": {
       "bytes": 2251,
@@ -1840,10 +1844,6 @@
     "data-table/sub/data-table-date-utils.ts": {
       "bytes": 205,
       "lines": 5
-    },
-    "data-table/sub/data-table-filter-builder.component.ts": {
-      "bytes": 11552,
-      "lines": 255
     },
     "data-table/sub/data-table-multiselect-filter.component.html": {
       "bytes": 1461,
@@ -2834,8 +2834,8 @@
       "lines": 2
     },
     "index.ts": {
-      "bytes": 6150,
-      "lines": 182
+      "bytes": 6250,
+      "lines": 185
     },
     "infinite-canvas/addons/node-editor-context-menu/index.ts": {
       "bytes": 156,
@@ -4392,6 +4392,94 @@
     "progress/progress.stories.ts": {
       "bytes": 2217,
       "lines": 68
+    },
+    "query-builder/index.ts": {
+      "bytes": 180,
+      "lines": 5
+    },
+    "query-builder/query-builder.component.browser.spec.ts": {
+      "bytes": 8406,
+      "lines": 159
+    },
+    "query-builder/query-builder.component.css": {
+      "bytes": 69,
+      "lines": 3
+    },
+    "query-builder/query-builder.component.html": {
+      "bytes": 188,
+      "lines": 2
+    },
+    "query-builder/query-builder.component.spec.ts": {
+      "bytes": 32792,
+      "lines": 564
+    },
+    "query-builder/query-builder.component.ts": {
+      "bytes": 9848,
+      "lines": 234
+    },
+    "query-builder/query-builder.context.ts": {
+      "bytes": 2158,
+      "lines": 44
+    },
+    "query-builder/query-builder.locales.ts": {
+      "bytes": 26689,
+      "lines": 663
+    },
+    "query-builder/query-builder.render.workload.spec.ts": {
+      "bytes": 6327,
+      "lines": 128
+    },
+    "query-builder/query-builder.stories.ts": {
+      "bytes": 10135,
+      "lines": 262
+    },
+    "query-builder/query-builder.tree.ts": {
+      "bytes": 4350,
+      "lines": 89
+    },
+    "query-builder/query-field-label.directive.ts": {
+      "bytes": 582,
+      "lines": 19
+    },
+    "query-builder/query-value-editor.directive.ts": {
+      "bytes": 1740,
+      "lines": 43
+    },
+    "query-builder/sub/query-condition.component.html": {
+      "bytes": 2137,
+      "lines": 48
+    },
+    "query-builder/sub/query-condition.component.ts": {
+      "bytes": 3763,
+      "lines": 84
+    },
+    "query-builder/sub/query-control-issue.directive.ts": {
+      "bytes": 2502,
+      "lines": 53
+    },
+    "query-builder/sub/query-control-name.directive.ts": {
+      "bytes": 2385,
+      "lines": 49
+    },
+    "query-builder/sub/query-group.component.css": {
+      "bytes": 421,
+      "lines": 15
+    },
+    "query-builder/sub/query-group.component.html": {
+      "bytes": 2840,
+      "lines": 76
+    },
+    "query-builder/sub/query-group.component.ts": {
+      "bytes": 2580,
+      "lines": 53
+    },
+    "query-builder/sub/query-value-editor.component.html": {
+      "bytes": 3881,
+      "lines": 78
+    },
+    "query-builder/sub/query-value-editor.component.ts": {
+      "bytes": 9005,
+      "lines": 204
     },
     "radar-chart/index.ts": {
       "bytes": 80,
@@ -7240,7 +7328,7 @@
       "lines": 24
     },
     "i18n/i18n.utils.ts": {
-      "bytes": 13532,
+      "bytes": 13527,
       "lines": 324
     },
     "i18n/index.ts": {
@@ -7586,6 +7674,22 @@
     "popover-api-integrity.spec.ts": {
       "bytes": 2298,
       "lines": 51
+    },
+    "query-export.spec.ts": {
+      "bytes": 36952,
+      "lines": 525
+    },
+    "query-export.ts": {
+      "bytes": 32331,
+      "lines": 688
+    },
+    "query.spec.ts": {
+      "bytes": 28535,
+      "lines": 425
+    },
+    "query.ts": {
+      "bytes": 30636,
+      "lines": 708
     },
     "scheduler/__fixtures__/google.ics": {
       "bytes": 2312,

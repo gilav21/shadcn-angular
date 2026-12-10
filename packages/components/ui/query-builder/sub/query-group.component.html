@@ -1,0 +1,76 @@
+<div
+  role="group"
+  data-slot="query-group"
+  [attr.aria-label]="label()"
+  [attr.data-group-key]="groupKey() ?? 'root'"
+  [attr.data-rule-id]="groupKey()"
+  [attr.data-negated]="group().not ? '' : null"
+  class="flex flex-col rounded-md border bg-background data-[negated]:border-dashed"
+>
+  <div data-slot="query-group-header" class="flex flex-wrap items-center">
+    @if (showCombinator()) {
+      <div role="group" data-slot="query-combinator" [attr.aria-label]="t().combinator" class="inline-flex shrink-0 overflow-hidden rounded-md border">
+        @for (combinator of builder.combinators(); track combinator) {
+          <ui-button
+            size="sm"
+            [variant]="group().combinator === combinator ? 'secondary' : 'ghost'"
+            class="rounded-none pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            [aria-pressed]="group().combinator === combinator"
+            (clicked)="builder.setCombinator(groupKey(), combinator)"
+          >{{ combinatorLabel(combinator) }}</ui-button>
+        }
+      </div>
+    }
+    @if (showNot()) {
+      <ui-button
+        size="sm"
+        data-slot="query-not"
+        [variant]="group().not ? 'secondary' : 'outline'"
+        class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        [aria-pressed]="!!group().not"
+        (clicked)="builder.toggleNot(groupKey())"
+      >{{ t().not }}</ui-button>
+    }
+    <ng-content />
+  </div>
+
+  @if (group().rules.length === 0) {
+    <p data-slot="query-group-empty" class="text-sm text-muted-foreground">{{ t().emptyGroup }}</p>
+  }
+
+  @for (rule of group().rules; track rule.id) {
+    @if (rule.type === 'condition') {
+      <ui-query-condition
+        [condition]="rule"
+        (removed)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
+      />
+    } @else {
+      <ui-query-group
+        class="ms-2 @sm:ms-4"
+        [group]="rule"
+        [groupKey]="rule.id ?? ''"
+        [depth]="depth() + 1"
+      >
+        <ui-button
+          size="sm"
+          variant="ghost"
+          class="ms-auto pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          data-slot="query-remove-group"
+          [ariaLabel]="nestedLabel(rule.id ?? '')"
+          (clicked)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
+        ><ui-icon name="x" size="xs" /></ui-button>
+      </ui-query-group>
+    }
+  }
+
+  <div data-slot="query-group-actions" class="flex flex-wrap">
+    <ui-button size="sm" variant="outline" class="pointer-coarse:min-h-11" (clicked)="builder.addCondition(groupKey())">
+      <ui-icon name="plus" size="xs" />{{ t().addCondition }}
+    </ui-button>
+    @if (canAddGroup()) {
+      <ui-button size="sm" variant="ghost" class="pointer-coarse:min-h-11" (clicked)="builder.addGroup(groupKey())">
+        <ui-icon name="plus" size="xs" />{{ t().addGroup }}
+      </ui-button>
+    }
+  </div>
+</div>

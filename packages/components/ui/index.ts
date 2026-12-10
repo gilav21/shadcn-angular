@@ -180,3 +180,6 @@ export type { DocxParseResult, DocxElement, DocxParagraph, DocxTable, DocxImage,
 export { parsePptx } from '../lib/parsers/pptx-parser';
 export type { PptxParseResult, PptxSlide, PptxSlideElement, PptxTextFrame, PptxImageElement, PptxShapeElement, PptxTextRun } from '../lib/parsers/pptx-parser';
 export * from './diff-viewer';
+export * from './query-builder';
+export * from '../lib/query';
+export * from '../lib/query-export';

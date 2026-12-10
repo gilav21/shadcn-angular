@@ -64,12 +64,12 @@ describe('computeClosure (T-1)', () => {
         expect(closure.has('rich-text-editor/full')).toBe(true);
     });
 
-    it('data-table closure equals resolveDependencies of its four roots and has 23 components', () => {
+    it('data-table closure equals resolveDependencies of its four roots and has 27 components', () => {
         const closure = computeClosure('data-table');
         expect(closure).toEqual(
             resolveDependencies([...PACKAGE_ROOTS['data-table']] as ComponentName[]),
         );
-        expect(closure.size).toBe(23);
+        expect(closure.size).toBe(27);
         for (const root of PACKAGE_ROOTS['data-table']) {
             expect(closure.has(root as ComponentName)).toBe(true);
         }
@@ -95,10 +95,10 @@ describe('stagedFiles (T-2)', () => {
         expect(staged).toHaveLength(296);
     });
 
-    it('data-table stages 197 files', () => {
+    it('data-table stages 232 files', () => {
         const staged = stagedFiles('data-table');
         expect(new Set(staged.map((f) => f.dest))).toEqual(expectedDests('data-table'));
-        expect(staged).toHaveLength(197);
+        expect(staged).toHaveLength(232);
     });
 
     // `sync-registry` never puts a `.spec.ts` / `.stories.ts` into `files[]`, so
@@ -238,15 +238,18 @@ describe('renderPublicApi (T-5)', () => {
     // first (and, for rte, that addons/full comes last). The order among the
     // addons themselves carries no meaning, so asserting it would pin an
     // incidental detail and cry wolf on a legitimate refactor.
-    it('data-table re-exports the base barrel and its three addon barrels', () => {
+    it('data-table re-exports the base barrel, its three addon barrels, the query builder and the query model', () => {
         const lines = renderPublicApi('data-table')
             .split('\n')
             .filter((l) => l.startsWith('export *'));
         expect(lines[0]).toBe("export * from './ui/data-table';");
         expect(lines.slice(1).sort((a, b) => a.localeCompare(b))).toEqual([
+            "export * from './lib/query-export';",
+            "export * from './lib/query';",
             "export * from './ui/data-table/addons/context-menu';",
             "export * from './ui/data-table/addons/export';",
             "export * from './ui/data-table/addons/pivot';",
+            "export * from './ui/query-builder';",
         ]);
     });
 
@@ -282,7 +285,8 @@ describe('renderPublicApi (T-5)', () => {
             for (const line of renderPublicApi(id).split('\n')) {
                 const match = /export \* from '\.\/(.+)';/.exec(line);
                 if (!match) continue;
-                expect(dests.has(`${match[1]}/index.ts`), match[1]).toBe(true);
+                const file = match[1].startsWith('lib/') ? `${match[1]}.ts` : `${match[1]}/index.ts`;
+                expect(dests.has(file), match[1]).toBe(true);
             }
         }
     });

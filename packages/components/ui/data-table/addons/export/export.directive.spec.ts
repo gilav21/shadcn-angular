@@ -43,6 +43,7 @@ class FakeHost<T> extends DataTableAddonHost<T> {
     columnFilters: {},
     sort: { column: '', direction: null },
     sortStates: [],
+    advancedFilter: null,
   };
   readonly busyCalls: (string | null)[] = [];
   private _busy: string | null = null;
@@ -282,6 +283,11 @@ describe('DataTableExportDirective', () => {
       columnFilters: { name: 'Bob' },
       sort: { column: 'score', direction: 'desc' },
       sortStates: [],
+      advancedFilter: {
+        type: 'group',
+        combinator: 'and',
+        rules: [{ type: 'condition', field: 'score', operator: 'gte', value: 30 }],
+      },
     };
     const provider = vi.fn<ExportDataProvider<Row>>(async () => []);
     const { comp, fixture } = setup(host);
@@ -299,6 +305,7 @@ describe('DataTableExportDirective', () => {
     expect(query.globalFilter).toBe('Alice');
     expect(query.columnFilters).toEqual({ name: 'Bob' });
     expect(query.sort).toEqual({ column: 'score', direction: 'desc' });
+    expect(query.advancedFilter).toEqual(host.query.advancedFilter);
     vi.restoreAllMocks();
   });
 
