@@ -1,13 +1,15 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
-import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange } from './rules';
+import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
 import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
 import { expandWindows } from './markings';
 import { concurrency, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
-import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
-import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
+import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
+import { CLINIC_APPOINTMENTS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
+import { GROUP_SIZE, ROOM_SEATS, TIMETABLE_LECTURES, TIMETABLE_MARKINGS, TIMETABLE_ZONE } from './__fixtures__/university-timetable';
+import type { Lecture } from './__fixtures__/university-timetable';
 import type { Appt } from './__fixtures__/clinic-appointments';
 import { CONTRACTS, ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, WORKERS, berlin } from './__fixtures__/hospital-roster';
 import type { Shift } from './__fixtures__/hospital-roster';
@@ -258,6 +260,51 @@ describe('previewChange', () => {
         const unassigned = byKey('open-21');
         const diff = previewChange({ ...state, rules: [noDoubleBooking<Shift>({ dimension: 'worker' })] }, { remove: [unassigned.key], add: [moved(unassigned, 1)] });
         expect(diff).toEqual({ added: [], removed: [] });
+    });
+});
+
+describe('validateSchedule (T-17)', () => {
+    const found = (violations: readonly SchedulerViolation[]): string[] => violations.map(v => `${v.ruleId} ${v.key ?? ''}`);
+
+    it('finds on the stored roster what the scheduler shows: the double booking, the short rest, the long week, the open shift, the vacation', () => {
+        const { violations } = validateSchedule(ROSTER_SHIFTS, { adapter: shiftAdapter, rules: ROSTER_RULES, range: ROSTER_RANGE, timeZone: ROSTER_ZONE, weekStartsOn: 1, markings: [ROSTER_VACATION] });
+        expect(found(violations)).toEqual([
+            'noDoubleBooking:worker w12', 'minGap:worker w06', 'maxMinutesPerPeriod:worker:week w11', 'requireDimension:worker ', 'respectBlocks w09',
+        ]);
+    });
+
+    it('on the timetable: the full room and the double-booked teacher, and no class on a holiday the markings skip', () => {
+        const firstWeek = { start: Date.parse('2026-03-01T23:00:00Z'), end: Date.parse('2026-03-08T23:00:00Z') };
+        const rules = [
+            concurrency<Lecture>({ dimension: 'room', weight: lecture => GROUP_SIZE[lecture.groupId], levels: [{ atLeast: room => ROOM_SEATS[room] + 1, severity: 'error' }] }),
+            noDoubleBooking<Lecture>({ dimension: 'teacher' }),
+        ];
+        const base = { adapter: lectureAdapter, rules, timeZone: TIMETABLE_ZONE, markings: TIMETABLE_MARKINGS };
+        expect(found(validateSchedule(TIMETABLE_LECTURES, { ...base, range: firstWeek }).violations)).toEqual(['concurrency:room R3', 'noDoubleBooking:teacher t-levi']);
+        // g1 has CS101 and MA201 every Monday; on Easter Monday both are skipped.
+        const twoOnMonday = [maxPerPeriod<Lecture>({ dimension: 'group', period: 'day', max: 1, measure: 'count' })];
+        const easterWeek = { start: Date.parse('2026-04-05T22:00:00Z'), end: Date.parse('2026-04-12T22:00:00Z') };
+        expect(validateSchedule(TIMETABLE_LECTURES, { ...base, rules: twoOnMonday, range: easterWeek }).violations).toEqual([]);
+        expect(validateSchedule(TIMETABLE_LECTURES, { ...base, rules: twoOnMonday, range: easterWeek, markings: [] }).violations.map(v => v.key)).toEqual(['g1']);
+    });
+
+    it('on the clinic: the overbooked doctor and the appointment in lunch', () => {
+        const week = { start: jerusalem(6, 0), end: jerusalem(13, 0) };
+        const rules = [noDoubleBooking<Appt>({ dimension: 'doctor', severity: 'error' }), respectBlocks<Appt>()];
+        const { violations } = validateSchedule(CLINIC_APPOINTMENTS, { adapter: apptAdapter, rules, range: week, timeZone: CLINIC_ZONE, markings: CLINIC_LUNCH });
+        expect(violations.map(v => [v.ruleId, v.key, v.occurrenceKeys])).toEqual([
+            ['noDoubleBooking:doctor', 'dr-a', ['appt-01', 'appt-02']],
+            ['respectBlocks', 'dr-a', ['appt-04']],
+        ]);
+    });
+
+    it('reads the items the rules look around for: a week that began before the range', () => {
+        // The T-16 week (8 h on Sunday 22 March, 33 h Monday to Thursday) seen from Monday 23 March, weeks starting on Sunday.
+        const shifts: Shift[] = [22, 23, 24, 25, 26].map(day => nurseShift(`w02-${day}`, 'w02', day));
+        shifts.push({ ...shifts[1], id: 'w02-23-extra', startsAt: berlin(23, 17), endsAt: berlin(23, 18) });
+        const range = { start: Date.parse(berlin(23, 0)), end: Date.parse(berlin(28, 0)) };
+        const rules = [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 })];
+        expect(validateSchedule(shifts, { adapter: shiftAdapter, rules, range, timeZone: ROSTER_ZONE, weekStartsOn: 0 }).violations.map(v => v.value)).toEqual([41 * 60]);
     });
 });
 

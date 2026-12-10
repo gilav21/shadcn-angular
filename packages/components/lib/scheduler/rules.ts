@@ -10,6 +10,7 @@ import { devWarn } from './dev';
 import type { SchedulerItemType } from './item-types';
 import { expandMarkings, intersects } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
+import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { MINUTE } from './rule-measures';
 import { ruleMessages } from './rules.locales';
@@ -439,6 +440,30 @@ export function evaluateRules<T>(occurrences: readonly Occurrence<T>[], rules: r
     const env = environment(options);
     const violations = rules.flatMap(rule => runRule(rule, occurrences, env));
     return { violations, byOccurrence: indexByOccurrence(violations) };
+}
+
+/** Options of `validateSchedule`: the rules' options with the rules themselves and the display zone. */
+export interface ValidateScheduleOptions<T> extends Omit<RulesOptions<T>, 'zone'> {
+    rules: readonly SchedulerRule<T>[];
+    /** The zone days and weeks are counted in, as the scheduler's `timeZone`. */
+    timeZone: string;
+}
+
+/**
+ * Checks stored items against rules in one call, with no Angular: places them
+ * over the range the rules read (skip markings applied) and evaluates. A
+ * server runs it on the same items, rules and options as the scheduler, so it
+ * reports exactly the violations the UI shows.
+ *
+ * @example
+ * const { violations } = validateSchedule(shifts, { adapter: shiftAdapter, rules: shiftRules, range: week, timeZone: 'Europe/Berlin' });
+ * if (violations.some(v => v.severity === 'error')) throw new Error(violations[0].message);
+ */
+export function validateSchedule<T>(items: readonly T[], options: ValidateScheduleOptions<T>): RuleEvaluation {
+    const { rules, timeZone, ...rest } = options;
+    const rulesOptions: RulesOptions<T> = { ...rest, zone: timeZone };
+    const { occurrences } = toOccurrences(items, options.adapter, evaluationRange(rules, rulesOptions), timeZone, options.markings);
+    return evaluateRules(occurrences, rules, rulesOptions);
 }
 
 // ── Preview ──
