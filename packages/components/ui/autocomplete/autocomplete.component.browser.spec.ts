@@ -214,6 +214,12 @@ describe('AutocompleteComponent — keys on a chip remove button', () => {
         };
     }
 
+    it('names each remove button after its chip, so a screen reader says which one it removes', async () => {
+        const { removers } = await render();
+
+        expect(Array.from(removers(), (button) => button.getAttribute('aria-label'))).toEqual(['Delete Apple', 'Delete Banana']);
+    });
+
     it.each(['{Enter}', ' '])('removes that chip on %j and returns focus to the text box', async (key) => {
         const { fixture, input, removers } = await render();
         let heardOutside = 0;

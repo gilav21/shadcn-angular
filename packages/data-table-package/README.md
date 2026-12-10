@@ -113,6 +113,20 @@ export class SalesComponent {
 
 Each is optional — add only the attributes you want.
 
+## Advanced filter and the query builder
+
+`[enableAdvancedFilter]="true"` adds a Filter button that opens a
+`ui-query-builder` over your columns. `[(advancedFilter)]` holds the tree as a
+`QueryGroup`; set a column's `filterType` (and `filterOptions` for a `select`)
+to choose how it compares. The package also exports the builder itself
+(`QueryBuilderComponent`), the query model (`QueryGroup`, `QueryField`, …), the
+evaluator (`evaluateQuery`, `compileQuery`) and the server exporters (`toSql`,
+`toMongo`, `toJsonLogic`), so a server can apply the same filter:
+
+```ts
+import { toSql, type QueryGroup } from '@gilav21/shadcn-angular-data-table';
+```
+
 ## Locale, RTL and density
 
 `[locale]` is set per table instance, and RTL follows the document direction.

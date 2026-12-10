@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, 
 import { DocsForComponent } from '../../docs/docs-for.component';
 import { CommonModule } from '@angular/common';
 import { delay, of } from 'rxjs';
+import type { QueryGroup } from '../../../../../packages/components/lib/query';
 import {
   BadgeComponent,
   ButtonComponent,
@@ -884,6 +885,48 @@ export class DataTableDemoComponent {
     { accessorKey: 'email', header: 'Billing email address', minWidth: '200px' },
     { accessorKey: 'status', header: 'Payment status', minWidth: '140px' },
   ];
+
+  /** The payment columns with filter types: amount compares as a number, status offers its four values. */
+  readonly advancedFilterColumns = computed<ColumnDef<Payment>[]>(() =>
+    this.paymentColumns().map((column) => {
+      if (column.accessorKey === 'amount') return { ...column, filterType: 'number' };
+      if (column.accessorKey !== 'status') return column;
+      return {
+        ...column,
+        filterType: 'select',
+        filterOptions: ['pending', 'processing', 'success', 'failed'].map((value) => ({ label: value, value })),
+      };
+    }),
+  );
+
+  /** Two-way bound: amount > 500 AND (status = success OR client contains "ben"). */
+  readonly paymentFilter = signal<QueryGroup | null>({
+    type: 'group',
+    combinator: 'and',
+    rules: [
+      { type: 'condition', field: 'amount', operator: 'gt', value: 500 },
+      {
+        type: 'group',
+        combinator: 'or',
+        rules: [
+          { type: 'condition', field: 'status', operator: 'equals', value: 'success' },
+          { type: 'condition', field: 'clientName', operator: 'contains', value: 'ben' },
+        ],
+      },
+    ],
+  });
+
+  readonly advancedFilterCode = [
+    "columns: ColumnDef<Payment>[] = [",
+    "  { accessorKey: 'amount', header: 'Amount', filterType: 'number' },",
+    "  { accessorKey: 'status', header: 'Status', filterType: 'select',",
+    "    filterOptions: [{ label: 'Success', value: 'success' }, { label: 'Failed', value: 'failed' }] },",
+    "  { accessorKey: 'clientName', header: 'Client' },   // no type: text, plus > < between",
+    "];",
+    "",
+    "<ui-data-table [data]=\"payments\" [columns]=\"columns\"",
+    "               [enableAdvancedFilter]=\"true\" [(advancedFilter)]=\"filter\" />",
+  ].join('\n');
 
   readonly minWidthCode = [
     "columns: ColumnDef<Payment>[] = [",

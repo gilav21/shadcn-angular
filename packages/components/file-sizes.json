@@ -210,24 +210,24 @@
       "lines": 1
     },
     "autocomplete/autocomplete.component.browser.spec.ts": {
-      "bytes": 9517,
-      "lines": 244
+      "bytes": 9812,
+      "lines": 250
     },
     "autocomplete/autocomplete.component.css": {
       "bytes": 279,
       "lines": 10
     },
     "autocomplete/autocomplete.component.html": {
-      "bytes": 4566,
-      "lines": 91
+      "bytes": 4624,
+      "lines": 92
     },
     "autocomplete/autocomplete.component.spec.ts": {
       "bytes": 32476,
       "lines": 853
     },
     "autocomplete/autocomplete.component.ts": {
-      "bytes": 27347,
-      "lines": 658
+      "bytes": 27574,
+      "lines": 663
     },
     "autocomplete/autocomplete.coverage.spec.ts": {
       "bytes": 8571,
@@ -1786,8 +1786,8 @@
       "lines": 56
     },
     "data-table/data-table.stories.ts": {
-      "bytes": 78022,
-      "lines": 1938
+      "bytes": 79037,
+      "lines": 1955
     },
     "data-table/data-table.types.ts": {
       "bytes": 16951,
@@ -4369,6 +4369,10 @@
       "bytes": 6327,
       "lines": 128
     },
+    "query-builder/query-builder.stories.ts": {
+      "bytes": 9406,
+      "lines": 243
+    },
     "query-builder/query-builder.tree.ts": {
       "bytes": 4350,
       "lines": 89
@@ -4390,8 +4394,8 @@
       "lines": 84
     },
     "query-builder/sub/query-control-issue.directive.ts": {
-      "bytes": 2379,
-      "lines": 52
+      "bytes": 2502,
+      "lines": 53
     },
     "query-builder/sub/query-control-name.directive.ts": {
       "bytes": 2385,

@@ -38,7 +38,8 @@ export class QueryControlIssueDirective {
 
     private readonly apply = (): void => {
         const id = this.issueId();
-        for (const control of this.host.querySelectorAll<HTMLElement>(QUERY_CONTROL_SELECTOR)) {
+        // Array.from: a NodeList is iterable only with the dom.iterable lib, which a consumer may not enable.
+        for (const control of Array.from(this.host.querySelectorAll<HTMLElement>(QUERY_CONTROL_SELECTOR))) {
             if (id) markInvalid(control, id);
             else if (control.dataset['queryIssue'] !== undefined) clearInvalid(control);
         }

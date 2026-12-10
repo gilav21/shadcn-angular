@@ -13238,8 +13238,8 @@
       "npmDependencies": [],
       "snippet": "<ui-query-builder [fields]=\"[]\" />",
       "snippetSkipReason": "",
-      "demoRoute": null,
-      "demoFile": null,
+      "demoRoute": "query-builder",
+      "demoFile": "demo/src/app/demos/inputs/query-builder-demo.component.ts",
       "api": [
         {
           "className": "QueryBuilderComponent",

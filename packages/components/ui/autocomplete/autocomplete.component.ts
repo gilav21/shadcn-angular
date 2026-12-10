@@ -344,6 +344,11 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
      * `[object Object]` rather than throwing. Used for chips, the closed input
      * text and the highlighted row label.
      */
+    /** The accessible name of a selected item's remove button: "Delete Germany", in the locale's words. */
+    protected removeLabel(item: T): string {
+        return `${this.t().delete} ${this.getDisplayValue(item)}`;
+    }
+
     getDisplayValue(option: T): string {
         const displayFn = this.displayWith();
         if (typeof displayFn !== 'function') {

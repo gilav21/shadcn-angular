@@ -20,6 +20,7 @@
                     type="button"
                     class="cursor-pointer disabled:cursor-not-allowed rounded-full p-0.5 pointer-coarse:size-11 hover:bg-secondary-foreground/20 inline-flex items-center justify-center bg-transparent border-0"
                     data-slot="chip-remove"
+                    [attr.aria-label]="removeLabel(item)"
                     [disabled]="isDisabled()"
                     (click)="removeItem(item, $event)"
                   >

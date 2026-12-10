@@ -268,7 +268,7 @@ const meta: Meta<DataTableComponent<User>> = {
         localFiltering: { control: 'boolean', description: 'Filter the data client-side. Set false for server-driven filtering via (filterChange).' },
         globalFilter: { control: false, description: 'Global (toolbar search box) filter text (model, two-way bound). Driven by typing in the toolbar.' },
         columnFilters: { control: false, description: 'Per-column filter values keyed by accessorKey (model, two-way bound). Driven by per-column filter UI.' },
-        advancedFilter: { control: false, description: 'Active AND/OR advanced-filter tree (model, two-way bound). Driven by the advanced-filter builder UI.' },
+        advancedFilter: { control: false, description: 'The advanced filter: a QueryGroup from lib/query (two-way bound), edited in the toolbar\'s ui-query-builder. Conditions name a column\'s accessorKey as `field`.' },
         loading: { control: 'boolean', description: 'Shows the busy overlay/loader while true.' },
         skeleton: { control: 'boolean', description: 'Renders a skeleton placeholder (toolbar + N rows) instead of the table.' },
         skeletonRows: { control: 'number', description: 'Number of skeleton row placeholders when [skeleton]="true".' },
@@ -359,7 +359,7 @@ const meta: Meta<DataTableComponent<User>> = {
         virtualAutoColumnWidth: { control: 'number', min: 20, max: 1000, step: 10, description: 'Estimated px width for "auto" columns during virtual scroll.' },
         aiProvider: { control: false, description: 'Bring-your-own AI provider hook powering natural-language filter and AI column-fill.' },
         enableNlFilter: { control: 'boolean', description: 'Shows the natural-language filter box in the toolbar (requires aiProvider).' },
-        enableAdvancedFilter: { control: 'boolean', description: 'Shows the AND/OR advanced-filter builder button in the toolbar.' },
+        enableAdvancedFilter: { control: 'boolean', description: 'Shows the Filter button in the toolbar, which opens a ui-query-builder over the columns (typed by each column\'s filterType, else editType).' },
         pageSizeOptions: { control: 'object', description: 'Page-size choices offered by the pagination footer.' },
         showPageSizeSelector: { control: 'boolean', description: 'Shows the rows-per-page selector in the pagination footer.' },
     },
@@ -793,13 +793,19 @@ export const WithFloatingFilters: Story = {
     },
 };
 
-export const AdvancedFilterBuilder: Story = {
+/**
+ * The toolbar's Filter button opens a ui-query-builder over the columns. Role
+ * is typed as a select through `filterType` / `filterOptions`; the other
+ * columns declare no type and compare as text. Starts with
+ * "role is Admin or Manager, and the name does not contain 'Doe'".
+ */
+export const AdvancedFilter: Story = {
     render: (args) => ({
         props: args,
         template: `
-            <div class="h-[600px] w-full p-4">
+            <div class="h-[350px] sm:h-[450px] md:h-[600px] w-full p-4">
                 <p class="mb-2 text-sm text-muted-foreground">
-                    Open the funnel icon in the toolbar to build an AND/OR condition tree.
+                    Open Filter in the toolbar to edit the condition tree.
                 </p>
                 <ui-data-table
                     [data]="data"
@@ -807,13 +813,24 @@ export const AdvancedFilterBuilder: Story = {
                     [showToolbar]="showToolbar"
                     [showPagination]="showPagination"
                     [enableAdvancedFilter]="enableAdvancedFilter"
+                    [(advancedFilter)]="advancedFilter"
                 />
             </div>
         `,
     }),
     args: {
         data: sampleData,
-        columns: columns,
+        columns: columns.map((column) => (column.accessorKey === 'role'
+            ? { ...column, filterType: 'select', filterOptions: ['Admin', 'Manager', 'User'].map((value) => ({ label: value, value })) }
+            : column)),
+        advancedFilter: {
+            type: 'group',
+            combinator: 'and',
+            rules: [
+                { type: 'condition', field: 'role', operator: 'in', value: ['Admin', 'Manager'] },
+                { type: 'condition', field: 'name', operator: 'notContains', value: 'Doe' },
+            ],
+        },
         showToolbar: true,
         showPagination: true,
         enableAdvancedFilter: true,

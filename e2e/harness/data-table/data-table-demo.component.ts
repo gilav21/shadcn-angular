@@ -23,6 +23,14 @@ interface Row {
                 [showPagination]="false"
             />
             <p data-testid="first-name">{{ rows()[0].name }}</p>
+            <ui-data-table
+                data-testid="filter-table"
+                [data]="rows()"
+                [columns]="filterColumns"
+                [enableAdvancedFilter]="true"
+                [showColumnVisibilityToggle]="false"
+                [showPagination]="false"
+            />
         </main>
     `,
 })
@@ -37,5 +45,11 @@ export class DataTableDemoComponent {
         { accessorKey: 'id',    header: 'ID',    enableSorting: true },
         { accessorKey: 'name',  header: 'Name',  enableSorting: true },
         { accessorKey: 'score', header: 'Score', enableSorting: true },
+    ];
+
+    /** The advanced filter compares Score as a number. */
+    protected readonly filterColumns: ColumnDef<Row>[] = [
+        { accessorKey: 'name', header: 'Name' },
+        { accessorKey: 'score', header: 'Score', filterType: 'number' },
     ];
 }
