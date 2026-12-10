@@ -921,7 +921,7 @@ export class DataTableDemoComponent {
     "  { accessorKey: 'amount', header: 'Amount', filterType: 'number' },",
     "  { accessorKey: 'status', header: 'Status', filterType: 'select',",
     "    filterOptions: ['success', 'processing', 'pending', 'failed'].map((s) => ({ label: s, value: s })) },",
-    "  { accessorKey: 'clientName', header: 'Client' },   // no type: text, plus > < between",
+    "  { accessorKey: 'clientName', header: 'Client' },   // no type: text (for > < between, set filterType: 'number')",
     "];",
     "",
     "<ui-data-table [data]=\"payments\" [columns]=\"columns\"",
