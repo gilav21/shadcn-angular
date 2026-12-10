@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+    compileFormSchema,
     defaultFormValue,
     formFields,
     pruneHiddenValues,
     resolveLocalizedText,
     validateFormSchema,
+    validateFieldValue,
     validateFormValue,
     visibleFieldKeys,
     type FormCustomValidator,
@@ -47,6 +49,7 @@ const single = (...nodes: FormFieldNode[]): FormSchema => ({ version: 1, nodes }
 describe('T-3 validateFormValue', () => {
     it('a complete application has no errors; an empty one fails exactly the required and minimum checks', () => {
         expect(validateFormValue(JOB_APPLICATION, ADA)).toEqual({});
+        expect(validateFormValue(JOB_APPLICATION, { ...ADA, firstName: 'A'.repeat(50), skills: ['angular', 'css'] })).toEqual({});
 
         const empty = defaultFormValue(JOB_APPLICATION);
         expect(codes(validateFormValue(JOB_APPLICATION, empty))).toEqual({
@@ -100,6 +103,41 @@ describe('T-3 validateFormValue', () => {
         const base = { ...defaultFormValue(INSURANCE_CLAIM), incidentDate: '2026-03-02', amount: 900, description: 'A burst pipe flooded the kitchen floor.', signature: 'data:image/png;base64,AAAA', agree: true };
         expect(validateFormValue(INSURANCE_CLAIM, { ...base, policyNumber: 'hm-123456' })).toEqual({});
         expect(codes(validateFormValue(INSURANCE_CLAIM, { ...base, policyNumber: 'ref HM-123456' }))).toEqual({ policyNumber: ['pattern'] });
+
+        // A global flag would make RegExp.test stateful: the same value would pass, then fail.
+        const global = single(field({ key: 'code', type: 'text', validators: [{ kind: 'pattern', value: '[a-z]{3}', flags: 'gi' }] }));
+        expect(validateFormValue(global, { code: 'ABC' })).toEqual({});
+        expect(validateFormValue(global, { code: 'ABC' })).toEqual({});
+    });
+
+    it('a rating of 0 is "not rated" for required; a number 0 is a value', () => {
+        const schema = single(
+            field({ key: 'stars', type: 'rating', validators: [{ kind: 'required' }] }),
+            field({ key: 'children', type: 'number', validators: [{ kind: 'required' }] }),
+        );
+        expect(codes(validateFormValue(schema, { stars: 0, children: 0 }))).toEqual({ stars: ['required'] });
+        expect(validateFormValue(schema, { stars: 4, children: 0 })).toEqual({});
+    });
+
+    it('validateFieldValue reads the whole form only for a custom validator', () => {
+        let reads = 0;
+        const form = (): FormValue => {
+            reads++;
+            return { password: 'secret-1', confirm: 'secret-2' };
+        };
+        const same: FormCustomValidator = (value, context) => (value === context.value['password'] ? null : 'Passwords differ');
+        const compiled = compileFormSchema(single(
+            field({ key: 'password', type: 'password', validators: [{ kind: 'minLength', value: 8 }] }),
+            field({ key: 'confirm', type: 'password', validators: [{ kind: 'custom', name: 'same' }] }),
+        ));
+        const state = { visible: true, enabled: true, required: false };
+        const [password, confirm] = compiled.fields;
+
+        expect(validateFieldValue(password, state, { value: 'secret-1', form })).toEqual([]);
+        expect(reads).toBe(0);
+        expect(validateFieldValue(confirm, state, { value: 'secret-2', form }, { validators: { same } }).map((e) => e.code)).toEqual(['same']);
+        expect(reads).toBe(1);
+        expect(compiled.fields.map((f) => f.dependencies)).toEqual([[], []]);
     });
 
     it('optional checks pass an empty value; required treats whitespace, false, [] and null as empty', () => {
@@ -189,6 +227,7 @@ describe('T-3 validateFormValue', () => {
             field({ key: 'at', type: 'time', validators: [{ kind: 'min', value: '09:00' }, { kind: 'max', value: '17:30' }] }),
         );
         expect(validateFormValue(schema, { qty: 9, from: '2026-12-10', at: '17:30' })).toEqual({});
+        expect(validateFormValue(schema, { qty: 2, from: '2026-12-01', at: '09:00' })).toEqual({});
         expect(codes(validateFormValue(schema, { qty: 11, from: '2026-11-30', at: '08:59' }))).toEqual({ qty: ['max'], from: ['min'], at: ['min'] });
         expect(codes(validateFormValue(schema, { qty: 1, from: '2027-01-01', at: '18:00' }))).toEqual({ qty: ['min'], from: ['max'], at: ['max'] });
     });
@@ -231,10 +270,9 @@ describe('defaults, visibility and pruning', () => {
 
     it('pruneHiddenValues drops hidden keys and keys no field declares', () => {
         const value = { ...ADA, needsVisa: false, visaType: 'skilled', legacy: 'x' };
-        const pruned = pruneHiddenValues(JOB_APPLICATION, value);
-        expect(Object.keys(pruned)).not.toContain('visaType');
-        expect(Object.keys(pruned)).not.toContain('legacy');
-        expect(pruned['firstName']).toBe('Ada');
+        const expected: FormValue = { ...ADA, needsVisa: false, portfolio: '', cv: [] };
+        delete expected['visaType'];
+        expect(pruneHiddenValues(JOB_APPLICATION, { ...value, portfolio: '', cv: [] })).toEqual(expected);
     });
 
     it('field keys are opaque: dots and Unicode are plain names, never paths', () => {
@@ -312,19 +350,89 @@ describe('T-12 validateFormSchema (unit)', () => {
         expect(issues({ version: 1, nodes: [] })).toEqual([]);
     });
 
-    it('reports a rule that refers to its own field and a visibility cycle', () => {
+    it('reports a rule that refers to its own field, and a visibility loop even when its rule also names an unknown field', () => {
         const rule = (other: string) => ({ type: 'group', combinator: 'and', rules: [{ type: 'condition', field: other, operator: 'isNotEmpty' }] });
         expect(issues({
             version: 1,
             nodes: [
-                { kind: 'field', key: 'a', type: 'text', label: 'A', visibleWhen: rule('b') },
-                { kind: 'field', key: 'b', type: 'text', label: 'B', visibleWhen: { type: 'group', combinator: 'or', rules: [...rule('a').rules, ...rule('ghost').rules] } },
+                { kind: 'field', key: 'a', type: 'text', label: 'A', visibleWhen: { type: 'group', combinator: 'or', rules: [...rule('b').rules, ...rule('ghost').rules] } },
+                { kind: 'field', key: 'b', type: 'text', label: 'B', visibleWhen: rule('a') },
                 { kind: 'field', key: 'c', type: 'text', label: 'C', enabledWhen: rule('c') },
             ],
         })).toEqual([
+            { path: 'nodes[0].visibleWhen', code: 'unknownRuleField' },
             { path: 'nodes[0].visibleWhen', code: 'ruleCycle' },
-            { path: 'nodes[1].visibleWhen', code: 'unknownRuleField' },
             { path: 'nodes[2].enabledWhen', code: 'ruleCycle' },
+        ]);
+    });
+
+    it('never throws on malformed JSON: each broken object becomes an issue with its path', () => {
+        expect(issues(null)).toEqual([{ path: '', code: 'invalidShape' }]);
+        expect(issues({
+            version: 1,
+            steps: [
+                { title: 'No nodes' },
+                null,
+                {
+                    title: 'Broken parts',
+                    nodes: [
+                        null,
+                        { kind: 'section', nodes: 'name, email' },
+                        { kind: 'field', key: 'a', type: 'text', label: 'A', validators: { kind: 'required' } },
+                        { kind: 'field', key: 'b', type: 'text', label: 'B', validators: [null], visibleWhen: { type: 'condition', field: 'a', operator: 'isNotEmpty' } },
+                        { kind: 'field', key: 'c', type: 'text', label: 'C', enabledWhen: { type: 'group', combinator: 'and', rules: [null] } },
+                    ],
+                },
+            ],
+        })).toEqual([
+            { path: 'steps[0].nodes', code: 'invalidShape' },
+            { path: 'steps[1]', code: 'invalidShape' },
+            { path: 'steps[2].nodes[0]', code: 'invalidShape' },
+            { path: 'steps[2].nodes[1].nodes', code: 'invalidShape' },
+            { path: 'steps[2].nodes[2].validators', code: 'invalidShape' },
+            { path: 'steps[2].nodes[3].validators[0].kind', code: 'unknownValidator' },
+            { path: 'steps[2].nodes[3].visibleWhen', code: 'invalidRule' },
+            { path: 'steps[2].nodes[4].enabledWhen', code: 'invalidRule' },
+        ]);
+    });
+
+    it('reports a bound that does not suit its field, so the check would never run', () => {
+        expect(issues(single(
+            field({ key: 'age', type: 'number', validators: [{ kind: 'min', value: '18' }] }),
+            field({ key: 'born', type: 'date', validators: [{ kind: 'max', value: 2008 }] }),
+            field({ key: 'at', type: 'time', validators: [{ kind: 'min', value: '9am' }] }),
+            field({ key: 'name', type: 'text', validators: [{ kind: 'minLength', value: '3' } as never, { kind: 'max', value: 10 }] }),
+            field({ key: 'tags', type: 'tags', validators: [{ kind: 'maxItems', value: -1 }] }),
+            field({ key: 'code', type: 'text', validators: [{ kind: 'pattern', value: 42 } as never] }),
+            field({ key: 'score', type: 'stars', validators: [{ kind: 'min', value: true } as never] }),
+        ), { fieldTypes: [{ type: 'stars', component: class {} }] })).toEqual([
+            { path: 'nodes[0].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[1].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[2].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[3].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[3].validators[1].value', code: 'invalidBound' },
+            { path: 'nodes[4].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[5].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[6].validators[0].value', code: 'invalidBound' },
+        ]);
+        expect(issues(single(
+            field({ key: 'at', type: 'time', validators: [{ kind: 'min', value: '09:00' }] }),
+            field({ key: 'score', type: 'stars', validators: [{ kind: 'min', value: 1 }, { kind: 'max', value: 'five' }] }),
+        ), { fieldTypes: [{ type: 'stars', component: class {} }] })).toEqual([]);
+    });
+
+    it("checks every rule condition as the query builder does: an operator the field's type lacks, a missing value", () => {
+        const when = (fieldKey: string, operator: string, value?: unknown) => ({ type: 'group' as const, combinator: 'and' as const, rules: [{ type: 'condition' as const, field: fieldKey, operator: operator as 'equals', value }] });
+        expect(issues(single(
+            field({ key: 'company', type: 'switch' }),
+            field({ key: 'opens', type: 'time' }),
+            field({ key: 'vat', type: 'text', visibleWhen: when('company', 'contains', 'x') }),
+            field({ key: 'early', type: 'switch', visibleWhen: when('opens', 'lt', '08:00') }),
+            field({ key: 'size', type: 'number', requiredWhen: when('vat', 'equals') }),
+        ))).toEqual([
+            { path: 'nodes[2].visibleWhen', code: 'invalidRule' },
+            { path: 'nodes[3].visibleWhen', code: 'invalidRule' },
+            { path: 'nodes[4].requiredWhen', code: 'invalidRule' },
         ]);
     });
 
@@ -342,6 +450,11 @@ describe('T-12 validateFormSchema (unit)', () => {
         );
         expect([...visibleFieldKeys(gated, { score: 2, mood: 'SAD' }, [stars])]).toEqual(['score', 'mood', 'why', 'which']);
         expect([...visibleFieldKeys(gated, { score: 10, mood: 'happy' }, [stars])]).toEqual(['score', 'mood']);
+
+        const types = [stars];
+        expect(compileFormSchema(gated, types)).toBe(compileFormSchema(gated, types));
+        expect(compileFormSchema(gated, types)).not.toBe(compileFormSchema(gated));
+        expect(compileFormSchema(gated, types).fields.map((f) => f.dependencies)).toEqual([[], [], ['score'], ['mood']]);
     });
 
     it('reports a default that does not suit its field, for every value shape', () => {
@@ -349,11 +462,12 @@ describe('T-12 validateFormSchema (unit)', () => {
             ['text', 5], ['number', '5'], ['number', Number.NaN], ['switch', 'yes'], ['switch', null], ['checkboxes', 'angular'],
             ['date', '2026-02-30'], ['date', '14/02/2026'], ['time', '9am'],
             ['select', 'fr', { options: [{ value: 'en', label: 'English' }] }], ['radio', { value: 'en' }],
+            ['checkboxes', ['cobol'], { options: [{ value: 'ts', label: 'TypeScript' }] }], ['time', '99:99'], ['date', '2026-02-14T10:00'],
         ];
         const bad = { version: 1, nodes: defaults.map(([type, defaultValue, extra], index) => ({ kind: 'field', key: `f${index}`, type, label: type, defaultValue, ...extra })) };
         expect(issues(bad).map((issue) => issue.code)).toEqual(defaults.map(() => 'invalidDefault'));
 
-        const good = [['text', null], ['number', 0], ['switch', false], ['tags', []], ['date', '2026-02-28'], ['time', '09:30'], ['select', 'en'], ['radio', 2]];
+        const good = [['text', null], ['number', 0], ['switch', false], ['tags', []], ['date', '2026-02-28'], ['time', '09:30'], ['select', 'en'], ['radio', 2], ['time', '23:59:59']];
         const fine = { version: 1, nodes: good.map(([type, defaultValue], index) => ({ kind: 'field', key: `f${index}`, type, label: type, defaultValue })) };
         expect(issues(fine)).toEqual([]);
     });

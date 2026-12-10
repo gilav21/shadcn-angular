@@ -11,7 +11,7 @@
  * is erased at compile time.
  */
 import type { Type } from '@angular/core';
-import { compileQuery, toQueryDay, type QueryField, type QueryGroup, type QueryRule } from './query';
+import { compileQuery, toQueryDay, validateQuery, type QueryField, type QueryGroup, type QueryRule } from './query';
 
 /** The only schema version this module reads. */
 export const FORM_SCHEMA_VERSION = 1;
@@ -191,7 +191,10 @@ export type FormSchemaIssueCode =
     | 'minAboveMax'
     | 'invalidPattern'
     | 'invalidDefault'
-    | 'invalidLayout';
+    | 'invalidLayout'
+    | 'invalidShape'
+    | 'invalidRule'
+    | 'invalidBound';
 
 /** Options shared by the checking functions. */
 export interface FormSchemaOptions {
@@ -324,20 +327,25 @@ export function ruleTypeOf(field: FormFieldNode, fieldTypes: readonly FormFieldT
     return RULE_TYPES[shape];
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const TIME = /^\d{2}:\d{2}(?::\d{2})?$/;
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 
+/** A day the calendar has, written exactly `YYYY-MM-DD` (`toQueryDay` would also read a date-time). */
+const isIsoDay = (value: unknown): boolean => typeof value === 'string' && toQueryDay(value) === value;
+
+const SHAPE_TESTS: Readonly<Record<ValueShape, (value: unknown, field: FormFieldNode) => boolean>> = {
+    string: (value) => typeof value === 'string',
+    number: (value) => typeof value === 'number' && Number.isFinite(value),
+    boolean: (value) => typeof value === 'boolean',
+    list: (value, field) => Array.isArray(value) && (!field.options || value.every((item) => isOptionValue(item, field))),
+    date: isIsoDay,
+    time: (value) => typeof value === 'string' && TIME.test(value),
+    option: (value, field) => isOptionValue(value, field),
+};
+
+/** Whether `value` can be this field's value; `null` ("no value") suits every shape but a box and a list. */
 function matchesShape(value: unknown, shape: ValueShape, field: FormFieldNode): boolean {
     if (value === null) return shape !== 'boolean' && shape !== 'list';
-    switch (shape) {
-        case 'string': return typeof value === 'string';
-        case 'number': return typeof value === 'number' && Number.isFinite(value);
-        case 'boolean': return typeof value === 'boolean';
-        case 'list': return Array.isArray(value);
-        case 'date': return typeof value === 'string' && DAY.test(value) && toQueryDay(value) === value;
-        case 'time': return typeof value === 'string' && TIME.test(value);
-        case 'option': return isOptionValue(value, field);
-    }
+    return SHAPE_TESTS[shape](value, field);
 }
 
 function isOptionValue(value: unknown, field: FormFieldNode): boolean {
@@ -346,6 +354,8 @@ function isOptionValue(value: unknown, field: FormFieldNode): boolean {
 }
 
 // ── Rules ──
+
+const RULE_PROPERTIES = ['visibleWhen', 'enabledWhen', 'requiredWhen'] as const;
 
 /** Reads one field's value; a hidden field reads as `undefined`. */
 export type FormValueReader = (key: string) => unknown;
@@ -362,10 +372,14 @@ export interface CompiledFormField {
     readonly requiredWhen: FormRulePredicate | null;
     /** Whether a `required` validator is declared. */
     readonly required: boolean;
+    /** Every field key the three rules read: what this field's state can change with. */
+    readonly dependencies: readonly string[];
 }
 
 export interface CompiledFormSchema {
     readonly schema: FormSchema;
+    /** The fields as `lib/query.ts` sees them, typed for rule evaluation. */
+    readonly queryFields: readonly QueryField[];
     /** One entry per distinct key, in document order; a duplicate key keeps its first field. */
     readonly fields: readonly CompiledFormField[];
     readonly byKey: ReadonlyMap<string, CompiledFormField>;
@@ -385,29 +399,62 @@ export function ruleDependencies(group: QueryGroup | undefined): string[] {
     return [...keys];
 }
 
-/** Compiles every field's rules against the form's field types, once per schema. */
-export function compileFormSchema(schema: FormSchema, fieldTypes: readonly FormFieldTypeDefinition[] = []): CompiledFormSchema {
+/** The first field of each key, in document order. */
+function uniqueFields(fields: readonly FormFieldNode[]): FormFieldNode[] {
     const unique = new Map<string, FormFieldNode>();
-    for (const field of formFields(schema)) {
+    for (const field of fields) {
         if (!unique.has(field.key)) unique.set(field.key, field);
     }
-    const queryFields: QueryField[] = [...unique.values()].map((field) => ({
+    return [...unique.values()];
+}
+
+function toQueryFields(fields: readonly FormFieldNode[], fieldTypes: readonly FormFieldTypeDefinition[]): QueryField[] {
+    return fields.map((field) => ({
         name: field.key,
         label: field.key,
         type: ruleTypeOf(field, fieldTypes),
         options: field.options?.map((option) => ({ value: option.value, label: String(option.value) })),
     }));
+}
+
+const NO_FIELD_TYPES: readonly FormFieldTypeDefinition[] = [];
+const compiledCache = new WeakMap<FormSchema, WeakMap<readonly FormFieldTypeDefinition[], CompiledFormSchema>>();
+
+/**
+ * Compiles every field's rules against the form's field types. Cached per
+ * schema object and `fieldTypes` array, so `validateFormValue` — called on
+ * every change by `formSchemaValidator` and Signal Forms `validate()` —
+ * compiles a schema once. Schemas are treated as immutable: edit by copying.
+ */
+export function compileFormSchema(schema: FormSchema, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): CompiledFormSchema {
+    let bySchema = compiledCache.get(schema);
+    if (!bySchema) {
+        bySchema = new WeakMap();
+        compiledCache.set(schema, bySchema);
+    }
+    let compiled = bySchema.get(fieldTypes);
+    if (!compiled) {
+        compiled = compileUncached(schema, fieldTypes);
+        bySchema.set(fieldTypes, compiled);
+    }
+    return compiled;
+}
+
+function compileUncached(schema: FormSchema, fieldTypes: readonly FormFieldTypeDefinition[]): CompiledFormSchema {
+    const unique = uniqueFields(formFields(schema));
+    const queryFields = toQueryFields(unique, fieldTypes);
     const compile = (group: QueryGroup | undefined): FormRulePredicate | null =>
         group ? compileQuery<FormValueReader>(group, queryFields, { getValue: (read, key) => read(key) }) : null;
-    const fields = [...unique.values()].map((node): CompiledFormField => ({
+    const fields = unique.map((node): CompiledFormField => ({
         node,
         ruleType: ruleTypeOf(node, fieldTypes),
         visibleWhen: compile(node.visibleWhen),
         enabledWhen: compile(node.enabledWhen),
         requiredWhen: compile(node.requiredWhen),
         required: node.validators?.some((spec) => spec.kind === 'required') ?? false,
+        dependencies: [...new Set(RULE_PROPERTIES.flatMap((property) => ruleDependencies(node[property])))],
     }));
-    return { schema, fields, byKey: new Map(fields.map((field) => [field.node.key, field])) };
+    return { schema, queryFields, fields, byKey: new Map(fields.map((field) => [field.node.key, field])) };
 }
 
 /** A field's rule-driven state for one form value. */
@@ -578,7 +625,7 @@ function checkFailure(value: unknown, spec: CheckedSpec): Params | null {
 
 interface FieldCheckContext {
     readonly field: FormFieldNode;
-    readonly form: FormValue;
+    readonly form: () => FormValue;
     readonly options: FormValidateOptions;
 }
 
@@ -596,28 +643,45 @@ function runValidator(value: unknown, spec: FormValidatorSpec, context: FieldChe
     if (spec.kind === 'required') return null;
     if (spec.kind === 'custom') {
         const validate = options.validators?.[spec.name];
-        const failure = validate?.(value, { field: context.field, value: context.form, params: spec.params ?? {} }) ?? null;
+        const failure = validate?.(value, { field: context.field, value: context.form(), params: spec.params ?? {} }) ?? null;
         return failure === null ? null : makeError(spec.name, {}, spec.message, failure, options);
     }
     const params = checkFailure(value, spec);
     return params ? makeError(spec.kind, params, spec.message, builtInMessage(spec.kind, options), options) : null;
 }
 
+/** What one field is validated against. */
+export interface FormFieldValidationInput {
+    /** The field's own value. */
+    readonly value: unknown;
+    /**
+     * The whole form value, read only when a custom validator runs — so a
+     * renderer's per-field `computed()` tracks the whole form only for fields
+     * that have a cross-field check.
+     */
+    readonly form: () => FormValue;
+}
+
+/** `ui-rating` holds `0` until the user picks, so for a rating `0` is "not rated". */
+function isEmptyFor(field: FormFieldNode, value: unknown): boolean {
+    return isEmptyFormValue(value) || (field.type === 'rating' && value === 0);
+}
+
 /**
  * One field's errors. An empty value fails only `required`; every other
  * check passes it, as Angular's validators do, so an optional field may be
- * left blank.
+ * left blank. A hidden or disabled field has none.
  */
-export function validateFieldValue(field: CompiledFormField, state: FormFieldState, form: FormValue, options: FormValidateOptions = {}): FormFieldError[] {
+export function validateFieldValue(field: CompiledFormField, state: FormFieldState, input: FormFieldValidationInput, options: FormValidateOptions = {}): FormFieldError[] {
     if (!state.visible || !state.enabled) return [];
-    const value = form[field.node.key];
+    const { value } = input;
     const specs = field.node.validators ?? [];
-    if (isEmptyFormValue(value)) {
+    if (isEmptyFor(field.node, value)) {
         if (!state.required) return [];
         const declared = specs.find((spec) => spec.kind === 'required');
         return [makeError('required', {}, declared?.message, builtInMessage('required', options), options)];
     }
-    const context: FieldCheckContext = { field: field.node, form, options };
+    const context: FieldCheckContext = { field: field.node, form: input.form, options };
     return specs.map((spec) => runValidator(value, spec, context)).filter((error): error is FormFieldError => error !== null);
 }
 
@@ -630,7 +694,7 @@ export function validateFormValue(schema: FormSchema, value: FormValue, options:
     const states = evaluateFormState(compiled, value);
     const errors: FormErrors = {};
     for (const field of compiled.fields) {
-        const list = validateFieldValue(field, states.get(field.node.key) as FormFieldState, value, options);
+        const list = validateFieldValue(field, states.get(field.node.key) as FormFieldState, { value: value[field.node.key], form: () => value }, options);
         if (list.length > 0) errors[field.node.key] = list;
     }
     return errors;
@@ -645,33 +709,60 @@ interface Located<T> {
 
 type IssueSink = (path: string, code: FormSchemaIssueCode, message: string) => void;
 
-const RULE_PROPERTIES = ['visibleWhen', 'enabledWhen', 'requiredWhen'] as const;
 const LAYOUT_SIZES: ReadonlySet<unknown> = new Set([1, 2, 3, 4]);
+const STATIC_KINDS: ReadonlySet<unknown> = new Set(['heading', 'text', 'divider']);
 const VALIDATOR_KINDS: ReadonlySet<string> = new Set(['required', 'email', 'url', 'minLength', 'maxLength', 'minItems', 'maxItems', 'min', 'max', 'pattern', 'custom']);
 const BOUND_PAIRS: readonly (readonly [FormValidatorKind, FormValidatorKind])[] = [['min', 'max'], ['minLength', 'maxLength'], ['minItems', 'maxItems']];
 
-/** Walks nodes with their paths, reporting structural mistakes, and returns the fields found. */
-function walkNodes(nodes: readonly FormNode[], prefix: string, report: IssueSink, out: Located<FormFieldNode>[]): void {
-    nodes.forEach((node, index) => {
-        const path = `${prefix}[${index}]`;
-        if (node.kind === 'field') {
-            out.push({ node, path });
-        } else if (node.kind === 'section') {
-            if (node.columns !== undefined && !LAYOUT_SIZES.has(node.columns)) {
-                report(`${path}.columns`, 'invalidLayout', `Section columns must be 1, 2, 3 or 4, not ${String(node.columns)}.`);
-            }
-            walkNodes(node.nodes, `${path}.nodes`, report, out);
-        } else if (!['heading', 'text', 'divider'].includes(node.kind)) {
-            report(`${path}.kind`, 'unknownNodeKind', `Unknown node kind "${String(node.kind)}" — use field, section, heading, text or divider.`);
+/** A schema arrives as JSON from storage: every object is checked before it is read. */
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** One node of {@link walkNodes}. */
+function walkNode(node: unknown, path: string, report: IssueSink, out: Located<FormFieldNode>[]): void {
+    if (!isRecord(node)) {
+        report(path, 'invalidShape', `${path} must be a node object, not ${JSON.stringify(node)}.`);
+        return;
+    }
+    const typed = node as unknown as FormNode;
+    if (typed.kind === 'field') {
+        out.push({ node: typed, path });
+    } else if (typed.kind === 'section') {
+        if (typed.columns !== undefined && !LAYOUT_SIZES.has(typed.columns)) {
+            report(`${path}.columns`, 'invalidLayout', `Section columns must be 1, 2, 3 or 4, not ${String(typed.columns)}.`);
         }
-    });
+        walkNodes(typed.nodes, `${path}.nodes`, report, out);
+    } else if (!STATIC_KINDS.has(typed.kind)) {
+        report(`${path}.kind`, 'unknownNodeKind', `Unknown node kind "${String(typed.kind)}" — use field, section, heading, text or divider.`);
+    }
+}
+
+/** Walks nodes with their paths, reporting structural mistakes, and collects the fields found. */
+function walkNodes(nodes: unknown, prefix: string, report: IssueSink, out: Located<FormFieldNode>[]): void {
+    if (!Array.isArray(nodes)) {
+        report(prefix, 'invalidShape', `${prefix} must be an array of nodes.`);
+        return;
+    }
+    nodes.forEach((node, index) => walkNode(node, `${prefix}[${index}]`, report, out));
 }
 
 /** The fields of `schema` with paths, plus every structural issue. */
 function locateFields(schema: FormSchema, report: IssueSink): Located<FormFieldNode>[] {
     const out: Located<FormFieldNode>[] = [];
-    for (const page of pagesOf(schema)) walkNodes(page.nodes, page.path, report, out);
+    if (!schema.steps) {
+        walkNodes(schema.nodes, 'nodes', report, out);
+        return out;
+    }
+    schema.steps.forEach((step: unknown, index) => {
+        if (isRecord(step)) walkNodes(step['nodes'], `steps[${index}].nodes`, report, out);
+        else report(`steps[${index}]`, 'invalidShape', `steps[${index}] must be a step object with title and nodes.`);
+    });
     return out;
+}
+
+/** A `QueryGroup` all the way down: what `lib/query.ts` can read without throwing. */
+function isWellFormedGroup(group: unknown): group is QueryGroup {
+    if (!isRecord(group) || group['type'] !== 'group' || !Array.isArray(group['rules'])) return false;
+    return group['rules'].every((rule: unknown) => isRecord(rule) && (rule['type'] === 'condition' || isWellFormedGroup(rule)));
 }
 
 /** Every key reachable from `start` by following `deps`; `start` itself only through a cycle. */
@@ -694,7 +785,8 @@ function reachableFrom(start: string, deps: ReadonlyMap<string, readonly string[
  * reported by {@link checkRules}, for every rule property.
  */
 function visibilityCycles(fields: readonly Located<FormFieldNode>[]): ReadonlySet<string> {
-    const deps = new Map(fields.map(({ node }) => [node.key, ruleDependencies(node.visibleWhen).filter((key) => key !== node.key)]));
+    const readable = (group: unknown): string[] => (isWellFormedGroup(group) ? ruleDependencies(group) : []);
+    const deps = new Map(fields.map(({ node }) => [node.key, readable(node.visibleWhen).filter((key) => key !== node.key)]));
     const reach = new Map([...deps.keys()].map((key) => [key, reachableFrom(key, deps)]));
     const reported = new Set<string>();
     const covered = new Set<string>();
@@ -709,37 +801,74 @@ function visibilityCycles(fields: readonly Located<FormFieldNode>[]): ReadonlySe
 }
 
 interface FieldCheckEnv {
-    readonly keys: ReadonlySet<string>;
     readonly cycles: ReadonlySet<string>;
+    readonly queryFields: readonly QueryField[];
     readonly options: FormSchemaCheckOptions;
     readonly report: IssueSink;
 }
 
-function checkRules({ node, path }: Located<FormFieldNode>, env: FieldCheckEnv): void {
-    for (const property of RULE_PROPERTIES) {
-        const dependencies = ruleDependencies(node[property]);
-        const unknown = dependencies.filter((key) => !env.keys.has(key));
-        if (unknown.length > 0) {
-            const names = unknown.map((key) => JSON.stringify(key)).join(', ');
-            env.report(`${path}.${property}`, 'unknownRuleField', `${property} refers to ${names}, which no field declares.`);
-        } else if (dependencies.includes(node.key) || (property === 'visibleWhen' && env.cycles.has(node.key))) {
-            env.report(`${path}.${property}`, 'ruleCycle', `${property} of "${node.key}" depends on itself — a rule must read other fields only, without a loop.`);
-        }
+/**
+ * One rule of a field: its shape, then every condition through
+ * `validateQuery` (unknown fields, operators the field's type does not
+ * support, missing or unreadable values — the query builder's own checks),
+ * then loops.
+ */
+function checkRule(node: FormFieldNode, property: (typeof RULE_PROPERTIES)[number], path: string, env: FieldCheckEnv): void {
+    const group: unknown = node[property];
+    if (group === undefined) return;
+    const at = `${path}.${property}`;
+    if (!isWellFormedGroup(group)) {
+        env.report(at, 'invalidRule', `${property} must be a query group: { type: 'group', combinator, rules: [...] }.`);
+        return;
+    }
+    for (const issue of validateQuery(group, env.queryFields)) {
+        const code = issue.code === 'unknownField' ? 'unknownRuleField' : 'invalidRule';
+        env.report(at, code, `${property}: ${issue.message}.`);
+    }
+    if (ruleDependencies(group).includes(node.key) || (property === 'visibleWhen' && env.cycles.has(node.key))) {
+        env.report(at, 'ruleCycle', `${property} of "${node.key}" depends on itself — a rule must read other fields only, without a loop.`);
     }
 }
 
-function checkValidatorSpec(spec: FormValidatorSpec, path: string, env: FieldCheckEnv): void {
-    if (!VALIDATOR_KINDS.has(spec.kind)) {
-        env.report(`${path}.kind`, 'unknownValidator', `Unknown validator kind "${String(spec.kind)}".`);
-    } else if (spec.kind === 'pattern') {
+/** Why a validator's `value` cannot work for this field's value shape, or `null`. */
+function boundProblem(spec: ValueSpec, shape: ValueShape | null): string | null {
+    const value: unknown = spec.value;
+    if (spec.kind === 'pattern') return typeof value === 'string' ? null : 'a pattern is a string';
+    if (spec.kind !== 'min' && spec.kind !== 'max') return Number.isInteger(value) && Number(value) >= 0 ? null : `${spec.kind} is a whole number of 0 or more`;
+    return MIN_MAX_PROBLEMS[shape ?? 'custom'](value);
+}
+
+const isNumber = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
+const notOrdered = (): string => 'min / max apply only to number, date and time fields';
+
+/** What a `min` / `max` value must be, per value shape; a custom type takes a number or a string. */
+const MIN_MAX_PROBLEMS: Readonly<Record<ValueShape | 'custom', (value: unknown) => string | null>> = {
+    number: (value) => (isNumber(value) ? null : 'a number field takes a number bound'),
+    date: (value) => (isIsoDay(value) ? null : 'a date field takes a YYYY-MM-DD bound'),
+    time: (value) => (typeof value === 'string' && TIME.test(value) ? null : 'a time field takes an HH:mm bound'),
+    custom: (value) => (isNumber(value) || typeof value === 'string' ? null : 'a bound is a number or a string'),
+    string: notOrdered, boolean: notOrdered, list: notOrdered, option: notOrdered,
+};
+
+function checkValidatorSpec(spec: unknown, path: string, shape: ValueShape | null, env: FieldCheckEnv): void {
+    if (!isRecord(spec) || !VALIDATOR_KINDS.has(String(spec['kind']))) {
+        env.report(`${path}.kind`, 'unknownValidator', `Unknown validator kind "${String(isRecord(spec) ? spec['kind'] : spec)}".`);
+        return;
+    }
+    const typed = spec as unknown as FormValidatorSpec;
+    if ('value' in typed) {
+        const problem = boundProblem(typed, shape);
+        if (problem) env.report(`${path}.value`, 'invalidBound', `${JSON.stringify(typed.value)} cannot be used here: ${problem}.`);
+    }
+    if (typed.kind === 'pattern' && typeof typed.value === 'string') {
         try {
-            patternOf(spec);
+            patternOf(typed);
         } catch {
             // The renderer would throw on this pattern; report it instead.
-            env.report(`${path}.value`, 'invalidPattern', `Pattern "${spec.value}" with flags "${spec.flags ?? ''}" is not a valid regular expression.`);
+            env.report(`${path}.value`, 'invalidPattern', `Pattern "${typed.value}" with flags "${typed.flags ?? ''}" is not a valid regular expression.`);
         }
-    } else if (spec.kind === 'custom' && env.options.validators && !Object.hasOwn(env.options.validators, spec.name)) {
-        env.report(`${path}.name`, 'unknownValidator', `No validator named "${spec.name}" was supplied — pass it in validators.`);
+    } else if (typed.kind === 'custom' && env.options.validators && !Object.hasOwn(env.options.validators, typed.name)) {
+        env.report(`${path}.name`, 'unknownValidator', `No validator named "${typed.name}" was supplied — pass it in validators.`);
     }
 }
 
@@ -767,11 +896,20 @@ function checkType({ node, path }: Located<FormFieldNode>, env: FieldCheckEnv): 
     }
 }
 
+function checkValidators({ node, path }: Located<FormFieldNode>, env: FieldCheckEnv): void {
+    const specs: unknown = node.validators;
+    if (specs === undefined) return;
+    if (!Array.isArray(specs)) {
+        env.report(`${path}.validators`, 'invalidShape', 'validators must be an array.');
+        return;
+    }
+    specs.forEach((spec, index) => checkValidatorSpec(spec, `${path}.validators[${index}]`, shapeOf(node), env));
+    checkBounds(specs.filter(isRecord) as unknown as FormValidatorSpec[], path, env.report);
+}
+
 function checkField(located: Located<FormFieldNode>, firstPath: ReadonlyMap<string, string>, env: FieldCheckEnv): void {
     const { node, path } = located;
-    const specs = node.validators ?? [];
-    checkBounds(specs, path, env.report);
-    specs.forEach((spec, index) => checkValidatorSpec(spec, `${path}.validators[${index}]`, env));
+    checkValidators(located, env);
     checkType(located, env);
     if (typeof node.key !== 'string' || node.key === '') {
         env.report(`${path}.key`, 'missingKey', 'Every field needs a non-empty key — it names the field in the form value.');
@@ -781,20 +919,26 @@ function checkField(located: Located<FormFieldNode>, firstPath: ReadonlyMap<stri
     if (node.span !== undefined && !LAYOUT_SIZES.has(node.span)) {
         env.report(`${path}.span`, 'invalidLayout', `span must be 1, 2, 3 or 4, not ${String(node.span)}.`);
     }
-    checkRules(located, env);
+    for (const property of RULE_PROPERTIES) checkRule(node, property, path, env);
 }
 
 /**
  * Mistakes in `schema` that would make it render wrongly or not at all, each
- * with a path (`steps[1].nodes[3].key`) and an English fix. Checks the version,
- * `nodes` xor `steps`, node kinds, layout sizes, keys (missing, duplicate),
- * types and their defaults, validators (`min` above `max`, bad patterns,
- * unknown custom names when `validators` is given) and rules (unknown fields,
- * a field depending on itself, visibility cycles). An empty list means valid.
+ * with a path (`steps[1].nodes[3].key`) and an English fix. Never throws: a
+ * schema loaded from storage may be any JSON. Checks the version, `nodes` xor
+ * `steps`, the shape of every object, node kinds, layout sizes, keys (missing,
+ * duplicate), types and their defaults, validators (unknown kinds, bounds that
+ * do not suit the field, `min` above `max`, bad patterns, unknown custom names
+ * when `validators` is given) and rules (`validateQuery`'s checks, a field
+ * depending on itself, visibility loops). An empty list means valid.
  */
 export function validateFormSchema(schema: FormSchema, options: FormSchemaCheckOptions = {}): FormSchemaIssue[] {
     const issues: FormSchemaIssue[] = [];
     const report: IssueSink = (path, code, message) => issues.push({ path, code, message });
+    if (!isRecord(schema)) {
+        report('', 'invalidShape', 'A form schema is an object: { version: 1, nodes: [...] }.');
+        return issues;
+    }
     if (schema.version !== FORM_SCHEMA_VERSION) {
         report('version', 'unsupportedVersion', `Schema version ${String(schema.version)} is not supported — this renderer reads version ${FORM_SCHEMA_VERSION}.`);
         return issues;
@@ -808,7 +952,8 @@ export function validateFormSchema(schema: FormSchema, options: FormSchemaCheckO
     for (const { node, path } of fields) {
         if (!firstPath.has(node.key)) firstPath.set(node.key, path);
     }
-    const env: FieldCheckEnv = { keys: new Set(firstPath.keys()), cycles: visibilityCycles(fields), options, report };
+    const queryFields = toQueryFields(uniqueFields(fields.map((located) => located.node)), options.fieldTypes ?? NO_FIELD_TYPES);
+    const env: FieldCheckEnv = { cycles: visibilityCycles(fields), queryFields, options, report };
     for (const located of fields) checkField(located, firstPath, env);
     return sortByDocumentOrder(issues);
 }

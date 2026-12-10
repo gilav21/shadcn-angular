@@ -413,3 +413,22 @@ recorded in task 7. Revisit if the closure exceeds the data-table's.
 its stale value; unanchored pattern; `false` not empty; schema message loses to
 the default; `requiredWhen` ignored; min/max boundary made inclusive; cycle
 detection off — **8/8 killed**.
+
+**Review round 1 (tasks 1–2): 86.** Fixed every finding:
+`validateFormSchema` never throws on malformed JSON (`invalidShape` per broken
+object; rules checked for shape first, `invalidRule`); bounds that do not suit
+the field are reported (`invalidBound`); every rule condition goes through
+`validateQuery` (operators a type lacks — e.g. `lt` on a `time` field, whose
+rule type stays `text` — and missing values), and a loop is reported even when
+its rule also names an unknown field; `validateFieldValue` takes the field's
+own value plus a lazy `form()` reader, so a per-field `computed()` tracks the
+whole form only for custom validators (§3.2); `CompiledFormField.dependencies`
+added; `compileFormSchema` is cached per schema object and `fieldTypes` array
+(schemas are immutable — edit by copying); list defaults are checked against
+options; `TIME` rejects `99:99`; a rating of `0` is "not rated" for
+`required`. Tests now pin both bound sides, the full pruned value and a `gi`
+pattern validated twice. Note for task 3: error codes are camelCase
+(`minLength`) while `FIELD_ERROR_LOCALES` keys are lowercase (`minlength`); the
+renderer maps them. Mutation check re-run with min-side-only inclusivity, kept
+`g` flag, eager form read, rating 0 and unchecked rule conditions: **13/13
+killed**.
