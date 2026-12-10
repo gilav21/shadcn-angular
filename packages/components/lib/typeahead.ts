@@ -4,6 +4,8 @@ import { isImeKey } from './ime';
 const RESET_MS = 700;
 /** How far PageUp / PageDown move, as in the ARIA listbox pattern. */
 const PAGE = 10;
+/** Keys that only modify the next one: pressing them neither extends nor ends a search. */
+const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 
 /**
  * Type-to-find for a list of labelled rows, the way a native `<select>` does it.
@@ -41,8 +43,12 @@ export class Typeahead {
         isEnabled: (index: number) => boolean,
     ): number | null {
         const key = event.key;
-        if (event.metaKey || isShortcut(event) || isImeKey(event)) return null;
-        if (!key || [...key].length !== 1) return null;
+        if (event.metaKey || isShortcut(event) || isImeKey(event) || isEditable(event.target)) return null;
+        if (!key || [...key].length !== 1) {
+            // An arrow, Enter or Home ends the search: a Space right after is the caller's, not more text.
+            if (!MODIFIER_KEYS.has(key)) this.text = '';
+            return null;
+        }
         if (key === ' ' && !this.active) return null;
 
         const now = Date.now();
@@ -73,6 +79,11 @@ function isShortcut(event: KeyboardEvent): boolean {
     return event.ctrlKey || (event.altKey && /^[a-z\d]$/i.test(event.key));
 }
 
+/** A field the user types into: its keys belong to it, not to the list around it. */
+function isEditable(target: EventTarget | null): boolean {
+    return target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select'));
+}
+
 /** Every index of a list of `count` rows, starting at `from` and wrapping round. */
 function rotated(count: number, from: number): number[] {
     const indices = Array.from({ length: count }, (...[, i]) => i);
@@ -84,8 +95,8 @@ function rotated(count: number, from: number): number[] {
  * The row Home, End, PageUp or PageDown moves to: the first or last enabled
  * row, or the farthest enabled one within a page of `current`.
  *
- * @returns `null` for any other key, or one held with Ctrl, Alt or Meta (a
- * browser or assistive-technology chord); `current` when there is nowhere to go.
+ * @returns `null` for any other key, one held with Ctrl, Alt or Meta (a
+ * browser or assistive-technology chord), or one typed into a field; `current` when there is nowhere to go.
  */
 export function jumpIndex(
     event: KeyboardEvent,
@@ -93,7 +104,7 @@ export function jumpIndex(
     count: number,
     isEnabled: (index: number) => boolean,
 ): number | null {
-    if (event.ctrlKey || event.altKey || event.metaKey) return null;
+    if (event.ctrlKey || event.altKey || event.metaKey || isEditable(event.target)) return null;
     const enabled = Array.from({ length: count }, (...[, i]) => i).filter(isEnabled);
     switch (event.key) {
         case 'Home': return enabled[0] ?? current;

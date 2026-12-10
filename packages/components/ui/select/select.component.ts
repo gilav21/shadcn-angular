@@ -635,7 +635,10 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
                 label: selectItemText(item.element),
                 disabled: item.disabled(),
             }));
-        const current = rows.findIndex(row => row.value === this.internalValue());
+        const selected = this.internalValue();
+        // Projected values are always strings, whatever a form control wrote.
+        const isSelected = (value: T): boolean => (this.isDataDriven() ? value === selected : selected !== undefined && String(value) === String(selected));
+        const current = rows.findIndex(row => isSelected(row.value));
         const target = this.typeahead.handle(event, rows.map(row => row.label), current, i => !rows[i].disabled);
         if (target === null) return false;
         event.preventDefault();

@@ -1258,7 +1258,42 @@ class LateItemsHost {
     ]);
 }
 
+@Component({
+    template: `
+        <ui-select (valueChange)="picked.push($event)">
+            <ui-select-trigger>
+                <ui-select-value />
+            </ui-select-trigger>
+            <ui-select-content>
+                @for (amount of amounts; track amount) {
+                    <ui-select-item [value]="amount">{{ amount }}</ui-select-item>
+                }
+            </ui-select-content>
+        </ui-select>
+    `,
+    imports: [SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent],
+})
+class NumericValueHost {
+    readonly picked: unknown[] = [];
+    readonly amounts = ['1', '10', '11'];
+}
+
 describe('Select with items that arrive late or have no text', () => {
+    it('steps on from the selected item when a form control wrote its value as a number', async () => {
+        const fixture = TestBed.createComponent(NumericValueHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const select: SelectComponent<unknown> = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance;
+        select.writeValue(1);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const trigger: HTMLElement = fixture.nativeElement.querySelector('[data-slot="select-trigger"]');
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true, cancelable: true }));
+
+        expect(fixture.componentInstance.picked).toEqual(['10']);
+    });
+
     it('types in the order the items are shown, not the order they were created', async () => {
         const fixture = TestBed.createComponent(LateItemsHost);
         fixture.detectChanges();

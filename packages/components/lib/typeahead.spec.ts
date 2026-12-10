@@ -7,6 +7,13 @@ function key(value: string, init: KeyboardEventInit = {}): KeyboardEvent {
     return new KeyboardEvent('keydown', { key: value, ...init });
 }
 
+/** A keydown as the list sees it when it bubbles up from `source`, so `event.target` is set. */
+function keyFrom(source: HTMLElement, value: string): KeyboardEvent {
+    const event = key(value, { bubbles: true });
+    source.dispatchEvent(event);
+    return event;
+}
+
 describe('Typeahead', () => {
     let typeahead: Typeahead;
     const all = (): boolean => true;
@@ -111,6 +118,25 @@ describe('Typeahead', () => {
     it('finds nothing in an empty list', () => {
         expect(typeahead.handle(key('a'), [], -1, all)).toBe(-1);
     });
+
+    it('ends the search on a navigation key, so a Space after it is not more text, but not on Shift', () => {
+        expect(type('n')).toEqual([1]);
+        expect(typeahead.handle(key('Shift'), COUNTRIES, 1, all)).toBeNull();
+        // Still searching: Space is more text ("n " matches no row), not left to the caller.
+        expect(typeahead.handle(key(' '), COUNTRIES, 1, all)).toBe(-1);
+
+        vi.advanceTimersByTime(1000);
+        expect(type('n')).toEqual([1]);
+        expect(typeahead.handle(key('ArrowDown'), COUNTRIES, 1, all)).toBeNull();
+        expect(typeahead.handle(key(' '), COUNTRIES, 2, all)).toBeNull();
+    });
+
+    it.each(['input', 'textarea', 'select'])('leaves keys typed into a %s inside the list to that field', (tag) => {
+        const field = document.createElement(tag);
+
+        expect(typeahead.handle(keyFrom(field, 'a'), COUNTRIES, -1, all)).toBeNull();
+        expect(typeahead.active).toBe(false);
+    });
 });
 
 describe('jumpIndex', () => {
@@ -140,6 +166,10 @@ describe('jumpIndex', () => {
             expect(jumpIndex(key('Home', init), 12, count, except())).toBeNull();
         },
     );
+
+    it('leaves Home typed into a field to its caret', () => {
+        expect(jumpIndex(keyFrom(document.createElement('input'), 'Home'), 12, count, except())).toBeNull();
+    });
 
     it('stays where it is when every row is disabled', () => {
         expect(jumpIndex(key('Home'), 3, 5, () => false)).toBe(3);
