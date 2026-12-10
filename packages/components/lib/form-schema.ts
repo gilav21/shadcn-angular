@@ -337,12 +337,8 @@ export function defaultFormValue(schema: FormSchema, fieldTypes: readonly FormFi
  * reset control, a string, an array) is an empty form.
  */
 export function withFormDefaults(schema: FormSchema, value: unknown, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormValue {
-    const given = isFormRecord(value) ? value : {};
+    const given = isRecord(value) ? value : {};
     return { ...defaultFormValue(schema, fieldTypes), ...given };
-}
-
-function isFormRecord(value: unknown): value is FormValue {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** How rules compare a field's value. */

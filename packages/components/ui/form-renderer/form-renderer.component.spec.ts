@@ -646,16 +646,18 @@ describe('T-11 Reactive Forms', () => {
         expect(nativeIn('firstName').disabled).toBe(false);
     });
 
-    it("a reset control shows the defaults with errors hidden; the renderer's own reset is an edit the control receives", async () => {
+    it("a reset control shows a fresh form: defaults, no errors, no summary; the renderer's own reset is an edit the control receives", async () => {
         const control = await renderReactive();
         renderer().submit();
         await settle();
         expect(shownErrors()).toBeGreaterThan(0);
+        expect(summaryText()).not.toBe('');
         control.reset();
         await settle();
         expect(nativeIn('firstName').value).toBe('');
         expect(nativeIn('yearsExperience').value).toBe('3');
         expect(shownErrors()).toBe(0);
+        expect(summaryText()).toBe('');
 
         await type('firstName', 'Ada');
         control.markAsPristine();
@@ -665,10 +667,26 @@ describe('T-11 Reactive Forms', () => {
         expect(control.dirty).toBe(true);
     });
 
-    it("replacing the schema reports the new value, so the control never holds the old schema's keys", async () => {
+    it("replacing the schema reports the new value and dirties the control, so it never holds the old schema's keys", async () => {
         const control = await renderReactive();
         (fixture.componentInstance as ReactiveHost).schema.set(INSURANCE_CLAIM);
         await settle();
         expect(control.value).toEqual(defaultFormValue(INSURANCE_CLAIM));
+        expect(control.dirty).toBe(true);
+    });
+
+    it('a reset control returns a stepped form to its first step', async () => {
+        const control = await renderReactive();
+        (fixture.componentInstance as ReactiveHost).schema.set(INSURANCE_CLAIM);
+        await settle();
+        control.setValue({ policyNumber: 'hm-123456', incidentDate: '2026-03-02' });
+        await settle();
+        expect(renderer().nextStep()).toBe(true);
+        await settle();
+        expect(renderer().activeStep()).toBe(1);
+        control.reset();
+        await settle();
+        expect(renderer().activeStep()).toBe(0);
+        expect(stepStatus()).toBe('');
     });
 });

@@ -244,10 +244,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
      * defaults; they are not reported back, so the control stays pristine. A
      * value equal to the current one (the renderer's own edit echoed back) is
      * ignored, so an edit emits once. `null` (a reset control) is an empty form
-     * with its errors hidden again.
+     * shown as a fresh one: errors and summary hidden, back on the first step.
      */
     writeValue(value: unknown): void {
-        if (value === null || value === undefined) this.untouchAll();
+        if (value === null || value === undefined) this.restart();
         const next = withFormDefaults(this.schema(), value, this.fieldTypes());
         if (!sameValue(next, this.value())) this.value.set(next);
     }
@@ -318,10 +318,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         this.value.set(defaultFormValue(this.schema(), this.fieldTypes()));
         this.produced = this.value();
         this.onChange(this.value());
-        this.untouchAll();
-        this.announcement.set('');
-        this.stepStatus.set('');
-        this.step.set(0);
+        this.restart();
         this.rebuilds.update((count) => count + 1);
     }
 
@@ -385,8 +382,12 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         }, { injector: this.injector });
     }
 
-    private untouchAll(): void {
+    /** Shows the form as new: no field touched, nothing announced, the first step. */
+    private restart(): void {
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
+        this.announcement.set('');
+        this.stepStatus.set('');
+        this.step.set(0);
     }
 
     protected onReset(event: Event): void {
@@ -411,7 +412,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         if (sameValue(current, next)) return;
         this.value.set(next);
         this.produced = next;
-        // Defaults filled in are not an edit; a replaced schema's new value is, so a parent form must hold it.
+        // Defaults filled in are not an edit. A replaced schema's value is: a parent form must hold it, and it turns dirty.
         if (replaced) this.onChange(next);
     }
 }

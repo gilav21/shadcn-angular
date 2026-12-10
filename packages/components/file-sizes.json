@@ -2658,12 +2658,12 @@
       "lines": 70
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 36017,
-      "lines": 674
+      "bytes": 36784,
+      "lines": 692
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 19257,
-      "lines": 432
+      "bytes": 19391,
+      "lines": 433
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3100,
@@ -7368,20 +7368,20 @@
       "lines": 122
     },
     "form-schema-reactive.spec.ts": {
-      "bytes": 2130,
-      "lines": 37
+      "bytes": 2624,
+      "lines": 43
     },
     "form-schema-reactive.ts": {
-      "bytes": 1042,
-      "lines": 19
+      "bytes": 1423,
+      "lines": 23
     },
     "form-schema.spec.ts": {
       "bytes": 37386,
       "lines": 584
     },
     "form-schema.ts": {
-      "bytes": 52827,
-      "lines": 1102
+      "bytes": 52679,
+      "lines": 1098
     },
     "grapheme.ts": {
       "bytes": 2422,

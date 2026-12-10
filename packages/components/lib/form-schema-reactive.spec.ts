@@ -29,6 +29,12 @@ describe('formSchemaValidator', () => {
         expect(Object.keys(control.errors?.['formSchema'] ?? {})).toEqual(['email']);
     });
 
+    it('a broken schema, which the renderer reports invalid, makes the control invalid with its issues', () => {
+        const duplicated: FormSchema = { version: 1, nodes: [...(SIGN_UP.nodes ?? []), { kind: 'field', key: 'email', type: 'text', label: 'Backup email' }] };
+        const control = new FormControl({ email: 'ada@lovelace.dev' }, formSchemaValidator(duplicated));
+        expect(control.errors?.['formSchemaIssues']).toEqual([expect.objectContaining({ code: 'duplicateKey' })]);
+    });
+
     it('passes the validate options through: custom validators and messages', () => {
         const isPromo = (value: unknown): string | null => (value === '' || value === 'SPRING' ? null : 'Unknown code');
         const control = new FormControl({ email: 'ada@lovelace.dev', code: 'WINTER' }, formSchemaValidator(SIGN_UP, { validators: { isPromo } }));

@@ -656,7 +656,9 @@ follow-up and the plural categories (task 6), both recorded above.
   `valueChange` again nor rebuilds the controls (T-9 counts the emissions).
 - *Touched* is reported to the parent when a field is touched (focus leaves
   it) and by `markAllTouched()` (so a failed submit touches the control).
-  `writeValue(null)` (a reset control) hides the field errors again.
+  `writeValue(null)` (a reset control) shows the form as new, as the
+  renderer's own Reset does: field errors and the error summary hidden, back
+  on the first step.
 - *A rebuild's focus loss is not a touch.* Chrome fires `focusout` while it
   removes a focused control, and the target is still connected at that point.
   An outside write therefore touched the field the user was in, and a
@@ -667,12 +669,18 @@ follow-up and the plural categories (task 6), both recorded above.
   defaults and turns dirty, as it would if the user had cleared each field.
 - *A replaced schema is reported:* the value it normalizes to (the old keys
   dropped, the new defaults in) is sent to `onChange`, so the parent never
-  keeps the old schema's keys. Filling in defaults without a schema swap is
-  not reported.
+  keeps the old schema's keys. Through the CVA this marks the control dirty:
+  the value did change, and a consumer that loads the real schema after a
+  placeholder should set the control's value with the schema, or call
+  `markAsPristine()` after the swap. Filling in defaults without a schema swap
+  is not reported.
 - `setDisabledState` disables the whole form.
 - *`formSchemaValidator(schema, options)`* lives in `lib/form-schema-reactive.ts`
   and imports types only from `@angular/forms`. It reports
-  `{ formSchema: FormErrors }`. It is listed in the component's `libFiles`
+  `{ formSchema: FormErrors }`. A schema with issues (the renderer shows its
+  dev panel, and its `valid()` is false) makes the control invalid as
+  `{ formSchemaIssues }`, checked once when the validator is made and with
+  the same options as the renderer, so the two agree on validity. It is listed in the component's `libFiles`
   (added by hand: nothing in the component imports it) and exported from the
   `ui` barrel.
 - *T-10:* the Angular-20 scan now asserts that it sees the renderer, its field
@@ -682,7 +690,11 @@ follow-up and the plural categories (task 6), both recorded above.
   into the bridges. The echo emission, the missing `onTouched` and the
   unreported schema swap were fixed, and T-11 was split into one test per
   behaviour.
-- Mutation check: **20/21 killed**. The survivor, "report defaults filled
+- Round 2 scored 86. A parent reset now clears the summary and returns to
+  step 0. The validator reports schema issues, the dirtying swap is
+  documented and pinned, and T-9 is split per behaviour, now with dirty and
+  submit-touched checks.
+- Mutation check: **24/25 killed**. The survivor, "report defaults filled
   without a schema swap", is equivalent under a parent form: `writeValue`
   always fills the defaults before the first normalize. Only a `fieldTypes`
   change can reach that branch, so it is left to task 6's custom-type tests

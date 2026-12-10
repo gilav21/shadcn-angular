@@ -7,6 +7,7 @@
  */
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { disabled, form, FormField, validate, type ValidationError } from '@angular/forms/signals';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -47,39 +48,70 @@ const input = (key: string): HTMLInputElement =>
 
 afterEach(() => TestBed.resetTestingModule());
 
-describe('T-9 Signal Forms', () => {
-    it('[formField] round-trips the value, schema errors surface through validate(), and touched/disabled cross the boundary', async () => {
-        fixture = TestBed.createComponent(SignalFormsHost);
-        await settle();
-        const host = fixture.componentInstance;
-        expect(input('firstName').value).toBe('Ada');
-        expect(host.profileForm.profile().valid()).toBe(false);
-        expect(host.profileForm.profile().errors().map((error) => error.kind)).toEqual(['lastName.required', 'email.required', 'cv.required', 'skills.minItems']);
+async function renderSignalForms(): Promise<SignalFormsHost> {
+    fixture = TestBed.createComponent(SignalFormsHost);
+    await settle();
+    return fixture.componentInstance;
+}
 
-        host.emitted = 0;
-        input('lastName').value = 'Lovelace';
-        input('lastName').dispatchEvent(new Event('input', { bubbles: true }));
+async function typeInto(key: string, text: string): Promise<void> {
+    input(key).value = text;
+    input(key).dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+}
+
+const renderer = (): FormRendererComponent =>
+    fixture.debugElement.query(By.directive(FormRendererComponent)).componentInstance as FormRendererComponent;
+
+describe('T-9 Signal Forms', () => {
+    it('the model shows in the controls, and an outside write reaches them', async () => {
+        const host = await renderSignalForms();
+        expect(input('firstName').value).toBe('Ada');
+        host.model.set({ profile: { ...host.model().profile, firstName: 'Grace' } });
         await settle();
+        expect(input('firstName').value).toBe('Grace');
+    });
+
+    it('an edit reaches the model once and dirties the field', async () => {
+        const host = await renderSignalForms();
+        expect(host.profileForm.profile().dirty()).toBe(false);
+        host.emitted = 0;
+        await typeInto('lastName', 'Lovelace');
         expect(host.model().profile['lastName']).toBe('Lovelace');
         expect(host.model().profile['firstName']).toBe('Ada');
         // The form writing the edit back is an echo, not a second edit.
         expect(host.emitted).toBe(1);
+        expect(host.profileForm.profile().dirty()).toBe(true);
+    });
 
+    it('schema errors surface through validate(), with missing keys judged by their defaults', async () => {
+        const host = await renderSignalForms();
+        expect(host.profileForm.profile().errors().map((error) => error.kind)).toEqual(['lastName.required', 'email.required', 'cv.required', 'skills.minItems']);
+        host.model.set({ profile: { ...host.model().profile, lastName: 'Hopper', email: 'grace@navy.mil', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] } });
+        await settle();
+        expect(host.profileForm.profile().valid()).toBe(true);
+    });
+
+    it('leaving a field and a failed submit both touch the form field', async () => {
+        const host = await renderSignalForms();
         expect(host.profileForm.profile().touched()).toBe(false);
         input('lastName').dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         await settle();
         expect(host.profileForm.profile().touched()).toBe(true);
 
+        const fresh = await renderSignalForms();
+        renderer().submit();
+        await settle();
+        expect(fresh.profileForm.profile().touched()).toBe(true);
+    });
+
+    it('a disabled() rule disables the controls, and lifting it enables them', async () => {
+        const host = await renderSignalForms();
         host.locked.set(true);
         await settle();
         expect(input('firstName').disabled).toBe(true);
         host.locked.set(false);
         await settle();
         expect(input('firstName').disabled).toBe(false);
-
-        host.model.set({ profile: { ...host.model().profile, firstName: 'Grace', email: 'grace@navy.mil', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] } });
-        await settle();
-        expect(input('firstName').value).toBe('Grace');
-        expect(host.profileForm.profile().valid()).toBe(true);
     });
 });
