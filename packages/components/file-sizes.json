@@ -5498,8 +5498,8 @@
       "lines": 1234
     },
     "select/select.component.ts": {
-      "bytes": 29897,
-      "lines": 718
+      "bytes": 30105,
+      "lines": 723
     },
     "select/select.coverage.spec.ts": {
       "bytes": 13240,
@@ -5514,7 +5514,7 @@
       "lines": 334
     },
     "select/sub/select-content.component.ts": {
-      "bytes": 11016,
+      "bytes": 11022,
       "lines": 270
     },
     "select/sub/select-group.component.ts": {
@@ -7592,7 +7592,7 @@
       "lines": 108
     },
     "typeahead.ts": {
-      "bytes": 3563,
+      "bytes": 3562,
       "lines": 86
     },
     "utils.ts": {
