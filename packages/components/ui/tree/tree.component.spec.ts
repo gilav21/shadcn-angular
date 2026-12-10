@@ -556,6 +556,50 @@ describe('TreeComponent - Keyboard navigation (data-driven)', () => {
     });
 });
 
+describe('TreeComponent - a node keyed with the empty string (data-driven)', () => {
+    let fixture: ComponentFixture<DataDrivenTreeTestHostComponent>;
+    let treeInstance: TreeComponent;
+    let treeEl: ReturnType<ComponentFixture<DataDrivenTreeTestHostComponent>['debugElement']['query']>;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [DataDrivenTreeTestHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(DataDrivenTreeTestHostComponent);
+        fixture.componentInstance.data.set([
+            { key: '', label: 'All', children: [{ key: 'documents', label: 'Documents' }] },
+            { key: 'images', label: 'Images' },
+        ]);
+        fixture.componentInstance.selectable.set('single');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        treeInstance = fixture.debugElement.query(By.directive(TreeComponent)).componentInstance as TreeComponent;
+        treeInstance.toggleExpanded('');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        treeEl = fixture.debugElement.query(By.css('[role="tree"]'));
+    });
+
+    it('is a focusable, passable, selectable node like any other, and the parent of its children', () => {
+        treeInstance.focusedKey.set('images');
+        treeInstance.focus('');
+        expect(treeInstance.focusedKey()).toBe('');
+        expect(treeInstance.activeDescendantId()).not.toBeNull();
+
+        dispatchKey(treeEl, 'ArrowDown');
+        expect(treeInstance.focusedKey()).toBe('documents');
+
+        dispatchKey(treeEl, 'ArrowLeft');
+        expect(treeInstance.focusedKey()).toBe('');
+        expect(treeInstance.isExpanded('')).toBe(false);
+
+        dispatchKey(treeEl, 'ArrowDown');
+        expect(treeInstance.focusedKey()).toBe('images');
+
+        treeInstance.focusedKey.set('');
+        dispatchKey(treeEl, 'Enter');
+        expect(treeInstance.isSelected('')).toBe(true);
+    });
+});
+
 describe('TreeComponent - Keyboard navigation (RTL, data-driven)', () => {
     let fixture: ComponentFixture<DataDrivenTreeTestHostComponent>;
     let treeInstance: TreeComponent;
