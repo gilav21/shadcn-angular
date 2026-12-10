@@ -518,7 +518,7 @@ packages/components/lib/scheduler/
 | 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⚠️ Done, review < 91 | 2026-12-10 21:58 | 85 (best of 3 rounds: 78, 85, 80) | The engine was right early; the levels were not. Each round found a new class of "highest level wins" (lower-only items lost, then doubled, then cut at the view edge). The view-edge case is still open; see the build log. |
 | 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⚠️ Done, review < 91 | 2026-12-10 23:11 | 83 (best of 3 rounds: 62, 80, 83) | validateSchedule was right at once; series moves were not. Each round found an input class the T-18 table never sampled (DST, other weekdays, UNTIL, ordinal and derived days, an override as the acted-on item); the cure was a rule (move on the wall clock, keep only moves that keep the dates, checked by expansion), not more cases. |
 | 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⚠️ Done, review < 91 | 2026-12-10 23:55 | 89 (best of 3 rounds: 86, 88, 89) | The layout was right from the first round (fuzzed 3,000 cases each time); every finding was an input class the tests never sampled, each shown by a surviving mutant. Mutating against the contract early would have found them before review. |
-| 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⬜ Not started | — | — | — |
+| 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⚠️ Done, review < 91 | 2026-12-11 00:38 | 87 (best of 3 rounds: 82, 84, 87) | Capacity, count per period and pair minGap had landed in task 4, so the work was coverage; each round found the hourly minimum wrong for another kind of clock change (half-hour back, then forward, then a step drifted by an earlier change). Stating the invariant as "every instant the wall hour changes" up front would have saved two rounds. |
 | 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⬜ Not started | — | — | — |
 | 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ⬜ Not started | — | — | — |
 | 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⬜ Not started | — | — | — |
@@ -842,3 +842,13 @@ this branch out of a spec other agents edit.
   options; it sees the rule's occurrences, so a rule needing whole periods
   sets `lookaround: (range, clock) => periodRange(range, period, clock)`.
   The totals live in `rule-measures.ts`, shared with `maxPerPeriod`.
+- *Review (⚠️ 87 after 3 rounds: 82, 84, 87).* The round-3 findings were all
+  fixed after the last review: the hourly step re-anchors at each local
+  midnight, so a drift from an earlier half-hour change no longer hides the
+  next one (a range from 1 April to 4 October on Lord Howe Island). The
+  `byKey` JSDoc says a violation needs its dimension. Coverage counts items,
+  not people. The `keysIn` re-export from `rules.ts` is gone. Open, by
+  choice: a constant `min` still reads every hour (work only, output equal:
+  about 50 ms a year for 50 wards), and the `instanceId` of a clipped run
+  (above). Mutation check: every mutant of the new logic killed, except the
+  two equivalent preview-narrowing mutants named above.

@@ -358,14 +358,23 @@ describe('coverage (T-22)', () => {
         ]);
         // Lord Howe Island moves its clocks by half an hour at 02:00: back on 5 April 2026, forward on 4 October.
         const lordHowe = 'Australia/Lord_Howe';
-        const alone = (from: string, to: string, fromHour: number): string[] => {
-            const fromThen = coverage<Shift>({ dimension: 'ward', min: (...[, at]) => (zonedParts(at, lordHowe).hour >= fromHour ? 2 : 1) });
+        // Two nurses are needed on the day of each change from the given hour.
+        const alone = (from: string, to: string, [month, day]: [number, number], fromHour: number): string[] => {
+            const twoFrom = (at: number): boolean => {
+                const local = zonedParts(at, lordHowe);
+                return local.month === month && local.day === day && local.hour >= fromHour;
+            };
+            const fromThen = coverage<Shift>({ dimension: 'ward', min: (...[, at]) => (twoFrom(at) ? 2 : 1) });
             const range = { start: Date.parse(from), end: Date.parse(to) };
             return evaluate([nurse('alone', 'w01', from, to)], [fromThen], { adapter: shiftAdapter, zone: lordHowe, range }).map(v => iso(v.range?.start ?? Number.NaN));
         };
-        // 06:00 after the fall back is 19:30Z; 02:30, the first instant of 02:00–03:00 after the spring forward, is 15:30Z.
-        expect([alone('2026-04-05T00:00:00+11:00', '2026-04-05T08:00:00+10:30', 6), alone('2026-10-04T00:00:00+10:30', '2026-10-04T04:00:00+11:00', 2)])
-            .toEqual([['2026-04-04T19:30:00.000Z'], ['2026-10-03T15:30:00.000Z']]);
+        // 06:00 after the fall back is 19:30Z; 02:30, the first instant of 02:00–03:00 after the spring forward, is 15:30Z,
+        // also for a range that crossed the fall back first, starting mid-morning.
+        expect([
+            alone('2026-04-05T00:00:00+11:00', '2026-04-05T08:00:00+10:30', [4, 5], 6),
+            alone('2026-10-04T00:00:00+10:30', '2026-10-04T04:00:00+11:00', [10, 4], 2),
+            alone('2026-04-01T09:15:00+11:00', '2026-10-04T04:00:00+11:00', [10, 4], 2),
+        ]).toEqual([['2026-04-04T19:30:00.000Z'], ['2026-10-03T15:30:00.000Z'], ['2026-10-03T15:30:00.000Z']]);
     });
 
     it('previewChange: a fourth nurse closes the gap; a nurse calling in sick widens it, reported at its lowest count', () => {

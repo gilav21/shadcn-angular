@@ -6,12 +6,12 @@
 import { expandWindows, markingsOn } from './markings';
 import type { Interval, MarkingOccurrence } from './markings';
 import type { Occurrence } from './occurrences';
-import { MINUTE, periodRange, periodTotals, segments } from './rule-measures';
+import { MINUTE, keysIn, periodRange, periodTotals, segments } from './rule-measures';
 import type { PeriodMeasure, PeriodTotal, RulePeriod, Segment } from './rule-measures';
-import { boundValue, compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, keysIn, levelEdge, resolveLevels } from './rules';
+import { boundValue, compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, levelEdge, resolveLevels } from './rules';
 import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
-import { startOfDay, zonedParts } from './zoned';
+import { addDays, startOfDay, zonedParts } from './zoned';
 
 /** Options every built-in rule takes. */
 export interface BuiltinRuleOptions<T> {
@@ -489,17 +489,23 @@ const HOUR = 60 * MINUTE;
 /**
  * Every instant strictly inside the range where the display zone's wall-clock
  * hour changes. Clocks change on a whole local hour, so an hourly step from
- * local midnight lands on every hour and on every clock change; after a
- * half-hour change (Lord Howe Island) it lands on hh:30, so its floor, the
- * whole hour, is read too.
+ * that day's local midnight lands on every hour up to the day's clock change
+ * and on the change itself; after a half-hour change (Lord Howe Island) it
+ * lands on hh:30, so its floor, the whole hour, is read too. Each day starts
+ * the step again from its own midnight, so the drift never reaches the next
+ * day's change.
  */
 function wholeHours(range: Interval, zone: string): number[] {
     const hours = new Set<number>();
     const inside = (instant: number): boolean => instant > range.start && instant < range.end;
-    for (let at = startOfDay(range.start, zone); at < range.end; at += HOUR) {
-        for (const hour of [at, at - zonedParts(at, zone).minute * MINUTE]) {
-            if (inside(hour)) hours.add(hour);
+    let day = startOfDay(range.start, zone);
+    while (day < range.end) {
+        const next = addDays(day, 1, zone);
+        for (let at = day; at < next && at < range.end; at += HOUR) {
+            const candidates = [at, at - zonedParts(at, zone).minute * MINUTE];
+            for (const hour of candidates.filter(inside)) hours.add(hour);
         }
+        day = next;
     }
     return [...hours];
 }
@@ -553,7 +559,8 @@ function addToGaps(gaps: Gap[], slice: Gap): void {
 
 /**
  * Too few items of a key at once: a ward with fewer nurses than it needs, a
- * help desk left unstaffed. Each run of time below the minimum is one
+ * help desk left unstaffed. It counts items, not people: one nurse booked
+ * twice at once counts twice (`noDoubleBooking` reports that). Each run of time below the minimum is one
  * violation of the key alone, with no items (`occurrenceKeys: []`), its
  * `key` and exact `range`; `evaluateRules(...).byKey` lists them so a view
  * draws them in the key's row. The keys checked are the options' `keys` and

@@ -20,8 +20,6 @@ import type { Weekday } from './types';
 import { weekStartFor } from './week-start';
 import { addDays } from './zoned';
 
-export { keysIn } from './rule-measures';
-
 
 // ── Types ──
 
@@ -210,7 +208,9 @@ export interface RuleEvaluation {
     byOccurrence: ReadonlyMap<string, readonly SchedulerViolation[]>;
     /**
      * The violations of a key alone (no occurrences, such as a coverage gap),
-     * by dimension and then key, for a view to draw in the key's row.
+     * by dimension and then key, for a view to draw in the key's row. A
+     * violation is listed when it names its dimension: the rule's `groupBy`,
+     * or `dimension` in `ctx.violation`.
      */
     byKey: ReadonlyMap<string, ReadonlyMap<string, readonly SchedulerViolation[]>>;
 }
