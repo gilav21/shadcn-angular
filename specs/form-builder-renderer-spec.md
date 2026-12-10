@@ -329,8 +329,8 @@ decision**, following `project_datatable-rte-addon-split` precedent.
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Decide + log closure/addon split; write failing T-3, T-12 (unit part); fixtures | UC-4, UC-10 | ⬜ Not started | — | — | — |
-| 2 | Implement `lib/form-schema.ts` (types, schema validation, value validation, defaults, visibility via `evaluateQuery`) | UC-4, UC-5, UC-10 | ⬜ Not started | — | — | — |
+| 1 | Decide + log closure/addon split; write failing T-3, T-12 (unit part); fixtures | UC-4, UC-10 | ⚠️ Capped (3 rounds) | 2026-12-10 20:55 | 88 | Reviewed with task 2 (its tests only make sense with the lib). Fixtures are real-shaped and carried every review round; the reviewers kept finding malformed-JSON classes, so a casebook of stored-schema shapes up front would have saved two rounds. |
+| 2 | Implement `lib/form-schema.ts` (types, schema validation, value validation, defaults, visibility via `evaluateQuery`) | UC-4, UC-5, UC-10 | ⚠️ Capped (3 rounds) | 2026-12-10 20:55 | 88 | 100% covered, 31 tests, 20/20 mutations killed; rules reuse `compileQuery`/`validateQuery`. Scores 86 → 86 → 88; round 3's findings are fixed after the cap (see log), only nits remain. |
 | 3 | Write failing T-1, T-2, T-4, T-5, T-13; implement renderer core, bindings table, field/section subs | UC-1…UC-5, UC-11 | ⬜ Not started | — | — | — |
 | 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⬜ Not started | — | — | — |
 | 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⬜ Not started | — | — | — |
@@ -445,3 +445,21 @@ message; `visibleFieldKeys` / `pruneHiddenValues` / `defaultFormValue` default
 to the shared empty `fieldTypes` so the compile cache hits. URL tests now pin
 the http/https restriction (`javascript:`, `mailto:`, `ftp:`) and email tests
 the dotted domain. Mutation check: **18/18 killed**.
+
+**Review round 3 (tasks 1–2): 88 — cap reached; rows marked ⚠️ 88.** Fixed
+after the cap anyway, because task 3 needs them: every text the renderer shows
+is shape-checked (schema / step / section titles and descriptions, static
+`text`, option labels), and `resolveLocalizedText` returns `''` for a stored
+`null` instead of throwing; `steps` that is not an array is `invalidShape`
+and `nodes` xor `steps` is decided by presence; `visibleValueReader` and
+`fieldRuleState` are exported so the renderer's per-field `computed()`s use the
+same hidden-reads-`undefined` rule as `evaluateFormState`; a custom
+validator's `context.value` omits hidden fields (it sees what the rules see);
+`visibilityCycles` keeps the first field of a duplicated key, like
+compilation; `validatorAppliesTo(kind, field)` is exported for the designer's
+validator list. **Open nits (not fixed):** `queryFields` label fields by key,
+so relayed `validateQuery` messages name keys, not labels (fine for the dev
+panel; the designer builds its own field list); the T-12 tests pin complete
+issue lists with `toEqual`, which a future extra check will need to update.
+Mutation check: **20/20 killed** (adds: custom validator sees hidden values,
+option labels unchecked).

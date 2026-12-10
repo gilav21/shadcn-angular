@@ -8,6 +8,7 @@ import {
     validateFormSchema,
     validateFieldValue,
     validateFormValue,
+    validatorAppliesTo,
     visibleFieldKeys,
     type FormCustomValidator,
     type FormErrors,
@@ -191,6 +192,15 @@ describe('T-3 validateFormValue', () => {
         const errors = validateFormValue(schema, { phone: null, email: '' }, { validators: { oneOf } });
         expect(errors).toEqual({ phone: [{ code: 'oneOf', message: 'Give a phone or an email (1+, {flags})', params: { other: 'email', min: 1 } }] });
         expect(validateFormValue(schema, { phone: null, email: 'a@b.co' }, { validators: { oneOf } })).toEqual({});
+
+        // A hidden field's leftover value must not satisfy the cross-check: the validator sees what the rules see.
+        const gated = single(
+            field({ key: 'contactByEmail', type: 'switch' }),
+            field({ key: 'phone', type: 'phone', validators: [{ kind: 'custom', name: 'oneOf', params: { other: 'email' } }] }),
+            field({ key: 'email', type: 'email', visibleWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'contactByEmail', operator: 'isTrue' }] } }),
+        );
+        expect(codes(validateFormValue(gated, { contactByEmail: false, phone: null, email: 'a@b.co' }, { validators: { oneOf } }))).toEqual({ phone: ['oneOf'] });
+        expect(validateFormValue(gated, { contactByEmail: true, phone: null, email: 'a@b.co' }, { validators: { oneOf } })).toEqual({});
     });
 
     it('message precedence: schema message > supplied locale messages > English default, localized and interpolated', () => {
@@ -313,6 +323,7 @@ describe('defaults, visibility and pruning', () => {
         expect(resolveLocalizedText('Plain', 'he')).toBe('Plain');
         expect(resolveLocalizedText(undefined, 'he')).toBe('');
         expect(resolveLocalizedText({}, 'he')).toBe('');
+        expect(resolveLocalizedText(null as never, 'he')).toBe('');
     });
 });
 
@@ -424,6 +435,39 @@ describe('T-12 validateFormSchema (unit)', () => {
             { path: 'steps[2].nodes[6].options', code: 'invalidShape' },
             { path: 'steps[2].nodes[6].validators[0].message', code: 'invalidShape' },
         ]);
+    });
+
+    it('checks every text the renderer shows: titles, static text, option labels', () => {
+        expect(issues({ version: 1, title: 5, steps: {} })).toEqual([
+            { path: 'steps', code: 'invalidShape' },
+            { path: 'title', code: 'invalidShape' },
+        ]);
+        expect(issues({
+            version: 1,
+            description: { en: 'ok' },
+            steps: [{
+                description: null,
+                nodes: [
+                    { kind: 'section', title: null, nodes: [{ kind: 'heading', text: { en: 5 } }, { kind: 'divider' }] },
+                    { kind: 'field', key: 'size', type: 'radio', label: 'Size', options: [{ value: 's', label: null }] },
+                ],
+            }],
+        })).toEqual([
+            { path: 'steps[0].description', code: 'invalidShape' },
+            { path: 'steps[0].nodes[0].nodes[0].text', code: 'invalidShape' },
+            { path: 'steps[0].nodes[0].title', code: 'invalidShape' },
+            { path: 'steps[0].nodes[1].options', code: 'invalidShape' },
+            { path: 'steps[0].title', code: 'invalidShape' },
+        ]);
+    });
+
+    it('validatorAppliesTo lists what a designer may offer for a field', () => {
+        const kinds = ['required', 'minLength', 'email', 'minItems', 'min', 'pattern', 'custom'] as const;
+        const offered = (type: string) => kinds.filter((kind) => validatorAppliesTo(kind, field({ key: 'x', type })));
+        expect(offered('text')).toEqual(['required', 'minLength', 'email', 'pattern', 'custom']);
+        expect(offered('date')).toEqual(['required', 'min', 'custom']);
+        expect(offered('checkboxes')).toEqual(['required', 'minItems', 'custom']);
+        expect(offered('stars')).toEqual([...kinds]);
     });
 
     it("reports a validator that cannot check its field's value, so it would never fail", () => {
