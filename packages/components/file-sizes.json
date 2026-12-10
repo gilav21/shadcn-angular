@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 13058,
-      "lines": 265
+      "bytes": 13004,
+      "lines": 260
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1718,8 +1718,8 @@
       "lines": 62
     },
     "data-table/data-table-query.spec.ts": {
-      "bytes": 7953,
-      "lines": 223
+      "bytes": 8892,
+      "lines": 238
     },
     "data-table/data-table-roving-focus.spec.ts": {
       "bytes": 3271,
@@ -1730,8 +1730,8 @@
       "lines": 41
     },
     "data-table/data-table-view-state.spec.ts": {
-      "bytes": 15700,
-      "lines": 368
+      "bytes": 15802,
+      "lines": 369
     },
     "data-table/data-table-virtual-scroll.spec.ts": {
       "bytes": 7092,
@@ -1758,16 +1758,16 @@
       "lines": 1543
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 345352,
+      "bytes": 345355,
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 260461,
-      "lines": 6918
+      "bytes": 260501,
+      "lines": 6915
     },
     "data-table/data-table.coverage.spec.ts": {
-      "bytes": 19950,
-      "lines": 544
+      "bytes": 19358,
+      "lines": 529
     },
     "data-table/data-table.host.spec.ts": {
       "bytes": 7012,
@@ -1794,8 +1794,8 @@
       "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 34533,
-      "lines": 946
+      "bytes": 35363,
+      "lines": 964
     },
     "data-table/index.ts": {
       "bytes": 616,
@@ -4398,8 +4398,8 @@
       "lines": 5
     },
     "query-builder/query-builder.component.browser.spec.ts": {
-      "bytes": 8406,
-      "lines": 159
+      "bytes": 9086,
+      "lines": 172
     },
     "query-builder/query-builder.component.css": {
       "bytes": 69,
@@ -4462,7 +4462,7 @@
       "lines": 49
     },
     "query-builder/sub/query-group.component.css": {
-      "bytes": 421,
+      "bytes": 409,
       "lines": 15
     },
     "query-builder/sub/query-group.component.html": {
@@ -7720,12 +7720,12 @@
       "lines": 45
     },
     "scheduler/recurrence.spec.ts": {
-      "bytes": 26919,
-      "lines": 410
+      "bytes": 28808,
+      "lines": 438
     },
     "scheduler/recurrence.ts": {
-      "bytes": 20555,
-      "lines": 434
+      "bytes": 22744,
+      "lines": 469
     },
     "scheduler/recurrence.workload.spec.ts": {
       "bytes": 3627,

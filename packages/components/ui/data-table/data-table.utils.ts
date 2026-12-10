@@ -1,4 +1,4 @@
-import { isQueryOperator, operatorsFor, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssueCode, type QueryOperator, type QueryRule } from '../../lib/query';
+import { isQueryOperator, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -784,68 +784,86 @@ function toQueryOption(option: { label: string; value: unknown }): QueryFieldOpt
     return { label, value: typeof value === 'number' || typeof value === 'string' ? value : stringifyValue(value) };
 }
 
-/**
- * A column that says nothing about its type: the text operators plus the
- * numeric comparisons. Before the query builder every column offered all
- * twelve of the old operators, `gt` / `lt` included, so an untyped "Amount"
- * column could be compared as a number; it still can, and a saved filter
- * that did so stays valid in the builder.
- */
-const UNTYPED_COLUMN_OPERATORS: readonly QueryOperator[] = [...operatorsFor('text'), 'gt', 'gte', 'lt', 'lte', 'between'];
-
 /** Types whose values are typed in, not chosen: a column's options do not apply to them. */
 const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'number', 'date', 'boolean']);
 
 /**
  * The query-builder field a column offers: its accessor key and header, the
- * column's `filterType`, else the type its `editType` implies, else `text`
- * with the numeric comparisons added ({@link UNTYPED_COLUMN_OPERATORS}).
+ * column's `filterType`, else the type its `editType` implies, else `text`.
+ * An untyped column offers only what every exporter can translate, so it has no
+ * `gt` / `between`: give a numeric column `filterType: 'number'`.
  * Options, for a type chosen from a list (`select`, `multiselect`, custom),
  * come from `filterOptions`, else — for a `select` editor — from `editOptions`.
  */
 export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
     const field: QueryField = { name: String(column.accessorKey), label: column.header, type: 'text' };
     const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : undefined);
-    if (type === undefined) return { ...field, operators: UNTYPED_COLUMN_OPERATORS };
+    if (type === undefined) return field;
     if (SCALAR_FILTER_TYPES.has(type)) return { ...field, type };
     const options = column.filterOptions
         ?? (column.editType === 'select' && column.editOptions ? column.editOptions.map(toQueryOption) : undefined);
     return options ? { ...field, type, options } : { ...field, type };
 }
 
-/** Issues of a condition the user is still building, as opposed to one that is complete but wrong. */
-const UNFINISHED_ISSUES: ReadonlySet<QueryIssueCode> = new Set(['missingField', 'missingValue', 'incompleteRange']);
-
-function pruneGroup(group: QueryGroup, path: readonly number[], unfinished: ReadonlySet<string>): QueryGroup | undefined {
+/**
+ * The group without the conditions in `dropped` and without nested groups that
+ * hold nothing, whether emptied here or empty from the start: an empty group
+ * matches everything, so it would widen an OR around it. The same object when
+ * nothing goes, so an unchanged filter keeps its identity.
+ */
+function pruneGroup(group: QueryGroup, path: readonly number[], dropped: ReadonlySet<string>): QueryGroup {
     const rules: QueryRule[] = [];
     group.rules.forEach((rule, i) => {
         const here = [...path, i];
-        if (rule.type === 'group') {
-            const kept = pruneGroup(rule, here, unfinished);
-            if (kept) rules.push(kept);
-        } else if (!unfinished.has(here.join('.'))) {
-            rules.push(rule);
+        if (rule.type === 'condition') {
+            if (!dropped.has(here.join('.'))) rules.push(rule);
+            return;
         }
+        const kept = pruneGroup(rule, here, dropped);
+        if (kept.rules.length > 0) rules.push(kept);
     });
-    // An empty group matches everything, so a group emptied here would widen an OR around it: drop it instead.
-    return rules.length === 0 && group.rules.length > 0 ? undefined : { ...group, rules };
+    const unchanged = rules.length === group.rules.length && rules.every((rule, i) => rule === group.rules[i]);
+    return unchanged ? group : { ...group, rules };
 }
 
 /**
- * The query the table filters by: `query` without the conditions the user has
- * not finished (no field, no value, a range with one bound), and without a
- * group left empty by that, or `null` when nothing is left to filter by. A
- * condition just added in the builder has no value yet; it filters nothing
- * until it has one, instead of hiding every row. A complete condition stays,
- * even one its field no longer offers.
+ * The query the table filters by and sends: `query` with only the conditions
+ * `validateQuery` accepts, or `null` when nothing is left to filter by. A
+ * condition the builder marks — still being built (no field, no value, one
+ * bound), or wrong (a reversed range, a value of the wrong type, an operator or
+ * field the table no longer offers) — filters nothing, so the table never
+ * hides every row while the user types, and a server can pass what it receives
+ * straight to `toSql` / `toMongo`, which refuse any invalid query. The view
+ * state keeps the whole tree, so the builder still shows those conditions.
  */
 export function finishedQuery(query: QueryGroup | null, fields: readonly QueryField[]): QueryGroup | null {
     if (!query) return null;
-    const unfinished = new Set(
-        validateQuery(query, fields).filter((issue) => UNFINISHED_ISSUES.has(issue.code)).map((issue) => issue.path.join('.')),
-    );
-    const kept = unfinished.size === 0 ? query : pruneGroup(query, [], unfinished);
-    return kept && kept.rules.length > 0 ? kept : null;
+    const dropped = new Set(validateQuery(query, fields).map((issue) => issue.path.join('.')));
+    const kept = pruneGroup(query, [], dropped);
+    return kept.rules.length > 0 ? kept : null;
+}
+
+/** Rule ids name rules for the builder; they do not change what a filter matches. */
+const IGNORED_FILTER_KEYS: ReadonlySet<string> = new Set(['id']);
+
+function sameFilterValue(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameFilterValue(item, b[i]));
+    }
+    if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+    if (!isRecord(a) || !isRecord(b)) return false;
+    const keys = (record: Record<string, unknown>): string[] => Object.keys(record).filter((key) => !IGNORED_FILTER_KEYS.has(key) && record[key] !== undefined);
+    const [left, right] = [keys(a), keys(b)];
+    return left.length === right.length && left.every((key) => sameFilterValue(a[key], b[key]));
+}
+
+/**
+ * Whether two filters say the same thing, by content and ignoring rule ids: a
+ * tree rebuilt by an edit that changed nothing applied is not a new request.
+ */
+export function sameFilter(a: QueryGroup | null, b: QueryGroup | null): boolean {
+    return sameFilterValue(a, b);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;

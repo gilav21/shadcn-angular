@@ -117,6 +117,7 @@ import {
   migrateLegacyAdvancedFilter,
   queryFieldFromColumn,
   finishedQuery,
+  sameFilter,
   asEditableDate,
   toEditedDateValue,
 } from "./data-table.utils";
@@ -1237,9 +1238,10 @@ export class DataTableComponent<T>
   protected readonly queryBuilderLocale = localeForChild(this.t, QUERY_BUILDER_LOCALES);
   /**
    * The advanced filter the rows are filtered by, and the one a server is sent:
-   * without the conditions still being built in the builder ({@link finishedQuery}).
+   * only the conditions the builder accepts, compared by content so an edit
+   * that changes none of them is not a new request ({@link finishedQuery}).
    */
-  readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()));
+  readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()), { equal: sameFilter });
   /**
    * Number of conditions the rows are filtered by (the toolbar badge): a
    * condition still being built is not counted, as it filters nothing yet.
@@ -1332,13 +1334,8 @@ export class DataTableComponent<T>
   private applyAdvancedFilter(data: T[]): T[] {
     const group = this.activeAdvancedFilter();
     if (!group) return data;
-    const columns = new Map(this.enhancedColumns().map((c) => [String(c.accessorKey), c]));
-    const matches = compileQuery<T>(group, this.queryFields(), {
-      getValue: (row, field) => {
-        const col = columns.get(field);
-        return this.getCellValue(row, col?.accessorKey ?? field, col);
-      },
-    });
+    // Every field here is a declared column (finishedQuery drops the rest), visible or hidden: getCellValue resolves it by key.
+    const matches = compileQuery<T>(group, this.queryFields(), { getValue: (row, field) => this.getCellValue(row, field) });
     return data.filter(matches);
   }
 

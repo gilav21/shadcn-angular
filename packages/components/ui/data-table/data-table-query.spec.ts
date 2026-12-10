@@ -186,6 +186,21 @@ describe('the data-table server-side query contract', () => {
             expect(host.seen).toHaveLength(1);
         });
 
+        it('stays quiet while the advanced filter is edited without changing what it applies', async () => {
+            const bob = { type: 'condition', id: 'c1', field: 'name', operator: 'equals', value: 'Bob' } as const;
+            host.advancedFilter.set({ type: 'group', combinator: 'and', rules: [bob] });
+            await settle();
+            expect(host.seen).toHaveLength(1);
+
+            // A condition just added, then its operator chosen: nothing new to apply yet.
+            host.advancedFilter.set({ type: 'group', combinator: 'and', rules: [bob, { type: 'condition', id: 'c2', field: 'name', operator: 'equals', value: null }] });
+            await settle();
+            host.advancedFilter.set({ type: 'group', combinator: 'and', rules: [bob, { type: 'condition', id: 'c2', field: 'name', operator: 'contains', value: null }] });
+            await settle();
+
+            expect(host.seen).toHaveLength(1);
+        });
+
         it('stays quiet when an equal sort chain is rebuilt', async () => {
             host.multiSortState.set([{ column: 'name', direction: 'asc' }]);
             await settle();

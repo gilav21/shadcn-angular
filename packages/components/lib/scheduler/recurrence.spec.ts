@@ -224,6 +224,34 @@ describe('splitSeries', () => {
         }
     });
 
+    it('splits at an RDATE occurrence, whether the rule continues past it, has already ended, or next falls in a DST gap', () => {
+        const june = { start: '2026-06-01T09:00', rdates: ['2026-06-10T15:00', '2026-08-05T15:00', '2026-09-02T15:00'] };
+        // A 02:30 series: the occurrence after a 7 March RDATE is 8 March, which a DST gap moves to 03:30.
+        const march = { start: '2026-03-01T02:30', rdates: ['2026-03-07T15:00'] };
+        const cases = [
+            { ...june, rrule: 'FREQ=WEEKLY;BYDAY=MO', split: '2026-06-10T15:00' },
+            { ...june, rrule: 'FREQ=WEEKLY;COUNT=6;BYDAY=MO', split: '2026-06-10T15:00' },
+            { ...june, rrule: 'FREQ=WEEKLY;UNTIL=20260701T000000Z;BYDAY=MO', split: '2026-08-05T15:00' },
+            { ...june, rrule: 'FREQ=WEEKLY;COUNT=3;BYDAY=MO', split: '2026-08-05T15:00' },
+            { ...march, rrule: 'FREQ=DAILY;COUNT=20', split: '2026-03-07T15:00' },
+            { ...march, rrule: 'FREQ=DAILY;COUNT=8', split: '2026-03-07T15:00' },
+        ];
+        for (const { rrule, split, start, rdates } of cases) {
+            const source = series(rrule, at(start, NY), {
+                rdates: rdates.map(date => at(date, NY)),
+                exdates: [at('2026-06-15T09:00', NY)],
+            });
+            const before = starts(expandRecurrence([source], [], window).occurrences);
+            const { original, following } = splitSeries(source, at(split, NY), 'S2');
+            const originalStarts = starts(expandRecurrence([original], [], window).occurrences);
+            const followingStarts = starts(expandRecurrence([following], [], window).occurrences);
+
+            expect([...originalStarts, ...followingStarts], rrule).toEqual(before);
+            expect(followingStarts[0], rrule).toBe(at(split, NY));
+            expect(Math.max(...originalStarts), rrule).toBeLessThan(at(split, NY));
+        }
+    });
+
     it('splitting at an occurrence a DST gap moved keeps the series wall time', () => {
         // 02:30 does not exist in New York on 8 March 2026; that occurrence is 03:30 EDT.
         const moved = at('2026-03-08T02:30', NY);

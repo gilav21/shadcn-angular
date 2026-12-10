@@ -6,7 +6,6 @@ import type {
   ColumnDef,
 } from './data-table.types';
 import type { DataTableLocale } from './data-table.locales';
-import type { QueryGroup } from '../../lib/query';
 
 // jest's jsdom does not expose structuredClone (vitest's does); polyfill only
 // when absent so the component's deep-clone helpers work under both runners.
@@ -250,20 +249,6 @@ describe('DataTableComponent branch coverage', () => {
       });
       const internals = component as unknown as Internals;
       expect(internals.groupAggregateLabel('ghost')).toBe('ghost');
-    });
-  });
-
-  describe('advanced filter with an unknown column', () => {
-    it('treats a condition on a non-existent column as an empty cell', async () => {
-      const { component, fixture } = await makeFixture(FLAT_DATA, FLAT_COLUMNS);
-      const group: QueryGroup = {
-        type: 'group',
-        combinator: 'and',
-        rules: [{ type: 'condition', field: 'ghost', operator: 'isNotEmpty' }],
-      };
-      component.advancedFilter.set(group);
-      fixture.detectChanges();
-      expect(component.filteredData()).toEqual([]);
     });
   });
 

@@ -1072,7 +1072,7 @@
         "kind": "type",
         "from": "advanced-filter comparisons on a column with an editType",
         "to": "comparisons by the column's type",
-        "note": "A column with editType number / date / checkbox / select (or a filterType) is now filtered by that type: numbers and days compare as numbers and days, a select compares option values exactly, a checkbox is isTrue / isFalse. A column with neither keeps the old text-and-number comparisons. Set filterType on a column to choose how it is compared. A saved rule whose operator its column no longer offers (contains on a select) still filters as before, but the builder marks it for the user to change; a condition with no value (equals \"\") no longer filters at all.",
+        "note": "A column with editType number / date / checkbox / select (or a filterType) is now filtered by that type: numbers and days compare as numbers and days, a select compares option values exactly, a checkbox is isTrue / isFalse. A column with neither is a text column and no longer offers gt / lt / between: set filterType to number on a numeric column. A saved rule the builder marks invalid (an operator its column no longer offers, such as contains on a select or gt on an untyped column; a reversed range; a column that is gone) no longer filters and is not sent to a server until the user fixes it, and neither is a condition with no value (equals \"\").",
         "codemod": "none"
       },
       {

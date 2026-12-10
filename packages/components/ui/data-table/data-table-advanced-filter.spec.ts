@@ -5,7 +5,7 @@
 // column, and the toolbar popover.
 import { beforeEach, afterEach, describe, it, expect } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import type { QueryGroup, QueryOperator } from '../../lib/query';
+import type { QueryGroup } from '../../lib/query';
 import { QUERY_BUILDER_LOCALES } from '../query-builder';
 import { DataTableComponent } from './data-table.component';
 import { DATA_TABLE_LOCALE_EN } from './data-table.locales';
@@ -74,15 +74,6 @@ const COLUMNS: ColumnDef<Invoice>[] = [
   { accessorKey: 'note', header: 'Note' },
 ];
 
-/**
- * A column that declares no type keeps the comparisons every column offered
- * before the query builder: the text operators, plus the numeric ones.
- */
-const UNTYPED: QueryOperator[] = [
-  'contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'in', 'notIn', 'isEmpty', 'isNotEmpty',
-  'gt', 'gte', 'lt', 'lte', 'between',
-];
-
 const group = (combinator: 'and' | 'or', rules: QueryGroup['rules'], not = false): QueryGroup =>
   ({ type: 'group', combinator, not, rules });
 
@@ -105,7 +96,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
   it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions', () => {
     expect(component.queryFields()).toEqual([
       { name: 'id', label: 'Invoice', type: 'text' },
-      { name: 'customer', label: 'Customer', type: 'text', operators: UNTYPED },
+      { name: 'customer', label: 'Customer', type: 'text' },
       { name: 'amount', label: 'Amount', type: 'number' },
       { name: 'issued', label: 'Issued', type: 'date' },
       { name: 'paid', label: 'Paid', type: 'boolean' },
@@ -122,7 +113,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
         options: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
       },
       { name: 'reviewed', label: 'Reviewed', type: 'select', options: [{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }] },
-      { name: 'note', label: 'Note', type: 'text', operators: UNTYPED },
+      { name: 'note', label: 'Note', type: 'text' },
     ]);
   });
 
@@ -181,27 +172,31 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.paginationState().pageSize).toBe(1);
   });
 
-  it('a condition still being built filters nothing, and is not sent to a server, until it is finished', () => {
+  it('a condition the builder marks, unfinished or invalid, and a group with nothing in it filter nothing and are not sent to a server', () => {
     const amountOver1000 = { type: 'condition', field: 'amount', operator: 'gt', value: 1000 } as const;
-    // An OR whose other branch is a group of unfinished conditions: a range with one bound, an empty option list.
+    // An OR beside: a group of unfinished conditions (one bound, an empty option list), a group of
+    // invalid ones (a reversed range, text in a number field, an operator the field no longer
+    // offers, as a migrated version-1 rule has, a column that is gone), and a group just added.
     component.advancedFilter.set(group('or', [
       amountOver1000,
       group('and', [
         { type: 'condition', field: 'issued', operator: 'between', value: ['2027-03-15', null] },
         { type: 'condition', field: 'status', operator: 'in', value: [] },
       ]),
+      group('or', [
+        { type: 'condition', field: 'amount', operator: 'between', value: [100, 10] },
+        { type: 'condition', field: 'amount', operator: 'gt', value: 'lots' },
+        { type: 'condition', field: 'status', operator: 'contains', value: 'ver' },
+        { type: 'condition', field: 'vendor', operator: 'equals', value: 'Acme' },
+      ]),
+      group('and', []),
     ]));
 
     expect(ids()).toEqual(['INV-1', 'INV-3']);
+    expect(component.advancedFilterCount()).toBe(1);
     expect(component.queryState().advancedFilter).toEqual(group('or', [amountOver1000]));
     expect(component.currentQuery().advancedFilter).toEqual(group('or', [amountOver1000]));
-    expect(component.getViewState().advancedFilter?.rules).toHaveLength(2);
-  });
-
-  it('a finished condition filters even when its field no longer offers its operator (a migrated version-1 rule)', () => {
-    component.advancedFilter.set(group('and', [{ type: 'condition', field: 'status', operator: 'contains', value: 'ver' }]));
-
-    expect(ids()).toEqual(['INV-2']);
+    expect(component.getViewState().advancedFilter?.rules).toHaveLength(4);
   });
 
   it('the toolbar popover holds a ui-query-builder over the derived fields, and what the user builds there filters the table', async () => {

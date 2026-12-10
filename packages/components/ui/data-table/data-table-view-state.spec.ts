@@ -217,10 +217,11 @@ describe('saved views', () => {
                 ],
             });
             expect(table().sortState()).toEqual({ column: 'name', direction: 'desc' });
-            // "Person 1", "Person 10" … "Person 19" by name, plus ids 39 and 40.
-            expect(table().filteredData().map((row) => row.id)).toEqual([1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 39, 40]);
-            // `id` declares no type: its comparison is still one the builder offers, not an invalid rule.
-            expect(validateQuery(table().advancedFilter()!, table().queryFields())).toEqual([]);
+            // `id` declares no type, so it is a text column: the builder marks `gt` on it, and that rule
+            // filters nothing until the user changes it. "Person 1", "Person 10" … "Person 19" by name.
+            expect(table().filteredData().map((row) => row.id)).toEqual([1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+            expect(validateQuery(table().advancedFilter()!, table().queryFields()).map((issue) => [issue.path, issue.code]))
+                .toEqual([[[1, 0], 'operatorNotAllowed']]);
             expect(table().getViewState().version).toBe(2);
         });
 

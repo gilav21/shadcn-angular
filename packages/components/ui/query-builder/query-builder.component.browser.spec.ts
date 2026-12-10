@@ -144,6 +144,19 @@ describe('ui-query-builder — small screens and touch (T-13)', () => {
         },
     );
 
+    it('pads a group and spaces its rows, more widely from 640px', async () => {
+        const spacing = async (width: number): Promise<[string, string]> => {
+            await page.viewport(width, 640);
+            const fixture = await render((h) => h.width.set('100%'));
+            const style = getComputedStyle((fixture.nativeElement as HTMLElement).querySelector('[data-slot="query-group"]')!);
+            const result: [string, string] = [style.paddingTop, style.rowGap];
+            fixture.destroy();
+            return result;
+        };
+        expect(await spacing(320)).toEqual(['8px', '8px']);
+        expect(await spacing(900)).toEqual(['12px', '8px']);
+    });
+
     it('gives every control a 44px touch target on a coarse pointer, on a 320px phone', async () => {
         await page.viewport(320, 640);
         await emulateTouch(true);

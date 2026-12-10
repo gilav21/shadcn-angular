@@ -4115,7 +4115,7 @@ describe('DataTableComponent - Export & Clipboard', () => {
         const tree: QueryGroup = {
             type: 'group',
             combinator: 'and',
-            rules: [{ type: 'condition', id: 'c1', field: 'score', operator: 'gte', value: 30 }],
+            rules: [{ type: 'condition', id: 'c1', field: 'score', operator: 'equals', value: 30 }],
         };
         component.onColumnFilterChange('name', 'Bob');
         component.onAdvancedFilterChange(tree);

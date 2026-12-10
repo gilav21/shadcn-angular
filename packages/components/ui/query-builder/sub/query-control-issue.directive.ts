@@ -1,14 +1,6 @@
 import { Directive, ElementRef, afterRenderEffect, inject, input } from '@angular/core';
 import { QUERY_CONTROL_SELECTOR, applyToControls } from './query-control-name.directive';
 
-/**
- * Ties a condition's issue message to the focusable controls inside the host
- * (a select trigger's combobox, a text box, a picker's popup button): sets
- * `aria-invalid` and `aria-describedby` there, so a screen reader voices the
- * message when the control is focused. Re-applied when a control replaces
- * its inner element; it removes only what it set, never a description the
- * control set itself.
- */
 /** Adds the issue to the control's own description (kept in `data-query-own-describedby`). */
 function markInvalid(control: HTMLElement, id: string): void {
     if (control.dataset['queryIssue'] === undefined) control.dataset['queryOwnDescribedby'] = control.getAttribute('aria-describedby') ?? '';
@@ -28,6 +20,14 @@ function clearInvalid(control: HTMLElement): void {
     delete control.dataset['queryOwnDescribedby'];
 }
 
+/**
+ * Ties a condition's issue message to the focusable controls inside the host
+ * (a select trigger's combobox, a text box, a picker's popup button): sets
+ * `aria-invalid` and `aria-describedby` there, so a screen reader voices the
+ * message when the control is focused. Re-applied when a control replaces
+ * its inner element; it removes only what it set, never a description the
+ * control set itself.
+ */
 @Directive({
     selector: '[uiQueryControlIssue]',
 })

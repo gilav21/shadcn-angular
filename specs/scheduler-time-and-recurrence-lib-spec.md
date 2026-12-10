@@ -577,3 +577,12 @@ _(append-only; never delete entries)_
   is at 100% statements, branches, functions and lines, `npm run lint` has 0
   errors (its 3 warnings are in master's CLI code), and `npm run typecheck`
   has 0 errors. DoD item 4 (SonarQube) is **deferred to the lead's wave gate**.
+
+### 2026-12-10 — Integration review (`/code-review high` on `specs/large-components`)
+
+- **`splitSeries` at an RDATE.** `expandRecurrence` lists RDATE instants as occurrences, but `splitSeries` threw on them. It now splits there:
+  - **The rule continues past the RDATE:** the following series starts at the rule's next occurrence and keeps the RDATE.
+  - **The rule ended before it:** the original keeps its own UNTIL or COUNT, because an UNTIL just before the RDATE would have extended it. The following series is the RDATE plus the later RDATEs.
+
+  The test checks that the two halves still give exactly the original occurrences in all four cases (UNTIL or COUNT, rule continuing or ended).
+- **A DST gap after the RDATE.** When a DST gap moved the rule's next occurrence, the following series is built the same way as a split at a moved occurrence (`startAfterGap`). The test has two such cases: the rule continues, or that moved occurrence is its last.

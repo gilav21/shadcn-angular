@@ -1,14 +1,14 @@
 @layer components {
-    div[data-slot="query-group"] {
+    [data-slot="query-group"] {
         gap: calc(0.5rem * var(--_d, 1));
         padding: calc(0.5rem * var(--_d, 1));
     }
-    div[data-slot="query-group-header"],
-    div[data-slot="query-group-actions"] {
+    [data-slot="query-group-header"],
+    [data-slot="query-group-actions"] {
         gap: calc(0.5rem * var(--_d, 1));
     }
     @media (min-width: 640px) {
-        div[data-slot="query-group"] {
+        [data-slot="query-group"] {
             padding: calc(0.75rem * var(--_d, 1));
         }
     }
