@@ -367,3 +367,49 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+### 2026-12-10 — Wave 1 agent (branch `wave1/form-renderer`, from `ef945a45`)
+
+**Task 1 — closure / addon split decision: no split in v1.** The heavy
+controls (`signature-pad`, `file-upload`, `phone-input`, `color-picker`) stay
+built-in. Reasons: (1) UC-2 lists them as built-in types and the designer
+(Wave 2) and the scheduler editor build palettes from the built-in list; an
+addon split would make the built-in list depend on what is installed, which
+both consumers would have to probe. (2) The renderer is copied source: a
+consumer who does not want a control deletes its `@case` and its import, as
+with every other compound component. (3) `[fieldTypes]` already lets a
+consumer replace any type. The measured `why form-renderer` closure is
+recorded in task 7. Revisit if the closure exceeds the data-table's.
+
+**Spec bugs / decisions (task 1–2):**
+- *"rules referencing … later-hidden fields" (UC-10) is undefined.* Decided:
+  forward references are allowed; rules read a hidden field as `undefined`, so
+  chains collapse (`evaluateFormState`), and `validateFormSchema` reports
+  unknown fields, a rule on its own field (any rule property — the "rule
+  referencing itself" edge case), and `visibleWhen` loops (once per loop).
+- *Disabled fields' validation is unspecified.* Decided: a field whose
+  `enabledWhen` is false is skipped by validation, as Angular skips disabled
+  controls.
+- *`required` on a checkbox / switch* means "ticked" (Angular's
+  `requiredTrue`); whitespace-only text is empty.
+- *A wrong-typed value* (a number given to `minLength`) fails no check but
+  `required`; the controls never produce one and `validateFormSchema` reports
+  wrong-typed defaults.
+- *`pattern`* is anchored to the whole value (Angular's string-pattern
+  semantics); the `g` / `y` flags are dropped because they make `test`
+  stateful.
+- *`email`* uses a simple `local@domain.tld` check (a dotted domain), not
+  Angular's long regex: server-side validation is the consumer's job (§1.4).
+- *Message precedence* for a custom validator: schema `message` > the message
+  the function returns. For built-ins: schema `message` > `messages[code]` >
+  English default. `FormValidatorSpec` also needed a `'url'` default message
+  and `minItems`/`maxItems` ones (`{requiredCount}`), which the field locales
+  lack; the renderer's locales add them.
+- `FormFieldTypeDefinition` gained an optional `ruleType` (how rules compare
+  a custom type's value; default `text`) — the spec's shape had no way to say
+  a custom `stars` field is numeric.
+
+**Lib mutation check (task 2):** validate hidden fields; hidden field reads
+its stale value; unanchored pattern; `false` not empty; schema message loses to
+the default; `requiredWhen` ignored; min/max boundary made inclusive; cycle
+detection off — **8/8 killed**.
