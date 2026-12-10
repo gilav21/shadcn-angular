@@ -23,6 +23,8 @@ import { stepFrom } from '../../lib/numeric-step';
 /** Star count used when {@link RatingComponent.max} is left unset. */
 const DEFAULT_MAX_RATING = 5;
 
+let nextRatingId = 0;
+
 @Component({
   selector: 'ui-rating',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -107,6 +109,8 @@ export class RatingComponent implements ControlValueAccessor, OnDestroy {
    * writes, so a `[(value)]` binding cannot drift from the form.
    */
   readonly value = model(0);
+  /** Prefix of this rating's half-star gradient ids; `url(#id)` resolves document-wide, so two ratings must not share one. */
+  protected readonly gradientIdPrefix = `ui-rating-${nextRatingId++}-half-`;
   hoverValue = signal<number | null>(null);
   private readonly formDisabled = signal(false);
 

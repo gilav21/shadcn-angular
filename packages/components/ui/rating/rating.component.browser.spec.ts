@@ -142,3 +142,32 @@ describe('RatingComponent tap on a glyph (browser)', () => {
         expect(fixture.componentInstance.value()).toBe(5);
     });
 });
+
+@Component({
+    template: `
+        <ui-rating [value]="1.5" [precision]="0.5" />
+        <div dir="rtl"><ui-rating [value]="1.5" [precision]="0.5" /></div>
+    `,
+    imports: [RatingComponent],
+})
+class TwoRatingsHost {}
+
+/**
+ * A half star paints through a gradient that `url(#id)` finds in the whole
+ * document, so two ratings on a page must not hand out the same id: the second
+ * would paint with the first's gradient (the wrong half under RTL).
+ */
+describe('RatingComponent half-star gradients (browser)', () => {
+    it('gives every rating on a page its own gradient ids', () => {
+        const fixture = TestBed.createComponent(TwoRatingsHost);
+        fixture.detectChanges();
+
+        const gradientIds = [...(fixture.nativeElement as HTMLElement).querySelectorAll('linearGradient')].map(g => g.id);
+        expect(gradientIds).toHaveLength(2);
+        expect(new Set(gradientIds).size).toBe(2);
+
+        const referencedIds = [...(fixture.nativeElement as HTMLElement).querySelectorAll('polygon[fill^="url("]')]
+            .map(p => p.getAttribute('fill')!.slice('url(#'.length, -1));
+        expect(referencedIds).toEqual(gradientIds);
+    });
+});

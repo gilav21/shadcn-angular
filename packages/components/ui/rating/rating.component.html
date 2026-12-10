@@ -59,7 +59,7 @@
                     [class]="glyphClasses()"
                 >
                     <defs>
-                        <linearGradient [id]="'half-' + star.index">
+                        <linearGradient [id]="gradientIdPrefix + star.index">
                             @if (isRtl()) {
                                 <stop offset="50%" stop-color="transparent"/>
                                 <stop offset="50%" stop-color="currentColor"/>
@@ -71,7 +71,7 @@
                     </defs>
                     <polygon
                         points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
-                        [attr.fill]="'url(#half-' + star.index + ')'"
+                        [attr.fill]="'url(#' + gradientIdPrefix + star.index + ')'"
                         stroke="currentColor"
                         stroke-width="2"
                         stroke-linecap="round"
