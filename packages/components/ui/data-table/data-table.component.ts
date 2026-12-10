@@ -116,6 +116,7 @@ import {
   type NlFilterSpec,
   migrateLegacyAdvancedFilter,
   queryFieldFromColumn,
+  finishedQuery,
   asEditableDate,
   toEditedDateValue,
 } from "./data-table.utils";
@@ -1234,6 +1235,11 @@ export class DataTableComponent<T>
   readonly queryFields = computed(() => this.columns().map(queryFieldFromColumn));
   /** The builder reads the table's language, whatever form the table's `locale` took. */
   protected readonly queryBuilderLocale = localeForChild(this.t, QUERY_BUILDER_LOCALES);
+  /**
+   * The advanced filter the rows are filtered by, and the one a server is sent:
+   * without the conditions still being built in the builder ({@link finishedQuery}).
+   */
+  readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()));
   /** Number of leaf conditions in the active advanced filter (for the toolbar badge). */
   readonly advancedFilterCount = computed(() => countConditions(this.advancedFilter()));
 
@@ -1319,8 +1325,8 @@ export class DataTableComponent<T>
   });
 
   private applyAdvancedFilter(data: T[]): T[] {
-    const group = this.advancedFilter();
-    if (!group || group.rules.length === 0) return data;
+    const group = this.activeAdvancedFilter();
+    if (!group) return data;
     const columns = new Map(this.enhancedColumns().map((c) => [String(c.accessorKey), c]));
     const matches = compileQuery<T>(group, this.queryFields(), {
       getValue: (row, field) => {
@@ -4381,7 +4387,7 @@ export class DataTableComponent<T>
       columnFilters: this.columnFilters(),
       sort: this.sortState(),
       sortStates: this.multiSortState(),
-      advancedFilter: this.advancedFilter(),
+      advancedFilter: this.activeAdvancedFilter(),
       page: this.paginationState(),
     };
   }
@@ -4393,7 +4399,7 @@ export class DataTableComponent<T>
       columnFilters: this.columnFilters(),
       sort: this.sortState(),
       sortStates: this.multiSortState(),
-      advancedFilter: this.advancedFilter(),
+      advancedFilter: this.activeAdvancedFilter(),
     };
   }
 

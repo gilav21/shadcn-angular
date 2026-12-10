@@ -264,7 +264,7 @@ interface Rendered {
 }
 
 /** A table carrying every built-in control that can render, in one of its row modes. */
-async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 'floating'): Promise<Rendered> {
+async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 'floating' | 'advanced-filter'): Promise<Rendered> {
     const fixture = TestBed.createComponent(DataTableComponent<TouchRow>);
     const ref = fixture.componentRef;
     ref.setInput('data', TOUCH_ROWS);
@@ -288,6 +288,8 @@ async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 
             { accessorKey: 'name', header: 'Name', enableFiltering: true },
             { accessorKey: 'n', header: 'N' },
         ] satisfies ColumnDef<TouchRow>[]);
+    } else if (mode === 'advanced-filter') {
+        ref.setInput('advancedFilter', { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'name', operator: 'contains', value: 'a' }] });
     } else {
         ref.setInput('enableRowExpansion', true);
         ref.setInput('enableCellRangeSelection', true);
@@ -298,6 +300,8 @@ async function renderTouchTable(mode: 'flat' | 'tree' | 'grouped' | 'virtual' | 
     table.registerHeaderAction({ id: 'touch', onClick: () => undefined });
     fixture.detectChanges();
     if (mode === 'flat') table.cellRange.set({ startRow: 0, startCol: 'name', endRow: 1, endCol: 'n' });
+    // The builder's popover lives in the top layer, outside the host.
+    if (mode === 'advanced-filter') (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="advanced-filter-trigger"]')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
     return { host: fixture.nativeElement as HTMLElement, destroy: () => fixture.destroy() };
@@ -384,6 +388,7 @@ describe('DataTableComponent touch targets (browser)', () => {
 
     it.each([
         { control: 'advanced-filter toolbar', render: () => renderTouchTable('flat'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('[data-slot="advanced-filter-trigger"]')!, fineHeight: 32 },
+        { control: 'clear advanced filter', render: () => renderTouchTable('advanced-filter'), find: () => byText('button', 'Clear all filters')(document.body), fineHeight: 32 },
         { control: 'columns toolbar', render: () => renderTouchTable('flat'), find: byText('button', 'Columns'), fineHeight: 32 },
         { control: 'global filter input', render: () => renderTouchTable('flat'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('input[placeholder="Filter..."]')!, fineHeight: 32 },
         { control: 'floating filter input', render: () => renderTouchTable('floating'), find: (h: HTMLElement) => h.querySelector<HTMLElement>('input[placeholder="Name"]')!, fineHeight: 28 },

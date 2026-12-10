@@ -1,4 +1,4 @@
-import { isQueryOperator, operatorsFor, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryOperator, type QueryRule } from '../../lib/query';
+import { isQueryOperator, operatorsFor, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssueCode, type QueryOperator, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -811,6 +811,41 @@ export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
     const options = column.filterOptions
         ?? (column.editType === 'select' && column.editOptions ? column.editOptions.map(toQueryOption) : undefined);
     return options ? { ...field, type, options } : { ...field, type };
+}
+
+/** Issues of a condition the user is still building, as opposed to one that is complete but wrong. */
+const UNFINISHED_ISSUES: ReadonlySet<QueryIssueCode> = new Set(['missingField', 'missingValue', 'incompleteRange']);
+
+function pruneGroup(group: QueryGroup, path: readonly number[], unfinished: ReadonlySet<string>): QueryGroup | undefined {
+    const rules: QueryRule[] = [];
+    group.rules.forEach((rule, i) => {
+        const here = [...path, i];
+        if (rule.type === 'group') {
+            const kept = pruneGroup(rule, here, unfinished);
+            if (kept) rules.push(kept);
+        } else if (!unfinished.has(here.join('.'))) {
+            rules.push(rule);
+        }
+    });
+    // An empty group matches everything, so a group emptied here would widen an OR around it: drop it instead.
+    return rules.length === 0 && group.rules.length > 0 ? undefined : { ...group, rules };
+}
+
+/**
+ * The query the table filters by: `query` without the conditions the user has
+ * not finished (no field, no value, a range with one bound), and without a
+ * group left empty by that, or `null` when nothing is left to filter by. A
+ * condition just added in the builder has no value yet; it filters nothing
+ * until it has one, instead of hiding every row. A complete condition stays,
+ * even one its field no longer offers.
+ */
+export function finishedQuery(query: QueryGroup | null, fields: readonly QueryField[]): QueryGroup | null {
+    if (!query) return null;
+    const unfinished = new Set(
+        validateQuery(query, fields).filter((issue) => UNFINISHED_ISSUES.has(issue.code)).map((issue) => issue.path.join('.')),
+    );
+    const kept = unfinished.size === 0 ? query : pruneGroup(query, [], unfinished);
+    return kept && kept.rules.length > 0 ? kept : null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;

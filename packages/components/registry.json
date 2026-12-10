@@ -1072,7 +1072,7 @@
         "kind": "type",
         "from": "advanced-filter comparisons on a column with an editType",
         "to": "comparisons by the column's type",
-        "note": "A column with editType number / date / checkbox / select (or a filterType) is now filtered by that type: numbers and days compare as numbers and days, a select compares option values exactly, a checkbox is isTrue / isFalse. A column with neither keeps the old text-and-number comparisons. Set filterType on a column to choose how it is compared.",
+        "note": "A column with editType number / date / checkbox / select (or a filterType) is now filtered by that type: numbers and days compare as numbers and days, a select compares option values exactly, a checkbox is isTrue / isFalse. A column with neither keeps the old text-and-number comparisons. Set filterType on a column to choose how it is compared. A saved rule whose operator its column no longer offers (contains on a select) still filters as before, but the builder marks it for the user to change; a condition with no value (equals \"\") no longer filters at all.",
         "codemod": "none"
       },
       {

@@ -180,7 +180,33 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.paginationState().pageSize).toBe(1);
   });
 
+  it('a condition still being built filters nothing, and is not sent to a server, until it is finished', () => {
+    const amountOver1000 = { type: 'condition', field: 'amount', operator: 'gt', value: 1000 } as const;
+    // An OR whose other branch is a group of unfinished conditions: a range with one bound, an empty option list.
+    component.advancedFilter.set(group('or', [
+      amountOver1000,
+      group('and', [
+        { type: 'condition', field: 'issued', operator: 'between', value: ['2027-03-15', null] },
+        { type: 'condition', field: 'status', operator: 'in', value: [] },
+      ]),
+    ]));
+
+    expect(ids()).toEqual(['INV-1', 'INV-3']);
+    expect(component.queryState().advancedFilter).toEqual(group('or', [amountOver1000]));
+    expect(component.currentQuery().advancedFilter).toEqual(group('or', [amountOver1000]));
+    expect(component.getViewState().advancedFilter?.rules).toHaveLength(2);
+  });
+
+  it('a finished condition filters even when its field no longer offers its operator (a migrated version-1 rule)', () => {
+    component.advancedFilter.set(group('and', [{ type: 'condition', field: 'status', operator: 'contains', value: 'ver' }]));
+
+    expect(ids()).toEqual(['INV-2']);
+  });
+
   it('the toolbar popover holds a ui-query-builder over the derived fields, and what the user builds there filters the table', async () => {
+    // The first field is a number: a new condition on it compares to no value yet.
+    fixture.componentRef.setInput('columns', [COLUMNS[2], ...COLUMNS.filter((c) => c !== COLUMNS[2])]);
+    fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
     const trigger = host.querySelector<HTMLButtonElement>('[data-slot="advanced-filter-trigger"]')!;
     expect(trigger.textContent?.trim()).toBe('Filter');
@@ -193,15 +219,16 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     Array.from(builder.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Add condition')!.click();
     fixture.detectChanges();
 
-    // A new condition starts on the first field, Invoice, with its first operator and no value yet.
+    // A new condition starts on the first field, Amount, with its first operator and no value yet; it hides no row.
     expect(component.advancedFilter()?.rules).toEqual([
-      expect.objectContaining({ type: 'condition', field: 'id', operator: 'contains', value: null }),
+      expect.objectContaining({ type: 'condition', field: 'amount', operator: 'equals', value: null }),
     ]);
     expect(component.advancedFilterCount()).toBe(1);
     expect(trigger.textContent).toContain('1');
+    expect(ids()).toEqual(['INV-1', 'INV-2', 'INV-3']);
 
     const value = builder.querySelector<HTMLInputElement>('[data-slot="query-value"] input')!;
-    value.value = 'inv-2';
+    value.value = '50';
     value.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(ids()).toEqual(['INV-2']);

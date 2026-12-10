@@ -396,7 +396,7 @@
                     }
                   </button>
                 </ui-popover-trigger>
-                <ui-popover-content class="w-[min(40rem,calc(100vw-2rem))] p-2">
+                <ui-popover-content align="start" class="w-[min(40rem,calc(100vw-2rem))] p-2">
                   <div class="space-y-2">
                     <ui-query-builder
                       [fields]="queryFields()"
@@ -408,7 +408,7 @@
                       <ui-button
                         size="sm"
                         variant="ghost"
-                        class="text-muted-foreground hover:text-destructive"
+                        class="pointer-coarse:min-h-11 text-muted-foreground hover:text-destructive"
                         (clicked)="clearAdvancedFilter()"
                       >{{ t().clearAdvancedFilter }}</ui-button>
                     }

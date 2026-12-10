@@ -1634,8 +1634,8 @@
       "lines": 2
     },
     "data-table/addons/export/export.directive.spec.ts": {
-      "bytes": 10792,
-      "lines": 324
+      "bytes": 10861,
+      "lines": 325
     },
     "data-table/addons/export/export.directive.ts": {
       "bytes": 4635,
@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 11227,
-      "lines": 235
+      "bytes": 12738,
+      "lines": 262
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1746,15 +1746,15 @@
       "lines": 16
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 35046,
-      "lines": 713
+      "bytes": 35673,
+      "lines": 718
     },
     "data-table/data-table.component.css": {
       "bytes": 4973,
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 70416,
+      "bytes": 70454,
       "lines": 1543
     },
     "data-table/data-table.component.spec.ts": {
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 259878,
-      "lines": 6907
+      "bytes": 260172,
+      "lines": 6913
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19950,
@@ -1794,8 +1794,8 @@
       "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 32718,
-      "lines": 911
+      "bytes": 34533,
+      "lines": 946
     },
     "data-table/index.ts": {
       "bytes": 616,

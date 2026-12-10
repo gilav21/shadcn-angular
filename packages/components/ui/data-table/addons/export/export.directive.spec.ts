@@ -305,6 +305,7 @@ describe('DataTableExportDirective', () => {
     expect(query.globalFilter).toBe('Alice');
     expect(query.columnFilters).toEqual({ name: 'Bob' });
     expect(query.sort).toEqual({ column: 'score', direction: 'desc' });
+    expect(query.advancedFilter).toEqual(host.query.advancedFilter);
     vi.restoreAllMocks();
   });
 
