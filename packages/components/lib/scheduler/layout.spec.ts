@@ -87,11 +87,12 @@ describe('T-19: layoutDayColumn', () => {
     });
 
     it('an event across midnight shows in both days, cut to each; all-day items stay out; the DST day is 23 hours long', () => {
-        const occurrences = occurrencesOf(['night', '2026-03-28 22:00', '2026-03-29 04:00'], ['holiday', '2026-03-29', '2026-03-30'], ['early', '2026-03-29 01:00', '2026-03-29 03:30'], ['midnight', '2026-03-28 00:00', '2026-03-28 01:00']);
+        const occurrences = occurrencesOf(['night', '2026-03-28 22:00', '2026-03-29 04:00'], ['holiday', '2026-03-29', '2026-03-30'], ['early', '2026-03-29 01:00', '2026-03-29 03:30'], ['midnight', '2026-03-28 00:00', '2026-03-28 01:00'], ['evening', '2026-03-28 23:00', '2026-03-29 00:00']);
         const saturday = layoutDayColumn(occurrences, at('2026-03-28 12:00'), ZONE);
         expect(saturday.map(p => [p.occurrence.id, p.start, p.end, p.startsBefore, p.endsAfter])).toEqual([
             ['midnight', at('2026-03-28 00:00'), at('2026-03-28 01:00'), false, false],
             ['night', at('2026-03-28 22:00'), at('2026-03-29 00:00'), false, true],
+            ['evening', at('2026-03-28 23:00'), at('2026-03-29 00:00'), false, false],
         ]);
         const sunday = layoutDayColumn(occurrences, at('2026-03-29 12:00'), ZONE);
         expect(sunday.map(p => [p.occurrence.id, p.start, p.end, p.startsBefore, p.endsAfter])).toEqual([
@@ -129,11 +130,13 @@ describe('T-19: layoutMonthWeek', () => {
             ['c', '2026-03-11 13:00', '2026-03-11 14:00'],
             ['two-days', '2026-03-11', '2026-03-13'],
             ['trip', '2026-03-11 00:00', '2026-03-12 18:00'],
+            ['tour', '2026-03-12', '2026-03-20'],
         );
         const week = barsOf(occurrences, monday, 2);
         // At one start and length, the all-day item takes the lane before the timed trip, which is hidden on both its days.
         expect(week.bars).toEqual(['week L0 d0-6', 'two-days L1 d2-3']);
-        expect(week.hidden.map(day => day.map(o => o.id))).toEqual([[], [], ['trip', 'a', 'b', 'c'], ['trip'], [], [], []]);
+        // The tour runs on into next week: hidden on each of this week's days it covers.
+        expect(week.hidden.map(day => day.map(o => o.id))).toEqual([[], [], ['trip', 'a', 'b', 'c'], ['trip', 'tour'], ['tour'], ['tour'], ['tour']]);
         // A bar is placed whole or not at all: no lane holds two bars on one day.
         const full = layoutMonthWeek(occurrences, monday, ZONE, 10);
         for (const bar of full.bars) {
@@ -165,12 +168,19 @@ describe('T-19: layoutLanes', () => {
         ]);
     });
 
-    it('touching classes share a lane; classes outside the range are left out', () => {
+    it('touching classes share a lane; equal ones stack in the same order whatever order they come in; classes outside the range are left out', () => {
         const morning = { start: at('2026-03-10 00:00'), end: at('2026-03-10 11:00') };
         expect(rows(['t-levi'], morning)).toEqual([['t-levi', 1, ['CS102:0']]]);
-        const touching = occurrencesOf(['first', '2026-03-10 09:00', '2026-03-10 10:00'], ['second', '2026-03-10 10:00', '2026-03-10 11:00'], ['unassigned', '2026-03-10 09:00', '2026-03-10 11:00'])
-            .map(o => (o.id === 'unassigned' ? o : { ...o, dimensions: { room: ['R1'] } }));
-        expect(layoutLanes(touching, 'room', ['R1'], tuesday).map(row => row.lanes)).toEqual([1]);
+        const rooms: Record<string, string[]> = { first: ['R1'], second: ['R1'], 'twin-a': ['R2'], 'twin-b': ['R2'], listedTwice: ['R3', 'R3'] };
+        const touching = occurrencesOf(
+            ['first', '2026-03-10 09:00', '2026-03-10 10:00'], ['second', '2026-03-10 10:00', '2026-03-10 11:00'], ['unassigned', '2026-03-10 09:00', '2026-03-10 11:00'],
+            ['twin-a', '2026-03-10 13:00', '2026-03-10 14:00'], ['twin-b', '2026-03-10 13:00', '2026-03-10 14:00'], ['listedTwice', '2026-03-10 15:00', '2026-03-10 16:00'],
+        ).map(o => (o.id === 'unassigned' ? o : { ...o, dimensions: { room: rooms[o.id] } }));
+        const roomRows = (input: Occurrence<SchedulerEvent>[]) => layoutLanes(input, 'room', ['R1', 'R2', 'R3'], tuesday)
+            .map(row => [row.key, row.lanes, row.items.map(item => `${item.occurrence.id}:${item.lane}`)]);
+        const expected = [['R1', 1, ['first:0', 'second:0']], ['R2', 2, ['twin-a:0', 'twin-b:1']], ['R3', 1, ['listedTwice:0']]];
+        expect(roomRows(touching)).toEqual(expected);
+        expect(roomRows([...touching].reverse())).toEqual(expected);
         // Drawn at least two hours tall, the first class reaches into the second, which then needs its own lane.
         expect(layoutLanes(touching, 'room', ['R1'], tuesday, { minLength: 2 * 60 * MINUTE }).map(row => row.lanes)).toEqual([2]);
     });

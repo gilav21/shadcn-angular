@@ -517,7 +517,7 @@ packages/components/lib/scheduler/
 | 3 | Write failing T-8, T-9; implement `markings.ts`, `occurrences.ts` | UC-8…UC-10 | ⚠️ Done, review < 91 | 2026-12-10 21:05 | 88 (best of 3 rounds: 88, 80, 78) | Each round found a real time-boundary class (skips read over the view only, all-day repeats on DST days); each became a row of an existing test. Open findings are in the build log. |
 | 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⚠️ Done, review < 91 | 2026-12-10 21:58 | 85 (best of 3 rounds: 78, 85, 80) | The engine was right early; the levels were not. Each round found a new class of "highest level wins" (lower-only items lost, then doubled, then cut at the view edge). The view-edge case is still open; see the build log. |
 | 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⚠️ Done, review < 91 | 2026-12-10 23:11 | 83 (best of 3 rounds: 62, 80, 83) | validateSchedule was right at once; series moves were not. Each round found an input class the T-18 table never sampled (DST, other weekdays, UNTIL, ordinal and derived days, an override as the acted-on item); the cure was a rule (move on the wall clock, keep only moves that keep the dates, checked by expansion), not more cases. |
-| 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⬜ Not started | — | — | — |
+| 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⚠️ Done, review < 91 | 2026-12-10 23:55 | 89 (best of 3 rounds: 86, 88, 89) | The layout was right from the first round (fuzzed 3,000 cases each time); every finding was an input class the tests never sampled, each shown by a surviving mutant. Mutating against the contract early would have found them before review. |
 | 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⬜ Not started | — | — | — |
 | 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⬜ Not started | — | — | — |
 | 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ⬜ Not started | — | — | — |
@@ -793,3 +793,13 @@ check, but not re-reviewed. Left open:
   (budget 5 ms); 1,000 events over a 6-week month 2.8 ms (budget 20 ms);
   layoutLanes 1,000 items × 50 keys 0.07 ms. Task 9 checks them in as a
   workload spec.
+
+**Task 6: review after 3 rounds (best score 89; rounds 86, 88, 89).** No
+correctness bug was found in any round; the findings were untested input
+classes (a hidden bar past the week edge, an event ending at exactly 24:00,
+equal events in either order, a key listed twice by a hand-written adapter)
+and two hardening fixes (locale-independent key order, one booking per item
+per key). Round 3's were fixed after the review with tests and a mutation
+check, not re-reviewed. Left open: the cross-zone all-day decision above
+belongs in the views spec (UC-5, T-5, T-7); it is recorded only here to keep
+this branch out of a spec other agents edit.

@@ -89,9 +89,12 @@ interface Slot<T> {
     reach: number;
 }
 
+/** Code-unit order: the same in every locale, so equal events land in the same places everywhere. */
+const byKey = (a: string, b: string): number => Number(a > b) - Number(a < b);
+
 /** Earlier first; at one start the longer first, so it takes the leftmost column or top lane. */
 const byStartThenLength = <T>(a: Slot<T>, b: Slot<T>): number =>
-    a.start - b.start || b.reach - a.reach || a.occurrence.key.localeCompare(b.occurrence.key);
+    a.start - b.start || b.reach - a.reach || byKey(a.occurrence.key, b.occurrence.key);
 
 /**
  * Places the timed occurrences of one day side by side: no two overlapping
@@ -172,7 +175,7 @@ export function layoutMonthWeek<T>(occurrences: readonly Occurrence<T>[], weekSt
         .filter(({ from, to }) => to >= 0 && from <= 6)
         .map(({ occurrence, from, to }) => ({ occurrence, from, to, startDay: Math.max(from, 0), endDay: Math.min(to, 6) }))
         .sort((a, b) => a.startDay - b.startDay || b.endDay - a.endDay || Number(b.occurrence.allDay) - Number(a.occurrence.allDay)
-            || a.occurrence.start - b.occurrence.start || a.occurrence.key.localeCompare(b.occurrence.key));
+            || a.occurrence.start - b.occurrence.start || byKey(a.occurrence.key, b.occurrence.key));
     const lanes: number[] = [];
     const bars: WeekBar<T>[] = [];
     const hidden: Occurrence<T>[][] = Array.from({ length: 7 }, () => []);
@@ -201,11 +204,12 @@ export function layoutMonthWeek<T>(occurrences: readonly Occurrence<T>[], weekSt
 export function layoutLanes<T>(occurrences: readonly Occurrence<T>[], dimension: string, keys: readonly string[], range: Interval, options: LayoutOptions = {}): LaneRow<T>[] {
     const minLength = options.minLength ?? 0;
     const rows = [...new Set(keys)].map(key => ({ key, slots: [] as Slot<T>[] }));
-    const byKey = new Map(rows.map(row => [row.key, row.slots]));
+    const slotsOf = new Map(rows.map(row => [row.key, row.slots]));
     for (const occurrence of occurrences) {
         if (!intersects(occurrence, range)) continue;
         const slot = { occurrence, start: occurrence.start, end: occurrence.end, reach: reachOf(occurrence.start, occurrence.end, minLength) };
-        for (const key of occurrence.dimensions[dimension] ?? []) byKey.get(key)?.push(slot);
+        // A hand-written adapter may list a key twice; one item is still one booking.
+        for (const key of new Set(occurrence.dimensions[dimension])) slotsOf.get(key)?.push(slot);
     }
     return rows.map(({ key, slots }) => {
         const lanes: number[] = [];
