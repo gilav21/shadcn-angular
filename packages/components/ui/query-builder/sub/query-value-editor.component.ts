@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, type TemplateRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { toQueryDay, toQueryNumber, valueKind, type QueryCondition, type QueryField, type QueryFieldOption, type QueryValueKind } from '../../../lib/query';
+import { cn } from '../../../lib/utils';
 import { AutocompleteComponent } from '../../autocomplete';
 import { ChipListComponent } from '../../chip-list';
 import { DatePickerComponent } from '../../date-picker';
@@ -93,9 +94,13 @@ function builtInEditor(field: QueryField | undefined, shape: ValueShape): QueryE
         QueryControlIssueDirective,
     ],
     templateUrl: './query-value-editor.component.html',
-    host: { class: 'block' },
+    host: { '[class]': 'classes()' },
 })
 export class QueryValueEditorComponent {
+    /** Extra classes for the host. */
+    readonly class = input('');
+    protected readonly classes = computed(() => cn('block', this.class()));
+
     protected readonly builder = inject(QUERY_BUILDER);
 
     readonly condition = input.required<QueryCondition>();

@@ -1430,8 +1430,8 @@
       "lines": 339
     },
     "context-menu/context-menu.component.spec.ts": {
-      "bytes": 28858,
-      "lines": 668
+      "bytes": 29200,
+      "lines": 674
     },
     "context-menu/context-menu.component.ts": {
       "bytes": 8693,
@@ -1446,8 +1446,8 @@
       "lines": 126
     },
     "context-menu/context-menu.placement.browser.spec.ts": {
-      "bytes": 23103,
-      "lines": 510
+      "bytes": 26218,
+      "lines": 577
     },
     "context-menu/context-menu.separator.browser.spec.ts": {
       "bytes": 1382,
@@ -1486,16 +1486,16 @@
       "lines": 306
     },
     "context-menu/sub/context-menu-sub-content.component.ts": {
-      "bytes": 12952,
-      "lines": 314
+      "bytes": 13761,
+      "lines": 324
     },
     "context-menu/sub/context-menu-sub-trigger.component.ts": {
-      "bytes": 5422,
+      "bytes": 5485,
       "lines": 133
     },
     "context-menu/sub/context-menu-sub.component.ts": {
-      "bytes": 8592,
-      "lines": 209
+      "bytes": 9572,
+      "lines": 236
     },
     "context-menu/sub/context-menu-trigger.component.ts": {
       "bytes": 2343,
@@ -1610,7 +1610,7 @@
       "lines": 2
     },
     "data-table/addons/context-menu/context-menu.directive.spec.ts": {
-      "bytes": 43167,
+      "bytes": 43189,
       "lines": 1107
     },
     "data-table/addons/context-menu/context-menu.directive.ts": {
@@ -1634,8 +1634,8 @@
       "lines": 2
     },
     "data-table/addons/export/export.directive.spec.ts": {
-      "bytes": 10599,
-      "lines": 318
+      "bytes": 10792,
+      "lines": 324
     },
     "data-table/addons/export/export.directive.ts": {
       "bytes": 4635,
@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 15552,
-      "lines": 393
+      "bytes": 8315,
+      "lines": 189
     },
     "data-table/data-table-ai.spec.ts": {
       "bytes": 7476,
@@ -1714,7 +1714,7 @@
       "lines": 62
     },
     "data-table/data-table-query.spec.ts": {
-      "bytes": 7912,
+      "bytes": 7953,
       "lines": 223
     },
     "data-table/data-table-roving-focus.spec.ts": {
@@ -1726,8 +1726,8 @@
       "lines": 41
     },
     "data-table/data-table-view-state.spec.ts": {
-      "bytes": 11643,
-      "lines": 293
+      "bytes": 13553,
+      "lines": 336
     },
     "data-table/data-table-virtual-scroll.spec.ts": {
       "bytes": 7092,
@@ -1742,28 +1742,28 @@
       "lines": 16
     },
     "data-table/data-table.component.browser.spec.ts": {
-      "bytes": 36720,
-      "lines": 736
+      "bytes": 35046,
+      "lines": 713
     },
     "data-table/data-table.component.css": {
       "bytes": 4973,
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 70418,
-      "lines": 1542
+      "bytes": 70416,
+      "lines": 1543
     },
     "data-table/data-table.component.spec.ts": {
-      "bytes": 344911,
-      "lines": 7577
+      "bytes": 345352,
+      "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 258829,
-      "lines": 6901
+      "bytes": 259433,
+      "lines": 6900
     },
     "data-table/data-table.coverage.spec.ts": {
-      "bytes": 20093,
-      "lines": 546
+      "bytes": 19950,
+      "lines": 544
     },
     "data-table/data-table.host.spec.ts": {
       "bytes": 7012,
@@ -1774,8 +1774,8 @@
       "lines": 117
     },
     "data-table/data-table.locales.ts": {
-      "bytes": 31241,
-      "lines": 647
+      "bytes": 30278,
+      "lines": 614
     },
     "data-table/data-table.spreadsheet.ts": {
       "bytes": 2430,
@@ -1786,16 +1786,16 @@
       "lines": 1938
     },
     "data-table/data-table.types.ts": {
-      "bytes": 15722,
-      "lines": 497
+      "bytes": 15999,
+      "lines": 484
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 30995,
-      "lines": 885
+      "bytes": 30731,
+      "lines": 878
     },
     "data-table/index.ts": {
-      "bytes": 675,
-      "lines": 14
+      "bytes": 616,
+      "lines": 13
     },
     "data-table/sub/data-table-cell-flash.directive.ts": {
       "bytes": 2251,
@@ -1840,10 +1840,6 @@
     "data-table/sub/data-table-date-utils.ts": {
       "bytes": 205,
       "lines": 5
-    },
-    "data-table/sub/data-table-filter-builder.component.ts": {
-      "bytes": 11552,
-      "lines": 255
     },
     "data-table/sub/data-table-multiselect-filter.component.html": {
       "bytes": 1461,
@@ -2110,8 +2106,8 @@
       "lines": 74
     },
     "dropdown-menu/dropdown-menu.component.spec.ts": {
-      "bytes": 35824,
-      "lines": 852
+      "bytes": 36470,
+      "lines": 868
     },
     "dropdown-menu/dropdown-menu.component.ts": {
       "bytes": 7944,
@@ -2130,8 +2126,8 @@
       "lines": 9
     },
     "dropdown-menu/sub/dropdown-menu-content.component.ts": {
-      "bytes": 5287,
-      "lines": 148
+      "bytes": 5426,
+      "lines": 149
     },
     "dropdown-menu/sub/dropdown-menu-item.component.css": {
       "bytes": 230,
@@ -2150,8 +2146,8 @@
       "lines": 22
     },
     "dropdown-menu/sub/dropdown-menu-sub-content.component.ts": {
-      "bytes": 5411,
-      "lines": 148
+      "bytes": 5550,
+      "lines": 149
     },
     "dropdown-menu/sub/dropdown-menu-sub-trigger.component.ts": {
       "bytes": 5062,
@@ -2774,8 +2770,8 @@
       "lines": 2
     },
     "index.ts": {
-      "bytes": 6119,
-      "lines": 181
+      "bytes": 6219,
+      "lines": 184
     },
     "infinite-canvas/addons/node-editor-context-menu/index.ts": {
       "bytes": 156,
@@ -3702,8 +3698,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 38158,
-      "lines": 925
+      "bytes": 38839,
+      "lines": 938
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3714,8 +3710,8 @@
       "lines": 154
     },
     "menubar/sub/menubar-content.component.ts": {
-      "bytes": 4733,
-      "lines": 129
+      "bytes": 4868,
+      "lines": 130
     },
     "menubar/sub/menubar-item.component.css": {
       "bytes": 222,
@@ -3738,8 +3734,8 @@
       "lines": 23
     },
     "menubar/sub/menubar-sub-content.component.ts": {
-      "bytes": 5251,
-      "lines": 147
+      "bytes": 5386,
+      "lines": 148
     },
     "menubar/sub/menubar-sub-trigger.component.css": {
       "bytes": 229,
@@ -4106,12 +4102,12 @@
       "lines": 15
     },
     "pagination/pagination.component.spec.ts": {
-      "bytes": 20244,
-      "lines": 447
+      "bytes": 20565,
+      "lines": 456
     },
     "pagination/pagination.component.ts": {
-      "bytes": 7912,
-      "lines": 196
+      "bytes": 8174,
+      "lines": 201
     },
     "pagination/pagination.locales.ts": {
       "bytes": 2487,
@@ -4333,6 +4329,90 @@
       "bytes": 2217,
       "lines": 68
     },
+    "query-builder/index.ts": {
+      "bytes": 180,
+      "lines": 5
+    },
+    "query-builder/query-builder.component.browser.spec.ts": {
+      "bytes": 8406,
+      "lines": 159
+    },
+    "query-builder/query-builder.component.css": {
+      "bytes": 69,
+      "lines": 3
+    },
+    "query-builder/query-builder.component.html": {
+      "bytes": 188,
+      "lines": 2
+    },
+    "query-builder/query-builder.component.spec.ts": {
+      "bytes": 32792,
+      "lines": 564
+    },
+    "query-builder/query-builder.component.ts": {
+      "bytes": 9848,
+      "lines": 234
+    },
+    "query-builder/query-builder.context.ts": {
+      "bytes": 2158,
+      "lines": 44
+    },
+    "query-builder/query-builder.locales.ts": {
+      "bytes": 26689,
+      "lines": 663
+    },
+    "query-builder/query-builder.render.workload.spec.ts": {
+      "bytes": 6327,
+      "lines": 128
+    },
+    "query-builder/query-builder.tree.ts": {
+      "bytes": 4350,
+      "lines": 89
+    },
+    "query-builder/query-field-label.directive.ts": {
+      "bytes": 582,
+      "lines": 19
+    },
+    "query-builder/query-value-editor.directive.ts": {
+      "bytes": 1740,
+      "lines": 43
+    },
+    "query-builder/sub/query-condition.component.html": {
+      "bytes": 2137,
+      "lines": 48
+    },
+    "query-builder/sub/query-condition.component.ts": {
+      "bytes": 3763,
+      "lines": 84
+    },
+    "query-builder/sub/query-control-issue.directive.ts": {
+      "bytes": 2379,
+      "lines": 52
+    },
+    "query-builder/sub/query-control-name.directive.ts": {
+      "bytes": 2385,
+      "lines": 49
+    },
+    "query-builder/sub/query-group.component.css": {
+      "bytes": 421,
+      "lines": 15
+    },
+    "query-builder/sub/query-group.component.html": {
+      "bytes": 2840,
+      "lines": 76
+    },
+    "query-builder/sub/query-group.component.ts": {
+      "bytes": 2580,
+      "lines": 53
+    },
+    "query-builder/sub/query-value-editor.component.html": {
+      "bytes": 3881,
+      "lines": 78
+    },
+    "query-builder/sub/query-value-editor.component.ts": {
+      "bytes": 9005,
+      "lines": 204
+    },
     "radar-chart/index.ts": {
       "bytes": 80,
       "lines": 2
@@ -4402,11 +4482,11 @@
       "lines": 2
     },
     "rating/rating.component.browser.spec.ts": {
-      "bytes": 6161,
-      "lines": 144
+      "bytes": 7327,
+      "lines": 173
     },
     "rating/rating.component.html": {
-      "bytes": 4017,
+      "bytes": 4040,
       "lines": 100
     },
     "rating/rating.component.spec.ts": {
@@ -4414,8 +4494,8 @@
       "lines": 729
     },
     "rating/rating.component.ts": {
-      "bytes": 15772,
-      "lines": 434
+      "bytes": 15999,
+      "lines": 438
     },
     "rating/rating.locales.ts": {
       "bytes": 1501,
@@ -4438,8 +4518,8 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 28727,
-      "lines": 630
+      "bytes": 29643,
+      "lines": 644
     },
     "resizable/resizable.component.ts": {
       "bytes": 1190,
@@ -4454,8 +4534,8 @@
       "lines": 156
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 15160,
-      "lines": 386
+      "bytes": 15566,
+      "lines": 391
     },
     "resizable/sub/resizable-panel.component.ts": {
       "bytes": 4843,
@@ -6194,16 +6274,16 @@
       "lines": 278
     },
     "stepper/stepper.component.ts": {
-      "bytes": 10893,
-      "lines": 262
+      "bytes": 11402,
+      "lines": 270
     },
     "stepper/stepper.coverage.spec.ts": {
-      "bytes": 7823,
-      "lines": 221
+      "bytes": 8230,
+      "lines": 234
     },
     "stepper/stepper.guard.spec.ts": {
-      "bytes": 7582,
-      "lines": 215
+      "bytes": 8271,
+      "lines": 234
     },
     "stepper/stepper.stories.ts": {
       "bytes": 15020,
@@ -7526,6 +7606,22 @@
     "popover-api-integrity.spec.ts": {
       "bytes": 2298,
       "lines": 51
+    },
+    "query-export.spec.ts": {
+      "bytes": 36952,
+      "lines": 525
+    },
+    "query-export.ts": {
+      "bytes": 32331,
+      "lines": 688
+    },
+    "query.spec.ts": {
+      "bytes": 28535,
+      "lines": 425
+    },
+    "query.ts": {
+      "bytes": 30636,
+      "lines": 708
     },
     "shortcut-binding.service.spec.ts": {
       "bytes": 22725,

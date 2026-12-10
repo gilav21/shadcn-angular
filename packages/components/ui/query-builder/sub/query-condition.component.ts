@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { changeConditionOperator, fieldOperators, isQueryOperator, operatorsFor, type QueryCondition, type QueryIssueCode, type QueryOperator } from '../../../lib/query';
+import { cn } from '../../../lib/utils';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
 import { SelectComponent, SelectContentComponent, SelectItemComponent, SelectTriggerComponent, SelectValueComponent } from '../../select';
@@ -39,9 +40,13 @@ const ISSUE_TARGET: Readonly<Record<QueryIssueCode, IssueTarget>> = {
         QueryControlIssueDirective,
     ],
     templateUrl: './query-condition.component.html',
-    host: { class: 'block' },
+    host: { '[class]': 'classes()' },
 })
 export class QueryConditionComponent {
+    /** Extra classes for the host. */
+    readonly class = input('');
+    protected readonly classes = computed(() => cn('block', this.class()));
+
     protected readonly builder = inject(QUERY_BUILDER);
 
     readonly condition = input.required<QueryCondition>();

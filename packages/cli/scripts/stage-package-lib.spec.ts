@@ -64,12 +64,12 @@ describe('computeClosure (T-1)', () => {
         expect(closure.has('rich-text-editor/full')).toBe(true);
     });
 
-    it('data-table closure equals resolveDependencies of its four roots and has 23 components', () => {
+    it('data-table closure equals resolveDependencies of its four roots and has 27 components', () => {
         const closure = computeClosure('data-table');
         expect(closure).toEqual(
             resolveDependencies([...PACKAGE_ROOTS['data-table']] as ComponentName[]),
         );
-        expect(closure.size).toBe(23);
+        expect(closure.size).toBe(27);
         for (const root of PACKAGE_ROOTS['data-table']) {
             expect(closure.has(root as ComponentName)).toBe(true);
         }
@@ -95,10 +95,10 @@ describe('stagedFiles (T-2)', () => {
         expect(staged).toHaveLength(296);
     });
 
-    it('data-table stages 197 files', () => {
+    it('data-table stages 232 files', () => {
         const staged = stagedFiles('data-table');
         expect(new Set(staged.map((f) => f.dest))).toEqual(expectedDests('data-table'));
-        expect(staged).toHaveLength(197);
+        expect(staged).toHaveLength(232);
     });
 
     // `sync-registry` never puts a `.spec.ts` / `.stories.ts` into `files[]`, so

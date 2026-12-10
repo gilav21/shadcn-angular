@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { interpolate } from '../../../lib/i18n';
 import type { QueryCombinator, QueryGroup } from '../../../lib/query';
+import { cn } from '../../../lib/utils';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
 import { QUERY_BUILDER } from '../query-builder.context';
@@ -16,9 +17,13 @@ import { QueryConditionComponent } from './query-condition.component';
     imports: [ButtonComponent, IconComponent, QueryConditionComponent, QueryGroupComponent],
     templateUrl: './query-group.component.html',
     styleUrl: './query-group.component.css',
-    host: { class: 'block' },
+    host: { '[class]': 'classes()' },
 })
 export class QueryGroupComponent {
+    /** Extra classes for the host. */
+    readonly class = input('');
+    protected readonly classes = computed(() => cn('block', this.class()));
+
     protected readonly builder = inject(QUERY_BUILDER);
 
     readonly group = input.required<QueryGroup>();

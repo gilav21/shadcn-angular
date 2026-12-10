@@ -100,7 +100,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     private readonly valueEditors = contentChildren(QueryValueEditorDirective);
     private readonly fieldLabel = contentChild(QueryFieldLabelDirective);
 
-    readonly idPrefix = `ui-query-builder-${++nextBuilderId}`;
+    readonly idPrefix = `query-builder-${++nextBuilderId}`;
 
     /** The query with an id on every rule: what is rendered and edited. */
     readonly tree = computed(() => ensureRuleIds(this.query()));
@@ -134,7 +134,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
         for (const issue of this.issues()) {
             if (issue.code === 'unknownField' && !this.warnedFields.has(issue.message)) {
                 this.warnedFields.add(issue.message);
-                console.error(`[ui-query-builder] ${issue.message}`);
+                console.error(`[query-builder] ${issue.message}`);
             }
         }
     });
