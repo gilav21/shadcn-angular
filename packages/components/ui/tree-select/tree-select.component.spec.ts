@@ -62,7 +62,7 @@ const SAMPLE_NODES: TreeNode[] = [
     imports: [TreeSelectComponent, ReactiveFormsModule, FormsModule]
 })
 class TestHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
     value: string | null = null;
 }
 
@@ -77,7 +77,7 @@ class TestHostComponent {
     imports: [TreeSelectComponent, ReactiveFormsModule]
 })
 class CVATestHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
     control = new FormControl<string | null>(null);
 }
 
@@ -113,7 +113,7 @@ class CVATestHostComponent {
     ]
 })
 class CustomModeTestHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
     selectedLabel = signal('Pick a file...');
 
     onTreeSelection(selection: string[]) {
@@ -498,11 +498,11 @@ describe('TreeSelectComponent — i18n integration', () => {
 });
 
 @Component({
-    template: `<ui-tree-select id="field" [nodes]="nodes()" placeholder="Pick one" />`,
+    template: `<ui-tree-select [nodes]="nodes()" placeholder="Pick one" />`,
     imports: [TreeSelectComponent]
 })
 class EmptyListHostComponent {
-    nodes = signal<TreeNode[]>([]);
+    readonly nodes = signal<TreeNode[]>([]);
 }
 
 describe('TreeSelect — the mode follows the projection, not the data', () => {
@@ -543,7 +543,7 @@ describe('TreeSelect — the mode follows the projection, not the data', () => {
     ]
 })
 class ProjectedOnlyHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
 }
 
 describe('TreeSelect — any projected trigger or content hands the field to the consumer', () => {

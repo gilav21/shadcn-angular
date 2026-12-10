@@ -50,7 +50,7 @@ const SAMPLE_NODES: TreeNode[] = [
     imports: [TreeSelectComponent]
 })
 class ClippedTreeSelectHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
 }
 
 function waitFrames(count: number): Promise<void> {
@@ -331,11 +331,12 @@ describe('TreeSelect — a tree taller than the viewport', () => {
         <ui-tree-select id="by-labelledby" [nodes]="nodes" ariaLabelledby="region-label" placeholder="Pick one" />
         <ui-tree-select id="by-aria-label" [nodes]="nodes" ariaLabel="Filter by folder" placeholder="Pick one" />
         <ui-tree-select id="by-placeholder" [nodes]="nodes" placeholder="Pick one" />
+        <ui-tree-select id="by-id-only" [nodes]="nodes" elementId="orphan" placeholder="Unlabelled" />
     `,
     imports: [TreeSelectComponent]
 })
 class NamedTreeSelectHostComponent {
-    nodes = SAMPLE_NODES;
+    readonly nodes = SAMPLE_NODES;
 }
 
 describe('TreeSelect — the trigger\'s accessible name', () => {
@@ -353,7 +354,7 @@ describe('TreeSelect — the trigger\'s accessible name', () => {
         fixture.nativeElement.remove();
     });
 
-    it('comes from a label for it, else its labelledby element, else ariaLabel, else its placeholder', () => {
+    it('comes from a label for it, else its labelledby element, else ariaLabel, else its placeholder, even with an elementId and no label', () => {
         const trigger = (id: string): Element | null => fixture.nativeElement.querySelector(`#${id} button[role="combobox"]`);
         const named = (name: string): Element => page.getByRole('combobox', { name, exact: true }).element();
 
@@ -361,6 +362,7 @@ describe('TreeSelect — the trigger\'s accessible name', () => {
         expect(named('Region')).toBe(trigger('by-labelledby'));
         expect(named('Filter by folder')).toBe(trigger('by-aria-label'));
         expect(named('Pick one')).toBe(trigger('by-placeholder'));
+        expect(named('Unlabelled')).toBe(trigger('by-id-only'));
     });
 });
 
@@ -369,7 +371,7 @@ describe('TreeSelect — the trigger\'s accessible name', () => {
     imports: [TreeSelectComponent]
 })
 class LoadingTreeSelectHostComponent {
-    nodes = signal<TreeNode[]>([]);
+    readonly nodes = signal<TreeNode[]>([]);
 }
 
 describe('TreeSelect — a list that is empty, then loaded', () => {

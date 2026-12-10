@@ -3,14 +3,15 @@
     <ui-popover-trigger class="w-full">
       <button
         type="button"
+        #trigger
         role="combobox"
         [class]="triggerClasses()"
         [attr.data-slot]="'tree-select-trigger'"
         [disabled]="isDisabled()"
         [attr.aria-expanded]="isOpen()"
-        [attr.id]="elementId() ?? null"
+        [attr.id]="elementId() || null"
         [attr.aria-label]="triggerLabel()"
-        [attr.aria-labelledby]="ariaLabelledby() ?? null"
+        [attr.aria-labelledby]="ariaLabelledby() || null"
         [attr.aria-controls]="popupId"
         aria-haspopup="tree"
       >

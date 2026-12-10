@@ -7,6 +7,8 @@ import {
   forwardRef,
   output,
   viewChild,
+  afterEveryRender,
+  ElementRef,
   effect,
   contentChild,
   InjectionToken,
@@ -108,13 +110,13 @@ export class TreeSelectComponent implements ControlValueAccessor {
    * `ngModel`/`formControl` over this input — do not use both.
    */
   value = input<string | null | undefined>(undefined);
-  /** Accessible name of the built-in trigger. Falls back to the placeholder, unless {@link elementId} is set; ignored when {@link ariaLabelledby} is set. */
+  /** Accessible name of the built-in trigger. Falls back to a `<label>` that points at it, else to the placeholder; ignored when {@link ariaLabelledby} is set. */
   readonly ariaLabel = input<string | undefined>(undefined);
   /** Id of the element that names the built-in trigger, such as a visible "Category" label. Wins over {@link ariaLabel}. */
   readonly ariaLabelledby = input<string | undefined>(undefined);
   /**
    * Id of the built-in trigger button, so a `<label for>` outside the component reaches it; an `id` on the host
-   * does not. Setting it hands the name to that label: the placeholder no longer names the trigger as well.
+   * does not. A label that points at the trigger names it in place of the placeholder.
    */
   readonly elementId = input<string | undefined>(undefined);
 
@@ -149,15 +151,18 @@ export class TreeSelectComponent implements ControlValueAccessor {
   /** The popover in this component's view. Both modes open it; projected triggers and content reach it through POPOVER. */
   readonly popover = viewChild(PopoverComponent);
 
-  isDataDriven = computed(
+  readonly isDataDriven = computed(
     () => !this.projectedTrigger() && !this.projectedContent() && !this.customTrigger() && !this.customContent(),
   );
 
+  private readonly triggerButton = viewChild<ElementRef<HTMLButtonElement>>('trigger');
+  /** Whether a `<label>` outside this view points at the trigger, which a `combobox` takes its name from and its content cannot stand in for. */
+  private readonly hasLabel = signal(false);
+
   protected readonly triggerLabel = computed(() => {
     if (this.ariaLabelledby()) return null;
-    // An aria-label outranks a `<label for>`, so a trigger given an elementId carries none unless asked.
-    if (this.elementId()) return this.ariaLabel() ?? null;
-    return this.ariaLabel() ?? this.placeholder() ?? this.t().selectPlaceholder;
+    // An aria-label outranks a `<label for>`, so the placeholder names the trigger only while nothing else does.
+    return this.ariaLabel() ?? (this.hasLabel() ? null : (this.placeholder() ?? this.t().selectPlaceholder));
   });
 
   selectedNode = computed(() => {
@@ -190,6 +195,9 @@ export class TreeSelectComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
+    // A label is outside this component's view, so it is read after each render rather than tracked.
+    afterEveryRender(() => this.hasLabel.set((this.triggerButton()?.nativeElement.labels?.length ?? 0) > 0));
+
     effect(() => {
       const isOpen = this.isOpen();
       const tree = this.tree();
