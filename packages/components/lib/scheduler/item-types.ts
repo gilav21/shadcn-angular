@@ -1,0 +1,127 @@
+/**
+ * Item types: a shift, a class, an exam, a meeting… each with its own form,
+ * defaults, colour and creation rules. The adapter's `type` accessor picks
+ * the type of each item.
+ */
+import type { SchedulerAdapter, SchedulerDraft, SchedulerNewItem } from './adapter';
+import { devWarn } from './dev';
+
+/** Values of an item type's form, keyed by field key. */
+export type SchedulerFormValue = Readonly<Record<string, unknown>>;
+
+/** One kind of item and how the scheduler creates, edits and shows it. */
+export interface SchedulerItemType<T> {
+    id: string;
+    label: string;
+    /** A CSS colour, e.g. `var(--chart-2)`. */
+    color?: string;
+    icon?: string;
+    /**
+     * The editor's form: a `FormSchema` from the form renderer. Typed `unknown`
+     * until `lib/form-schema.ts` exists; the editing spec's task 1 narrows it.
+     */
+    form?: unknown;
+    /** Property values for a new item of this type, given its draft. */
+    defaults?: (draft: SchedulerDraft<T>) => Partial<T>;
+    /** Length of a new item, in minutes. Default 60. */
+    defaultDuration?: number;
+    /** Whether users may create items of this type. Default true. */
+    creatable?: boolean;
+    /** Whether users may edit items of this type. Default true. */
+    editable?: boolean | ((item: T) => boolean);
+    /** Ids of rules that apply only to items of the types that list them. */
+    rules?: readonly string[];
+    /** Form values for an item; by default each field reads the property of its key. */
+    toFormValue?: (item: T) => Record<string, unknown>;
+    /** Property values from form values; by default each field writes the property of its key. */
+    fromFormValue?: (values: SchedulerFormValue, item?: T) => Partial<T>;
+}
+
+const MINUTE = 60_000;
+const DEFAULT_DURATION = 60;
+
+/**
+ * The type of `item`: the one whose id the adapter's `type` accessor reads.
+ * An item with no type, or with an id none of `types` has, gets the first
+ * type (the latter with a dev-mode warning). No types: `undefined`.
+ *
+ * @example resolveItemType(appt, apptAdapter, [firstVisit, followUp])?.id // 'follow-up'
+ */
+export function resolveItemType<T>(item: T, adapter: SchedulerAdapter<T>, types: readonly SchedulerItemType<T>[]): SchedulerItemType<T> | undefined {
+    if (types.length === 0) return undefined;
+    const first = types[0];
+    const id = adapter.type(item);
+    if (id === undefined) return first;
+    const found = types.find(type => type.id === id);
+    if (found) return found;
+    devWarn(`Item "${adapter.id(item)}" has the unknown type "${id}"; it is shown as "${first.id}"`);
+    return first;
+}
+
+function collectKeys(node: unknown, keys: string[]): void {
+    if (typeof node !== 'object' || node === null) return;
+    const record = node as Record<string, unknown>;
+    if (record['kind'] === 'field' && typeof record['key'] === 'string') keys.push(record['key']);
+    for (const children of [record['nodes'], record['children']]) {
+        if (Array.isArray(children)) for (const child of children) collectKeys(child, keys);
+    }
+}
+
+/**
+ * The field keys of a form schema, in document order, from `nodes` and
+ * nested `children` (sections, columns).
+ *
+ * @example formFieldKeys({ version: 1, nodes: [{ kind: 'field', key: 'role' }] }) // ['role']
+ */
+export function formFieldKeys(form: unknown): string[] {
+    const keys: string[] = [];
+    collectKeys(form, keys);
+    return keys;
+}
+
+/**
+ * The form values to edit `item` with: the type's `toFormValue`, or else each
+ * form field reads the property of its key.
+ */
+export function itemFormValue<T>(item: T, type: SchedulerItemType<T> | undefined): Record<string, unknown> {
+    if (type?.toFormValue) return type.toFormValue(item);
+    const record = item as Record<string, unknown>;
+    return Object.fromEntries(formFieldKeys(type?.form).map(key => [key, record[key]]));
+}
+
+/** Property values from form values: the type's `fromFormValue`, or the values of the form's own fields. */
+function fromForm<T>(values: SchedulerFormValue, type: SchedulerItemType<T> | undefined, item?: T): Partial<T> {
+    if (type?.fromFormValue) return type.fromFormValue(values, item);
+    const keys = formFieldKeys(type?.form);
+    if (keys.length === 0) return { ...values } as Partial<T>;
+    return Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])) as Partial<T>;
+}
+
+/**
+ * Writes edited form values back into a copy of `item` through the adapter
+ * (properties by default, or `patch()`). Keys that are not fields of the
+ * type's form are ignored.
+ *
+ * @example applyFormValue(shift, { workerId: 'w09', breakMin: 15 }, shiftType, shiftAdapter)
+ */
+export function applyFormValue<T>(item: T, values: SchedulerFormValue, type: SchedulerItemType<T> | undefined, adapter: SchedulerAdapter<T>, zone?: string): T {
+    return adapter.write(item, { values: fromForm(values, type, item) }, zone);
+}
+
+/** A new item as the editor collects it: form values instead of property values. */
+export type SchedulerNewItemInput<T> = Omit<SchedulerNewItem<T>, 'values'> & { values?: SchedulerFormValue };
+
+/**
+ * Builds a new item of `type`: the type's default duration when no end is
+ * given, its `defaults(draft)` under the user's form values, then the
+ * adapter's `create` (or property writes).
+ *
+ * @example createItem(shiftAdapter, shiftType, { start, dimensions: { worker: ['w02'] }, values: { role: 'nurse' } }, 'Europe/Berlin')
+ */
+export function createItem<T>(adapter: SchedulerAdapter<T>, type: SchedulerItemType<T> | undefined, input: SchedulerNewItemInput<T>, zone?: string): T {
+    const end = input.end ?? input.start + (type?.defaultDuration ?? DEFAULT_DURATION) * MINUTE;
+    const values = fromForm(input.values ?? {}, type);
+    const newItem: SchedulerNewItem<T> = { ...input, id: input.id ?? globalThis.crypto.randomUUID(), end, type: input.type ?? type?.id, values };
+    const defaults = type?.defaults?.(adapter.draft(newItem, zone)) ?? {};
+    return adapter.create({ ...newItem, values: { ...defaults, ...values } }, zone);
+}

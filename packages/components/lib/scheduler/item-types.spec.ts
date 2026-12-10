@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { defineSchedulerAdapter } from './adapter';
 import { applyFormValue, createItem, formFieldKeys, itemFormValue, resolveItemType } from './item-types';
 import type { SchedulerItemType } from './item-types';
 import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
@@ -46,7 +47,7 @@ const apptTypes: SchedulerItemType<Appt>[] = [
 describe('item types', () => {
     it('T-6: an item resolves to its own type; an unknown type falls back to the first with a dev warning', () => {
         vi.stubGlobal('ngDevMode', true);
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const followUp = CLINIC_APPOINTMENTS.find(appt => appt.kind === 'follow-up');
         expect(resolveItemType(followUp as Appt, apptAdapter, apptTypes)?.id).toBe('follow-up');
         expect(warn).not.toHaveBeenCalled();
@@ -55,6 +56,14 @@ describe('item types', () => {
         expect(resolveItemType(odd, apptAdapter, apptTypes)?.id).toBe('first');
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('"telehealth"'));
         expect(resolveItemType(odd, apptAdapter, [])).toBeUndefined();
+        // An adapter without a type accessor: every item is the first type.
+        const untypedAdapter = defineSchedulerAdapter<Appt>({ ...apptAdapter.config, type: undefined });
+        expect(resolveItemType(followUp as Appt, untypedAdapter, apptTypes)?.id).toBe('first');
+        // Outside dev mode the fallback is silent.
+        vi.stubGlobal('ngDevMode', false);
+        warn.mockClear();
+        expect(resolveItemType(odd, apptAdapter, apptTypes)?.id).toBe('first');
+        expect(warn).not.toHaveBeenCalled();
     });
 
     it('T-6: a new item gets the type\'s defaults and default duration, under the values the user gave', () => {
@@ -68,7 +77,9 @@ describe('item types', () => {
         expect(short.breakMin).toBe(0);
         expect(short.endsAt).toBe('2026-03-23T11:00:00+01:00');
         // No type: a 60-minute default.
-        expect(createItem(apptAdapter, undefined, { id: 'a', start, dimensions: {}, values: {} }).end).toBe(start + 60 * MINUTE);
+        const untyped = createItem(apptAdapter, undefined, { start, dimensions: {} });
+        expect(untyped.end).toBe(start + 60 * MINUTE);
+        expect(untyped.apptId).toMatch(/^[\da-f-]{36}$/);
     });
 
     it('T-7: form fields read and write the item\'s properties of the same key, at any depth', () => {

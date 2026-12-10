@@ -7691,9 +7691,21 @@
       "bytes": 30847,
       "lines": 713
     },
+    "scheduler/__fixtures__/adapters.ts": {
+      "bytes": 3049,
+      "lines": 73
+    },
+    "scheduler/__fixtures__/clinic-appointments.ts": {
+      "bytes": 3298,
+      "lines": 65
+    },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,
       "lines": 2
+    },
+    "scheduler/__fixtures__/hospital-roster.ts": {
+      "bytes": 5661,
+      "lines": 126
     },
     "scheduler/__fixtures__/outlook-ics.ts": {
       "bytes": 3583,
@@ -7702,6 +7714,22 @@
     "scheduler/__fixtures__/rfc5545-examples.ts": {
       "bytes": 10997,
       "lines": 186
+    },
+    "scheduler/__fixtures__/university-timetable.ts": {
+      "bytes": 4996,
+      "lines": 88
+    },
+    "scheduler/adapter.spec.ts": {
+      "bytes": 18941,
+      "lines": 256
+    },
+    "scheduler/adapter.ts": {
+      "bytes": 28997,
+      "lines": 643
+    },
+    "scheduler/dev.ts": {
+      "bytes": 654,
+      "lines": 15
     },
     "scheduler/ics.spec.ts": {
       "bytes": 24117,
@@ -7714,6 +7742,14 @@
     "scheduler/index.ts": {
       "bytes": 337,
       "lines": 9
+    },
+    "scheduler/item-types.spec.ts": {
+      "bytes": 6284,
+      "lines": 110
+    },
+    "scheduler/item-types.ts": {
+      "bytes": 6034,
+      "lines": 127
     },
     "scheduler/node-only.spec.ts": {
       "bytes": 2596,

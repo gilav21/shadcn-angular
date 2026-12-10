@@ -51,8 +51,8 @@ export function berlinDate(date: string, time: string): Date {
     return new Date(`${date}T${time}:00${summer ? '+02:00' : '+01:00'}`);
 }
 
-function lecture(code: string, title: string, room: string, teachers: string[], group: string, begin: Date, minutes: number, rule: string): Lecture {
-    return { code, title, kind: 'lecture', roomIds: [room], teacherIds: teachers, groupId: group, slot: { begin, minutes }, rule };
+function lecture(code: string, title: string, room: string, teachers: string[], group: string, slot: Lecture['slot'], rule: string): Lecture {
+    return { code, title, kind: 'lecture', roomIds: [room], teacherIds: teachers, groupId: group, slot, rule };
 }
 
 function exam(code: string, group: string, room: string, begin: Date): Lecture {
@@ -60,16 +60,16 @@ function exam(code: string, group: string, room: string, begin: Date): Lecture {
 }
 
 export const TIMETABLE_LECTURES: readonly Lecture[] = [
-    lecture('CS101', 'Introduction to Programming', 'R1', ['t-cohen'], 'g1', berlinDate('2026-03-02', '09:00'), 90, `FREQ=WEEKLY;BYDAY=MO;${UNTIL}`),
-    lecture('MA201', 'Linear Algebra', 'R1', ['t-mizrahi'], 'g1', berlinDate('2026-03-02', '11:00'), 120, `FREQ=WEEKLY;BYDAY=MO;${UNTIL}`),
+    lecture('CS101', 'Introduction to Programming', 'R1', ['t-cohen'], 'g1', { begin: berlinDate('2026-03-02', '09:00'), minutes: 90 }, `FREQ=WEEKLY;BYDAY=MO;${UNTIL}`),
+    lecture('MA201', 'Linear Algebra', 'R1', ['t-mizrahi'], 'g1', { begin: berlinDate('2026-03-02', '11:00'), minutes: 120 }, `FREQ=WEEKLY;BYDAY=MO;${UNTIL}`),
     {
-        ...lecture('CS102', 'Data Structures', 'R2', ['t-cohen', 't-levi'], 'g2', berlinDate('2026-03-03', '10:00'), 90, `FREQ=WEEKLY;BYDAY=TU;${UNTIL}`),
+        ...lecture('CS102', 'Data Structures', 'R2', ['t-cohen', 't-levi'], 'g2', { begin: berlinDate('2026-03-03', '10:00'), minutes: 90 }, `FREQ=WEEKLY;BYDAY=TU;${UNTIL}`),
         exdates: [berlinDate('2026-03-17', '10:00')],
     },
-    lecture('SE300', 'Software Engineering', 'R1', ['t-levi'], 'g3', berlinDate('2026-03-03', '11:00'), 90, `FREQ=WEEKLY;BYDAY=TU;${UNTIL}`),
-    lecture('PH110', 'Physics I', 'R3', ['t-mizrahi'], 'g3', berlinDate('2026-03-04', '09:00'), 90, `FREQ=WEEKLY;BYDAY=WE;${UNTIL}`),
+    lecture('SE300', 'Software Engineering', 'R1', ['t-levi'], 'g3', { begin: berlinDate('2026-03-03', '11:00'), minutes: 90 }, `FREQ=WEEKLY;BYDAY=TU;${UNTIL}`),
+    lecture('PH110', 'Physics I', 'R3', ['t-mizrahi'], 'g3', { begin: berlinDate('2026-03-04', '09:00'), minutes: 90 }, `FREQ=WEEKLY;BYDAY=WE;${UNTIL}`),
     {
-        ...lecture('CS101-0316', 'Introduction to Programming (moved)', 'R1', ['t-cohen'], 'g1', berlinDate('2026-03-16', '13:00'), 90, ''),
+        ...lecture('CS101-0316', 'Introduction to Programming (moved)', 'R1', ['t-cohen'], 'g1', { begin: berlinDate('2026-03-16', '13:00'), minutes: 90 }, ''),
         series: 'CS101',
         replaces: berlinDate('2026-03-16', '09:00'),
     },
