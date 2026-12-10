@@ -4410,12 +4410,12 @@
       "lines": 113
     },
     "rating/rating.component.spec.ts": {
-      "bytes": 31272,
-      "lines": 751
+      "bytes": 31521,
+      "lines": 756
     },
     "rating/rating.component.ts": {
-      "bytes": 16739,
-      "lines": 451
+      "bytes": 16955,
+      "lines": 453
     },
     "rating/rating.locales.ts": {
       "bytes": 2084,
