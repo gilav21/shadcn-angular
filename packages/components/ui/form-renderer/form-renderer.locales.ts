@@ -20,7 +20,7 @@ export interface FormRendererLocale extends LocaleMeta {
     errorSummary: string;
     /** Announced after a valid submit. */
     submitted: string;
-    /** Read after a required field's label; the visible marker is an asterisk. */
+    /** Read after a required group's legend, where no control can carry aria-required; the visible marker is an aria-hidden asterisk. */
     required: string;
     /** The dev panel shown instead of a broken schema. */
     schemaIssues: string;

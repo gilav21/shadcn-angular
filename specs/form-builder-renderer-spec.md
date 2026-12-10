@@ -463,3 +463,38 @@ panel; the designer builds its own field list); the T-12 tests pin complete
 issue lists with `toEqual`, which a future extra check will need to update.
 Mutation check: **20/20 killed** (adds: custom validator sees hidden values,
 option labels unchecked).
+
+**Task 3 — renderer core: decisions and spec bugs.**
+- *Bindings shape (§3.4 deviation).* The built-in table holds `{labelling,
+  target}` per type; the control itself is chosen by the field template's
+  `@switch`, because the controls disagree on value/id/ARIA inputs (some are
+  CVA-only, some take `elementId`, most take no ARIA inputs). `target` names the
+  element that gets the field id, `aria-describedby`, `aria-invalid` and
+  `aria-required`, which the field writes imperatively after each render.
+  Custom types keep the spec's `valueBinding {input, output, toControl,
+  fromControl}`.
+- *Labelling.* `label` = `<label for>`; `inline` (checkbox, switch) = label
+  after the box; `group` = `<fieldset>` + `<legend>` for choice sets and
+  multi-part widgets: radio, checkboxes, rating, otp, signature, file,
+  toggle-group, and **time and duration**, whose controls are fieldsets of
+  separately labelled spinbuttons that no single `for` can name. A group has no
+  control that can carry `aria-required`, so its legend gets a screen-reader
+  "(required)" from the locale; its fieldset carries `aria-invalid` and
+  `aria-describedby`.
+- *Touched* = focus leaves the field. Moves between the field's own parts
+  (checkboxes, segments, a popover rendered inline) do not count.
+- *Only the first error* of a field is shown; `errors()` keeps all of them.
+- *Outside writes* (any `value` the renderer did not produce itself) rebuild
+  the controls (`generation`), because radio-group ignores a `null` write,
+  chip-list is CVA-only and file-upload keeps its own items. Spec bug: UC-3
+  ("writing value from outside updates the controls") cannot hold for `file`
+  without this, because a `File[]` cannot be pushed back into file-upload's
+  item list. An outside write therefore clears its selection when the value
+  holds no files, and otherwise leaves it showing nothing.
+- *Error summary* is a polite live region that stays in the accessibility tree
+  while empty (it is clipped, not `display:none`). It is cleared, then set
+  after the render, so a repeated submit with the same count is announced
+  again.
+- *Two writes without change detection between them* (a host `value.set` and
+  then a control event in the same tick) lose the first write, as for any
+  two-way `model()`. The tests settle between them.

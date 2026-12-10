@@ -7767,7 +7767,7 @@
         {
           "name": "cropImages",
           "type": "boolean",
-          "description": "Interposes an inline crop step before an image enters the queue: the file is held, the crop panel opens, and only {@link applyCrop} (or {@link skipCrop}) releases it. `false` (the default) queues every file straight away. Non-image files bypass the step entirely rather than erroring, so a mixed drop still works — and a batch is cropped one image at a time, in order.",
+          "description": "Interposes an inline crop step before an image enters the queue: the file is held, the crop panel opens, and only {@link applyCrop} (or {@link skipCrop}) releases it. `false` (the default) queues every file straight away. Non-image files, SVG (a vector a canvas would flatten to pixels, and the browser's bitmap decoder rejects) and an image whose cropped result could never meet {@link accept} (a GIF, BMP or AVIF comes back as PNG) bypass the step entirely rather than erroring, so a mixed drop still works — and a batch is cropped one image at a time, in order.",
           "default": "false"
         },
         {
@@ -7967,6 +7967,218 @@
           "name": "text",
           "type": "string",
           "description": "Text to animate, split into individual characters that each flip in. Splitting is by UTF-16 code unit, so astral characters (emoji, some CJK extensions) are torn apart — stick to BMP text.",
+          "default": "''"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "FormRendererComponent",
+      "file": "packages/components/ui/form-renderer/form-renderer.component.ts",
+      "kind": "component",
+      "selector": "ui-form-renderer",
+      "description": "Renders a {@link FormSchema} with the library's own controls, owns the form's value and validation, and emits the submission. ```html <ui-form-renderer [schema]=\"schema\" [(value)]=\"answers\" (formSubmit)=\"save($event)\" /> ``` `value` is a `model()`, which makes the renderer a Signal Forms `FormValueControl` without importing `@angular/forms/signals`.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes for the `<form>`.",
+          "default": "''"
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "description": "Disables every control.",
+          "default": "false"
+        },
+        {
+          "name": "fieldTypes",
+          "type": "readonly FormFieldTypeDefinition[]",
+          "description": "Custom field types, rendered through `UiComponentOutletDirective`.",
+          "default": "NO_FIELD_TYPES"
+        },
+        {
+          "name": "keepHiddenValues",
+          "type": "boolean",
+          "description": "Submit hidden fields' values too, instead of only the visible fields'.",
+          "default": "false"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<FormRendererLocale>",
+          "description": "The renderer's words, and the language `LocalizedText` in the schema resolves to. RTL locales mirror the form."
+        },
+        {
+          "name": "schema",
+          "type": "FormSchema",
+          "description": "The form to render. A schema with mistakes shows the dev panel listing them instead of the form.",
+          "required": true
+        },
+        {
+          "name": "showReset",
+          "type": "boolean",
+          "description": "Show a reset button beside submit.",
+          "default": "false"
+        },
+        {
+          "name": "submitLabel",
+          "type": "string",
+          "description": "The submit button's text; the locale's word by default."
+        },
+        {
+          "name": "validators",
+          "type": "Readonly<Record<string, FormCustomValidator>>",
+          "description": "Named functions for the schema's `custom` validators.",
+          "default": "NO_VALIDATORS"
+        },
+        {
+          "name": "value",
+          "type": "FormValue",
+          "description": "The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults.",
+          "default": "{}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "formSubmit",
+          "type": "FormValue",
+          "description": "A valid submission: the visible fields' values (all values with `keepHiddenValues`)."
+        },
+        {
+          "name": "validityChange",
+          "type": "boolean",
+          "description": "Emits whenever the form turns valid or invalid."
+        },
+        {
+          "name": "value",
+          "type": "FormValue",
+          "description": "The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults.",
+          "default": "{}"
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "FormRendererFieldComponent",
+      "file": "packages/components/ui/form-renderer/sub/form-renderer-field.component.ts",
+      "kind": "component",
+      "selector": "ui-form-renderer-field",
+      "description": "One field of `<ui-form-renderer>`: its label, control, description and errors, wired for assistive technology. Rendered by the form; not used on its own.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes for the field's box.",
+          "default": "''"
+        },
+        {
+          "name": "disabled",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "errors",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "id",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "model",
+          "type": "FormFieldModel",
+          "description": "The field's live state, built by the form.",
+          "required": true
+        },
+        {
+          "name": "node",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "required",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "showErrors",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "value",
+          "type": "unknown",
+          "description": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "disabled",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "errors",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "id",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "node",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "required",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "showErrors",
+          "type": "unknown",
+          "description": ""
+        },
+        {
+          "name": "value",
+          "type": "unknown",
+          "description": ""
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "FormRendererSectionComponent",
+      "file": "packages/components/ui/form-renderer/sub/form-renderer-section.component.ts",
+      "kind": "component",
+      "selector": "ui-form-renderer-section",
+      "description": "A schema `section`: a `<fieldset>` whose legend is the section title. The form projects the section's column grid into it.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes for the `<fieldset>`.",
+          "default": "''"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "description": "The resolved section description, shown under the legend.",
+          "default": "''"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "description": "The resolved section title; no legend when empty.",
           "default": "''"
         }
       ],
@@ -12243,7 +12455,7 @@
       "file": "packages/components/ui/query-builder/sub/query-control-issue.directive.ts",
       "kind": "directive",
       "selector": "[uiQueryControlIssue]",
-      "description": "",
+      "description": "Ties a condition's issue message to the focusable controls inside the host (a select trigger's combobox, a text box, a picker's popup button): sets `aria-invalid` and `aria-describedby` there, so a screen reader voices the message when the control is focused. Re-applied when a control replaces its inner element; it removes only what it set, never a description the control set itself.",
       "projectsContent": false,
       "inputs": [
         {
@@ -18987,6 +19199,16 @@
       "projectsContent": true,
       "inputs": [
         {
+          "name": "ariaLabel",
+          "type": "string | undefined",
+          "description": "Accessible name of the built-in trigger. Falls back to a `<label>` that points at it, else to the placeholder; ignored when {@link ariaLabelledby} is set."
+        },
+        {
+          "name": "ariaLabelledby",
+          "type": "string | undefined",
+          "description": "Id of the element that names the built-in trigger, such as a visible \"Category\" label. Wins over {@link ariaLabel}."
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra classes merged onto the built-in combobox trigger button (data-driven mode only).",
@@ -18999,6 +19221,11 @@
           "default": "false"
         },
         {
+          "name": "elementId",
+          "type": "string | undefined",
+          "description": "Id of the built-in trigger button, so a `<label for>` outside the component reaches it; an `id` on the host does not. A label that points at the trigger names it in place of the placeholder."
+        },
+        {
           "name": "locale",
           "type": "LocaleInput<CommonLocale>",
           "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
@@ -19006,7 +19233,7 @@
         {
           "name": "nodes",
           "type": "TreeNode[]",
-          "description": "Tree data for the built-in popover. Passing a non-empty array switches the component into data-driven mode: it renders its own combobox trigger and a single-select `ui-tree` in the popover. Leave it empty to fall back to projected content: a `<ui-popover-trigger>` and a `<ui-popover-content>` (optionally wrapped in {@link TreeSelectTriggerComponent} / {@link TreeSelectContentComponent}) drive this component's popover, and you drive the selection yourself via {@link select}.",
+          "description": "Tree data for the built-in popover. The component is data-driven (its own combobox trigger and a single-select `ui-tree` in the popover) unless a `<ui-popover-trigger>` or `<ui-popover-content>` (optionally wrapped in {@link TreeSelectTriggerComponent} / {@link TreeSelectContentComponent}) is projected. The mode follows the projection, never the data, so an empty array (options still loading, a filter that matched nothing) renders a closed combobox with its placeholder. With projected content you drive the selection yourself via {@link select}.",
           "default": "[]"
         },
         {

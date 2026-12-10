@@ -2629,6 +2629,66 @@
       "bytes": 39,
       "lines": 1
     },
+    "form-renderer/__fixtures__/contact-he.ts": {
+      "bytes": 1674,
+      "lines": 29
+    },
+    "form-renderer/__fixtures__/insurance-claim.ts": {
+      "bytes": 3430,
+      "lines": 59
+    },
+    "form-renderer/__fixtures__/job-application.ts": {
+      "bytes": 3265,
+      "lines": 50
+    },
+    "form-renderer/form-renderer.bindings.ts": {
+      "bytes": 4060,
+      "lines": 86
+    },
+    "form-renderer/form-renderer.component.css": {
+      "bytes": 2311,
+      "lines": 74
+    },
+    "form-renderer/form-renderer.component.html": {
+      "bytes": 2407,
+      "lines": 59
+    },
+    "form-renderer/form-renderer.component.spec.ts": {
+      "bytes": 19918,
+      "lines": 355
+    },
+    "form-renderer/form-renderer.component.ts": {
+      "bytes": 12892,
+      "lines": 288
+    },
+    "form-renderer/form-renderer.context.ts": {
+      "bytes": 3186,
+      "lines": 71
+    },
+    "form-renderer/form-renderer.locales.ts": {
+      "bytes": 8314,
+      "lines": 206
+    },
+    "form-renderer/index.ts": {
+      "bytes": 275,
+      "lines": 6
+    },
+    "form-renderer/sub/form-renderer-field.component.css": {
+      "bytes": 135,
+      "lines": 6
+    },
+    "form-renderer/sub/form-renderer-field.component.html": {
+      "bytes": 6853,
+      "lines": 132
+    },
+    "form-renderer/sub/form-renderer-field.component.ts": {
+      "bytes": 14385,
+      "lines": 315
+    },
+    "form-renderer/sub/form-renderer-section.component.ts": {
+      "bytes": 1384,
+      "lines": 35
+    },
     "funnel-chart/funnel-chart.component.browser.spec.ts": {
       "bytes": 1280,
       "lines": 32
@@ -2834,8 +2894,8 @@
       "lines": 2
     },
     "index.ts": {
-      "bytes": 6250,
-      "lines": 185
+      "bytes": 6319,
+      "lines": 187
     },
     "infinite-canvas/addons/node-editor-context-menu/index.ts": {
       "bytes": 156,
@@ -7302,6 +7362,14 @@
     "flip.ts": {
       "bytes": 4026,
       "lines": 122
+    },
+    "form-schema.spec.ts": {
+      "bytes": 36239,
+      "lines": 569
+    },
+    "form-schema.ts": {
+      "bytes": 51956,
+      "lines": 1084
     },
     "grapheme.ts": {
       "bytes": 2422,

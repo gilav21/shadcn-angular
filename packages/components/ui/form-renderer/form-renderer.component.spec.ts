@@ -168,6 +168,35 @@ describe('T-2 value', () => {
         expect(controlIn('needsVisa', SwitchComponent)[0].checked()).toBe(false);
     });
 
+    it('option values keep their type, and an outside write reaches radio, select, toggle group, tags and file controls', async () => {
+        const host = await render({
+            version: 1,
+            nodes: [
+                { kind: 'field', key: 'teamSize', type: 'radio', label: 'Team size', options: [{ value: 5, label: 'Five' }, { value: 10, label: 'Ten' }] },
+                { kind: 'field', key: 'level', type: 'select', label: 'Level', options: [{ value: 1, label: 'Junior' }, { value: 2, label: 'Senior' }] },
+                { kind: 'field', key: 'days', type: 'toggle-group', label: 'Office days', props: { type: 'multiple' }, options: [{ value: 1, label: 'Mon' }, { value: 2, label: 'Tue' }] },
+                { kind: 'field', key: 'keywords', type: 'tags', label: 'Keywords' },
+                { kind: 'field', key: 'cv', type: 'file', label: 'CV' },
+            ],
+        });
+        controlIn('teamSize', RadioGroupComponent)[0].value.set('10');
+        controlIn('level', SelectComponent)[0].value.set(2);
+        controlIn('days', ToggleGroupComponent)[0].value.set(['1', '2']);
+        controlIn('keywords', ChipListComponent)[0].chipAdded.emit('angular');
+        const cv = new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' });
+        controlIn('cv', FileUploadComponent)[0].addFiles([cv]);
+        await settle();
+        expect(host.value()).toEqual({ teamSize: 10, level: 2, days: [1, 2], keywords: ['angular'], cv: [cv] });
+
+        host.value.set({ teamSize: 5, level: 1, days: [2], keywords: ['css', 'html'], cv: [] });
+        await settle();
+        expect(controlIn('teamSize', RadioGroupComponent)[0].value()).toBe('5');
+        expect(controlIn('level', SelectComponent)[0].value()).toBe(1);
+        expect(controlIn('days', ToggleGroupComponent)[0].value()).toEqual(['2']);
+        expect(controlIn('keywords', ChipListComponent)[0].chips()).toEqual(['css', 'html']);
+        expect(controlIn('cv', FileUploadComponent)[0].files()).toEqual([]);
+    });
+
     it('a value missing keys is filled from defaults; keys the schema lacks are dropped once on a schema switch', async () => {
         const host = await render(JOB_APPLICATION, { firstName: 'Ada', legacy: 'x' });
         expect(host.value()).toMatchObject({ firstName: 'Ada', yearsExperience: 3, legacy: 'x' });
@@ -222,9 +251,12 @@ describe('T-5 conditional fields', () => {
     it('visa type appears only when visa needed; hidden values excluded unless keepHiddenValues; requiredWhen toggles required', async () => {
         const host = await render();
         expect(fieldOf('visaType')).toBeNull();
+        expect(host.value()['visaType']).toBeNull();
+        expect(Object.keys(renderer().errors())).not.toContain('visaType');
         controlIn('needsVisa', SwitchComponent)[0].checked.set(true);
         await settle();
         expect(fieldOf('visaType')).not.toBeNull();
+        expect(Object.keys(renderer().errors())).toContain('visaType');
         expect(controlIn('visaType', SelectComponent)).toHaveLength(1);
 
         host.value.update((value) => ({ ...value, visaType: 'skilled' }));
@@ -284,15 +316,31 @@ describe('T-13 accessibility wiring', () => {
         const error = fieldOf('email')?.querySelector('[data-slot="field-error"]') as HTMLElement;
         expect(email.getAttribute('aria-describedby')?.split(' ')).toEqual([description.id, error.id]);
 
-        const legend = fieldOf('skills')?.querySelector('legend');
-        expect(fieldOf('skills')?.querySelector('fieldset')).not.toBeNull();
-        expect(legend?.textContent?.trim()).toBe('Skills');
-
         renderer().submit();
         await settle();
         const summary = root().querySelector('[data-slot="form-renderer-summary"]');
         expect(summary?.getAttribute('aria-live')).toBe('polite');
         expect(summary?.textContent?.trim()).toBe(`${Object.keys(renderer().errors()).length} fields need attention`);
+    });
+
+    it('a group field is a fieldset whose legend says required and which reports invalid; focus moving inside a field does not touch it', async () => {
+        await render();
+        const legend = fieldOf('skills')?.querySelector('legend');
+        expect(fieldOf('skills')?.querySelector('fieldset')).not.toBeNull();
+        expect(legend?.textContent?.trim()).toBe('Skills');
+
+        const boxes = fieldOf('skills')?.querySelectorAll('input') ?? [];
+        boxes[0]?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: boxes[1] }));
+        await settle();
+        expect(fieldOf('skills')?.querySelector('[data-slot="field-error"]')).toBeNull();
+
+        const cvGroup = fieldOf('cv')?.querySelector('fieldset') as HTMLFieldSetElement;
+        expect(cvGroup.querySelector('legend')?.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('CV * (required)');
+        expect(cvGroup.getAttribute('aria-invalid')).toBe('false');
+        await blur('cv');
+        const cvError = fieldOf('cv')?.querySelector('[data-slot="field-error"]') as HTMLElement;
+        expect(cvGroup.getAttribute('aria-invalid')).toBe('true');
+        expect(cvGroup.getAttribute('aria-describedby')?.split(' ')).toContain(cvError.id);
     });
 
     it('two renderers on a page never share a control id', async () => {

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { cn } from '../../../lib/utils';
 import { FieldDescriptionComponent, FieldLegendComponent, FieldSetComponent } from '../../field';
 
 /**
@@ -10,7 +11,7 @@ import { FieldDescriptionComponent, FieldLegendComponent, FieldSetComponent } fr
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [FieldSetComponent, FieldLegendComponent, FieldDescriptionComponent],
     template: `
-        <ui-field-set [class]="'min-w-0 ' + class()">
+        <ui-field-set [class]="classes()">
             @if (title()) {
                 <ui-field-legend>{{ title() }}</ui-field-legend>
             }
@@ -25,7 +26,10 @@ import { FieldDescriptionComponent, FieldLegendComponent, FieldSetComponent } fr
 export class FormRendererSectionComponent {
     /** The resolved section title; no legend when empty. */
     readonly title = input('');
+    /** The resolved section description, shown under the legend. */
     readonly description = input('');
     /** Extra classes for the `<fieldset>`. */
     readonly class = input('');
+
+    protected readonly classes = computed(() => cn('min-w-0', this.class()));
 }

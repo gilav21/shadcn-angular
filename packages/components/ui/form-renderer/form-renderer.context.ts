@@ -26,6 +26,8 @@ export interface FormRendererContext {
     setFieldValue(key: string, value: unknown): void;
     /** Marks a field touched; the renderer also reports it to a parent form. */
     touchField(key: string): void;
+    /** Read after a required group's legend, where no control can carry `aria-required`. */
+    readonly requiredText: Signal<string>;
     /** Bumped when the value is replaced from outside, so controls that cannot be cleared are rebuilt. */
     readonly generation: Signal<number>;
 }

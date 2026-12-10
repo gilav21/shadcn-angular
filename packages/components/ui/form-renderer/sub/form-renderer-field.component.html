@@ -1,10 +1,18 @@
 <ng-template #requiredMark>@if (required()) {<span aria-hidden="true" data-slot="form-renderer-required"> *</span>}</ng-template>
+<ng-template #groupRequired>@if (required()) {<span class="sr-only"> ({{ requiredText() }})</span>}</ng-template>
 
-@for (build of [generation()]; track build) {
+<!-- Switching branch destroys and recreates the controls: an outside write reaches the ones that keep their own state. -->
+@if (generation() % 2 === 0) {
+  <ng-container [ngTemplateOutlet]="field" />
+} @else {
+  <ng-container [ngTemplateOutlet]="field" />
+}
+
+<ng-template #field>
   @switch (labelling()) {
     @case ('group') {
       <ui-field-set class="min-w-0">
-        <ui-field-legend>{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /></ui-field-legend>
+        <ui-field-legend>{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /><ng-container [ngTemplateOutlet]="groupRequired" /></ui-field-legend>
         <div data-slot="form-renderer-control">
           <ng-container [ngTemplateOutlet]="control" />
         </div>
@@ -30,7 +38,7 @@
       </ui-field>
     }
   }
-}
+</ng-template>
 
 <ng-template #help>
   @if (description()) {

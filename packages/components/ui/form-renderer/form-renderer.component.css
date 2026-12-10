@@ -33,8 +33,13 @@
         padding: calc(1rem * var(--_d));
     }
 
+    /* Out of the layout but still in the accessibility tree, so the live region exists before it speaks. */
     [data-slot="form-renderer-summary"]:empty {
-        display: none;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
     }
 
     /* Columns from sm up; below it every section is one column. A span wider than its section fills the row. */

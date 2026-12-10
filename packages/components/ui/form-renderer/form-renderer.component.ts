@@ -109,6 +109,9 @@ export class FormRendererComponent implements FormRendererContext {
     readonly submitted = this.submitAttempted.asReadonly();
     private readonly rebuilds = signal(0);
     readonly generation = this.rebuilds.asReadonly();
+    readonly requiredText = computed(() => this.t().required);
+    /** The last value the renderer itself produced; any other value was written from outside. */
+    private produced: FormValue | undefined;
     protected readonly announcement = signal('');
 
     /** Mistakes in `schema`; any at all replace the form with the dev panel. */
@@ -169,6 +172,14 @@ export class FormRendererComponent implements FormRendererContext {
         if (this.issues().length > 0) return;
         untracked(() => this.normalize(compiled));
     });
+    /** Controls that cannot be cleared (radio, file, tags) follow an outside write only when rebuilt. */
+    protected readonly rebuildOnOutsideWrite = effect(() => {
+        const value = this.value();
+        if (value === this.produced) return;
+        const first = this.produced === undefined;
+        this.produced = value;
+        if (!first) untracked(() => this.rebuilds.update((count) => count + 1));
+    });
     protected readonly reportValidity = effect(() => {
         const valid = this.valid();
         untracked(() => this.validityChange.emit(valid));
@@ -186,6 +197,7 @@ export class FormRendererComponent implements FormRendererContext {
 
     setFieldValue(key: string, value: unknown): void {
         this.value.update((current) => ({ ...current, [key]: value }));
+        this.produced = this.value();
     }
 
     touchField(key: string): void {
@@ -206,8 +218,13 @@ export class FormRendererComponent implements FormRendererContext {
         this.submitAttempted.set(true);
         this.markAllTouched();
         if (!this.valid()) {
-            this.announcement.set(interpolate(this.t().errorSummary, { count: Object.keys(this.errors()).length }));
-            afterNextRender(() => this.focusFirstInvalid(), { injector: this.injector });
+            // Cleared first and set after the render, so a repeated submit with the same count is announced again.
+            const summary = interpolate(this.t().errorSummary, { count: Object.keys(this.errors()).length });
+            this.announcement.set('');
+            afterNextRender(() => {
+                this.announcement.set(summary);
+                this.focusFirstInvalid();
+            }, { injector: this.injector });
             return false;
         }
         const value = this.value();
@@ -219,6 +236,7 @@ export class FormRendererComponent implements FormRendererContext {
     /** Restores every field's default and hides the errors again. */
     reset(): void {
         this.value.set(defaultFormValue(this.schema(), this.fieldTypes()));
+        this.produced = this.value();
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
         this.submitAttempted.set(false);
         this.announcement.set('');
@@ -257,7 +275,9 @@ export class FormRendererComponent implements FormRendererContext {
         for (const [key, fallback] of Object.entries(defaults)) {
             next[key] = Object.hasOwn(current, key) ? current[key] : fallback;
         }
-        if (!sameValue(current, next)) this.value.set(next);
+        if (sameValue(current, next)) return;
+        this.value.set(next);
+        this.produced = next;
     }
 }
 

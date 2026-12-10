@@ -11,6 +11,7 @@ import {
     viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { cn } from '../../../lib/utils';
 import { isBuiltInFieldType, resolveLocalizedText, type FormFieldOption } from '../../../lib/form-schema';
 import { CheckboxComponent } from '../../checkbox';
 import { ChipListComponent } from '../../chip-list';
@@ -76,12 +77,15 @@ import { FORM_RENDERER, type FormFieldModel } from '../form-renderer.context';
         '[attr.data-key]': 'model().key',
         '[attr.data-span]': 'model().field.node.span ?? 1',
         '[attr.data-invalid]': 'showErrors() ? "" : null',
-        '(focusout)': 'touch()',
+        '[class]': 'classes()',
+        '(focusout)': 'onFocusOut($event)',
     },
 })
 export class FormRendererFieldComponent {
     /** The field's live state, built by the form. */
     readonly model = input.required<FormFieldModel>();
+    /** Extra classes for the field's box. */
+    readonly class = input('');
 
     private readonly form = inject(FORM_RENDERER);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -107,6 +111,8 @@ export class FormRendererFieldComponent {
     protected readonly description = computed(() => this.text(this.node().description));
     protected readonly placeholder = computed(() => this.text(this.node().placeholder));
 
+    protected readonly classes = computed(() => cn(this.class()));
+    protected readonly requiredText = this.form.requiredText;
     protected readonly required = computed(() => this.model().state().required);
     protected readonly disabled = computed(() => this.form.formDisabled() || !this.model().state().enabled);
     protected readonly errors = computed(() => this.model().errors());
@@ -272,7 +278,10 @@ export class FormRendererFieldComponent {
         this.set(items.map((item) => item.file));
     }
 
-    protected touch(): void {
+    /** Touched when focus leaves the field, not when it moves between the field's own parts (checkboxes, segments, a popover). */
+    protected onFocusOut(event: FocusEvent): void {
+        const next = event.relatedTarget;
+        if (next instanceof Node && this.host.nativeElement.contains(next)) return;
         this.form.touchField(this.model().key);
     }
 
@@ -284,7 +293,10 @@ export class FormRendererFieldComponent {
     private wireTarget(): void {
         const root = this.host.nativeElement;
         const group = this.labelling() === 'group' ? root.querySelector('fieldset') : null;
-        if (group) setAttribute(group, 'aria-describedby', this.describedBy());
+        if (group) {
+            setAttribute(group, 'aria-describedby', this.describedBy());
+            group.setAttribute('aria-invalid', String(this.showErrors()));
+        }
         const selector = this.binding().target;
         const element = selector ? root.querySelector<HTMLElement>(`[data-slot="form-renderer-control"] :is(${selector})`) : null;
         if (!element) return;

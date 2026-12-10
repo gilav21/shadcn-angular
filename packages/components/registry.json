@@ -6907,6 +6907,15 @@
   },
   "form-renderer": {
     "name": "form-renderer",
+    "category": "form",
+    "description": "Renders a JSON form schema as a working form: library controls per field type, validation, conditional fields, sections and steps.",
+    "tags": [
+      "form",
+      "schema",
+      "dynamic-form",
+      "json-schema",
+      "validation"
+    ],
     "files": [
       "form-renderer/form-renderer.bindings.ts",
       "form-renderer/form-renderer.component.css",
