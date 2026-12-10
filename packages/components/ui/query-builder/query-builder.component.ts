@@ -20,6 +20,7 @@ import {
     createCondition,
     createGroup,
     emptyQuery,
+    sameQuery,
     validateQuery,
     type QueryCombinator,
     type QueryCondition,
@@ -35,6 +36,7 @@ import { QUERY_BUILDER_LOCALES, type QueryBuilderLocale } from './query-builder.
 import {
     ensureRuleIds,
     focusAfterRemoval,
+    hasRuleIds,
     numberRules,
     removeRule as withoutRule,
     replaceRule,
@@ -102,8 +104,21 @@ export class QueryBuilderComponent implements QueryBuilderContext {
 
     readonly idPrefix = `query-builder-${++nextBuilderId}`;
 
+    /**
+     * The tree this builder last emitted. A parent that stores the query as a
+     * URL parameter binds it back without rule ids; that is still this tree,
+     * and rendering it again keeps every row, its focus and the focus target.
+     */
+    private lastEmitted: QueryGroup | null = null;
+
     /** The query with an id on every rule: what is rendered and edited. */
-    readonly tree = computed(() => ensureRuleIds(this.query()));
+    readonly tree = computed(() => {
+        const query = this.query();
+        // A plain field, not a signal: it only changes together with `query`, in `edit`.
+        const emitted = this.lastEmitted;
+        // Only an id-less query is taken for it: ids a parent sets are its own, and are kept.
+        return emitted !== null && !hasRuleIds(query) && sameQuery(query, emitted) ? emitted : ensureRuleIds(query);
+    });
     readonly fieldIndex = computed(() => new Map(this.fields().map((f) => [f.name, f])));
     readonly numbers = computed(() => numberRules(this.tree()));
     /** Every incomplete or invalid condition, in tree order. */
@@ -224,6 +239,7 @@ export class QueryBuilderComponent implements QueryBuilderContext {
     }
 
     private edit(next: QueryGroup): void {
+        this.lastEmitted = next;
         this.query.set(next);
     }
 

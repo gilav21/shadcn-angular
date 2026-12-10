@@ -278,7 +278,8 @@ export function toQueryDay(value: unknown): string | null {
     if (value instanceof Date) date = value;
     else if (typeof value === 'number' && Number.isFinite(value)) date = new Date(value);
     if (!date || Number.isNaN(date.getTime())) return null;
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    // A four-digit year: days compare as text, and "999-12-31" sorts after "2027-03-14".
+    return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** Blank as the legacy evaluator saw it: by its text, so an untyped `[]` cell is the text `"[]"`, not empty. */
@@ -497,6 +498,40 @@ export function evaluateQuery<R = Record<string, unknown>>(
 export function countConditions(group: QueryGroup | null | undefined): number {
     if (!group) return 0;
     return group.rules.reduce((sum, rule) => sum + (rule.type === 'group' ? countConditions(rule) : 1), 0);
+}
+
+/**
+ * A key that does not change what a query matches: a rule id (it names the
+ * rule for the builder), an `undefined` field, or `not: false`, which a
+ * group toggled NOT and back carries and a fresh or parsed group lacks.
+ */
+function isInertKey(key: string, value: unknown): boolean {
+    return key === 'id' || value === undefined || (key === 'not' && value === false);
+}
+
+function sameQueryValue(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameQueryValue(item, b[i]));
+    }
+    if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+    if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+    return sameQueryRecord(a as Record<string, unknown>, b as Record<string, unknown>);
+}
+
+function sameQueryRecord(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+    const keys = (record: Record<string, unknown>): string[] => Object.keys(record).filter((key) => !isInertKey(key, record[key]));
+    const [left, right] = [keys(a), keys(b)];
+    return left.length === right.length && left.every((key) => sameQueryValue(a[key], b[key]));
+}
+
+/**
+ * Whether two queries say the same thing: compared by content, ignoring rule
+ * ids and `not: false`. A query back from {@link parseQuery} is the same query
+ * as the one serialized; so is a tree an edit rebuilt without changing it.
+ */
+export function sameQuery(a: QueryGroup | null, b: QueryGroup | null): boolean {
+    return sameQueryValue(a, b);
 }
 
 // ── Validation ──

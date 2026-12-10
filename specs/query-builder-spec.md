@@ -431,7 +431,7 @@ Five findings on this spec's code, all fixed on the integration branch:
 - **Group spacing.** The S6819 fix turned the group into a `<fieldset>`, but `query-group.component.css` still selected `div[data-slot="query-group"]`, so groups lost their padding and gap. The selectors now match by `data-slot` alone. A browser test measures the padding and gap at 320 px and 900 px.
 - **Untyped columns: reverses the Task 6 deviation above.** They no longer offer `gt` / `gte` / `lt` / `lte` / `between`. `toSql` and `toMongo` cannot translate those operators on a text field: a numeric cast of free text fails at run time in SQL. So a server that took the table's query straight to an exporter threw. The new rule is that every operator a column offers, every exporter can translate. A numeric column takes `filterType: 'number'`.
 - **What the table applies and sends** (`finishedQuery`). It keeps only the conditions `validateQuery` accepts and drops every nested group left with nothing in it, including one that was empty from the start. Before, a reversed range, a value of the wrong type or a not-offered operator was still applied and sent, so the exporters threw. And "Add group" inside an OR made the table show every row. **This reverses the Task 6 choice** that "a complete rule its field no longer offers still filters". Such a rule is now marked in the builder and filters nothing until the user changes it. The registry's breaking note says so.
-- **Duplicate server requests.** `activeAdvancedFilter` compares by content, ignoring rule ids (`sameFilter`). An edit that changes nothing applied, such as adding a condition or choosing its operator, no longer emits `query`. A test in `data-table-query.spec.ts` covers it.
+- **Duplicate server requests.** `activeAdvancedFilter` compares by content, ignoring rule ids (`sameFilter`, since moved to `lib/query.ts` as `sameQuery`). An edit that changes nothing applied, such as adding a condition or choosing its operator, no longer emits `query`. A test in `data-table-query.spec.ts` covers it.
 - **JSDoc.** `QueryControlIssueDirective`'s doc comment now sits on the directive.
 
 ### 2026-12-10 — Second integration review (`/code-review high` on `ef945a45`)
@@ -443,5 +443,18 @@ Seven findings, all checked against the code, all fixed:
 3. **Years 0–99** (time-lib code): see the time-lib spec's log.
 4. **Rule ids.** `ensureRuleIds` gives an id-less rule a positional id (`rule-<path>`, de-duplicated), not a random one. Binding back a parsed `?q=` query after every edit therefore keeps the rows and the focus. This closes item (a) of the "Open (documented, not fixed)" note under Task 4. A component test types through that round trip.
 5. **v2 token shape.** `readAdvancedFilter` checks a v2 filter as `migrateLegacyAdvancedFilter` checks a v1 one: a group with no `rules`, or a rule that is not one, refuses the whole token. This closes the Task 6 "Open, not fixed".
-6. **`not: false`** counts as a missing `not` in `sameFilter`, so toggling NOT on and off sends no new request.
+6. **`not: false`** counts as a missing `not` in `sameFilter` (now `sameQuery`), so toggling NOT on and off sends no new request.
 7. **Custom locales.** `DataTableLocale.queryBuilder` (optional) carries builder words for a language the builder does not ship. It is laid over the builder's dictionary for the code. Master's `advancedFilter` labels section is gone, so without this a hand-written table locale could not translate the filter.
+
+### 2026-12-10 — Third integration review (`/code-review high` on `1a87e51a`)
+
+Five findings. Four were fixed:
+
+- **29 February in the date picker.** `fromQueryDate` built `new Date(0, m - 1, d)`, a day in 1900, which has no 29 February, so the picker showed 1 March. It now sets year, month and day in one call.
+- **Years below 1000.** `toQueryDay`, the value editor and the data-table's `toLocalDateString` write a four-digit year. Days compare as text, so "999-…" sorted after "2027-…".
+- **Focus through a URL round trip on add and remove.** Positional ids alone could not keep focus when a removal renumbered the rows. The builder now remembers the tree it last emitted. A query bound back with no ids that `sameQuery` finds equal to that tree is that tree, so rows, focus and the focus target all survive. A query that carries ids of its own is never replaced.
+- **Partial `queryBuilder.operators`** in a table locale is laid over the builder's dictionary one level deep (`resolveLocale`). It no longer replaces the whole section.
+
+`sameFilter` moved to `lib/query.ts` as the exported `sameQuery`, because the builder and the data-table both need it.
+
+**Not fixed, owner's decision:** a saved version-1 `gt` / `lt` / `between` on an untyped column (or v1 `contains` on a typed column) is migrated, kept and marked, but no longer filters. The first review asked for the opposite: an untyped column offering `gt` made `toSql` / `toMongo` throw on the server. Each fix creates the other failure.

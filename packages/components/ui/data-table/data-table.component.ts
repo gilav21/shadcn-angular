@@ -25,8 +25,8 @@ import { cn, isRtl, stringifyValue } from "../../lib/utils";
 import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "../../lib/touch";
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
-import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, type LocaleInput } from "../../lib/i18n";
-import { compileQuery, countConditions, emptyQuery, type QueryGroup } from "../../lib/query";
+import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
+import { compileQuery, countConditions, emptyQuery, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
@@ -56,7 +56,7 @@ import {
 } from "../popover";
 import { DataTableColumnHeaderComponent } from "./sub/data-table-column-header.component";
 import { DataTablePaginationComponent } from "./sub/data-table-pagination.component";
-import { QUERY_BUILDER_LOCALES, QueryBuilderComponent } from "../query-builder";
+import { QUERY_BUILDER_LOCALES, QueryBuilderComponent, type QueryBuilderLocale } from "../query-builder";
 import { UiComponentOutletDirective } from "../component-outlet.directive";
 import { ButtonComponent } from "../button";
 import { IconComponent } from "../icon";
@@ -118,7 +118,6 @@ import {
   readAdvancedFilter,
   queryFieldFromColumn,
   finishedQuery,
-  sameFilter,
   asEditableDate,
   toEditedDateValue,
 } from "./data-table.utils";
@@ -1240,7 +1239,12 @@ export class DataTableComponent<T>
    * The builder reads the table's language, whatever form the table's `locale`
    * took; a hand-written table dictionary translates it through `queryBuilder`.
    */
-  protected readonly queryBuilderLocale = computed(() => ({ ...this.queryBuilderRegistryLocale(), ...this.t().queryBuilder }));
+  protected readonly queryBuilderLocale = computed<QueryBuilderLocale>(() => {
+    const base = this.queryBuilderRegistryLocale();
+    const own = this.t().queryBuilder;
+    // Laid over the way any dictionary is: one level deep, so a partial `operators` keeps the rest of the base's.
+    return own ? resolveLocale({ ...base, ...own, code: base.code, rtl: base.rtl }, { en: base }, 'en') : base;
+  });
   /**
    * The advanced filter the rows are filtered by, and the one a server is sent:
    * only the conditions the builder accepts, compared by content so an edit

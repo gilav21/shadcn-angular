@@ -263,6 +263,23 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(Array.from(builder.querySelectorAll('button'), (b) => b.textContent?.trim())).toContain(addCondition);
   });
 
+  it('builder words in a table dictionary are laid over the builder\'s own for its code, section by section', async () => {
+    const he = QUERY_BUILDER_LOCALES['he'];
+    fixture.componentRef.setInput('locale', { ...DATA_TABLE_LOCALE_EN, code: 'he', rtl: true, queryBuilder: { operators: { equals: 'שווה בדיוק' } } });
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="advanced-filter-trigger"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const builder = document.querySelector<HTMLElement>('ui-query-builder')!;
+    Array.from(builder.querySelectorAll('button')).find((b) => b.textContent?.trim() === he.addCondition)!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // The first column is text: its first operator, `contains`, keeps the builder's Hebrew.
+    const operator = builder.querySelectorAll('[data-slot="query-condition"] [role="combobox"]')[1];
+    expect(operator.textContent?.trim()).toBe(he.operators.contains);
+  });
+
   it('resolvedLoaderComponentInputs merges the loading trigger into the custom loader inputs', () => {
     fixture.componentRef.setInput('loaderComponentInputs', { color: 'blue' });
     component.setLoadingTrigger('sorting');

@@ -33,6 +33,11 @@ function withUniqueIds(rule: QueryRule, seen: Set<string>, path: string): QueryR
     return keep && rules.every((r, i) => r === rule.rules[i]) ? rule : { ...rule, id, rules };
 }
 
+/** Whether any rule in the tree, the root included, carries an id: a query back from a URL carries none. */
+export function hasRuleIds(rule: QueryRule): boolean {
+    return rule.id !== undefined || (rule.type === 'group' && rule.rules.some(hasRuleIds));
+}
+
 /**
  * The tree with a unique id on every rule below the root: a query from a
  * server or a URL carries none, and a rule duplicated with `{ ...rule }`

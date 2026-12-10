@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 13703,
-      "lines": 271
+      "bytes": 14776,
+      "lines": 288
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 261009,
-      "lines": 6924
+      "bytes": 261335,
+      "lines": 6928
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19358,
@@ -1794,8 +1794,8 @@
       "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 36998,
-      "lines": 997
+      "bytes": 35636,
+      "lines": 968
     },
     "data-table/index.ts": {
       "bytes": 616,
@@ -4410,12 +4410,12 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 33895,
-      "lines": 580
+      "bytes": 34898,
+      "lines": 597
     },
     "query-builder/query-builder.component.ts": {
-      "bytes": 9848,
-      "lines": 234
+      "bytes": 10576,
+      "lines": 250
     },
     "query-builder/query-builder.context.ts": {
       "bytes": 2158,
@@ -4434,8 +4434,8 @@
       "lines": 262
     },
     "query-builder/query-builder.tree.ts": {
-      "bytes": 4908,
-      "lines": 106
+      "bytes": 5167,
+      "lines": 111
     },
     "query-builder/query-field-label.directive.ts": {
       "bytes": 582,
@@ -4478,8 +4478,8 @@
       "lines": 78
     },
     "query-builder/sub/query-value-editor.component.ts": {
-      "bytes": 9172,
-      "lines": 205
+      "bytes": 9186,
+      "lines": 203
     },
     "radar-chart/index.ts": {
       "bytes": 80,
@@ -7684,12 +7684,12 @@
       "lines": 688
     },
     "query.spec.ts": {
-      "bytes": 28535,
-      "lines": 425
+      "bytes": 28835,
+      "lines": 429
     },
     "query.ts": {
-      "bytes": 30847,
-      "lines": 713
+      "bytes": 32665,
+      "lines": 748
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

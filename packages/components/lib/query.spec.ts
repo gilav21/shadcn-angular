@@ -166,6 +166,10 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: '2027-02-30' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14junk' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2028-02-29')]), { d: '2028-02-29 08:00' }, day)).toBe(true);
+        // A year below 1000 orders as a year: days compare as text, so the year is written with four digits.
+        const year999 = new Date(2027, 0, 1);
+        year999.setFullYear(999);
+        expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-01-01')]), { d: year999 }, day)).toBe(true);
     });
 
     it('boolean, select in / notIn and multiselect containsAny / containsAll', () => {

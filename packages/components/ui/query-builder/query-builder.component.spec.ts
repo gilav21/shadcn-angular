@@ -228,6 +228,19 @@ describe('ui-query-builder — editing (T-8)', () => {
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-value"] input')[1]).toBe(typing);
         expect(document.activeElement).toBe(typing);
+
+        // Adding or removing a rule through the same round trip keeps focus where the builder put it.
+        const roundTrip = async (): Promise<void> => {
+            fixture.componentInstance.query.set(withoutIds(fixture.componentInstance.query()));
+            await settle(fixture);
+        };
+        const host = fixture.nativeElement as HTMLElement;
+        await click(fixture, button(fixture, 'Add condition'));
+        await roundTrip();
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Field for condition 3');
+        await click(fixture, button(fixture, 'Remove condition 1'));
+        await roundTrip();
+        expect(host.contains(document.activeElement)).toBe(true);
     });
 });
 
@@ -314,6 +327,10 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
         picker.dateChange.emit(new Date(2027, 2, 14, 23, 30));
         await settle(fixture);
         expect(rootRules(host)[1]).toEqual(expect.objectContaining({ value: '2027-03-14' }));
+        // …and the picker shows the day the value names, 29 February included.
+        picker.dateChange.emit(new Date(2028, 1, 29));
+        await settle(fixture);
+        expect([picker.date()?.getFullYear(), picker.date()?.getMonth(), picker.date()?.getDate()]).toEqual([2028, 1, 29]);
         picker.dateChange.emit(null);
         await settle(fixture);
         expect(rootRules(host)[1]).toEqual(expect.objectContaining({ value: null }));

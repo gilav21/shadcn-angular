@@ -843,35 +843,6 @@ export function finishedQuery(query: QueryGroup | null, fields: readonly QueryFi
     return kept.rules.length > 0 ? kept : null;
 }
 
-/**
- * A key that does not change what a filter matches: a rule id (it names the
- * rule for the builder), an `undefined` field, or `not: false`, which a group
- * toggled NOT and back carries and a fresh group lacks.
- */
-function isInert(key: string, value: unknown): boolean {
-    return key === 'id' || value === undefined || (key === 'not' && value === false);
-}
-
-function sameFilterValue(a: unknown, b: unknown): boolean {
-    if (Object.is(a, b)) return true;
-    if (Array.isArray(a) || Array.isArray(b)) {
-        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameFilterValue(item, b[i]));
-    }
-    if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
-    if (!isRecord(a) || !isRecord(b)) return false;
-    const keys = (record: Record<string, unknown>): string[] => Object.keys(record).filter((key) => !isInert(key, record[key]));
-    const [left, right] = [keys(a), keys(b)];
-    return left.length === right.length && left.every((key) => sameFilterValue(a[key], b[key]));
-}
-
-/**
- * Whether two filters say the same thing, by content and ignoring rule ids: a
- * tree rebuilt by an edit that changed nothing applied is not a new request.
- */
-export function sameFilter(a: QueryGroup | null, b: QueryGroup | null): boolean {
-    return sameFilterValue(a, b);
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 /** A version-1 rule as a query rule, or `undefined` when it is not one a version-1 build could have written. */
@@ -981,7 +952,7 @@ function localDay(ymd: Ymd): Date | null {
 export function toLocalDateString(date: Date): string {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
-    return `${date.getFullYear()}-${month}-${day}`;
+    return `${String(date.getFullYear()).padStart(4, '0')}-${month}-${day}`;
 }
 
 /**

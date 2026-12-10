@@ -17,13 +17,9 @@ import { QueryControlNameDirective } from './query-control-name.directive';
 /** Which built-in editor a condition gets. */
 type QueryEditorKind = 'none' | 'custom' | 'text' | 'text-range' | 'chips' | 'number' | 'number-range' | 'date' | 'date-range' | 'select' | 'options';
 
-function pad(n: number): string {
-    return String(n).padStart(2, '0');
-}
-
 /** A picked date as a `YYYY-MM-DD` day in the local calendar, the shape a `date` value has. */
 function toQueryDate(date: Date | null): string | null {
-    return date ? `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` : null;
+    return date ? toQueryDay(date) : null;
 }
 
 /**
@@ -35,8 +31,10 @@ function fromQueryDate(value: unknown): Date | null {
     const day = toQueryDay(value);
     if (day === null) return null;
     const [y, m, d] = day.split('-').map(Number);
-    const date = new Date(0, m - 1, d);
-    date.setFullYear(y);
+    // Year, month and day in one call: `new Date(0, m - 1, d)` is in 1900, where 29 February rolls over to 1 March.
+    const date = new Date(0);
+    date.setFullYear(y, m - 1, d);
+    date.setHours(0, 0, 0, 0);
     return date;
 }
 
