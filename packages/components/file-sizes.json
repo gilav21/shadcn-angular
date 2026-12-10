@@ -7760,12 +7760,12 @@
       "lines": 157
     },
     "scheduler/layout.spec.ts": {
-      "bytes": 11829,
-      "lines": 171
+      "bytes": 12209,
+      "lines": 176
     },
     "scheduler/layout.ts": {
-      "bytes": 9934,
-      "lines": 213
+      "bytes": 10089,
+      "lines": 215
     },
     "scheduler/markings.spec.ts": {
       "bytes": 8410,

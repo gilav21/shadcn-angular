@@ -151,7 +151,8 @@ function placeGroup<T>(group: Slot<T>[], range: Interval): DayColumnPlacement<T>
  * Places a week row of a month view: each occurrence becomes one bar over the
  * days it covers in `zone` (cut at the week's edges, with continuation flags),
  * in the first lane free on all those days. A bar that would land in lane
- * `maxLanes` or below is hidden and listed on each of its days.
+ * `maxLanes` or below is hidden whole and listed on each of its days, even a
+ * day where a lower lane is free (a bar is never shown in pieces).
  *
  * @param weekStart Any instant of the week's first day, read in `zone`.
  * @example
@@ -189,7 +190,8 @@ export function layoutMonthWeek<T>(occurrences: readonly Occurrence<T>[], weekSt
  * Lays out timeline rows: for each key of `dimension`, in the order given,
  * the occurrences assigned to it within `range`, stacked in lanes so that
  * overlapping items never share one. An occurrence with several keys appears
- * in each of their rows; a key with no items gets an empty row.
+ * in each of their rows; a key with no items gets an empty row. A key listed
+ * twice gets one row, where it first appears.
  *
  * @example
  * const rows = layoutLanes(occurrences, 'worker', workers.map(w => w.id), { start, end });
@@ -197,7 +199,7 @@ export function layoutMonthWeek<T>(occurrences: readonly Occurrence<T>[], weekSt
  */
 export function layoutLanes<T>(occurrences: readonly Occurrence<T>[], dimension: string, keys: readonly string[], range: Interval, options: LayoutOptions = {}): LaneRow<T>[] {
     const minLength = options.minLength ?? 0;
-    const rows = keys.map(key => ({ key, slots: [] as Slot<T>[] }));
+    const rows = [...new Set(keys)].map(key => ({ key, slots: [] as Slot<T>[] }));
     const byKey = new Map(rows.map(row => [row.key, row.slots]));
     for (const occurrence of occurrences) {
         if (!intersects(occurrence, range)) continue;

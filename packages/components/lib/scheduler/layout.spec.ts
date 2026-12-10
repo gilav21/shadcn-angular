@@ -71,7 +71,7 @@ describe('T-19: layoutDayColumn', () => {
     });
 
     it('20 events starting together each get a column, longest first', () => {
-        const events = Array.from({ length: 20 }, (_, index): [string, string, string] => [`e${index}`, '2026-03-10 09:00', `2026-03-10 ${String(10 + (index % 5)).padStart(2, '0')}:00`]);
+        const events = Array.from({ length: 20 }, (...[, index]): [string, string, string] => [`e${index}`, '2026-03-10 09:00', `2026-03-10 ${String(10 + (index % 5)).padStart(2, '0')}:00`]);
         const placed = layoutDayColumn(occurrencesOf(...events), day, ZONE);
         expect(new Set(placed.map(p => p.column)).size).toBe(20);
         expect(placed.find(p => p.column === 0)?.end).toBe(at('2026-03-10 14:00'));
@@ -87,9 +87,12 @@ describe('T-19: layoutDayColumn', () => {
     });
 
     it('an event across midnight shows in both days, cut to each; all-day items stay out; the DST day is 23 hours long', () => {
-        const occurrences = occurrencesOf(['night', '2026-03-28 22:00', '2026-03-29 04:00'], ['holiday', '2026-03-29', '2026-03-30'], ['early', '2026-03-29 01:00', '2026-03-29 03:30']);
+        const occurrences = occurrencesOf(['night', '2026-03-28 22:00', '2026-03-29 04:00'], ['holiday', '2026-03-29', '2026-03-30'], ['early', '2026-03-29 01:00', '2026-03-29 03:30'], ['midnight', '2026-03-28 00:00', '2026-03-28 01:00']);
         const saturday = layoutDayColumn(occurrences, at('2026-03-28 12:00'), ZONE);
-        expect(saturday.map(p => [p.occurrence.id, p.start, p.end, p.startsBefore, p.endsAfter])).toEqual([['night', at('2026-03-28 22:00'), at('2026-03-29 00:00'), false, true]]);
+        expect(saturday.map(p => [p.occurrence.id, p.start, p.end, p.startsBefore, p.endsAfter])).toEqual([
+            ['midnight', at('2026-03-28 00:00'), at('2026-03-28 01:00'), false, false],
+            ['night', at('2026-03-28 22:00'), at('2026-03-29 00:00'), false, true],
+        ]);
         const sunday = layoutDayColumn(occurrences, at('2026-03-29 12:00'), ZONE);
         expect(sunday.map(p => [p.occurrence.id, p.start, p.end, p.startsBefore, p.endsAfter])).toEqual([
             ['night', at('2026-03-29 00:00'), at('2026-03-29 04:00'), true, false],
@@ -125,10 +128,12 @@ describe('T-19: layoutMonthWeek', () => {
             ['b', '2026-03-11 11:00', '2026-03-11 12:00'],
             ['c', '2026-03-11 13:00', '2026-03-11 14:00'],
             ['two-days', '2026-03-11', '2026-03-13'],
+            ['trip', '2026-03-11 00:00', '2026-03-12 18:00'],
         );
         const week = barsOf(occurrences, monday, 2);
+        // At one start and length, the all-day item takes the lane before the timed trip, which is hidden on both its days.
         expect(week.bars).toEqual(['week L0 d0-6', 'two-days L1 d2-3']);
-        expect(week.hidden.map(day => day.map(o => o.id))).toEqual([[], [], ['a', 'b', 'c'], [], [], [], []]);
+        expect(week.hidden.map(day => day.map(o => o.id))).toEqual([[], [], ['trip', 'a', 'b', 'c'], ['trip'], [], [], []]);
         // A bar is placed whole or not at all: no lane holds two bars on one day.
         const full = layoutMonthWeek(occurrences, monday, ZONE, 10);
         for (const bar of full.bars) {
@@ -152,7 +157,7 @@ describe('T-19: layoutLanes', () => {
 
     it('stacks a teacher\'s overlapping classes into extra lanes, shows a shared class in each teacher\'s row, and keeps an empty row', () => {
         // Tuesday: CS102 (10:00–11:30, t-cohen and t-levi) and SE300 (11:00–12:30, t-levi): t-levi is double-booked.
-        expect(rows(['t-levi', 't-cohen', 't-nobody'])).toEqual([
+        expect(rows(['t-levi', 't-cohen', 't-nobody', 't-levi'])).toEqual([
             ['t-levi', 2, ['CS102:0', 'SE300:1']],
             ['t-cohen', 1, ['CS102:0']],
             ['t-nobody', 0, []],
