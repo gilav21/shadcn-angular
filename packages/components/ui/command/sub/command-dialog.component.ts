@@ -55,8 +55,9 @@ export class CommandDialogComponent implements OnDestroy {
   open = model(false);
   /**
    * Empties the query, leaves any nested page and clears the highlight when the
-   * dialog closes, so reopening starts from the top like most palettes do. Set
-   * `false` to keep the last search and page for the next open.
+   * dialog closes, so reopening starts from the top like most palettes do. It
+   * resets the palette the projected `ui-command-input` belongs to. Set `false` to
+   * keep the last search and page for the next open.
    */
   readonly resetOnClose = input(true);
   /**
@@ -84,16 +85,20 @@ export class CommandDialogComponent implements OnDestroy {
   commandInput = contentChild(CommandInputComponent);
   private readonly shortcutBindings = inject(ShortcutBindingService);
   private shortcutHandle: ShortcutComponentHandle | null = null;
+  private wasOpen = false;
 
   constructor() {
     effect(() => {
       if (this.open()) {
+        this.wasOpen = true;
         setTimeout(() => {
           this.commandInput()?.focus();
         });
-      } else if (this.resetOnClose()) {
-        // The palette the rows live in: a nested `<ui-command>` owns its own
-        // service, which only its search field is reachable through.
+      } else if (this.wasOpen && this.resetOnClose()) {
+        // Only on a close: the first pass runs while still closed, and would wipe a
+        // query the search field was seeded with. A nested `<ui-command>` owns its
+        // own service, which only its search field is reachable through.
+        this.wasOpen = false;
         untracked(() => (this.commandInput()?.cmdService ?? this.ownService).reset());
       }
     });

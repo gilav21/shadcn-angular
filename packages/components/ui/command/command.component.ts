@@ -55,7 +55,7 @@ export class CommandService {
   readonly results = this._results.asReadonly();
 
   private readonly _isLoading = signal(false);
-  /** Id of the `ui-command-list` that holds the rows, for the search field's `aria-controls`. `null` until a list exists. */
+  /** Id of the `ui-command-list` that holds the rows, for the search field's `aria-controls`. `null` until a list exists; one list per palette is supported. */
   readonly listId = signal<string | null>(null);
 
   /** `true` from the moment a query is scheduled until its answer lands (or is superseded). */
@@ -89,7 +89,8 @@ export class CommandService {
     effect(() => {
       const visibleIds = this.filteredItemIds();
       const active = this.activeItemId();
-      if (active && !visibleIds.has(active)) {
+      // A highlight on a row Enter cannot run (filtered out, or disabled since) moves to the topmost row that can.
+      if (active && (!visibleIds.has(active) || !this.isEnabled(active))) {
         this.activeItemId.set(this.firstItem());
       }
     }, { allowSignalWrites: true });

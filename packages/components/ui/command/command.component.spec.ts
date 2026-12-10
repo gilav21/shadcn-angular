@@ -883,9 +883,12 @@ describe('Command palette keyboard walk', () => {
         expect(walk('ArrowDown', 4)).toEqual(['First', 'Second', 'Late', 'First']);
         expect(walk('ArrowUp', 2)).toEqual(['Late', 'Second']);
 
+        press('ArrowDown');
+        expect(active()).toBe('Late');
         fixture.componentInstance.lateDisabled.set(true);
         fixture.detectChanges();
-        expect(walk('ArrowDown', 2)).toEqual(['First', 'Second']);
+        expect(active()).toBe('First');
+        expect(walk('ArrowDown', 2)).toEqual(['Second', 'First']);
 
         type('lock');
         expect(active()).toBe('');
@@ -938,6 +941,35 @@ describe('Command search field as a combobox', () => {
         fixture.detectChanges();
         expect(input.getAttribute('aria-expanded')).toBe('false');
         expect(input.hasAttribute('aria-activedescendant')).toBe(false);
+    });
+});
+
+describe('CommandDialogComponent seeded and reopened', () => {
+    @Component({
+        template: `
+            <ui-command-dialog [(open)]="open" shortcutActionId="seeded.toggle">
+                <ui-command>
+                    <ui-command-input value="git " />
+                    <ui-command-list><ui-command-item value="git status">Status</ui-command-item></ui-command-list>
+                </ui-command>
+            </ui-command-dialog>
+        `,
+        imports: [CommandDialogComponent, CommandComponent, CommandInputComponent, CommandListComponent, CommandItemComponent],
+    })
+    class SeededHost {
+        readonly open = signal(false);
+    }
+
+    it('opens with the query the field was seeded with', async () => {
+        TestBed.configureTestingModule({ imports: [SeededHost] });
+        const fixture = TestBed.createComponent(SeededHost);
+        fixture.detectChanges();
+        fixture.componentInstance.open.set(true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('input').value).toBe('git ');
     });
 });
 
