@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import google from './__fixtures__/google.ics?raw';
-import outlook from './__fixtures__/outlook.ics?raw';
+import { GOOGLE_ICS as google } from './__fixtures__/google-ics';
+import { OUTLOOK_ICS as outlook } from './__fixtures__/outlook-ics';
 import { parseICS, toICS } from './ics';
 import { expandRecurrence } from './recurrence';
 import type { SchedulerEvent } from './types';

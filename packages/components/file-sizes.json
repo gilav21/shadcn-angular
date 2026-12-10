@@ -1998,7 +1998,7 @@
       "lines": 599
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 19868,
+      "bytes": 19864,
       "lines": 430
     },
     "diff-viewer/diff-viewer.locales.ts": {
@@ -7691,20 +7691,20 @@
       "bytes": 30636,
       "lines": 708
     },
-    "scheduler/__fixtures__/google.ics": {
-      "bytes": 2312,
-      "lines": 90
+    "scheduler/__fixtures__/google-ics.ts": {
+      "bytes": 2540,
+      "lines": 2
     },
-    "scheduler/__fixtures__/outlook.ics": {
-      "bytes": 3314,
-      "lines": 112
+    "scheduler/__fixtures__/outlook-ics.ts": {
+      "bytes": 3583,
+      "lines": 2
     },
     "scheduler/__fixtures__/rfc5545-examples.ts": {
       "bytes": 10997,
       "lines": 186
     },
     "scheduler/ics.spec.ts": {
-      "bytes": 24088,
+      "bytes": 24117,
       "lines": 393
     },
     "scheduler/ics.ts": {

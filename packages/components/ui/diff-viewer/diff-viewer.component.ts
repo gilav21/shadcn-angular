@@ -259,7 +259,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (this.warnedBoth || !isDevMode() || this.diff() === undefined) return;
         if (this.oldText() || this.newText()) {
             this.warnedBoth = true;
-            console.error('ui-diff-viewer: `diff` was given, so `oldText`/`newText` are ignored.');
+            console.error('[diff-viewer] `diff` was given, so `oldText`/`newText` are ignored.');
         }
     });
 
@@ -268,7 +268,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const language = this.language();
         if (!isDevMode() || this.prose() || this.patterns() !== null) return;
         console.error(
-            `ui-diff-viewer: unknown language "${language}", rendering unhighlighted. Known languages: ${Object.keys(LANGUAGE_PATTERNS).join(', ')}.`,
+            `[diff-viewer] unknown language "${language}", rendering unhighlighted. Known languages: ${Object.keys(LANGUAGE_PATTERNS).join(', ')}.`,
         );
     });
 
