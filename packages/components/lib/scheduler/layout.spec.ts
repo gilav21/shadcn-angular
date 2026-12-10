@@ -61,7 +61,7 @@ describe('T-19: layoutDayColumn', () => {
     it.each([
         { name: 'no overlap: one full-width column each, touching events included', events: [['a', '2026-03-10 09:00', '2026-03-10 10:00'], ['b', '2026-03-10 10:00', '2026-03-10 11:00'], ['c', '2026-03-10 13:00', '2026-03-10 14:00']], expected: { a: '0+1/1', b: '0+1/1', c: '0+1/1' } },
         { name: 'a chain A–B–C where A and C do not meet: C reuses A\'s column', events: [['a', '2026-03-10 09:00', '2026-03-10 10:00'], ['b', '2026-03-10 09:30', '2026-03-10 10:30'], ['c', '2026-03-10 10:00', '2026-03-10 11:00']], expected: { a: '0+1/2', b: '1+1/2', c: '0+1/2' } },
-        { name: 'free space expands right: D spans the column C has left', events: [['a', '2026-03-10 09:00', '2026-03-10 12:00'], ['b', '2026-03-10 09:00', '2026-03-10 10:00'], ['c', '2026-03-10 09:00', '2026-03-10 10:00'], ['d', '2026-03-10 10:00', '2026-03-10 11:00']], expected: { a: '0+1/3', b: '1+1/3', c: '2+1/3', d: '1+2/3' } },
+        { name: 'free space expands right: D spans the column C has left and stops at X', events: [['a', '2026-03-10 09:00', '2026-03-10 12:00'], ['b', '2026-03-10 09:00', '2026-03-10 10:00'], ['c', '2026-03-10 09:00', '2026-03-10 10:00'], ['x', '2026-03-10 09:15', '2026-03-10 11:00'], ['d', '2026-03-10 10:00', '2026-03-10 11:00']], expected: { a: '0+1/4', b: '1+1/4', c: '2+1/4', x: '3+1/4', d: '1+2/4' } },
         { name: 'a full nest: each event inside the one before', events: [['a', '2026-03-10 08:00', '2026-03-10 16:00'], ['b', '2026-03-10 09:00', '2026-03-10 15:00'], ['c', '2026-03-10 10:00', '2026-03-10 14:00']], expected: { a: '0+1/3', b: '1+1/3', c: '2+1/3' } },
         { name: 'two zero-length reminders at one instant, and one inside a meeting', events: [['m', '2026-03-10 09:00', '2026-03-10 10:00'], ['r1', '2026-03-10 09:30', '2026-03-10 09:30'], ['r2', '2026-03-10 09:30', '2026-03-10 09:30'], ['r3', '2026-03-10 10:00', '2026-03-10 10:00']], expected: { m: '0+1/3', r1: '1+1/3', r2: '2+1/3', r3: '0+1/1' } },
     ])('$name', ({ events, expected }) => {
@@ -152,7 +152,8 @@ describe('T-19: layoutMonthWeek', () => {
 describe('T-19: layoutLanes', () => {
     const tuesday = { start: at('2026-03-10 00:00'), end: at('2026-03-11 00:00') };
     const occurrences = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, tuesday, TIMETABLE_ZONE).occurrences;
-    const rows = (keys: string[], range = tuesday) => layoutLanes(occurrences, 'teacher', keys, range)
+    // Reversed: a caller that filters or joins lists passes occurrences out of start order.
+    const rows = (keys: string[], range = tuesday) => layoutLanes([...occurrences].reverse(), 'teacher', keys, range)
         .map(row => [row.key, row.lanes, row.items.map(item => `${item.occurrence.id}:${item.lane}`)]);
 
     it('stacks a teacher\'s overlapping classes into extra lanes, shows a shared class in each teacher\'s row, and keeps an empty row', () => {

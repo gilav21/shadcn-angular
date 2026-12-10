@@ -136,10 +136,11 @@ function placeGroup<T>(group: Slot<T>[], range: Interval): DayColumnPlacement<T>
     const lanes: number[] = [];
     const columns = group.map(slot => takeLane(lanes, slot.start, slot.reach));
     const overlaps = (a: Slot<T>, b: Slot<T>): boolean => a.start < b.reach && b.start < a.reach;
+    const taken = (slot: Slot<T>, column: number): boolean => group.some((other, at) => columns[at] === column && overlaps(slot, other));
     return group.map((slot, index) => {
         const column = columns[index];
         let span = 1;
-        while (column + span < lanes.length && !group.some((other, at) => columns[at] === column + span && overlaps(slot, other))) span++;
+        while (column + span < lanes.length && !taken(slot, column + span)) span++;
         return {
             occurrence: slot.occurrence, column, columns: lanes.length, span, start: slot.start, end: slot.end,
             startsBefore: slot.occurrence.start < range.start, endsAfter: slot.occurrence.end > range.end,

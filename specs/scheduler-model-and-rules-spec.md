@@ -764,3 +764,32 @@ check, but not re-reviewed. Left open:
 - a DST-gap occurrence (moved forward by the gap) can make the 100-occurrence
   check refuse a move to another day that would be fine;
 - `applySchedulerChange` has no staleness check (documented, by design).
+
+**Task 6 decisions and spec bugs:**
+- API shapes (the spec named only the functions):
+  `layoutDayColumn(occurrences, day, zone, { minLength })` →
+  `{ occurrence, column, columns, span, start, end, startsBefore, endsAfter }[]`
+  (start/end cut to the zoned day); `layoutMonthWeek(occurrences, weekStart,
+  zone, maxLanes)` → `{ bars: { occurrence, lane, startDay, endDay,
+  continuesBefore, continuesAfter }[], hidden: Occurrence[][] }` (per day, for
+  "+N more" and its popover); `layoutLanes(occurrences, dimension, keys,
+  range, { minLength })` → `{ key, lanes, items: { occurrence, lane }[] }[]`,
+  one row per distinct key, an empty row for a key with no items.
+- Intervals are half-open (touching events never overlap, the time spec's
+  §2.5 mutation); a zero-length event is a 1 ms point. `minLength` (default 0)
+  lets a view that paints short events taller reserve that room.
+- Month bars: by first day, longest first, all-day first, then start and key.
+  A bar past `maxLanes` is hidden whole and listed on each of its days, even
+  where a lower lane is free. Days are the display zone's wall dates; a timed
+  event ending at 00:00 ends the day before.
+- All-day occurrences are left out of the day column (they belong to the
+  all-day row, laid out with `layoutMonthWeek`).
+- *Open decision for the views spec:* an all-day item with its own zone
+  covers a whole day of that zone (task 3), so in a display zone far from it
+  the bar spans the two display days its real span overlaps (a Tokyo all-day
+  11 March shows Tue–Wed in Berlin). Calendar apps usually pin all-day items
+  to their date; that needs the item's zone on the occurrence. Not changed here.
+- Budgets (time spec §2.3), measured with tsx: 200-event day 0.25 ms p95
+  (budget 5 ms); 1,000 events over a 6-week month 2.8 ms (budget 20 ms);
+  layoutLanes 1,000 items × 50 keys 0.07 ms. Task 9 checks them in as a
+  workload spec.
