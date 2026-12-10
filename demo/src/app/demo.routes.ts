@@ -180,6 +180,8 @@ export const DEMO_ROUTES: Routes = [
     loadComponent: () => import('./docs/docs-page.component').then(m => m.DocsPageComponent),
   },
 
+  { path: 'diff-viewer', loadComponent: () => import('./demos/data-display/diff-viewer-demo.component').then(m => m.DiffViewerDemoComponent) },
+
   // Wildcard
   { path: '**', redirectTo: '' },
 ];

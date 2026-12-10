@@ -6772,5 +6772,47 @@
       "import": "TEXT_OUTPUT_NODE from './ui/infinite-canvas/addons/node-editor-text-output'",
       "selector": "TEXT_OUTPUT_NODE"
     }
+  },
+  "diff-viewer": {
+    "name": "diff-viewer",
+    "category": "editor",
+    "description": "Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.",
+    "tags": [
+      "diff-viewer",
+      "diff",
+      "compare",
+      "changes",
+      "code"
+    ],
+    "files": [
+      "diff-viewer/diff-viewer.component.css",
+      "diff-viewer/diff-viewer.component.html",
+      "diff-viewer/diff-viewer.component.ts",
+      "diff-viewer/diff-viewer.locales.ts",
+      "diff-viewer/diff-viewer.types.ts",
+      "diff-viewer/diff-viewer.utils.ts",
+      "diff-viewer/index.ts",
+      "diff-viewer/sub/diff-viewer-header.component.css",
+      "diff-viewer/sub/diff-viewer-header.component.ts",
+      "diff-viewer/sub/diff-viewer-row.component.css",
+      "diff-viewer/sub/diff-viewer-row.component.html",
+      "diff-viewer/sub/diff-viewer-row.component.ts"
+    ],
+    "libFiles": [
+      "code-highlight.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
+      "text-diff.ts"
+    ],
+    "dependencies": [
+      "badge",
+      "button",
+      "icon",
+      "toggle-group",
+      "tooltip",
+      "virtual-scroll"
+    ]
   }
 }

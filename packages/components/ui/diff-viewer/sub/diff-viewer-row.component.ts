@@ -1,0 +1,124 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import type { LanguagePattern } from '../../../lib/code-highlight';
+import { interpolate } from '../../../lib/i18n';
+import { cn } from '../../../lib/utils';
+import type { DiffViewerLocale } from '../diff-viewer.locales';
+import type { DiffLineSide, DiffRowKind, DiffViewLine } from '../diff-viewer.types';
+import { paintLine, type LinePiece } from '../diff-viewer.utils';
+
+const SIGNS: Record<DiffLineSide, string> = { old: '−', new: '+', both: '' };
+
+/** How a cell is tinted: added, removed, unchanged, or the empty half of a one-sided split row. */
+type CellKind = 'add' | 'remove' | 'equal' | 'empty';
+
+/** One side of a row, ready to render. */
+interface RowCell {
+    readonly side: DiffLineSide;
+    readonly kind: CellKind;
+    readonly number: number | undefined;
+    readonly pieces: readonly LinePiece[] | null;
+    /** The localized screen-reader prefix of a changed line, or `''`. */
+    readonly prefix: string;
+    /** The unified sign column: − for an old line, + for a new one, nothing for an unchanged one. */
+    readonly sign: string;
+}
+
+/**
+ * One rendered line of `ui-diff-viewer`, in either layout. The host is the row:
+ * a grid whose columns the viewer sizes, so every row's gutters line up.
+ */
+@Component({
+    selector: 'ui-diff-viewer-row',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [NgTemplateOutlet],
+    templateUrl: './diff-viewer-row.component.html',
+    styleUrl: './diff-viewer-row.component.css',
+    host: {
+        '[class]': 'classes()',
+        '[attr.data-slot]': '"diff-viewer-row"',
+        '[attr.data-kind]': 'line().row.kind',
+        '[attr.data-side]': 'unifiedSide()',
+        '[attr.data-change]': 'line().change ?? null',
+        '[attr.tabindex]': 'line().change === undefined ? null : -1',
+    },
+})
+export class DiffViewerRowComponent {
+    /** The line to render. */
+    readonly line = input.required<Exclude<DiffViewLine, { type: 'gap' }>>();
+    /** Highlighting rules, or `null` to render plain text. */
+    readonly patterns = input<LanguagePattern | null>(null);
+    /** Prose lines take their own direction (`dir="auto"`); code is always left-to-right. */
+    readonly prose = input(false);
+    /** Emphasise the changed words of a modified line. */
+    readonly wordDiff = input(true);
+    /** Show the line-number gutters. */
+    readonly lineNumbers = input(true);
+    /** Wrap long lines instead of scrolling them sideways. */
+    readonly wrap = input(false);
+    /** The resolved locale dictionary of the viewer. */
+    readonly t = input.required<DiffViewerLocale>();
+    /** Extra classes merged onto the row. */
+    readonly class = input('');
+
+    protected readonly unifiedSide = computed(() => {
+        const line = this.line();
+        return line.type === 'unified' ? line.side : null;
+    });
+
+    protected readonly cells = computed<readonly RowCell[]>(() => {
+        const line = this.line();
+        if (line.type === 'unified') return [this.cell(line.side)];
+        return [this.cell('old'), this.cell('new')];
+    });
+
+    protected readonly classes = computed(() =>
+        cn(
+            'grid font-mono text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+            this.line().type === 'unified' ? 'diff-row-unified' : 'diff-row-split',
+            !this.lineNumbers() && 'diff-row-bare',
+            this.class(),
+        ),
+    );
+
+    protected readonly lineClasses = computed(() =>
+        cn('diff-line block min-w-0', this.wrap() ? 'whitespace-pre-wrap break-all' : 'whitespace-pre overflow-x-auto'),
+    );
+
+    protected readonly direction = computed(() => (this.prose() ? 'auto' : 'ltr'));
+
+    private cell(side: DiffLineSide): RowCell {
+        const row = this.line().row;
+        const kind = cellKind(row.kind, side);
+        // A unified unchanged line shows the new text: under ignoreWhitespace/ignoreCase the
+        // two sides may be spelled differently, and the current version is the one being read.
+        const text = side === 'old' ? row.oldLine : row.newLine;
+        const words = this.wordDiff() ? row.words : undefined;
+        const sideWords = side === 'new' ? words?.new : words?.old;
+        return {
+            side,
+            kind,
+            number: side === 'new' ? row.newNo : row.oldNo,
+            pieces: text === undefined ? null : paintLine(text, this.patterns(), sideWords ?? null),
+            prefix: this.prefixFor(kind, side === 'new' ? row.newNo : row.oldNo),
+            sign: SIGNS[side],
+        };
+    }
+
+    private prefixFor(kind: CellKind, number: number | undefined): string {
+        if (kind === 'add') return interpolate(this.t().addedLine, { n: String(number) });
+        if (kind === 'remove') return interpolate(this.t().removedLine, { n: String(number) });
+        return '';
+    }
+}
+
+/**
+ * The tint of one side of a row: a modified row is removed on the old side and added on the new.
+ * A `collapsed` row (a consumer's own placeholder in a precomputed diff) is unchanged text.
+ */
+function cellKind(kind: DiffRowKind, side: DiffLineSide): CellKind {
+    if (kind === 'equal' || kind === 'collapsed' || side === 'both') return 'equal';
+    if (kind === 'modify') return side === 'old' ? 'remove' : 'add';
+    if (kind === 'add') return side === 'new' ? 'add' : 'empty';
+    return side === 'old' ? 'remove' : 'empty';
+}

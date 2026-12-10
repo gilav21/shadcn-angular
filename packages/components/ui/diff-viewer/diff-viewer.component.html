@@ -1,0 +1,152 @@
+<div
+  data-slot="diff-viewer"
+  [class]="classes()"
+  [attr.data-mode]="effectiveMode()"
+  [attr.dir]="dir()"
+  [style.--diff-gutter-width]="gutterWidth()"
+>
+  @if (hasCustomHeader()) {
+    <ng-content select="ui-diff-viewer-header" />
+  } @else {
+    <ui-diff-viewer-header>
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <span data-slot="diff-viewer-label" dir="auto" class="max-w-[120px] truncate font-medium sm:max-w-[240px]">{{ oldLabel() ?? t().oldLabel }}</span>
+        <ui-icon name="arrow-right" size="sm" class="shrink-0 text-muted-foreground rtl:-scale-x-100" aria-hidden="true" />
+        <span data-slot="diff-viewer-label" dir="auto" class="max-w-[120px] truncate font-medium sm:max-w-[240px]">{{ newLabel() ?? t().newLabel }}</span>
+        <span data-slot="diff-viewer-summary" class="inline-flex items-center gap-1">
+          <span class="sr-only">{{ summaryText() }}</span>
+          <span data-slot="diff-viewer-added" aria-hidden="true"><ui-badge variant="outline" class="diff-badge-add">+{{ summary().added }}</ui-badge></span>
+          <span data-slot="diff-viewer-removed" aria-hidden="true"><ui-badge variant="outline" class="diff-badge-remove">−{{ summary().removed }}</ui-badge></span>
+        </span>
+        @if (degraded()) {
+          <span data-slot="diff-viewer-degraded" class="text-xs text-muted-foreground">{{ t().degraded }}</span>
+        }
+      </div>
+      <div class="flex flex-wrap items-center gap-1">
+        @if (!narrow()) {
+          <span data-slot="diff-viewer-mode" role="group" [attr.aria-label]="t().viewMode">
+            <ui-toggle-group type="single" variant="outline" size="sm" [value]="mode()" (valueChange)="onModeToggle($event)">
+              <ui-toggle-group-item value="split" data-value="split" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">{{ t().split }}</ui-toggle-group-item>
+              <ui-toggle-group-item value="unified" data-value="unified" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">{{ t().unified }}</ui-toggle-group-item>
+            </ui-toggle-group>
+          </span>
+        }
+        <span class="inline-flex" [uiTooltip]="t().previousChange">
+          <ui-button
+            data-slot="diff-viewer-previous"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="t().previousChange"
+            [disabled]="changeTotal() === 0"
+            (click)="previousChange()"
+          ><ui-icon name="chevron-up" size="sm" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="t().nextChange">
+          <ui-button
+            data-slot="diff-viewer-next"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="t().nextChange"
+            [disabled]="changeTotal() === 0"
+            (click)="nextChange()"
+          ><ui-icon name="chevron-down" size="sm" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="copied() === 'old' ? t().copied : t().copyOld">
+          <ui-button
+            data-slot="diff-viewer-copy-old"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="copied() === 'old' ? t().copied : t().copyOld"
+            (click)="copyOld()"
+          ><ui-icon [name]="copied() === 'old' ? 'check' : 'copy'" size="sm" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="copied() === 'new' ? t().copied : t().copyNew">
+          <ui-button
+            data-slot="diff-viewer-copy-new"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="copied() === 'new' ? t().copied : t().copyNew"
+            (click)="copyNew()"
+          ><ui-icon [name]="copied() === 'new' ? 'check' : 'copy'" size="sm" /></ui-button>
+        </span>
+      </div>
+    </ui-diff-viewer-header>
+  }
+
+  <div
+    data-slot="diff-viewer-body"
+    class="diff-viewer-body min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    [attr.tabindex]="virtual() ? null : 0"
+    role="region"
+    [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
+    @if (virtual()) {
+      <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" class="h-full">
+        <ng-template uiVirtualItem let-line>
+          <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
+        </ng-template>
+      </ui-virtual-scroll>
+    } @else {
+      @for (line of lines(); track line.id) {
+        <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
+      } @empty {
+        <p data-slot="diff-viewer-empty" class="diff-viewer-empty text-sm text-muted-foreground">{{ t().noChanges }}</p>
+      }
+    }
+  </div>
+
+  <div data-slot="diff-viewer-status" class="sr-only" aria-live="polite" aria-atomic="true">{{ status() }}</div>
+</div>
+
+<ng-template #lineTemplate let-line>
+  @if (line.type === 'gap') {
+    @let hidden = line.gap.end - line.gap.start;
+    <div data-slot="diff-viewer-collapsed" [attr.data-gap]="line.gap.key" class="diff-collapsed flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+      @if (line.gap.afterChange && hidden > expandStep) {
+        <span class="inline-flex" [uiTooltip]="expandLabel(t().expandDown)">
+          <ui-button
+            data-slot="diff-viewer-expand-down"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="expandLabel(t().expandDown)"
+            (click)="expandGapDown(line.gap)"
+          ><ui-icon name="arrow-down" size="sm" /></ui-button>
+        </span>
+      }
+      <ui-button
+        data-slot="diff-viewer-expand"
+        variant="ghost"
+        size="sm"
+        class="h-7 pointer-coarse:min-h-11 font-normal"
+        aria-expanded="false"
+        (click)="expandGap(line.gap)"
+      ><ui-icon name="chevrons-up-down" size="sm" aria-hidden="true" />{{ gapLabel(line.gap) }}</ui-button>
+      @if (line.gap.beforeChange && hidden > expandStep) {
+        <span class="inline-flex" [uiTooltip]="expandLabel(t().expandUp)">
+          <ui-button
+            data-slot="diff-viewer-expand-up"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="expandLabel(t().expandUp)"
+            (click)="expandGapUp(line.gap)"
+          ><ui-icon name="arrow-up" size="sm" /></ui-button>
+        </span>
+      }
+    </div>
+  } @else {
+    <ui-diff-viewer-row
+      [line]="line"
+      [patterns]="patterns()"
+      [prose]="prose()"
+      [wordDiff]="wordDiff()"
+      [lineNumbers]="lineNumbers()"
+      [wrap]="wrap()"
+      [t]="t()"
+    />
+  }
+</ng-template>

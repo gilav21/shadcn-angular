@@ -299,14 +299,14 @@ Uses `ui-button`, `ui-toggle-group`, `ui-badge`, `ui-tooltip`, `ui-icon`,
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Write failing lib tests T-1…T-8 | UC-1, 3, 4, 9, 11 | ⬜ Not started | — | — | — |
-| 2 | Implement `lib/text-diff.ts`: normalisation, prefix/suffix trim, linear-space Myers, cost cap, pairing, word diff, hunks, summary | UC-1, 3, 4, 9, 11, 12 | ⬜ Not started | — | — | — |
-| 3 | Write failing component/browser tests T-9…T-22 | UC-1…UC-17 | ⬜ Not started | — | — | — |
-| 4 | Implement `ui-diff-viewer` split + unified rendering, header, summary, locales, theme vars, density css | UC-1, 2, 6, 8, 14, 17 | ⬜ Not started | — | — | — |
-| 5 | Collapse/expand, syntax highlighting, change navigation + live region, keyboard | UC-4, 5, 7, 16 | ⬜ Not started | — | — | — |
-| 6 | Virtualization path + perf test T-17; auto-unified breakpoint; custom header slot | UC-10, 13, 15 | ⬜ Not started | — | — | — |
-| 7 | Storybook (T-23), demo page with copy-paste examples, `npm run e2e:scaffold -- diff-viewer` + extend (T-24), registry `sync-registry --fix`, `docs:regen` | all | ⬜ Not started | — | — | — |
-| 8 | Mutation check (§2.4), log results below; file follow-up issues (CLI engine swap, RTE history diff, 3-way view) | all | ⬜ Not started | — | — | — |
+| 1 | Write failing lib tests T-1…T-8 | UC-1, 3, 4, 9, 11 | ✅ Done | 2026-12-05 11:33 | 92 | Real-shaped fixtures plus a seeded property check against an LCS reference made the suite hard to fool; line numbers and trailing-whitespace-only were added after review. Seeds still log only on failure. |
+| 2 | Implement `lib/text-diff.ts`: normalisation, prefix/suffix trim, linear-space Myers, cost cap, pairing, word diff, hunks, summary | UC-1, 3, 4, 9, 11, 12 | ⚠️ Best 90 (3 rounds) | 2026-12-05 11:33 | 90 | Myers port verified by 20k+ seeded probes, and `maxCost` now bounds word diffs too. Round 3 found a slide-down merge bug, now fixed (unreviewed after round 3); open items are listed in the build log. |
+| 3 | Write failing component/browser tests T-9…T-22 | UC-1…UC-17 | ✅ Done | 2026-12-05 11:33 | 91 | Outcome-level DOM, computed-style and geometry assertions throughout; rounds 1-2 tightened T-13, T-18, T-20 and T-22. Several tests still bundle extra behaviours under one T-ID. |
+| 4 | Implement `ui-diff-viewer` split + unified rendering, header, summary, locales, theme vars, density css | UC-1, 2, 6, 8, 14, 17 | ✅ Done | 2026-12-05 11:33 | 91 | Clean grid-per-row rendering with private `--_*` copies of public overrides; the sr-only summary is pluralized per locale. The mode toggle still nests a named span around the toggle group's unnamed fieldset. |
+| 5 | Collapse/expand, syntax highlighting, change navigation + live region, keyboard | UC-4, 5, 7, 16 | ✅ Done | 2026-12-05 11:33 | 92 | linkedSignal resets kept expansion and position state honest; focus now survives expand controls removing themselves. Focus is still lost if a focused change row is recycled by a mode switch. |
+| 6 | Virtualization path + perf test T-17; auto-unified breakpoint; custom header slot | UC-10, 13, 15 | ⚠️ Best 89 (3 rounds) | 2026-12-05 11:33 | 89 | Threshold, first-frame width and both header modes are pinned by tests, and retries now give way to newer navigations (fixed after round 3, unreviewed). Retry potency with heights the estimate misses is still unsampled. |
+| 7 | Storybook (T-23), demo page with copy-paste examples, `npm run e2e:scaffold -- diff-viewer` + extend (T-24), registry `sync-registry --fix`, `docs:regen` | all | ✅ Done | 2026-12-05 11:33 | 91 | Eight axe-clean stories, a 10-locale demo with a live precomputed example, and an e2e covering toggle, expand-20/all and both navigation directions. The HugeFile story's comment overstates virtualization. |
+| 8 | Mutation check (§2.4), log results below; file follow-up issues (CLI engine swap, RTE history diff, 3-way view) | all | ✅ Done | 2026-12-05 12:01 | 93 | 15/15 mutations killed (all of §2.4, the round-3 fixes and the viewer collapse boundary), each logged with its exact edit. Follow-ups are recorded issue-ready for the lead to file, since this wave opens no issues; the `ignoreWhitespace` row samples only the old-spelling form of that break. |
 
 ## Definition of Done (per task)
 
@@ -339,3 +339,354 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+### 2026-12-04 — wave0/diff-viewer implementation (agent)
+
+**Deviations from the spec, each deliberate:**
+
+- **Dev warnings use `console.error`, not `console.warn` (§3.3).** The library's
+  ESLint `no-console` rule allows only `console.error` in shipped code. The
+  message text matches §3.3. *Spec bug:* §3.3 should say `console.error`.
+- **Extra files beyond §3.5:** `diff-viewer.utils.ts` holds the pure view logic
+  (collapse runs, gaps, unified ordering, token × word painting). This keeps
+  the component under the complexity cap and unit-reachable. The header and
+  row sub-components each have a `.css` (density / grid columns / tints).
+  *Spec gap:* §3.5 lists no utils file.
+- **Demo path:** `demo/src/app/demos/data-display/diff-viewer-demo.component.ts`
+  (+ `.locales.ts`), because demos are grouped by category. §3.5 shows the
+  ungrouped path.
+- **Horizontal scroll is per line, not per side (§3.6).** Every row is its own
+  grid so the viewer can virtualize. A shared per-side scroller would need one
+  scroll container spanning all rows, which virtualization rules out. With
+  `wrap` off each line cell scrolls on its own (`overflow-x-auto`); `wrap`
+  wraps both sides in one row height. *Spec conflict:* §3.4's per-row grid
+  and §3.6's "scroll per side" cannot both hold.
+- **Theme variables are public overrides, not `:host` declarations (§3.3).**
+  `:host` defines private `--_*` copies as `var(--diff-*, <theme default>)`.
+  Declaring `--diff-*` on `:host` would shadow a value a consumer sets on an
+  ancestor; T-22 now sets the override on an ancestor. Token colours are
+  overridable the same way (`--diff-token-keyword|string|comment|number|function|property`).
+- **Degraded diffs pair the replaced block into `modify` rows, with no word
+  diff.** This keeps split alignment and the row count bounded. Summary
+  counts stay line-true (T-7).
+- **UC-4 collapse rule as built:** only a maximal unchanged run longer than
+  2·context collapses, keeping `context` rows beside each change. A leading or
+  trailing run of exactly 2·context stays whole.
+- **T-1…T-8 property seeds** are fresh each run and appear only in failure
+  messages, not logged on success. On success there is nothing to replay.
+- **T-17 logs its pass timings with `console.info`.** The spec mandates the
+  log ("logs every pass"), and it is the one lint *warning* in the folder,
+  inside a spec file that never ships.
+
+**Mutation check (§2.4), all run against the three spec files, 38 tests:**
+
+| Mutation | Result |
+|---|---|
+| Myers diagonal preference: ties go right (`<` → `<=`) | KILLED (2) |
+| Myers diagonal preference: prefer right (`<` → `>`) | KILLED (3) |
+| Drop the common-prefix trim | KILLED (31) |
+| Context merge `<` instead of `<=` | KILLED (1) |
+| Skip CRLF normalisation | KILLED (1) |
+| `ignoreWhitespace` alters the rendered text | KILLED (2) |
+| Remove the sr-only prefix | KILLED (1) |
+| Disable the auto-unified breakpoint | KILLED (1) |
+| Collapse runs of exactly 2·context too | first SURVIVED; the collapse test now samples a leading run of exactly 2·context → KILLED (1) |
+| Collapse every unchanged row outside hunks (the pre-review rule) | KILLED (2) |
+| Ignore the caller `context` | KILLED (1) |
+| Compare whitespace tokens under `ignoreWhitespace` | KILLED (2) |
+| A denied clipboard copy leaves the "copied" state | KILLED (1) |
+
+**Process note:** the lib tests were seen failing (15/15) against a stub
+before the engine was written. The component tests were written before the
+component, but the browser lock meant they first ran after it existed, so
+their red state was not observed.
+
+**Follow-ups (recorded here because this wave opens no issues or PRs):**
+
+1. **CLI engine swap.** Replace the CLI's O(n·m) LCS (`packages/cli`) with
+   `lib/text-diff.ts`. This is a CLI-logic change and needs a CLI publish.
+2. **RTE revision-history diff.** Feed two markdown revisions to
+   `ui-diff-viewer` (prose mode, `dir=auto`).
+3. **3-way merge view.** Needs structured regions from `merge3` first; a
+   separate spec.
+
+### 2026-12-04 — review round 3 (agent)
+
+- **T-23 axe: 8/8 stories clean** (`npm run test-storybook:a11y -- --index-json iff`).
+  The first run found `color-contrast` failures in every story, from three
+  causes. First, the `+N/−N` badges were drawn in raw success/destructive;
+  they are now mixed 60/40 with the foreground. Second, the light-theme
+  token colours were too light on the tinted changed-word backgrounds; they
+  are darkened, and the removed-word tint drops to 18%, because the theme's
+  destructive red is much darker than success. Third, the dark story's
+  wrapper set the background but not the text colour.
+  *Tooling gap:* a plain `npm run test-storybook:a11y -- diff-viewer` finds
+  **0 story files** from any `.t3\worktrees\…` checkout. Jest's `testMatch`
+  glob skips the dot-directory `.t3`, so every story is invisible and the
+  scoped a11y gate passes vacuously. `--index-json` avoids this. This is a
+  repo tooling issue, outside this spec's scope.
+- **Unified mode shows the new spelling of an unchanged line.** Under
+  `ignoreWhitespace`/`ignoreCase` the two sides may differ; split mode shows
+  both.
+- **No split frame on a phone.** The host width is measured synchronously in
+  `afterNextRender`, before the first observer callback. This also exposed
+  that the component tests relied on the observer being late (their iframe is
+  narrower than 640 px). The test helper now turns the breakpoint off
+  explicitly, and T-20 asserts the first synchronous render.
+- Stories bind `maxCost` and document `diff`. Every demo example has its own
+  copy-paste snippet.
+- Mutations added this round (round-2 list above, plus):
+
+| Mutation | Result |
+|---|---|
+| Measure the width only on the first observer callback | KILLED (T-20) |
+| Unified unchanged line shows the old spelling | KILLED (1) |
+
+Coverage: `lib/text-diff.ts` 100/100; `ui/diff-viewer/**` 100% lines and
+branches. e2e `diff-viewer`: 1/1 passed.
+
+### 2026-12-04 — review round 4 (agent)
+
+- **Mode toggle on a phone:** it was hidden only when the rendered layout
+  differed from the bound `mode`, so a host bound to `unified` below the
+  breakpoint still offered a "Split" that did nothing. It is now hidden
+  whenever the host is below `autoUnifiedBelow` (T-20 covers both bindings).
+- **Copy returns the consumer's text verbatim.** Line endings, BOM and the
+  final newline are kept. A precomputed `[diff]` carries only lines, so it
+  copies those joined with `\n`.
+- **The diff body is a tab stop** (`role="region"`, localized `changes` name),
+  so Alt+↑/↓ is reachable even when a custom header has no focusable control.
+- Line padding follows density (`calc(0.5rem * var(--_d))`) instead of `px-2`.
+- Stories wire `class` and the `changeFocus` action. The demo's custom header
+  shows its "rejected" state and drops an unused template variable.
+- Mutations: toggle hidden only on override → KILLED (T-20); copy normalised
+  lines → KILLED (copy test); body not a tab stop → KILLED (T-15).
+- Re-run: 38/38 tests, axe 8/8, e2e 1/1, `docs:check` clean, `check:i18n` clean.
+
+### 2026-12-05 — resumed run: per-task review gate, round 1 (agent)
+
+The earlier rounds reviewed the work as a whole. This run reviews each task row
+on its own (fresh reviewer per row). Round 1 scores: T1 92, T2 87, T3 89, T4 91,
+T5 88, T6 87, T7 87. Fixed after round 1:
+
+- **`maxCost` now bounds the whole call (T2).** The word diffs of the modify pairs
+  draw on what the line search left of the same budget, and pairs past it are
+  emphasised whole. The per-pair cap `WORD_MAX_COST` is gone. A reviewer measured
+  1,000 rewritten 240-word lines at 1.7 s, against 9 ms without word diff, with
+  `degraded: false`. `diffWords()` on its own may spend `DEFAULT_MAX_COST`.
+  *Spec gap:* §3.2/§3.4 say the cap "gives a guaranteed bound" but name only the
+  line search.
+- **Addition not in the spec: git-style slide-down compaction (`slideDown`).** A
+  block that only adds (or only removes) slides down while its first line equals
+  the line after it, so an inserted method ends with its blank line instead of
+  starting with it. Both scripts are equally short, and T-1's expectations read
+  the slid form.
+- **`--diff-viewer-height`** (default `min(70vh, 640px)`) sizes the virtualized
+  body. It is a public override, documented in the class JSDoc, and an addition to
+  §3.3's variable list.
+- Focus is no longer dropped when an expand control removes itself: it returns to
+  the bar that is left, or else to the body (or to the virtual scroller, which is
+  the single tab stop once virtualized). A run whose expansion crosses 1,000 lines
+  swaps the body to the virtual scroller, so the scroll position resets there. This
+  is a known limitation.
+- Alt+↑/↓ is left alone inside an input, select, textarea or contenteditable
+  element (a projected header's own controls).
+- The sr-only summary is pluralized per count (`addedOne`/`addedMany`,
+  `removedOne`/`removedMany`). Arabic uses count-neutral "label: N" phrasing for
+  its plurals.
+- A consumer `collapsed` row in a precomputed diff renders as unchanged text.
+  The header's template query reads only a direct-child `<ng-template>`. The host
+  width is read as the untransformed border box, both on the first frame and in
+  the observer.
+- Left as is, each minor: the boundary press of next/previous re-sets the same
+  live-region text (no re-announcement); the mode toggle keeps its named wrapper
+  around the toggle group's unnamed `<fieldset>` (naming the fieldset needs a
+  toggle-group change, which is out of scope); the T-7 wall-clock bound stays at
+  400 ms; the CJK expectation relies on Chromium's ICU dictionary (only Chromium
+  runs the suite).
+
+### 2026-12-05 — review round 2 (agent)
+
+Round 2 scores: T2 90, T3 90, T5 92 (passes), T6 89, T7 90. Fixed after round 2:
+
+- **Caller values are coerced (`wholeCount`).** A non-finite `maxCost` is the
+  default, because `NaN`/`Infinity` would switch the cap off. A negative one is 0.
+  `context` is truncated and floored at 0 in both `computeHunks` and the viewer's
+  collapse runs.
+- **Snakes are charged.** A capped case with a 200-line matching run inside the
+  changed box must degrade. The pair that runs the shared word budget out is
+  asserted: its prefix and suffix are kept and its middle is emphasised whole
+  (pattern `F+MW+`).
+- **Virtualized navigation retries.** Each try scrolls to the line again and
+  focuses it once rendered, up to 5 renders, because an offset estimated over
+  unmeasured rows can miss. T-17 now navigates from the top to changes at rows
+  15,000 and 19,990.
+- Only the bare Alt chord navigates: Ctrl, Shift or Meta with Alt+arrows is left
+  alone.
+- `ui-diff-viewer-header` is detected as a direct child only, matching
+  `<ng-content select>`. A nested header no longer blanks the header area. The
+  plain-content header mode now has a test.
+- `ui-virtual-scroll` gets `[hasMore]="false"`, since a diff never loads more.
+- `changeFocus` is documented to emit on a press past the first or last change.
+  T-15 asserts that contract.
+- Tests: T-13 also checks the removed side's tokens; T-22 checks every tint
+  (add, remove, add-word, remove-word) through ancestor overrides in light and
+  dark; T-20 renders a minified line wider than the phone.
+- Demo: all 10 app locales; the duplicate unified example became a live
+  precomputed `[diff]` with `wrap`, `[context]="1"`, outside previous/next buttons
+  and `(changeFocus)`. Snippets reference only defined names.
+- e2e adds expand-20, Alt+↑ and the previous button. The unused scaffold
+  `data-testid` is gone.
+- Known, left as is: on the server `hostWidth` is unknown, so SSR renders split
+  and a narrow client switches to unified after hydration. In virtual mode the tab
+  stop is the virtual scroller inside the named `Changes` region, so screen readers
+  announce the region on entry. Naming the scroller itself would need a
+  virtual-scroll change, which is out of scope. The theme defines no `--success`,
+  so the added tints use the same fallback colour in light and dark.
+- Public surface beyond §3.3: `DiffRow.count`, `DiffSummary.changes`,
+  `DiffRowKind`, `DiffWord`, `DiffRowWords`, `WordDiffOptions`, and the helpers
+  `splitLines`, `wordTokens`, `diffWords`, `computeHunks`, `changeBlocks`,
+  `isChange`, `wholeCount` and `DEFAULT_MAX_COST`. Only `computeTextDiff`,
+  `computeHunks`, `diffWords` and `DEFAULT_MAX_COST` are re-exported through the
+  viewer's barrel.
+
+### 2026-12-05 — review round 3, rows closed (agent)
+
+Round 3 scores: T2 86, T3 91 (passes), T6 88, T7 91 (passes). Earlier passes:
+T1 92 (round 1), T4 91 (round 1), T5 92 (round 2). T2 and T6 have had the three
+review rounds the "do not churn" rule allows. They are marked ⚠️ with their best
+scores (90 and 89) and are not re-reviewed. Two real bugs from round 3 were still
+fixed (commit 27fcb6b2), each with a test that is red on the earlier head:
+
+- **T2: a slid block merged with the next change.** `slideBlock` slid a pure
+  add/remove block down until it touched the following change block. The two then
+  merged, and `rowsOf` paired unrelated lines (a removed blank paired with
+  `render(a, b);`). The slide now stops while one unchanged line still separates
+  them. The reviewer's own reproduction (`}` + `color: red` → `}` `}` `color: blue`)
+  is not this bug: it comes from greedy prefix trimming plus in-order pairing, the
+  same hunk git prints, and it is left as is.
+- **T6: a stale retry chain took focus back.** A navigation retry still waiting for
+  an older target stops once a newer navigation starts or a new diff resets the
+  position. T-17 presses Next twice from the top of a 20k-line diff.
+- `run()` returns early once the budget is spent, so pending sibling boxes no
+  longer start a search.
+
+**Open findings, recorded and not fixed (T2, T6, ⚠️):**
+
+- `ignoreWhitespace` drops all whitespace, as git `-w` does, so `a b` equals `ab`.
+  The JSDoc says "differ only in whitespace". The spec does not choose between git
+  `-w` and git `-b`.
+- The exported `computeHunks` counts a consumer `collapsed` row as one line per
+  side. `computeTextDiff` never emits such rows.
+- No test pins the O(N+M) memory budget (§3.2). It is hard to assert, and an
+  O(D²) trace-keeping variant would pass.
+- The retry test's rows measure exactly the 20 px estimate, so a virtual-scroll
+  offset that misses is never sampled. `FOCUS_ATTEMPTS = 0` may survive (see the
+  mutation table).
+- The projected header's `<ng-template let-summary>` has no typed context guard,
+  so the fields are `any` under strict templates.
+- Each window change of `ui-virtual-scroll` hands every visible row a copied
+  `line` object, which repaints about 40 rows. This is cheap.
+- *Spec conflict:* §3.2 says "rendered row elements, any size ≤ 300", while §3.4
+  renders up to 1,000 rows as a plain list below the virtualization threshold.
+  The build follows §3.4; ≤ 300 holds only on the virtual path.
+
+**DoD item 4 (SonarQube):** deferred to the lead's wave gate. Per the wave
+instructions this run ran no sonar commands.
+
+### 2026-12-05 — Task 8: mutation check on the final code (agent)
+
+The §2.4 list plus this run's fixes, applied one at a time to head 9e22c8dd by a
+script. Each mutation was run against the three suites (46 tests) and the file
+restored afterwards; the tree was clean afterwards.
+
+| Mutation | Result |
+|---|---|
+| Myers diagonal preference flipped (ties prefer right, `<` → `<=`) | KILLED (2) |
+| Myers diagonal preference reversed (`<` → `>`) | KILLED (4) |
+| Drop the common-prefix trim | KILLED (39) |
+| Context merge `<` instead of `<=` | KILLED (1) |
+| Skip CRLF normalisation (`split(/\n/)`) | KILLED (2) |
+| `ignoreWhitespace` alters the rendered text (equal rows show the old spelling) | KILLED (2) |
+| Remove the sr-only prefix | KILLED (1) |
+| Disable the auto-unified breakpoint | KILLED (1) |
+| Slide guard removed (a pure block may slide onto the next change) | KILLED (1) |
+| Word diffs do not share the `maxCost` budget | KILLED (1) |
+| Non-finite `maxCost` passed through | KILLED (1) |
+| Stale navigation retries not cancelled | KILLED (1) |
+| Virtual focus not retried (`FOCUS_ATTEMPTS = 0`) | KILLED (1) |
+| Viewer collapse boundary `>` → `>=` (`unchangedRuns`) | KILLED (1) |
+| Viewer collapse boundary `> 2 * context` → `> 2 * context + 1` | KILLED (1) |
+
+15/15 killed. The context-merge row of §2.4 hits the exported `computeHunks`;
+what the viewer collapses comes from `unchangedRuns` (`diff-viewer.utils.ts`), so
+its boundary was mutated both ways in a second run on the same head. The
+script labelled the `FOCUS_ATTEMPTS` row "retried once only"; the table wording
+is the accurate one (one attempt, no retries). That KILLED result resolves the
+round-3 open finding that `FOCUS_ATTEMPTS = 0` "may survive". Not sampled: the
+early return in `run()` once the budget is spent (a performance property no test
+observes), and rendering the normalised `lineKey` text instead of the source
+line, a different spelling of the `ignoreWhitespace` break from the one mutated.
+
+Measured on head 9e22c8dd (the code is unchanged since; later commits touch only
+this spec). Current suites: 46/46. Coverage: `lib/text-diff.ts` 100%
+lines/branches; `ui/diff-viewer/**` 100% lines and branches (one function, the
+2-second "copied" reset timer, is not executed). e2e `diff-viewer` 1/1 passed.
+`docs:check` and `check:i18n` are clean.
+
+**Follow-up issues.** This wave opens no issues or PRs (the lead's rule), so the
+three follow-ups stay recorded in this log. File them from the issue-ready list
+in the addendum below (it supersedes the shorter list in the first 2026-12-04
+entry): the CLI engine swap (needs a CLI publish), the RTE
+revision-history diff, and the 3-way merge view. The lead should file them as
+issues on merge.
+
+#### Task 8 addendum — exact mutations and issue-ready follow-ups
+
+The mutation script was a throwaway outside the repo. Each row below is the exact
+edit it made (one at a time, restored after each run), so anyone can reproduce it
+by hand:
+
+| Mutation | File | Edit |
+|---|---|---|
+| Ties prefer right | `lib/text-diff.ts` (`furthestStart`) | `v[i - 1] < v[i + 1]` → `v[i - 1] <= v[i + 1]` |
+| Preference reversed | same | `v[i - 1] < v[i + 1]` → `v[i - 1] > v[i + 1]` |
+| No prefix trim | `lib/text-diff.ts` (`editScript`) | the `while (prefix < a.length …) prefix++;` loop deleted |
+| Context merge | `lib/text-diff.ts` (`computeHunks`) | `start <= last.end` → `start < last.end` |
+| No CRLF normalisation | `lib/text-diff.ts` (`splitLines`) | `split(/\r\n\|\r\|\n/)` → `split(/\n/)` |
+| ignoreWhitespace alters text | `lib/text-diff.ts` (`rowsOf`) | equal rows: `newLine: newLines[edit.b]` → `newLine: oldLines[edit.a]` |
+| No sr-only prefix | `sub/diff-viewer-row.component.html` | `@if (cell.prefix) {` → `@if (false) {` |
+| No auto-unified | `diff-viewer.component.ts` (`narrow`) | `return width !== null && width < this.autoUnifiedBelow();` → `return false;` |
+| Slide guard | `lib/text-diff.ts` (`slideBlock`) | `keepsGap(end + shift + 1) &&` deleted |
+| Unshared word budget | `lib/text-diff.ts` (`wordsWithin`) | `budget.left = left;` deleted |
+| Non-finite maxCost | `lib/text-diff.ts` (`wholeCount`) | `\|\| !Number.isFinite(value)` dropped |
+| Stale retries | `diff-viewer.component.ts` (`focusWhenRendered`) | the ticket/changeIndex guard deleted |
+| No focus retry | `diff-viewer.component.ts` | `FOCUS_ATTEMPTS = 5` → `0` (one attempt, no retries) |
+| Collapse boundary | `diff-viewer.utils.ts` (`unchangedRuns`) | `end - start > 2 * context` → `>= 2 * context`, then → `> 2 * context + 1` |
+
+Dropping the prefix trim kills 39 tests because the Myers recursion assumes each
+box starts on a mismatch (see `run()`'s JSDoc). Without the trim, untrimmed
+leading matches break that invariant and most diffs come out wrong. The kill
+therefore shows the invariant is load-bearing, not that a test checks the trim on
+its own. T-6 (BOM/CRLF) and T-8 (identical inputs) are the tests that exercise the
+trimmed ends directly.
+
+**Follow-ups to file (issue-ready):**
+
+1. **CLI: replace the O(n·m) LCS with `lib/text-diff.ts`.** Files:
+   `packages/cli/src/core/diff-core.ts` (`lcsOps` :43, `unifiedDiff` :126) and the
+   second LCS copy, `lcsMatches`, in `packages/cli/src/core/merge3.ts` (:47). This is CLI logic, so
+   it **needs a CLI publish**. No package release is needed.
+2. **RTE: revision-history diff.** Show two revisions from
+   `rich-text-editor.component.ts` `reconstructHistoryEntry(i)` (:8815) in
+   `ui-diff-viewer`, as markdown prose (`language` unset, `dir="auto"`). It is a
+   component change, so it goes live on merge for CLI users. If it lands in the
+   base editor or one of its addons, it also **needs an
+   `@gilav21/shadcn-angular-rte` package release**, because the package ships the base
+   editor plus all 13 addons (`packages/rte-package/package.json`), so the
+   integration pulls `ui-diff-viewer` and `lib/text-diff.ts` into its compiled
+   closure.
+3. **3-way merge view.** `merge3.ts` `mergeLines` (:198) must first expose
+   structured regions instead of git-marker text (`merge3` :223). That is a new
+   spec for a 3-pane viewer. Exposing the regions touches CLI logic, so it needs
+   a CLI publish.

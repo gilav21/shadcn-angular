@@ -1,0 +1,45 @@
+@let row = line().row;
+@if (line().type === 'unified') {
+  @if (lineNumbers()) {
+    <span
+      data-slot="diff-viewer-line-number"
+      data-side="old"
+      [attr.data-kind]="cells()[0].kind"
+      class="diff-gutter"
+      aria-hidden="true"
+    >{{ unifiedSide() === 'new' ? '' : row.oldNo }}</span>
+    <span
+      data-slot="diff-viewer-line-number"
+      data-side="new"
+      [attr.data-kind]="cells()[0].kind"
+      class="diff-gutter"
+      aria-hidden="true"
+    >{{ unifiedSide() === 'old' ? '' : row.newNo }}</span>
+  }
+  <span data-slot="diff-viewer-sign" [attr.data-kind]="cells()[0].kind" class="diff-sign" aria-hidden="true">{{ cells()[0].sign }}</span>
+  <ng-container *ngTemplateOutlet="cellTemplate; context: { $implicit: cells()[0] }" />
+} @else {
+  @for (cell of cells(); track cell.side) {
+    @if (lineNumbers()) {
+      <span
+        data-slot="diff-viewer-line-number"
+        [attr.data-side]="cell.side"
+        [attr.data-kind]="cell.kind"
+        class="diff-gutter"
+        aria-hidden="true"
+      >{{ cell.number }}</span>
+    }
+    <ng-container *ngTemplateOutlet="cellTemplate; context: { $implicit: cell }" />
+  }
+}
+
+<ng-template #cellTemplate let-cell>
+  <span data-slot="diff-viewer-cell" [attr.data-side]="cell.side" [attr.data-kind]="cell.kind" class="diff-cell">
+    @if (cell.prefix) {
+      <span class="sr-only">{{ cell.prefix }}</span>
+    }
+    @if (cell.pieces) {
+      <span data-slot="diff-viewer-line" [attr.dir]="direction()" [class]="lineClasses()">@for (piece of cell.pieces; track $index) {<span [attr.data-token]="piece.token" [attr.data-changed]="piece.changed ? '' : null">{{ piece.text }}</span>}</span>
+    }
+  </span>
+</ng-template>

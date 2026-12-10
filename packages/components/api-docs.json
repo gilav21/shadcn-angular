@@ -6299,6 +6299,211 @@
       "methods": []
     },
     {
+      "name": "DiffViewerComponent",
+      "file": "packages/components/ui/diff-viewer/diff-viewer.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer",
+      "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker. Above 1,000 rendered lines the body is virtualized and takes a fixed height, `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or an ancestor to size a long diff.",
+      "projectsContent": true,
+      "inputs": [
+        {
+          "name": "autoUnifiedBelow",
+          "type": "number",
+          "description": "Below this host width (px) split mode renders as unified. `0` never falls back.",
+          "default": "640"
+        },
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the viewer's frame.",
+          "default": "''"
+        },
+        {
+          "name": "collapseUnchanged",
+          "type": "unknown",
+          "description": "Hide unchanged runs longer than `2 × context` behind an expandable bar.",
+          "default": "true, { transform: booleanAttribute }"
+        },
+        {
+          "name": "context",
+          "type": "number",
+          "description": "Unchanged lines kept visible around each change.",
+          "default": "3"
+        },
+        {
+          "name": "diff",
+          "type": "TextDiff | undefined",
+          "description": "A precomputed diff from `computeTextDiff()`; wins over the texts."
+        },
+        {
+          "name": "ignoreCase",
+          "type": "unknown",
+          "description": "Lines differing only in case compare equal (each side still shows its own text).",
+          "default": "false, { transform: booleanAttribute }"
+        },
+        {
+          "name": "ignoreWhitespace",
+          "type": "unknown",
+          "description": "Lines differing only in whitespace compare equal (each side still shows its own text).",
+          "default": "false, { transform: booleanAttribute }"
+        },
+        {
+          "name": "language",
+          "type": "string | undefined",
+          "description": "Highlighting language: any built-in language or fence alias (`ts`, `json`, `yml`…). Unset (or `text`) means prose: no colours, and each line takes its own direction. An unknown language renders plain, never as a guess."
+        },
+        {
+          "name": "lineNumbers",
+          "type": "unknown",
+          "description": "Show the line-number gutters.",
+          "default": "true, { transform: booleanAttribute }"
+        },
+        {
+          "name": "locale",
+          "type": "LocaleInput<DiffViewerLocale>",
+          "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+        },
+        {
+          "name": "maxCost",
+          "type": "unknown",
+          "description": "Search steps before the diff degrades to a block replacement (see `computeTextDiff`).",
+          "default": "DEFAULT_MAX_COST"
+        },
+        {
+          "name": "mode",
+          "type": "DiffViewerMode",
+          "description": "`split` (side by side) or `unified`. Two-way bindable; the header toggle writes it.",
+          "default": "'split'"
+        },
+        {
+          "name": "newLabel",
+          "type": "string",
+          "description": "Name shown for the changed side; defaults to the localized \"Modified\"."
+        },
+        {
+          "name": "newText",
+          "type": "string",
+          "description": "The changed text. Ignored when {@link diff} is set.",
+          "default": "''"
+        },
+        {
+          "name": "oldLabel",
+          "type": "string",
+          "description": "Name shown for the original side; defaults to the localized \"Original\"."
+        },
+        {
+          "name": "oldText",
+          "type": "string",
+          "description": "The original text. Ignored when {@link diff} is set.",
+          "default": "''"
+        },
+        {
+          "name": "wordDiff",
+          "type": "unknown",
+          "description": "Emphasise the changed words inside a modified line.",
+          "default": "true, { transform: booleanAttribute }"
+        },
+        {
+          "name": "wrap",
+          "type": "unknown",
+          "description": "Wrap long lines instead of scrolling each line sideways.",
+          "default": "false, { transform: booleanAttribute }"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "changeFocus",
+          "type": "DiffChangeFocus",
+          "description": "Emitted whenever navigation focuses a change, including a press past the first or last change, which keeps focus (and emits) where it is."
+        },
+        {
+          "name": "mode",
+          "type": "DiffViewerMode",
+          "description": "`split` (side by side) or `unified`. Two-way bindable; the header toggle writes it.",
+          "default": "'split'"
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerHeaderComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-header.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-header",
+      "description": "Replaces the default header of `ui-diff-viewer`. Project plain content, or an `<ng-template>` to read the summary and navigation from the viewer: ```html <ui-diff-viewer-header> <ng-template let-summary let-next=\"nextChange\"> +{{ summary.added }} −{{ summary.removed }} </ng-template> </ui-diff-viewer-header> ```",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the header bar.",
+          "default": "''"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerRowComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-row.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-row",
+      "description": "One rendered line of `ui-diff-viewer`, in either layout. The host is the row: a grid whose columns the viewer sizes, so every row's gutters line up.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the row.",
+          "default": "''"
+        },
+        {
+          "name": "line",
+          "type": "Exclude<DiffViewLine, { type: 'gap' }>",
+          "description": "The line to render.",
+          "required": true
+        },
+        {
+          "name": "lineNumbers",
+          "type": "boolean",
+          "description": "Show the line-number gutters.",
+          "default": "true"
+        },
+        {
+          "name": "patterns",
+          "type": "LanguagePattern | null",
+          "description": "Highlighting rules, or `null` to render plain text.",
+          "default": "null"
+        },
+        {
+          "name": "prose",
+          "type": "boolean",
+          "description": "Prose lines take their own direction (`dir=\"auto\"`); code is always left-to-right.",
+          "default": "false"
+        },
+        {
+          "name": "t",
+          "type": "DiffViewerLocale",
+          "description": "The resolved locale dictionary of the viewer.",
+          "required": true
+        },
+        {
+          "name": "wordDiff",
+          "type": "boolean",
+          "description": "Emphasise the changed words of a modified line.",
+          "default": "true"
+        },
+        {
+          "name": "wrap",
+          "type": "boolean",
+          "description": "Wrap long lines instead of scrolling them sideways.",
+          "default": "false"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
       "name": "DockComponent",
       "file": "packages/components/ui/dock/dock.component.ts",
       "kind": "component",
