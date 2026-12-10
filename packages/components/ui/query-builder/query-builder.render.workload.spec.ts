@@ -7,8 +7,9 @@ import { QueryBuilderComponent } from '../query-builder';
 /**
  * §2.2 "200 conditions (render < 50 ms)" — a benchmark, skipped by the
  * default run: `WORKLOAD=1 npx vitest --run <this file>`. Logs the first
- * render of 200 conditions, best of four. Measured 2026-12-05 (dev mode,
- * Chromium, JIT): ~230 ms warm — see the spec's build log.
+ * render of 200 conditions, best of four. Measured 2026-12-10 (dev mode,
+ * Chromium, JIT): best 195 ms, against 170 ms for 200 rows of the same
+ * library controls with no builder logic — see the spec's build log.
  */
 
 const FIELDS: QueryField[] = [
@@ -41,7 +42,7 @@ describe('ui-query-builder render workload', () => {
             fixture.detectChanges();
             times.push(performance.now() - start);
         }
-        console.log(`200 conditions: ${times.map((t) => t.toFixed(1)).join(', ')} ms (best ${Math.min(...times).toFixed(1)} ms)`);
+        console.error(`200 conditions: ${times.map((t) => t.toFixed(1)).join(', ')} ms (best ${Math.min(...times).toFixed(1)} ms)`);
         expect((fixture?.nativeElement as HTMLElement).querySelectorAll('[data-slot="query-condition"]')).toHaveLength(200);
     });
 });
