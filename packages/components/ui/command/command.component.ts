@@ -215,9 +215,9 @@ export class CommandService {
 
   /**
    * Adds an item to the palette. Called by `ui-command-item` from `ngOnInit`,
-   * so registration order — and therefore the order {@link moveNext} walks —
-   * is DOM order, not the order items appear in a group. The snapshot is
-   * taken once: changing an item's `value` afterwards does not re-register it,
+   * so registration order is the order rows were created, which is not always
+   * the screen order; {@link moveNext} sorts by element position when it walks.
+   * The snapshot is taken once: changing an item's `value` afterwards does not re-register it,
    * so {@link filteredItems} keeps matching the original value.
    * @param id Stable per-item id from `generateId()`; also the key of {@link activeItemId}.
    * @param value Lowercased substring-matched against {@link search}; an empty
