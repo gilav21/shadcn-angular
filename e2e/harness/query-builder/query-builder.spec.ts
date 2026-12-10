@@ -1,9 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 
-/** The emitted query, without the ids the builder assigns (they are random). */
+/**
+ * The emitted query, without the ids the builder assigns (they are random) and
+ * with `not: false` read as no `not`, which the query model treats the same.
+ */
 async function emitted(page: Page): Promise<unknown> {
     const text = await page.getByTestId('json').textContent();
-    return JSON.parse(text ?? 'null', (key, value: unknown) => (key === 'id' ? undefined : value));
+    return JSON.parse(text ?? 'null', (key, value: unknown) => (key === 'id' || (key === 'not' && value === false) ? undefined : value));
 }
 
 async function choose(page: Page, combobox: string, option: string): Promise<void> {

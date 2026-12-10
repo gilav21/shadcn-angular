@@ -154,12 +154,13 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(ids()).toEqual(['INV-2']);
   });
 
-  it('advancedFilterCount counts leaf conditions across nested groups, and clearAdvancedFilter resets it', () => {
+  it('advancedFilterCount counts the conditions it filters by across nested groups, not one still being built; clearAdvancedFilter resets it', () => {
     component.advancedFilter.set(group('and', [
       { type: 'condition', field: 'amount', operator: 'gt', value: 1000 },
       group('or', [
         { type: 'condition', field: 'customer', operator: 'contains', value: 'a' },
         { type: 'condition', field: 'customer', operator: 'contains', value: 'b' },
+        { type: 'condition', field: 'issued', operator: 'equals', value: null },
       ]),
     ]));
     expect(component.advancedFilterCount()).toBe(3);
@@ -223,15 +224,17 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.advancedFilter()?.rules).toEqual([
       expect.objectContaining({ type: 'condition', field: 'amount', operator: 'equals', value: null }),
     ]);
-    expect(component.advancedFilterCount()).toBe(1);
-    expect(trigger.textContent).toContain('1');
+    // No badge for it either, but "Clear all filters" can already remove it.
+    expect(trigger.textContent?.trim()).toBe('Filter');
     expect(ids()).toEqual(['INV-1', 'INV-2', 'INV-3']);
+    expect(Array.from(document.querySelectorAll('button'), (b) => b.textContent?.trim())).toContain('Clear all filters');
 
     const value = builder.querySelector<HTMLInputElement>('[data-slot="query-value"] input')!;
     value.value = '50';
     value.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(ids()).toEqual(['INV-2']);
+    expect(trigger.textContent).toContain('1');
   });
 
   /*

@@ -1240,8 +1240,13 @@ export class DataTableComponent<T>
    * without the conditions still being built in the builder ({@link finishedQuery}).
    */
   readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()));
-  /** Number of leaf conditions in the active advanced filter (for the toolbar badge). */
-  readonly advancedFilterCount = computed(() => countConditions(this.advancedFilter()));
+  /**
+   * Number of conditions the rows are filtered by (the toolbar badge): a
+   * condition still being built is not counted, as it filters nothing yet.
+   */
+  readonly advancedFilterCount = computed(() => countConditions(this.activeAdvancedFilter()));
+  /** Whether the builder holds any rule, finished or not: what "Clear all filters" would remove. */
+  protected readonly hasAdvancedFilterRules = computed(() => (this.advancedFilter()?.rules.length ?? 0) > 0);
 
   /**
    * Stores a tree edited in the builder popover and returns to page 0, so a

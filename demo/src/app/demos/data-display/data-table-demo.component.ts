@@ -899,18 +899,18 @@ export class DataTableDemoComponent {
     }),
   );
 
-  /** Two-way bound: amount > 500 AND (status = success OR client contains "ben"). */
+  /** Two-way bound: amount > 300 AND (status = success OR client contains "Labs"), about a fifth of the rows. */
   readonly paymentFilter = signal<QueryGroup | null>({
     type: 'group',
     combinator: 'and',
     rules: [
-      { type: 'condition', field: 'amount', operator: 'gt', value: 500 },
+      { type: 'condition', field: 'amount', operator: 'gt', value: 300 },
       {
         type: 'group',
         combinator: 'or',
         rules: [
           { type: 'condition', field: 'status', operator: 'equals', value: 'success' },
-          { type: 'condition', field: 'clientName', operator: 'contains', value: 'ben' },
+          { type: 'condition', field: 'clientName', operator: 'contains', value: 'Labs' },
         ],
       },
     ],

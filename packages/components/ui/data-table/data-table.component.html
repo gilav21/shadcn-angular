@@ -404,7 +404,7 @@
                       [locale]="queryBuilderLocale()"
                       (queryChange)="onAdvancedFilterChange($event)"
                     />
-                    @if (advancedFilterCount() > 0) {
+                    @if (hasAdvancedFilterRules()) {
                       <ui-button
                         size="sm"
                         variant="ghost"

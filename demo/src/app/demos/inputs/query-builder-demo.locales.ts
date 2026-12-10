@@ -9,6 +9,7 @@ export interface QueryBuilderDemoLocale extends LocaleMeta {
     incomplete: string;
     jsonLabel: string;
     shareLabel: string;
+    codeLabel: string;
     sqlLabel: string;
     restrictedHeading: string;
     restrictedDescription: string;
@@ -46,6 +47,7 @@ export const QUERY_BUILDER_DEMO_LOCALES: Record<string, QueryBuilderDemoLocale> 
         incomplete: 'Finish the flagged conditions to apply them.',
         jsonLabel: 'Applied query (JSON)',
         shareLabel: 'The same query as a URL parameter (serializeQuery; parseQuery reads it back)',
+        codeLabel: 'Usage',
         sqlLabel: 'PostgreSQL (toSql)',
         restrictedHeading: 'A flat AND list',
         restrictedDescription: 'allowGroups and allowNot off, one combinator: the builder becomes a simple list of conditions.',
@@ -82,6 +84,7 @@ export const QUERY_BUILDER_DEMO_LOCALES: Record<string, QueryBuilderDemoLocale> 
         incomplete: 'השלימו את התנאים המסומנים כדי להחיל אותם.',
         jsonLabel: 'השאילתה המוחלת (JSON)',
         shareLabel: 'אותה שאילתה כפרמטר בכתובת (serializeQuery; parseQuery קורא אותה בחזרה)',
+        codeLabel: 'שימוש',
         sqlLabel: 'PostgreSQL ‏(toSql)',
         restrictedHeading: 'רשימת וגם שטוחה',
         restrictedDescription: 'בלי קבוצות, בלי NOT וצירוף אחד בלבד: הבונה הופך לרשימת תנאים פשוטה.',

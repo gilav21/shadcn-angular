@@ -119,7 +119,7 @@ const RATING_QUERY: QueryGroup = {
               </ui-table-row>
             } @empty {
               <ui-table-row>
-                <ui-table-cell class="text-muted-foreground">{{ t().noMatches }}</ui-table-cell>
+                <ui-table-cell class="flex-1 text-muted-foreground">{{ t().noMatches }}</ui-table-cell>
               </ui-table-row>
             }
           </ui-table-body>
@@ -137,6 +137,10 @@ const RATING_QUERY: QueryGroup = {
         <div class="min-w-0 space-y-1">
           <p class="text-sm font-medium">{{ t().shareLabel }}</p>
           <pre tabindex="0" class="bg-muted overflow-x-auto rounded-md p-3 text-xs" dir="ltr">?filter={{ shared() }}</pre>
+        </div>
+        <div class="min-w-0 space-y-1">
+          <p class="text-sm font-medium">{{ t().codeLabel }}</p>
+          <pre tabindex="0" class="bg-muted max-h-96 overflow-auto rounded-md p-3 text-xs leading-relaxed" dir="ltr">{{ usageCode }}</pre>
         </div>
       </div>
 
@@ -161,6 +165,7 @@ const RATING_QUERY: QueryGroup = {
           </ng-template>
         </ui-query-builder>
         <pre tabindex="0" class="bg-muted max-h-72 overflow-auto rounded-md p-3 text-xs" dir="ltr">{{ ratingQuery() | json }}</pre>
+        <pre tabindex="0" class="bg-muted max-h-72 overflow-auto rounded-md p-3 text-xs leading-relaxed" dir="ltr">{{ customEditorCode }}</pre>
       </div>
     </section>
   `,
@@ -233,6 +238,39 @@ export class QueryBuilderDemoComponent {
   });
 
   protected readonly shared = computed(() => serializeQuery(this.appliedQuery()));
+
+  protected readonly usageCode = [
+    "import { QueryBuilderComponent } from './components/ui/query-builder';",
+    "import { evaluateQuery, emptyQuery, serializeQuery, parseQuery, type QueryField, type QueryGroup } from './components/lib/query';",
+    "import { toSql } from './components/lib/query-export';",
+    '',
+    'readonly fields: QueryField[] = [',
+    "  { name: 'name', label: 'Name', type: 'text' },",
+    "  { name: 'age', label: 'Age', type: 'number' },",
+    "  { name: 'country', label: 'Country', type: 'select', options: [{ label: 'Israel', value: 'IL' }] },",
+    '];',
+    'readonly query = signal<QueryGroup>(emptyQuery());',
+    '',
+    '// <ui-query-builder [fields]="fields" [(query)]="query" />',
+    '',
+    '// In the browser:',
+    'const matches = customers.filter((c) => evaluateQuery(this.query(), c, this.fields));',
+    '// On the server: placeholders only, field names checked against `fields`.',
+    "const { sql, params } = toSql(query, fields, { dialect: 'postgres' });",
+    '// In a URL, and back:',
+    'const text = serializeQuery(query);',
+    'const parsed = parseQuery(text);   // { ok: true, query } or { ok: false, error }',
+  ].join('\n');
+
+  protected readonly customEditorCode = [
+    "{ name: 'stars', label: 'Rating', type: 'rating', operators: ['equals', 'gte', 'lte'] }",
+    '',
+    '<ui-query-builder [fields]="fields" [(query)]="query">',
+    '  <ng-template uiQueryValueEditor="rating" let-ctx>',
+    '    <ui-rating [value]="ctx.value ?? 0" (valueChange)="ctx.setValue($event)" [ariaLabel]="ctx.label" />',
+    '  </ng-template>',
+    '</ui-query-builder>',
+  ].join('\n');
 
   protected countryLabel(code: string): string {
     return this.fields().find((f) => f.name === 'country')?.options?.find((o) => o.value === code)?.label ?? code;

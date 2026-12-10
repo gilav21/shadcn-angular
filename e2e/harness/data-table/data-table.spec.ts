@@ -44,6 +44,8 @@ test('the advanced filter: a condition built in the toolbar popover filters the 
     // A new condition starts on Score (a number) with no value yet: it hides nothing.
     await expect(page.getByRole('combobox', { name: 'Field for condition 1' })).toContainText('Score');
     await expect(names).toHaveCount(3);
+    // The badge counts what filters the rows, so it does not count this one yet.
+    await expect(trigger).toHaveText(/^\s*Filter\s*$/);
 
     await page.getByRole('combobox', { name: 'Operator for condition 1' }).click();
     await page.getByRole('option', { name: 'greater than', exact: true }).click();
