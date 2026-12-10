@@ -16,12 +16,10 @@ import { readableForeground } from '../../lib/color';
 import { BadgeComponent, type BadgeVariant } from '../badge';
 import { InputComponent } from '../input';
 import { UI_INPUT_GROUP } from '../../lib/input-group.token';
+import { isImeKey } from '../../lib/ime';
 import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
 import { CHIP_LIST_LOCALES, type ChipListLocale } from './chip-list.locales';
 import { cva, type VariantProps } from 'class-variance-authority';
-
-/** `KeyboardEvent.keyCode` an IME reports while it owns the key. */
-const IME_KEY_CODE = 229;
 
 /** A list pasted from a spreadsheet or a file separates its items with these, whatever separators are configured. */
 const PASTED_BREAKS = ['\n', '\r', '\t'];
@@ -219,9 +217,7 @@ export class ChipListComponent implements ControlValueAccessor {
    * last chip and emits {@link chipRemoved}. Everything else types normally.
    */
   onKeyDown(event: KeyboardEvent): void {
-    // keyCode 229 is Safari: it fires the keydown that confirms a candidate
-    // *after* compositionend, with isComposing already false.
-    if (event.isComposing || event.keyCode === IME_KEY_CODE) return;
+    if (isImeKey(event)) return;
 
     const value = this.inputValue().trim();
     const separators = this.separatorKeys();

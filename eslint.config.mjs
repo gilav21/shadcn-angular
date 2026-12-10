@@ -258,14 +258,10 @@ export default tseslint.config(
     },
   },
   {
-    // Safari fires the Enter that confirms an IME candidate *after*
+    // Safari fires the Enter/Escape that ends an IME composition *after*
     // `compositionend`, with `isComposing` already false; `keyCode === 229` is
     // the only signal left on that event, and no non-deprecated property carries it.
-    files: [
-      'packages/components/ui/autocomplete/autocomplete.component.ts',
-      'packages/components/ui/chip-list/chip-list.component.ts',
-      'packages/components/ui/command/sub/command-input.component.ts',
-    ],
+    files: ['packages/components/lib/ime.ts'],
     rules: {
       'sonarjs/deprecation': 'off',
     },

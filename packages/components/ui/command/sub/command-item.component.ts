@@ -46,9 +46,8 @@ export class CommandItemComponent implements OnInit, OnDestroy {
   class = input('');
   /**
    * Greys the row (50% opacity) and blocks pointer events, and suppresses
-   * {@link selectItem} on both click and Enter. It is *not* skipped by arrow-key
-   * navigation: a disabled row can still become the highlighted item, where
-   * Enter silently does nothing.
+   * {@link selectItem} on both click and Enter. Arrow-key navigation skips it,
+   * so the highlight never rests on a row Enter cannot run.
    */
   disabled = input(false);
   /**
@@ -78,6 +77,7 @@ export class CommandItemComponent implements OnInit, OnDestroy {
    */
   readonly id = generateId();
   readonly cmdService = inject(CommandService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly group = inject(COMMAND_GROUP, { optional: true });
   /**
    * The rendered row. Scrolling targets it rather than the host, because the
@@ -113,7 +113,10 @@ export class CommandItemComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     const val = this.value();
-    this.cmdService.register(this.id, val, this.group?.id, () => this.onClick());
+    this.cmdService.register(this.id, val, this.group?.id, () => this.onClick(), {
+      element: this.host.nativeElement,
+      isDisabled: () => this.disabled(),
+    });
   }
 
   ngOnDestroy(): void {

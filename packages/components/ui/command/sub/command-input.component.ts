@@ -9,6 +9,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { isImeKey } from '../../../lib/ime';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
 import { COMMON_LOCALES, type CommonLocale } from '../../../lib/i18n/common.locales';
 import { CommandService } from '../command.component';
@@ -26,6 +27,11 @@ import { CommandService } from '../command.component';
         [class]="inputClasses()"
         [placeholder]="placeholder() ?? t().searchPlaceholder"
         [value]="cmdService.search()"
+        role="combobox"
+        aria-autocomplete="list"
+        [attr.aria-controls]="cmdService.listId()"
+        [attr.aria-expanded]="cmdService.hasOptions()"
+        [attr.aria-activedescendant]="cmdService.activeItemId()"
         [attr.aria-label]="ariaLabel() ?? t().search"
         (input)="onInput($event)"
         (keydown)="onKeydown($event)"
@@ -79,11 +85,7 @@ export class CommandInputComponent implements OnInit {
   onInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     this.cmdService.search.set(value);
-    if (this.cmdService.filteredItems().length > 0) {
-      this.cmdService.activeItemId.set(this.cmdService.filteredItems()[0]);
-    } else {
-      this.cmdService.activeItemId.set(null);
-    }
+    this.cmdService.activeItemId.set(this.cmdService.firstItem());
   }
 
   /**
@@ -101,8 +103,8 @@ export class CommandInputComponent implements OnInit {
    * Escape still closes `ui-command-dialog` exactly as before.
    */
   onKeydown(event: KeyboardEvent): void {
-    // A key an IME is using (229: Safari's confirming Enter) picks a candidate, not a command.
-    if (event.isComposing || (event.key === 'Enter' && event.keyCode === 229)) return;
+    // A key an IME is using picks or cancels a candidate: Enter must not run a row, nor Escape leave the page.
+    if (isImeKey(event)) return;
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();

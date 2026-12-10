@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, effect, inject, untracked } from '@angular/core';
+import { isImeKey } from './ime';
 
 /**
  * One open overlay, as the stack sees it. The stack owns the two things that
@@ -88,11 +89,12 @@ function syncLock(doc: Document, state: StackState): void {
 
 /**
  * Escape belongs to the topmost layer only. An Escape something already
- * consumed (`defaultPrevented`: a submenu closing itself) or that arrives
- * mid-composition (an IME cancelling a candidate) dismisses nothing.
+ * consumed (`defaultPrevented`: a submenu closing itself) or that belongs to an
+ * IME (cancelling a candidate, including Safari's after `compositionend`)
+ * dismisses nothing.
  */
 function dispatchEscape(doc: Document, state: StackState, event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || isImeKey(event)) return;
     const top = state.layers.at(-1);
     if (!top) return;
     event.preventDefault();
