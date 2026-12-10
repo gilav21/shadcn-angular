@@ -65,6 +65,19 @@ describe('Typeahead', () => {
         expect(typeahead.handle(altGr, labels, -1, all)).toBe(1);
     });
 
+    it('types a character Option produces on a Mac, but treats Alt on a plain letter as a shortcut', () => {
+        const labels = ['Alicante', 'Åland'];
+
+        expect(typeahead.handle(key('å', { altKey: true }), labels, -1, all)).toBe(1);
+        expect(typeahead.handle(key('a', { altKey: true }), labels, -1, all)).toBeNull();
+    });
+
+    it('steps on from the current row for a character outside the BMP, like any single character', () => {
+        const labels = ['𝒜lpha', '𝒜eta'];
+
+        expect(typeahead.handle(key('𝒜'), labels, 0, all)).toBe(1);
+    });
+
     it('skips a disabled row, matching is case-insensitive', () => {
         expect(type('NE', -1, i => i !== 1)).toEqual([2, 2]);
     });
@@ -118,10 +131,17 @@ describe('jumpIndex', () => {
         ['ArrowDown', 12, except(), null],
         ['a', 12, except(), null],
     ])('%s from %i', (pressed, current, isEnabled, expected) => {
-        expect(jumpIndex(pressed, current, count, isEnabled)).toBe(expected);
+        expect(jumpIndex(key(pressed), current, count, isEnabled)).toBe(expected);
     });
 
+    it.each<KeyboardEventInit>([{ ctrlKey: true }, { altKey: true }, { metaKey: true }])(
+        'leaves Home held with %o to the browser',
+        (init) => {
+            expect(jumpIndex(key('Home', init), 12, count, except())).toBeNull();
+        },
+    );
+
     it('stays where it is when every row is disabled', () => {
-        expect(jumpIndex('Home', 3, 5, () => false)).toBe(3);
+        expect(jumpIndex(key('Home'), 3, 5, () => false)).toBe(3);
     });
 });

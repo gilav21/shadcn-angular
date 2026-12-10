@@ -1,6 +1,7 @@
 import {
     ChangeDetectionStrategy,
     Component,
+    afterRenderEffect,
     contentChildren,
     effect,
     ElementRef,
@@ -260,6 +261,8 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      * User picks write both, so `value` is the one that emits, exactly once.
      */
     internalValue = signal<T | undefined>(undefined);
+    /** Bumped when the selected item's text changes, so {@link itemLabel} re-reads it. */
+    private readonly labelVersion = signal(0);
     open = signal(false);
     focusedIndex = signal(0);
 
@@ -351,6 +354,17 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
             if (val !== undefined) {
                 this.internalValue.set(val);
             }
+        });
+
+        // After render, because an item's required `value` input is not bound before it.
+        afterRenderEffect((onCleanup) => {
+            const selected = this.items().find(item => item.value() === String(this.internalValue()));
+            if (!selected || typeof MutationObserver === 'undefined') return;
+            const observer = new MutationObserver(() => this.labelVersion.update(version => version + 1));
+            observer.observe(selected.element, { childList: true, characterData: true, subtree: true });
+            onCleanup(() => observer.disconnect());
+            // Text rendered between the first read and the observer attaching.
+            this.labelVersion.update(version => version + 1);
         });
 
         effect(() => {
@@ -492,11 +506,20 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      * and close.
      */
     private commit(val: T): void {
+        this.pick(val);
+        this.restoreFocusFromPanel();
+        this.close();
+    }
+
+    /**
+     * Stores and publishes a pick without leaving the control: typing on the
+     * closed trigger changes the value as it goes, and the control is touched
+     * only when focus leaves it.
+     */
+    private pick(val: T): void {
         this.internalValue.set(val);
         this.value.set(val);
         this._onChange(val);
-        this.restoreFocusFromPanel();
-        this.close();
     }
 
     /**
@@ -528,11 +551,11 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     /**
      * The visible text of the projected item with this `value`, or `undefined`
      * when there is none or it has no text (an icon-only row). Reactive to items
-     * coming and going; the text itself is read when the selection or the item
-     * set changes, so a label that changes on its own needs `ui-select-value`'s
-     * `displayValue`.
+     * coming and going and to the selected item's own text changing (an icon-only
+     * row whose label renders late, a translated or async label).
      */
     itemLabel(value: unknown): string | undefined {
+        this.labelVersion();
         const item = this.items().find(candidate => candidate.value() === String(value));
         return (item && selectItemText(item.element)) || undefined;
     }
@@ -616,7 +639,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         const target = this.typeahead.handle(event, rows.map(row => row.label), current, i => !rows[i].disabled);
         if (target === null) return false;
         event.preventDefault();
-        if (target >= 0) this.commit(rows[target].value);
+        if (target >= 0) this.pick(rows[target].value);
         return true;
     }
 
@@ -660,7 +683,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         const isEnabled = (i: number): boolean => !this.isOptionDisabled(opts[i]);
         const labels = opts.map(option => this.getDisplayValue(option));
         const target = this.typeahead.handle(event, labels, currentIndex, isEnabled)
-            ?? jumpIndex(event.key, currentIndex, opts.length, isEnabled);
+            ?? jumpIndex(event, currentIndex, opts.length, isEnabled);
         if (target === null) return false;
         event.preventDefault();
         if (target >= 0) this.highlight(target);

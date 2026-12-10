@@ -236,7 +236,7 @@ export class SelectContentComponent implements AfterViewInit {
         const current = rows.indexOf(this.document.activeElement as HTMLElement);
         const isEnabled = (i: number): boolean => !isSelectItemDisabled(rows[i]);
         const target = this.select?.typeahead.handle(event, rows.map(selectItemText), current, isEnabled)
-            ?? jumpIndex(event.key, current, rows.length, isEnabled);
+            ?? jumpIndex(event, current, rows.length, isEnabled);
         if (target === null) return false;
         event.preventDefault();
         if (target >= 0) rows[target].focus();

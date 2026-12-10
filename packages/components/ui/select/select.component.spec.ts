@@ -1243,7 +1243,7 @@ describe('Select typeahead, Home/End and the label of the selected item', () => 
                 @for (country of countries(); track country.value) {
                     <ui-select-item [value]="country.value">{{ country.label }}</ui-select-item>
                 }
-                <ui-select-item value="flag"><svg width="1" height="1"></svg></ui-select-item>
+                <ui-select-item value="flag"><svg width="1" height="1"></svg>{{ flagLabel() }}</ui-select-item>
             </ui-select-content>
         </ui-select>
     `,
@@ -1251,6 +1251,7 @@ describe('Select typeahead, Home/End and the label of the selected item', () => 
 })
 class LateItemsHost {
     readonly picked: string[] = [];
+    readonly flagLabel = signal('');
     readonly countries = signal([
         { value: 'nl', label: 'Netherlands' },
         { value: 'nz', label: 'New Zealand' },
@@ -1284,5 +1285,23 @@ describe('Select with items that arrive late or have no text', () => {
         await fixture.whenStable();
 
         expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('flag');
+    });
+
+    it('shows the label once an item that had no text renders it', async () => {
+        const fixture = TestBed.createComponent(LateItemsHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const select: SelectComponent<string> = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance;
+        select.writeValue('flag');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        fixture.componentInstance.flagLabel.set('Flag of Nepal');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('Flag of Nepal');
     });
 });

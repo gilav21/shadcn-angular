@@ -54,7 +54,7 @@ export class Typeahead {
         const startsWith = (prefix: string, from: number): number =>
             rotated(labels.length, from).find(i => isEnabled(i) && labels[i].trim().toLocaleLowerCase().startsWith(prefix)) ?? -1;
         // One character, or the same one again and again, steps on from the current row.
-        if (this.text.length === 1) return startsWith(first, current + 1);
+        if ([...this.text].length === 1) return startsWith(first, current + 1);
         // A longer prefix may keep the current row, and a row that really starts with it beats cycling: "00" in a list of times.
         const found = startsWith(this.text, Math.max(current, 0));
         const repeated = new Set(this.text).size === 1;
@@ -62,9 +62,15 @@ export class Typeahead {
     }
 }
 
-/** Ctrl or Alt chord (a shortcut), but not AltGr, which Windows reports as both and which types real letters. */
+/**
+ * A Ctrl or Alt chord meant as a shortcut. Not AltGr (Windows reports it as
+ * Ctrl+Alt, and it types real letters), and not an Alt that produced another
+ * character (macOS Option+N is `ñ`): only Alt on a plain letter or digit is a chord.
+ */
 function isShortcut(event: KeyboardEvent): boolean {
-    return (event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph');
+    if (!event.ctrlKey && !event.altKey) return false;
+    if (event.getModifierState('AltGraph')) return false;
+    return event.ctrlKey || (event.altKey && /^[a-z\d]$/i.test(event.key));
 }
 
 /** Every index of a list of `count` rows, starting at `from` and wrapping round. */
@@ -78,16 +84,18 @@ function rotated(count: number, from: number): number[] {
  * The row Home, End, PageUp or PageDown moves to: the first or last enabled
  * row, or the farthest enabled one within a page of `current`.
  *
- * @returns `null` for any other key; `current` when there is nowhere to go.
+ * @returns `null` for any other key, or one held with Ctrl, Alt or Meta (a
+ * browser or assistive-technology chord); `current` when there is nowhere to go.
  */
 export function jumpIndex(
-    key: string,
+    event: KeyboardEvent,
     current: number,
     count: number,
     isEnabled: (index: number) => boolean,
 ): number | null {
+    if (event.ctrlKey || event.altKey || event.metaKey) return null;
     const enabled = Array.from({ length: count }, (...[, i]) => i).filter(isEnabled);
-    switch (key) {
+    switch (event.key) {
         case 'Home': return enabled[0] ?? current;
         case 'End': return enabled.at(-1) ?? current;
         case 'PageDown': return Math.max(current, ...enabled.filter(i => i > current && i <= current + PAGE));
