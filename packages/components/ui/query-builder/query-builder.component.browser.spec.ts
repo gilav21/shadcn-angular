@@ -59,11 +59,17 @@ async function render(setup: (host: Host) => void): Promise<ComponentFixture<Hos
 const rect = (root: ParentNode, selector: string, index = 0): DOMRect =>
     Array.from(root.querySelectorAll<HTMLElement>(selector))[index].getBoundingClientRect();
 
-/** The field, operator and value boxes of the first condition. */
-function firstRow(fixture: ComponentFixture<Host>): { field: DOMRect; operator: DOMRect; value: DOMRect } {
-    const row = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="query-condition"]')!;
-    return { field: rect(row, 'ui-select', 0), operator: rect(row, 'ui-select', 1), value: rect(row, 'ui-query-value-editor') };
-}
+interface RowBoxes { readonly field: DOMRect; readonly operator: DOMRect; readonly value: DOMRect }
+
+/** The field, operator and value boxes of one condition row. */
+const rowBoxes = (row: Element): RowBoxes =>
+    ({ field: rect(row, 'ui-select', 0), operator: rect(row, 'ui-select', 1), value: rect(row, 'ui-query-value-editor') });
+
+/** The field, operator and value boxes of every condition, in document order. */
+const allRows = (fixture: ComponentFixture<Host>): RowBoxes[] =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[data-slot="query-condition"]'), rowBoxes);
+
+const firstRow = (fixture: ComponentFixture<Host>): RowBoxes => allRows(fixture)[0];
 
 /** Switches Chromium's touch emulation, which is what flips `(pointer: coarse)`. */
 async function emulateTouch(enabled: boolean): Promise<void> {
@@ -113,12 +119,15 @@ describe('ui-query-builder — he locale (T-12)', () => {
 });
 
 describe('ui-query-builder — small screens and touch (T-13)', () => {
-    it('at 320px stacks field, operator and value on separate rows, with nothing overflowing', async () => {
+    it('at 320px stacks field, operator and value on separate rows in every condition, with nothing overflowing', async () => {
         await page.viewport(320, 640);
         const fixture = await render((h) => h.width.set('100%'));
-        const { field, operator, value } = firstRow(fixture);
-        expect(operator.top).toBeGreaterThanOrEqual(field.bottom);
-        expect(value.top).toBeGreaterThanOrEqual(operator.bottom);
+        const rows = allRows(fixture);
+        expect(rows).toHaveLength(9);
+        for (const { field, operator, value } of rows) {
+            expect(operator.top).toBeGreaterThanOrEqual(field.bottom);
+            expect(value.top).toBeGreaterThanOrEqual(operator.bottom);
+        }
 
         const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
         expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
@@ -127,9 +136,10 @@ describe('ui-query-builder — small screens and touch (T-13)', () => {
         expect(overflowing).toEqual([]);
     });
 
-    it('gives every control a 44px touch target on a coarse pointer', async () => {
+    it('gives every control a 44px touch target on a coarse pointer, on a 320px phone', async () => {
+        await page.viewport(320, 640);
         await emulateTouch(true);
-        const fixture = await render(() => undefined);
+        const fixture = await render((h) => h.width.set('100%'));
         const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
         const small = Array.from(root.querySelectorAll<HTMLElement>('button, input, [role="combobox"], [role="button"]'))
             .filter((el) => el.getClientRects().length > 0)

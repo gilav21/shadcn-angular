@@ -48,7 +48,7 @@
   @case ('select') {
     <div data-slot="query-value" data-editor="select" [uiQueryControlIssue]="issueId()">
       <ui-select class="w-full" [disabled]="options().length === 0" [value]="selectedKey()" (valueChange)="setOption($event)">
-        <ui-select-trigger class="w-full pointer-coarse:min-h-11 pointer-coarse:min-w-11" [ariaLabel]="label()">
+        <ui-select-trigger class="w-full pointer-coarse:min-h-11" [ariaLabel]="label()">
           <ui-select-value
             [placeholder]="options().length === 0 ? t().noOptions : t().valuePlaceholder"
             [displayValue]="selectedOption()?.label"

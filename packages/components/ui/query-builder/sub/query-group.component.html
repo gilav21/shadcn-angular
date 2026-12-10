@@ -64,11 +64,11 @@
   }
 
   <div data-slot="query-group-actions" class="flex flex-wrap">
-    <ui-button size="sm" variant="outline" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (clicked)="builder.addCondition(groupKey())">
+    <ui-button size="sm" variant="outline" class="pointer-coarse:min-h-11" (clicked)="builder.addCondition(groupKey())">
       <ui-icon name="plus" size="xs" />{{ t().addCondition }}
     </ui-button>
     @if (canAddGroup()) {
-      <ui-button size="sm" variant="ghost" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (clicked)="builder.addGroup(groupKey())">
+      <ui-button size="sm" variant="ghost" class="pointer-coarse:min-h-11" (clicked)="builder.addGroup(groupKey())">
         <ui-icon name="plus" size="xs" />{{ t().addGroup }}
       </ui-button>
     }

@@ -5,7 +5,7 @@
   class="flex flex-col gap-2 @md:flex-row @md:flex-wrap @md:items-start"
 >
   <ui-select class="w-full @md:w-40" [value]="condition().field" (valueChange)="builder.changeField(condition(), $event)">
-    <ui-select-trigger class="w-full pointer-coarse:min-h-11 pointer-coarse:min-w-11" [ariaLabel]="builder.label('field', id())" [uiQueryControlIssue]="issueFor('field')">
+    <ui-select-trigger class="w-full pointer-coarse:min-h-11" [ariaLabel]="builder.label('field', id())" [uiQueryControlIssue]="issueFor('field')">
       <ui-select-value [placeholder]="t().fieldPlaceholder" [displayValue]="field()?.label" />
     </ui-select-trigger>
     <ui-select-content>
@@ -22,7 +22,7 @@
   </ui-select>
 
   <ui-select class="w-full @md:w-44" [value]="condition().operator" (valueChange)="setOperator($event)">
-    <ui-select-trigger class="w-full pointer-coarse:min-h-11 pointer-coarse:min-w-11" [ariaLabel]="builder.label('operator', id())" [uiQueryControlIssue]="issueFor('operator')">
+    <ui-select-trigger class="w-full pointer-coarse:min-h-11" [ariaLabel]="builder.label('operator', id())" [uiQueryControlIssue]="issueFor('operator')">
       <ui-select-value [displayValue]="operatorLabel(condition().operator)" />
     </ui-select-trigger>
     <ui-select-content>
