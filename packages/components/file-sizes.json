@@ -6754,24 +6754,24 @@
       "lines": 18
     },
     "tree-select/tree-select.component.browser.spec.ts": {
-      "bytes": 11831,
-      "lines": 316
+      "bytes": 12281,
+      "lines": 323
     },
     "tree-select/tree-select.component.css": {
       "bytes": 351,
       "lines": 16
     },
     "tree-select/tree-select.component.html": {
-      "bytes": 1784,
-      "lines": 53
+      "bytes": 2093,
+      "lines": 58
     },
     "tree-select/tree-select.component.spec.ts": {
-      "bytes": 22243,
-      "lines": 576
+      "bytes": 22920,
+      "lines": 600
     },
     "tree-select/tree-select.component.ts": {
-      "bytes": 13155,
-      "lines": 331
+      "bytes": 13481,
+      "lines": 337
     },
     "tree-select/tree-select.stories.ts": {
       "bytes": 8771,
