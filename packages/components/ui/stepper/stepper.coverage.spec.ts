@@ -82,15 +82,28 @@ describe('StepperComponent — data-driven public API', () => {
     expect(host.activeStep()).toBe(1);
     stepper.nextStep();
     expect(host.activeStep()).toBe(2);
-    stepper.nextStep();
-    expect(host.activeStep()).toBe(2);
     expect(host.last()).toBe(2);
+    // Clamped at the last step: nothing moved, so nothing is announced.
+    host.last.set(-1);
+    stepper.nextStep();
+    stepper.goToStep(2);
+    expect(host.activeStep()).toBe(2);
+    expect(host.last()).toBe(-1);
 
     stepper.prevStep();
     expect(host.activeStep()).toBe(1);
     stepper.prevStep();
     stepper.prevStep();
     expect(host.activeStep()).toBe(0);
+  });
+
+  it('nextStep with no steps rendered stays on the first step', () => {
+    host.steps.set([]);
+    fixture.detectChanges();
+    host.last.set(-1);
+    stepper.nextStep();
+    expect(host.activeStep()).toBe(0);
+    expect(host.last()).toBe(-1);
   });
 
   it('linear mode disables and dims unreachable triggers, and goToStep is a no-op when navigation is blocked', () => {

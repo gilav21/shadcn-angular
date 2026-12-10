@@ -463,7 +463,7 @@ describe('Resizable panel limits and state', () => {
         return panels;
     };
 
-    it('refuses a drag that would take a panel past its own minSize', async () => {
+    it('settles a drag that overshoots a panel minSize on that limit', async () => {
         const fixture = await setupLimitsFixture();
         const panels = startHorizontalDrag(fixture);
 
@@ -473,18 +473,32 @@ describe('Resizable panel limits and state', () => {
 
         document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 350, clientY: 0 }));
         fixture.detectChanges();
-        expect(panels[0].nativeElement.style.flexBasis).toBe('45%');
+        expect(panels[0].nativeElement.style.flexBasis).toBe('40%');
+        expect(panels[1].nativeElement.style.flexBasis).toBe('60%');
+
+        // Held past the limit, the pair no longer moves: nothing more is announced.
+        const sizes: number[][] = [];
+        const handle = fixture.debugElement.query(By.directive(ResizableHandleComponent)).componentInstance as ResizableHandleComponent;
+        handle.resized.subscribe(e => sizes.push(e.sizes));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 300, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 250, clientY: 0 }));
+        expect(sizes).toEqual([]);
+
+        // Coming back inside the range resumes the drag.
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 450, clientY: 0 }));
+        expect(sizes).toEqual([[45, 55]]);
 
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
-    it('refuses a drag that would take a panel past its own maxSize', async () => {
+    it('settles a drag that overshoots a panel maxSize on that limit', async () => {
         const fixture = await setupLimitsFixture();
         const panels = startHorizontalDrag(fixture);
 
         document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 750, clientY: 0 }));
         fixture.detectChanges();
-        expect(panels[0].nativeElement.style.flexBasis).toBe('50%');
+        expect(panels[0].nativeElement.style.flexBasis).toBe('70%');
+        expect(panels[1].nativeElement.style.flexBasis).toBe('30%');
 
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });

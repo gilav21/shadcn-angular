@@ -204,8 +204,7 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   /**
    * Begins a mouse resize of the nearest panel on each side, which need not be
    * immediate siblings. Each panel is clamped to its own `minSize`/`maxSize`
-   * (10–90% by default) and the move is dropped outright when either would leave
-   * its range, so a fast drag stops dead at the limit. The axis is the group's
+   * (10–90% by default): a drag past a limit settles the pair on it. The axis is the group's
    * current `direction`, and the delta is mirrored in RTL. Listeners are on
    * `window`, so the drag survives the pointer leaving the handle and ends on
    * mouseup anywhere.
@@ -330,17 +329,23 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
     const { isHorizontal, rtl, containerSize, startX, startY } = ctx;
     const beforeLimits = this.limitsOf(beforeEl);
     const afterLimits = this.limitsOf(afterEl);
+    const total = ((startSizeBefore + startSizeAfter) / containerSize) * 100;
+    let lastBefore = Number.NaN;
     return (clientX: number, clientY: number): void => {
       let delta = isHorizontal ? clientX - startX : clientY - startY;
       if (isHorizontal && rtl) delta = -delta;
-      const newPercentBefore = ((startSizeBefore + delta) / containerSize) * 100;
-      const newPercentAfter = ((startSizeAfter - delta) / containerSize) * 100;
-      if (newPercentBefore >= beforeLimits.min && newPercentAfter >= afterLimits.min &&
-        newPercentBefore <= beforeLimits.max && newPercentAfter <= afterLimits.max) {
-        this.writeSize(beforeEl, newPercentBefore);
-        this.writeSize(afterEl, newPercentAfter);
-        this.resized.emit({ delta, sizes: [Math.round(newPercentBefore), Math.round(newPercentAfter)] });
-      }
+      const wantedBefore = ((startSizeBefore + delta) / containerSize) * 100;
+      // A pointer sample past a limit settles the pair on it, as the arrow keys do. Dropping the
+      // sample instead leaves the divider short of the limit whenever the pointer moves fast.
+      const clampedBefore = Math.min(Math.max(wantedBefore, beforeLimits.min), beforeLimits.max);
+      const newPercentAfter = Math.min(Math.max(total - clampedBefore, afterLimits.min), afterLimits.max);
+      const newPercentBefore = total - newPercentAfter;
+      // Pinned at a limit the pair does not move, so there is nothing to write or announce.
+      if (newPercentBefore === lastBefore) return;
+      lastBefore = newPercentBefore;
+      this.writeSize(beforeEl, newPercentBefore);
+      this.writeSize(afterEl, newPercentAfter);
+      this.resized.emit({ delta, sizes: [Math.round(newPercentBefore), Math.round(newPercentAfter)] });
     };
   }
 
