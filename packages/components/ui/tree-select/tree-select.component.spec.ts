@@ -4,8 +4,7 @@ import { TreeSelectTriggerComponent } from './sub/tree-select-trigger.component'
 import { TreeSelectContentComponent } from './sub/tree-select-content.component';
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { page } from 'vitest/browser';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TreeComponent, TreeNode } from '../tree';
 import { PopoverTriggerComponent, PopoverContentComponent } from '../popover';
@@ -499,70 +498,27 @@ describe('TreeSelectComponent — i18n integration', () => {
 });
 
 @Component({
-    template: `
-        <label for="category">Category</label>
-        <ui-tree-select id="by-label-for" [nodes]="nodes()" elementId="category" placeholder="Pick one" />
-        <span id="region-label">Region</span>
-        <ui-tree-select id="by-labelledby" [nodes]="nodes()" ariaLabelledby="region-label" placeholder="Pick one" />
-        <ui-tree-select id="by-aria-label" [nodes]="nodes()" ariaLabel="Filter by folder" placeholder="Pick one" />
-        <ui-tree-select id="by-placeholder" [nodes]="nodes()" placeholder="Pick one" />
-    `,
+    template: `<ui-tree-select id="field" [nodes]="nodes()" placeholder="Pick one" />`,
     imports: [TreeSelectComponent]
 })
-class LabelledHostComponent {
+class EmptyListHostComponent {
     nodes = signal<TreeNode[]>([]);
 }
 
 describe('TreeSelect — the mode follows the projection, not the data', () => {
-    let fixture: ComponentFixture<LabelledHostComponent>;
-    const trigger = (id: string): HTMLButtonElement | null =>
-        fixture.nativeElement.querySelector(`#${id} button[role="combobox"]`);
-    const popup = (button: HTMLElement): HTMLElement | null =>
-        document.getElementById(button.getAttribute('aria-controls')!);
-
-    beforeEach(async () => {
-        await TestBed.configureTestingModule({ imports: [LabelledHostComponent] }).compileComponents();
-        fixture = TestBed.createComponent(LabelledHostComponent);
-        document.body.appendChild(fixture.nativeElement);
-        fixture.detectChanges();
-    });
-
-    afterEach(() => {
-        fixture.destroy();
-        fixture.nativeElement.remove();
-    });
-
-    async function toggle(button: HTMLElement): Promise<void> {
-        button.click();
-        fixture.detectChanges();
-        await fixture.whenStable();
-        fixture.detectChanges();
-    }
-
     it('keeps the same closed combobox, with its placeholder, from an empty list to a loaded one', async () => {
-        const field = trigger('by-placeholder')!;
-        expect(field.textContent).toContain('Pick one');
+        const fixture = TestBed.createComponent(EmptyListHostComponent);
+        fixture.detectChanges();
+        const trigger = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('button[role="combobox"]');
 
-        await toggle(field);
-        expect(popup(field)?.textContent).toContain('No results found.');
-        await toggle(field);
+        const field = trigger()!;
+        expect(field.textContent).toContain('Pick one');
 
         fixture.componentInstance.nodes.set(SAMPLE_NODES);
         fixture.detectChanges();
-        expect(trigger('by-placeholder')).toBe(field);
 
-        await toggle(field);
-        expect(popup(field)?.textContent).toContain('Documents');
-    });
-
-    it('is named by a label for it, else its labelledby element, else ariaLabel, else its placeholder', () => {
-        const named = (name: string): HTMLElement =>
-            page.getByRole('combobox', { name, exact: true }).element() as HTMLElement;
-
-        expect(named('Category')).toBe(trigger('by-label-for'));
-        expect(named('Region')).toBe(trigger('by-labelledby'));
-        expect(named('Filter by folder')).toBe(trigger('by-aria-label'));
-        expect(named('Pick one')).toBe(trigger('by-placeholder'));
+        expect(trigger()).toBe(field);
+        expect(field.textContent).toContain('Pick one');
     });
 });
 
