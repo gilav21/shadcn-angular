@@ -9,7 +9,7 @@
 > No component, no template. `scheduler-views-spec.md` and
 > `scheduler-interaction-and-editing-spec.md` build on it.
 
-**Status:** in progress (tasks 1-2 done)
+**Status:** done (tasks 1-8; SonarQube deferred to the lead's wave gate)
 **Scope:** zoned date arithmetic, RFC 5545 recurrence (RRULE / EXDATE / RDATE /
 overrides), iCalendar import/export, localized recurrence text, event layout
 (time-grid overlap packing, month-row bar packing).
@@ -360,10 +360,10 @@ the scheduler component — verify with the "files[] covers disk" check from
 | 2 | Implement `types.ts`, `zoned.ts`, `week-start.ts`; record Temporal support finding in the log | UC-1…UC-4 | ✅ Done | 2026-12-04 21:59 | 92 | Intl offsets with ±1-day candidate offsets resolve gaps and repeats per RFC 5545 in one small function. The first fallback table was CLDR-from-memory and wrong for AE/CN; it is now checked against the engine for every region. |
 | 3 | Write failing tests T-6…T-11, T-19 | UC-5…UC-10 | ✅ Done | 2026-12-04 22:13 | 92 (gated with task 4) | All 35 RFC 5545 §3.8.5.3 examples as data, checked line by line against the RFC by the reviewer. The first property test reused the implementation's ordinal logic; it now compares against an independent day-by-day oracle with unordered BY* lists. |
 | 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ✅ Done | 2026-12-04 22:13 | 92 | Three review rounds found real bugs (BYMONTH order, `COUNT=5=6`, a DST-gap split repeating at the wrong wall time); each was fixed for its class with a test. The window jump for uncounted rules keeps far-future windows cheap without walking from DTSTART. |
-| 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ⬜ Not started | — | — | — |
-| 6 | Write T-13…T-15; implement `ics.ts` incl. Windows-zone mapping | UC-12, UC-13 | ⬜ Not started | — | — | — |
-| 7 | ~~Write T-16, T-17 + §2.3 perf tests; implement `layout.ts`~~ ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` task 6 (revision 2). Do only the §2.3 perf tests for expansion here. | UC-14, UC-15 (moved) | ⬜ Not started | — | — | — |
-| 8 | Mutation check (§2.5), barrel + JSDoc examples, log results | all | ⬜ Not started | — | — | — |
+| 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ✅ Done | 2026-12-10 09:28 | 92 (round 2) | Reading BY* lists as sets and naming only the dates a rule produces turned many special cases into one rule; the locale-function design let Hebrew inflect duals and ordinals. The Hebrew still needs a native speaker's review (§3.6). |
+| 6 | Write T-13…T-15; implement `ics.ts` incl. Windows-zone mapping | UC-12, UC-13 | ✅ Done | 2026-12-10 09:28 | 92 (round 3, gated with tasks 7-8) | The `parseICS(toICS(x))` round trip found most export bugs (DST folds, UTC ends, escaping), and VTIMEZONE rules derived from Intl stay right past the sampled years. A round trip can hide a lenient reader, so the escaped UID is now also pinned literally. |
+| 7 | ~~Write T-16, T-17 + §2.3 perf tests; implement `layout.ts`~~ ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` task 6 (revision 2). Do only the §2.3 perf tests for expansion here. | UC-14, UC-15 (moved) | ✅ Done | 2026-12-10 09:28 | 92 (gated with task 6) | Measuring first showed a 10× miss; offsets memoized per zone and UTC day brought p95 to ~15 ms against the 30 ms budget. An hour bucket, the spec's first idea, is wrong for zones that change mid-UTC-hour. |
+| 8 | Mutation check (§2.5), barrel + JSDoc examples, log results | all | ✅ Done | 2026-12-10 09:28 | 92 (gated with task 6) | All five applicable mutations were killed; the layout one moved with layout. A later review found a break the round trip hid (unescaped `;` in UID), so round-trip tests alone are not a mutation guard. |
 
 ## Definition of Done (per task)
 
@@ -569,3 +569,11 @@ _(append-only; never delete entries)_
       of zones whose changes follow no fixed rule.
     - A `"` in a CN is written as `'`, and RFC 6868 caret escapes are not
       decoded.
+- **2026-12-10 — rows 5-8 recorded after the master merge.** The earlier run
+  stopped before recording them. Task 5 scored 92 in review round 2. Tasks 6-8
+  scored 92 in round 3, and its one finding (the UID's `;` escape was not
+  pinned) was fixed in `1c09c286`. After merging origin/master (`671f7962`,
+  which left `lib/scheduler` untouched) and running `npm ci`: 67 tests pass, `lib/scheduler/**`
+  is at 100% statements, branches, functions and lines, `npm run lint` has 0
+  errors (its 3 warnings are in master's CLI code), and `npm run typecheck`
+  has 0 errors. DoD item 4 (SonarQube) is **deferred to the lead's wave gate**.
