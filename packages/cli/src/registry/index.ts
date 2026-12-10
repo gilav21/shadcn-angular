@@ -845,7 +845,7 @@ export const registry = defineRegistry({
     description: 'Custom dropdown select with grouped, searchable, keyboard-navigable options.',
     tags: ['select', 'dropdown', 'combobox', 'picker', 'options'],
     files: ['select/index.ts', 'select/select.component.css', 'select/select.component.ts', 'select/sub/select-content.component.ts', 'select/sub/select-group.component.ts', 'select/sub/select-item.component.css', 'select/sub/select-item.component.ts', 'select/sub/select-label.component.ts', 'select/sub/select-separator.component.ts', 'select/sub/select-trigger.component.css', 'select/sub/select-trigger.component.ts', 'select/sub/select-value.component.ts'],
-    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'ime.ts', 'overlay-stack.service.ts', 'typeahead.ts'],
     dependencies: ['skeleton', 'spinner'],
     testFiles: ['select/select.component.spec.ts', 'select/select.coverage.spec.ts'],
   },

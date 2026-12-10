@@ -1,5 +1,4 @@
 import {
-    AfterViewInit,
     ChangeDetectionStrategy,
     Component,
     computed,
@@ -7,6 +6,7 @@ import {
     inject,
     input,
     OnDestroy,
+    OnInit,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { SELECT } from '../select.component';
@@ -37,7 +37,7 @@ import { SELECT } from '../select.component';
         '(click)': 'onClick()',
     },
 })
-export class SelectItemComponent implements AfterViewInit, OnDestroy {
+export class SelectItemComponent implements OnInit, OnDestroy {
     private readonly select = inject(SELECT, { optional: true });
     private readonly el = inject(ElementRef);
 
@@ -75,7 +75,12 @@ export class SelectItemComponent implements AfterViewInit, OnDestroy {
         );
     });
 
-    ngAfterViewInit(): void {
+    /**
+     * Registers on init, not after the view: `ui-select-value` reads the item's
+     * text to show the selection, and it is refreshed before this item's
+     * after-view hook would run.
+     */
+    ngOnInit(): void {
         this.select?.registerItem(this.value(), this.el.nativeElement);
     }
 

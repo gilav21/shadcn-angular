@@ -2202,7 +2202,8 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
-      "overlay-stack.service.ts"
+      "overlay-stack.service.ts",
+      "typeahead.ts"
     ],
     "dependencies": [
       "skeleton",

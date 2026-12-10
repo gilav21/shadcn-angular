@@ -20,6 +20,7 @@ import { cn, isRtl } from '../../lib/utils';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
+import { jumpIndex, Typeahead } from '../../lib/typeahead';
 
 export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
 
@@ -34,6 +35,11 @@ export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
 export function revealSelectOption(list: HTMLElement, option: HTMLElement): void {
     const listBottom = list.getBoundingClientRect().top + list.clientTop + list.clientHeight;
     list.scrollTop += Math.max(0, option.getBoundingClientRect().bottom - listBottom);
+}
+
+/** The visible text of a projected `<ui-select-item>`, whitespace collapsed. */
+export function selectItemText(item: HTMLElement): string {
+    return (item.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
 @Component({
@@ -267,6 +273,14 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     });
 
     private readonly itemElements = new Map<string, HTMLElement>();
+    /** Bumped when an item registers or leaves, so a label read from {@link itemElements} stays current. */
+    private readonly itemsVersion = signal(0);
+
+    /**
+     * Type-to-find state, shared by the closed trigger and the open list so a
+     * search started on one carries on in the other.
+     */
+    readonly typeahead = new Typeahead();
 
     @ViewChild('contentEl') contentEl?: ElementRef<HTMLElement>;
 
@@ -484,11 +498,25 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      */
     registerItem(value: string, element: HTMLElement): void {
         this.itemElements.set(value, element);
+        this.itemsVersion.update(v => v + 1);
     }
 
     /** Undoes {@link registerItem} when a projected item is destroyed. */
     unregisterItem(value: string): void {
         this.itemElements.delete(value);
+        this.itemsVersion.update(v => v + 1);
+    }
+
+    /**
+     * The visible text of the projected item registered under `value`, or
+     * `undefined` when there is none. Reactive to items coming and going; the
+     * text itself is read when the selection or the item set changes, so a label
+     * that changes on its own needs `ui-select-value`'s `displayValue`.
+     */
+    itemLabel(value: unknown): string | undefined {
+        this.itemsVersion();
+        const item = this.itemElements.get(String(value));
+        return item ? selectItemText(item) : undefined;
     }
 
     /**
@@ -532,7 +560,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      * {@link isDisabled}.
      */
     onTriggerKeyDown(event: KeyboardEvent): void {
-        if (this.isDisabled()) return;
+        if (this.isDisabled() || this.typeaheadFromTrigger(event)) return;
 
         switch (event.key) {
             case 'Enter':
@@ -545,6 +573,33 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
                 }
                 break;
         }
+    }
+
+    /**
+     * Typing on the closed trigger picks the row whose label starts with what
+     * was typed, as a native `<select>` does, in data-driven and projected mode
+     * alike. Returns `true` when the key was typing and is consumed; an open
+     * select leaves typing to its list.
+     */
+    typeaheadFromTrigger(event: KeyboardEvent): boolean {
+        if (this.open()) return false;
+        const rows = this.isDataDriven()
+            ? this.options().map(option => ({
+                value: this.getValue(option) as T,
+                label: this.getDisplayValue(option),
+                disabled: this.isOptionDisabled(option),
+            }))
+            : [...this.itemElements].map(([value, item]) => ({
+                value: value as T,
+                label: selectItemText(item),
+                disabled: item.hasAttribute('data-disabled'),
+            }));
+        const current = rows.findIndex(row => row.value === this.internalValue());
+        const target = this.typeahead.handle(event, rows.map(row => row.label), current, i => !rows[i].disabled);
+        if (target === null) return false;
+        event.preventDefault();
+        if (target >= 0) this.commit(rows[target].value);
+        return true;
     }
 
     private findNextEnabledIndex(startIndex: number, direction: 1 | -1): number {
@@ -582,11 +637,24 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         if (option !== undefined) this.selectOption(option);
     }
 
+    /** Typing, Home, End, PageUp and PageDown move the highlight; `true` when the key was one of them. */
+    private moveByKey(event: KeyboardEvent, opts: readonly T[], currentIndex: number): boolean {
+        const isEnabled = (i: number): boolean => !this.isOptionDisabled(opts[i]);
+        const labels = opts.map(option => this.getDisplayValue(option));
+        const target = this.typeahead.handle(event, labels, currentIndex, isEnabled)
+            ?? jumpIndex(event.key, currentIndex, opts.length, isEnabled);
+        if (target === null) return false;
+        event.preventDefault();
+        if (target >= 0) this.highlight(target);
+        return true;
+    }
+
     /**
      * Listbox key handler for data-driven mode: arrows move the highlighted row
      * and focus with it ({@link highlight}; skipping {@link disabledWith}
-     * options and stopping at the ends rather than wrapping), Enter/Space commit
-     * it, Escape and Tab close. The only Enter/Space handler, so one key press
+     * options and stopping at the ends rather than wrapping), Home/End/PageUp/
+     * PageDown jump, typing moves to the row whose label starts with it, Enter/Space
+     * commit it (Space is part of the search while one is under way), Escape and Tab close. The only Enter/Space handler, so one key press
      * commits exactly once. A no-op when {@link options} is empty.
      */
     onContentKeydown(event: KeyboardEvent): void {
@@ -594,6 +662,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         if (!opts.length) return;
 
         const currentIndex = this.focusedIndex();
+        if (this.moveByKey(event, opts, currentIndex)) return;
 
         switch (event.key) {
             case 'ArrowDown':
