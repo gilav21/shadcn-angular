@@ -82,9 +82,13 @@ describe('StepperComponent — data-driven public API', () => {
     expect(host.activeStep()).toBe(1);
     stepper.nextStep();
     expect(host.activeStep()).toBe(2);
-    stepper.nextStep();
-    expect(host.activeStep()).toBe(2);
     expect(host.last()).toBe(2);
+    // Clamped at the last step: nothing moved, so nothing is announced.
+    host.last.set(-1);
+    stepper.nextStep();
+    stepper.goToStep(2);
+    expect(host.activeStep()).toBe(2);
+    expect(host.last()).toBe(-1);
 
     stepper.prevStep();
     expect(host.activeStep()).toBe(1);

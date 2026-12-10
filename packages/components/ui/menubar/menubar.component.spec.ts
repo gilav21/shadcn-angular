@@ -509,6 +509,14 @@ describe('Menubar content keyboard navigation', () => {
         expect(document.activeElement).toBe(items[0].nativeElement);
     });
 
+    it('ArrowUp from the panel itself, outside the ring, lands on the last item', () => {
+        const items = fixture.debugElement.queryAll(By.css('[data-slot="menubar-item"]:not([data-disabled])'));
+        const panel = fixture.debugElement.query(By.css('[data-slot="menubar-content"]')).nativeElement as HTMLElement;
+        panel.focus();
+        keydown(panel, 'ArrowUp');
+        expect(document.activeElement).toBe(items.at(-1)!.nativeElement);
+    });
+
     it('closes the menu and refocuses the trigger on Escape', () => {
         const menu = menuInstance(fixture);
         const contentEl = fixture.debugElement.query(By.css('[data-slot="menubar-content"]')).nativeElement as HTMLElement;

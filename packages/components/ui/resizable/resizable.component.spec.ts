@@ -463,7 +463,7 @@ describe('Resizable panel limits and state', () => {
         return panels;
     };
 
-    it('refuses a drag that would take a panel past its own minSize', async () => {
+    it('settles a drag that overshoots a panel minSize on that limit', async () => {
         const fixture = await setupLimitsFixture();
         const panels = startHorizontalDrag(fixture);
 
@@ -473,18 +473,20 @@ describe('Resizable panel limits and state', () => {
 
         document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 350, clientY: 0 }));
         fixture.detectChanges();
-        expect(panels[0].nativeElement.style.flexBasis).toBe('45%');
+        expect(panels[0].nativeElement.style.flexBasis).toBe('40%');
+        expect(panels[1].nativeElement.style.flexBasis).toBe('60%');
 
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
-    it('refuses a drag that would take a panel past its own maxSize', async () => {
+    it('settles a drag that overshoots a panel maxSize on that limit', async () => {
         const fixture = await setupLimitsFixture();
         const panels = startHorizontalDrag(fixture);
 
         document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 750, clientY: 0 }));
         fixture.detectChanges();
-        expect(panels[0].nativeElement.style.flexBasis).toBe('50%');
+        expect(panels[0].nativeElement.style.flexBasis).toBe('70%');
+        expect(panels[1].nativeElement.style.flexBasis).toBe('30%');
 
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });

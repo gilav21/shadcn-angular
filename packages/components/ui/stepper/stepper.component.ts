@@ -201,7 +201,14 @@ export class StepperComponent {
     // back to the step it was deciding about, emitting a second `stepChange`.
     const token = ++this.guardToken;
 
-    if (!guard || index === from) {
+    if (index === from) {
+      // Already there: nothing moves, so nothing is announced. The bump above still
+      // cancels an in-flight guard, which was deciding about a move away from here.
+      this._guardPending.set(false);
+      return;
+    }
+
+    if (!guard) {
       this._guardPending.set(false);
       this.commitStep(index);
       return;
@@ -249,6 +256,7 @@ export class StepperComponent {
   /** Advances one step. Skips the {@link linear} gate (advancing by one is what linear mode allows) but is still subject to {@link canLeave}. Clamped at the last step (counted from {@link steps} in simple mode, from the projected items otherwise). This is the only way forward when {@link linear} is set. */
   nextStep(): void {
     const count = this.steps().length > 0 ? this.steps().length : this.items().length;
+    if (count === 0) return;
     const next = Math.min(this.activeStep() + 1, count - 1);
     // Not goToStep: canNavigateTo also drives the triggers' disabled state, so widening it to active+1 would make the next step clickable in linear mode.
     this.moveTo(next);

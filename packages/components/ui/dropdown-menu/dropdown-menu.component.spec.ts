@@ -405,6 +405,17 @@ describe('DropdownMenu with three enabled items', () => {
         key(list[0], 'ArrowUp');
         expect(document.activeElement).toBe(list[2]);
     });
+
+    it('ArrowUp from the panel itself, outside the ring, lands on the last row', async () => {
+        const fixture = await mount(ThreeItemHostComponent);
+        openRoot(fixture);
+        vi.advanceTimersByTime(50);
+        const list = enabledItems(fixture);
+
+        menuContent(fixture).focus();
+        key(menuContent(fixture), 'ArrowUp');
+        expect(document.activeElement).toBe(list[2]);
+    });
 });
 
 describe('DropdownMenuService without a registered root', () => {
