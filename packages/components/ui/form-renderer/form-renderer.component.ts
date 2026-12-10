@@ -113,6 +113,8 @@ export class FormRendererComponent implements FormRendererContext {
     /** The last value the renderer itself produced; any other value was written from outside. */
     private produced: FormValue | undefined;
     protected readonly announcement = signal('');
+    /** The step just moved to, spoken but not shown: the stepper already shows it. */
+    protected readonly stepStatus = signal('');
 
     private readonly step = signal(0);
     /** The step shown, for a schema with `steps`. Moves only through {@link nextStep} (which checks the step), {@link previousStep} and a submit. */
@@ -238,7 +240,7 @@ export class FormRendererComponent implements FormRendererContext {
      * next step and announces it. Returns whether it moved.
      */
     nextStep(): boolean {
-        if (!this.stepped() || this.lastStep()) return false;
+        if (this.lastStep()) return false;
         const keys = this.stepKeys()[this.activeStep()] ?? [];
         if (!this.checkFields(keys)) return false;
         this.showStep(this.activeStep() + 1);
@@ -260,7 +262,10 @@ export class FormRendererComponent implements FormRendererContext {
         if (!this.valid()) {
             const errors = this.errors();
             const firstStep = this.stepKeys().findIndex((keys) => keys.some((key) => key in errors));
-            if (firstStep >= 0) this.step.set(firstStep);
+            if (firstStep >= 0 && firstStep !== this.activeStep()) {
+                this.step.set(firstStep);
+                this.stepStatus.set(this.stepText(firstStep));
+            }
             this.reportErrors(Object.keys(errors).length);
             return false;
         }
@@ -276,6 +281,7 @@ export class FormRendererComponent implements FormRendererContext {
         this.produced = this.value();
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
         this.announcement.set('');
+        this.stepStatus.set('');
         this.step.set(0);
         this.rebuilds.update((count) => count + 1);
     }
@@ -314,9 +320,13 @@ export class FormRendererComponent implements FormRendererContext {
      */
     private showStep(index: number): void {
         this.step.set(index);
-        const step = this.stepConfigs()[index];
-        this.announcement.set(step ? `${interpolate(this.t().stepOf, { current: index + 1, total: this.stepConfigs().length })}: ${step.title}` : '');
+        this.stepStatus.set(this.stepText(index));
         afterNextRender(() => focusWithin(this.host.nativeElement.querySelector('[data-slot="form-renderer-nodes"]')), { injector: this.injector });
+    }
+
+    private stepText(index: number): string {
+        const steps = this.stepConfigs();
+        return interpolate(this.t().stepOf, { current: index + 1, total: steps.length, title: steps[index]?.title ?? '' });
     }
 
     /** Announces how many fields need attention, then focuses the first of them once it is rendered. */

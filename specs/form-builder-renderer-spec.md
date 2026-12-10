@@ -601,3 +601,19 @@ Mutation check: **27/27 killed**. **Follow-ups outside this spec:**
 - The error summary has only one/other forms, but Russian and Arabic need more
   plural categories. This goes to task 6, together with the localization work
   (`Intl.PluralRules`).
+
+**Review round 2 (task 4): 89.** Fixed:
+- The step announcement is a locale string with `{title}`. French punctuates
+  it as " : ".
+- The announcement has its own `sr-only` live region, so the visible summary no
+  longer repeats the stepper.
+- A direct `submit()` on an earlier step announces the step it moves to, as
+  well as the count of the whole form.
+- Back is disabled with the form.
+- Four-column sections use two columns from sm to md, and four from md up. At
+  640 px a four-column track was about 130 px, too narrow for phone and
+  currency controls.
+- T-8 pins the fixed count of 5.
+
+Mutation check: **29/29 killed**. The added breaks: four columns before md; an
+early submit not announcing its step.

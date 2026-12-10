@@ -23,7 +23,7 @@
     </div>
     <div data-slot="form-renderer-actions">
       @if (stepped() && activeStep() > 0) {
-        <ui-button data-slot="form-renderer-back" type="button" variant="outline" (clicked)="previousStep()">{{ t().back }}</ui-button>
+        <ui-button data-slot="form-renderer-back" type="button" variant="outline" [disabled]="formDisabled()" (clicked)="previousStep()">{{ t().back }}</ui-button>
       }
       @if (stepped() && !lastStep()) {
         <ui-button data-slot="form-renderer-next" type="submit" [disabled]="formDisabled()">{{ t().next }}</ui-button>
@@ -36,6 +36,7 @@
     </div>
   }
   <p data-slot="form-renderer-summary" aria-live="polite" class="text-sm">{{ announcement() }}</p>
+  <p data-slot="form-renderer-step-status" aria-live="polite" class="sr-only">{{ stepStatus() }}</p>
 </form>
 
 <ng-template #nodeList let-nodes>

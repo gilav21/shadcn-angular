@@ -42,7 +42,7 @@
         clip-path: inset(50%);
     }
 
-    /* Columns from sm up; below it every section is one column. A span wider than its section fills the row. */
+    /* Columns from sm up (four from md); below sm every section is one column. A span wider than its section fills the row. */
     @media (min-width: 640px) {
         [data-slot="form-renderer-grid"][data-columns="2"] {
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -52,23 +52,32 @@
             grid-template-columns: repeat(3, minmax(0, 1fr));
         }
 
+        /* Four columns of a phone-width tablet are too narrow for a phone or currency control: two until md. */
+        [data-slot="form-renderer-grid"][data-columns="4"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        [data-slot="form-renderer-grid"][data-columns="3"] > [data-span="2"] {
+            grid-column: span 2 / span 2;
+        }
+
+        [data-slot="form-renderer-grid"]:is([data-columns="2"], [data-columns="4"]) > :is([data-span="2"], [data-span="3"], [data-span="4"]),
+        [data-slot="form-renderer-grid"][data-columns="3"] > :is([data-span="3"], [data-span="4"]) {
+            grid-column: 1 / -1;
+        }
+    }
+
+    @media (min-width: 768px) {
         [data-slot="form-renderer-grid"][data-columns="4"] {
             grid-template-columns: repeat(4, minmax(0, 1fr));
         }
 
-        [data-slot="form-renderer-grid"][data-columns="3"] > [data-span="2"],
         [data-slot="form-renderer-grid"][data-columns="4"] > [data-span="2"] {
             grid-column: span 2 / span 2;
         }
 
         [data-slot="form-renderer-grid"][data-columns="4"] > [data-span="3"] {
             grid-column: span 3 / span 3;
-        }
-
-        [data-slot="form-renderer-grid"][data-columns="2"] > :is([data-span="2"], [data-span="3"], [data-span="4"]),
-        [data-slot="form-renderer-grid"][data-columns="3"] > :is([data-span="3"], [data-span="4"]),
-        [data-slot="form-renderer-grid"][data-columns="4"] > [data-span="4"] {
-            grid-column: 1 / -1;
         }
     }
 }

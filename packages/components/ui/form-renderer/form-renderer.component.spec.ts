@@ -421,6 +421,7 @@ describe('T-13 accessibility wiring', () => {
 });
 
 const button = (slot: string): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(`[data-slot="${slot}"] button`);
+const stepStatus = (): string => root().querySelector('[data-slot="form-renderer-step-status"]')?.textContent?.trim() ?? '';
 const summaryText = (): string => root().querySelector('[data-slot="form-renderer-summary"]')?.textContent?.trim() ?? '';
 const shownErrors = (): number => root().querySelectorAll('[data-slot="field-error"]').length;
 
@@ -454,12 +455,12 @@ describe('T-7 steps', () => {
         // Checking a step touches only its own fields.
         expect(shownErrors()).toBe(0);
         // The step change is announced, and focus moves into the new step: the button pressed may be gone.
-        expect(summaryText()).toBe('Step 2 of 3: Details');
+        expect(stepStatus()).toBe('Step 2 of 3: Details');
         expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
 
         await press('form-renderer-back');
         expect(nativeIn('policyNumber').value).toBe('hm-123456');
-        expect(summaryText()).toBe('Step 1 of 3: Policy');
+        expect(stepStatus()).toBe('Step 1 of 3: Policy');
         expect(document.activeElement).toBe(nativeIn('policyNumber'));
         await press('form-renderer-next');
         // A completed step's trigger goes back to it; a later one is out of reach until Next passes.
@@ -496,6 +497,9 @@ describe('T-7 steps', () => {
         expect(host.submitted).toEqual([]);
         expect(fieldOf('amount')).not.toBeNull();
         expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
+        // amount and description here, signature and agree on the last step.
+        expect(stepStatus()).toBe('Step 2 of 3: Details');
+        expect(summaryText()).toBe('4 fields need attention');
 
         renderer().reset();
         await settle();
@@ -523,7 +527,8 @@ describe('T-8 submit, reset, focus', () => {
         await settle();
         expect(host.submitted).toEqual([]);
         expect(document.activeElement).toBe(nativeIn('firstName'));
-        expect(summaryText()).toBe(`${Object.keys(validateFormValue(JOB_APPLICATION, host.value())).length} fields need attention`);
+        // firstName, lastName, email, cv and skills (one of the two it needs).
+        expect(summaryText()).toBe('5 fields need attention');
         expect(fieldOf('lastName')?.querySelector('[data-slot="field-error"]')).not.toBeNull();
 
         await render({

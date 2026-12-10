@@ -2646,31 +2646,31 @@
       "lines": 94
     },
     "form-renderer/form-renderer.component.browser.spec.ts": {
-      "bytes": 4298,
-      "lines": 104
+      "bytes": 4624,
+      "lines": 110
     },
     "form-renderer/form-renderer.component.css": {
-      "bytes": 2311,
-      "lines": 74
+      "bytes": 2612,
+      "lines": 83
     },
     "form-renderer/form-renderer.component.html": {
-      "bytes": 2991,
-      "lines": 69
+      "bytes": 3120,
+      "lines": 70
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 31011,
-      "lines": 560
+      "bytes": 31344,
+      "lines": 565
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 16769,
-      "lines": 368
+      "bytes": 17119,
+      "lines": 378
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3100,
       "lines": 70
     },
     "form-renderer/form-renderer.locales.ts": {
-      "bytes": 9540,
+      "bytes": 9633,
       "lines": 234
     },
     "form-renderer/index.ts": {
