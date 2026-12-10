@@ -3,17 +3,19 @@ import { SCHEDULER_EVENT_ADAPTER } from './adapter';
 import { expandWindows } from './markings';
 import type { Interval, SchedulerMarking } from './markings';
 import { toOccurrences } from './occurrences';
-import { evaluateRules } from './rules';
+import { evaluateRules, previewChange } from './rules';
 import type { RuleLevel, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
-import { concurrency, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
+import { measurePerPeriod } from './rule-measures';
+import { concurrency, coverage, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_HOURS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
 import type { Appt } from './__fixtures__/clinic-appointments';
-import { ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, berlin } from './__fixtures__/hospital-roster';
+import { ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, WARDS, berlin } from './__fixtures__/hospital-roster';
 import type { Shift } from './__fixtures__/hospital-roster';
 import { GROUP_SIZE, ROOM_SEATS, TIMETABLE_LECTURES, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
 import type { Lecture } from './__fixtures__/university-timetable';
 import type { SchedulerEvent } from './types';
+import { zonedParts } from './zoned';
 
 const ROSTER_RANGE = { start: Date.parse('2026-03-15T23:00:00Z'), end: Date.parse('2026-03-29T00:00:00Z') };
 const CLINIC_WEEK = { start: jerusalem(6, 0), end: jerusalem(13, 0) };
@@ -230,6 +232,24 @@ describe('totals per period', () => {
             .toEqual([[11 * 60, ['mar', 'mar-extra'], ['2026-02-28T23:00:00.000Z', '2026-03-31T22:00:00.000Z']]]);
     });
 
+    it('measurePerPeriod gives the totals the rule checks, for display; ctx.measure gives a custom rule the same', () => {
+        const { occurrences } = toOccurrences(ROSTER_SHIFTS, shiftAdapter, ROSTER_RANGE, ROSTER_ZONE);
+        const mondays = [Date.parse('2026-03-16T00:00:00+01:00'), Date.parse('2026-03-23T00:00:00+01:00')];
+        // w11 works a 6 h Saturday on top of week 1; w12 splits Wednesday 18 March into two shifts.
+        expect(measurePerPeriod(occurrences, { dimension: 'worker', period: 'week', zone: ROSTER_ZONE }).get('w11')).toEqual([{ periodStart: mondays[0], value: 46 * 60 }, { periodStart: mondays[1], value: 40 * 60 }]);
+        expect(measurePerPeriod(occurrences, { dimension: 'worker', period: 'week', measure: 'count', zone: ROSTER_ZONE }).get('w12')).toEqual([{ periodStart: mondays[0], value: 6 }, { periodStart: mondays[1], value: 5 }]);
+        // A key listed twice on one item counts once.
+        const twice = occurrences.map(occurrence => ({ ...occurrence, dimensions: { ...occurrence.dimensions, worker: [...occurrence.dimensions['worker'], ...occurrence.dimensions['worker']] } }));
+        expect(measurePerPeriod(twice, { dimension: 'worker', period: 'week', measure: 'count', zone: ROSTER_ZONE }).get('w12')).toEqual([{ periodStart: mondays[0], value: 6 }, { periodStart: mondays[1], value: 5 }]);
+        const shortWeeks: SchedulerRule<Shift> = {
+            id: 'short-weeks',
+            check: ctx => [...ctx.measure({ dimension: 'worker', period: 'week' })].flatMap(([key, weeks]) =>
+                weeks.filter(week => week.value < 40 * 60).map(week => ctx.violation({ key, message: `${key}: ${week.value / 60} h from ${iso(week.periodStart)}` }))),
+        };
+        // w09 is on vacation in week 2 but for one shift; the week starts on the options' Monday.
+        expect(roster([shortWeeks]).map(v => v.message)).toEqual([`w09: 8 h from ${iso(mondays[1])}`]);
+    });
+
     it('levels on a total report the highest level reached, with its own actions and message', () => {
         const hours = maxMinutesPerPeriod<Shift>({
             dimension: 'worker', period: 'week', max: 40 * 60,
@@ -270,6 +290,10 @@ describe('rule options', () => {
         const shifts = [nurse('a', 'w01', berlin(18, 6), berlin(18, 10)), { ...nurse('b', 'w01', berlin(18, 10, 30), berlin(18, 14)), wardId: 'ward-c' }];
         expect(roster([travel], shifts).map(v => [v.value, v.bound])).toEqual([[30, 60]]);
         expect(roster([travel], [shifts[0], { ...shifts[1], wardId: 'ward-a' }])).toEqual([]);
+        // Asymmetric: the way out to Ward C takes an hour, the way back a quarter of one; the function gets the pair in time order.
+        const oneWay = minGap<Shift>({ dimension: 'worker', minutes: (...[, next]) => (next.wardId === 'ward-c' ? 60 : 15) });
+        expect(roster([oneWay], shifts).map(v => [v.value, v.bound])).toEqual([[30, 60]]);
+        expect(roster([oneWay], [{ ...shifts[0], wardId: 'ward-c' }, { ...shifts[1], wardId: 'ward-a' }])).toEqual([]);
         // Of two upper-bound levels, the tighter one ranks higher wherever it is listed: a 30 min gap is critical.
         const tiers = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: 60, severity: 'error', label: 'critical' }, { below: 120, severity: 'warning', label: 'short' }] });
         expect(roster([tiers], shifts).map(v => [v.level?.label, v.bound])).toEqual([['critical', 60]]);
@@ -279,5 +303,53 @@ describe('rule options', () => {
         // The upper edge may be inclusive; a level with no upper edge names its floor.
         const gapWith = (level: RuleLevel): number | undefined => roster([minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [level] })], shifts)[0].bound;
         expect([gapWith({ atLeast: 15, atMost: 44, severity: 'info' }), gapWith({ atLeast: 15, severity: 'info' })]).toEqual([44, 15]);
+    });
+});
+
+describe('coverage (T-22)', () => {
+    const hourOf = (at: number): number => zonedParts(at, ROSTER_ZONE).hour;
+    // Ward A needs 3 nurses at night; Ward C needs 2 from 07:00; every ward needs 1.
+    const minimum = (ward: string, at: number): number => {
+        if (ward === 'ward-a' && (hourOf(at) >= 22 || hourOf(at) < 6)) return 3;
+        return ward === 'ward-c' && hourOf(at) >= 7 ? 2 : 1;
+    };
+    const tuesdayMorning = { start: Date.parse(berlin(17, 0)), end: Date.parse(berlin(17, 8)) };
+    const options: RulesOptions<Shift> = { adapter: shiftAdapter, zone: ROSTER_ZONE, range: tuesdayMorning, weekStartsOn: 1, keys: () => [...WARDS, 'ward-d'] };
+    const rules = [coverage<Shift>({ dimension: 'ward', min: minimum })];
+    const { occurrences } = toOccurrences(ROSTER_SHIFTS, shiftAdapter, tuesdayMorning, ROSTER_ZONE);
+    const gaps = (violations: readonly SchedulerViolation[]) => violations.map(v => [v.key, ...span(v.range), v.value, v.bound, v.occurrenceKeys.length]);
+
+    it('reports each run below the minimum as a violation of the ward alone, with its exact range, listed by key', () => {
+        // Three night nurses in Ward A is a conflict of its items: it stays out of byKey.
+        const crowded = concurrency<Shift>({ dimension: 'ward', levels: [{ atLeast: 3, severity: 'info' }] });
+        expect(evaluateRules(occurrences, [crowded, ...rules], options).byKey.get('ward')?.get('ward-a')?.map(v => v.ruleId)).toEqual(['coverage:ward']);
+        const { violations, byKey } = evaluateRules(occurrences, rules, options);
+        // Ward A: w03 leaves at 02:00, two night nurses stay until 06:00. Ward C: one early nurse from 07:00. Ward D: no shifts at all.
+        expect(gaps(violations)).toEqual([
+            ['ward-a', iso(Date.parse(berlin(17, 2))), iso(Date.parse(berlin(17, 6))), 2, 3, 0],
+            ['ward-c', iso(Date.parse(berlin(17, 7))), iso(Date.parse(berlin(17, 8))), 1, 2, 0],
+            ['ward-d', iso(tuesdayMorning.start), iso(tuesdayMorning.end), 0, 1, 0],
+        ]);
+        expect(violations[0].message).toMatch(/^ward-a: 2, below the minimum of 3, /);
+        expect([...(byKey.get('ward')?.keys() ?? [])]).toEqual(['ward-a', 'ward-c', 'ward-d']);
+        expect(byKey.get('ward')?.get('ward-a')).toEqual([violations[0]]);
+        // A range starting mid-hour reports nothing before its start, and still reads the minimum on the hour inside it.
+        const fromHalfPastFive = { ...options, range: { start: Date.parse(berlin(17, 5, 30)), end: tuesdayMorning.end } };
+        expect(gaps(evaluateRules(occurrences, rules, fromHalfPastFive).violations.filter(v => v.key !== 'ward-d'))).toEqual([
+            ['ward-a', iso(Date.parse(berlin(17, 5, 30))), iso(Date.parse(berlin(17, 6))), 2, 3, 0],
+            ['ward-c', iso(Date.parse(berlin(17, 7))), iso(Date.parse(berlin(17, 8))), 1, 2, 0],
+        ]);
+        // With no key universe given, only wards with shifts are checked.
+        expect(evaluateRules(occurrences, rules, { ...options, keys: undefined }).violations.map(v => v.key)).toEqual(['ward-a', 'ward-c']);
+    });
+
+    it('previewChange: a fourth nurse closes the gap; a nurse calling in sick widens it, at the lowest count', () => {
+        const state = { occurrences, rules, options };
+        const extra = toOccurrences([{ ...ROSTER_SHIFTS[0], id: 'cover', workerId: 'w05', wardId: 'ward-a', startsAt: berlin(17, 2), endsAt: berlin(17, 6) }], shiftAdapter, tuesdayMorning, ROSTER_ZONE).occurrences;
+        const covered = previewChange(state, { add: extra });
+        expect([gaps(covered.removed), covered.added]).toEqual([[['ward-a', iso(Date.parse(berlin(17, 2))), iso(Date.parse(berlin(17, 6))), 2, 3, 0]], []]);
+        // w10's night (Monday 22:00 – Tuesday 06:00) is dropped: 2 nurses until 02:00, then 1.
+        const sick = previewChange(state, { remove: ['w10-16-night'] });
+        expect(gaps(sick.added)).toEqual([['ward-a', iso(tuesdayMorning.start), iso(Date.parse(berlin(17, 6))), 1, 3, 0]]);
     });
 });

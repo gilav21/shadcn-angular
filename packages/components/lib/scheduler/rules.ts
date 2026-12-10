@@ -12,7 +12,8 @@ import { expandMarkings, intersects } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
-import { MINUTE } from './rule-measures';
+import { MINUTE, measurePerPeriod } from './rule-measures';
+import type { MeasurePerPeriodOptions, PeriodValue } from './rule-measures';
 import { ruleMessages } from './rules.locales';
 import type { RuleMessages } from './rules.locales';
 import type { Weekday } from './types';
@@ -129,6 +130,8 @@ export interface RuleContext<T> {
     keys(dimension: string): readonly string[] | undefined;
     /** The record of a key (the options' `keyData`). */
     keyData(dimension: string, key: string): unknown;
+    /** `measurePerPeriod` over the rule's occurrences, in the display zone and week. */
+    measure(options: Omit<MeasurePerPeriodOptions, 'zone' | 'weekStartsOn'>): Map<string, PeriodValue[]>;
     violation(input: ViolationInput<T>): SchedulerViolation;
 }
 
@@ -192,6 +195,11 @@ export interface RuleEvaluation {
     violations: SchedulerViolation[];
     /** Each occurrence's violations by occurrence key. */
     byOccurrence: ReadonlyMap<string, readonly SchedulerViolation[]>;
+    /**
+     * The violations of a key alone (no occurrences, such as a coverage gap),
+     * by dimension and then key, for a view to draw in the key's row.
+     */
+    byKey: ReadonlyMap<string, ReadonlyMap<string, readonly SchedulerViolation[]>>;
 }
 
 // ── Engine ──
@@ -374,6 +382,7 @@ function createContext<T>(rule: SchedulerRule<T>, occurrences: readonly Occurren
         dimensionKeys: (item, dimension) => env.adapter.dimensionKeys(item, dimension),
         keys: dimension => env.keys?.(dimension, range),
         keyData: (dimension, key) => env.keyData?.(dimension, key),
+        measure: options => measurePerPeriod(occurrences, { ...options, zone: env.zone, weekStartsOn: env.weekStartsOn }),
         violation: input => makeViolation(rule, input),
     };
 }
@@ -415,6 +424,18 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
     return violations.filter(violation => inView(violation, byKey, env.visible));
 }
 
+function indexByKey(violations: readonly SchedulerViolation[]): Map<string, Map<string, SchedulerViolation[]>> {
+    const index = new Map<string, Map<string, SchedulerViolation[]>>();
+    for (const violation of violations) {
+        const { dimension, key } = violation;
+        if (violation.occurrenceKeys.length > 0 || dimension === undefined || key === undefined) continue;
+        const keys = index.get(dimension) ?? new Map<string, SchedulerViolation[]>();
+        keys.set(key, [...(keys.get(key) ?? []), violation]);
+        index.set(dimension, keys);
+    }
+    return index;
+}
+
 function indexByOccurrence(violations: readonly SchedulerViolation[]): Map<string, SchedulerViolation[]> {
     const index = new Map<string, SchedulerViolation[]>();
     for (const violation of violations) {
@@ -439,7 +460,7 @@ function indexByOccurrence(violations: readonly SchedulerViolation[]): Map<strin
 export function evaluateRules<T>(occurrences: readonly Occurrence<T>[], rules: readonly SchedulerRule<T>[], options: RulesOptions<T>): RuleEvaluation {
     const env = environment(options);
     const violations = rules.flatMap(rule => runRule(rule, occurrences, env));
-    return { violations, byOccurrence: indexByOccurrence(violations) };
+    return { violations, byOccurrence: indexByOccurrence(violations), byKey: indexByKey(violations) };
 }
 
 /** Options of `validateSchedule`: the rules' options with the rules themselves and the display zone. */

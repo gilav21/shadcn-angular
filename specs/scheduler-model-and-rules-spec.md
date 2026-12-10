@@ -803,3 +803,26 @@ per key). Round 3's were fixed after the review with tests and a mutation
 check, not re-reviewed. Left open: the cross-zone all-day decision above
 belongs in the views spec (UC-5, T-5, T-7); it is recorded only here to keep
 this branch out of a spec other agents edit.
+
+**Task 7 decisions and spec bugs:**
+- *Already done by task 4:* weighted capacity (UC-21, as `concurrency` with
+  `weight`, T-23 = T-11), `maxPerPeriod` with `measure: 'count'` and days in
+  the display zone (T-24), and `minGap` with a pair function (T-25). Task 7
+  added an asymmetric pair (the function gets the pair in time order).
+- `coverage({ dimension, min })`: `min` is a `RuleBound`; a function of the
+  key and instant is read at every item edge and every whole hour of the
+  display zone, so a minimum may change on the hour with no item there. Each
+  run below the minimum is one violation of the key alone (no occurrences,
+  `key`, exact `range`, `value` = the fewest items in the run, `bound` = the
+  minimum where that was, unit `count`, the `belowMin` message). Keys come from
+  the options' `keys` when given, so a key with no items is reported; else
+  from the items. A zero-length item covers no time. No levels yet (task 8b
+  adds levels to every measurable rule).
+- `evaluateRules(...).byKey` is `Map<dimension, Map<key, violations>>` of the
+  key-level violations only (no occurrences); occurrence violations stay in
+  `byOccurrence`.
+- *Spec bug (UC-22):* `measurePerPeriod(occurrences, { dimension, period,
+  measure })` cannot count days without a zone. It takes `zone` and
+  `weekStartsOn` (default 1) and returns, per key, only the periods where the
+  key has some time or items. `ctx.measure(...)` fills both from the rule's
+  options. The totals live in `rule-measures.ts`, shared with `maxPerPeriod`.

@@ -109,3 +109,80 @@ export function splitByPeriod(interval: Interval, period: RulePeriod, clock: Per
     } while (start < interval.end);
     return shares;
 }
+
+/** What a total per period adds up: minutes (split at period boundaries) or items (by the period they start in). */
+export type PeriodMeasure = 'minutes' | 'count';
+
+/** One period's total of a key, with the items that make it. */
+export interface PeriodTotal<T> {
+    period: Interval;
+    value: number;
+    occurrences: Occurrence<T>[];
+}
+
+function addTo<T>(totals: Map<number, PeriodTotal<T>>, period: Interval, value: number, occurrence: Occurrence<T>): void {
+    const total = totals.get(period.start) ?? { period, value: 0, occurrences: [] };
+    total.value += value;
+    total.occurrences.push(occurrence);
+    totals.set(period.start, total);
+}
+
+/**
+ * The totals of `list` in each period it touches, by period start. A minutes
+ * total counts only the time inside the period, so a zero-length item adds
+ * nothing and is not listed; a count adds each item once, to the period it
+ * starts in.
+ */
+export function periodTotals<T>(list: readonly Occurrence<T>[], period: RulePeriod, measure: PeriodMeasure, clock: PeriodClock): PeriodTotal<T>[] {
+    const totals = new Map<number, PeriodTotal<T>>();
+    for (const occurrence of list) {
+        if (measure === 'count') {
+            const start = periodStart(occurrence.start, period, clock);
+            addTo(totals, periodRange({ start, end: start + 1 }, period, clock), 1, occurrence);
+            continue;
+        }
+        for (const share of splitByPeriod(occurrence, period, clock)) {
+            if (share.minutes > 0) addTo(totals, share.period, share.minutes, occurrence);
+        }
+    }
+    return [...totals.values()].sort((a, b) => a.period.start - b.period.start);
+}
+
+/** Options of `measurePerPeriod`. */
+export interface MeasurePerPeriodOptions {
+    dimension: string;
+    period: RulePeriod;
+    /** Default `'minutes'`. */
+    measure?: PeriodMeasure;
+    /** The zone days, weeks and months are counted in. */
+    zone: string;
+    /** Default 1 (Monday). */
+    weekStartsOn?: Weekday;
+}
+
+/** One period's total. */
+export interface PeriodValue {
+    periodStart: number;
+    value: number;
+}
+
+/**
+ * The same totals `maxPerPeriod` checks, for display: each key's minutes or
+ * items in each period, only the periods where it has some. The grouped views
+ * show them as "38 h / 40 h" beside a row.
+ *
+ * @example
+ * const hours = measurePerPeriod(occurrences, { dimension: 'worker', period: 'week', zone: 'Europe/Berlin' });
+ * hours.get('w01') // [{ periodStart: monday, value: 2400 }]
+ */
+export function measurePerPeriod<T>(occurrences: readonly Occurrence<T>[], options: MeasurePerPeriodOptions): Map<string, PeriodValue[]> {
+    const { dimension, period, measure = 'minutes', zone, weekStartsOn = 1 } = options;
+    const byKey = new Map<string, Occurrence<T>[]>();
+    for (const occurrence of occurrences) {
+        for (const key of new Set(occurrence.dimensions[dimension])) byKey.set(key, [...(byKey.get(key) ?? []), occurrence]);
+    }
+    return new Map([...byKey].map(([key, list]) => [
+        key,
+        periodTotals(list, period, measure, { zone, weekStartsOn }).map(total => ({ periodStart: total.period.start, value: total.value })),
+    ]));
+}

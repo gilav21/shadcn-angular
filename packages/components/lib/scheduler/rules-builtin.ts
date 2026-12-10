@@ -6,11 +6,12 @@
 import { expandWindows, markingsOn } from './markings';
 import type { Interval, MarkingOccurrence } from './markings';
 import type { Occurrence } from './occurrences';
-import { MINUTE, periodRange, periodStart, segments, splitByPeriod } from './rule-measures';
-import type { RulePeriod, Segment } from './rule-measures';
-import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, keysIn, levelEdge, resolveLevels } from './rules';
-import type { Duration, ResolvedLevel, RuleAction, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
+import { MINUTE, periodRange, periodTotals, segments } from './rule-measures';
+import type { PeriodMeasure, PeriodTotal, RulePeriod, Segment } from './rule-measures';
+import { boundValue, compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, keysIn, levelEdge, resolveLevels } from './rules';
+import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
+import { startOfDay } from './zoned';
 
 /** Options every built-in rule takes. */
 export interface BuiltinRuleOptions<T> {
@@ -289,38 +290,9 @@ export interface MaxPerPeriodOptions<T> extends BuiltinRuleOptions<T> {
     /** More than this is a violation. */
     max: number;
     /** `minutes` (split at period boundaries) or `count` (items by their start). Default `minutes`. */
-    measure?: 'minutes' | 'count';
+    measure?: PeriodMeasure;
     /** Levels on the total, replacing the single level above `max`. */
     levels?: readonly RuleLevel[];
-}
-
-interface PeriodTotal<T> {
-    period: Interval;
-    value: number;
-    occurrences: Occurrence<T>[];
-}
-
-function addTo<T>(totals: Map<number, PeriodTotal<T>>, period: Interval, value: number, occurrence: Occurrence<T>): void {
-    const total = totals.get(period.start) ?? { period, value: 0, occurrences: [] };
-    total.value += value;
-    total.occurrences.push(occurrence);
-    totals.set(period.start, total);
-}
-
-function periodTotals<T>(list: readonly Occurrence<T>[], options: MaxPerPeriodOptions<T>, ctx: RuleContext<T>): PeriodTotal<T>[] {
-    const clock = { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn };
-    const totals = new Map<number, PeriodTotal<T>>();
-    for (const occurrence of list) {
-        if (options.measure === 'count') {
-            const start = periodStart(occurrence.start, options.period, clock);
-            addTo(totals, periodRange({ start, end: start + 1 }, options.period, clock), 1, occurrence);
-            continue;
-        }
-        for (const share of splitByPeriod(occurrence, options.period, clock)) {
-            if (share.minutes > 0) addTo(totals, share.period, share.minutes, occurrence);
-        }
-    }
-    return [...totals.values()].sort((a, b) => a.period.start - b.period.start);
 }
 
 /**
@@ -333,7 +305,8 @@ function periodTotals<T>(list: readonly Occurrence<T>[], options: MaxPerPeriodOp
  */
 export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<T> {
     const { dimension, period, max } = options;
-    const unit: RuleUnit = options.measure === 'count' ? 'count' : 'minutes';
+    const measure: PeriodMeasure = options.measure === 'count' ? 'count' : 'minutes';
+    const unit: RuleUnit = measure;
     const levels = options.levels ?? [{ above: max, severity: options.severity ?? 'warning' }];
     const totalViolation = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>): SchedulerViolation[] => {
         const level = highestLevel(resolveLevels(levels, key, total.period.start, ctx.keyData(dimension, key)), total.value);
@@ -348,7 +321,8 @@ export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<
         ...base(options, `maxPerPeriod:${dimension}:${period}`),
         groupBy: dimension,
         lookaround: (range, clock) => periodRange(range, period, clock),
-        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => periodTotals(list, options, ctx).flatMap(total => totalViolation(ctx, key, total))),
+        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) =>
+            periodTotals(list, period, measure, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn }).flatMap(total => totalViolation(ctx, key, total))),
     };
 }
 
@@ -496,5 +470,94 @@ export function respectBlocks<T>(options: BuiltinRuleOptions<T> = {}): Scheduler
         severity: options.severity ?? 'error',
         perItem: true,
         check: ctx => ctx.occurrences.flatMap(occurrence => markingsOn(occurrence, ctx.markings, 'block').map(block => blockViolation(ctx, options, id, occurrence, block))),
+    };
+}
+
+/** Options of `coverage`. */
+export interface CoverageOptions<T> extends BuiltinRuleOptions<T> {
+    dimension: string;
+    /**
+     * The fewest items a key needs at once (nurses on a ward). A function of
+     * the key and the instant is read at every item edge and every whole hour
+     * of the display zone, so a minimum may change on the hour (3 at night, 2 by day).
+     */
+    min: RuleBound;
+}
+
+const HOUR = 60 * MINUTE;
+
+/** Where the count or the minimum can change: the range's edges, each item's edges and each whole hour in between. */
+function coverageEdges<T>(list: readonly Occurrence<T>[], range: Interval, zone: string): number[] {
+    const inside = (instant: number): boolean => instant > range.start && instant < range.end;
+    const edges = new Set([range.start, range.end, ...list.flatMap(occurrence => [occurrence.start, occurrence.end]).filter(inside)]);
+    for (let hour = startOfDay(range.start, zone) + HOUR; hour < range.end; hour += HOUR) {
+        if (inside(hour)) edges.add(hour);
+    }
+    return [...edges].sort((a, b) => a - b);
+}
+
+interface Gap {
+    range: Interval;
+    /** The fewest items in the gap, and the minimum where that was. */
+    value: number;
+    bound: number;
+}
+
+/** The runs of time in `range` where fewer of `list` overlap than the minimum; a zero-length item covers no time. */
+function coverageGaps<T>(list: readonly Occurrence<T>[], range: Interval, need: (at: number) => number, zone: string): Gap[] {
+    // A zero-length item starts and ends at the same edge, so it never adds to a count.
+    const starts = list.map(occurrence => occurrence.start).sort((a, b) => a - b);
+    const ends = list.map(occurrence => occurrence.end).sort((a, b) => a - b);
+    const gaps: Gap[] = [];
+    let started = 0;
+    let ended = 0;
+    const edges = coverageEdges(list, range, zone);
+    for (const [index, at] of edges.slice(0, -1).entries()) {
+        while (started < starts.length && starts[started] <= at) started++;
+        while (ended < ends.length && ends[ended] <= at) ended++;
+        const count = started - ended;
+        const min = need(at);
+        // An unknown minimum (a `fromKey` bound with no such number) is NaN: not a gap.
+        if (Number.isNaN(min) || count >= min) continue;
+        const end = edges[index + 1];
+        const last = gaps.at(-1);
+        if (last?.range.end === at) {
+            last.range = { start: last.range.start, end };
+            if (count < last.value) Object.assign(last, { value: count, bound: min });
+        } else {
+            gaps.push({ range: { start: at, end }, value: count, bound: min });
+        }
+    }
+    return gaps;
+}
+
+/**
+ * Too few items of a key at once: a ward with fewer nurses than it needs, a
+ * help desk left unstaffed. Each run of time below the minimum is one
+ * violation of the key alone, with no items (`occurrenceKeys: []`), its
+ * `key` and exact `range`; `evaluateRules(...).byKey` lists them so a view
+ * draws them in the key's row. Keys come from the options' `keys` when given,
+ * so a ward with no shifts at all is reported too.
+ *
+ * @example coverage({ dimension: 'ward', min: (ward, at) => (isNight(at) ? 3 : 2) })
+ */
+export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
+    const { dimension, min } = options;
+    const keyGaps = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] =>
+        // `min` is required, so its value is always a number.
+        coverageGaps(list, ctx.range, at => Number(boundValue(min, key, at, ctx.keyData(dimension, key))), ctx.zone).map(gap => {
+            const message = text(ctx, 'belowMin', {
+                key, value: formatValue(gap.value, 'count', ctx.messages), bound: formatValue(gap.bound, 'count', ctx.messages), when: formatSpan(gap.range, ctx.zone, ctx.locale),
+            });
+            return withMessage(ctx.violation({ message, key, range: gap.range, value: gap.value, bound: gap.bound, unit: 'count' }), options.message);
+        });
+    return {
+        ...base(options, `coverage:${dimension}`),
+        groupBy: dimension,
+        check: ctx => {
+            const lists = new Map(ctx.byKey(dimension));
+            const keys = ctx.keys(dimension) ?? [...lists.keys()];
+            return keys.flatMap(key => keyGaps(ctx, key, lists.get(key) ?? []));
+        },
     };
 }
