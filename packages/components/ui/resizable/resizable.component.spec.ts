@@ -484,6 +484,10 @@ describe('Resizable panel limits and state', () => {
         document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 250, clientY: 0 }));
         expect(sizes).toEqual([]);
 
+        // Coming back inside the range resumes the drag.
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 450, clientY: 0 }));
+        expect(sizes).toEqual([[45, 55]]);
+
         document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 

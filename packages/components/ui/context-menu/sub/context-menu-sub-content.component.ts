@@ -303,14 +303,14 @@ export class ContextMenuSubContentComponent implements OnDestroy {
      * Focuses the entry before `currentItem` within the same `[role="menu"]`
      * container, wrapping from the first around to the last. Disabled entries
      * (`[data-disabled]`) are excluded from the ring; an element that is not in
-     * the ring (index `-1`) lands on the second-to-last entry. Counterpart of
+     * the ring (index `-1`, the panel itself) lands on the last entry. Counterpart of
      * {@link focusNextItem}.
      */
     focusPrevItem(currentItem: HTMLElement): void {
         const div = currentItem.closest<HTMLElement>('[role="menu"]') ?? currentItem;
         const items = Array.from(div.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])'));
         const index = items.indexOf(currentItem);
-        // An element outside the ring (the panel itself) has index -1: step back from it to the last item, as documented.
+        // An element outside the ring (the panel itself) has index -1: step back from it to the last item, as the context-menu root does.
         const prevIndex = index <= 0 ? items.length - 1 : index - 1;
         items[prevIndex]?.focus();
     }

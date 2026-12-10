@@ -129,7 +129,7 @@ export class DropdownMenuContentComponent {
     focusPrevItem(currentItem: HTMLElement): void {
         const items = this.getFocusableItems();
         const index = items.indexOf(currentItem);
-        // An element outside the ring (the panel itself) has index -1: step back from it to the last item, as documented.
+        // An element outside the ring (the panel itself) has index -1: step back from it to the last item, as the context-menu root does.
         const prevIndex = index <= 0 ? items.length - 1 : index - 1;
         items[prevIndex]?.focus();
     }
