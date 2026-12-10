@@ -91,7 +91,8 @@ export class RatingComponent implements ControlValueAccessor, OnDestroy {
   protected readonly asImage = computed(() => this.readonly() && !this.isDisabled());
   /** Accessible name of the image: the value out of the maximum, after the consumer's own `ariaLabel` when there is one. */
   protected readonly valueAriaLabel = computed(() => {
-    const stated = interpolate(this.t().valueLabel, { value: this.value(), total: this.resolvedMax() });
+    // Two decimals: an average such as 3.3000000000000003 is read out in full otherwise.
+    const stated = interpolate(this.t().valueLabel, { value: Math.round(this.value() * 100) / 100, total: this.resolvedMax() });
     const label = this.ariaLabel();
     return label ? `${label}: ${stated}` : stated;
   });
@@ -164,8 +165,9 @@ export class RatingComponent implements ControlValueAccessor, OnDestroy {
   );
 
   /**
-   * Box dimensions for one star, from {@link size}. Applied to both the button
-   * and the SVG inside it so the glyph always fills its box exactly.
+   * Box dimensions for one star, from {@link size}. Applied to both the star's box (a
+   * button, or a span in a display-only rating) and the SVG inside it so the glyph always
+   * fills its box exactly.
    */
   readonly glyphClasses = computed(() => {
     const size = this.size();
@@ -175,7 +177,7 @@ export class RatingComponent implements ControlValueAccessor, OnDestroy {
   });
 
   /**
-   * Classes for one star button — {@link size} box dimensions plus the amber/muted colour
+   * Classes for one star's box (a button, or a span in a display-only rating) — {@link size} box dimensions plus the amber/muted colour
    * chosen from {@link getStarFill}. The hover-grow affordance is dropped while
    * disabled or readonly.
    */

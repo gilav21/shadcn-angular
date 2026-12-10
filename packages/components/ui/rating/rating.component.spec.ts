@@ -198,6 +198,11 @@ describe('RatingComponent', () => {
             fixture.detectChanges();
             expect(ratingRoot().getAttribute('role')).toBe('img');
             expect(ratingRoot().getAttribute('aria-label')).toBe('3.5 out of 5');
+            component.value.set(3.3000000000000003);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            expect(ratingRoot().getAttribute('aria-label')).toBe('3.3 out of 5');
             expect(buttons()).toHaveLength(0);
             expect(fixture.debugElement.query(By.css('input[type="range"]'))).toBeNull();
             expect(ratingRoot().querySelectorAll('[aria-hidden="true"]')).toHaveLength(5);
