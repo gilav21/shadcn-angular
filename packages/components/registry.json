@@ -1058,7 +1058,7 @@
         "kind": "type",
         "from": "FilterGroup / FilterCondition / FilterRule / FilterOperator",
         "to": "QueryGroup / QueryCondition / QueryRule / QueryOperator from lib/query",
-        "note": "A condition names a `field`, not a `column`. [(advancedFilter)], DataTableQuery, DataTableExportQuery and DataTableViewState hold a QueryGroup; applyViewState still applies a version-1 token, migrated.",
+        "note": "A condition names a `field`, not a `column`. [(advancedFilter)], DataTableQuery, DataTableExportQuery and DataTableViewState hold a QueryGroup; applyViewState still applies a version-1 token, migrated. Server code that reads the query must also handle what the old shape never carried: a group may be negated (`not: true` inverts its result), and a condition may use between, in, notIn, isTrue, isFalse, containsAny or containsAll; ignoring either returns the wrong rows silently.",
         "codemod": "none"
       },
       {

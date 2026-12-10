@@ -793,17 +793,21 @@ function toQueryOption(option: { label: string; value: unknown }): QueryFieldOpt
  */
 const UNTYPED_COLUMN_OPERATORS: readonly QueryOperator[] = [...operatorsFor('text'), 'gt', 'gte', 'lt', 'lte', 'between'];
 
+/** Types whose values are typed in, not chosen: a column's options do not apply to them. */
+const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'number', 'date', 'boolean']);
+
 /**
  * The query-builder field a column offers: its accessor key and header, the
  * column's `filterType`, else the type its `editType` implies, else `text`
  * with the numeric comparisons added ({@link UNTYPED_COLUMN_OPERATORS}).
- * Options come from `filterOptions`, else — for a `select` editor — from
- * `editOptions`.
+ * Options, for a type chosen from a list (`select`, `multiselect`, custom),
+ * come from `filterOptions`, else — for a `select` editor — from `editOptions`.
  */
 export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
     const field: QueryField = { name: String(column.accessorKey), label: column.header, type: 'text' };
     const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : undefined);
     if (type === undefined) return { ...field, operators: UNTYPED_COLUMN_OPERATORS };
+    if (SCALAR_FILTER_TYPES.has(type)) return { ...field, type };
     const options = column.filterOptions
         ?? (column.editType === 'select' && column.editOptions ? column.editOptions.map(toQueryOption) : undefined);
     return options ? { ...field, type, options } : { ...field, type };
@@ -838,12 +842,12 @@ function migrateLegacyGroup(group: Record<string, unknown>): QueryGroup | undefi
  * A version-1 token's advanced filter (a `DataTableLegacyFilterGroup`, or
  * `null`) as a `QueryGroup`: every condition's
  * `column` becomes `field`, at every depth; the operators keep their names.
- * `null` stays `null` (no filter was saved). Anything a version-1 build could
+ * `null`, or a missing key, is `null` (no filter was saved). Anything a version-1 build could
  * not have written — a missing `rules`, an unknown operator — gives
  * `undefined`, so the caller refuses the token instead of half-applying it.
  */
 export function migrateLegacyAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
-    if (filter === null) return null;
+    if (filter == null) return null;
     return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter) : undefined;
 }
 

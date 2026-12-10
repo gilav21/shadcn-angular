@@ -38,18 +38,20 @@ interface Invoice {
   paid: boolean;
   status: 'draft' | 'sent' | 'overdue';
   region: string;
+  reviewed: boolean;
   note: string;
 }
 
 const INVOICES: Invoice[] = [
-  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: true, status: 'sent', region: 'emea', note: '' },
-  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: false, status: 'overdue', region: 'amer', note: 'call back' },
-  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', note: '' },
+  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: true, status: 'sent', region: 'emea', reviewed: true, note: '' },
+  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: false, status: 'overdue', region: 'amer', reviewed: false, note: 'call back' },
+  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, note: '' },
 ];
 
 /** Every way a column can describe its filter type: explicit, through its editor, or not at all. */
 const COLUMNS: ColumnDef<Invoice>[] = [
-  { accessorKey: 'id', header: 'Invoice' },
+  // A text filter over a select editor: the editor's options do not turn a typed-in value into a choice.
+  { accessorKey: 'id', header: 'Invoice', filterType: 'text', editType: 'select', editOptions: [{ label: 'First', value: 'INV-1' }] },
   { accessorKey: 'customer', header: 'Customer', accessorFn: (row) => row.customer.name },
   { accessorKey: 'amount', header: 'Amount', filterType: 'number' },
   { accessorKey: 'issued', header: 'Issued', editable: true, editType: 'date' },
@@ -63,10 +65,12 @@ const COLUMNS: ColumnDef<Invoice>[] = [
   {
     accessorKey: 'region',
     header: 'Region',
-    editType: 'text',
+    editType: 'select',
+    editOptions: [{ label: 'emea', value: 'emea' }],
     filterType: 'select',
     filterOptions: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
   },
+  { accessorKey: 'reviewed', header: 'Reviewed', editType: 'select', editOptions: [{ label: 'Yes', value: true }, { label: 'No', value: false }] },
   { accessorKey: 'note', header: 'Note' },
 ];
 
@@ -98,9 +102,9 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
   const ids = (): string[] => component.filteredData().map((r) => r.id);
 
-  it('derives a typed field from each column: filterType first, then editType, then untyped text', () => {
+  it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions', () => {
     expect(component.queryFields()).toEqual([
-      { name: 'id', label: 'Invoice', type: 'text', operators: UNTYPED },
+      { name: 'id', label: 'Invoice', type: 'text' },
       { name: 'customer', label: 'Customer', type: 'text', operators: UNTYPED },
       { name: 'amount', label: 'Amount', type: 'number' },
       { name: 'issued', label: 'Issued', type: 'date' },
@@ -117,6 +121,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
         type: 'select',
         options: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
       },
+      { name: 'reviewed', label: 'Reviewed', type: 'select', options: [{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }] },
       { name: 'note', label: 'Note', type: 'text', operators: UNTYPED },
     ]);
   });
@@ -143,6 +148,10 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
     component.advancedFilter.set(group('and', [{ type: 'condition', field: 'region', operator: 'equals', value: 'apac' }], true));
     expect(ids()).toEqual(['INV-1', 'INV-2']);
+
+    // A select over boolean edit options: the option the builder offers matches the boolean cells.
+    component.advancedFilter.set(group('and', [{ type: 'condition', field: 'reviewed', operator: 'equals', value: 'false' }]));
+    expect(ids()).toEqual(['INV-2']);
   });
 
   it('advancedFilterCount counts leaf conditions across nested groups, and clearAdvancedFilter resets it', () => {

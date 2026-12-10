@@ -3982,7 +3982,8 @@ export class DataTableComponent<T>
   applyViewState(state: DataTableViewState | DataTableViewStateV1 | null | undefined): boolean {
     if (state?.version !== DATA_TABLE_VIEW_STATE_VERSION && state?.version !== 1) return false;
     // Migrate before touching any state: a version-1 filter that cannot be read refuses the whole token.
-    const advancedFilter = isViewStateV1(state) ? migrateLegacyAdvancedFilter(state.advancedFilter) : state.advancedFilter;
+    // A store that drops null fields saves "no filter" as a missing key; that is still no filter.
+    const advancedFilter = isViewStateV1(state) ? migrateLegacyAdvancedFilter(state.advancedFilter) : (state.advancedFilter ?? null);
     if (advancedFilter === undefined) return false;
 
     this.applyColumnState(state.columns);

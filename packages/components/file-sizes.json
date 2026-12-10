@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 10324,
-      "lines": 226
+      "bytes": 11227,
+      "lines": 235
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1730,8 +1730,8 @@
       "lines": 41
     },
     "data-table/data-table-view-state.spec.ts": {
-      "bytes": 15009,
-      "lines": 357
+      "bytes": 15700,
+      "lines": 368
     },
     "data-table/data-table-virtual-scroll.spec.ts": {
       "bytes": 7092,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 259769,
-      "lines": 6906
+      "bytes": 259878,
+      "lines": 6907
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19950,
@@ -1794,8 +1794,8 @@
       "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 32372,
-      "lines": 907
+      "bytes": 32718,
+      "lines": 911
     },
     "data-table/index.ts": {
       "bytes": 616,

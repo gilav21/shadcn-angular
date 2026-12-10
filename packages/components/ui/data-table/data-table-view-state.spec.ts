@@ -224,10 +224,21 @@ describe('saved views', () => {
             expect(table().getViewState().version).toBe(2);
         });
 
-        it('with no filter saved is applied with none', async () => {
+        /** The same token with its `advancedFilter` key dropped, as a store that omits null fields saves it. */
+        const withoutFilterKey = <S extends { advancedFilter: unknown }>(state: S): Omit<S, 'advancedFilter'> => {
+            const { advancedFilter, ...rest } = state;
+            expect(advancedFilter).toBeNull();
+            return rest;
+        };
+
+        it.each([
+            { token: 'saved as null', state: () => v1(null) },
+            { token: 'saved without the key', state: () => withoutFilterKey(v1(null)) },
+            { token: 'saved without the key at version 2', state: () => withoutFilterKey({ ...v1(null), version: 2 }) },
+        ])('with no filter $token is applied with none', async ({ state }) => {
             table().advancedFilter.set({ type: 'group', combinator: 'and', rules: [] });
 
-            expect(table().applyViewState(v1(null))).toBe(true);
+            expect(table().applyViewState(state() as DataTableViewStateV1)).toBe(true);
             await settle();
 
             expect(table().advancedFilter()).toBeNull();
