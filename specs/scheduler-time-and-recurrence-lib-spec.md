@@ -9,7 +9,7 @@
 > No component, no template. `scheduler-views-spec.md` and
 > `scheduler-interaction-and-editing-spec.md` build on it.
 
-**Status:** not started
+**Status:** done (tasks 1-8; SonarQube deferred to the lead's wave gate)
 **Scope:** zoned date arithmetic, RFC 5545 recurrence (RRULE / EXDATE / RDATE /
 overrides), iCalendar import/export, localized recurrence text, event layout
 (time-grid overlap packing, month-row bar packing).
@@ -356,14 +356,14 @@ the scheduler component — verify with the "files[] covers disk" check from
 
 | # | Task | Proves | Status | Completed | Score | Retrospective |
 |---|------|--------|--------|-----------|-------|---------------|
-| 1 | Write failing tests T-1…T-5, T-18 (zoned math) and commit fixtures | UC-1…UC-4, UC-16 | ⬜ Not started | — | — | — |
-| 2 | Implement `types.ts`, `zoned.ts`, `week-start.ts`; record Temporal support finding in the log | UC-1…UC-4 | ⬜ Not started | — | — | — |
-| 3 | Write failing tests T-6…T-11, T-19 | UC-5…UC-10 | ⬜ Not started | — | — | — |
-| 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ⬜ Not started | — | — | — |
-| 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ⬜ Not started | — | — | — |
-| 6 | Write T-13…T-15; implement `ics.ts` incl. Windows-zone mapping | UC-12, UC-13 | ⬜ Not started | — | — | — |
-| 7 | ~~Write T-16, T-17 + §2.3 perf tests; implement `layout.ts`~~ ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` task 6 (revision 2). Do only the §2.3 perf tests for expansion here. | UC-14, UC-15 (moved) | ⬜ Not started | — | — | — |
-| 8 | Mutation check (§2.5), barrel + JSDoc examples, log results | all | ⬜ Not started | — | — | — |
+| 1 | Write failing tests T-1…T-5, T-18 (zoned math) and commit fixtures | UC-1…UC-4, UC-16 | ✅ Done | 2026-12-04 21:59 | 92 (gated with task 2) | Real 2026 transitions of five zones, hand-checked by two reviewers, made the tests potent. T-18 could not run in plain Vitest Node (the root config loads a DOM setup file); it proves Angular-freedom statically instead, logged in §5. |
+| 2 | Implement `types.ts`, `zoned.ts`, `week-start.ts`; record Temporal support finding in the log | UC-1…UC-4 | ✅ Done | 2026-12-04 21:59 | 92 | Intl offsets with ±1-day candidate offsets resolve gaps and repeats per RFC 5545 in one small function. The first fallback table was CLDR-from-memory and wrong for AE/CN; it is now checked against the engine for every region. |
+| 3 | Write failing tests T-6…T-11, T-19 | UC-5…UC-10 | ✅ Done | 2026-12-04 22:13 | 92 (gated with task 4) | All 35 RFC 5545 §3.8.5.3 examples as data, checked line by line against the RFC by the reviewer. The first property test reused the implementation's ordinal logic; it now compares against an independent day-by-day oracle with unordered BY* lists. |
+| 4 | Implement `rrule.ts` + `recurrence.ts` (expansion, EXDATE/RDATE/overrides, split, caps) | UC-5…UC-10 | ✅ Done | 2026-12-04 22:13 | 92 | Three review rounds found real bugs (BYMONTH order, `COUNT=5=6`, a DST-gap split repeating at the wrong wall time); each was fixed for its class with a test. The window jump for uncounted rules keeps far-future windows cheap without walking from DTSTART. |
+| 5 | Write T-12; implement `rrule-describe.ts` (en, he) | UC-11 | ✅ Done | 2026-12-10 09:28 | 92 (round 2) | Reading BY* lists as sets and naming only the dates a rule produces turned many special cases into one rule; the locale-function design let Hebrew inflect duals and ordinals. The Hebrew still needs a native speaker's review (§3.6). |
+| 6 | Write T-13…T-15; implement `ics.ts` incl. Windows-zone mapping | UC-12, UC-13 | ✅ Done | 2026-12-10 09:28 | 92 (round 3, gated with tasks 7-8) | The `parseICS(toICS(x))` round trip found most export bugs (DST folds, UTC ends, escaping), and VTIMEZONE rules derived from Intl stay right past the sampled years. A round trip can hide a lenient reader, so the escaped UID is now also pinned literally. |
+| 7 | ~~Write T-16, T-17 + §2.3 perf tests; implement `layout.ts`~~ ⚠️ **Moved** to `scheduler-model-and-rules-spec.md` task 6 (revision 2). Do only the §2.3 perf tests for expansion here. | UC-14, UC-15 (moved) | ✅ Done | 2026-12-10 09:28 | 92 (gated with task 6) | Measuring first showed a 10× miss; offsets memoized per zone and UTC day brought p95 to ~15 ms against the 30 ms budget. An hour bucket, the spec's first idea, is wrong for zones that change mid-UTC-hour. |
+| 8 | Mutation check (§2.5), barrel + JSDoc examples, log results | all | ✅ Done | 2026-12-10 09:28 | 92 (gated with task 6) | All five applicable mutations were killed; the layout one moved with layout. A later review found a break the round trip hid (unescaped `;` in UID), so round-trip tests alone are not a mutation guard. |
 
 ## Definition of Done (per task)
 
@@ -395,3 +395,185 @@ Marking a row Done without all five is a process violation, not a shortcut.
 ## 5. Build log
 
 _(append-only; never delete entries)_
+
+- **2026-12-04 — Temporal support (task 2).** Checked caniuse / MDN
+  (`caniuse.com/temporal`, `caniuse.com/mdn-javascript_builtins_temporal`) and
+  the Chrome 144 release notes: Temporal ships in Firefox 139+ and Chrome/Edge
+  144+, but **no stable Safari** (desktop or iOS 26.x) has it, and Node 25.5
+  (`typeof Temporal === 'undefined'`) does not either. A polyfill would be a
+  runtime dependency, so **Option 2 stands**: `Intl.DateTimeFormat`
+  offsets behind `ZoneOffsetProvider` (`INTL_ZONE_OFFSETS`), so a
+  Temporal-backed provider can replace it later.
+- **2026-12-04 — week-start fallback table (task 2).** The table is CLDR 48
+  as shipped in ICU 78.2. CLDR changed regions over time (AE and CN are now
+  Monday; IS is Sunday), so a test compares the table with the engine's own
+  `getWeekInfo()` for every region; it fails when an engine ships newer CLDR
+  data, which is the signal to refresh the table.
+- **2026-12-04 — UC-16 / T-18 deviation.** T-18 asks for "plain vitest node
+  env", but the repo's single Vitest config always loads `packages/test-setup.ts`,
+  which touches `Element.prototype`, and changing that config is outside this
+  spec's scope. The test therefore proves Angular-freedom statically (sibling
+  imports only, no browser globals) and in the default browser run; the plain
+  Node smoke check is the `npx tsx` command in `node-only.spec.ts`.
+- **2026-12-04 — describeRRule (task 5).** Phrases are locale *functions*
+  (`RecurrenceTextLocale`), so Hebrew can inflect: dual units (יומיים,
+  שבועיים, חודשיים, שנתיים), masculine ordinals agreeing with יום, and the
+  attached conjunction ו (ו-15 before a numeral). The Hebrew sentences were
+  written by the implementing agent and still need a native speaker's review
+  (§3.6). **Addition to UC-11's signature:** an optional third argument,
+  the series (`{ start, timeZone }`). With it, `UNTIL` reads as the last date
+  the series can occur on: an inclusive bound, which is the last occurrence's
+  own date only for a rule that occurs daily. For a DATE-TIME UNTIL, that
+  day's occurrence is resolved through DST gaps and folds as expansion
+  resolves it, and the day before is named when the occurrence starts after
+  UNTIL. A DATE or DATE-TIME UNTIL before DTSTART names DTSTART's date. With
+  the series, the day or weekday a rule takes from DTSTART is also named
+  (`withStartDefaults`, shared with expansion). A DTSTART off the pattern
+  (RFC 5545 leaves it undefined; expansion counts it as the first
+  occurrence) is not mentioned: `FREQ=MONTHLY;COUNT=3;BYDAY=-1FR` from a
+  Monday reads "Every month on the last Friday, 3 times".
+  Without it, UNTIL is said with its time ("until December 31, 2029 at 23:00
+  UTC") and DTSTART-derived days go unsaid. The sentence must name the dates
+  the rule produces, so: BY* lists are read as sets; a plain weekday in a
+  month or year is "every Monday", and so is a plain weekday filtered by
+  month days in a yearly rule over several months; BYSETPOS is folded into
+  the day phrase only when it picks from one month or one year of plain
+  weekdays, otherwise the set is named and followed by "the first of these
+  each month" (the period scoped); WKST is said where it decides which days
+  form a week (several weekdays every N weeks, or BYSETPOS). A rule that can
+  produce no date (`BYMONTH=4;BYMONTHDAY=31`) is still described as written.
+  Hebrew names Monday–Friday ("משני עד שישי") rather than "יום חול", which in
+  Israeli usage includes Sunday.
+- **2026-12-04 — DTSTART counts (task 4).** Following RFC 5545 §3.8.5.3,
+  DTSTART is always the first occurrence, even off the pattern, and COUNT
+  includes it; EXDATE applies after COUNT. BY* lists are treated as sets
+  (order and repeats ignored) — review round 1 found a YEARLY walk that
+  depended on BYMONTH order.
+- **2026-12-04 — split at a DST-gap occurrence (task 4), deviation from UC-9.**
+  UC-9 says the new series starts "at that occurrence". When a spring-forward
+  gap moved that occurrence (a 02:30 series occurs at 03:30), a series starting
+  at 03:30 would recur at 03:30. `splitSeries` then starts the new series at
+  the next occurrence and carries the split occurrence as an RDATE, so the two
+  halves still yield exactly the original occurrences. Also: splitting past the
+  100,000-period iteration limit throws a RangeError naming the limit, and a
+  window may be unbounded (`±Infinity`).
+- **2026-12-04 — ICS (task 6).** Decisions the spec left open:
+  - *`SchedulerEvent` gained `categories`* (UC-12 imports CATEGORIES; §3.1 had no field).
+  - *Date forms:* all-day is `YYYY-MM-DD`, zoned is local time with its offset
+    plus `timeZone`, UTC ends in `Z`, floating has no offset and no zone.
+  - *Overrides* get the id `${UID}::${recurrenceId}` and `seriesId` = UID.
+  - *TZID* resolves as IANA, then Windows (the full CLDR `windowsZones` territory-001
+    list with current IANA names, plus three retired names, in `windows-zones.ts`),
+    then floating with a warning. VTIMEZONE blocks in the input are not read: the
+    zone's own rules apply.
+  - *DURATION:* days and weeks are nominal (same wall time); an all-day event's time
+    part rounds up to whole days.
+  - *Malformed input:* an END that closes nothing open, and an unclosed VEVENT, are
+    reported as warnings; a date or time outside the calendar throws a RangeError.
+  - *Export of a DST fold:* a zoned instant in the repeated hour of a fall-back night
+    has no TZID wall time, since a reader takes the first pass. Such an end is written
+    as an exact `DURATION:PTnS`, so the event round-trips. Such a start is written in
+    UTC: the instant is kept, the `timeZone` is lost.
+  - *VTIMEZONE* is built from Intl's transitions, sampled from the year before the
+    first event to ten years after the last. A change that follows a one-month yearly
+    rule (nth weekday, last weekday, or a weekday in a 7-day window of month days, e.g.
+    Jerusalem's `BYDAY=FR;BYMONTHDAY=23..29`) through that last year is written as one
+    open-ended RRULE, so it stays right for recurring events after the horizon. Earlier
+    changes are written as they happened.
+  - *Horizon limit:* zones whose change no such rule names (Casablanca follows Ramadan;
+    Cairo's autumn change can fall in November) are exact only to the horizon. After
+    it, the last offset holds. A test checks the written offsets against Intl's to 2060
+    for New York, Jerusalem, Santiago, St John's, Sydney and London, and to the horizon
+    for Cairo and Casablanca.
+  - *Fixtures* are hand-written to the published Outlook and Google formats: no real
+    exports were provided.
+- **2026-12-04 — §2.3 expansion budget (task 7).** `recurrence.workload.spec.ts`
+  (`WORKLOAD=1 npx vitest --run <file>`) expands 500 series over November 2026.
+  The series start over 2024-2026 in five zones and use ten rule shapes, a COUNT=400
+  daily rule among them; a quarter have EXDATEs and a tenth an override, giving 3,165
+  occurrences. Each pass takes the p95 of 40 runs; the test asserts the best of 3.
+  - *First measurement:* p95 295 / 398 / 359 ms, ten times over budget. Every
+    occurrence asked Intl for an offset three times, and COUNT rules walk from DTSTART.
+  - *Fix, per §3.2:* offsets are memoized per zone and **UTC day** rather than per hour
+    bucket. An hour bucket is wrong for changes that fall mid-UTC-hour (Lord Howe's
+    02:00 at +10:30 is 15:30Z). A day whose two midnights agree has no change, and one
+    whose midnights differ has exactly one, found by binary search to the millisecond.
+    This is exact under the rule `fromZoned` already relies on: no zone changes its
+    offset twice within two days. `fromZoned` skips its validity check when the
+    offsets a day either side agree. `utcOf`, `daysInMonth` and expansion's `dateOf`
+    became arithmetic; `dateOf` matches `Date` for every day from year -2000 to 4000.
+  - *Result (node env, 2026-12-04 23:12):* p95 per pass **15.78 / 14.58 / 14.49 ms**
+    against the 30 ms budget.
+  - *Cache size:* each zone's cache is dropped after 50,000 days, so memory stays
+    bounded in a long session.
+  - *Layout budgets* (`layoutDayColumn`, `layoutMonthWeek`) moved with layout to the
+    model spec.
+- **2026-12-05 — §2.5 mutation check (task 8).** Each break was made alone
+  against the full `lib/scheduler` suite, then restored:
+  | Mutation | Result |
+  |---|---|
+  | Ambiguous time resolves to the second offset (`Math.max` in `fromZoned`) | killed: 4 tests (T-1, T-2, toICS fold, describe UNTIL) |
+  | Negative BYMONTHDAY skipped | killed: 3 (two RFC examples, T-19 property) |
+  | WKST ignored (Monday always) | killed: 2 (RFC WKST example, T-19) |
+  | EXDATE applied by date only, ignoring time | killed: 1 (T-9) |
+  | ICS folded at 75 UTF-16 units instead of octets | killed: 1 (T-15) |
+  | Layout `<` instead of `<=` | n/a: layout moved to the model spec (revision 2) |
+  The barrel `lib/scheduler/index.ts` exports every module; every exported
+  function carries a JSDoc `@example`. Coverage of `lib/scheduler/**` is 100%
+  statements, branches, functions and lines.
+- **2026-12-05 — review round 1 for tasks 5-8.**
+  - *Task 5:* the week start is said, WKST or the RFC's Monday, when weeks
+    starting on Sunday or Monday would group the rule's weekdays, or DTSTART's
+    weekday, differently. An off-pattern Sunday DTSTART decides which weeks a
+    bi-weekly Monday/Wednesday rule takes. An all-day series reads its day in
+    UTC, as expansion keeps it. The locale tag also splits on `_`.
+  - *Task 6:* UID and COLOR are written and read as TEXT. A line break in a
+    value that cannot escape one (an email, a CN, PRODID) makes `toICS` throw a
+    RangeError rather than end the content line. A TZID is looked up as an own
+    key of the Windows table only. VALUE is compared case-insensitively. Years
+    0-99 stay in the first century. `daysInMonth` throws for a month outside
+    1-12.
+  - *Known limit (UC-13):* a **recurring** zoned event whose DTSTART is in the
+    repeated hour of a fall-back night is exported with a UTC DTSTART, so the
+    re-imported series has no zone, and after the next DST change its
+    occurrences are an hour off the original wall time. Writing the TZID wall
+    time instead would move DTSTART itself to the first pass. Both are lossy,
+    and the rarer loss is kept.
+  - *Left as nits:* a VTIMEZONE is still written for a floating start that
+    carries a `timeZone` (unused, harmless). A multi-valued quoted parameter
+    (`MEMBER="a","b"`) is not split, and no imported field reads one.
+- **2026-12-05 — review round 2 for tasks 5-8.**
+  - *Task 5 (92):* month days a weekday may fall on are alternatives ("when
+    it falls on day 13 or the last day"), and a Sunday-to-Thursday row pins
+    "every weekday" to Monday-Friday. The Hebrew still awaits the
+    native-speaker review §3.6 asks for. Two reviewers read it as
+    grammatical, but neither is a native speaker, so this stays open for the
+    maintainer.
+  - *Task 6, export keeps each date's form:* a UTC date stays UTC. An offset
+    the event's zone does not hold, such as a flight's arrival zone, which
+    `SchedulerEvent` cannot name, is written and re-read in UTC. A UTC end of
+    a zoned start is written as an exact DURATION and re-read in the start's
+    zone. The instant is always kept. `toICS`'s JSDoc names exactly what
+    moves. A DATE or local UNTIL on a zoned or UTC DTSTART is written in UTC
+    (RFC 5545 §3.3.10), and a test shows it expands to the same occurrences.
+    A leading BOM is ignored.
+  - *Known limits, left:*
+    - A floating or all-day DTSTART keeps whatever UNTIL form the rule has.
+      `splitSeries` writes a UTC UNTIL on a floating series, which strict
+      readers may reject. A floating series has no zone to resolve that UNTIL
+      in, so the fix belongs with floating-time handling in the model spec.
+    - Zones where only one of the two yearly changes fits a rule (Asia/Gaza's
+      autumn change) are written with that rule open-ended and the other
+      change only up to the horizon. After the horizon, such a zone reads as
+      permanent daylight time, not "the last offset". This affects a handful
+      of zones whose changes follow no fixed rule.
+    - A `"` in a CN is written as `'`, and RFC 6868 caret escapes are not
+      decoded.
+- **2026-12-10 — rows 5-8 recorded after the master merge.** The earlier run
+  stopped before recording them. Task 5 scored 92 in review round 2. Tasks 6-8
+  scored 92 in round 3, and its one finding (the UID's `;` escape was not
+  pinned) was fixed in `1c09c286`. After merging origin/master (`671f7962`,
+  which left `lib/scheduler` untouched) and running `npm ci`: 67 tests pass, `lib/scheduler/**`
+  is at 100% statements, branches, functions and lines, `npm run lint` has 0
+  errors (its 3 warnings are in master's CLI code), and `npm run typecheck`
+  has 0 errors. DoD item 4 (SonarQube) is **deferred to the lead's wave gate**.
