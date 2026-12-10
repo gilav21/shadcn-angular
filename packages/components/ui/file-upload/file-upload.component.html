@@ -14,7 +14,7 @@
     (dragover)="onDragOver($event)"
     (dragleave)="onDragLeave($event)"
     (drop)="onDrop($event)"
-    (click)="openFilePicker()"
+    (click)="onDropzoneClick()"
   >
     <input
       #fileInput
@@ -115,7 +115,8 @@
           type="button"
           variant="outline"
           class="w-full text-sm text-primary hover:underline"
-          (clicked)="openFilePicker(); $event.stopPropagation()"
+          [disabled]="isDisabled()"
+          (clicked)="openFilePicker()"
         >
           {{ t().addMoreFiles }}
         </ui-button>
@@ -195,6 +196,10 @@
           </div>
         }
       </div>
+
+      @if (cropError(); as error) {
+        <p class="mt-2 text-sm text-destructive" role="alert" data-slot="file-upload-crop-error">{{ error }}</p>
+      }
 
       <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
         <ui-button type="button" variant="ghost" (clicked)="cancelCrop()">
