@@ -8,6 +8,7 @@ export interface QueryBuilderDemoLocale extends LocaleMeta {
     matchCount: string;
     incomplete: string;
     jsonLabel: string;
+    shareLabel: string;
     sqlLabel: string;
     restrictedHeading: string;
     restrictedDescription: string;
@@ -43,7 +44,8 @@ export const QUERY_BUILDER_DEMO_LOCALES: Record<string, QueryBuilderDemoLocale> 
         filterDescription: 'Every complete query filters the customers below with evaluateQuery. While a condition is unfinished, the builder flags it and the list keeps the last complete query.',
         matchCount: '{count} of {total} customers match',
         incomplete: 'Finish the flagged conditions to apply them.',
-        jsonLabel: 'Query JSON',
+        jsonLabel: 'Applied query (JSON)',
+        shareLabel: 'The same query as a URL parameter (serializeQuery; parseQuery reads it back)',
         sqlLabel: 'PostgreSQL (toSql)',
         restrictedHeading: 'A flat AND list',
         restrictedDescription: 'allowGroups and allowNot off, one combinator: the builder becomes a simple list of conditions.',
@@ -78,7 +80,8 @@ export const QUERY_BUILDER_DEMO_LOCALES: Record<string, QueryBuilderDemoLocale> 
         filterDescription: 'כל שאילתה שלמה מסננת את הלקוחות שלמטה בעזרת evaluateQuery. כל עוד תנאי לא הושלם, הבונה מסמן אותו והרשימה נשארת לפי השאילתה השלמה האחרונה.',
         matchCount: '{count} מתוך {total} לקוחות תואמים',
         incomplete: 'השלימו את התנאים המסומנים כדי להחיל אותם.',
-        jsonLabel: 'JSON של השאילתה',
+        jsonLabel: 'השאילתה המוחלת (JSON)',
+        shareLabel: 'אותה שאילתה כפרמטר בכתובת (serializeQuery; parseQuery קורא אותה בחזרה)',
         sqlLabel: 'PostgreSQL ‏(toSql)',
         restrictedHeading: 'רשימת וגם שטוחה',
         restrictedDescription: 'בלי קבוצות, בלי NOT וצירוף אחד בלבד: הבונה הופך לרשימת תנאים פשוטה.',

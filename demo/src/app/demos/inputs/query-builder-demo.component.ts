@@ -12,7 +12,7 @@ import {
   TableRowComponent,
 } from '../../../../../packages/components/ui';
 import { UI_LOCALE_ID, interpolate } from '../../../../../packages/components/lib/i18n';
-import { evaluateQuery, validateQuery, type QueryField, type QueryGroup } from '../../../../../packages/components/lib/query';
+import { evaluateQuery, serializeQuery, validateQuery, type QueryField, type QueryGroup } from '../../../../../packages/components/lib/query';
 import { toSql } from '../../../../../packages/components/lib/query-export';
 import { QUERY_BUILDER_DEMO_LOCALES } from './query-builder-demo.locales';
 
@@ -106,7 +106,7 @@ const RATING_QUERY: QueryGroup = {
           <ui-table-header>
             <ui-table-row>
               <ui-table-head>{{ t().columnName }}</ui-table-head>
-              <ui-table-head class="w-[80px] flex-none">{{ t().columnAge }}</ui-table-head>
+              <ui-table-head class="w-16 sm:w-[80px] flex-none">{{ t().columnAge }}</ui-table-head>
               <ui-table-head>{{ t().columnCountry }}</ui-table-head>
             </ui-table-row>
           </ui-table-header>
@@ -114,7 +114,7 @@ const RATING_QUERY: QueryGroup = {
             @for (customer of matches(); track customer.id) {
               <ui-table-row>
                 <ui-table-cell class="font-medium">{{ customer.name }}</ui-table-cell>
-                <ui-table-cell class="w-[80px] flex-none">{{ customer.age }}</ui-table-cell>
+                <ui-table-cell class="w-16 sm:w-[80px] flex-none">{{ customer.age }}</ui-table-cell>
                 <ui-table-cell>{{ countryLabel(customer.country) }}</ui-table-cell>
               </ui-table-row>
             } @empty {
@@ -133,6 +133,10 @@ const RATING_QUERY: QueryGroup = {
             <p class="text-sm font-medium">{{ t().sqlLabel }}</p>
             <pre tabindex="0" class="bg-muted max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md p-3 text-xs" dir="ltr">{{ sql() }}</pre>
           </div>
+        </div>
+        <div class="min-w-0 space-y-1">
+          <p class="text-sm font-medium">{{ t().shareLabel }}</p>
+          <pre tabindex="0" class="bg-muted overflow-x-auto rounded-md p-3 text-xs" dir="ltr">?filter={{ shared() }}</pre>
         </div>
       </div>
 
@@ -227,6 +231,8 @@ export class QueryBuilderDemoComponent {
     const { sql, params } = toSql(this.appliedQuery(), this.fields(), { dialect: 'postgres' });
     return `WHERE ${sql}\n-- params: ${JSON.stringify(params)}`;
   });
+
+  protected readonly shared = computed(() => serializeQuery(this.appliedQuery()));
 
   protected countryLabel(code: string): string {
     return this.fields().find((f) => f.name === 'country')?.options?.find((o) => o.value === code)?.label ?? code;

@@ -38,7 +38,8 @@ export class DataTableDemoComponent {
     protected readonly rows = signal<Row[]>([
         { id: 1, name: 'Charlie', score: 30 },
         { id: 2, name: 'Alice',   score: 20 },
-        { id: 3, name: 'Bob',     score: 10 },
+        // 9, not 10: as text "9" sorts after "15", so a filter that compared text would keep Bob.
+        { id: 3, name: 'Bob',     score: 9 },
     ]);
 
     protected readonly columns: ColumnDef<Row>[] = [
@@ -47,9 +48,9 @@ export class DataTableDemoComponent {
         { accessorKey: 'score', header: 'Score', enableSorting: true },
     ];
 
-    /** The advanced filter compares Score as a number. */
+    /** Score is first, so a new condition starts on a number field, and compares as a number. */
     protected readonly filterColumns: ColumnDef<Row>[] = [
-        { accessorKey: 'name', header: 'Name' },
         { accessorKey: 'score', header: 'Score', filterType: 'number' },
+        { accessorKey: 'name', header: 'Name' },
     ];
 }

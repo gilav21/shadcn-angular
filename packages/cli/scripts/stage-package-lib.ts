@@ -46,6 +46,11 @@ export const PACKAGE_ROOTS: Readonly<Record<PackageId, readonly string[]>> = {
  * a `QueryGroup`, so a data-table package user must be able to name the query
  * model and its evaluator / exporters (`compileQuery`, `toSql`, …). A CLI user
  * imports them from their own `lib/`, so the barrels stay as they are.
+ *
+ * Whole modules, deliberately: the tree helpers (`createCondition`,
+ * `changeConditionField`, `toQueryDay`, …) are what a custom value editor or a
+ * server-side check builds on. Every export of these files is therefore the
+ * package's semver surface — renaming one is a breaking package release.
  */
 export const PACKAGE_PUBLIC_LIB: Readonly<Record<PackageId, readonly string[]>> = {
     rte: [],

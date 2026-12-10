@@ -41,15 +41,15 @@ test('the advanced filter: a condition built in the toolbar popover filters the 
     const trigger = table.locator('[data-slot="advanced-filter-trigger"]');
     await trigger.click();
     await page.getByRole('button', { name: 'Add condition' }).click();
-    // A new condition has no value yet: it hides nothing.
+    // A new condition starts on Score (a number) with no value yet: it hides nothing.
+    await expect(page.getByRole('combobox', { name: 'Field for condition 1' })).toContainText('Score');
     await expect(names).toHaveCount(3);
 
-    await page.getByRole('combobox', { name: 'Field for condition 1' }).click();
-    await page.getByRole('option', { name: 'Score', exact: true }).click();
     await page.getByRole('combobox', { name: 'Operator for condition 1' }).click();
     await page.getByRole('option', { name: 'greater than', exact: true }).click();
     await page.getByRole('spinbutton', { name: 'Value for condition 1' }).fill('15');
 
+    // Compared as numbers, Bob's 9 is not above 15 (as text, "9" > "15" would keep him).
     await expect(names).toHaveCount(2);
     await expect(names).toContainText(['Charlie', 'Alice']);
     await expect(trigger).toContainText('1');

@@ -210,8 +210,8 @@
       "lines": 1
     },
     "autocomplete/autocomplete.component.browser.spec.ts": {
-      "bytes": 9812,
-      "lines": 250
+      "bytes": 10086,
+      "lines": 256
     },
     "autocomplete/autocomplete.component.css": {
       "bytes": 279,
@@ -4370,8 +4370,8 @@
       "lines": 128
     },
     "query-builder/query-builder.stories.ts": {
-      "bytes": 9406,
-      "lines": 243
+      "bytes": 10135,
+      "lines": 262
     },
     "query-builder/query-builder.tree.ts": {
       "bytes": 4350,

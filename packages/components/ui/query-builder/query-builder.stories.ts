@@ -119,7 +119,8 @@ const REVIEW_QUERY: QueryGroup = {
     rules: [{ type: 'condition', field: 'stars', operator: 'gte', value: 4 }],
 };
 
-const FIELD_HINTS: Readonly<Record<string, string>> = { product: 'text', rating: '1 to 5 stars' };
+/** A hint per field type, shown beside each field in the picker. */
+const TYPE_HINTS: Readonly<Record<string, string>> = { text: 'free text', rating: '1 to 5 stars' };
 
 const meta: Meta<QueryBuilderComponent> = {
     title: 'UI/QueryBuilder',
@@ -211,7 +212,7 @@ export const CustomEditor: Story = {
     name: 'Custom Value Editor',
     args: { fields: REVIEW_FIELDS, query: REVIEW_QUERY },
     render: (args) => ({
-        props: { ...args, hints: FIELD_HINTS },
+        props: { ...args, hints: TYPE_HINTS },
         template: `
             <div class="flex w-full max-w-3xl flex-col gap-4 p-4">
                 <ui-query-builder [fields]="fields" [(query)]="query">
@@ -235,9 +236,27 @@ export const RightToLeft: Story = {
     render,
 };
 
-/** At 375px each condition stacks field, operator and value on their own rows; nothing scrolls sideways. */
+/**
+ * At 375px each condition stacks field, operator and value on their own rows;
+ * nothing scrolls sideways. The builder lays out by container queries, so a
+ * 375px-wide container is a phone screen to it, in the docs page and in the
+ * test runner alike (a viewport parameter is applied by neither).
+ */
 export const Mobile: Story = {
     args: { query: NESTED_QUERY },
-    parameters: { viewport: { defaultViewport: 'mobile2' } },
-    render,
+    render: (args) => ({
+        props: { ...args },
+        template: `
+            <div class="w-[375px] max-w-full border-x p-2" data-testid="phone-frame">
+                <ui-query-builder
+                    [fields]="fields"
+                    [(query)]="query"
+                    [maxDepth]="maxDepth"
+                    [allowNot]="allowNot"
+                    [allowGroups]="allowGroups"
+                    [combinators]="combinators"
+                    [locale]="locale"
+                />
+            </div>`,
+    }),
 };
