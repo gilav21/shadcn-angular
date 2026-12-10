@@ -35,7 +35,7 @@ describe('formSchemaValidator', () => {
         expect(control.errors?.['formSchemaIssues']).toEqual([expect.objectContaining({ code: 'duplicateKey' })]);
     });
 
-    it('passes the validate options through: custom validators and messages', () => {
+    it('passes the validate options through: custom validators', () => {
         const isPromo = (value: unknown): string | null => (value === '' || value === 'SPRING' ? null : 'Unknown code');
         const control = new FormControl({ email: 'ada@lovelace.dev', code: 'WINTER' }, formSchemaValidator(SIGN_UP, { validators: { isPromo } }));
         expect(control.errors).toEqual({ formSchema: { code: [{ code: 'isPromo', message: 'Unknown code', params: {} }] } });

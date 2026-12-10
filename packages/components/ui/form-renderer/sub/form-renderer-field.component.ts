@@ -288,11 +288,11 @@ export class FormRendererFieldComponent {
         this.set(items.map((item) => item.file));
     }
 
-    /** Touched when focus leaves the field, not when it moves between the field's own parts (checkboxes, segments, a popover). */
     protected onFocusIn(): void {
         this.focusedGeneration = this.generation();
     }
 
+    /** Touched when focus leaves the field, not when it moves between the field's own parts (checkboxes, segments, a popover). */
     protected onFocusOut(event: FocusEvent): void {
         const next = event.relatedTarget;
         if (next instanceof Node && this.host.nativeElement.contains(next)) return;

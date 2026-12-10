@@ -245,6 +245,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
      * value equal to the current one (the renderer's own edit echoed back) is
      * ignored, so an edit emits once. `null` (a reset control) is an empty form
      * shown as a fresh one: errors and summary hidden, back on the first step.
+     * A non-null reset (`nonNullable`, `reset(value)`) cannot be told from any
+     * other write: call the renderer's `reset()` for a fresh form instead.
      */
     writeValue(value: unknown): void {
         if (value === null || value === undefined) this.restart();

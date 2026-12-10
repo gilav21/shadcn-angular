@@ -333,7 +333,7 @@ decision**, following `project_datatable-rte-addon-split` precedent.
 | 2 | Implement `lib/form-schema.ts` (types, schema validation, value validation, defaults, visibility via `evaluateQuery`) | UC-4, UC-5, UC-10 | ⚠️ Capped (3 rounds) | 2026-12-10 20:55 | 88 | 100% covered, 31 tests, 20/20 mutations killed; rules reuse `compileQuery`/`validateQuery`. Scores 86 → 86 → 88; round 3's findings are fixed after the cap (see log), only nits remain. |
 | 3 | Write failing T-1, T-2, T-4, T-5, T-13; implement renderer core, bindings table, field/section subs | UC-1…UC-5, UC-11 | ⚠️ Capped (3 rounds) | 2026-12-10 21:59 | 82 | Accessibility wiring dominated all three rounds: the controls name and describe themselves inconsistently, so the field writes id, labelledby, describedby, invalid and required onto a per-type target, and the tests now check the accessible name. Round-3 findings were fixed after the cap; 26/26 mutations killed. |
 | 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⚠️ Capped (3 rounds) | 2026-12-10 22:34 | 89 | Steps were straightforward on top of a linear ui-stepper; the review rounds were about what a step change says and where focus goes, and about pinning every breakpoint edge in real geometry. Round-3 findings fixed after the cap; 36/36 mutations killed. |
-| 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⬜ Not started | — | — | — |
+| 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⚠️ Capped (3 rounds) | 2026-12-10 23:28 | 87 | One CVA serves both form systems; the hard part was where defaults live (the bridges, through `withFormDefaults`, not the engine) and keeping the parent's touched/dirty/reset state in step with the screen. 24/25 mutations killed; round-3 findings documented, two fixed. |
 | 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⬜ Not started | — | — | — |
 | 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | ⬜ Not started | — | — | — |
 
@@ -694,6 +694,14 @@ follow-up and the plural categories (task 6), both recorded above.
   step 0. The validator reports schema issues, the dirtying swap is
   documented and pinned, and T-9 is split per behaviour, now with dirty and
   submit-touched checks.
+- Round 3 scored 87 (capped). Fixed after the cap: the focusout JSDoc was moved
+  back above `onFocusOut`, and an over-claiming test name in the reactive spec
+  was corrected. **Open, documented in JSDoc only:** (1) `formSchemaValidator`
+  fixes its schema when it is made, so after a schema swap the consumer must
+  replace the validator; T-11 does not assert validity after a swap. (2) Only a
+  `null`/`undefined` write restarts the form. A `nonNullable` control's
+  `reset()` writes a value a CVA cannot tell from any other write, so its errors
+  and summary stay until the renderer's own `reset()` runs.
 - Mutation check: **24/25 killed**. The survivor, "report defaults filled
   without a schema swap", is equivalent under a parent form: `writeValue`
   always fills the defaults before the first normalize. Only a `fieldTypes`

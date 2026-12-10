@@ -10,6 +10,10 @@ import { validateFormSchema, validateFormValue, withFormDefaults, type FormSchem
  * A key the value lacks is judged by its default, because that is what the
  * renderer shows for it; `null` (a reset control) is an empty form. Imports
  * `@angular/forms` only, never the Angular-21-only signals entrypoint.
+ *
+ * The schema is fixed when the validator is made: when the renderer's schema is
+ * replaced, replace the validator too (`control.setValidators(...)`, then
+ * `control.updateValueAndValidity()`).
  */
 export function formSchemaValidator(schema: FormSchema, options: FormValidateOptions = {}): ValidatorFn {
     // Checked as the renderer checks it, so the two agree on which schemas are broken.
