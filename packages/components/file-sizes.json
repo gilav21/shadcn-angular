@@ -1286,12 +1286,12 @@
       "lines": 55
     },
     "command/command.component.spec.ts": {
-      "bytes": 40992,
-      "lines": 1001
+      "bytes": 42236,
+      "lines": 1033
     },
     "command/command.component.ts": {
-      "bytes": 19283,
-      "lines": 522
+      "bytes": 19463,
+      "lines": 523
     },
     "command/command.features.spec.ts": {
       "bytes": 17064,
@@ -1314,8 +1314,8 @@
       "lines": 11
     },
     "command/sub/command-dialog.component.ts": {
-      "bytes": 5357,
-      "lines": 136
+      "bytes": 5626,
+      "lines": 141
     },
     "command/sub/command-empty.component.ts": {
       "bytes": 906,
