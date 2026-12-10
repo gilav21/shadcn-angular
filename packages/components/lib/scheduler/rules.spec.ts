@@ -2,8 +2,9 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange } from './rules';
-import type { RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
-import { concurrency, maxMinutesPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks } from './rules-builtin';
+import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
+import { expandWindows } from './markings';
+import { concurrency, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
 import { apptAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
@@ -50,6 +51,13 @@ const moved = (occurrence: Occurrence<Shift>, hours: number, worker?: string): O
     end: occurrence.end + hours * HOUR,
     dimensions: worker === undefined ? occurrence.dimensions : { ...occurrence.dimensions, worker: [worker] },
 });
+
+/** A random change: mostly a move, sometimes only a new copy, sometimes only a delete. */
+function deltaFor(kind: number, target: Occurrence<Shift>, next: Occurrence<Shift>, move: number): OccurrenceDelta<Shift> {
+    if (kind < 0.1) return { add: [{ ...next, key: `copy-${move}` }] };
+    if (kind < 0.2) return { remove: [target.key] };
+    return { remove: [target.key], add: [next] };
+}
 
 const byKey = (id: string): Occurrence<Shift> => {
     const found = ROSTER_OCCURRENCES.find(occurrence => occurrence.key === id);
@@ -139,6 +147,7 @@ describe('host data', () => {
         const week = [nurseShift('a', 'w01', 16), nurseShift('b', 'w02', 16), nurseShift('c', 'w02', 17), nurseShift('d', 'w02', 18)];
         const shortWeeks = evaluateRules(toOccurrences(week, shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences, [short], firstWeek).violations;
         expect(shortWeeks.map(v => [v.key, v.value, v.bound])).toEqual([['w01', 8 * 60, 16 * 60]]);
+        expect(shortWeeks[0].message).toMatch(/^w01: 8 h, below the minimum of 16 h, /);
     });
 
     it('a level without bounds matches every value and has the edge 0; a key-data bound may omit its offset', () => {
@@ -207,6 +216,11 @@ describe('previewChange', () => {
             nightsInARow,
             concurrency<Shift>({ dimension: 'ward', weight: shift => (shift.workerId === 'w01' ? 2 : 1), levels: [{ atLeast: 3, severity: 'warning' }, { atLeast: 5, severity: 'error' }] }),
             minGap<Shift>({ id: 'rest-tiers', dimension: 'worker', minutes: 0, levels: [{ below: 8 * 60, severity: 'error' }, { below: 11 * 60, severity: 'warning' }] }),
+            maxPerPeriod<Shift>({ dimension: 'worker', period: 'day', max: 1, measure: 'count' }),
+            withinWindows<Shift>({
+                dimension: 'worker',
+                windows: (...[, range]) => expandWindows([{ start: berlin(15, 5), end: berlin(15, 23), rrule: 'FREQ=DAILY', timeZone: ROSTER_ZONE }], range, ROSTER_ZONE),
+            }),
         ];
         const full = (occurrences: readonly Occurrence<Shift>[]): Set<string> =>
             new Set(evaluateRules(occurrences, rules, ROSTER_OPTIONS).violations.map(identity));
@@ -215,8 +229,9 @@ describe('previewChange', () => {
             const target = ROSTER_OCCURRENCES[Math.floor(random() * ROSTER_OCCURRENCES.length)];
             const worker = random() < 0.3 ? WORKERS[Math.floor(random() * WORKERS.length)] : undefined;
             const next = moved(target, Math.round((random() - 0.5) * 60), worker);
-            const preview = previewChange({ occurrences: ROSTER_OCCURRENCES, rules, options: ROSTER_OPTIONS }, { remove: [target.key], add: [next] });
-            const after = full([...ROSTER_OCCURRENCES.filter(occurrence => occurrence.key !== target.key), next]);
+            const delta = deltaFor(random(), target, next, move);
+            const preview = previewChange({ occurrences: ROSTER_OCCURRENCES, rules, options: ROSTER_OPTIONS }, delta);
+            const after = full([...ROSTER_OCCURRENCES.filter(occurrence => !delta.remove?.includes(occurrence.key)), ...(delta.add ?? [])]);
             const added = [...after].filter(violation => !before.has(violation));
             const removed = [...before].filter(violation => !after.has(violation));
             expect(sorted(preview.added.map(identity)), `move ${move}`).toEqual(sorted(added));
@@ -292,6 +307,8 @@ describe('minGap lookaround', () => {
         expect(evaluateRules(occurrences, [tiers], { adapter: shiftAdapter, zone: ROSTER_ZONE, range }).violations.map(v => v.value)).toEqual([6 * 60]);
         const perWorker = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ below: { fromKey: 'restMinutes' }, severity: 'warning' }] });
         expect(ruleRange(perWorker, { range, zone: ROSTER_ZONE }).start).toBe(Date.parse(berlin(22, 0)));
+        const everyGap = minGap<Shift>({ dimension: 'worker', minutes: 0, levels: [{ severity: 'info' }] });
+        expect(ruleRange(everyGap, { range, zone: ROSTER_ZONE }).start).toBe(Date.parse(berlin(22, 0)));
     });
 });
 

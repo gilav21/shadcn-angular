@@ -91,76 +91,91 @@ export interface ConcurrencyOptions<T> extends BuiltinRuleOptions<T> {
 
 interface Stretch<T> extends Segment<T> {
     value: number;
-    levels: ResolvedLevel[];
+    /** The highest level reached in this stretch. */
+    top: ResolvedLevel;
 }
 
-interface LevelSpan<T> {
+/** One level's report within a conflict: the items whose highest level it is, over every stretch they share. */
+interface LevelReport<T> {
     level: ResolvedLevel;
     start: number;
     end: number;
     value: number;
-    active: Set<Occurrence<T>>;
+    occurrences: Occurrence<T>[];
 }
 
-function extend<T>(span: LevelSpan<T>, stretch: Stretch<T>): void {
-    span.end = stretch.end;
-    span.value = Math.max(span.value, stretch.value);
-    for (const occurrence of stretch.active) span.active.add(occurrence);
-}
-
-/** Joins the stretches where each level holds into connected spans. */
-function levelSpans<T>(stretches: readonly Stretch<T>[]): LevelSpan<T>[] {
-    const open = new Map<number, LevelSpan<T>>();
-    const spans: LevelSpan<T>[] = [];
+/** Splits the stretches where some level holds into conflicts: runs with no gap between them. */
+function conflicts<T>(stretches: readonly Stretch<T>[]): Stretch<T>[][] {
+    const runs: Stretch<T>[][] = [];
+    let run: Stretch<T>[] = [];
     for (const stretch of stretches) {
-        for (const level of stretch.levels) {
-            const current = open.get(level.index);
-            if (current?.end === stretch.start) {
-                extend(current, stretch);
-            } else {
-                const span: LevelSpan<T> = { level, start: stretch.start, end: stretch.end, value: stretch.value, active: new Set(stretch.active) };
-                open.set(level.index, span);
-                spans.push(span);
-            }
+        if (run.length > 0 && run.at(-1)?.end !== stretch.start) {
+            runs.push(run);
+            run = [];
         }
+        run.push(stretch);
     }
-    return spans;
+    if (run.length > 0) runs.push(run);
+    return runs;
 }
 
-const touching = (a: Interval, b: Interval): boolean => a.start <= b.end && b.start <= a.end;
+function raise<T>(best: Map<Occurrence<T>, ResolvedLevel>, stretch: Stretch<T>): void {
+    for (const occurrence of stretch.active) {
+        const held = best.get(occurrence);
+        if (held === undefined || compareLevels(stretch.top, held) < 0) best.set(occurrence, stretch.top);
+    }
+}
 
-const holdsAll = <T>(outer: LevelSpan<T>, inner: LevelSpan<T>): boolean => [...inner.active].every(occurrence => outer.active.has(occurrence));
+function widen<T>(report: LevelReport<T>, stretch: Stretch<T>): void {
+    report.start = Math.min(report.start, stretch.start);
+    report.end = Math.max(report.end, stretch.end);
+    report.value = Math.max(report.value, stretch.value);
+}
 
 /**
- * Drops a lower level's span next to a higher one that already holds every
- * item in it, so each item reports the highest level it reaches: an item
- * that only reaches the lower level keeps its violation.
+ * Each item of a conflict reports only the highest level it reaches (UC-28):
+ * one report per level, holding the items whose highest level it is and
+ * spanning every stretch they are in, so a higher report also covers the
+ * lead-up at a lower level.
  */
-function highestSpans<T>(spans: readonly LevelSpan<T>[]): LevelSpan<T>[] {
-    return spans.filter(span => !spans.some(other => compareLevels(other.level, span.level) < 0 && touching(other, span) && holdsAll(other, span)));
+function levelReports<T>(conflict: readonly Stretch<T>[]): LevelReport<T>[] {
+    const best = new Map<Occurrence<T>, ResolvedLevel>();
+    for (const stretch of conflict) raise(best, stretch);
+    const reports = new Map<number, LevelReport<T>>();
+    for (const [occurrence, level] of best) {
+        const report = reports.get(level.index) ?? { level, start: Infinity, end: -Infinity, value: -Infinity, occurrences: [] };
+        reports.set(level.index, report);
+        report.occurrences.push(occurrence);
+        for (const stretch of conflict.filter(candidate => candidate.active.includes(occurrence))) widen(report, stretch);
+    }
+    return [...reports.values()].sort((a, b) => a.start - b.start || compareLevels(a.level, b.level));
 }
 
-/** The largest value still allowed below a level: "4 of max 3" for a level at 4. */
-function allowed(level: ResolvedLevel): number {
-    const edge = levelEdge(level);
-    return level.atLeast === undefined ? edge : edge - 1;
+/** How a value is worded against its level: "4 of max 3", "limit of 1.5 reached", "below the minimum of 16 h". */
+function limitWording(level: ResolvedLevel, unit: RuleUnit): { kind: 'max' | 'atLimit' | 'belowMin'; bound: number } {
+    if (level.atLeast === undefined && level.above === undefined) return { kind: 'belowMin', bound: levelEdge(level) };
+    if (level.atLeast === undefined) return { kind: 'max', bound: levelEdge(level) };
+    // A whole count reaching 4 allows 3; a fractional weight or a duration has no "one less".
+    if (unit === 'count' && Number.isInteger(level.atLeast)) return { kind: 'max', bound: level.atLeast - 1 };
+    return { kind: 'atLimit', bound: level.atLeast };
 }
 
 function concurrencyRule<T>(options: ConcurrencyOptions<T>, id: string, kind: MessageKind): SchedulerRule<T> {
     const { dimension, levels, weight } = options;
     const valueOf = (stretch: Segment<T>): number => (weight ? stretch.active.reduce((sum, occurrence) => sum + weight(occurrence.item), 0) : stretch.active.length);
     const keyViolations = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] => {
-        const stretches = segments(list).map(segment => {
+        const stretches = segments(list).flatMap((segment): Stretch<T>[] => {
             const value = valueOf(segment);
             const top = highestLevel(resolveLevels(levels, key, segment.start, ctx.keyData(dimension, key)), value);
-            return { ...segment, value, levels: top ? [top] : [] };
+            return top ? [{ ...segment, value, top }] : [];
         });
-        return highestSpans(levelSpans(stretches)).map(span => {
-            const range = { start: span.start, end: span.end };
-            const message = text(ctx, kind, {
-                key, value: formatValue(span.value, 'count', ctx.messages), bound: formatValue(allowed(span.level), 'count', ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale),
+        return conflicts(stretches).flatMap(levelReports).map(report => {
+            const range = { start: report.start, end: report.end };
+            const wording = limitWording(report.level, 'count');
+            const message = text(ctx, wording.kind === 'max' ? kind : wording.kind, {
+                key, value: formatValue(report.value, 'count', ctx.messages), bound: formatValue(wording.bound, 'count', ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale),
             });
-            return levelViolation(ctx, options, { level: span.level, key, value: span.value, range, occurrences: [...span.active], unit: 'count', message });
+            return levelViolation(ctx, options, { level: report.level, key, value: report.value, range, occurrences: report.occurrences, unit: 'count', message });
         });
     };
     return {
@@ -172,12 +187,12 @@ function concurrencyRule<T>(options: ConcurrencyOptions<T>, id: string, kind: Me
 
 /**
  * Counts how many items of each key overlap at every instant (or sums their
- * `weight`) and reports each connected span where a level is the highest
- * reached. A lower level's span is dropped when a touching higher span holds
- * all its items, so each item reports the highest level it reaches. A span
- * reports the bound of its first instant. Touching items do not overlap; a
- * zero-length item counts at its instant. An item with several keys counts
- * for each.
+ * `weight`) and reports each conflict (a run of time where a level holds).
+ * Each item in it reports only the highest level it reaches: one violation
+ * per level, with the items whose highest level it is, spanning every stretch
+ * they are in. A level's bound is read where its first item reached it.
+ * Touching items do not overlap; a zero-length item counts at its instant. An
+ * item with several keys counts for each.
  *
  * @example
  * concurrency({ dimension: 'room', weight: l => groupSize[l.groupId], levels: [{ atLeast: room => seats[room] + 1, severity: 'error' }] })
@@ -226,11 +241,11 @@ function consecutivePairs<T>(list: readonly Occurrence<T>[]): [Occurrence<T>, Oc
     return pairs;
 }
 
-/** Far enough back to find the previous item of any gap a level can flag: the largest fixed bound, else a day. */
+/** Far enough back to find the previous item of any gap a level can flag: the largest fixed bound, else (no bound, or one that is not fixed) a day. */
 function gapLookaround<T>(options: MinGapOptions<T>): Duration {
     const bounds = options.levels?.flatMap(level => [level.atLeast, level.atMost, level.above, level.below]) ?? [options.minutes];
     const fixed = bounds.filter(bound => bound !== undefined);
-    return fixed.every(bound => typeof bound === 'number') ? { minutes: Math.max(0, ...fixed) } : { days: 1 };
+    return fixed.length > 0 && fixed.every(bound => typeof bound === 'number') ? { minutes: Math.max(...fixed) } : { days: 1 };
 }
 
 /**
@@ -319,8 +334,9 @@ export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<
     const totalViolation = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>): SchedulerViolation[] => {
         const level = highestLevel(resolveLevels(levels, key, total.period.start, ctx.keyData(dimension, key)), total.value);
         if (!level) return [];
-        const message = text(ctx, 'perPeriod', {
-            key, value: formatValue(total.value, unit, ctx.messages), bound: formatValue(unit === 'count' ? allowed(level) : levelEdge(level), unit, ctx.messages), when: formatDays(total.period, ctx.zone, ctx.locale),
+        const wording = limitWording(level, unit);
+        const message = text(ctx, wording.kind === 'max' ? 'perPeriod' : wording.kind, {
+            key, value: formatValue(total.value, unit, ctx.messages), bound: formatValue(wording.bound, unit, ctx.messages), when: formatDays(total.period, ctx.zone, ctx.locale),
         });
         return [levelViolation(ctx, options, { level, key, value: total.value, range: total.period, occurrences: total.occurrences, unit, message })];
     };

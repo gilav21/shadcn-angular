@@ -7800,28 +7800,28 @@
       "lines": 164
     },
     "scheduler/rule-measures.ts": {
-      "bytes": 4785,
-      "lines": 108
+      "bytes": 4893,
+      "lines": 111
     },
     "scheduler/rules-builtin.spec.ts": {
-      "bytes": 20831,
-      "lines": 257
+      "bytes": 22545,
+      "lines": 277
     },
     "scheduler/rules-builtin.ts": {
-      "bytes": 22305,
-      "lines": 466
+      "bytes": 24435,
+      "lines": 496
     },
     "scheduler/rules.locales.ts": {
-      "bytes": 10420,
-      "lines": 209
+      "bytes": 12418,
+      "lines": 233
     },
     "scheduler/rules.spec.ts": {
-      "bytes": 20536,
-      "lines": 288
+      "bytes": 25581,
+      "lines": 356
     },
     "scheduler/rules.ts": {
-      "bytes": 26593,
-      "lines": 594
+      "bytes": 27447,
+      "lines": 613
     },
     "scheduler/types.ts": {
       "bytes": 8753,

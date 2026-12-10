@@ -28,6 +28,10 @@ export interface RuleMessages {
     gap: Message;
     /** Too much time (or too many items) in a day, week or month. */
     perPeriod: Message;
+    /** A level given as a minimum: less than `bound` (a short week). */
+    belowMin: Message;
+    /** A level reached at `bound` exactly, where "of max" has no whole number below it (1.5 seats, 40 h). */
+    atLimit: Message;
     tooShort: Message;
     tooLong: Message;
     /** Outside the key's available hours. */
@@ -48,6 +52,8 @@ const EN: RuleMessages = {
     concurrent: p => `${p.key}: ${p.value} of max ${p.bound} at once, ${p.when}`,
     gap: p => `${p.key}: ${p.value} between items, at least ${p.bound} needed, ${p.when}`,
     perPeriod: p => `${p.key}: ${p.value} of max ${p.bound}, ${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}, below the minimum of ${p.bound}, ${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}, limit of ${p.bound} reached, ${p.when}`,
     tooShort: p => `${p.value}, shorter than ${p.bound}`,
     tooLong: p => `${p.value}, longer than ${p.bound}`,
     outsideWindows: p => `${p.key}: outside the available hours, ${p.when}`,
@@ -63,6 +69,8 @@ const HE: RuleMessages = {
     concurrent: p => `${p.key}: ${p.value} מתוך מקסימום ${p.bound} בו-זמנית, ${p.when}`,
     gap: p => `${p.key}: ${p.value} בין פריטים, נדרשים לפחות ${p.bound}, ${p.when}`,
     perPeriod: p => `${p.key}: ${p.value} מתוך מקסימום ${p.bound}, ${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}, מתחת למינימום של ${p.bound}, ${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}, הגיע למגבלה של ${p.bound}, ${p.when}`,
     tooShort: p => `${p.value}, קצר מ-${p.bound}`,
     tooLong: p => `${p.value}, ארוך מ-${p.bound}`,
     outsideWindows: p => `${p.key}: מחוץ לשעות הזמינות, ${p.when}`,
@@ -78,6 +86,8 @@ const AR: RuleMessages = {
     concurrent: p => `${p.key}: ${p.value} من أصل ${p.bound} كحد أقصى في الوقت نفسه، ${p.when}`,
     gap: p => `${p.key}: ${p.value} بين العناصر، والمطلوب ${p.bound} على الأقل، ${p.when}`,
     perPeriod: p => `${p.key}: ${p.value} من أصل ${p.bound} كحد أقصى، ${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}، أقل من الحد الأدنى ${p.bound}، ${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}، تم بلوغ الحد ${p.bound}، ${p.when}`,
     tooShort: p => `${p.value}، أقصر من ${p.bound}`,
     tooLong: p => `${p.value}، أطول من ${p.bound}`,
     outsideWindows: p => `${p.key}: خارج ساعات التوفر، ${p.when}`,
@@ -93,6 +103,8 @@ const DE: RuleMessages = {
     concurrent: p => `${p.key}: ${p.value} von höchstens ${p.bound} gleichzeitig, ${p.when}`,
     gap: p => `${p.key}: ${p.value} zwischen Einträgen, mindestens ${p.bound} nötig, ${p.when}`,
     perPeriod: p => `${p.key}: ${p.value} von höchstens ${p.bound}, ${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}, unter dem Minimum von ${p.bound}, ${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}, Grenze von ${p.bound} erreicht, ${p.when}`,
     tooShort: p => `${p.value}, kürzer als ${p.bound}`,
     tooLong: p => `${p.value}, länger als ${p.bound}`,
     outsideWindows: p => `${p.key}: außerhalb der verfügbaren Zeiten, ${p.when}`,
@@ -108,6 +120,8 @@ const FR: RuleMessages = {
     concurrent: p => `${p.key} : ${p.value} sur ${p.bound} maximum en même temps, ${p.when}`,
     gap: p => `${p.key} : ${p.value} entre deux éléments, au moins ${p.bound} requis, ${p.when}`,
     perPeriod: p => `${p.key} : ${p.value} sur ${p.bound} maximum, ${p.when}`,
+    belowMin: p => `${p.key} : ${p.value}, sous le minimum de ${p.bound}, ${p.when}`,
+    atLimit: p => `${p.key} : ${p.value}, limite de ${p.bound} atteinte, ${p.when}`,
     tooShort: p => `${p.value}, plus court que ${p.bound}`,
     tooLong: p => `${p.value}, plus long que ${p.bound}`,
     outsideWindows: p => `${p.key} : en dehors des heures disponibles, ${p.when}`,
@@ -123,6 +137,8 @@ const ES: RuleMessages = {
     concurrent: p => `${p.key}: ${p.value} de un máximo de ${p.bound} a la vez, ${p.when}`,
     gap: p => `${p.key}: ${p.value} entre elementos, se necesitan al menos ${p.bound}, ${p.when}`,
     perPeriod: p => `${p.key}: ${p.value} de un máximo de ${p.bound}, ${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}, por debajo del mínimo de ${p.bound}, ${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}, límite de ${p.bound} alcanzado, ${p.when}`,
     tooShort: p => `${p.value}, más corto que ${p.bound}`,
     tooLong: p => `${p.value}, más largo que ${p.bound}`,
     outsideWindows: p => `${p.key}: fuera del horario disponible, ${p.when}`,
@@ -138,6 +154,8 @@ const JA: RuleMessages = {
     concurrent: p => `${p.key}: 同時に ${p.value}（上限 ${p.bound}）、${p.when}`,
     gap: p => `${p.key}: 間隔が ${p.value}（最低 ${p.bound} 必要）、${p.when}`,
     perPeriod: p => `${p.key}: ${p.value}（上限 ${p.bound}）、${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}（最小 ${p.bound} 未満）、${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}（上限 ${p.bound} に到達）、${p.when}`,
     tooShort: p => `${p.value}、${p.bound} より短い`,
     tooLong: p => `${p.value}、${p.bound} より長い`,
     outsideWindows: p => `${p.key}: 対応時間外です（${p.when}）`,
@@ -153,6 +171,8 @@ const ZH: RuleMessages = {
     concurrent: p => `${p.key}：同时 ${p.value}，上限 ${p.bound}，${p.when}`,
     gap: p => `${p.key}：间隔 ${p.value}，至少需要 ${p.bound}，${p.when}`,
     perPeriod: p => `${p.key}：${p.value}，上限 ${p.bound}，${p.when}`,
+    belowMin: p => `${p.key}：${p.value}，低于最低值 ${p.bound}，${p.when}`,
+    atLimit: p => `${p.key}：${p.value}，已达上限 ${p.bound}，${p.when}`,
     tooShort: p => `${p.value}，短于 ${p.bound}`,
     tooLong: p => `${p.value}，长于 ${p.bound}`,
     outsideWindows: p => `${p.key}：不在可用时间内，${p.when}`,
@@ -168,6 +188,8 @@ const RU: RuleMessages = {
     concurrent: p => `${p.key}: ${p.value} из максимум ${p.bound} одновременно, ${p.when}`,
     gap: p => `${p.key}: ${p.value} между записями, нужно не менее ${p.bound}, ${p.when}`,
     perPeriod: p => `${p.key}: ${p.value} из максимум ${p.bound}, ${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}, ниже минимума ${p.bound}, ${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}, достигнут предел ${p.bound}, ${p.when}`,
     tooShort: p => `${p.value}, короче ${p.bound}`,
     tooLong: p => `${p.value}, длиннее ${p.bound}`,
     outsideWindows: p => `${p.key}: вне доступного времени, ${p.when}`,
@@ -183,6 +205,8 @@ const PT: RuleMessages = {
     concurrent: p => `${p.key}: ${p.value} de no máximo ${p.bound} ao mesmo tempo, ${p.when}`,
     gap: p => `${p.key}: ${p.value} entre itens, são necessários pelo menos ${p.bound}, ${p.when}`,
     perPeriod: p => `${p.key}: ${p.value} de no máximo ${p.bound}, ${p.when}`,
+    belowMin: p => `${p.key}: ${p.value}, abaixo do mínimo de ${p.bound}, ${p.when}`,
+    atLimit: p => `${p.key}: ${p.value}, limite de ${p.bound} atingido, ${p.when}`,
     tooShort: p => `${p.value}, mais curto que ${p.bound}`,
     tooLong: p => `${p.value}, mais longo que ${p.bound}`,
     outsideWindows: p => `${p.key}: fora do horário disponível, ${p.when}`,

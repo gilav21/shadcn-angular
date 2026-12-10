@@ -4,7 +4,7 @@ import { expandWindows } from './markings';
 import type { Interval, SchedulerMarking } from './markings';
 import { toOccurrences } from './occurrences';
 import { evaluateRules } from './rules';
-import type { RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
+import type { RuleLevel, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
 import { concurrency, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_HOURS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
@@ -70,38 +70,45 @@ describe('built-in rules', () => {
         expect(violations[0].message).toMatch(/^R3: 40 of max 30 at once, Wed, Mar 4, 09:00\s–\s10:30$/);
     });
 
-    it('concurrency levels: a stretch reports only the highest level it reaches; a lower level elsewhere still reports', () => {
+    it('concurrency levels: each item reports only the highest level it reaches, over the whole conflict', () => {
         const levels = concurrency<Shift>({
             dimension: 'worker',
             levels: [{ atLeast: 2, severity: 'warning', label: 'double' }, { atLeast: 3, severity: 'error', label: 'triple' }],
         });
-        // 10:00–13:00 holds two shifts at once with a third from 11:00 to 12:00; 15:30–16:00 holds two.
+        // w01: a, b and c reach three at 11:00–12:00 inside a 10:00–13:00 conflict; d and e are two at 15:30–16:00, f and g at 18:30–19:00.
+        // w02: A is double-booked with B at 09:00–10:30, then B, C and D are three until 11:00; A never reaches three.
         const shifts = [
             nurse('a', 'w01', berlin(18, 8), berlin(18, 12)), nurse('b', 'w01', berlin(18, 10), berlin(18, 14)), nurse('c', 'w01', berlin(18, 11), berlin(18, 13)),
             nurse('d', 'w01', berlin(18, 15), berlin(18, 16)), nurse('e', 'w01', berlin(18, 15, 30), berlin(18, 17)),
+            nurse('f', 'w01', berlin(18, 18), berlin(18, 19)), nurse('g', 'w01', berlin(18, 18, 30), berlin(18, 20)),
+            nurse('A', 'w02', berlin(18, 9), berlin(18, 10, 30)), nurse('B', 'w02', berlin(18, 9), berlin(18, 12)),
+            nurse('C', 'w02', berlin(18, 10, 30), berlin(18, 11)), nurse('D', 'w02', berlin(18, 10, 30), berlin(18, 11)),
         ];
-        expect(roster([levels], shifts).map(v => [v.level?.label, v.value, v.occurrenceKeys, span(v.range)])).toEqual([
-            ['triple', 3, ['a', 'b', 'c'], [Date.parse(berlin(18, 11)), Date.parse(berlin(18, 12))].map(iso)],
-            ['double', 2, ['d', 'e'], [Date.parse(berlin(18, 15, 30)), Date.parse(berlin(18, 16))].map(iso)],
-        ]);
-        // Bands that exclude each other: the double bands either side of the triple touch it, so they are not reported.
+        const at = (hour: number, minute = 0): string => iso(Date.parse(berlin(18, hour, minute)));
+        const expected = [
+            ['w01', 'triple', 3, ['a', 'b', 'c'], [at(10), at(13)]],
+            ['w01', 'double', 2, ['d', 'e'], [at(15, 30), at(16)]],
+            ['w01', 'double', 2, ['f', 'g'], [at(18, 30), at(19)]],
+            ['w02', 'triple', 3, ['B', 'C', 'D'], [at(9), at(11)]],
+            ['w02', 'double', 2, ['A'], [at(9), at(10, 30)]],
+        ];
+        expect(roster([levels], shifts).map(v => [v.key, v.level?.label, v.value, v.occurrenceKeys, span(v.range)])).toEqual(expected);
+        // Bands that exclude each other report the same.
         const bands = concurrency<Shift>({
             dimension: 'worker',
             levels: [{ atLeast: 2, atMost: 2, severity: 'warning', label: 'double' }, { atLeast: 3, severity: 'error', label: 'triple' }],
         });
-        expect(roster([bands], shifts).map(v => [v.level?.label, v.occurrenceKeys])).toEqual([['triple', ['a', 'b', 'c']], ['double', ['d', 'e']]]);
-        // A level given with `above` allows its edge itself: "3 of max 2".
-        const above = concurrency<Shift>({ dimension: 'worker', levels: [{ above: 2, severity: 'error' }] });
-        expect(roster([above], shifts).map(v => v.message)).toEqual([expect.stringMatching(/^w01: 3 of max 2 at once, /)]);
-        // An item that reaches only the lower level keeps it, even next to a higher span: A is double-booked with B, then B, C and D are three.
-        const partial = [
-            nurse('A', 'w02', berlin(18, 9), berlin(18, 10, 30)), nurse('B', 'w02', berlin(18, 9), berlin(18, 12)),
-            nurse('C', 'w02', berlin(18, 10, 30), berlin(18, 11)), nurse('D', 'w02', berlin(18, 10, 30), berlin(18, 11)),
-        ];
-        expect(roster([levels], partial).map(v => [v.level?.label, v.occurrenceKeys, span(v.range)])).toEqual([
-            ['double', ['A', 'B'], [Date.parse(berlin(18, 9)), Date.parse(berlin(18, 10, 30))].map(iso)],
-            ['triple', ['B', 'C', 'D'], [Date.parse(berlin(18, 10, 30)), Date.parse(berlin(18, 11))].map(iso)],
-        ]);
+        expect(roster([bands], shifts).map(v => [v.key, v.level?.label, v.value, v.occurrenceKeys, span(v.range)])).toEqual(expected);
+    });
+
+    it('concurrency messages word the limit by the kind of level', () => {
+        const three = [nurse('a', 'w01', berlin(18, 8), berlin(18, 12)), nurse('b', 'w01', berlin(18, 10), berlin(18, 14)), nurse('c', 'w01', berlin(18, 11), berlin(18, 13))];
+        const message = (level: RuleLevel, weight?: (shift: Shift) => number): string =>
+            roster([concurrency<Shift>({ dimension: 'worker', weight, levels: [level] })], three)[0].message;
+        expect(message({ atLeast: 3, severity: 'error' })).toMatch(/^w01: 3 of max 2 at once, /);
+        expect(message({ above: 2, severity: 'error' })).toMatch(/^w01: 3 of max 2 at once, /);
+        // Half a seat each: 1.5 at once reaches a limit of 1.5, with no "max" below it.
+        expect(message({ atLeast: 1.5, severity: 'error' }, () => 0.5)).toMatch(/^w01: 1\.5, limit of 1\.5 reached, /);
     });
 
     it('T-11: a co-taught class counts for each of its teachers', () => {

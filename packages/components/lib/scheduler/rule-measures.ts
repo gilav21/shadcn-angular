@@ -8,10 +8,10 @@ import type { Occurrence } from './occurrences';
 import type { Weekday } from './types';
 import { addDays, addMonths, fromZoned, startOfDay, startOfWeek, zonedParts } from './zoned';
 
-/** A stretch of time with the same set of items in it. */
 /** One minute in milliseconds. */
 export const MINUTE = 60_000;
 
+/** A stretch of time with the same set of items in it. */
 export interface Segment<T> {
     start: number;
     /** Exclusive; equal to `start` for the instant of a zero-length item. */
