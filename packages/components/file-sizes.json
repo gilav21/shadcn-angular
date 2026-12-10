@@ -2646,24 +2646,24 @@
       "lines": 94
     },
     "form-renderer/form-renderer.component.browser.spec.ts": {
-      "bytes": 4624,
-      "lines": 110
+      "bytes": 5117,
+      "lines": 121
     },
     "form-renderer/form-renderer.component.css": {
       "bytes": 2612,
       "lines": 83
     },
     "form-renderer/form-renderer.component.html": {
-      "bytes": 3120,
+      "bytes": 3155,
       "lines": 70
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 31344,
-      "lines": 565
+      "bytes": 32164,
+      "lines": 583
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 17119,
-      "lines": 378
+      "bytes": 17480,
+      "lines": 387
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3100,

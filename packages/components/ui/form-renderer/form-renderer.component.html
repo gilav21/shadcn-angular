@@ -18,7 +18,7 @@
     @if (stepped()) {
       <ui-stepper [steps]="stepConfigs()" [activeStep]="activeStep()" [linear]="true" (stepChange)="onStepChange($event)" />
     }
-    <div data-slot="form-renderer-nodes">
+    <div data-slot="form-renderer-nodes" tabindex="-1" class="outline-none">
       <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ $implicit: currentNodes() }" />
     </div>
     <div data-slot="form-renderer-actions">

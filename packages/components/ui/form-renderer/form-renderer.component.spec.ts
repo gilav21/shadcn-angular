@@ -456,12 +456,16 @@ describe('T-7 steps', () => {
         expect(shownErrors()).toBe(0);
         // The step change is announced, and focus moves into the new step: the button pressed may be gone.
         expect(stepStatus()).toBe('Step 2 of 3: Details');
+        expect(summaryText()).toBe('');
         expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
 
         await press('form-renderer-back');
         expect(nativeIn('policyNumber').value).toBe('hm-123456');
         expect(stepStatus()).toBe('Step 1 of 3: Policy');
         expect(document.activeElement).toBe(nativeIn('policyNumber'));
+        renderer().previousStep();
+        await settle();
+        expect(fieldOf('policyNumber')).not.toBeNull();
         await press('form-renderer-next');
         // A completed step's trigger goes back to it; a later one is out of reach until Next passes.
         const triggers = (): HTMLButtonElement[] => [...root().querySelectorAll<HTMLButtonElement>('[data-slot="stepper-trigger"]')];
@@ -490,7 +494,7 @@ describe('T-7 steps', () => {
         expect(host.submitted[0]).not.toHaveProperty('carRegistration');
     });
 
-    it('submit() from an early step moves to the first step with an error and focuses it', async () => {
+    it('submit() from an early step moves to the first step with an error; reset and a schema switch return to the first step', async () => {
         const host = await render(INSURANCE_CLAIM, { policyNumber: 'hm-123456', incidentDate: '2026-03-02' });
         renderer().submit();
         await settle();
@@ -504,6 +508,7 @@ describe('T-7 steps', () => {
         renderer().reset();
         await settle();
         expect(fieldOf('policyNumber')).not.toBeNull();
+        expect(stepStatus()).toBe('');
 
         renderer().submit();
         await settle();
@@ -516,6 +521,19 @@ describe('T-7 steps', () => {
         host.schema.set({ version: 1, steps: [{ title: 'Only', nodes: [{ kind: 'field', key: 'note', type: 'text', label: 'Note' }] }] });
         await settle();
         expect(fieldOf('note')).not.toBeNull();
+        expect(stepStatus()).toBe('');
+    });
+
+    it('a step with nothing to focus takes focus itself, so focus never falls to the page', async () => {
+        await render({
+            version: 1,
+            steps: [
+                { title: 'Name', nodes: [{ kind: 'field', key: 'name', type: 'text', label: 'Name' }] },
+                { title: 'Done', nodes: [{ kind: 'text', text: 'Review and send.' }] },
+            ],
+        });
+        await press('form-renderer-next');
+        expect(document.activeElement).toBe(root().querySelector('[data-slot="form-renderer-nodes"]'));
     });
 });
 

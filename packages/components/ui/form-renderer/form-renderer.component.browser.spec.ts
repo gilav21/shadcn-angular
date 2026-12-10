@@ -96,8 +96,19 @@ describe('T-6 layout', () => {
         expect(box('city').width / box('zip').width).toBeGreaterThan(3);
         expect(box('city').width / box('zip').width).toBeLessThan(3.6);
 
+        // Three columns start at sm.
+        await page.viewport(639, 768);
+        await fixture.whenStable();
+        expect(box('number').top).toBeGreaterThanOrEqual(box('street').bottom);
+        await page.viewport(640, 768);
+        await fixture.whenStable();
+        expect(box('number').top).toBe(box('street').top);
+        // Four columns start at md.
+        await page.viewport(768, 768);
+        await fixture.whenStable();
+        expect(box('zip').top).toBe(box('city').top);
         // From sm to md a four-column section uses two: span 3 fills the row, the next field wraps.
-        await page.viewport(700, 768);
+        await page.viewport(767, 768);
         await fixture.whenStable();
         expect(box('zip').top).toBeGreaterThanOrEqual(box('city').bottom);
         expect(box('zip').width * 2).toBeLessThan(box('city').width + 1);

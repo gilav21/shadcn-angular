@@ -321,7 +321,13 @@ export class FormRendererComponent implements FormRendererContext {
     private showStep(index: number): void {
         this.step.set(index);
         this.stepStatus.set(this.stepText(index));
-        afterNextRender(() => focusWithin(this.host.nativeElement.querySelector('[data-slot="form-renderer-nodes"]')), { injector: this.injector });
+        // The last step's error count does not describe this one.
+        this.announcement.set('');
+        afterNextRender(() => {
+            const nodes = this.host.nativeElement.querySelector<HTMLElement>('[data-slot="form-renderer-nodes"]');
+            // A step of text only has nothing to focus: its container takes focus (tabindex -1) instead.
+            if (!focusWithin(nodes)) nodes?.focus();
+        }, { injector: this.injector });
     }
 
     private stepText(index: number): string {
@@ -351,7 +357,10 @@ export class FormRendererComponent implements FormRendererContext {
         this.renderedSchema = compiled;
         const current = this.value();
         const defaults = defaultFormValue(compiled.schema, this.fieldTypes());
-        if (replaced) this.step.set(0);
+        if (replaced) {
+            this.step.set(0);
+            this.stepStatus.set('');
+        }
         const next: FormValue = replaced ? {} : { ...current };
         for (const [key, fallback] of Object.entries(defaults)) {
             next[key] = Object.hasOwn(current, key) ? current[key] : fallback;

@@ -332,7 +332,7 @@ decision**, following `project_datatable-rte-addon-split` precedent.
 | 1 | Decide + log closure/addon split; write failing T-3, T-12 (unit part); fixtures | UC-4, UC-10 | ⚠️ Capped (3 rounds) | 2026-12-10 20:55 | 88 | Reviewed with task 2 (its tests only make sense with the lib). Fixtures are real-shaped and carried every review round; the reviewers kept finding malformed-JSON classes, so a casebook of stored-schema shapes up front would have saved two rounds. |
 | 2 | Implement `lib/form-schema.ts` (types, schema validation, value validation, defaults, visibility via `evaluateQuery`) | UC-4, UC-5, UC-10 | ⚠️ Capped (3 rounds) | 2026-12-10 20:55 | 88 | 100% covered, 31 tests, 20/20 mutations killed; rules reuse `compileQuery`/`validateQuery`. Scores 86 → 86 → 88; round 3's findings are fixed after the cap (see log), only nits remain. |
 | 3 | Write failing T-1, T-2, T-4, T-5, T-13; implement renderer core, bindings table, field/section subs | UC-1…UC-5, UC-11 | ⚠️ Capped (3 rounds) | 2026-12-10 21:59 | 82 | Accessibility wiring dominated all three rounds: the controls name and describe themselves inconsistently, so the field writes id, labelledby, describedby, invalid and required onto a per-type target, and the tests now check the accessible name. Round-3 findings were fixed after the cap; 26/26 mutations killed. |
-| 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⬜ Not started | — | — | — |
+| 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⚠️ Capped (3 rounds) | 2026-12-10 22:34 | 89 | Steps were straightforward on top of a linear ui-stepper; the review rounds were about what a step change says and where focus goes, and about pinning every breakpoint edge in real geometry. Round-3 findings fixed after the cap; 36/36 mutations killed. |
 | 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⬜ Not started | — | — | — |
 | 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⬜ Not started | — | — | — |
 | 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | ⬜ Not started | — | — | — |
@@ -617,3 +617,16 @@ Mutation check: **27/27 killed**. **Follow-ups outside this spec:**
 
 Mutation check: **29/29 killed**. The added breaks: four columns before md; an
 early submit not announcing its step.
+
+**Review round 3 (task 4): 87 — cap reached; row marked ⚠️ with the best
+score, 89.** Fixed after the cap:
+- a step change clears the old error summary;
+- a schema switch and `reset()` clear the step status;
+- a step with nothing focusable takes focus itself (the nodes container,
+  `tabindex=-1`);
+- T-6 measures every breakpoint edge: three columns at 639/640 and four at
+  767/768;
+- T-7 covers `previousStep()` on the first step.
+
+Mutation check: **36/36 killed**. **Open:** the `ui-stepper` `aria-current`
+follow-up and the plural categories (task 6), both recorded above.
