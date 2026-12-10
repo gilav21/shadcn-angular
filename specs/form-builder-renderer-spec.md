@@ -557,3 +557,27 @@ itself; `enabledWhen` ignored.
 - The error-summary test compares the count against the same expression the
   component uses. Task 4's T-8 must use a field that fails two checks, to pin
   fields counted rather than errors.
+
+**Task 4 — layout, steps, submit: decisions and spec bugs.**
+- *Steps.* `ui-stepper` in simple mode (`steps` from the schema's step titles
+  and descriptions) and `linear`, so a click on the stepper only returns to a
+  step already passed; going forward is only possible through Next, which
+  checks the active step. The stepper's `canLeave` guard is therefore not used:
+  with `linear` it could never be asked about a forward move. Only the active
+  step's nodes are rendered; values of other steps stay in `value`.
+- *Next is the form's submit button* before the last step, so Enter in a
+  single-line input advances, just as it submits on the last step. Next touches
+  only the active step's fields; with errors it announces how many and focuses
+  the first.
+- *`submit()` before the last step* (a public call, or Enter is not the
+  route) validates the whole form. With errors it moves to the first step that
+  holds one, then focuses it. Spec gap: UC-6/UC-7 did not say what a submit
+  does on an earlier step.
+- *A step change is announced* in the live region ("Step 2 of 3: Details").
+  Focus stays on the Next/Back button.
+- *Error summary* counts fields, not errors, and has a singular form
+  (`errorSummaryOne`) in every locale. This closes the task-3 open item.
+- *`reset()`* also returns to the first step. A schema switch returns to the
+  first step.
+- *Action slots:* `form-renderer-back`, `form-renderer-next`,
+  `form-renderer-submit` and `form-renderer-reset` are on the buttons' hosts.

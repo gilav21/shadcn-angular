@@ -8661,6 +8661,7 @@
         "separator",
         "signature-pad",
         "slider",
+        "stepper",
         "switch",
         "textarea",
         "time-picker",

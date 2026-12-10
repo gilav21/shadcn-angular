@@ -1975,7 +1975,7 @@ Renders a JSON form schema as a working form: library controls per field type, v
 - Import: `import { FormRendererComponent } from '@/components/ui/form-renderer/form-renderer.bindings';`
 - Selector: `ui-form-renderer`
 - Category: form
-- Depends on: `button`, `checkbox`, `chip-list`, `color-picker`, `component-outlet`, `currency-input`, `date-picker`, `duration-input`, `field`, `file-upload`, `input`, `input-otp`, `number-input`, `phone-input`, `radio-group`, `rating`, `select`, `separator`, `signature-pad`, `slider`, `switch`, `textarea`, `time-picker`, `toggle-group`
+- Depends on: `button`, `checkbox`, `chip-list`, `color-picker`, `component-outlet`, `currency-input`, `date-picker`, `duration-input`, `field`, `file-upload`, `input`, `input-otp`, `number-input`, `phone-input`, `radio-group`, `rating`, `select`, `separator`, `signature-pad`, `slider`, `stepper`, `switch`, `textarea`, `time-picker`, `toggle-group`
 - npm dependencies: none
 - Inputs: `class: string = ''`, `disabled: boolean = false`, `fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES`, `keepHiddenValues: boolean = false`, `locale: LocaleInput<FormRendererLocale>`, `schema: FormSchema` (required), `showReset: boolean = false`, `submitLabel: string`, `validators: Readonly<Record<string, FormCustomValidator>> = NO_VALIDATORS`, `value: FormValue = {}`
 - Outputs: `formSubmit: FormValue`, `validityChange: boolean`, `value: FormValue`

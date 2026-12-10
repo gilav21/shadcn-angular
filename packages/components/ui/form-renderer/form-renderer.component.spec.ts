@@ -2,7 +2,8 @@ import { Component, signal, type Type } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it } from 'vitest';
-import { pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormSchema, type FormValue } from '../../lib/form-schema';
+import { userEvent } from 'vitest/browser';
+import { defaultFormValue, pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormSchema, type FormValue } from '../../lib/form-schema';
 import { CheckboxComponent } from '../checkbox';
 import { ChipListComponent } from '../chip-list';
 import { ColorPickerComponent } from '../color-picker';
@@ -26,6 +27,7 @@ import { TimePickerComponent } from '../time-picker';
 import { ToggleGroupComponent } from '../toggle-group';
 import { FORM_BUILT_IN_BINDINGS } from './form-renderer.bindings';
 import { FormRendererComponent } from './form-renderer.component';
+import { INSURANCE_CLAIM } from './__fixtures__/insurance-claim';
 import { JOB_APPLICATION } from './__fixtures__/job-application';
 
 @Component({
@@ -415,5 +417,118 @@ describe('T-13 accessibility wiring', () => {
         const ids = [...(two.nativeElement as HTMLElement).querySelectorAll('[data-key="email"] input')].map((input) => input.id);
         expect(ids).toHaveLength(2);
         expect(ids[0]).not.toBe(ids[1]);
+    });
+});
+
+const button = (slot: string): HTMLButtonElement | null => root().querySelector<HTMLButtonElement>(`[data-slot="${slot}"] button`);
+const summaryText = (): string => root().querySelector('[data-slot="form-renderer-summary"]')?.textContent?.trim() ?? '';
+const shownErrors = (): number => root().querySelectorAll('[data-slot="field-error"]').length;
+
+async function press(slot: string): Promise<void> {
+    button(slot)?.click();
+    await settle();
+}
+
+describe('T-7 steps', () => {
+    it('3-step claim blocks Next on invalid step and submits on the last', async () => {
+        const host = await render(INSURANCE_CLAIM);
+        const titles = [...root().querySelectorAll('[data-slot="stepper-title"]')].map((title) => title.textContent?.trim());
+        expect(titles).toEqual(['Policy', 'Details', 'Declaration']);
+        expect(fieldOf('policyNumber')).not.toBeNull();
+        expect(fieldOf('amount')).toBeNull();
+        expect(button('form-renderer-back')).toBeNull();
+        expect(button('form-renderer-submit')).toBeNull();
+
+        await press('form-renderer-next');
+        expect(fieldOf('amount')).toBeNull();
+        expect(fieldOf('policyNumber')?.querySelector('[data-slot="field-error"]')?.textContent?.trim()).toBe('This field is required');
+        expect(document.activeElement).toBe(nativeIn('policyNumber'));
+        expect(summaryText()).toBe('2 fields need attention');
+
+        await type('policyNumber', 'hm-123456');
+        host.value.update((value) => ({ ...value, incidentDate: '2026-03-02' }));
+        await settle();
+        await press('form-renderer-next');
+        expect(fieldOf('policyNumber')).toBeNull();
+        expect(fieldOf('amount')).not.toBeNull();
+        // Checking a step touches only its own fields.
+        expect(shownErrors()).toBe(0);
+
+        await press('form-renderer-back');
+        expect(nativeIn('policyNumber').value).toBe('hm-123456');
+        await press('form-renderer-next');
+        // A completed step's trigger goes back to it; a later one is out of reach until Next passes.
+        const triggers = (): HTMLButtonElement[] => [...root().querySelectorAll<HTMLButtonElement>('[data-slot="stepper-trigger"]')];
+        expect(triggers()[2].disabled).toBe(true);
+        triggers()[0].click();
+        await settle();
+        expect(fieldOf('policyNumber')).not.toBeNull();
+        await press('form-renderer-next');
+
+        host.value.update((value) => ({ ...value, amount: 1200, description: 'A pipe burst in the kitchen overnight.' }));
+        await settle();
+        await press('form-renderer-next');
+        expect(fieldOf('signature')).not.toBeNull();
+        expect(button('form-renderer-next')).toBeNull();
+
+        host.value.update((value) => ({ ...value, signature: 'data:image/png;base64,iVBORw0KGgo=', agree: true }));
+        await settle();
+        await press('form-renderer-submit');
+        expect(host.submitted).toHaveLength(1);
+        expect(host.submitted[0]).toMatchObject({ policyNumber: 'hm-123456', claimType: 'home', incidentDate: '2026-03-02', amount: 1200, agree: true });
+        expect(host.submitted[0]).not.toHaveProperty('carRegistration');
+    });
+
+    it('submit() from an early step moves to the first step with an error and focuses it', async () => {
+        const host = await render(INSURANCE_CLAIM, { policyNumber: 'hm-123456', incidentDate: '2026-03-02' });
+        renderer().submit();
+        await settle();
+        expect(host.submitted).toEqual([]);
+        expect(fieldOf('amount')).not.toBeNull();
+        expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
+    });
+});
+
+describe('T-8 submit, reset, focus', () => {
+    it('submit with errors (Enter in a text input) focuses the first invalid field and announces the count of fields', async () => {
+        const host = await render();
+        nativeIn('lastName').focus();
+        await userEvent.keyboard('{Enter}');
+        await settle();
+        expect(host.submitted).toEqual([]);
+        expect(document.activeElement).toBe(nativeIn('firstName'));
+        expect(summaryText()).toBe(`${Object.keys(validateFormValue(JOB_APPLICATION, host.value())).length} fields need attention`);
+        expect(fieldOf('lastName')?.querySelector('[data-slot="field-error"]')).not.toBeNull();
+
+        await render({
+            version: 1,
+            nodes: [{ kind: 'field', key: 'code', type: 'text', label: 'Code', validators: [{ kind: 'minLength', value: 5 }, { kind: 'pattern', value: String.raw`\d+` }] }],
+        }, { code: 'ab' });
+        renderer().submit();
+        await settle();
+        expect(renderer().errors()['code']).toHaveLength(2);
+        expect(summaryText()).toBe('1 field needs attention');
+    });
+
+    it('markAllTouched shows every error silently; a valid submit emits the value; reset restores defaults and hides errors', async () => {
+        const host = await render();
+        renderer().markAllTouched();
+        await settle();
+        expect(shownErrors()).toBe(Object.keys(renderer().errors()).length);
+        expect(summaryText()).toBe('');
+
+        const filled = { ...host.value(), firstName: 'Ada', lastName: 'Lovelace', email: 'ada@ada.dev', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] };
+        host.value.set(filled);
+        await settle();
+        await press('form-renderer-submit');
+        expect(host.submitted).toEqual([pruneHiddenValues(JOB_APPLICATION, filled)]);
+        expect(summaryText()).toBe('Form submitted');
+
+        renderer().reset();
+        await settle();
+        expect(host.value()).toEqual(defaultFormValue(JOB_APPLICATION));
+        expect(nativeIn('firstName').value).toBe('');
+        expect(shownErrors()).toBe(0);
+        expect(summaryText()).toBe('');
     });
 });

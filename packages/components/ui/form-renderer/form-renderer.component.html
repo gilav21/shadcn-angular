@@ -15,13 +15,23 @@
     @if (description()) {
       <p data-slot="form-renderer-description" class="text-sm text-muted-foreground">{{ description() }}</p>
     }
+    @if (stepped()) {
+      <ui-stepper [steps]="stepConfigs()" [activeStep]="activeStep()" [linear]="true" (stepChange)="onStepChange($event)" />
+    }
     <div data-slot="form-renderer-nodes">
-      <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ $implicit: schema().nodes ?? [] }" />
+      <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ $implicit: currentNodes() }" />
     </div>
     <div data-slot="form-renderer-actions">
-      <ui-button type="submit" [disabled]="formDisabled()">{{ submitText() }}</ui-button>
+      @if (stepped() && activeStep() > 0) {
+        <ui-button data-slot="form-renderer-back" type="button" variant="outline" (clicked)="previousStep()">{{ t().back }}</ui-button>
+      }
+      @if (stepped() && !lastStep()) {
+        <ui-button data-slot="form-renderer-next" type="submit" [disabled]="formDisabled()">{{ t().next }}</ui-button>
+      } @else {
+        <ui-button data-slot="form-renderer-submit" type="submit" [disabled]="formDisabled()">{{ submitText() }}</ui-button>
+      }
       @if (showReset()) {
-        <ui-button type="reset" variant="outline" [disabled]="formDisabled()">{{ t().reset }}</ui-button>
+        <ui-button data-slot="form-renderer-reset" type="reset" variant="outline" [disabled]="formDisabled()">{{ t().reset }}</ui-button>
       }
     </div>
   }

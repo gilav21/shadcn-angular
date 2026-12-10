@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import {
+    collectFields,
     compileFormSchema,
     defaultFormValue,
     pruneHiddenValues,
@@ -36,6 +37,7 @@ import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i
 import { cn } from '../../lib/utils';
 import { ButtonComponent } from '../button';
 import { SeparatorComponent } from '../separator';
+import { StepperComponent, type StepConfig } from '../stepper';
 import { FORM_RENDERER, FormFieldModel, type FormFieldModelHost, type FormRendererContext } from './form-renderer.context';
 import { FORM_RENDERER_LOCALES, formRendererMessages, type FormRendererLocale } from './form-renderer.locales';
 import { FormRendererFieldComponent } from './sub/form-renderer-field.component';
@@ -63,7 +65,7 @@ const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabind
 @Component({
     selector: 'ui-form-renderer',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [NgTemplateOutlet, ButtonComponent, SeparatorComponent, FormRendererFieldComponent, FormRendererSectionComponent],
+    imports: [NgTemplateOutlet, ButtonComponent, SeparatorComponent, StepperComponent, FormRendererFieldComponent, FormRendererSectionComponent],
     templateUrl: './form-renderer.component.html',
     styleUrl: './form-renderer.component.css',
     providers: [{ provide: FORM_RENDERER, useExisting: forwardRef(() => FormRendererComponent) }],
@@ -111,6 +113,26 @@ export class FormRendererComponent implements FormRendererContext {
     /** The last value the renderer itself produced; any other value was written from outside. */
     private produced: FormValue | undefined;
     protected readonly announcement = signal('');
+
+    /** The step shown, for a schema with `steps`. */
+    readonly activeStep = signal(0);
+    protected readonly stepped = computed(() => Array.isArray(this.schema().steps));
+    protected readonly stepConfigs = computed<StepConfig[]>(() =>
+        (this.schema().steps ?? []).map((step, index) => ({
+            value: String(index),
+            title: this.text(step.title),
+            description: this.text(step.description) || undefined,
+        })),
+    );
+    protected readonly lastStep = computed(() => this.activeStep() >= this.stepConfigs().length - 1);
+    /** The nodes on screen: the whole form, or the active step's. */
+    protected readonly currentNodes = computed<readonly FormNode[]>(() => {
+        const schema = this.schema();
+        return schema.steps ? (schema.steps[this.activeStep()]?.nodes ?? []) : (schema.nodes ?? []);
+    });
+    /** Field keys per step, in order. */
+    private readonly stepKeys = computed(() => (this.schema().steps ?? []).map((step) => collectFields(step.nodes).map((field) => field.key)));
+
 
     /** Mistakes in `schema`; any at all replace the form with the dev panel. */
     readonly issues = computed(() => validateFormSchema(this.schema(), { fieldTypes: this.fieldTypes() }));
@@ -212,6 +234,22 @@ export class FormRendererComponent implements FormRendererContext {
     }
 
     /**
+     * Checks the active step: shows its errors and blocks, or moves to the
+     * next step and announces it. Returns whether it moved.
+     */
+    nextStep(): boolean {
+        const keys = this.stepKeys()[this.activeStep()] ?? [];
+        if (!this.checkFields(keys)) return false;
+        this.showStep(this.activeStep() + 1);
+        return true;
+    }
+
+    /** Moves to the previous step without checking anything. */
+    previousStep(): void {
+        if (this.activeStep() > 0) this.showStep(this.activeStep() - 1);
+    }
+
+    /**
      * Validates and, when valid, emits {@link formSubmit}. With errors it shows
      * them all, announces how many fields need attention and moves focus to
      * the first. Returns whether the form was submitted.
@@ -219,13 +257,10 @@ export class FormRendererComponent implements FormRendererContext {
     submit(): boolean {
         this.markAllTouched();
         if (!this.valid()) {
-            // Cleared first and set after the render, so a repeated submit with the same count is announced again.
-            const summary = interpolate(this.t().errorSummary, { count: Object.keys(this.errors()).length });
-            this.announcement.set('');
-            afterNextRender(() => {
-                this.announcement.set(summary);
-                this.focusFirstInvalid();
-            }, { injector: this.injector });
+            const errors = this.errors();
+            const firstStep = this.stepKeys().findIndex((keys) => keys.some((key) => key in errors));
+            if (firstStep >= 0) this.activeStep.set(firstStep);
+            this.reportErrors(Object.keys(errors).length);
             return false;
         }
         const value = this.value();
@@ -240,6 +275,7 @@ export class FormRendererComponent implements FormRendererContext {
         this.produced = this.value();
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
         this.announcement.set('');
+        this.activeStep.set(0);
         this.rebuilds.update((count) => count + 1);
     }
 
@@ -257,7 +293,40 @@ export class FormRendererComponent implements FormRendererContext {
         // The renderer may sit inside a consumer's own <form>: its submit is not theirs.
         event.preventDefault();
         event.stopPropagation();
-        this.submit();
+        // Before the last step, Enter and the Next button both submit the form element: they mean "next".
+        if (this.stepped() && !this.lastStep()) this.nextStep();
+        else this.submit();
+    }
+
+    /** A click on the stepper: linear, so it only ever goes back to a step already passed. */
+    protected onStepChange(index: number): void {
+        this.showStep(index);
+    }
+
+    /** Touches `keys`; when any has an error, announces how many and focuses the first. Returns whether all are valid. */
+    private checkFields(keys: readonly string[]): boolean {
+        for (const key of keys) this.touchField(key);
+        const errors = this.errors();
+        const invalid = keys.filter((key) => key in errors).length;
+        if (invalid > 0) this.reportErrors(invalid);
+        return invalid === 0;
+    }
+
+    private showStep(index: number): void {
+        this.activeStep.set(index);
+        const step = this.stepConfigs()[index];
+        this.announcement.set(step ? `${interpolate(this.t().stepOf, { current: index + 1, total: this.stepConfigs().length })}: ${step.title}` : '');
+    }
+
+    /** Announces how many fields need attention, then focuses the first of them once it is rendered. */
+    private reportErrors(count: number): void {
+        const summary = count === 1 ? this.t().errorSummaryOne : interpolate(this.t().errorSummary, { count });
+        // Cleared first and set after the render, so a repeated submit with the same count is announced again.
+        this.announcement.set('');
+        afterNextRender(() => {
+            this.announcement.set(summary);
+            this.focusFirstInvalid();
+        }, { injector: this.injector });
     }
 
     protected onReset(event: Event): void {
@@ -271,6 +340,7 @@ export class FormRendererComponent implements FormRendererContext {
         this.renderedSchema = compiled;
         const current = this.value();
         const defaults = defaultFormValue(compiled.schema, this.fieldTypes());
+        if (replaced) this.activeStep.set(0);
         const next: FormValue = replaced ? {} : { ...current };
         for (const [key, fallback] of Object.entries(defaults)) {
             next[key] = Object.hasOwn(current, key) ? current[key] : fallback;

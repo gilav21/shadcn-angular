@@ -18,6 +18,8 @@ export interface FormRendererLocale extends LocaleMeta {
     stepOf: string;
     /** Announced after a submit that found errors; `{count}` is the number of fields. */
     errorSummary: string;
+    /** The summary when exactly one field needs attention. */
+    errorSummaryOne: string;
     /** Announced after a valid submit. */
     submitted: string;
     /**
@@ -44,6 +46,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'Back',
         stepOf: 'Step {current} of {total}',
         errorSummary: '{count} fields need attention',
+        errorSummaryOne: '1 field needs attention',
         submitted: 'Form submitted',
         required: 'required',
         addItem: 'Add item',
@@ -61,6 +64,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'הקודם',
         stepOf: 'שלב {current} מתוך {total}',
         errorSummary: '{count} שדות דורשים תיקון',
+        errorSummaryOne: 'שדה אחד דורש תיקון',
         submitted: 'הטופס נשלח',
         required: 'חובה',
         addItem: 'הוספת פריט',
@@ -78,6 +82,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'السابق',
         stepOf: 'الخطوة {current} من {total}',
         errorSummary: '{count} حقول تحتاج إلى تصحيح',
+        errorSummaryOne: 'حقل واحد يحتاج إلى تصحيح',
         submitted: 'تم إرسال النموذج',
         required: 'مطلوب',
         addItem: 'إضافة عنصر',
@@ -94,6 +99,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'Zurück',
         stepOf: 'Schritt {current} von {total}',
         errorSummary: '{count} Felder müssen korrigiert werden',
+        errorSummaryOne: '1 Feld muss korrigiert werden',
         submitted: 'Formular gesendet',
         required: 'Pflichtfeld',
         addItem: 'Eintrag hinzufügen',
@@ -110,6 +116,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'Précédent',
         stepOf: 'Étape {current} sur {total}',
         errorSummary: '{count} champs à corriger',
+        errorSummaryOne: '1 champ à corriger',
         submitted: 'Formulaire envoyé',
         required: 'obligatoire',
         addItem: 'Ajouter un élément',
@@ -126,6 +133,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'Atrás',
         stepOf: 'Paso {current} de {total}',
         errorSummary: '{count} campos necesitan corrección',
+        errorSummaryOne: '1 campo necesita corrección',
         submitted: 'Formulario enviado',
         required: 'obligatorio',
         addItem: 'Añadir elemento',
@@ -142,6 +150,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: '戻る',
         stepOf: 'ステップ {current} / {total}',
         errorSummary: '{count} 件の項目を修正してください',
+        errorSummaryOne: '1 件の項目を修正してください',
         submitted: 'フォームを送信しました',
         required: '必須',
         addItem: '項目を追加',
@@ -158,6 +167,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: '上一步',
         stepOf: '第 {current} 步，共 {total} 步',
         errorSummary: '有 {count} 个字段需要修改',
+        errorSummaryOne: '有 1 个字段需要修改',
         submitted: '表单已提交',
         required: '必填',
         addItem: '添加项目',
@@ -174,6 +184,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'Назад',
         stepOf: 'Шаг {current} из {total}',
         errorSummary: 'Нужно исправить полей: {count}',
+        errorSummaryOne: 'Нужно исправить 1 поле',
         submitted: 'Форма отправлена',
         required: 'обязательно',
         addItem: 'Добавить элемент',
@@ -190,6 +201,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         back: 'Voltar',
         stepOf: 'Etapa {current} de {total}',
         errorSummary: '{count} campos precisam de correção',
+        errorSummaryOne: '1 campo precisa de correção',
         submitted: 'Formulário enviado',
         required: 'obrigatório',
         addItem: 'Adicionar item',
