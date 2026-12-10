@@ -1,0 +1,206 @@
+import type { LocaleMeta } from '../../lib/i18n';
+import type { FormValidatorKind } from '../../lib/form-schema';
+import { FIELD_ERROR_LOCALES } from '../field';
+
+/**
+ * Locale dictionary for `<ui-form-renderer>`: its own words, plus the error
+ * messages for the checks `ui-field`'s locales do not cover (`url`,
+ * `minItems`, `maxItems`). The other messages come from `FIELD_ERROR_LOCALES`,
+ * so a translation fixed there is fixed here. `{placeholders}` interpolate.
+ */
+export interface FormRendererLocale extends LocaleMeta {
+    submit: string;
+    reset: string;
+    /** Step navigation. */
+    next: string;
+    back: string;
+    /** `{current}` of `{total}`, announced when the step changes. */
+    stepOf: string;
+    /** Announced after a submit that found errors; `{count}` is the number of fields. */
+    errorSummary: string;
+    /** Announced after a valid submit. */
+    submitted: string;
+    /** Read after a required field's label; the visible marker is an asterisk. */
+    required: string;
+    /** The dev panel shown instead of a broken schema. */
+    schemaIssues: string;
+    url: string;
+    minItems: string;
+    maxItems: string;
+}
+
+export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
+    en: {
+        code: 'en',
+        submit: 'Submit',
+        reset: 'Reset',
+        next: 'Next',
+        back: 'Back',
+        stepOf: 'Step {current} of {total}',
+        errorSummary: '{count} fields need attention',
+        submitted: 'Form submitted',
+        required: 'required',
+        schemaIssues: 'This form cannot be shown: its schema has {count} problems',
+        url: 'Enter a valid web address',
+        minItems: 'Select at least {requiredCount}',
+        maxItems: 'Select at most {requiredCount}',
+    },
+    he: {
+        code: 'he',
+        rtl: true,
+        submit: 'שליחה',
+        reset: 'איפוס',
+        next: 'הבא',
+        back: 'הקודם',
+        stepOf: 'שלב {current} מתוך {total}',
+        errorSummary: '{count} שדות דורשים תיקון',
+        submitted: 'הטופס נשלח',
+        required: 'חובה',
+        schemaIssues: 'לא ניתן להציג את הטופס: נמצאו {count} בעיות בהגדרה שלו',
+        url: 'יש להזין כתובת אינטרנט תקינה',
+        minItems: 'יש לבחור לפחות {requiredCount}',
+        maxItems: 'יש לבחור לכל היותר {requiredCount}',
+    },
+    ar: {
+        code: 'ar',
+        rtl: true,
+        submit: 'إرسال',
+        reset: 'إعادة تعيين',
+        next: 'التالي',
+        back: 'السابق',
+        stepOf: 'الخطوة {current} من {total}',
+        errorSummary: '{count} حقول تحتاج إلى تصحيح',
+        submitted: 'تم إرسال النموذج',
+        required: 'مطلوب',
+        schemaIssues: 'لا يمكن عرض هذا النموذج: في مخططه {count} مشكلات',
+        url: 'أدخل عنوان ويب صالحًا',
+        minItems: 'اختر {requiredCount} على الأقل',
+        maxItems: 'اختر {requiredCount} على الأكثر',
+    },
+    de: {
+        code: 'de',
+        submit: 'Absenden',
+        reset: 'Zurücksetzen',
+        next: 'Weiter',
+        back: 'Zurück',
+        stepOf: 'Schritt {current} von {total}',
+        errorSummary: '{count} Felder müssen korrigiert werden',
+        submitted: 'Formular gesendet',
+        required: 'Pflichtfeld',
+        schemaIssues: 'Dieses Formular kann nicht angezeigt werden: sein Schema hat {count} Fehler',
+        url: 'Geben Sie eine gültige Webadresse ein',
+        minItems: 'Wählen Sie mindestens {requiredCount}',
+        maxItems: 'Wählen Sie höchstens {requiredCount}',
+    },
+    fr: {
+        code: 'fr',
+        submit: 'Envoyer',
+        reset: 'Réinitialiser',
+        next: 'Suivant',
+        back: 'Précédent',
+        stepOf: 'Étape {current} sur {total}',
+        errorSummary: '{count} champs à corriger',
+        submitted: 'Formulaire envoyé',
+        required: 'obligatoire',
+        schemaIssues: 'Ce formulaire ne peut pas être affiché : son schéma comporte {count} problèmes',
+        url: 'Saisissez une adresse web valide',
+        minItems: 'Sélectionnez au moins {requiredCount}',
+        maxItems: 'Sélectionnez au plus {requiredCount}',
+    },
+    es: {
+        code: 'es',
+        submit: 'Enviar',
+        reset: 'Restablecer',
+        next: 'Siguiente',
+        back: 'Atrás',
+        stepOf: 'Paso {current} de {total}',
+        errorSummary: '{count} campos necesitan corrección',
+        submitted: 'Formulario enviado',
+        required: 'obligatorio',
+        schemaIssues: 'No se puede mostrar este formulario: su esquema tiene {count} problemas',
+        url: 'Introduce una dirección web válida',
+        minItems: 'Selecciona al menos {requiredCount}',
+        maxItems: 'Selecciona como máximo {requiredCount}',
+    },
+    ja: {
+        code: 'ja',
+        submit: '送信',
+        reset: 'リセット',
+        next: '次へ',
+        back: '戻る',
+        stepOf: 'ステップ {current} / {total}',
+        errorSummary: '{count} 件の項目を修正してください',
+        submitted: 'フォームを送信しました',
+        required: '必須',
+        schemaIssues: 'このフォームは表示できません: スキーマに {count} 件の問題があります',
+        url: '有効なウェブアドレスを入力してください',
+        minItems: '{requiredCount} 個以上選択してください',
+        maxItems: '{requiredCount} 個以下で選択してください',
+    },
+    zh: {
+        code: 'zh',
+        submit: '提交',
+        reset: '重置',
+        next: '下一步',
+        back: '上一步',
+        stepOf: '第 {current} 步，共 {total} 步',
+        errorSummary: '有 {count} 个字段需要修改',
+        submitted: '表单已提交',
+        required: '必填',
+        schemaIssues: '无法显示此表单：其架构有 {count} 个问题',
+        url: '请输入有效的网址',
+        minItems: '请至少选择 {requiredCount} 项',
+        maxItems: '最多选择 {requiredCount} 项',
+    },
+    ru: {
+        code: 'ru',
+        submit: 'Отправить',
+        reset: 'Сбросить',
+        next: 'Далее',
+        back: 'Назад',
+        stepOf: 'Шаг {current} из {total}',
+        errorSummary: 'Нужно исправить полей: {count}',
+        submitted: 'Форма отправлена',
+        required: 'обязательно',
+        schemaIssues: 'Форму нельзя показать: в её схеме проблем — {count}',
+        url: 'Введите корректный веб-адрес',
+        minItems: 'Выберите не меньше {requiredCount}',
+        maxItems: 'Выберите не больше {requiredCount}',
+    },
+    pt: {
+        code: 'pt',
+        submit: 'Enviar',
+        reset: 'Redefinir',
+        next: 'Próximo',
+        back: 'Voltar',
+        stepOf: 'Etapa {current} de {total}',
+        errorSummary: '{count} campos precisam de correção',
+        submitted: 'Formulário enviado',
+        required: 'obrigatório',
+        schemaIssues: 'Não é possível exibir este formulário: o esquema tem {count} problemas',
+        url: 'Insira um endereço da web válido',
+        minItems: 'Selecione pelo menos {requiredCount}',
+        maxItems: 'Selecione no máximo {requiredCount}',
+    },
+};
+
+/**
+ * The validation messages for `locale`, keyed by `FormFieldError.code`: the
+ * field locales' words (their keys are Angular's lowercase `minlength`), plus
+ * this dictionary's own.
+ */
+export function formRendererMessages(locale: FormRendererLocale): Partial<Record<FormValidatorKind, string>> {
+    const field = FIELD_ERROR_LOCALES[locale.code] ?? FIELD_ERROR_LOCALES[locale.code.split(/[-_]/)[0]] ?? FIELD_ERROR_LOCALES['en'];
+    return {
+        required: field.required,
+        minLength: field.minlength,
+        maxLength: field.maxlength,
+        min: field.min,
+        max: field.max,
+        email: field.email,
+        pattern: field.pattern,
+        url: locale.url,
+        minItems: locale.minItems,
+        maxItems: locale.maxItems,
+    };
+}

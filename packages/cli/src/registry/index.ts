@@ -2287,6 +2287,12 @@ export const registry = defineRegistry({
     libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'query-export.ts', 'query.ts'],
     dependencies: ['autocomplete', 'button', 'chip-list', 'date-picker', 'icon', 'input', 'number-input', 'select'],
   },
+  'form-renderer': {
+    name: 'form-renderer',
+    files: ['form-renderer/form-renderer.bindings.ts', 'form-renderer/form-renderer.component.css', 'form-renderer/form-renderer.component.html', 'form-renderer/form-renderer.component.ts', 'form-renderer/form-renderer.context.ts', 'form-renderer/form-renderer.locales.ts', 'form-renderer/sub/form-renderer-field.component.css', 'form-renderer/sub/form-renderer-field.component.html', 'form-renderer/sub/form-renderer-field.component.ts', 'form-renderer/sub/form-renderer-section.component.ts'],
+    libFiles: ['form-schema.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'query.ts'],
+    dependencies: ['button', 'checkbox', 'chip-list', 'color-picker', 'component-outlet', 'currency-input', 'date-picker', 'duration-input', 'field', 'file-upload', 'input', 'input-otp', 'number-input', 'phone-input', 'radio-group', 'rating', 'select', 'separator', 'signature-pad', 'slider', 'switch', 'textarea', 'time-picker', 'toggle-group'],
+  },
 });
 
 export type ComponentName = keyof typeof registry;

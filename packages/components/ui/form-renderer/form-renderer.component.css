@@ -1,0 +1,69 @@
+:host {
+    --_d: var(--density-form, var(--density, 1));
+}
+
+@layer components {
+    [data-slot="form-renderer"],
+    [data-slot="form-renderer-nodes"] {
+        display: grid;
+        gap: calc(1.5rem * var(--_d));
+    }
+
+    [data-slot="form-renderer-grid"] {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: calc(1rem * var(--_d));
+    }
+
+    [data-slot="form-renderer-field"] {
+        display: block;
+        min-width: 0;
+    }
+
+    [data-slot="form-renderer-actions"] {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: calc(0.5rem * var(--_d));
+    }
+
+    [data-slot="form-renderer-issues"] {
+        display: grid;
+        gap: calc(0.5rem * var(--_d));
+        padding: calc(1rem * var(--_d));
+    }
+
+    [data-slot="form-renderer-summary"]:empty {
+        display: none;
+    }
+
+    /* Columns from sm up; below it every section is one column. A span wider than its section fills the row. */
+    @media (min-width: 640px) {
+        [data-slot="form-renderer-grid"][data-columns="2"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        [data-slot="form-renderer-grid"][data-columns="3"] {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        [data-slot="form-renderer-grid"][data-columns="4"] {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        [data-slot="form-renderer-grid"][data-columns="3"] > [data-span="2"],
+        [data-slot="form-renderer-grid"][data-columns="4"] > [data-span="2"] {
+            grid-column: span 2 / span 2;
+        }
+
+        [data-slot="form-renderer-grid"][data-columns="4"] > [data-span="3"] {
+            grid-column: span 3 / span 3;
+        }
+
+        [data-slot="form-renderer-grid"][data-columns="2"] > :is([data-span="2"], [data-span="3"], [data-span="4"]),
+        [data-slot="form-renderer-grid"][data-columns="3"] > :is([data-span="3"], [data-span="4"]),
+        [data-slot="form-renderer-grid"][data-columns="4"] > [data-span="4"] {
+            grid-column: 1 / -1;
+        }
+    }
+}

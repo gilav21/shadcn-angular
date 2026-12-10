@@ -1,0 +1,310 @@
+import { Component, signal, type Type } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { afterEach, describe, expect, it } from 'vitest';
+import { pruneHiddenValues, validateFormValue, type FormSchema, type FormValue } from '../../lib/form-schema';
+import { CheckboxComponent } from '../checkbox';
+import { ChipListComponent } from '../chip-list';
+import { ColorPickerComponent } from '../color-picker';
+import { CurrencyInputComponent } from '../currency-input';
+import { DatePickerComponent } from '../date-picker';
+import { DurationInputComponent } from '../duration-input';
+import { FileUploadComponent } from '../file-upload';
+import { InputComponent } from '../input';
+import { InputOTPComponent } from '../input-otp';
+import { NumberInputComponent } from '../number-input';
+import { PhoneInputComponent } from '../phone-input';
+import { RadioGroupComponent } from '../radio-group';
+import { RatingComponent } from '../rating';
+import { SelectComponent } from '../select';
+import { SeparatorComponent } from '../separator';
+import { SignaturePadComponent } from '../signature-pad';
+import { SliderComponent } from '../slider';
+import { SwitchComponent } from '../switch';
+import { TextareaComponent } from '../textarea';
+import { TimePickerComponent } from '../time-picker';
+import { ToggleGroupComponent } from '../toggle-group';
+import { FormRendererComponent } from './form-renderer.component';
+import { JOB_APPLICATION } from './__fixtures__/job-application';
+
+@Component({
+    imports: [FormRendererComponent],
+    template: `
+        <ui-form-renderer
+            [schema]="schema()"
+            [(value)]="value"
+            [keepHiddenValues]="keepHiddenValues()"
+            (formSubmit)="submitted.push($event)"
+        />
+    `,
+})
+class Host {
+    readonly schema = signal<FormSchema>(JOB_APPLICATION);
+    readonly value = signal<FormValue>({});
+    readonly keepHiddenValues = signal(false);
+    readonly submitted: FormValue[] = [];
+}
+
+let fixture: ComponentFixture<Host>;
+
+async function render(schema: FormSchema = JOB_APPLICATION, value: FormValue = {}): Promise<Host> {
+    fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.schema.set(schema);
+    fixture.componentInstance.value.set(value);
+    await settle();
+    return fixture.componentInstance;
+}
+
+async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+}
+
+const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+const renderer = (): FormRendererComponent => fixture.debugElement.query(By.directive(FormRendererComponent)).componentInstance as FormRendererComponent;
+const fieldOf = (key: string): HTMLElement | null => root().querySelector(`[data-slot="form-renderer-field"][data-key="${CSS.escape(key)}"]`);
+const controlIn = <T>(key: string, type: Type<T>): T[] =>
+    fixture.debugElement.queryAll(By.directive(type))
+        .filter((debug) => debug.nativeElement.closest('[data-slot="form-renderer-field"]') === fieldOf(key))
+        .map((debug) => debug.componentInstance as T);
+const labelText = (key: string): string => fieldOf(key)?.querySelector(':is([data-slot="field-label"], [data-slot="field-legend"])')?.textContent?.replaceAll(/\s+/g, ' ').trim() ?? '';
+const nativeIn = (key: string, selector = 'input'): HTMLInputElement => fieldOf(key)?.querySelector(selector) as HTMLInputElement;
+
+async function type(key: string, text: string, selector = 'input'): Promise<void> {
+    const input = nativeIn(key, selector);
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+}
+
+async function blur(key: string): Promise<void> {
+    fieldOf(key)?.querySelector('input, textarea, button')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await settle();
+}
+
+afterEach(() => TestBed.resetTestingModule());
+
+describe('T-1 rendering', () => {
+    it('job application renders every field with the mapped control, label, description, placeholder, default', async () => {
+        await render();
+        const expected: [string, Type<unknown>][] = [
+            ['firstName', InputComponent], ['lastName', InputComponent], ['email', InputComponent], ['phone', PhoneInputComponent],
+            ['dateOfBirth', DatePickerComponent], ['yearsExperience', NumberInputComponent], ['cv', FileUploadComponent],
+            ['skills', CheckboxComponent], ['portfolio', InputComponent], ['coverLetter', TextareaComponent], ['needsVisa', SwitchComponent],
+        ];
+        for (const [key, control] of expected) {
+            expect(controlIn(key, control).length, key).toBeGreaterThan(0);
+        }
+        expect(fieldOf('visaType')).toBeNull();
+        expect(controlIn('skills', CheckboxComponent).map((box) => box.checked())).toEqual([true, false, false, false]);
+
+        expect(labelText('firstName')).toBe('First name *');
+        expect(labelText('portfolio')).toBe('Portfolio');
+        expect(fieldOf('email')?.querySelector('[data-slot="field-description"]')?.textContent?.trim()).toBe('We only use it to contact you about this role.');
+        expect(nativeIn('firstName').placeholder).toBe('Ada');
+        expect(nativeIn('yearsExperience').value).toBe('3');
+
+        const section = root().querySelector('[data-slot="form-renderer-section"]');
+        expect(section?.querySelector('[data-slot="field-legend"]')?.textContent?.trim()).toBe('Personal details');
+        expect(section?.querySelectorAll('[data-slot="form-renderer-field"]')).toHaveLength(6);
+        expect(root().querySelector('[data-slot="form-renderer-heading"]')?.textContent?.trim()).toBe('Your experience');
+        expect(fixture.debugElement.queryAll(By.directive(SeparatorComponent))).toHaveLength(1);
+        expect(root().querySelector('[data-slot="form-renderer-title"]')?.textContent?.trim()).toBe('Apply: Senior Frontend Engineer');
+    });
+
+    it('every built-in type maps to its control', async () => {
+        const options = [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }];
+        const types: [string, Type<unknown>][] = [
+            ['text', InputComponent], ['email', InputComponent], ['url', InputComponent], ['password', InputComponent],
+            ['textarea', TextareaComponent], ['number', NumberInputComponent], ['currency', CurrencyInputComponent],
+            ['phone', PhoneInputComponent], ['date', DatePickerComponent], ['time', TimePickerComponent],
+            ['duration', DurationInputComponent], ['select', SelectComponent], ['radio', RadioGroupComponent],
+            ['checkbox', CheckboxComponent], ['switch', SwitchComponent], ['checkboxes', CheckboxComponent],
+            ['tags', ChipListComponent], ['slider', SliderComponent], ['rating', RatingComponent], ['color', ColorPickerComponent],
+            ['otp', InputOTPComponent], ['signature', SignaturePadComponent], ['file', FileUploadComponent], ['toggle-group', ToggleGroupComponent],
+        ];
+        await render({ version: 1, nodes: types.map(([fieldType]) => ({ kind: 'field', key: fieldType, type: fieldType, label: fieldType, options })) });
+        for (const [key, control] of types) {
+            expect(controlIn(key, control).length, key).toBeGreaterThan(0);
+        }
+        expect(controlIn('checkboxes', CheckboxComponent)).toHaveLength(2);
+        const input = controlIn('password', InputComponent)[0];
+        expect(input.type()).toBe('password');
+    });
+
+    it('an empty schema renders no fields and a valid form', async () => {
+        await render({ version: 1, nodes: [] });
+        expect(root().querySelectorAll('[data-slot="form-renderer-field"]')).toHaveLength(0);
+        expect(renderer().valid()).toBe(true);
+    });
+});
+
+describe('T-2 value', () => {
+    it('value is typed per field type and external writes update controls', async () => {
+        const host = await render();
+        expect(host.value()).toMatchObject({ firstName: '', yearsExperience: 3, skills: ['angular'], needsVisa: false, cv: [], dateOfBirth: null });
+
+        await type('firstName', 'Ada');
+        await type('yearsExperience', '12');
+        controlIn('dateOfBirth', DatePickerComponent)[0].dateChange.emit(new Date(1990, 11, 10));
+        controlIn('skills', CheckboxComponent)[1].checked.set(true);
+        controlIn('needsVisa', SwitchComponent)[0].checked.set(true);
+        await settle();
+        expect(host.value()).toMatchObject({ firstName: 'Ada', yearsExperience: 12, dateOfBirth: '1990-12-10', skills: ['angular', 'typescript'], needsVisa: true });
+        expect(typeof host.value()['yearsExperience']).toBe('number');
+
+        const cv = new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' });
+        controlIn('cv', FileUploadComponent)[0].filesChange.emit([{ file: cv, id: '1', progress: 0, status: 'pending' }]);
+        await settle();
+        expect(host.value()['cv']).toEqual([cv]);
+
+        host.value.set({ ...host.value(), firstName: 'Grace', yearsExperience: 7, dateOfBirth: '1985-06-01', skills: ['css'], needsVisa: false });
+        await settle();
+        expect(nativeIn('firstName').value).toBe('Grace');
+        expect(nativeIn('yearsExperience').value).toBe('7');
+        expect(controlIn('dateOfBirth', DatePickerComponent)[0].date()).toEqual(new Date(1985, 5, 1));
+        expect(controlIn('skills', CheckboxComponent).map((box) => box.checked())).toEqual([false, false, true, false]);
+        expect(controlIn('needsVisa', SwitchComponent)[0].checked()).toBe(false);
+    });
+
+    it('a value missing keys is filled from defaults; keys the schema lacks are dropped once on a schema switch', async () => {
+        const host = await render(JOB_APPLICATION, { firstName: 'Ada', legacy: 'x' });
+        expect(host.value()).toMatchObject({ firstName: 'Ada', yearsExperience: 3, legacy: 'x' });
+        const emissions: FormValue[] = [];
+        renderer().value.subscribe((value) => emissions.push(value));
+        host.schema.set({ version: 1, nodes: [{ kind: 'field', key: 'firstName', type: 'text', label: 'First name' }, { kind: 'field', key: 'age', type: 'number', label: 'Age', defaultValue: 30 }] });
+        await settle();
+        expect(host.value()).toEqual({ firstName: 'Ada', age: 30 });
+        expect(emissions).toEqual([{ firstName: 'Ada', age: 30 }]);
+    });
+});
+
+describe('T-4 validation display', () => {
+    it('errors appear after touch/submit only, aria-invalid set, valid()/errors() match validateFormValue', async () => {
+        const host = await render();
+        expect(renderer().valid()).toBe(false);
+        expect(root().querySelectorAll('[data-slot="field-error"]')).toHaveLength(0);
+        expect(nativeIn('firstName').getAttribute('aria-invalid')).toBe('false');
+
+        await blur('firstName');
+        expect(fieldOf('firstName')?.querySelector('[data-slot="field-error"]')?.textContent?.trim()).toBe('This field is required');
+        expect(nativeIn('firstName').getAttribute('aria-invalid')).toBe('true');
+        expect(fieldOf('lastName')?.querySelector('[data-slot="field-error"]')).toBeNull();
+
+        await type('email', 'ada@');
+        await blur('email');
+        expect(fieldOf('email')?.querySelector('[data-slot="field-error"]')?.textContent?.trim()).toBe('Enter a valid email address');
+
+        expect(renderer().errors()).toEqual(validateFormValue(JOB_APPLICATION, host.value()));
+
+        renderer().markAllTouched();
+        await settle();
+        expect(root().querySelectorAll('[data-slot="field-error"]')).toHaveLength(Object.keys(renderer().errors()).length);
+    });
+
+    it('a he locale shows the field locale messages', async () => {
+        @Component({ imports: [FormRendererComponent], template: `<ui-form-renderer [schema]="schema" locale="he" />` })
+        class HeHost {
+            readonly schema = JOB_APPLICATION;
+        }
+        const he = TestBed.createComponent(HeHost);
+        he.detectChanges();
+        await he.whenStable();
+        (he.debugElement.query(By.directive(FormRendererComponent)).componentInstance as FormRendererComponent).markAllTouched();
+        he.detectChanges();
+        const message = (he.nativeElement as HTMLElement).querySelector('[data-key="firstName"] [data-slot="field-error"]');
+        expect(message?.textContent?.trim()).toBe('שדה חובה');
+    });
+});
+
+describe('T-5 conditional fields', () => {
+    it('visa type appears only when visa needed; hidden values excluded unless keepHiddenValues; requiredWhen toggles required', async () => {
+        const host = await render();
+        expect(fieldOf('visaType')).toBeNull();
+        controlIn('needsVisa', SwitchComponent)[0].checked.set(true);
+        await settle();
+        expect(fieldOf('visaType')).not.toBeNull();
+        expect(controlIn('visaType', SelectComponent)).toHaveLength(1);
+
+        host.value.update((value) => ({ ...value, visaType: 'skilled' }));
+        await settle();
+        controlIn('needsVisa', SwitchComponent)[0].checked.set(false);
+        await settle();
+        expect(fieldOf('visaType')).toBeNull();
+        expect(host.value()['visaType']).toBe('skilled');
+
+        renderer().submit();
+        await settle();
+        expect(host.submitted).toEqual([]);
+        expect(Object.keys(renderer().errors())).not.toContain('visaType');
+
+        const filled = { ...host.value(), firstName: 'Ada', lastName: 'Lovelace', email: 'ada@ada.dev', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] };
+        host.value.set(filled);
+        await settle();
+        renderer().submit();
+        expect(host.submitted).toHaveLength(1);
+        expect(host.submitted[0]).toEqual(pruneHiddenValues(JOB_APPLICATION, filled));
+        expect(host.submitted[0]).not.toHaveProperty('visaType');
+
+        host.keepHiddenValues.set(true);
+        await settle();
+        renderer().submit();
+        expect(host.submitted[1]).toHaveProperty('visaType', 'skilled');
+
+        await render({
+            version: 1,
+            nodes: [
+                { kind: 'field', key: 'company', type: 'switch', label: 'Registered company' },
+                { kind: 'field', key: 'vat', type: 'text', label: 'VAT number', requiredWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'company', operator: 'isTrue' }] } },
+            ],
+        });
+        expect(nativeIn('vat').getAttribute('aria-required')).toBe('false');
+        expect(labelText('vat')).toBe('VAT number');
+        controlIn('company', SwitchComponent)[0].checked.set(true);
+        await settle();
+        expect(nativeIn('vat').getAttribute('aria-required')).toBe('true');
+        expect(labelText('vat')).toBe('VAT number *');
+    });
+});
+
+describe('T-13 accessibility wiring', () => {
+    it('label for/id, aria-describedby lists description + error ids, aria-required, error summary live region', async () => {
+        await render();
+        const email = nativeIn('email');
+        const label = fieldOf('email')?.querySelector('label') as HTMLLabelElement;
+        expect(email.id).not.toBe('');
+        expect(label.htmlFor).toBe(email.id);
+        expect(email.getAttribute('aria-required')).toBe('true');
+
+        const description = fieldOf('email')?.querySelector('[data-slot="field-description"]') as HTMLElement;
+        expect(email.getAttribute('aria-describedby')).toBe(description.id);
+
+        await blur('email');
+        const error = fieldOf('email')?.querySelector('[data-slot="field-error"]') as HTMLElement;
+        expect(email.getAttribute('aria-describedby')?.split(' ')).toEqual([description.id, error.id]);
+
+        const legend = fieldOf('skills')?.querySelector('legend');
+        expect(fieldOf('skills')?.querySelector('fieldset')).not.toBeNull();
+        expect(legend?.textContent?.trim()).toBe('Skills');
+
+        renderer().submit();
+        await settle();
+        const summary = root().querySelector('[data-slot="form-renderer-summary"]');
+        expect(summary?.getAttribute('aria-live')).toBe('polite');
+        expect(summary?.textContent?.trim()).toBe(`${Object.keys(renderer().errors()).length} fields need attention`);
+    });
+
+    it('two renderers on a page never share a control id', async () => {
+        @Component({ imports: [FormRendererComponent], template: `<ui-form-renderer [schema]="schema" /><ui-form-renderer [schema]="schema" />` })
+        class TwoHost {
+            readonly schema = JOB_APPLICATION;
+        }
+        const two = TestBed.createComponent(TwoHost);
+        two.detectChanges();
+        await two.whenStable();
+        const ids = [...(two.nativeElement as HTMLElement).querySelectorAll('[data-key="email"] input')].map((input) => input.id);
+        expect(ids).toHaveLength(2);
+        expect(ids[0]).not.toBe(ids[1]);
+    });
+});

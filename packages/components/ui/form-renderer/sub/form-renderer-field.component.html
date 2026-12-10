@@ -1,0 +1,131 @@
+<ng-template #requiredMark>@if (required()) {<span aria-hidden="true" data-slot="form-renderer-required"> *</span>}</ng-template>
+
+@for (build of [generation()]; track build) {
+  @switch (labelling()) {
+    @case ('group') {
+      <ui-field-set class="min-w-0">
+        <ui-field-legend>{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /></ui-field-legend>
+        <div data-slot="form-renderer-control">
+          <ng-container [ngTemplateOutlet]="control" />
+        </div>
+        <ng-container [ngTemplateOutlet]="help" />
+      </ui-field-set>
+    }
+    @case ('inline') {
+      <ui-field orientation="horizontal">
+        <div data-slot="form-renderer-control">
+          <ng-container [ngTemplateOutlet]="control" />
+        </div>
+        <ui-field-label [for]="id()">{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /></ui-field-label>
+      </ui-field>
+      <ng-container [ngTemplateOutlet]="help" />
+    }
+    @default {
+      <ui-field>
+        <ui-field-label [for]="id()">{{ label() }}<ng-container [ngTemplateOutlet]="requiredMark" /></ui-field-label>
+        <div data-slot="form-renderer-control">
+          <ng-container [ngTemplateOutlet]="control" />
+        </div>
+        <ng-container [ngTemplateOutlet]="help" />
+      </ui-field>
+    }
+  }
+}
+
+<ng-template #help>
+  @if (description()) {
+    <ui-field-description [id]="descriptionId()">{{ description() }}</ui-field-description>
+  }
+  @if (showErrors()) {
+    <ui-field-error [id]="errorId()">{{ errors()[0].message }}</ui-field-error>
+  }
+</ng-template>
+
+<ng-template #control>
+  @if (customType(); as definition) {
+    <ng-container [uiComponentOutlet]="definition.component" [inputs]="customInputs()" [outputs]="customOutputs()" />
+  } @else {
+    @switch (type()) {
+      @case ('textarea') {
+        <ui-textarea [elementId]="id()" [value]="textValue()" (valueChange)="set($event)" [placeholder]="placeholder()"
+          [rows]="numberProp('rows') ?? 3" [disabled]="disabled()" />
+      }
+      @case ('number') {
+        <ui-number-input [elementId]="id()" [value]="number()" (valueChange)="setNumber($event)" [placeholder]="placeholder()"
+          [min]="numberProp('min')" [max]="numberProp('max')" [step]="numberProp('step') ?? 1" [disabled]="disabled()" />
+      }
+      @case ('currency') {
+        <ui-currency-input [value]="number()" (valueChange)="setNumber($event)" [placeholder]="placeholder()"
+          [currency]="textProp('currency') ?? 'USD'" [min]="numberProp('min')" [max]="numberProp('max')" [disabled]="disabled()" />
+      }
+      @case ('phone') {
+        <ui-phone-input [elementId]="id()" [value]="nullableText()" (valueChange)="set($event)" [placeholder]="placeholder() || undefined"
+          [defaultCountry]="textProp('defaultCountry') ?? 'US'" [disabled]="disabled()" />
+      }
+      @case ('date') {
+        <ui-date-picker [date]="date()" (dateChange)="setDate($event)" [placeholder]="placeholder() || undefined" [disabled]="disabled()" />
+      }
+      @case ('time') {
+        <ui-time-picker [value]="nullableText()" (valueChange)="set($event)" [withSeconds]="flagProp('withSeconds')" [disabled]="disabled()" />
+      }
+      @case ('duration') {
+        <ui-duration-input [value]="number()" (valueChange)="setNumber($event)" [units]="durationUnits()" [disabled]="disabled()" />
+      }
+      @case ('select') {
+        <ui-select [options]="optionValues()" [displayWith]="optionLabel" [disabledWith]="optionDisabled" [value]="value() ?? undefined"
+          (valueChange)="set($event ?? null)" [placeholder]="placeholder() || undefined" [disabled]="disabled()" />
+      }
+      @case ('radio') {
+        <ui-radio-group [options]="optionKeys()" [displayWith]="optionLabel" [disabledWith]="optionDisabled" [value]="selectedKey()"
+          (valueChange)="setOption($event)" [orientation]="textProp('orientation') === 'horizontal' ? 'horizontal' : 'vertical'" [disabled]="disabled()" />
+      }
+      @case ('checkbox') {
+        <ui-checkbox [elementId]="id()" [checked]="checked()" (checkedChange)="set($event)" [disabled]="disabled()" />
+      }
+      @case ('switch') {
+        <ui-switch [elementId]="id()" [checked]="checked()" (checkedChange)="set($event)" [disabled]="disabled()" />
+      }
+      @case ('checkboxes') {
+        <div data-slot="form-renderer-choices">
+          @for (option of options(); track option.value; let i = $index) {
+            <ui-checkbox [elementId]="id() + '-' + i" [label]="optionLabel(option.value)" [checked]="isTicked(option.value)"
+              (checkedChange)="toggleItem(option.value, $event)" [disabled]="disabled() || option.disabled === true" />
+          }
+        </div>
+      }
+      @case ('tags') {
+        <ui-chip-list (chipAdded)="addChip($event)" (chipRemoved)="removeChip($event)" [placeholder]="placeholder() || 'Add item...'"
+          [allowDuplicates]="flagProp('allowDuplicates')" [disabled]="disabled()" />
+      }
+      @case ('slider') {
+        <ui-slider [value]="number() ?? numberProp('min') ?? 0" (valueChange)="set($event)" [min]="numberProp('min') ?? 0"
+          [max]="numberProp('max') ?? 100" [step]="numberProp('step') ?? 1" [ariaLabel]="label()" [disabled]="disabled()" />
+      }
+      @case ('rating') {
+        <ui-rating [value]="number() ?? 0" (valueChange)="set($event)" [max]="numberProp('max') ?? 5" [ariaLabel]="label()" [disabled]="disabled()" />
+      }
+      @case ('color') {
+        <ui-color-picker [value]="textValue()" (valueChange)="set($event)" [alpha]="flagProp('alpha')"
+          [presets]="presets()" [disabled]="disabled()" />
+      }
+      @case ('otp') {
+        <ui-input-otp [value]="textValue()" (valueChange)="set($event)" [maxLength]="numberProp('length') ?? 6" [ariaLabel]="label()" [disabled]="disabled()" />
+      }
+      @case ('signature') {
+        <ui-signature-pad [value]="nullableText()" (valueChange)="set($event)" [height]="numberProp('height') ?? 180" [ariaLabel]="label()" [disabled]="disabled()" />
+      }
+      @case ('file') {
+        <ui-file-upload (filesChange)="setFiles($event)" [accept]="textProp('accept') ?? ''" [multiple]="maxFiles() !== 1"
+          [maxFiles]="maxFiles()" [maxSize]="numberProp('maxSize') ?? null" [disabled]="disabled()" />
+      }
+      @case ('toggle-group') {
+        <ui-toggle-group [items]="toggleItems()" [type]="multipleToggle() ? 'multiple' : 'single'" [value]="toggleValue()"
+          (valueChange)="setOptions($event)" [disabled]="disabled()" />
+      }
+      @default {
+        <ui-input [elementId]="id()" [type]="type()" [value]="textValue()" (valueChange)="set($event)" [placeholder]="placeholder()"
+          [disabled]="disabled()" />
+      }
+    }
+  }
+</ng-template>

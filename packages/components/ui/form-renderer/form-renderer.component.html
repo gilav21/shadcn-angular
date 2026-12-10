@@ -1,0 +1,59 @@
+<form [class]="classes()" data-slot="form-renderer" novalidate (submit)="onSubmit($event)" (reset)="onReset($event)">
+  @if (issues().length > 0) {
+    <section data-slot="form-renderer-issues" class="rounded-md border border-destructive text-sm">
+      <p class="font-medium text-destructive">{{ issuesTitle() }}</p>
+      <ul class="list-disc ps-5">
+        @for (issue of issues(); track $index) {
+          <li><code>{{ issue.path || '(schema)' }}</code> — {{ issue.message }}</li>
+        }
+      </ul>
+    </section>
+  } @else {
+    @if (title()) {
+      <h2 data-slot="form-renderer-title" class="text-lg font-semibold">{{ title() }}</h2>
+    }
+    @if (description()) {
+      <p data-slot="form-renderer-description" class="text-sm text-muted-foreground">{{ description() }}</p>
+    }
+    <div data-slot="form-renderer-nodes">
+      <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ $implicit: schema().nodes ?? [] }" />
+    </div>
+    <div data-slot="form-renderer-actions">
+      <ui-button type="submit" [disabled]="formDisabled()">{{ submitText() }}</ui-button>
+      @if (showReset()) {
+        <ui-button type="reset" variant="outline" [disabled]="formDisabled()">{{ t().reset }}</ui-button>
+      }
+    </div>
+  }
+  <p data-slot="form-renderer-summary" aria-live="polite" class="text-sm">{{ announcement() }}</p>
+</form>
+
+<ng-template #nodeList let-nodes>
+  @for (node of nodes; track $index) {
+    @switch (node.kind) {
+      @case ('field') {
+        @if (modelOf(node); as fieldModel) {
+          @if (fieldModel.visible()) {
+            <ui-form-renderer-field [model]="fieldModel" />
+          }
+        }
+      }
+      @case ('section') {
+        <ui-form-renderer-section [title]="text(node.title)" [description]="text(node.description)">
+          <div data-slot="form-renderer-grid" [attr.data-columns]="node.columns ?? 1">
+            <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ $implicit: node.nodes }" />
+          </div>
+        </ui-form-renderer-section>
+      }
+      @case ('heading') {
+        <h3 data-slot="form-renderer-heading" class="text-base font-semibold">{{ text(node.text) }}</h3>
+      }
+      @case ('text') {
+        <p data-slot="form-renderer-text" class="text-sm text-muted-foreground">{{ text(node.text) }}</p>
+      }
+      @case ('divider') {
+        <ui-separator />
+      }
+    }
+  }
+</ng-template>
