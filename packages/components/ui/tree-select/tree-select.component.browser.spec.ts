@@ -272,3 +272,45 @@ describe('TreeSelect — the tree shows the control value', () => {
         expect(controlled.map(id => document.querySelectorAll(`[id="${id}"]`).length)).toEqual([1, 1]);
     });
 });
+
+@Component({
+    template: `<ui-tree-select [nodes]="nodes" style="display: block; width: 220px" />`,
+    imports: [TreeSelectComponent]
+})
+class TallTreeSelectHostComponent {
+    nodes: TreeNode[] = Array.from({ length: 80 }, (_, i) => ({ key: `n${i}`, label: `Folder ${i}` }));
+}
+
+describe('TreeSelect — a tree taller than the viewport', () => {
+    let fixture: ComponentFixture<TallTreeSelectHostComponent>;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [TallTreeSelectHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(TallTreeSelectHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+
+    it('stays inside the viewport and scrolls to its last node', async () => {
+        fixture.nativeElement.querySelector('button[role="combobox"]').click();
+        fixture.detectChanges();
+        await waitFrames(6);
+        fixture.detectChanges();
+
+        const panel = document.querySelector('[data-slot="popover-content"]')!;
+        const scroller = panel.querySelector<HTMLElement>('ui-tree')!.parentElement!;
+        expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(globalThis.innerHeight);
+        expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+
+        scroller.scrollTop = scroller.scrollHeight;
+        const last = Array.from(panel.querySelectorAll<HTMLElement>('[role="treeitem"]')).at(-1)!;
+        const box = scroller.getBoundingClientRect();
+        expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom + 1);
+        expect(last.getBoundingClientRect().top).toBeGreaterThanOrEqual(box.top);
+    });
+});

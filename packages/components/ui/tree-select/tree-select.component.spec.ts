@@ -496,3 +496,81 @@ describe('TreeSelectComponent — i18n integration', () => {
         expect(placeholderEl.textContent.trim()).toBe('Seleccionar...');
     });
 });
+
+@Component({
+    template: `
+        <label id="category-label" for="category">Category</label>
+        <ui-tree-select id="category-field" [nodes]="nodes()" elementId="category" ariaLabelledby="category-label" placeholder="Pick one" />
+        <ui-tree-select id="named-field" [nodes]="nodes()" ariaLabel="Filter by folder" placeholder="Pick one" />
+        <ui-tree-select id="bare-field" [nodes]="nodes()" placeholder="Pick one" />
+    `,
+    imports: [TreeSelectComponent]
+})
+class LabelledHostComponent {
+    nodes = signal<TreeNode[]>([]);
+}
+
+describe('TreeSelect — the mode follows the projection, not the data', () => {
+    let fixture: ComponentFixture<LabelledHostComponent>;
+    const trigger = (id: string): HTMLButtonElement | null =>
+        fixture.nativeElement.querySelector(`#${id} button[role="combobox"]`);
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [LabelledHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(LabelledHostComponent);
+        fixture.detectChanges();
+    });
+
+    it('keeps the same closed combobox, with its placeholder, from an empty list to a loaded one', async () => {
+        const empty = trigger('bare-field')!;
+        expect(empty.textContent).toContain('Pick one');
+
+        fixture.componentInstance.nodes.set(SAMPLE_NODES);
+        fixture.detectChanges();
+
+        expect(trigger('bare-field')).toBe(empty);
+        empty.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(document.getElementById(empty.getAttribute('aria-controls')!)?.textContent).toContain('Documents');
+    });
+
+    it('names the trigger by its label element, else by ariaLabel, else by its placeholder', () => {
+        const labelled = trigger('category-field')!;
+        expect(labelled.id).toBe('category');
+        expect(labelled.getAttribute('aria-labelledby')).toBe('category-label');
+        expect(labelled.hasAttribute('aria-label')).toBe(false);
+        expect(fixture.nativeElement.querySelector('label[for="category"]').control).toBe(labelled);
+
+        expect(trigger('named-field')!.getAttribute('aria-label')).toBe('Filter by folder');
+        expect(trigger('bare-field')!.getAttribute('aria-label')).toBe('Pick one');
+        expect(trigger('bare-field')!.hasAttribute('id')).toBe(false);
+    });
+});
+
+@Component({
+    template: `
+        <ui-tree-select id="content-only">
+            <ui-popover-content>Panel</ui-popover-content>
+        </ui-tree-select>
+        <ui-tree-select id="wrapper-only" [nodes]="nodes">
+            <ui-tree-select-trigger><button type="button" class="mine">Mine</button></ui-tree-select-trigger>
+        </ui-tree-select>
+    `,
+    imports: [TreeSelectComponent, TreeSelectTriggerComponent, PopoverContentComponent]
+})
+class ProjectedOnlyHostComponent {
+    nodes = SAMPLE_NODES;
+}
+
+describe('TreeSelect — any projected trigger or content hands the field to the consumer', () => {
+    it('renders no built-in combobox, even with nodes given', () => {
+        const fixture = TestBed.createComponent(ProjectedOnlyHostComponent);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="tree-select-trigger"]:not(ui-tree-select-trigger)')).toBeNull();
+        expect(fixture.nativeElement.querySelectorAll('button[role="combobox"]')).toHaveLength(0);
+        expect(fixture.nativeElement.querySelector('#wrapper-only .mine')).toBeTruthy();
+    });
+});
