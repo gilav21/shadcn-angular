@@ -6917,6 +6917,7 @@
       "validation"
     ],
     "files": [
+      "form-renderer/index.ts",
       "form-renderer/form-renderer.bindings.ts",
       "form-renderer/form-renderer.component.css",
       "form-renderer/form-renderer.component.html",

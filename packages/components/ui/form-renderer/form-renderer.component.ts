@@ -458,7 +458,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
 
 /** Focuses the first element inside `root` that takes focus. Returns whether one did. */
 function focusWithin(root: Element | null): boolean {
-    for (const candidate of root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []) {
+    // Array.from: a consumer's tsconfig may lack DOM.Iterable, where a NodeList cannot be iterated.
+    for (const candidate of Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])) {
         candidate.focus();
         if (candidate.ownerDocument.activeElement === candidate) return true;
     }

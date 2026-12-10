@@ -120,6 +120,55 @@ Component code that subscribed to the output through the class member also
 moves from `component.valueChange.subscribe(…)` to `component.value.subscribe(…)`
 — a `ModelSignal` *is* the output. Template bindings are unaffected.
 
+## A schema-driven form: `ui-form-renderer`
+
+`ui-form-renderer` renders a whole form from a JSON `FormSchema`, and its value
+is one object keyed by field. It is a `FormValueControl<FormValue>`, so a single
+field of your model holds the whole form:
+
+```html
+<ui-form-renderer [formField]="f.profile" [schema]="schema" />
+```
+
+The renderer shows its own errors as the user types. To make the **parent**
+form invalid too, run the same engine in the parent's schema. The library does
+not import `@angular/forms/signals`, so the adapter lives in your code:
+
+```ts
+import { validate, type ValidationError } from '@angular/forms/signals';
+import { validateFormValue, withFormDefaults, type FormErrors } from './lib/form-schema';
+
+function schemaErrors(errors: FormErrors): ValidationError[] {
+  return Object.entries(errors).flatMap(([key, list]) =>
+    list.map((error) => ({ kind: `${key}.${error.code}`, message: error.message })),
+  );
+}
+
+readonly f = form(this.model, (p) => {
+  validate(p.profile, ({ value }) =>
+    schemaErrors(validateFormValue(this.schema, withFormDefaults(this.schema, value()))),
+  );
+});
+```
+
+`withFormDefaults` matters: until the renderer writes its first value, the
+parent model holds only what you put there, and `validateFormValue` judges a
+value literally — a missing switch is "empty", not "off". Adding the schema's
+defaults first makes the parent agree with what the renderer shows. Hidden
+fields (`visibleWhen` false) are never validated and are dropped from the
+submitted value.
+
+With Reactive Forms, `formSchemaValidator` from `lib/form-schema-reactive` does
+the same and adds the defaults for you:
+
+```ts
+readonly profile = new FormControl<FormValue>({}, { validators: formSchemaValidator(schema) });
+```
+
+The validator keeps the schema it was made with. When you swap the schema, swap
+the validator too: `profile.setValidators(formSchemaValidator(next))`, then
+`profile.updateValueAndValidity()`.
+
 ## Angular 20
 
 All of this is free on Angular 20. `model()` has existed since 17.2, and

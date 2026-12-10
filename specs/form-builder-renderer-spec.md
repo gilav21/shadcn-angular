@@ -335,7 +335,7 @@ decision**, following `project_datatable-rte-addon-split` precedent.
 | 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⚠️ Capped (3 rounds) | 2026-12-10 22:34 | 89 | Steps were straightforward on top of a linear ui-stepper; the review rounds were about what a step change says and where focus goes, and about pinning every breakpoint edge in real geometry. Round-3 findings fixed after the cap; 36/36 mutations killed. |
 | 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⚠️ Capped (3 rounds) | 2026-12-10 23:28 | 87 | One CVA serves both form systems; the hard part was where defaults live (the bridges, through `withFormDefaults`, not the engine) and keeping the parent's touched/dirty/reset state in step with the screen. 24/25 mutations killed; round-3 findings documented, two fixed. |
 | 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⚠️ Capped (3 rounds) | 2026-12-11 00:13 | 87 | Locale, RTL and density were already in place, so the work was custom mode and finding what the tests had never sampled: a stepper that widened the form past 320 px, schema text tied to the word table instead of the requested locale, and buttons the form could not disable. Round-3 findings fixed after the cap; 38/38 mutations killed. |
-| 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | ⬜ Not started | — | — | — |
+| 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | 🔄 In review | 2026-12-11 00:32 | — | Pending review. |
 
 ## Definition of Done (per task)
 
@@ -778,3 +778,46 @@ follow-up and the plural categories (task 6), both recorded above.
     language subtags are lowercase by convention), and the T-16 loop variable
     `field` also iterates the stepper and the actions row.
 - Mutation check: **38/38 killed**.
+
+**Task 7 — perf, Storybook, demo, e2e, docs, §2.4: decisions and spec bugs.**
+- *T-17 perf* (`form-renderer.workload.spec.ts`, skipped by default, run with
+  `WORKLOAD=1`): 200 fields of every cheap kind, 50 `visibleWhen` rules, best
+  of 3. First render **44.7 ms** (budget 150), keystroke p95 **0.60 ms**
+  (budget 8). It logs through `console.error`, the one console method the lint
+  allows, as the other workload specs do.
+- *T-18 Storybook:* 8 stories (Job Application, All Field Types, Insurance
+  Claim, Errors Shown, RTL, Dark, Custom Mode, Mobile 320). `test-storybook:a11y`
+  passes 8/8. It finds 0 stories from a `.t3` worktree (a Windows glob escape,
+  and a junction resolves back to the same path), so it ran from a detached
+  checkout at `D:/tmp/wt-fr7` with `node_modules` linked.
+  **Follow-up, not this spec:** the dark theme's `--destructive` text on
+  `--background` fails axe color-contrast (AA) on every `ui-field-error`. The
+  Dark story therefore shows the form without forced errors; Errors Shown
+  covers errors on the light theme.
+- *Demo page* `/form-renderer` (Inputs): simple, steps, Reactive Forms with
+  control state, custom mode and RTL, every snippet copy-paste ready, en/he.
+  Registrations are appended only.
+- *T-19 e2e* (`e2e/harness/form-renderer/`): a consumer install fills the job
+  application, is blocked until the revealed visa type is answered, and
+  submits the exact value. **Bug found by it:** the registry entry written in
+  task 1 did not list `form-renderer/index.ts`, and `sync-registry` only walks
+  from the barrel when `files[]` already holds it, so a consumer got no barrel
+  and `@/components/ui/form-renderer` did not resolve. The entry now lists the
+  barrel; e2e passes 1/1.
+- `sync-registry --fix` is in sync; `form-schema-reactive.ts` is still in
+  `libFiles`. `docs:regen` refreshed component docs, API docs, file sizes and
+  `llms.txt` (`documentation.json` restored).
+- *Closure* (`why form-renderer`): 13 own files, 7 lib files, 25 direct
+  dependencies; install 254 files, 1.2 MB, 28,114 lines with dependencies.
+- `docs/signal-forms.md` has a form-renderer section: the `schemaErrors`
+  adapter in consumer code, why `withFormDefaults` comes first, the Reactive
+  `formSchemaValidator`, and replacing the validator on a schema swap.
+- *§2.4 mutation check:* **8/8 killed**. The mutants were:
+  - the engine validates hidden fields;
+  - submit keeps hidden values (both in the component and in the engine's
+    prune);
+  - `visibleWhen` reads an untracked, stale value;
+  - `aria-describedby` drops the error id;
+  - number fields are stored as strings;
+  - a shipped file imports `@angular/forms/signals`;
+  - Next skips the step check.

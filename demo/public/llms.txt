@@ -1972,7 +1972,7 @@ Drag-and-drop file upload zone with previews and per-file progress.
 Renders a JSON form schema as a working form: library controls per field type, validation, conditional fields, sections and steps.
 
 - Install: `npx @gilav21/shadcn-angular@latest add form-renderer`
-- Import: `import { FormRendererComponent } from '@/components/ui/form-renderer/form-renderer.bindings';`
+- Import: `import { FormRendererComponent } from '@/components/ui/form-renderer';`
 - Selector: `ui-form-renderer`
 - Category: form
 - Depends on: `button`, `checkbox`, `chip-list`, `color-picker`, `component-outlet`, `currency-input`, `date-picker`, `duration-input`, `field`, `file-upload`, `input`, `input-otp`, `number-input`, `phone-input`, `radio-group`, `rating`, `select`, `separator`, `signature-pad`, `slider`, `stepper`, `switch`, `textarea`, `time-picker`, `toggle-group`

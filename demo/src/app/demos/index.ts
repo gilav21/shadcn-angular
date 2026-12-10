@@ -117,3 +117,4 @@ export { TourDemoComponent } from './patterns/tour-demo.component';
 export { PageBuilderDemoComponent } from './patterns/page-builder-demo.component';
 export { PageRendererDemoComponent } from './patterns/page-renderer-demo.component';
 export { DiffViewerDemoComponent } from './data-display/diff-viewer-demo.component';
+export { FormRendererDemoComponent } from './inputs/form-renderer-demo.component';

@@ -8080,6 +8080,30 @@
       "methods": []
     },
     {
+      "name": "FormRendererErrorsStoryComponent",
+      "file": "packages/components/ui/form-renderer/form-renderer.stories.ts",
+      "kind": "component",
+      "selector": "ui-form-renderer-errors-story",
+      "description": "Shows the job application as a submit with errors leaves it: every error visible and the summary announced. Story scaffolding, not shipped.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "locale",
+          "type": "string",
+          "description": "",
+          "default": "'en'"
+        },
+        {
+          "name": "schema",
+          "type": "FormSchema",
+          "description": "",
+          "default": "JOB_APPLICATION"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
       "name": "FormRendererActionsComponent",
       "file": "packages/components/ui/form-renderer/sub/form-renderer-actions.component.ts",
       "kind": "component",

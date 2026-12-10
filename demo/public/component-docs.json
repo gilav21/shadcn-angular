@@ -8638,7 +8638,7 @@
       "description": "Renders a JSON form schema as a working form: library controls per field type, validation, conditional fields, sections and steps.",
       "category": "form",
       "install": "npx @gilav21/shadcn-angular@latest add form-renderer",
-      "importStatement": "import { FormRendererComponent } from '@/components/ui/form-renderer/form-renderer.bindings';",
+      "importStatement": "import { FormRendererComponent } from '@/components/ui/form-renderer';",
       "selector": "ui-form-renderer",
       "dependencies": [
         "button",
@@ -8670,8 +8670,8 @@
       "npmDependencies": [],
       "snippet": null,
       "snippetSkipReason": "required input `schema: FormSchema` needs application data",
-      "demoRoute": null,
-      "demoFile": null,
+      "demoRoute": "form-renderer",
+      "demoFile": "demo/src/app/demos/inputs/form-renderer-demo.component.ts",
       "api": [
         {
           "className": "FormRendererComponent",
