@@ -1,4 +1,4 @@
-import type { QueryField, QueryFieldOption, QueryFieldType, QueryGroup, QueryOperator, QueryRule } from '../../lib/query';
+import { isQueryOperator, operatorsFor, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryOperator, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -785,37 +785,66 @@ function toQueryOption(option: { label: string; value: unknown }): QueryFieldOpt
 }
 
 /**
+ * A column that says nothing about its type: the text operators plus the
+ * numeric comparisons. Before the query builder every column offered all
+ * twelve of the old operators, `gt` / `lt` included, so an untyped "Amount"
+ * column could be compared as a number; it still can, and a saved filter
+ * that did so stays valid in the builder.
+ */
+const UNTYPED_COLUMN_OPERATORS: readonly QueryOperator[] = [...operatorsFor('text'), 'gt', 'gte', 'lt', 'lte', 'between'];
+
+/**
  * The query-builder field a column offers: its accessor key and header, the
- * column's `filterType`, else the type its `editType` implies, else `text`.
+ * column's `filterType`, else the type its `editType` implies, else `text`
+ * with the numeric comparisons added ({@link UNTYPED_COLUMN_OPERATORS}).
  * Options come from `filterOptions`, else — for a `select` editor — from
  * `editOptions`.
  */
 export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
-    const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : 'text');
+    const field: QueryField = { name: String(column.accessorKey), label: column.header, type: 'text' };
+    const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : undefined);
+    if (type === undefined) return { ...field, operators: UNTYPED_COLUMN_OPERATORS };
     const options = column.filterOptions
         ?? (column.editType === 'select' && column.editOptions ? column.editOptions.map(toQueryOption) : undefined);
-    const field: QueryField = { name: String(column.accessorKey), label: column.header, type };
-    return options ? { ...field, options } : field;
+    return options ? { ...field, type, options } : { ...field, type };
 }
 
-/** A rule of a version-1 view-state token: conditions named their column `column`. */
-type LegacyRule =
-    | { readonly type: 'condition'; readonly column: string; readonly operator: QueryOperator; readonly value?: unknown }
-    | { readonly type: 'group'; readonly combinator: 'and' | 'or'; readonly rules: readonly LegacyRule[] };
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
-function migrateLegacyRule(rule: LegacyRule): QueryRule {
-    if (rule.type === 'group') return migrateLegacyAdvancedFilter(rule);
-    const { column, ...condition } = rule;
-    return { ...condition, field: column };
+/** A version-1 rule as a query rule, or `undefined` when it is not one a version-1 build could have written. */
+function migrateLegacyRule(rule: unknown): QueryRule | undefined {
+    if (!isRecord(rule)) return undefined;
+    if (rule['type'] === 'group') return migrateLegacyGroup(rule);
+    const { column, operator } = rule;
+    if (rule['type'] !== 'condition' || typeof column !== 'string' || typeof operator !== 'string' || !isQueryOperator(operator)) return undefined;
+    return 'value' in rule
+        ? { type: 'condition', field: column, operator, value: rule['value'] }
+        : { type: 'condition', field: column, operator };
+}
+
+function migrateLegacyGroup(group: Record<string, unknown>): QueryGroup | undefined {
+    const { combinator, rules } = group;
+    if ((combinator !== 'and' && combinator !== 'or') || !Array.isArray(rules)) return undefined;
+    const migrated: QueryRule[] = [];
+    for (const rule of rules) {
+        const next = migrateLegacyRule(rule);
+        if (!next) return undefined;
+        migrated.push(next);
+    }
+    return { type: 'group', combinator, rules: migrated };
 }
 
 /**
- * A version-1 token's advanced filter as a `QueryGroup`: every condition's
- * `column` becomes `field`, at every depth. The twelve version-1 operators
- * keep their names and meaning, so nothing else changes.
+ * A version-1 token's advanced filter (a `DataTableLegacyFilterGroup`, or
+ * `null`) as a `QueryGroup`: every condition's
+ * `column` becomes `field`, at every depth; the operators keep their names.
+ * `null` stays `null` (no filter was saved). Anything a version-1 build could
+ * not have written — a missing `rules`, an unknown operator — gives
+ * `undefined`, so the caller refuses the token instead of half-applying it.
  */
-export function migrateLegacyAdvancedFilter(group: Extract<LegacyRule, { type: 'group' }>): QueryGroup {
-    return { type: 'group', combinator: group.combinator, rules: group.rules.map(migrateLegacyRule) };
+export function migrateLegacyAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
+    if (filter === null) return null;
+    return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter) : undefined;
 }
 
 /**

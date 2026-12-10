@@ -5,8 +5,10 @@
 // column, and the toolbar popover.
 import { beforeEach, afterEach, describe, it, expect } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import type { QueryGroup } from '../../lib/query';
+import type { QueryGroup, QueryOperator } from '../../lib/query';
+import { QUERY_BUILDER_LOCALES } from '../query-builder';
 import { DataTableComponent } from './data-table.component';
+import { DATA_TABLE_LOCALE_EN } from './data-table.locales';
 import { ColumnDef } from './data-table.types';
 
 let originalResizeObserver: typeof ResizeObserver | undefined;
@@ -68,6 +70,15 @@ const COLUMNS: ColumnDef<Invoice>[] = [
   { accessorKey: 'note', header: 'Note' },
 ];
 
+/**
+ * A column that declares no type keeps the comparisons every column offered
+ * before the query builder: the text operators, plus the numeric ones.
+ */
+const UNTYPED: QueryOperator[] = [
+  'contains', 'notContains', 'equals', 'notEquals', 'startsWith', 'endsWith', 'in', 'notIn', 'isEmpty', 'isNotEmpty',
+  'gt', 'gte', 'lt', 'lte', 'between',
+];
+
 const group = (combinator: 'and' | 'or', rules: QueryGroup['rules'], not = false): QueryGroup =>
   ({ type: 'group', combinator, not, rules });
 
@@ -87,10 +98,10 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
   const ids = (): string[] => component.filteredData().map((r) => r.id);
 
-  it('derives a typed field from each column: filterType first, then editType, then text', () => {
+  it('derives a typed field from each column: filterType first, then editType, then untyped text', () => {
     expect(component.queryFields()).toEqual([
-      { name: 'id', label: 'Invoice', type: 'text' },
-      { name: 'customer', label: 'Customer', type: 'text' },
+      { name: 'id', label: 'Invoice', type: 'text', operators: UNTYPED },
+      { name: 'customer', label: 'Customer', type: 'text', operators: UNTYPED },
       { name: 'amount', label: 'Amount', type: 'number' },
       { name: 'issued', label: 'Issued', type: 'date' },
       { name: 'paid', label: 'Paid', type: 'boolean' },
@@ -106,7 +117,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
         type: 'select',
         options: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
       },
-      { name: 'note', label: 'Note', type: 'text' },
+      { name: 'note', label: 'Note', type: 'text', operators: UNTYPED },
     ]);
   });
 
@@ -160,7 +171,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.paginationState().pageSize).toBe(1);
   });
 
-  it('the toolbar popover holds a ui-query-builder over the derived fields, and its edits filter the table', async () => {
+  it('the toolbar popover holds a ui-query-builder over the derived fields, and what the user builds there filters the table', async () => {
     const host = fixture.nativeElement as HTMLElement;
     const trigger = host.querySelector<HTMLButtonElement>('[data-slot="advanced-filter-trigger"]')!;
     expect(trigger.textContent?.trim()).toBe('Filter');
@@ -179,6 +190,32 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     ]);
     expect(component.advancedFilterCount()).toBe(1);
     expect(trigger.textContent).toContain('1');
+
+    const value = builder.querySelector<HTMLInputElement>('[data-slot="query-value"] input')!;
+    value.value = 'inv-2';
+    value.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(ids()).toEqual(['INV-2']);
+  });
+
+  /*
+   * Two classes: a library language (Hebrew: the builder's own Hebrew words),
+   * and a consumer's dictionary for a language the builder has no words for
+   * (Yiddish): English words, but still the table's right-to-left direction.
+   */
+  it.each([
+    { language: 'a library language', locale: 'he', addCondition: QUERY_BUILDER_LOCALES['he'].addCondition },
+    { language: 'a custom right-to-left dictionary', locale: { ...DATA_TABLE_LOCALE_EN, code: 'yi', rtl: true }, addCondition: QUERY_BUILDER_LOCALES['en'].addCondition },
+  ])('the builder follows the table\'s locale: $language opens a right-to-left builder in its words', async ({ locale, addCondition }) => {
+    fixture.componentRef.setInput('locale', locale);
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="advanced-filter-trigger"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const builder = document.querySelector<HTMLElement>('ui-query-builder')!;
+    expect(builder.getAttribute('dir')).toBe('rtl');
+    expect(Array.from(builder.querySelectorAll('button'), (b) => b.textContent?.trim())).toContain(addCondition);
   });
 
   it('resolvedLoaderComponentInputs merges the loading trigger into the custom loader inputs', () => {

@@ -1,13 +1,17 @@
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { compileQuery, type QueryCondition, type QueryField, type QueryGroup, type QueryOperator } from '../../lib/query';
+import { DataTableComponent } from './data-table.component';
+import type { ColumnDef } from './data-table.types';
 import { cellText, toAggregatableNumber } from './data-table.utils';
 
 /**
  * §3.2 of `specs/query-builder-spec.md`: filtering 100k rows with a
  * 10-condition query, < 60 ms p95, against the evaluator it replaced. A
  * benchmark, skipped by the default run: `WORKLOAD=1 npx vitest --run <this
- * file>`. Logs best-of-3 and the p95 of 20 runs for each evaluator over the
- * same rows and the same tree.
+ * file>`. Logs the best and the p95 of 20 runs for each evaluator over the
+ * same rows and the same tree, and for the table's own path (`filteredData()`,
+ * which adds reading every cell through its column).
  *
  * `legacyEvaluate` is the data-table's pre-query-builder evaluator, copied
  * verbatim from `data-table.utils.ts` (deleted in the query-builder refactor)
@@ -116,5 +120,20 @@ describe('data-table advanced filter workload (§3.2)', () => {
         console.error(`100k rows × 10 conditions — legacy: ${fmt(legacy)}; query: ${fmt(current)} (${current.matched} rows match)`);
         // Same rows, same answer: the comparison is between evaluators that agree.
         expect(current.matched).toBe(legacy.matched);
+    });
+
+    it('the table path: filteredData() over 100k rows, cells read through the columns', () => {
+        const fixture = TestBed.createComponent(DataTableComponent<Row>);
+        const table = fixture.componentInstance;
+        fixture.componentRef.setInput('data', ROWS);
+        fixture.componentRef.setInput('columns', FIELDS.map((f): ColumnDef<Row> => ({ accessorKey: f.name, header: f.label })));
+        // A structurally equal new tree each run, so the computed re-filters instead of returning its cache.
+        const table100k = time(() => {
+            table.advancedFilter.set(structuredClone(query));
+            return table.filteredData().length;
+        });
+        console.error(`100k rows × 10 conditions — table filteredData(): best ${table100k.best.toFixed(1)} ms, p95 ${table100k.p95.toFixed(1)} ms (${table100k.matched} rows match)`);
+        expect(table100k.matched).toBe(ROWS.filter(compileQuery<Row>(query, FIELDS)).length);
+        fixture.destroy();
     });
 });

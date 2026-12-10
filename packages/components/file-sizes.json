@@ -1666,8 +1666,12 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 8315,
-      "lines": 189
+      "bytes": 10324,
+      "lines": 226
+    },
+    "data-table/data-table-advanced-filter.workload.spec.ts": {
+      "bytes": 7781,
+      "lines": 139
     },
     "data-table/data-table-ai.spec.ts": {
       "bytes": 7476,
@@ -1726,8 +1730,8 @@
       "lines": 41
     },
     "data-table/data-table-view-state.spec.ts": {
-      "bytes": 13553,
-      "lines": 336
+      "bytes": 15009,
+      "lines": 357
     },
     "data-table/data-table-virtual-scroll.spec.ts": {
       "bytes": 7092,
@@ -1758,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 259433,
-      "lines": 6900
+      "bytes": 259769,
+      "lines": 6906
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19950,
@@ -1786,12 +1790,12 @@
       "lines": 1938
     },
     "data-table/data-table.types.ts": {
-      "bytes": 15999,
-      "lines": 484
+      "bytes": 16951,
+      "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 30731,
-      "lines": 878
+      "bytes": 32372,
+      "lines": 907
     },
     "data-table/index.ts": {
       "bytes": 616,
@@ -7260,7 +7264,7 @@
       "lines": 24
     },
     "i18n/i18n.utils.ts": {
-      "bytes": 13532,
+      "bytes": 13527,
       "lines": 324
     },
     "i18n/index.ts": {

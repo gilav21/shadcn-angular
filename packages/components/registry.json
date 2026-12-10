@@ -1070,6 +1070,13 @@
       },
       {
         "kind": "type",
+        "from": "advanced-filter comparisons on a column with an editType",
+        "to": "comparisons by the column's type",
+        "note": "A column with editType number / date / checkbox / select (or a filterType) is now filtered by that type: numbers and days compare as numbers and days, a select compares option values exactly, a checkbox is isTrue / isFalse. A column with neither keeps the old text-and-number comparisons. Set filterType on a column to choose how it is compared.",
+        "codemod": "none"
+      },
+      {
+        "kind": "type",
         "from": "DataTableLocale.advancedFilter",
         "to": "DataTableLocale.advancedFilterButton / clearAdvancedFilter, and QUERY_BUILDER_LOCALES",
         "note": "The builder's words live in the query-builder locales; a custom data-table dictionary keeps only the two toolbar labels.",

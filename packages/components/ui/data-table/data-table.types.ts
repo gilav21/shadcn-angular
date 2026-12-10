@@ -1,5 +1,5 @@
 import { TemplateRef, Type } from '@angular/core';
-import type { QueryFieldOption, QueryFieldType, QueryGroup } from '../../lib/query';
+import type { QueryFieldOption, QueryFieldType, QueryGroup, QueryOperator } from '../../lib/query';
 
 export type SortDirection = 'asc' | 'desc' | '' | null;
 
@@ -327,6 +327,31 @@ export interface DataTableViewState {
     readonly globalFilter: string;
     /** Which page, and how big. */
     readonly pagination: PaginationState;
+}
+
+/** A condition of a version-1 advanced filter: it named its column `column`. */
+export interface DataTableLegacyFilterCondition {
+    readonly type: 'condition';
+    readonly column: string;
+    readonly operator: QueryOperator;
+    readonly value?: unknown;
+}
+
+/** A group of a version-1 advanced filter. */
+export interface DataTableLegacyFilterGroup {
+    readonly type: 'group';
+    readonly combinator: 'and' | 'or';
+    readonly rules: readonly (DataTableLegacyFilterCondition | DataTableLegacyFilterGroup)[];
+}
+
+/**
+ * A view-state token written at version 1, before the advanced filter became a
+ * `QueryGroup`. {@link DataTableViewState}'s other fields are unchanged.
+ * `applyViewState` still accepts it, migrating the filter.
+ */
+export interface DataTableViewStateV1 extends Omit<DataTableViewState, 'version' | 'advancedFilter'> {
+    readonly version: 1;
+    readonly advancedFilter: DataTableLegacyFilterGroup | null;
 }
 
 export type SubRowSelectionMode = 'self' | 'descendants' | 'filteredDescendants';

@@ -74,6 +74,7 @@ import {
   DataTableExportQuery,
   DataTableQuery,
   DataTableViewState,
+  DataTableViewStateV1,
   DATA_TABLE_VIEW_STATE_VERSION,
   SubRowSelectionMode,
   SubRowFilterMode,
@@ -124,9 +125,9 @@ import { lastValueFrom } from "rxjs";
 
 const EMPTY_RECORD: Readonly<Record<string, never>> = Object.freeze({});
 
-/** A version-1 token's advanced filter, typed as written then: conditions name a `column`. */
-function migrateLegacyFilter(filter: unknown): QueryGroup | null {
-  return filter ? migrateLegacyAdvancedFilter(filter as Parameters<typeof migrateLegacyAdvancedFilter>[0]) : null;
+/** A token written at version 1, whose advanced filter still names `column`s. */
+function isViewStateV1(state: DataTableViewState | DataTableViewStateV1): state is DataTableViewStateV1 {
+  return state.version === 1;
 }
 
 /** The per-column `aria-label` templates, each interpolating `{column}`. */
@@ -3964,9 +3965,11 @@ export class DataTableComponent<T>
   /**
    * Restore a {@link getViewState} token. Returns whether it was applied.
    *
-   * A version-1 token — written before the advanced filter became a
-   * `QueryGroup` — is applied with its filter migrated (each condition's
-   * `column` becomes `field`), because tokens are persisted data.
+   * A version-1 token ({@link DataTableViewStateV1}, written before the
+   * advanced filter became a `QueryGroup`) is applied with its filter
+   * migrated — each condition's `column` becomes `field` — because tokens are
+   * persisted data. One whose filter no version-1 build could have written is
+   * refused like any other unreadable token.
    *
    * A token from an unknown version is **refused outright** rather than
    * applied field by field. Half-restoring a saved view is worse than refusing
@@ -3976,14 +3979,17 @@ export class DataTableComponent<T>
    *
    * @publicApi
    */
-  applyViewState(state: DataTableViewState | null | undefined): boolean {
+  applyViewState(state: DataTableViewState | DataTableViewStateV1 | null | undefined): boolean {
     if (state?.version !== DATA_TABLE_VIEW_STATE_VERSION && state?.version !== 1) return false;
+    // Migrate before touching any state: a version-1 filter that cannot be read refuses the whole token.
+    const advancedFilter = isViewStateV1(state) ? migrateLegacyAdvancedFilter(state.advancedFilter) : state.advancedFilter;
+    if (advancedFilter === undefined) return false;
 
     this.applyColumnState(state.columns);
     this.sortState.set(state.sort);
     this.multiSortState.set(state.sortStates);
     this.columnFilters.set(state.columnFilters);
-    this.advancedFilter.set(state.version === 1 ? migrateLegacyFilter(state.advancedFilter) : state.advancedFilter);
+    this.advancedFilter.set(advancedFilter);
     this.globalFilter.set(state.globalFilter);
     this.paginationState.set(state.pagination);
     return true;
