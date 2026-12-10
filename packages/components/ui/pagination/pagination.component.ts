@@ -192,7 +192,7 @@ export class PaginationComponent {
     this.onPageChange(Math.min(this.currentPage() - 1, this.totalPages()));
   }
 
-  /** Requests a page. Emits {@link pageChange} only for an in-range page that differs from {@link currentPage}, so it is safe to call from prev/next arithmetic that may run off either end. */
+  /** Requests a page. Emits {@link pageChange} only for an in-range page that differs from {@link currentPage}, so an out-of-range request is ignored, not clamped: a caller that must always move (like `onPrevious`) clamps first. */
   onPageChange(page: number): void {
     if (page >= 1 && page <= this.totalPages() && page !== this.currentPage()) {
       this.pageChange.emit(page);
