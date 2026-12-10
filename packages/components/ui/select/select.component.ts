@@ -1,6 +1,7 @@
 import {
     ChangeDetectionStrategy,
     Component,
+    contentChildren,
     effect,
     ElementRef,
     forwardRef,
@@ -11,6 +12,7 @@ import {
     OnDestroy,
     computed,
     signal,
+    Signal,
     ViewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
@@ -23,6 +25,15 @@ import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales
 import { jumpIndex, Typeahead } from '../../lib/typeahead';
 
 export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
+
+/** What a projected `<ui-select-item>` tells the select about itself, so the select can query its items in template order. */
+export interface SelectItemRef {
+    readonly value: Signal<string>;
+    readonly disabled: Signal<boolean>;
+    readonly element: HTMLElement;
+}
+
+export const SELECT_ITEM = new InjectionToken<SelectItemRef>('SELECT_ITEM');
 
 /**
  * Scrolls `list` — and only `list` — until `option` is no longer hidden below
@@ -278,8 +289,12 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     });
 
     private readonly itemElements = new Map<string, HTMLElement>();
-    /** Bumped when an item registers or leaves, so a label read from {@link itemElements} stays current. */
-    private readonly itemsVersion = signal(0);
+    /**
+     * The projected items in template order, including ones added or moved
+     * later. While the popup is closed the items are detached from the page, so
+     * the DOM cannot say what comes first; the query can.
+     */
+    private readonly items = contentChildren(SELECT_ITEM, { descendants: true });
 
     /**
      * Type-to-find state, shared by the closed trigger and the open list so a
@@ -503,25 +518,23 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      */
     registerItem(value: string, element: HTMLElement): void {
         this.itemElements.set(value, element);
-        this.itemsVersion.update(v => v + 1);
     }
 
     /** Undoes {@link registerItem} when a projected item is destroyed. */
     unregisterItem(value: string): void {
         this.itemElements.delete(value);
-        this.itemsVersion.update(v => v + 1);
     }
 
     /**
-     * The visible text of the projected item registered under `value`, or
-     * `undefined` when there is none. Reactive to items coming and going; the
-     * text itself is read when the selection or the item set changes, so a label
-     * that changes on its own needs `ui-select-value`'s `displayValue`.
+     * The visible text of the projected item with this `value`, or `undefined`
+     * when there is none or it has no text (an icon-only row). Reactive to items
+     * coming and going; the text itself is read when the selection or the item
+     * set changes, so a label that changes on its own needs `ui-select-value`'s
+     * `displayValue`.
      */
     itemLabel(value: unknown): string | undefined {
-        this.itemsVersion();
-        const item = this.itemElements.get(String(value));
-        return item ? selectItemText(item) : undefined;
+        const item = this.items().find(candidate => candidate.value() === String(value));
+        return (item && selectItemText(item.element)) || undefined;
     }
 
     /**
@@ -594,10 +607,10 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
                 label: this.getDisplayValue(option),
                 disabled: this.isOptionDisabled(option),
             }))
-            : [...this.itemElements].map(([value, item]) => ({
-                value: value as T,
-                label: selectItemText(item),
-                disabled: isSelectItemDisabled(item),
+            : this.items().map(item => ({
+                value: item.value() as T,
+                label: selectItemText(item.element),
+                disabled: item.disabled(),
             }));
         const current = rows.findIndex(row => row.value === this.internalValue());
         const target = this.typeahead.handle(event, rows.map(row => row.label), current, i => !rows[i].disabled);
@@ -659,8 +672,9 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      * and focus with it ({@link highlight}; skipping {@link disabledWith}
      * options and stopping at the ends rather than wrapping), Home/End/PageUp/
      * PageDown jump, typing moves to the row whose label starts with it, Enter/Space
-     * commit it (Space is part of the search while one is under way), Escape and Tab close. The only Enter/Space handler, so one key press
-     * commits exactly once. A no-op when {@link options} is empty.
+     * commit it (Space is part of the search while one is under way), Escape and
+     * Tab close. The only Enter/Space handler, so one key press commits exactly
+     * once. A no-op when {@link options} is empty.
      */
     onContentKeydown(event: KeyboardEvent): void {
         const opts = this.options();

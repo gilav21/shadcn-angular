@@ -41,7 +41,7 @@ export class Typeahead {
         isEnabled: (index: number) => boolean,
     ): number | null {
         const key = event.key;
-        if (event.ctrlKey || event.metaKey || event.altKey || isImeKey(event)) return null;
+        if (event.metaKey || isShortcut(event) || isImeKey(event)) return null;
         if (!key || [...key].length !== 1) return null;
         if (key === ' ' && !this.active) return null;
 
@@ -50,17 +50,28 @@ export class Typeahead {
         this.lastAt = now;
         this.text += key.toLocaleLowerCase();
 
-        const first = [...this.text][0];
+        const [first] = this.text;
+        const startsWith = (prefix: string, from: number): number =>
+            rotated(labels.length, from).find(i => isEnabled(i) && labels[i].trim().toLocaleLowerCase().startsWith(prefix)) ?? -1;
+        // One character, or the same one again and again, steps on from the current row.
+        if (this.text.length === 1) return startsWith(first, current + 1);
+        // A longer prefix may keep the current row, and a row that really starts with it beats cycling: "00" in a list of times.
+        const found = startsWith(this.text, Math.max(current, 0));
         const repeated = new Set(this.text).size === 1;
-        const prefix = repeated ? first : this.text;
-        // One repeated character moves on from the current row; a longer prefix may keep it.
-        const start = repeated ? current + 1 : Math.max(current, 0);
-
-        const indices = [...labels.keys()];
-        const offset = indices.length > 0 ? start % indices.length : 0;
-        const walk = [...indices.slice(offset), ...indices.slice(0, offset)];
-        return walk.find(i => isEnabled(i) && labels[i].trim().toLocaleLowerCase().startsWith(prefix)) ?? -1;
+        return found === -1 && repeated ? startsWith(first, current + 1) : found;
     }
+}
+
+/** Ctrl or Alt chord (a shortcut), but not AltGr, which Windows reports as both and which types real letters. */
+function isShortcut(event: KeyboardEvent): boolean {
+    return (event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph');
+}
+
+/** Every index of a list of `count` rows, starting at `from` and wrapping round. */
+function rotated(count: number, from: number): number[] {
+    const indices = Array.from({ length: count }, (...[, i]) => i);
+    const offset = count > 0 ? from % count : 0;
+    return [...indices.slice(offset), ...indices.slice(0, offset)];
 }
 
 /**

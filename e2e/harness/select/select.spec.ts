@@ -14,3 +14,13 @@ test('select opens, choosing an item sets value and closes', async ({ page }) =>
     await expect(page.getByTestId('picked')).toHaveText('banana');
     await expect(page.getByTestId('item-banana')).toBeHidden();
 });
+
+test('typing on the closed trigger picks the item whose label starts with it', async ({ page }) => {
+    await page.goto('/');
+
+    await page.getByTestId('trigger').getByRole('combobox').focus();
+    await page.keyboard.type('che');
+
+    await expect(page.getByTestId('picked')).toHaveText('cherry');
+    await expect(page.getByTestId('trigger')).toContainText('Cherry');
+});

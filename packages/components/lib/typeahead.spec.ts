@@ -12,10 +12,15 @@ describe('Typeahead', () => {
     const all = (): boolean => true;
 
     /** Types the keys one after another, moving `current` to each match as a list would. */
-    function type(keys: string, start = -1, isEnabled: (index: number) => boolean = all): (number | null)[] {
+    function type(
+        keys: string,
+        start = -1,
+        isEnabled: (index: number) => boolean = all,
+        labels: readonly string[] = COUNTRIES,
+    ): (number | null)[] {
         let current = start;
         return [...keys].map(ch => {
-            const target = typeahead.handle(key(ch), COUNTRIES, current, isEnabled);
+            const target = typeahead.handle(key(ch), labels, current, isEnabled);
             if (target !== null && target >= 0) current = target;
             return target;
         });
@@ -44,6 +49,20 @@ describe('Typeahead', () => {
         // Without the pause this would extend "n" to "no" and land on Norway.
         expect(type('o', 1)).toEqual([-1]);
         expect(type('xq', 1)).toEqual([-1, -1]);
+    });
+
+    it('lets a prefix the rows really start with beat the repeated-letter cycle', () => {
+        const times = ['00:00', '00:15', '01:00'];
+
+        expect(type('00', -1, all, times)).toEqual([0, 0]);
+        expect(type('0', 0, all, times)).toEqual([1]);
+    });
+
+    it('types a letter that needs AltGr, which Windows reports as Ctrl+Alt', () => {
+        const labels = ['Austria', 'Łotwa', 'Polska'];
+        const altGr = key('ł', { ctrlKey: true, altKey: true, modifierAltGraph: true });
+
+        expect(typeahead.handle(altGr, labels, -1, all)).toBe(1);
     });
 
     it('skips a disabled row, matching is case-insensitive', () => {

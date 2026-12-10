@@ -1232,3 +1232,57 @@ describe('Select typeahead, Home/End and the label of the selected item', () => 
         expect(fixture.componentInstance.picked).toEqual(['Argentina', 'Peru']);
     });
 });
+
+@Component({
+    template: `
+        <ui-select (valueChange)="picked.push($event)">
+            <ui-select-trigger>
+                <ui-select-value placeholder="Country" />
+            </ui-select-trigger>
+            <ui-select-content>
+                @for (country of countries(); track country.value) {
+                    <ui-select-item [value]="country.value">{{ country.label }}</ui-select-item>
+                }
+                <ui-select-item value="flag"><svg width="1" height="1"></svg></ui-select-item>
+            </ui-select-content>
+        </ui-select>
+    `,
+    imports: [SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent],
+})
+class LateItemsHost {
+    readonly picked: string[] = [];
+    readonly countries = signal([
+        { value: 'nl', label: 'Netherlands' },
+        { value: 'nz', label: 'New Zealand' },
+    ]);
+}
+
+describe('Select with items that arrive late or have no text', () => {
+    it('types in the order the items are shown, not the order they were created', async () => {
+        const fixture = TestBed.createComponent(LateItemsHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        // Created last, shown first.
+        fixture.componentInstance.countries.update(list => [{ value: 'np', label: 'Nepal' }, ...list]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const trigger: HTMLElement = fixture.nativeElement.querySelector('[data-slot="select-trigger"]');
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }));
+
+        expect(fixture.componentInstance.picked).toEqual(['np']);
+    });
+
+    it('shows the value when the selected item has no text of its own', async () => {
+        const fixture = TestBed.createComponent(LateItemsHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const select: SelectComponent<string> = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance;
+
+        select.writeValue('flag');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('flag');
+    });
+});
