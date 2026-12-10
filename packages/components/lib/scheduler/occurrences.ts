@@ -88,7 +88,7 @@ function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: In
     return collected;
 }
 
-function fromExpanded<T>(expanded: ExpandedOccurrence, collected: Collected<T>, adapter: SchedulerAdapter<T>): Occurrence<T> | undefined {
+function fromExpanded<T>(expanded: ExpandedOccurrence, collected: Collected<T>, adapter: SchedulerAdapter<T>): Occurrence<T> {
     const isOverride = expanded.override !== undefined;
     const item = (isOverride ? expanded.override : collected.series.get(expanded.seriesId)) as T;
     return {
