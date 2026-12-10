@@ -846,6 +846,17 @@ describe('T-15 custom mode', () => {
         await settle();
         expect(host.submitted).toEqual([{ name: 'Ada', stars: 2, comment: '' }]);
 
+        // A disabled form refuses the consumer's buttons, which it cannot disable itself.
+        host.disabled.set(true);
+        await settle();
+        send.click();
+        root().querySelector<HTMLButtonElement>('[data-test="clear"]')!.click();
+        await settle();
+        expect(host.submitted).toHaveLength(1);
+        expect(host.value()['name']).toBe('Ada');
+
+        host.disabled.set(false);
+        await settle();
         root().querySelector<HTMLButtonElement>('[data-test="clear"]')!.click();
         await settle();
         expect(host.value()).toEqual({ name: '', stars: 0, comment: '' });
@@ -908,5 +919,22 @@ describe('T-14 localized text', () => {
         host.locale.set({ ...FORM_RENDERER_LOCALES['en'], code: 'it' });
         await settle();
         expect(title()).toBe('Contattaci');
+    });
+});
+
+describe('T-12 dev panel', () => {
+    it('a schema with one mistake shows the panel instead of the form, counting it in the singular', async () => {
+        const duplicated: FormSchema = {
+            version: 1,
+            nodes: [
+                { kind: 'field', key: 'name', type: 'text', label: 'Name' },
+                { kind: 'field', key: 'name', type: 'text', label: 'Nickname' },
+            ],
+        };
+        await renderLocalized(duplicated, 'en');
+        const panel = root().querySelector('[data-slot="form-renderer-issues"]');
+        expect(panel?.querySelector('p')?.textContent?.trim()).toBe('This form cannot be shown: its schema has 1 problem');
+        expect(panel?.querySelectorAll('li')).toHaveLength(1);
+        expect(fieldOf('name')).toBeNull();
     });
 });

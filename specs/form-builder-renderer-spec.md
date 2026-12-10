@@ -334,7 +334,7 @@ decision**, following `project_datatable-rte-addon-split` precedent.
 | 3 | Write failing T-1, T-2, T-4, T-5, T-13; implement renderer core, bindings table, field/section subs | UC-1…UC-5, UC-11 | ⚠️ Capped (3 rounds) | 2026-12-10 21:59 | 82 | Accessibility wiring dominated all three rounds: the controls name and describe themselves inconsistently, so the field writes id, labelledby, describedby, invalid and required onto a per-type target, and the tests now check the accessible name. Round-3 findings were fixed after the cap; 26/26 mutations killed. |
 | 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⚠️ Capped (3 rounds) | 2026-12-10 22:34 | 89 | Steps were straightforward on top of a linear ui-stepper; the review rounds were about what a step change says and where focus goes, and about pinning every breakpoint edge in real geometry. Round-3 findings fixed after the cap; 36/36 mutations killed. |
 | 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⚠️ Capped (3 rounds) | 2026-12-10 23:28 | 87 | One CVA serves both form systems; the hard part was where defaults live (the bridges, through `withFormDefaults`, not the engine) and keeping the parent's touched/dirty/reset state in step with the screen. 24/25 mutations killed; round-3 findings documented, two fixed. |
-| 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⬜ Not started | — | — | — |
+| 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⚠️ Capped (3 rounds) | 2026-12-11 00:13 | 87 | Locale, RTL and density were already in place, so the work was custom mode and finding what the tests had never sampled: a stepper that widened the form past 320 px, schema text tied to the word table instead of the requested locale, and buttons the form could not disable. Round-3 findings fixed after the cap; 38/38 mutations killed. |
 | 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)
@@ -766,4 +766,15 @@ follow-up and the plural categories (task 6), both recorded above.
     also checks a small set of right-to-left languages. The plural rules stay
     those of the word table's language, because that table wrote the forms.
   - The `FormRendererLocale` doc comment was back on its own declaration.
-- Mutation check: **35/35 killed**.
+- Round 3 scored 87 (capped). Fixed after the cap:
+  - A disabled form ignored its disabled state for projected buttons: the
+    built-in buttons are disabled, but a consumer's `type="submit"` or
+    `type="reset"` still submitted or reset it. `onSubmit`/`onReset` now
+    refuse while the form is disabled, and T-15 pins it.
+  - The dev panel's plural count had no test. T-12 now has a one-mistake
+    schema reading "1 problem".
+  - `FormFieldTemplateContext` got its doc comment.
+  - Left as nits: the RTL language lookup does not lowercase the tag (BCP 47
+    language subtags are lowercase by convention), and the T-16 loop variable
+    `field` also iterates the stepper and the actions row.
+- Mutation check: **38/38 killed**.

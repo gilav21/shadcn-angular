@@ -362,6 +362,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         // The renderer may sit inside a consumer's own <form>: its submit is not theirs.
         event.preventDefault();
         event.stopPropagation();
+        // Projected actions are the consumer's buttons: a disabled form must refuse them itself.
+        if (this.formDisabled()) return;
         // Before the last step, Enter and the Next button both submit the form element: they mean "next".
         if (this.stepped() && !this.lastStep()) this.nextStep();
         else this.submit();
@@ -429,6 +431,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     protected onReset(event: Event): void {
         event.preventDefault();
         event.stopPropagation();
+        if (this.formDisabled()) return;
         this.reset();
     }
 

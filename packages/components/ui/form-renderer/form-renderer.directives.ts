@@ -23,6 +23,7 @@ export interface FormFieldControlContext {
     readonly field: FormFieldNode;
 }
 
+/** The template context of a `uiFormField` template: `let-ctx` reads `$implicit`. */
 export interface FormFieldTemplateContext {
     readonly $implicit: FormFieldControlContext;
 }
