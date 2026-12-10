@@ -276,10 +276,16 @@ describe('T-27: batches and copyRange', () => {
         const moved = lectureAdapter.write(tutorial, { start: berlinDate('2026-03-25', '16:00').getTime(), end: berlinDate('2026-03-25', '17:00').getTime() }, TIMETABLE_ZONE);
         const batch: SchedulerChange<Lecture> = {
             kind: 'batch',
+            // A batch may hold a batch.
             changes: [
                 createChange(tutorial),
-                { kind: 'update', before: [tutorial], after: [moved] },
-                updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS101', '2026-03-23', '09:00'), scope: 'this', changes: later('2026-03-23', '09:00', 1) }, TIMETABLE_ZONE),
+                {
+                    kind: 'batch',
+                    changes: [
+                        { kind: 'update', before: [tutorial], after: [moved] },
+                        updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: occurrenceOf('CS101', '2026-03-23', '09:00'), scope: 'this', changes: later('2026-03-23', '09:00', 1) }, TIMETABLE_ZONE),
+                    ],
+                },
             ],
         };
         const changed = roundTrip(batch);
@@ -310,14 +316,25 @@ describe('T-27: batches and copyRange', () => {
         // Only w01's shifts, handed to w13; the target day may be given by any instant in it.
         const handedOver = copied(copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3 + 13 * HOUR, { zone: ROSTER_ZONE, filter: shift => shift.workerId === 'w01', dimensionRemap: { worker: { w01: 'w13' }, ward: {} } }));
         expect(handedOver.map(shift => shown(shift))).toEqual(inWeek2.filter(shift => shift.workerId === 'w01').map(shift => shown({ ...shift, workerId: 'w13' }, 7)));
+        // A dimension the adapter does not map is a mistake, not a no-op.
+        expect(() => copyRange(ROSTER_SHIFTS, shiftAdapter, week2, week3, { zone: ROSTER_ZONE, dimensionRemap: { room: { r1: 'r2' } } })).toThrow(/maps no dimension room/);
     });
 
-    it('copyRange leaves a series and its moved classes alone: they already repeat', () => {
+    it('copyRange copies single items only, each on the wall clock of its own zone', () => {
         const semester = { start: SPRING.start, end: JULY.end };
         const copied = copyRange(TIMETABLE_LECTURES, lectureAdapter, semester, SPRING.start + 7 * 24 * HOUR, { zone: TIMETABLE_ZONE });
         const copies = copied.changes.flatMap(change => (change.kind === 'batch' ? [] : change.after));
         expect(copies.map(copy => `${copy.title} ${copy.slot.begin.toISOString()}`)).toEqual([
             'Exam EX-CS101 2026-07-13T07:00:00.000Z', 'Exam EX-MA201 2026-07-13T12:00:00.000Z', 'Exam EX-CS102 2026-07-13T07:00:00.000Z', 'Exam EX-SE300 2026-07-13T22:30:00.000Z',
         ]);
+        // A five-day series ends inside the copied week and still is not copied. A New York call at 09:00 stays at 09:00 New York
+        // time across the US change of 8 March, though the display zone is Berlin.
+        const calendar: SchedulerEvent[] = [
+            { id: 'onboarding', title: 'Onboarding', start: '2026-03-02T09:00:00+01:00', end: '2026-03-02T10:00:00+01:00', rrule: 'FREQ=DAILY;COUNT=5' },
+            { id: 'ny-sync', title: 'NY sync', start: '2026-03-03T09:00:00-05:00', end: '2026-03-03T09:30:00-05:00', timeZone: 'America/New_York' },
+        ];
+        const week = { start: Date.parse('2026-03-02T00:00:00+01:00'), end: Date.parse('2026-03-09T00:00:00+01:00') };
+        const events = copyRange(calendar, SCHEDULER_EVENT_ADAPTER, week, week.end, { zone: TIMETABLE_ZONE }).changes.flatMap(change => (change.kind === 'batch' ? [] : change.after));
+        expect(events.map(event => [event.title, new Date(SCHEDULER_EVENT_ADAPTER.start(event)).toISOString()])).toEqual([['NY sync', '2026-03-10T13:00:00.000Z']]);
     });
 });

@@ -862,8 +862,10 @@ this branch out of a spec other agents edit.
   without a zone. It takes `zone`. Slots start every `step` minutes
   (default 30, a whole number above 0, else `RangeError`) on the wall clock
   from local midnight: both instants of the hour the clocks repeat, none in
-  the hour they skip; after a half-hour change (Lord Howe Island) they stay
-  on the grid. A slot fits wholly inside `range`.
+  the hour they skip, for any step and any offset change (each grid time of
+  a day is read under the day's two offsets and kept where it really is that
+  time). `duration` must be a finite number above 0 (`RangeError`). A slot
+  fits wholly inside `range`.
 - A key is free when nothing of its own overlaps the slot (half-open, so
   touching is free; a zero-length item takes no time), it is inside one of
   its `windows` (touching windows are one) and outside every `block` marking
@@ -879,10 +881,16 @@ this branch out of a spec other agents edit.
 - *Spec bug (UC-25):* `copyRange(items, adapter, from, to, options)` cannot
   move by local days without a zone: `options.zone` is required. `to` is any
   instant on the first target day. The items whose start lies in `from`
-  (half-open) are copied with new ids, moved by the same whole number of
-  local days (`addDays`), so a 06:00 shift stays at 06:00 across a DST change
-  and a night shift over the change night is an hour shorter or longer. A
-  recurring item and an override are not copied: the series repeats into the
-  target by itself. `dimensionRemap` maps keys per dimension; an unlisted key
-  stays. The adapter writes the copy's times in the new offset
+  (half-open) are copied with new ids. The days are counted in the display
+  zone; each copy moves by that many days on the wall clock of its own zone
+  (else the display zone), as its recurrence would, so a 06:00 shift stays at
+  06:00 across a DST change and a night shift over the change night is an
+  hour shorter or longer. Only single items are copied: a recurring item and
+  an override never are, even when the series does not reach the target (an
+  every-other-week rule, a COUNT that ends inside the source); copying those
+  occurrences would duplicate a moved class, so it is left to the host.
+  `dimensionRemap` maps keys per dimension; an unlisted key stays; a
+  dimension the adapter does not map throws. The copies are one `create`
+  change inside the batch (an empty batch when nothing is copied), since
+  applying a part costs a pass over all items. The adapter writes the copy's times in the new offset
   (`2026-03-30T06:00:00+02:00`).

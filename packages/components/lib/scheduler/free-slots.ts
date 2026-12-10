@@ -43,29 +43,49 @@ export interface FreeSlot {
 
 const DEFAULT_STEP = 30;
 
-const minuteOfDay = (at: number, zone: string): number => {
-    const { hour, minute } = zonedParts(at, zone);
-    return hour * 60 + minute;
-};
+const DAY_MINUTES = 24 * 60;
+
+/** The wall-clock time of `at` in `zone`, as if it were UTC. */
+function wallTime(at: number, zone: string): number {
+    const { year, month, day, hour, minute, second, millisecond } = zonedParts(at, zone);
+    return Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
+}
 
 /**
  * Every instant in the range whose wall-clock time is on the step grid from
  * local midnight: both 02:30s of a night the clocks go back, none in the hour
- * they skip. Each day steps from its own midnight; after a clock change the
- * step lands off the grid, so its floor is taken when that is a grid time.
+ * they skip. Each grid time of a day is read with the offset the day starts
+ * with and the one it ends with (no zone changes twice in a day), and kept
+ * for each offset under which it really is that wall-clock time.
  */
 function slotStarts(range: Interval, zone: string, step: number): number[] {
     const starts = new Set<number>();
     let day = startOfDay(range.start, zone);
     while (day < range.end) {
         const next = addDays(day, 1, zone);
-        for (let at = day; at < next; at += step * MINUTE) {
-            const floor = at - (minuteOfDay(at, zone) % step) * MINUTE;
-            if (minuteOfDay(floor, zone) % step === 0 && floor >= range.start) starts.add(floor);
-        }
+        for (const at of dayGrid(day, next, zone, step)) if (at >= range.start) starts.add(at);
         day = next;
     }
     return [...starts].sort((a, b) => a - b);
+}
+
+/** The grid instants of the local day from `day` to `next`. */
+function dayGrid(day: number, next: number, zone: string, step: number): number[] {
+    const { year, month, day: date } = zonedParts(day, zone);
+    const midnight = Date.UTC(year, month - 1, date);
+    const offsets = [...new Set([wallTime(day, zone) - day, wallTime(next - 1, zone) - (next - 1)])];
+    const grid: number[] = [];
+    for (let minute = 0; minute < DAY_MINUTES; minute += step) {
+        const wall = midnight + minute * MINUTE;
+        grid.push(...offsets.map(offset => wall - offset).filter(at => wallTime(at, zone) === wall));
+    }
+    return grid;
+}
+
+/** A whole number of minutes above 0 for `step`; a finite number above 0 for `duration`. */
+function checkLengths(step: number, duration: number): void {
+    if (!Number.isInteger(step) || step <= 0) throw new RangeError(`findFreeSlots: step must be a whole number of minutes above 0, got ${step}`);
+    if (!Number.isFinite(duration) || duration <= 0) throw new RangeError(`findFreeSlots: duration must be a number of minutes above 0, got ${duration}`);
 }
 
 /** Sorted, with overlapping and touching intervals joined. */
@@ -140,7 +160,7 @@ function isFree(slot: Interval, busy: readonly Interval[], windows: readonly Int
  */
 export function findFreeSlots<T>(options: FindFreeSlotsOptions<T>): FreeSlot[] {
     const { range, zone, mode, step = DEFAULT_STEP } = options;
-    if (!Number.isInteger(step) || step <= 0) throw new RangeError(`findFreeSlots: step must be a whole number of minutes above 0, got ${step}`);
+    checkLengths(step, options.duration);
     const length = options.duration * MINUTE;
     const blocks = expandMarkings(options.markings ?? [], range, zone).filter(block => block.marking.effect === 'block');
     const calendars = calendarsOf(options, [...new Set(options.keys)], blocks);

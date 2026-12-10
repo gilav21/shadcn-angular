@@ -478,11 +478,15 @@ function inSeries<T>(item: T, adapter: SchedulerAdapter<T>, zone: string): boole
 }
 
 /**
- * The batch that copies the items starting in `from` to the range starting
- * on the day of `to`: each copy gets a new id and moves by the same whole
- * number of local days, so a 07:00 shift stays at 07:00 across a DST change.
- * A recurring item and its overrides are not copied: the series already
- * repeats into the target range.
+ * The batch that copies the single items starting in `from` to the range
+ * starting on the day of `to` (days counted in the display zone): each copy
+ * gets a new id and moves by that whole number of days on the wall clock of
+ * its own zone (else the display zone), so a 07:00 shift stays at 07:00
+ * across a DST change. Only single items are copied: a recurring item and
+ * its overrides never are, even where the series does not reach the target
+ * (an every-other-week rule, a COUNT that ends); copy those occurrences as
+ * new items when the target should have them. The copies are created in one
+ * step.
  *
  * @example
  * const change = copyRange(shifts, shiftAdapter, thisWeek, nextMonday, { zone: 'Europe/Berlin' });
@@ -490,7 +494,10 @@ function inSeries<T>(item: T, adapter: SchedulerAdapter<T>, zone: string): boole
  */
 export function copyRange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, from: Interval, to: number, options: CopyRangeOptions<T>): SchedulerBatchChange<T> {
     const { zone, filter, dimensionRemap = {} } = options;
+    const unmapped = Object.keys(dimensionRemap).filter(dimension => !adapter.dimensions.includes(dimension));
+    if (unmapped.length > 0) throw new RangeError(`copyRange: the adapter maps no dimension ${unmapped.join(', ')} to remap`);
     const days = daysBetween(from.start, to, zone);
+    const move = (item: T, at: number): number => addDays(at, days, adapter.timeZone(item) ?? zone);
     const copies = items
         .filter(item => {
             const start = adapter.start(item, zone);
@@ -498,12 +505,12 @@ export function copyRange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, 
         })
         .map(item => adapter.write(item, {
             id: newItemId(),
-            start: addDays(adapter.start(item, zone), days, zone),
-            end: addDays(adapter.end(item, zone), days, zone),
+            start: move(item, adapter.start(item, zone)),
+            end: move(item, adapter.end(item, zone)),
             dimensions: Object.fromEntries(Object.entries(dimensionRemap).map(([dimension, remap]) => [
                 dimension,
                 adapter.dimensionKeys(item, dimension).map(key => (Object.hasOwn(remap, key) ? remap[key] : key)),
             ])),
         }, zone));
-    return { kind: 'batch', changes: copies.map(copy => createChange(copy)) };
+    return { kind: 'batch', changes: copies.length === 0 ? [] : [{ kind: 'create', before: [], after: copies }] };
 }

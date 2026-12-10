@@ -47,14 +47,20 @@ describe('findFreeSlots (T-26)', () => {
         expect(shown(findFreeSlots(people), BERLIN)).toEqual(['12:00 ana+ben+cara', '16:00 ana+ben+cara']);
         // Keys listed twice are one attendee; a step of 15 minutes finds 16:00 too, and nothing else fits.
         expect(shown(findFreeSlots({ ...people, keys: ['ana', 'ana', 'ben', 'cara'], step: 15 }), BERLIN)).toEqual(['12:00 ana+ben+cara', '16:00 ana+ben+cara']);
-        expect(() => findFreeSlots({ ...people, step: 0 })).toThrow(RangeError);
+        for (const bad of [{ step: 0 }, { step: 7.5 }, { duration: 0 }, { duration: Number.NaN }]) expect(() => findFreeSlots({ ...people, ...bad }), JSON.stringify(bad)).toThrow(RangeError);
     });
 
     it('any mode: a clinic offers each half hour some doctor is free, inside her hours and outside her lunch', () => {
         const monday = { start: jerusalem(7, 0), end: jerusalem(8, 0) };
         const slots = findFreeSlots({
             occurrences: toOccurrences(CLINIC_APPOINTMENTS, apptAdapter, monday, CLINIC_ZONE).occurrences,
-            dimension: 'doctor', keys: DOCTORS, duration: 30, range: monday, zone: CLINIC_ZONE, markings: CLINIC_LUNCH, mode: 'any',
+            dimension: 'doctor', keys: DOCTORS, duration: 30, range: monday, zone: CLINIC_ZONE, mode: 'any',
+            // Quiet hours only shade the afternoon, and theatre prep blocks surgeries only: neither closes a slot.
+            markings: [
+                ...CLINIC_LUNCH,
+                { id: 'quiet-hours', start: jerusalem(7, 14), end: jerusalem(7, 16), effect: 'shade' },
+                { id: 'theatre-prep', start: jerusalem(7, 14), end: jerusalem(7, 16), effect: 'block', types: ['surgery'] },
+            ],
             windows: (doctor, range) => {
                 const { from, to } = CLINIC_HOURS[doctor];
                 return expandWindows([{ start: jerusalem(6, from), end: jerusalem(6, to), rrule: 'FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH', timeZone: CLINIC_ZONE }], range, CLINIC_ZONE);
@@ -75,6 +81,9 @@ describe('findFreeSlots (T-26)', () => {
         // 29 March 2026: 02:00 becomes 03:00. 25 October 2026: 03:00 becomes 02:00, so 02:00 comes twice.
         expect(night('2026-03-29T01:00:00+01:00', '2026-03-29T05:00:00+02:00')).toEqual(['2026-03-29T00:00:00.000Z', '2026-03-29T01:00:00.000Z', '2026-03-29T02:00:00.000Z']);
         expect(night('2026-10-25T01:00:00+02:00', '2026-10-25T04:00:00+01:00')).toEqual(['2026-10-24T23:00:00.000Z', '2026-10-25T00:00:00.000Z', '2026-10-25T01:00:00.000Z', '2026-10-25T02:00:00.000Z']);
+        // A step of 50 minutes on the day the clocks go back: 02:30 comes twice and the day still ends with 23:20.
+        const fifty = shown(findFreeSlots({ occurrences: [], dimension: 'attendee', keys: ['ana'], duration: 50, step: 50, range: { start: Date.parse('2026-10-25T00:00:00+02:00'), end: Date.parse('2026-10-26T00:15:00+01:00') }, zone: BERLIN, mode: 'all' }), BERLIN);
+        expect([fifty.length, fifty.filter(slot => slot.startsWith('02:30')).length, fifty.at(-1)]).toEqual([30, 2, '23:20 ana']);
         // Lord Howe Island puts its clocks back half an hour at 02:00 on 5 April 2026 (01:30–02:00 comes twice): hourly slots stay on the hour after it.
         const lordHowe = findFreeSlots({ occurrences: [], dimension: 'attendee', keys: ['ana'], duration: 60, step: 60, range: { start: Date.parse('2026-04-05T00:00:00+11:00'), end: Date.parse('2026-04-05T05:00:00+10:30') }, zone: 'Australia/Lord_Howe', mode: 'all' });
         expect(shown(lordHowe, 'Australia/Lord_Howe')).toEqual(['00:00 ana', '01:00 ana', '02:00 ana', '03:00 ana', '04:00 ana']);
