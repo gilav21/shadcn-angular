@@ -327,19 +327,15 @@ export class CommandService {
    * first row and ArrowUp at the last. Stays put when every row is disabled.
    */
   private step(direction: 1 | -1): void {
-    const items = this.screenOrder();
-    if (!items.length) return;
+    const ahead = this.screenOrder();
+    if (direction === -1) ahead.reverse();
     const current = this.activeItemId();
-    const from = current ? items.indexOf(current) : -1;
-    // A start of -1 going up must land on the last row, not on -2.
-    let index = from === -1 && direction === -1 ? items.length : from;
-    for (let tried = 0; tried < items.length; tried++) {
-      index = (index + direction + items.length) % items.length;
-      if (this.isEnabled(items[index])) {
-        this.activeItemId.set(items[index]);
-        return;
-      }
-    }
+    // -1 (nothing highlighted, or the highlight was filtered out) starts the walk at the first row ahead.
+    const passed = (current ? ahead.indexOf(current) : -1) + 1;
+    // Everything after the highlight, then back round to it: the wrap.
+    const walk = [...ahead.slice(passed), ...ahead.slice(0, passed)];
+    const next = walk.find(id => this.isEnabled(id));
+    if (next !== undefined) this.activeItemId.set(next);
   }
 
   /**
