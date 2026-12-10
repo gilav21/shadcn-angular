@@ -72,6 +72,9 @@ const meta: Meta<TreeSelectComponent> = {
             description: 'Locale dictionary registry key (or a full CommonLocale object) for the placeholder/clear/search UI strings. Falls back to `UI_LOCALE_ID` when unset.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the trigger.' },
+        ariaLabel: { control: 'text', description: 'Accessible name of the trigger. Falls back to the placeholder.' },
+        ariaLabelledby: { control: 'text', description: 'Id of the element that names the trigger. Wins over ariaLabel.' },
+        elementId: { control: 'text', description: 'Id of the trigger button, for a <label for>.' },
     },
     args: {
         nodes: SAMPLE_NODES,
@@ -125,6 +128,30 @@ export const WithPreselection: Story = {
                     class="w-[250px]"
                 />
                 <p class="text-sm text-muted-foreground">Selected Key: {{ value }}</p>
+            </div>
+        `,
+    }),
+};
+
+export const Labelled: Story = {
+    render: (args) => ({
+        props: args,
+        template: `
+            <div class="h-[300px] w-full flex flex-col items-center pt-10 gap-2">
+                <label for="category" class="text-sm font-medium">Category</label>
+                <ui-tree-select elementId="category" [nodes]="nodes" [placeholder]="placeholder" class="w-[250px]" />
+            </div>
+        `,
+    }),
+};
+
+/** An empty list (options still loading, or a filter that matched nothing) is still a closed combobox with its placeholder. */
+export const EmptyList: Story = {
+    render: (args) => ({
+        props: args,
+        template: `
+            <div class="h-[300px] w-full flex justify-center pt-10">
+                <ui-tree-select [nodes]="[]" [placeholder]="placeholder" ariaLabel="Category" class="w-[250px]" />
             </div>
         `,
     }),
