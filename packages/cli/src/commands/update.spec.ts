@@ -14,6 +14,7 @@ import { performInstall, previewComponentMerges, type InstallResult } from '../c
 import { scanLayouts } from '../core/layout.js';
 import { reportMergeSummary } from './merge-report.js';
 import { apply } from './apply.js';
+import { rewriteBreakingBindings } from '../core/binding-codemod.js';
 import { emptyMergeReport } from '../core/merge.js';
 
 vi.mock('fs-extra', () => ({
@@ -33,13 +34,18 @@ vi.mock('../core/plan.js', async (importOriginal) => ({
 }));
 vi.mock('../core/install.js', () => ({
   performInstall: vi.fn(),
-  previewComponentMerges: vi.fn(async () => []),
+  previewComponentMerges: vi.fn(async () => ({ previews: [], behind: [] })),
 }));
 vi.mock('../core/layout.js', () => ({
   scanLayouts: vi.fn(async () => ({ legacy: [], current: [] })),
 }));
 vi.mock('../core/breaking-scan.js', () => ({
   printBreakingUsages: vi.fn(async () => undefined),
+}));
+// The rewrite itself is proven in binding-codemod.spec; here only who it is asked to rewrite matters.
+vi.mock('../core/binding-codemod.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../core/binding-codemod.js')>(),
+  rewriteBreakingBindings: vi.fn(async () => ({ edits: [], manual: [], filesWritten: 0 })),
 }));
 // Only the merge-summary printer is stubbed: the exit-code helpers are part of
 // what these tests prove, so they stay real.
@@ -67,6 +73,15 @@ describe('resolveUpdateTargets', () => {
     const targets = await resolveUpdateTargets([], '/proj', getDefaultConfig());
     expect(targets).toContain('button');
     expect(targets).not.toContain('card');
+  });
+
+  it('detects an installed block, which lives in the blocks directory', async () => {
+    (fs.pathExists as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (p: string) =>
+      /(?:\/components\/blocks\/login\/)|(?:components\.lock\.json$)/.test(String(p).replaceAll('\\', '/')));
+    (fs.readJson as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(manifestFor('login', 'ORIGINAL'));
+    const config = { ...getDefaultConfig(), aliases: { ...getDefaultConfig().aliases, blocks: '@/components/blocks' } };
+    const targets = await resolveUpdateTargets([], '/proj', config);
+    expect(targets).toEqual(['login']);
   });
 
   it('rejects unknown component names', async () => {
@@ -183,7 +198,7 @@ function conflictResult(over: Partial<ConflictCheckResult> = {}): ConflictCheckR
 
 function installResult(over: Partial<InstallResult> = {}): InstallResult {
   return {
-    installed: [], skipped: [], declined: [], pruned: [], warnings: [],
+    installed: [], current: [], behind: [], skipped: [], declined: [], pruned: [], warnings: [],
     mergeReport: emptyMergeReport(), failures: [], unchecked: [], ...over,
   };
 }
@@ -276,6 +291,21 @@ describe('update (command)', () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
+  it('--dry-run previews an update that needs new dependencies without --yes, and writes nothing', async () => {
+    asMock(scanLayouts).mockResolvedValue({ legacy: [], current: ['button'] });
+    asMock(detectConflicts).mockResolvedValue(conflictResult({ toInstall: ['ripple'], conflicting: ['button'] }));
+
+    await update(['button'], opts({ dryRun: true }));
+
+    const universe = asMock(detectConflicts).mock.calls[0][0] as Set<ComponentName>;
+    expect(universe.has('ripple')).toBe(true);
+    expect(output()).toContain('require new dependencies not yet installed');
+    expect(output()).toContain('A real run needs --yes');
+    expect(output()).toContain('[Dry Run] No changes written.');
+    expect(performInstall).not.toHaveBeenCalled();
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+
   it('adds newly-required dependencies to the write set under --yes', async () => {
     asMock(scanLayouts).mockResolvedValue({ legacy: [], current: ['button'] });
     asMock(detectConflicts).mockResolvedValue(conflictResult({
@@ -304,12 +334,31 @@ describe('update (command)', () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
+  it('--fix rewrites templates for what took the new version, under the prefix, and only lists the rest', async () => {
+    asMock(getConfig).mockResolvedValue({ ...cfg, prefix: 'acme' });
+    asMock(detectConflicts).mockResolvedValue(conflictResult({ conflicting: ['button', 'badge'] }));
+    asMock(performInstall).mockResolvedValue(installResult({
+      installed: ['button', 'badge'], current: ['button'], behind: ['badge'],
+    }));
+
+    await update(['button', 'badge'], opts({ fix: true }));
+
+    const [rewritten, listed] = asMock(rewriteBreakingBindings).mock.calls;
+    expect(rewritten[0]).toEqual(['button']);
+    expect(rewritten[3]).toEqual({ write: true, prefix: 'acme' });
+    expect(listed[0]).toEqual(['badge']);
+    expect(listed[3]).toEqual({ write: false, prefix: 'acme' });
+  });
+
   it('--dry-run prints the merge preview and writes nothing', async () => {
     asMock(detectConflicts).mockResolvedValue(conflictResult({ conflicting: ['button'] }));
-    asMock(previewComponentMerges).mockResolvedValue([
-      { file: 'button/button.component.ts', outcome: 'merged-conflict' },
-      { file: 'button/index.ts', outcome: 'merged-clean' },
-    ]);
+    asMock(previewComponentMerges).mockResolvedValue({
+      previews: [
+        { file: 'button/button.component.ts', outcome: 'merged-conflict' },
+        { file: 'button/index.ts', outcome: 'merged-clean' },
+      ],
+      behind: [],
+    });
 
     await update(['button'], opts({ dryRun: true }));
 
@@ -369,6 +418,18 @@ describe('update (command)', () => {
     await update(['login'], opts({ yes: true }));
 
     expect(output()).toContain('update will 3-way merge the upstream changes into them');
+  });
+
+  it('does not promise a merge for a component still holding conflict markers', async () => {
+    asMock(fs.pathExists).mockResolvedValue(true);
+    asMock(fs.readJson).mockResolvedValue(manifestFor('button', 'ORIGINAL', 'abc123'));
+    asMock(fs.readFile).mockResolvedValue('<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+    asMock(detectConflicts).mockResolvedValue(conflictResult({ conflicting: ['button'] }));
+
+    await update(['button'], opts({ yes: true }));
+
+    expect(output()).toContain('Not updated until you resolve their conflict markers: button');
+    expect(output()).not.toContain('3-way merge the upstream changes');
   });
 
   it('warns that an edited component WITHOUT a baseline cannot be merged', async () => {
@@ -478,14 +539,18 @@ describe('update (command)', () => {
 
   it('--dry-run names a file it could not preview', async () => {
     asMock(detectConflicts).mockResolvedValue(conflictResult({ conflicting: ['button'] }));
-    asMock(previewComponentMerges).mockResolvedValue([
-      { file: 'button/button.component.ts', outcome: 'merged-clean' },
-      { file: 'button/button.component.html', outcome: 'error', reason: 'fetch failed' },
-    ]);
+    asMock(previewComponentMerges).mockResolvedValue({
+      previews: [
+        { file: 'button/button.component.ts', outcome: 'merged-clean' },
+        { file: 'button/button.component.html', outcome: 'error', reason: 'fetch failed' },
+      ],
+      behind: ['button'],
+    });
 
     await update(['button'], opts({ dryRun: true }));
 
     expect(output()).toContain('could not preview: button/button.component.html (fetch failed)');
+    expect(output()).toContain('Not fully updated: button — would not take every file of the new version');
     expect(output()).toContain('would merge cleanly: button/button.component.ts');
   });
 
@@ -493,7 +558,7 @@ describe('update (command)', () => {
     beforeEach(() => {
       asMock(scanLayouts).mockResolvedValue({ legacy: [], current: closureOf('data-table') });
       asMock(detectConflicts).mockResolvedValue(conflictResult({ conflicting: ['data-table'] }));
-      asMock(performInstall).mockResolvedValue(installResult({ installed: ['data-table'] }));
+      asMock(performInstall).mockResolvedValue(installResult({ installed: ['data-table'], current: ['data-table'] }));
     });
 
     it('runs `apply <addon>` for a suggested addon the user accepts', async () => {
@@ -505,6 +570,35 @@ describe('update (command)', () => {
 
       expect(apply).toHaveBeenCalledWith('data-table/context-menu', [], options);
       expect(apply).toHaveBeenCalledWith('data-table/export', [], options);
+    });
+
+    it('holds the new-API advice back for a component still holding conflict markers', async () => {
+      asMock(fs.pathExists).mockImplementation(async (p: string) => {
+        const norm = String(p).replaceAll('\\', '/');
+        return norm.endsWith('components.lock.json') || norm.endsWith('/' + registry['data-table'].files[0]);
+      });
+      asMock(fs.readJson).mockResolvedValue(manifestFor('data-table', 'ORIGINAL', 'abc123'));
+      asMock(fs.readFile).mockResolvedValue('<<<<<<< ours\nmine\n=======\ntheirs\n>>>>>>> theirs\n');
+      // The installer writes nothing of a component whose file still holds markers.
+      asMock(performInstall).mockResolvedValue(installResult({ behind: ['data-table'] }));
+
+      await update(['data-table'], opts({ yes: true }));
+
+      expect(output()).not.toContain('apply data-table/export` later');
+      // It has its own message; "did not take every file" would say the same thing twice.
+      expect(output()).not.toContain('Not fully updated');
+    });
+
+    it('offers no addon for a component that kept a file of yours, and lists it for hand edits instead', async () => {
+      process.stdin.isTTY = true;
+      asMock(performInstall).mockResolvedValue(installResult({ installed: ['data-table'], behind: ['data-table'] }));
+
+      await update(['data-table'], opts());
+
+      expect(prompts).not.toHaveBeenCalled();
+      expect(apply).not.toHaveBeenCalled();
+      expect(output()).not.toContain('apply data-table/context-menu` later');
+      expect(output()).toContain('Not fully updated: data-table — did not take every file of the new version');
     });
 
     it('prints the apply-later hint when the user declines', async () => {

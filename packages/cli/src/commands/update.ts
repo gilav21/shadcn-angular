@@ -4,18 +4,18 @@ import chalk from 'chalk';
 import ora from 'ora';
 import prompts from 'prompts';
 import { getConfig, getPrefix, type Config, type TestRunner } from '../utils/config.js';
-import { registry, getComponentNames, isComponentName, type ComponentName } from '../registry/index.js';
+import { registry, isComponentName, type ComponentName } from '../registry/index.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
 import { resolveDependencies } from '../core/resolve.js';
 import {
     detectConflicts, collectBreakingChanges, collectSuggestedAddons, printBreakingChanges,
-    resolveInstallTargets, kindOf, targetDirFor,
+    componentsWithConflictMarkers, installedComponents, resolveInstallTargets, kindOf, targetDirFor,
     type AddOptions, type ConflictCheckResult, type InstallTargets,
 } from '../core/plan.js';
 import { performInstall, previewComponentMerges, type InstallResult, type MergePreview } from '../core/install.js';
 import { resolveTestInstall } from '../utils/test-runner.js';
 import { printBreakingUsages } from '../core/breaking-scan.js';
-import { printBindingCodemodReport, rewriteBreakingBindings } from '../core/binding-codemod.js';
+import { printBindingCodemodReport, printHandEdits, rewriteBreakingBindings } from '../core/binding-codemod.js';
 import { scanLayouts } from '../core/layout.js';
 import { readManifest, fileStatus, getComponentRef, type Manifest } from '../core/manifest.js';
 import { reportMergeSummary, printUnchecked, printFailures, isNonInteractive, exitIfIncomplete } from './merge-report.js';
@@ -29,12 +29,7 @@ export async function resolveUpdateTargets(
         if (invalid.length) throw new Error(`Unknown component(s): ${invalid.join(', ')}`);
         return names as ComponentName[];
     }
-    const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
-    const installed: ComponentName[] = [];
-    for (const name of getComponentNames()) {
-        if (await fs.pathExists(path.join(targetDir, registry[name].files[0]))) installed.push(name);
-    }
-    return installed;
+    return installedComponents(cwd, resolveInstallTargets(cwd, config));
 }
 
 export interface ClosurePartition {
@@ -153,10 +148,18 @@ function abortIfLegacy(legacyInClosure: ComponentName[]): void {
     process.exit(1);
 }
 
+/**
+ * New dependencies need consent (`--yes`), but a dry run installs nothing, so it previews
+ * them instead of refusing: a preview that demands the flag that makes it a real run is no preview.
+ */
 function abortIfNewDepsWithoutConsent(newlyRequired: ComponentName[], options: AddOptions): void {
     if (newlyRequired.length === 0 || options.yes) return;
     console.log(chalk.yellow('\nThese updates require new dependencies not yet installed:'));
     for (const n of newlyRequired) console.log(chalk.yellow('  + ') + n);
+    if (options.dryRun) {
+        console.log(chalk.dim('\nA real run needs --yes to install them (skipping would break the build).'));
+        return;
+    }
     console.log(chalk.dim('\nRe-run with --yes to install them (skipping would break the build).'));
     process.exit(1);
 }
@@ -221,22 +224,29 @@ function printCustomizedAdvice(buckets: CustomizedBuckets): void {
 
 async function warnCustomized(
     modified: ComponentName[], cwd: string, targets: InstallTargets, options: AddOptions,
-): Promise<void> {
-    if (modified.length === 0) return;
+): Promise<ComponentName[]> {
+    if (modified.length === 0) return [];
+    const held = options.overwrite ? [] : await componentsWithConflictMarkers(targets, modified);
+    if (held.length > 0) {
+        console.log(chalk.yellow(`\nNot updated until you resolve their conflict markers: ${held.join(', ')}`));
+    }
+    const mergeable = modified.filter(name => !held.includes(name));
     const manifest = await readManifest(cwd);
     const localContent = new Map<string, string>();
-    for (const name of modified) {
+    for (const name of mergeable) {
         const dir = targetDirFor(targets, kindOf(name));
         for (const file of registry[name].files) {
             const p = path.join(dir, file);
             if (await fs.pathExists(p)) localContent.set(file, await fs.readFile(p, 'utf-8'));
         }
     }
-    const customized = customizedAmong(modified, manifest, localContent, n => registry[n].files);
-    if (customized.length === 0) return;
-    printCustomizedAdvice(classifyCustomized(
-        customized, !!options.overwrite, n => getComponentRef(manifest, n) !== undefined,
-    ));
+    const customized = customizedAmong(mergeable, manifest, localContent, n => registry[n].files);
+    if (customized.length > 0) {
+        printCustomizedAdvice(classifyCustomized(
+            customized, !!options.overwrite, n => getComponentRef(manifest, n) !== undefined,
+        ));
+    }
+    return held;
 }
 
 async function detectUpdates(
@@ -254,6 +264,7 @@ const PREVIEW_LABELS: Readonly<Partial<Record<MergePreview['outcome'], string>>>
     // `error` is printed with its reason; see printMergePreview.
     'merged-clean': 'would merge cleanly',
     'merged-conflict': 'WOULD CONFLICT (<<<<<<< markers)',
+    unresolved: 'STILL CONFLICTED (resolve the <<<<<<< markers first; nothing is written)',
     'fellback-kept': 'would keep your file (no baseline)',
     overwritten: 'would overwrite (local edits discarded)',
     refreshed: 'would refresh (unedited)',
@@ -271,7 +282,7 @@ function printMergePreview(previews: MergePreview[]): void {
             continue;
         }
         const label = PREVIEW_LABELS[p.outcome] ?? p.outcome;
-        const color = p.outcome === 'merged-conflict' ? chalk.red : chalk.dim;
+        const color = p.outcome === 'merged-conflict' || p.outcome === 'unresolved' ? chalk.red : chalk.dim;
         console.log(color(`  ${label}: ${p.file}`));
     }
 }
@@ -300,23 +311,59 @@ async function applyUpdates(
     return result;
 }
 
+/** Which of the components an update touched reached the new version in full, and which did not. */
+interface UpdateOutcome {
+    readonly current: ComponentName[];
+    readonly behind: ComponentName[];
+}
+
 /**
  * The breaking-change notes, the consumer's own call sites, and the template
- * rewrites: scanned before the files change hands so the report names the
- * consumer's templates; written only on an explicit `--fix`, never on `--dry-run`.
+ * rewrites: written only on an explicit `--fix`, never on `--dry-run`.
+ *
+ * Only a component that took the new version in full gets its templates rewritten: one that kept a
+ * file of yours (or failed to write one) may already carry some of the new inputs, so rewriting for
+ * it would guess. Those are reported for hand edits instead.
  */
 async function reportBreaking(
-    touched: ComponentName[], cwd: string, config: Config, options: AddOptions,
+    outcome: UpdateOutcome, cwd: string, config: Config, options: AddOptions,
 ): Promise<void> {
-    printBreakingChanges(touched);
     const managed = [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    await printBreakingUsages(touched, cwd, managed);
-    const codemods = await rewriteBreakingBindings(touched, cwd, managed, {
-        write: Boolean(options.fix) && !options.dryRun,
+    const prefix = getPrefix(config);
+    printBreakingChanges(outcome.current);
+    await printBreakingUsages(outcome.current, cwd, managed);
+    const codemods = await rewriteBreakingBindings(outcome.current, cwd, managed, {
+        write: Boolean(options.fix) && !options.dryRun, prefix,
     });
     printBindingCodemodReport(codemods, cwd, { fix: Boolean(options.fix), dryRun: Boolean(options.dryRun) });
+    if (outcome.behind.length === 0) return;
+
+    const verb = options.dryRun ? 'would not take' : 'did not take';
+    console.log(chalk.yellow(
+        `\nNot fully updated: ${outcome.behind.join(', ')} — ${verb} every file of the new version, ` +
+        'so the new API may already be partly in place. Check their templates by hand (--fix leaves them alone):',
+    ));
+    printBreakingChanges(outcome.behind);
+    await printBreakingUsages(outcome.behind, cwd, managed);
+    printHandEdits(await rewriteBreakingBindings(outcome.behind, cwd, managed, { write: false, prefix }), cwd);
+}
+
+/** `update --dry-run`: the per-file merge prediction, then the notes for what each component would or would not take. */
+async function reportDryRun(
+    conflicts: ConflictCheckResult, universe: Set<ComponentName>, touched: ComponentName[],
+    run: { cwd: string; config: Config; options: AddOptions },
+): Promise<void> {
+    const { previews, behind } = await previewComponentMerges(
+        conflicts.conflicting, conflicts, { components: [...universe], ...run },
+    );
+    printMergePreview(previews);
+    await reportBreaking({
+        current: touched.filter(name => !behind.includes(name)),
+        behind: touched.filter(name => behind.includes(name)),
+    }, run.cwd, run.config, run.options);
+    console.log(chalk.dim('\n[Dry Run] No changes written.'));
 }
 
 export async function update(names: string[], options: AddOptions): Promise<void> {
@@ -344,7 +391,7 @@ export async function update(names: string[], options: AddOptions): Promise<void
     const { alreadyInstalled, newlyRequired } = partitionClosure(targets, installedSet, closure);
     abortIfNewDepsWithoutConsent(newlyRequired, options);
 
-    const universe = new Set<ComponentName>([...alreadyInstalled, ...(options.yes ? newlyRequired : [])]);
+    const universe = new Set<ComponentName>([...alreadyInstalled, ...(options.yes || options.dryRun ? newlyRequired : [])]);
     const conflicts = await detectUpdates(universe, installTargets, options, config);
 
     printUnchecked(conflicts.unchecked);
@@ -355,24 +402,26 @@ export async function update(names: string[], options: AddOptions): Promise<void
         return;
     }
 
-    const touched = [...conflicts.conflicting, ...conflicts.toInstall];
     printUpdatePlan(conflicts.conflicting, conflicts.toInstall);
-    await warnCustomized(conflicts.conflicting, cwd, installTargets, options);
-    await reportBreaking(touched, cwd, config, options);
+    const held = await warnCustomized(conflicts.conflicting, cwd, installTargets, options);
+    // A held component stays at its old API, so its breaking changes (and `--fix` rewrites) wait.
+    const touched = [...conflicts.conflicting, ...conflicts.toInstall].filter(name => !held.includes(name));
 
     if (options.dryRun) {
-        printMergePreview(await previewComponentMerges(
-            conflicts.conflicting, conflicts, { components: [...universe], cwd, config, options },
-        ));
-        console.log(chalk.dim('\n[Dry Run] No changes written.'));
+        await reportDryRun(conflicts, universe, touched, { cwd, config, options });
         exitIfIncomplete({ unchecked: conflicts.unchecked });
         return;
     }
 
     const result = await applyUpdates(universe, conflicts, cwd, config, options, tests);
     const hadConflicts = reportMergeSummary(result.mergeReport);
+    await reportBreaking({
+        current: result.current,
+        behind: result.behind.filter(name => !held.includes(name)),
+    }, cwd, config, options);
 
-    const suggestedAddons = collectSuggestedAddons(collectBreakingChanges(touched));
+    // Only a component that took the new version can need the addon that fixes its API change.
+    const suggestedAddons = collectSuggestedAddons(collectBreakingChanges(result.current));
     const uninstalledAddons = await filterUninstalledAddons(
         suggestedAddons, f => fs.pathExists(path.join(targetDir, f)),
     );

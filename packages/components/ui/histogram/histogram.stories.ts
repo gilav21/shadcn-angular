@@ -40,6 +40,11 @@ const meta: Meta<HistogramComponent> = {
         unit: { control: 'text', description: 'Unit suffix appended to bin bounds (e.g. "ms").' },
         title: { control: 'text', description: 'Accessible chart title, used in the generated aria-label.' },
         class: { control: 'text', description: 'Extra classes merged onto the host container.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s text and accessible names. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         values: latencies,
@@ -57,6 +62,7 @@ const meta: Meta<HistogramComponent> = {
         unit: 'ms',
         title: 'Request latency distribution',
         class: '',
+        locale: 'en',
     },
 };
 
@@ -69,7 +75,7 @@ const TEMPLATE = `
         [dir]="dir" [width]="width" [height]="height"
         [showGrid]="showGrid" [showValues]="showValues" [showTooltip]="showTooltip"
         [barRadius]="barRadius" [barGap]="barGap" [color]="color"
-        [unit]="unit" [title]="title" [class]="class">
+        [unit]="unit" [title]="title" [locale]="locale" [class]="class">
     </ui-histogram>`;
 
 const render: NonNullable<Story['render']> = (args) => ({

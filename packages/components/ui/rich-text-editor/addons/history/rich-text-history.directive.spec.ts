@@ -154,6 +154,10 @@ describe('RichTextHistoryDirective', () => {
         const row = document.querySelector<HTMLElement>(
             `[data-history-list="popover"] [data-history-entry-index="${oneIndex}"]`,
         )!;
+        // The row's Preview button keeps its own keys.
+        row.querySelector('button')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        expect(h.editor.textContent).toBe('three');
+
         row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
 
         expect(h.editor.textContent).toBe('one');

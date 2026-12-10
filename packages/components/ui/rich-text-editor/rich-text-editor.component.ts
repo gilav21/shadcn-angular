@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { DOCUMENT } from '@angular/common';
+import { isDragHeld, onPointerDrag, pointOf } from '../../lib/touch';
 import { cn } from '../../lib/utils';
 import type { ThemeName } from '../../lib/theme-presets';
 import {
@@ -120,6 +121,25 @@ const editorVariants = cva(
         },
     }
 );
+
+/**
+ * Remembers the named properties of an element's `style` and returns what puts them back: a
+ * cancelled drag undoes its own writes, not what something else styled while it ran.
+ */
+function keepStyle(element: HTMLElement, properties: readonly string[]): () => void {
+    const unstyled = !element.hasAttribute('style');
+    const kept = properties.map(name => {
+        const value = element.style.getPropertyValue(name);
+        return [name, value, element.style.getPropertyPriority(name)] as const;
+    });
+    return () => {
+        for (const [name, value, priority] of kept) element.style.setProperty(name, value, priority);
+        if (!unstyled || element.style.length > 0) return;
+        // Chromium leaves `style=""` behind when asked to remove a `style` nothing has read as an attribute yet.
+        element.setAttribute('style', '');
+        element.removeAttribute('style');
+    };
+}
 
 /**
  * Visual style variant for the editor border and focus treatment.
@@ -815,8 +835,10 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         direction: 1 | -1;
     } | null = null;
     private readonly tableResizeCursor = signal(false);
-    private readonly onTableResizeMoveBound = this.onTableResizeMove.bind(this);
-    private readonly onTableResizeUpBound = this.onTableResizeUp.bind(this);
+    private tableResizeCleanup: (() => void) | null = null;
+    /** Stops the touch cell drag; its own handle, so that it never drops a mouse resize mid-way. */
+    private tableCellDragCleanup: (() => void) | null = null;
+    private tableCellMouseCleanup: (() => void) | null = null;
     tableCellColors = [
         'transparent', '#ffffff', '#fef3c7', '#d9f99d', '#bbf7d0', '#a5f3fc', '#c7d2fe', '#fce7f3',
         '#fecaca', '#fed7aa', '#fde68a', '#d9ead3', '#d0e0e3', '#cfe2f3', '#d9d2e9', '#ead1dc',
@@ -825,11 +847,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
     private tableCellSelecting = false;
     private tableCellSelectAnchor: HTMLTableCellElement | null = null;
     readonly tableCellSelected = signal<HTMLTableCellElement[]>([]);
-    private readonly onTableCellSelectMoveBound = this.onTableCellSelectMove.bind(this);
-    private readonly onTableCellSelectUpBound = this.onTableCellSelectUp.bind(this);
-    private readonly onTableCellTouchMoveBound = this.onTableCellTouchMove.bind(this);
-    private readonly onTableResizeTouchMoveBound = this.onTableResizeTouchMove.bind(this);
-    private readonly onTableCellTouchEndBound = this.onTableCellTouchEnd.bind(this);
 
 
     private readonly _historyVersion = signal<number>(0);
@@ -4002,9 +4019,9 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
      * an armed resize edge (see {@link onEditorMouseMove}) starts a column drag
      * — which pins the table to `table-layout: fixed` with explicit pixel widths
      * — and swallows the event. Otherwise it starts a cell-range selection from
-     * the pressed cell, tracked on document `mousemove`/`mouseup` so the drag
-     * survives leaving the table. See {@link onEditorTouchStart} for the touch
-     * equivalent.
+     * the pressed cell, tracked on the window by `onPointerDrag` so the drag
+     * survives leaving the table and ends with the button that started it. See
+     * {@link onEditorTouchStart} for the touch equivalent.
      */
     /**
      * Spreadsheet-style cell picking: `Ctrl`/`Cmd`+click toggles one cell,
@@ -4097,21 +4114,35 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         if (cell && this.handleModifiedCellClick(event, cell)) return;
 
         this.clearCellSelection();
+        // A right press returned above; no other button but the primary one starts a drag either.
+        if (event.button !== 0) return;
 
         if (this.startTableResize(event, cell, event.clientX, this.tableResizeCursor())) {
             return;
         }
 
         if (cell && this.editorDiv?.nativeElement.contains(cell)) {
-            this.tableCellSelecting = true;
-            this.tableCellSelectAnchor = cell;
-            this.document.addEventListener('mousemove', this.onTableCellSelectMoveBound);
-            this.document.addEventListener('mouseup', this.onTableCellSelectUpBound);
+            this.startMouseCellDrag(event, cell);
         }
     }
 
+    private startMouseCellDrag(start: MouseEvent, anchor: HTMLTableCellElement): void {
+        this.tableCellSelecting = true;
+        this.tableCellSelectAnchor = anchor;
+        // A drag still registered lost its release.
+        this.tableCellMouseCleanup?.();
+        this.tableCellMouseCleanup = onPointerDrag(
+            (clientX, clientY) => this.onTableCellSelectMove(clientX, clientY),
+            () => {
+                this.tableCellMouseCleanup = null;
+                this.tableCellSelecting = false;
+            },
+            start,
+        );
+    }
+
     private startTableResize(
-        event: { preventDefault(): void; stopPropagation(): void },
+        event: MouseEvent | TouchEvent,
         cell: HTMLTableCellElement | null,
         clientX: number,
         onBorder: boolean,
@@ -4125,11 +4156,17 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         }
         event.preventDefault();
         event.stopPropagation();
+        // A resize still running is finished and saved first, so that cancelling this one keeps it.
+        if (this.tableResizeCleanup) this.commitTableResize();
 
         const { table, before, after } = border;
         const firstRowCells = Array.from(table.rows[0].cells);
         const widths = firstRowCells.map(c => c.getBoundingClientRect().width);
         const tableWidth = table.getBoundingClientRect().width;
+        const restores = [
+            keepStyle(table, ['table-layout', 'width']),
+            ...firstRowCells.map(tableCell => keepStyle(tableCell, ['width'])),
+        ];
         table.style.tableLayout = 'fixed';
         table.style.width = `${tableWidth}px`;
         for (const [index, tableCell] of firstRowCells.entries()) {
@@ -4146,10 +4183,15 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
             tableWidth,
             direction: this.isRtl() ? -1 : 1,
         };
-        this.document.addEventListener('mousemove', this.onTableResizeMoveBound);
-        this.document.addEventListener('mouseup', this.onTableResizeUpBound);
-        this.document.addEventListener('touchmove', this.onTableResizeTouchMoveBound, { passive: false });
-        this.document.addEventListener('touchend', this.onTableResizeUpBound);
+        this.tableResizeCleanup = onPointerDrag(
+            (clientX, ...[, move]) => {
+                // Without this a touch resize scrolls the page instead of resizing the column.
+                if ('touches' in move) move.preventDefault();
+                this.applyTableResizeDelta(clientX);
+            },
+            (end) => this.endTableResize(end, restores),
+            event,
+        );
         return true;
     }
 
@@ -4217,22 +4259,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         return cell && (cell.colSpan || 1) === 1 ? cell : null;
     }
 
-    private onTableResizeMove(event: MouseEvent): void {
-        this.applyTableResizeDelta(event.clientX);
-    }
-
-    /**
-     * Touch equivalent of {@link onTableResizeMove}. Registered non-passive so
-     * it can `preventDefault` — without that the browser scrolls the page
-     * instead of resizing the column.
-     */
-    private onTableResizeTouchMove(event: TouchEvent): void {
-        const touch = event.touches[0];
-        if (!touch || !this.tableResizeState) return;
-        event.preventDefault();
-        this.applyTableResizeDelta(touch.clientX);
-    }
-
     private applyTableResizeDelta(clientX: number): void {
         const state = this.tableResizeState;
         if (!state) return;
@@ -4247,22 +4273,35 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         }
     }
 
-    private onTableResizeUp(): void {
+    /** A cancelled touch puts back the sizes the resize found. */
+    private endTableResize(event: MouseEvent | TouchEvent, restores: readonly (() => void)[]): void {
+        if (event.type !== 'touchcancel') {
+            this.commitTableResize();
+            return;
+        }
+        this.stopTableResize();
+        for (const restore of restores) restore();
+    }
+
+    /** Ends the running resize and records the widths it left. */
+    private commitTableResize(): void {
+        this.stopTableResize();
+        this.applyMutation({ focus: false });
+    }
+
+    private stopTableResize(): void {
+        this.tableResizeCleanup?.();
+        this.tableResizeCleanup = null;
         this.tableResizeState = null;
         this.tableResizeCursor.set(false);
         if (this.editorDiv) {
             this.editorDiv.nativeElement.style.cursor = '';
         }
-        this.document.removeEventListener('mousemove', this.onTableResizeMoveBound);
-        this.document.removeEventListener('mouseup', this.onTableResizeUpBound);
-        this.document.removeEventListener('touchmove', this.onTableResizeTouchMoveBound);
-        this.document.removeEventListener('touchend', this.onTableResizeUpBound);
-        this.applyMutation({ focus: false });
     }
 
-    private onTableCellSelectMove(event: MouseEvent): void {
+    private onTableCellSelectMove(clientX: number, clientY: number): void {
         if (!this.tableCellSelecting || !this.tableCellSelectAnchor) return;
-        const target = this.document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+        const target = this.document.elementFromPoint(clientX, clientY) as HTMLElement | null;
         if (!target) return;
         const cell = target.closest<HTMLTableCellElement>('td, th');
         if (!cell) return;
@@ -4280,47 +4319,56 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         }
     }
 
-    private onTableCellSelectUp(): void {
-        this.tableCellSelecting = false;
-        this.document.removeEventListener('mousemove', this.onTableCellSelectMoveBound);
-        this.document.removeEventListener('mouseup', this.onTableCellSelectUpBound);
-    }
-
     /**
      * Template-bound `touchstart` handler — the touch counterpart of
-     * {@link onEditorMouseDown} for selecting a range of table cells by dragging.
-     * The tracking `touchmove` listener is registered non-passive so it can
-     * `preventDefault` and stop the page scrolling under the drag, but only once
-     * the finger is over another cell of the same table. Column resizing has no
-     * touch path.
+     * {@link onEditorMouseDown}: a column resize from a border, otherwise a
+     * cell-range drag. The drag follows the finger that started it, and a second
+     * one meanwhile is ignored. The page is kept from scrolling under a cell drag
+     * only once the finger is over a cell of the same table.
      */
     onEditorTouchStart(event: TouchEvent): void {
         if (this.readonly() || this.isDisabled()) return;
+        if (isDragHeld(this.tableResizeCleanup, event) || isDragHeld(this.tableCellDragCleanup, event)) return;
         const target = event.target as HTMLElement;
         const cell = target.closest<HTMLTableCellElement>('td, th');
-        const touch = event.touches?.[0] ?? event.changedTouches?.[0];
 
         // Try a column resize first, as the mouse path does. There is no hover
         // on touch to have primed `tableResizeCursor`, so the border test is
         // made here from the touch's own position.
-        if (touch && cell && this.isNearResizeBorder(cell, touch.clientX)
-            && this.startTableResize(event, cell, touch.clientX, true)) {
+        const { x } = pointOf(event);
+        if (cell && this.isNearResizeBorder(cell, x) && this.startTableResize(event, cell, x, true)) {
             return;
         }
 
         if (cell && this.editorDiv?.nativeElement.contains(cell)) {
-            this.clearCellSelection();
-            this.tableCellSelecting = true;
-            this.tableCellSelectAnchor = cell;
-            this.document.addEventListener('touchmove', this.onTableCellTouchMoveBound, { passive: false });
-            this.document.addEventListener('touchend', this.onTableCellTouchEndBound);
+            this.startTouchCellDrag(event, cell);
         }
     }
 
-    private onTableCellTouchMove(event: TouchEvent): void {
+    /** A cancelled touch leaves the cell selection and its anchor as they were. */
+    private startTouchCellDrag(start: TouchEvent, anchor: HTMLTableCellElement): void {
+        const selectionBefore = this.tableCellSelected();
+        const anchorBefore = this.tableCellSelectAnchor;
+        this.clearCellSelection();
+        this.tableCellSelecting = true;
+        this.tableCellSelectAnchor = anchor;
+        this.tableCellDragCleanup?.();
+        this.tableCellDragCleanup = onPointerDrag(
+            (clientX, clientY, move) => this.onTableCellTouchMove(clientX, clientY, move),
+            (end) => {
+                this.tableCellDragCleanup = null;
+                this.tableCellSelecting = false;
+                if (end.type !== 'touchcancel') return;
+                this.applyCellSelection(selectionBefore.filter(cell => cell.isConnected));
+                this.tableCellSelectAnchor = anchorBefore;
+            },
+            start,
+        );
+    }
+
+    private onTableCellTouchMove(clientX: number, clientY: number, event: MouseEvent | TouchEvent): void {
         if (!this.tableCellSelecting || !this.tableCellSelectAnchor) return;
-        const touch = event.touches[0];
-        const target = this.document.elementFromPoint(touch.clientX, touch.clientY) as HTMLElement | null;
+        const target = this.document.elementFromPoint(clientX, clientY) as HTMLElement | null;
         if (!target) return;
         const cell = target.closest<HTMLTableCellElement>('td, th');
         if (!cell) return;
@@ -4328,12 +4376,6 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
         if (!anchorTable || cell.closest('table') !== anchorTable) return;
         event.preventDefault();
         this.updateCellSelection(this.tableCellSelectAnchor, cell);
-    }
-
-    private onTableCellTouchEnd(): void {
-        this.tableCellSelecting = false;
-        this.document.removeEventListener('touchmove', this.onTableCellTouchMoveBound);
-        this.document.removeEventListener('touchend', this.onTableCellTouchEndBound);
     }
 
     private clearCellSelection(): void {
@@ -8930,29 +8972,21 @@ export class RichTextEditorComponent extends RichTextEditorAddonHost implements 
     }
 
     /**
-     * Release every `document` listener a table drag can arm.
+     * Release every listener a table drag can arm.
      *
      * A drag left mid-flight — the editor torn down by a nav click, a closing
      * dialog, a tab switch, before the pointer is released — otherwise leaves a
-     * `.bind(this)` listener on `document` pinning the whole component alive.
-     * The touch pair is worse than a leak: `onTableResizeTouchMove` calls
-     * `preventDefault` unconditionally and is registered non-passive, so one
-     * leaked copy stops scrolling working anywhere in the app.
-     *
-     * Each pair is listed once here and removed by the SAME bound reference it
-     * was added with; the previous version removed the cell-select pair not at
-     * all, and used the cell-touch references to try to remove the resize
-     * listeners, which silently matched nothing.
+     * listener behind pinning the whole component alive. A touch resize left like
+     * that is worse than a leak: it cancels `touchmove`, so the page would stop
+     * scrolling under that finger.
      */
     private releaseTableDragListeners(): void {
-        this.document.removeEventListener('mousemove', this.onTableResizeMoveBound);
-        this.document.removeEventListener('mouseup', this.onTableResizeUpBound);
-        this.document.removeEventListener('touchmove', this.onTableResizeTouchMoveBound);
-        this.document.removeEventListener('touchend', this.onTableResizeUpBound);
-        this.document.removeEventListener('mousemove', this.onTableCellSelectMoveBound);
-        this.document.removeEventListener('mouseup', this.onTableCellSelectUpBound);
-        this.document.removeEventListener('touchmove', this.onTableCellTouchMoveBound);
-        this.document.removeEventListener('touchend', this.onTableCellTouchEndBound);
+        this.tableResizeCleanup?.();
+        this.tableResizeCleanup = null;
+        this.tableCellDragCleanup?.();
+        this.tableCellDragCleanup = null;
+        this.tableCellMouseCleanup?.();
+        this.tableCellMouseCleanup = null;
 
         // Cleared so a handler that fires between removal and teardown cannot
         // act on a half-destroyed component.

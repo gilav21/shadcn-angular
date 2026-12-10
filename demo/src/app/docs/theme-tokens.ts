@@ -117,9 +117,10 @@ export function scalarVars(settings: ThemeSettings): Record<string, string> {
 /**
  * The colour variables `change-theme` writes, for one scheme.
  *
- * Mirrors the CLI's rule exactly: a theme that is also a base colour replaces
- * the whole base block plus the accent triplet; an accent-only theme replaces
- * just the triplet and inherits the project's configured base colour.
+ * A theme that is also a base colour replaces the whole base block plus the
+ * accent triplet. The CLI changes only the triplet for an accent-only theme and
+ * keeps the project's base colours; the block here carries the chosen base
+ * colour too, so that it is complete on its own.
  */
 export function colorVars(
     settings: ThemeSettings, scheme: 'light' | 'dark',
@@ -140,8 +141,8 @@ function renderBlock(selector: string, vars: Record<string, string>): string {
 /**
  * The copy-paste CSS for a set of playground choices: one `:root` block with
  * the light colours and the three scalars, and one `.dark` block with the dark
- * colours. Pasting it produces the same tokens as running the four CLI commands
- * with the equivalent arguments.
+ * colours. Pasting it produces the same tokens as running the equivalent CLI
+ * commands.
  */
 export function buildThemeCss(settings: ThemeSettings): string {
     const root = { ...colorVars(settings, 'light'), ...scalarVars(settings) };
@@ -150,8 +151,10 @@ export function buildThemeCss(settings: ThemeSettings): string {
 
 /** The equivalent CLI commands, so the playground teaches them rather than replacing them. */
 export function equivalentCommands(settings: ThemeSettings): string[] {
+    // An accent theme keeps the project's base colours, so the chosen base is applied first.
+    const themes = Object.hasOwn(baseColors, settings.theme) ? [settings.theme] : [settings.baseColor, settings.theme];
     return [
-        `npx @gilav21/shadcn-angular change-theme ${settings.theme}`,
+        ...themes.map(theme => `npx @gilav21/shadcn-angular change-theme ${theme}`),
         `npx @gilav21/shadcn-angular set-radius ${settings.radius}`,
         `npx @gilav21/shadcn-angular set-density ${settings.density}`,
         `npx @gilav21/shadcn-angular set-motion ${settings.motion}`,

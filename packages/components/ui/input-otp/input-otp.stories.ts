@@ -20,6 +20,12 @@ const meta: Meta<InputOTPComponent> = {
         },
         value: { control: 'text', description: 'Current OTP value (two-way bindable via `[(value)]`).' },
         disabled: { control: 'boolean', description: 'Disables the field. A reactive-forms `disable()` disables it too.' },
+        characters: {
+            control: 'select',
+            options: [undefined, 'digits', 'alphanumeric'],
+            description: 'What the code is made of. `digits` rejects letters; `alphanumeric` asks for a text keyboard. Unset accepts both behind a numeric keypad.',
+        },
+        completed: { control: false, description: 'Emits the full code when a user edit fills the last slot, or a paste replaces the code.' },
         ariaLabel: { control: 'text', description: 'Aria-label for the hidden native input.' },
         ariaLabelledby: { control: 'text', description: 'Aria-labelledby for the hidden native input.' },
         class: { control: 'text', description: 'Extra classes merged onto the host.' },
@@ -29,6 +35,7 @@ const meta: Meta<InputOTPComponent> = {
         separator: [2],
         value: '',
         disabled: false,
+        characters: undefined,
         ariaLabel: 'One-Time Password',
         ariaLabelledby: undefined,
         class: '',
@@ -41,11 +48,13 @@ type Story = StoryObj<InputOTPComponent>;
 const TEMPLATE = `
     <ui-input-otp
         [maxLength]="maxLength" [separator]="separator" [(value)]="value" [disabled]="disabled"
-        [ariaLabel]="ariaLabel" [ariaLabelledby]="ariaLabelledby" [class]="class">
-    </ui-input-otp>`;
+        [ariaLabel]="ariaLabel" [ariaLabelledby]="ariaLabelledby" [class]="class"
+        [characters]="characters" (completed)="completedCode = $event">
+    </ui-input-otp>
+    <p class="mt-2 text-sm text-muted-foreground">completed: {{ completedCode || '—' }}</p>`;
 
 const render: NonNullable<Story['render']> = (args) => ({
-    props: args,
+    props: { ...args, completedCode: '' },
     template: TEMPLATE,
 });
 
@@ -71,6 +80,18 @@ export const ThreeGroupsOfTwo: Story = {
 
 export const Prefilled: Story = {
     args: { value: '123' },
+    render,
+};
+
+/** Letters are rejected, and `(completed)` fires when the last slot is filled. */
+export const DigitsOnly: Story = {
+    args: { characters: 'digits' },
+    render,
+};
+
+/** Letters and digits, behind a text keyboard on touch devices. */
+export const Alphanumeric: Story = {
+    args: { characters: 'alphanumeric' },
     render,
 };
 
@@ -105,7 +126,7 @@ export const ReactiveForm: Story = {
 export const Rtl: Story = {
     args: { value: '123456' },
     render: (args) => ({
-        props: args,
+        props: { ...args, completedCode: '' },
         template: `<div dir="rtl">${TEMPLATE}</div>`,
     }),
 };

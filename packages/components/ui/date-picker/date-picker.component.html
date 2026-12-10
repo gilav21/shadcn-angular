@@ -3,7 +3,7 @@
     #triggerEl
     type="button"
     [class]="buttonClasses()"
-    [disabled]="disabled()"
+    [disabled]="isDisabled()"
     (click)="toggleOpen()"
     [attr.aria-expanded]="isOpen()"
     [attr.aria-haspopup]="'dialog'"
@@ -14,7 +14,7 @@
     @if (internalValue()) {
       <span>{{ formatDate(internalValue()!) }}</span>
     } @else {
-      <span class="text-muted-foreground">{{ placeholder() }}</span>
+      <span class="text-muted-foreground">{{ placeholderText() }}</span>
     }
   </button>
 
@@ -31,9 +31,15 @@
         mode="single"
         [selected]="internalValue()"
         [showTimeSelect]="showTime()"
+        [time]="calendarTime()"
+        (timeChange)="onTimeChange($event)"
         [showMonthSelect]="true"
         [showYearSelect]="true"
         [locale]="locale()"
+        [min]="min()"
+        [max]="max()"
+        [disabledDate]="disabledDate()"
+        [yearRange]="yearRange()"
         (selectedChange)="onDateSelect($event)"
       />
     </div>

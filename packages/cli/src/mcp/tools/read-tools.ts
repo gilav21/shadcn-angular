@@ -5,17 +5,26 @@ import path from 'node:path';
 import { registry, getComponentNames, isComponentName, suggestComponentName, type ComponentName } from '../../registry/index.js';
 import { fetchAndTransform } from '../../core/fetch.js';
 import { planInstall } from '../../core/install.js';
+import { kindOf } from '../../core/plan.js';
 import { searchComponents } from '../../core/search.js';
 import { buildComponentRecord } from '../../core/why-core.js';
 import { statusCore } from '../../commands/status.js';
 import { getConfig, getDefaultConfig, getPrefix, type Config } from '../../utils/config.js';
-import { getLocalComponentsDir } from '../../utils/paths.js';
+import { getLocalBlocksDir, getLocalComponentsDir } from '../../utils/paths.js';
 import { json, err } from './result.js';
 import { sourceInputSchema, resolveSource } from './options.js';
 
-/** The project's config, so a tool describes the registry the project is pinned to. */
+/**
+ * The project's config, so a tool describes the registry the project is pinned to. Discovery
+ * only needs the registry, so a config it cannot use is not a reason to refuse it: the tools
+ * that act on the project (status, install plan) read the config themselves and say what is wrong.
+ */
 async function projectConfig(cwd: string): Promise<Config | undefined> {
-    return (await getConfig(cwd)) ?? undefined;
+    try {
+        return (await getConfig(cwd)) ?? undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function registerSearchTools(server: ToolHost, cwd: string): void {
@@ -87,13 +96,13 @@ function registerDetailTools(server: ToolHost, cwd: string): void {
         inputSchema: { name: z.string(), ...sourceInputSchema },
         annotations: { readOnlyHint: true },
     }, async ({ name, ...source }) => {
-        const config = (await getConfig(cwd)) ?? getDefaultConfig();
+        const config = (await projectConfig(cwd)) ?? getDefaultConfig();
         const options = await resolveSource(source, config);
         if (!isComponentName(name)) return err(`Unknown component: ${name}`);
         const prefix = getPrefix(config);
         const files: Record<string, string> = {};
         for (const file of registry[name].files) {
-            files[file] = await fetchAndTransform(file, options, config.aliases.utils, prefix);
+            files[file] = await fetchAndTransform(file, options, config.aliases.utils, prefix, kindOf(name));
         }
         return json({ name, files });
     });
@@ -104,11 +113,12 @@ function registerDetailTools(server: ToolHost, cwd: string): void {
         inputSchema: { name: z.string(), ...sourceInputSchema },
         annotations: { readOnlyHint: true },
     }, async ({ name, ...source }) => {
-        const config = (await getConfig(cwd)) ?? getDefaultConfig();
+        const config = (await projectConfig(cwd)) ?? getDefaultConfig();
         const options = await resolveSource(source, config);
         if (!isComponentName(name)) return err(`Unknown component: ${name}`);
         const storyFile = findStoryFile(name);
-        const localDir = getLocalComponentsDir();
+        const kind = kindOf(name);
+        const localDir = kind === 'block' ? getLocalBlocksDir() : getLocalComponentsDir();
         if (localDir && !source.remote) {
             const p = path.join(localDir, storyFile);
             if (await fs.pathExists(p)) {
@@ -117,7 +127,7 @@ function registerDetailTools(server: ToolHost, cwd: string): void {
         }
         try {
             const src = await fetchAndTransform(
-                storyFile, options, config.aliases.utils, getPrefix(config),
+                storyFile, options, config.aliases.utils, getPrefix(config), kind,
             );
             return json({ name, file: storyFile, source: src });
         } catch {

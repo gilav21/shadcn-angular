@@ -92,6 +92,7 @@ export class CommandInputComponent implements OnInit {
    * highlighted one. All three call `preventDefault()`, so the caret never
    * jumps within the text and Enter never submits a surrounding form. Every
    * other key falls through to normal typing.
+   * A key an IME is composing with is left to the IME and none of this applies.
    *
    * While a nested page is open, Escape and Backspace-on-an-empty-query go
    * *back* one level instead: both `preventDefault()` **and**
@@ -100,6 +101,9 @@ export class CommandInputComponent implements OnInit {
    * Escape still closes `ui-command-dialog` exactly as before.
    */
   onKeydown(event: KeyboardEvent): void {
+    // A key an IME is using (229: Safari's confirming Enter) picks a candidate, not a command.
+    if (event.isComposing || (event.key === 'Enter' && event.keyCode === 229)) return;
+
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       this.cmdService.moveNext();

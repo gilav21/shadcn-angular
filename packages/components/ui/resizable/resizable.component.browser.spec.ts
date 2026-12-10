@@ -90,8 +90,8 @@ describe('Resizable RTL (browser)', () => {
         // Dragging 40px to the left grows the start panel (on the right in RTL) by 40px.
         const expected = ((startEl.offsetWidth + 40) / group.offsetWidth) * 100;
         handle.dispatchEvent(new MouseEvent('mousedown', { clientX: 200, clientY: 0, bubbles: true, cancelable: true }));
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, clientY: 0 }));
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 160, clientY: 0 }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         fixture.detectChanges();
         expect(start.size()).toBeCloseTo(expected, 5);
     });

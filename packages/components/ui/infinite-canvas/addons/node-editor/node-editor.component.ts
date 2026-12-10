@@ -1372,15 +1372,17 @@ export class NodeEditorComponent {
       return;
     }
 
+    // Only the primary button draws a wire or drags a node; any press on a node selects it.
     const port = this.portFromEvent(event);
     if (port) {
-      this.beginConnect(port, event);
+      if (event.button === 0) this.beginConnect(port, event);
       return;
     }
 
     const nodeId = this.nodeIdFromEvent(event);
     if (nodeId === null) {
-      this.clearSelection();
+      // A middle press pans and a right press asks for a menu: neither deselects.
+      if (event.button === 0) this.clearSelection();
       return;
     }
 
@@ -1389,7 +1391,7 @@ export class NodeEditorComponent {
 
     // A press on the consumer's own control inside a node view selects the
     // node but must NOT start a drag — otherwise the control cannot be used.
-    if (this.landedOnInteractive(event)) return;
+    if (event.button !== 0 || this.landedOnInteractive(event)) return;
     this.beginDrag(nodeId, event, collapseTo);
   }
 
@@ -2024,7 +2026,8 @@ export class NodeEditorComponent {
      * missed because every test drove the keyboard at the graph, never at a
      * field inside a node.
      */
-    if (isTypingTarget(event.target)) return;
+    // The composed path sees a field in a shadow root, where `target` names only its host.
+    if (isTypingTarget(event.composedPath()[0] ?? null)) return;
 
     if (this.handleGlobalKey(event) || this.handlePortKey(event) || this.handleNodeKey(event)) {
       event.preventDefault();

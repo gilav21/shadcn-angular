@@ -241,3 +241,20 @@ export function merge3(base: string, ours: string, theirs: string): Merge3Result
     if (oursBom.hadBom) content = BOM + content;
     return { content, conflicts: st.conflicts };
 }
+
+/**
+ * How many conflicts the CLI's own markers still mark in a text: the larger of its opening
+ * (`<<<<<<< ours`) and closing (`>>>>>>> theirs`) lines, so a block the person half-resolved,
+ * deleting one marker and forgetting the other, still counts. A file that has not been resolved
+ * must never be mistaken for ordinary local edits.
+ */
+export function countConflictMarkers(text: string): number {
+    let opening = 0;
+    let closing = 0;
+    for (const raw of text.split('\n')) {
+        const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
+        if (line === MARKER_OURS) opening++;
+        else if (line === MARKER_THEIRS) closing++;
+    }
+    return Math.max(opening, closing);
+}

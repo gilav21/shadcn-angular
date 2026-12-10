@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
+import { FormsModule } from '@angular/forms';
 import { VirtualScrollComponent, VirtualItemDirective, VirtualItem } from './virtual-scroll.component';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
@@ -76,15 +77,17 @@ function resizeEntry(index: string | undefined, blockSize: number): ResizeObserv
 // callback so specs can invoke the item-resize and container-resize paths.
 let savedResizeObserver: typeof ResizeObserver | undefined;
 let roCallbacks: ResizeObserverCallback[] = [];
+let observedElements: Element[] = [];
 
 beforeEach(() => {
     savedResizeObserver = globalThis.ResizeObserver;
     roCallbacks = [];
+    observedElements = [];
     class StubResizeObserver {
         constructor(cb: ResizeObserverCallback) {
             roCallbacks.push(cb);
         }
-        observe(): void { /* no layout in jsdom */ }
+        observe(el: Element): void { observedElements.push(el); }
         unobserve(): void { /* no layout in jsdom */ }
         disconnect(): void { /* no layout in jsdom */ }
     }
@@ -100,7 +103,7 @@ afterEach(() => {
         <div style="height: 300px; width: 400px;">
             <ui-virtual-scroll
                 [items]="items()"
-                [minItemHeight]="50"
+                [minItemHeight]="minItemHeight()"
                 [buffer]="5"
                 [loading]="loading()"
                 [hasMore]="hasMore()"
@@ -120,6 +123,7 @@ class TestHostComponent {
     items = signal<TestItem[]>(createItems(100));
     loading = signal(false);
     hasMore = signal(true);
+    minItemHeight = signal(50);
     windowChangeEvents: { start: number; end: number }[] = [];
     scrollEndCount = 0;
     scrollStateEvents: unknown[] = [];
@@ -186,7 +190,7 @@ describe('VirtualScrollComponent', () => {
         expect(renderedItems.length).toBeGreaterThan(0);
     });
 
-    it('should assign correct _virtualIndex via data-index attribute on rendered items', () => {
+    it('should number rendered items through the data-index attribute on rendered items', () => {
         const virtualItems = fixture.nativeElement.querySelectorAll('.virtual-item');
         expect(virtualItems.length).toBeGreaterThan(0);
 
@@ -415,6 +419,55 @@ describe('VirtualScrollComponent', () => {
         expect(vsComponent.paddingBottom()).toBeGreaterThan(before);
     });
 
+    it('keeps the heights measured on the rows it is still showing, and measures the others afresh', () => {
+        const priv = asPrivate(getVs());
+        priv.handleResizes(Array.from({ length: 10 }, (...[, i]) => resizeEntry(String(i), 120)));
+        expect(priv.getOffsetForIndex(5)).toBe(600);
+
+        // The next page of an infinite list is more rows after these ones.
+        host.items.update(items => [...items, ...createItems(20).map(item => ({ ...item, id: item.id + 100 }))]);
+        fixture.detectChanges();
+        expect(priv.getOffsetForIndex(5)).toBe(600);
+
+        // A refetch hands back new objects for the same rows.
+        host.items.update(items => items.map(item => ({ ...item })));
+        fixture.detectChanges();
+        expect(priv.getOffsetForIndex(5)).toBe(600);
+
+        // A re-sorted list is other rows at the same places, which are not 120px:
+        // the spacers follow at once.
+        host.items.set(createItems(120).map(item => ({ ...item, id: item.id + 1000 })));
+        fixture.detectChanges();
+
+        expect(priv.getOffsetForIndex(5)).toBe(250);
+        expect(getVs().paddingBottom()).toBe(120 * 50 - 11 * 50);
+    });
+
+    it('re-bases the measured heights on a new estimate, so the scrollable extent stays the sum of the rows', () => {
+        const priv = asPrivate(getVs());
+        priv.handleResizes(Array.from({ length: 10 }, (...[, i]) => resizeEntry(String(i), 20)));
+
+        host.minItemHeight.set(20);
+        fixture.detectChanges();
+
+        // 100 rows of 20px, 20 of them rendered (15 in view + the 5-row buffer).
+        expect(getVs().paddingBottom()).toBe(100 * 20 - 20 * 20);
+    });
+
+    it('asks the browser to measure the rows on screen again when the estimate re-bases the sizes', () => {
+        asPrivate(getVs()).handleResizes([resizeEntry('0', 120)]);
+        fixture.detectChanges();
+        const row = fixture.nativeElement.querySelector('.virtual-item');
+        const observedBefore = observedElements.length;
+
+        // The same 10 rows fill the viewport at 55px, so no element is added or removed.
+        host.minItemHeight.set(55);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('.virtual-item')).toBe(row);
+        expect(observedElements.slice(observedBefore)).toContain(row);
+    });
+
     it('should report zero scroll progress when there is no container', () => {
         const vsComponent = getVs();
         vsComponent.containerRef = signal(undefined).asReadonly();
@@ -502,6 +555,46 @@ describe('VirtualScrollComponent with an id-less row type', () => {
         const fixture = TestBed.createComponent(NoIdHostComponent);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelectorAll('.group-item').length).toBeGreaterThan(0);
+    });
+});
+
+class Task {
+    selected = false;
+    constructor(readonly id: number) { }
+    label(): string { return `Task ${this.id}`; }
+}
+
+@Component({
+    template: `
+        <div style="height: 300px; width: 400px;">
+            <ui-virtual-scroll [items]="tasks" [minItemHeight]="50">
+                <ng-template uiVirtualItem let-task let-index="index">
+                    <label class="task" style="height: 50px;" [attr.data-task]="index">
+                        <input type="checkbox" [(ngModel)]="$any(task).selected" />{{ $any(task).label() }}
+                    </label>
+                </ng-template>
+            </ui-virtual-scroll>
+        </div>
+    `,
+    imports: [VirtualScrollComponent, VirtualItemDirective, FormsModule],
+})
+class TaskHostComponent {
+    readonly tasks = Array.from({ length: 30 }, (...[, id]) => new Task(id));
+}
+
+describe('VirtualScrollComponent row items', () => {
+    it('hands the template the very item the consumer passed: its methods work and an edit lands on it', async () => {
+        await TestBed.configureTestingModule({ imports: [TaskHostComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(TaskHostComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.task'));
+        expect(rows[2].textContent).toContain('Task 2');
+
+        const box = rows[2].querySelector('input') as HTMLInputElement;
+        box.click();
+        expect(fixture.componentInstance.tasks[2].selected).toBe(true);
     });
 });
 

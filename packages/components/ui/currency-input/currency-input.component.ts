@@ -56,10 +56,11 @@ export type CurrencyInputVariant = 'outline' | 'underline' | 'ghost';
  * costs more than the drift.
  *
  * The drift is bounded instead of ignored: {@link CurrencyInputComponent.onBlur}
- * rounds to the currency's own scale, so an amount can never carry more
- * precision than the currency has — which is where accumulated float error
- * becomes visible. {@link minorUnits} is there for consumers who want the
- * integer.
+ * rounds a typed amount to the currency's own scale, so an amount a person
+ * enters can never carry more precision than the currency has — which is where
+ * accumulated float error becomes visible. A value written in by a form is shown
+ * rounded but kept as it was written, until the person edits it.
+ * {@link minorUnits} is there for consumers who want the integer.
  *
  * ### Formatting happens at rest, never mid-keystroke
  *
@@ -116,9 +117,9 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   readonly currency = input<string>('USD');
   /** BCP-47 tag. Falls back to the app-wide `UI_LOCALE_ID`. */
   readonly locale = input<string>();
-  /** Lower bound, enforced on blur so typing is never interrupted. */
+  /** Lower bound, enforced on a typed amount when the edit ends (blur or Enter) so typing is never interrupted. A value written in by a form is not clamped. */
   readonly min = input<number | undefined>(undefined);
-  /** Upper bound, enforced on blur. */
+  /** Upper bound, enforced on a typed amount when the edit ends (blur or Enter). A value written in by a form is not clamped. */
   readonly max = input<number | undefined>(undefined);
   /** OR-ed with the state a reactive form pushes via `setDisabledState`. */
   readonly disabled = input<boolean>(false);
@@ -167,9 +168,17 @@ export class CurrencyInputComponent implements ControlValueAccessor {
    */
   private readonly _currentValue = signal<number | null>(null);
   private readonly _formDisabled = signal(false);
+  /** The last `value` this component published or followed; only another one is a write from outside. */
+  private followed: number | null = null;
   private readonly _focused = signal(false);
   /** What the person actually typed, held while the field has focus. */
   private readonly _editing = signal<string | null>(null);
+  /**
+   * Whether the value is one the person typed. Rounding and clamping settle an edit;
+   * a value that was written in, or one tabbed through, must be left as it is, so a
+   * write from outside ends the edit.
+   */
+  private edited = false;
 
   readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 
@@ -195,20 +204,26 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private onTouched: () => void = () => {};
 
   constructor() {
+    // The default `null` is not applied at creation: that would overwrite what a form
+    // wrote before this first ran.
     effect(() => {
       const next = this.value();
+      if (Object.is(next, this.followed)) return;
+      this.followed = next;
       /*
        * A programmatic write while someone is typing does not yank the field
        * out from under them — §2.2, "must not fight the user". The value is
        * still recorded; only the visible text is left alone until blur.
        */
       this._currentValue.set(next);
+      this.edited = false;
     });
     this.destroyRef.onDestroy(() => this._editing.set(null));
   }
 
   /** Parses what was typed and publishes it, without rounding or clamping. */
   onInputChange(raw: string): void {
+    this.edited = true;
     this._editing.set(raw);
     this.commit(parseCurrency(raw, this.resolvedLocale(), this.currency()));
   }
@@ -222,7 +237,9 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   }
 
   /**
-   * Editing is over: round to the currency's scale, clamp, and reformat.
+   * Editing is over: round to the currency's scale, clamp, and reformat. Only
+   * when the person typed: tabbing through `1.005` must not turn it into `1.01`
+   * and dirty the form.
    *
    * All three wait for blur. Rounding `12.345` to `12.35` while someone is
    * still typing takes the field away from them.
@@ -230,19 +247,29 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   onBlur(): void {
     this._focused.set(false);
     this._editing.set(null);
-
-    const current = this._currentValue();
-    if (current !== null) {
-      const settled = this.clamp(
-        roundToCurrency(current, this.resolvedLocale(), this.currency()),
-      );
-      if (settled !== current) this.commit(settled);
-    }
+    this.settle();
     this.onTouched();
+  }
+
+  /**
+   * Enter ends the edit like leaving the field does, so the form it submits holds
+   * the rounded, clamped amount rather than the one on screen a moment ago. The
+   * field keeps focus and shows what it now holds.
+   */
+  onKeydown(event: KeyboardEvent): void {
+    // Enter that confirms an input method's candidate is the method's, not the field's.
+    if (event.key !== 'Enter' || event.isComposing || !this.edited) return;
+    this.settle();
+    const current = this._currentValue();
+    // Text that is no amount stays for its owner to correct; blur is where it is dropped.
+    if (current === null) return;
+    this._editing.set(formatEditable(current, this.resolvedLocale(), this.currency()));
   }
 
   /** Renders a form value as-is — no rounding, no clamping, no emit. */
   writeValue(value: number | null): void {
+    // A form writing back the value the field already holds is not a new one: the edit stands.
+    if (!Object.is(value, this._currentValue())) this.edited = false;
     this._currentValue.set(value);
   }
 
@@ -263,6 +290,16 @@ export class CurrencyInputComponent implements ControlValueAccessor {
     this.inputRef().focus();
   }
 
+  /** Rounds and clamps an amount the person typed, publishing it only if that changed it. */
+  private settle(): void {
+    if (!this.edited) return;
+    this.edited = false;
+    const current = this._currentValue();
+    if (current === null) return;
+    const settled = this.clamp(roundToCurrency(current, this.resolvedLocale(), this.currency()));
+    if (settled !== current) this.commit(settled);
+  }
+
   private clamp(value: number): number {
     const low = this.min();
     const high = this.max();
@@ -279,6 +316,7 @@ export class CurrencyInputComponent implements ControlValueAccessor {
   private commit(value: number | null): void {
     this._currentValue.set(value);
     this.onChange(value);
+    this.followed = value;
     this.value.set(value);
   }
 }

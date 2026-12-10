@@ -355,10 +355,10 @@
   </p>
 
   <div class="flex flex-wrap items-center gap-2 mb-2">
-    <ui-button variant="outline" size="sm" (click)="clientExp.exportToCsv('payments')" (keydown.enter)="clientExp.exportToCsv('payments')">
+    <ui-button variant="outline" size="sm" (clicked)="clientExp.exportToCsv('payments')">
       Export CSV
     </ui-button>
-    <ui-button variant="outline" size="sm" (click)="clientExp.exportToExcel('payments')" (keydown.enter)="clientExp.exportToExcel('payments')">
+    <ui-button variant="outline" size="sm" (clicked)="clientExp.exportToExcel('payments')">
       Export Excel
     </ui-button>
   </div>
@@ -500,10 +500,10 @@
   </p>
 
   <div class="flex flex-wrap items-center gap-2 mb-2">
-    <ui-button variant="outline" size="sm" (click)="serverExp.exportToExcel('payments-all')" (keydown.enter)="serverExp.exportToExcel('payments-all')">
+    <ui-button variant="outline" size="sm" (clicked)="serverExp.exportToExcel('payments-all')">
       Export All (filtered + sorted)
     </ui-button>
-    <ui-button variant="outline" size="sm" (click)="serverExp.exportToExcel('payments-page', serverData())" (keydown.enter)="serverExp.exportToExcel('payments-page', serverData())">
+    <ui-button variant="outline" size="sm" (clicked)="serverExp.exportToExcel('payments-page', serverData())">
       Export Current Page
     </ui-button>
   </div>
@@ -561,13 +561,13 @@
   </p>
 
   <div class="flex flex-wrap items-center gap-3 rounded-md border p-3">
-    <ui-button size="sm" variant="outline" (click)="refreshOpsData()" (keydown.enter)="refreshOpsData()">Refresh</ui-button>
-    <ui-button size="sm" variant="outline" (click)="applyOpsCompactPreset()" (keydown.enter)="applyOpsCompactPreset()">Apply Compact Layout</ui-button>
-    <ui-button size="sm" variant="outline" (click)="moveOpsPriorityToFront()" (keydown.enter)="moveOpsPriorityToFront()">Move Priority Next</ui-button>
-    <ui-button size="sm" variant="outline" (click)="saveOpsLayout()" (keydown.enter)="saveOpsLayout()">Save Layout</ui-button>
-    <ui-button size="sm" variant="outline" (click)="restoreOpsLayout()" (keydown.enter)="restoreOpsLayout()">Restore Layout</ui-button>
-    <ui-button size="sm" variant="outline" (click)="opsExp.exportToCsv('incidents')" (keydown.enter)="opsExp.exportToCsv('incidents')">Export CSV</ui-button>
-    <ui-button size="sm" variant="outline" (click)="opsExp.exportToExcel('incidents')" (keydown.enter)="opsExp.exportToExcel('incidents')">Export Excel</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="refreshOpsData()">Refresh</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="applyOpsCompactPreset()">Apply Compact Layout</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="moveOpsPriorityToFront()">Move Priority Next</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="saveOpsLayout()">Save Layout</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="restoreOpsLayout()">Restore Layout</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="opsExp.exportToCsv('incidents')">Export CSV</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="opsExp.exportToExcel('incidents')">Export Excel</ui-button>
 
     <div class="ml-auto flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
       <span>Loader triggers:</span>
@@ -675,9 +675,9 @@
   </p>
 
   <div class="flex flex-wrap items-center gap-3 rounded-md border p-3">
-    <ui-button size="sm" variant="outline" (click)="treeTable.expandAllSubRows(-1)" (keydown.enter)="treeTable.expandAllSubRows(-1)">Expand All</ui-button>
-    <ui-button size="sm" variant="outline" (click)="treeTable.collapseAllSubRows()" (keydown.enter)="treeTable.collapseAllSubRows()">Collapse All</ui-button>
-    <ui-button size="sm" variant="outline" (click)="treeTable.expandAllSubRows(1)" (keydown.enter)="treeTable.expandAllSubRows(1)">Expand Level 1</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="treeTable.expandAllSubRows(-1)">Expand All</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="treeTable.collapseAllSubRows()">Collapse All</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="treeTable.expandAllSubRows(1)">Expand Level 1</ui-button>
 
     <div class="flex flex-wrap items-center gap-2 sm:gap-4 text-xs text-muted-foreground w-full sm:w-auto sm:ml-auto">
       <span class="flex items-center gap-2">
@@ -939,8 +939,8 @@
     editing, cell-range selection, keyboard cell-navigation, and row drag are disabled.
   </p>
   <div class="flex flex-wrap items-center gap-2">
-    <ui-button size="sm" variant="outline" (click)="expandAllGroups()" (keydown.enter)="expandAllGroups()" (keydown.space)="expandAllGroups()">Expand all</ui-button>
-    <ui-button size="sm" variant="outline" (click)="collapseAllGroups()" (keydown.enter)="collapseAllGroups()" (keydown.space)="collapseAllGroups()">Collapse all</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="expandAllGroups()">Expand all</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="collapseAllGroups()">Collapse all</ui-button>
   </div>
   <div class="h-[300px] sm:h-[400px]">
     <ui-data-table
@@ -1112,8 +1112,8 @@
   <h2 id="data-table-column-state" class="text-2xl font-semibold scroll-m-20">{{ t().sectionColumnState }}</h2>
   <p class="text-muted-foreground">{{ t().columnStateCaption }}</p>
   <div class="flex flex-wrap items-center gap-2">
-    <ui-button size="sm" variant="outline" (click)="saveColumnState()" (keydown.enter)="saveColumnState()" (keydown.space)="saveColumnState()">{{ t().columnStateSave }}</ui-button>
-    <ui-button size="sm" variant="outline" (click)="restoreColumnState()" (keydown.enter)="restoreColumnState()" (keydown.space)="restoreColumnState()">{{ t().columnStateRestore }}</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="saveColumnState()">{{ t().columnStateSave }}</ui-button>
+    <ui-button size="sm" variant="outline" (clicked)="restoreColumnState()">{{ t().columnStateRestore }}</ui-button>
   </div>
   <div class="h-[300px] sm:h-[400px]">
     <ui-data-table

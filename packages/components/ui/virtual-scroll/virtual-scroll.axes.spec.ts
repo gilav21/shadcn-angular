@@ -132,14 +132,14 @@ describe('VirtualAxis', () => {
 
     it('corrects offsets once an item is measured', () => {
         const axis = new VirtualAxis(10);
-        expect(axis.record(0, 60, 20)).toBe(40);
+        expect(axis.record(0, 60, 20, 0)).toBe(40);
         expect(axis.offsetForIndex(1, 20)).toBe(60);
         expect(axis.offsetForIndex(5, 20)).toBe(140);
     });
 
     it('ignores sub-pixel measurement noise', () => {
         const axis = new VirtualAxis(10);
-        expect(axis.record(0, 20.2, 20)).toBe(0);
+        expect(axis.record(0, 20.2, 20, 0)).toBe(0);
         expect(axis.offsetForIndex(1, 20)).toBe(20);
     });
 
@@ -159,8 +159,46 @@ describe('VirtualAxis', () => {
     it('reports the total extent including corrections', () => {
         const axis = new VirtualAxis(10);
         expect(axis.totalSize(100, 20)).toBe(2000);
-        axis.record(3, 70, 20);
+        axis.record(3, 70, 20, 3);
         expect(axis.totalSize(100, 20)).toBe(2050);
+    });
+
+    it('keeps a measurement only for the item it was taken from, and rebuilds the total from what is left', () => {
+        const rows = Array.from({ length: 400 }, (...[, id]) => ({ id }));
+        const axis = new VirtualAxis(10);
+        rows.forEach((row, index) => axis.record(index, 120, 50, row));
+        expect(axis.totalSize(400, 50)).toBe(400 * 120);
+
+        expect(axis.retain(index => rows[index], 50)).toBe(false);
+
+        // Filtered to 10 rows: only rows 0..9 are still the rows they were.
+        const filtered = rows.slice(0, 10);
+        expect(axis.retain(index => filtered[index], 50)).toBe(true);
+        expect(axis.totalSize(10, 50)).toBe(10 * 120);
+
+        // Sorted: row 0 now holds another row, so it is measured afresh.
+        const sorted = [filtered[3], ...filtered.slice(0, 3), ...filtered.slice(4)];
+        axis.retain(index => sorted[index], 50);
+        expect(axis.size(0, 50)).toBe(50);
+        expect(axis.size(4, 50)).toBe(120);
+        expect(axis.totalSize(10, 50)).toBe(6 * 120 + 4 * 50);
+
+        // Appended: nothing measured is lost, and nothing is reported as moved.
+        expect(axis.retain(index => [...sorted, { id: 99 }][index], 50)).toBe(false);
+        expect(axis.totalSize(11, 50)).toBe(6 * 120 + 5 * 50);
+    });
+
+    it('re-bases the measured sizes when the estimate changes, so rows below the estimate cannot make the total negative', () => {
+        const rows = Array.from({ length: 100 }, (...[, id]) => ({ id }));
+        const axis = new VirtualAxis(10);
+        rows.slice(0, 20).forEach((row, index) => axis.record(index, 20, 50, row));
+
+        expect(axis.retain(index => rows[index], 20)).toBe(true);
+
+        expect(axis.size(5, 20)).toBe(20);
+        expect(axis.totalSize(100, 20)).toBe(100 * 20);
+        axis.retain(index => rows[index], 80);
+        expect(axis.totalSize(100, 80)).toBe(20 * 20 + 80 * 80);
     });
 
     it('returns an empty window for an empty axis', () => {
@@ -425,6 +463,18 @@ describe('VirtualScrollComponent — 2D (both axes)', () => {
         vs.scrollToCell(1, 1);
         expect(container.scrollTop).toBe(90);
         expect(container.scrollLeft).toBe(140);
+    });
+
+    it('keeps the column widths when other rows come under them, and measures the rows afresh', () => {
+        resize(vs, [{ row: 0, column: 0, blockSize: 90, inlineSize: 140 }]);
+        fixture.detectChanges();
+
+        host.items.set(Array.from({ length: 100 * 40 }, (...[, id]) => ({ id: id + 10_000 })));
+        fixture.detectChanges();
+
+        vs.scrollToCell(1, 1);
+        expect(container.scrollLeft).toBe(140);
+        expect(container.scrollTop).toBe(CELL_HEIGHT);
     });
 
     it('anchors a BUFFERED column on the same terms as a buffered row', () => {

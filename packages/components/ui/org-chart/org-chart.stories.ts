@@ -32,6 +32,11 @@ const meta: Meta<OrgChartComponent> = {
         title: { control: 'text', description: 'Accessible chart title, announced with the node count.' },
         nodeClick: { control: false, description: 'Emits `{ node, event }` when a node is clicked.' },
         nodeHover: { control: false, description: 'Emits the hovered node, or `null` on leave.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         data: [
@@ -51,6 +56,7 @@ const meta: Meta<OrgChartComponent> = {
         lineType: 'curved',
         class: '',
         title: 'Company Org Chart',
+        locale: 'en',
     },
 };
 
@@ -62,7 +68,7 @@ const TEMPLATE = `
         <ui-org-chart
             [data]="data" [layout]="layout" [nodeWidth]="nodeWidth" [nodeHeight]="nodeHeight"
             [nodePaddingX]="nodePaddingX" [nodePaddingY]="nodePaddingY" [showImages]="showImages"
-            [lineType]="lineType" [class]="class" [title]="title" />
+            [lineType]="lineType" [class]="class" [title]="title" [locale]="locale" />
     </div>`;
 
 const render: NonNullable<Story['render']> = (args) => ({

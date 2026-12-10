@@ -23,6 +23,9 @@ export class ResizablePanelGroupComponent {
    */
   direction = input<'horizontal' | 'vertical'>('horizontal');
 
+  /** The latest handle drag's cleanup: handles share panels, so a group takes one finger at a time. */
+  heldDrag: (() => void) | null = null;
+
   classes = computed(() => cn(
     'flex',
     this.direction() === 'vertical' ? 'flex-col h-full' : 'flex-row w-full',

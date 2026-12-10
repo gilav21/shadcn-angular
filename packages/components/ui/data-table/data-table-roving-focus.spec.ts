@@ -30,7 +30,8 @@ class Host {
 async function mount() {
     await TestBed.configureTestingModule({ imports: [Host] }).compileComponents();
     const fixture = TestBed.createComponent(Host);
-    fixture.detectChanges();
+    // Focus moves after a render, which a zone TestBed only follows when asked to.
+    fixture.autoDetectChanges();
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
     const scroller = root.querySelector<HTMLElement>('[tabindex="0"]')!;

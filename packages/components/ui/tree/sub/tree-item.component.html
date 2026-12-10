@@ -10,7 +10,11 @@
   [attr.aria-expanded]="hasChildren() ? isExpanded() : null"
   [attr.aria-selected]="tree?.selectable() !== 'none' ? isSelected() : null"
 >
-  <div #header [class]="headerClasses()" (click)="onHeaderClick()" (keydown.enter)="onHeaderClick()" (keydown.space)="onHeaderClick()" tabindex="0">
+  <!--
+    A pointer target only. The tree root holds focus and handles every key, so the row takes no
+    tab stop: a click focuses the root, its nearest focusable ancestor.
+  -->
+  <div #header [class]="headerClasses()" role="presentation" (click)="onHeaderClick()">
     @if (hasChildren()) {
       <button
         type="button"

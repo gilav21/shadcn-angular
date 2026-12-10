@@ -8,9 +8,11 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { CalendarDay, ChartDirection } from '../../lib/chart.types';
-import { formatChartValue, extent } from '../../lib/chart.utils';
+import { formatChartValue, withChartTitle, extent } from '../../lib/chart.utils';
 import { sequentialColorScale } from '../../lib/chart-color-scale';
 import { ChartTooltipComponent, ChartTooltipRow } from '../chart-tooltip';
+import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
+import { CALENDAR_HEATMAP_LOCALES, type CalendarHeatmapLocale } from './calendar-heatmap.locales';
 
 interface PlacedDay {
     x: number;
@@ -87,12 +89,14 @@ export class CalendarHeatmapComponent {
     readonly showTooltip = input(true);
     /** Extra classes merged onto the container, which already carries `relative w-fit max-w-full mr-auto`. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's text and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<CalendarHeatmapLocale>>();
+    protected readonly t = createLocaleSelector(this.locale, CALENDAR_HEATMAP_LOCALES);
     /** Human-readable chart name; used only to prefix the group's accessible summary ({@link ariaLabel}). */
     readonly title = input<string | undefined>(undefined);
     /**
      * Accepted for API parity with the cartesian charts, but the calendar does
-     * not read it: weeks always run in the writing direction inherited from the
-     * DOM. Wrap the host in `dir="rtl"` to flip it.
+     * not read it: weeks always run left to right, on a right-to-left page too.
      */
     readonly dir = input<ChartDirection>('auto');
 
@@ -165,9 +169,9 @@ export class CalendarHeatmapComponent {
     readonly weekdayLabels = computed(() => {
         const step = this.cellSize() + GAP;
         return [
-            { label: 'Mon', y: TOP_PAD + 1 * step + this.cellSize() / 2 },
-            { label: 'Wed', y: TOP_PAD + 3 * step + this.cellSize() / 2 },
-            { label: 'Fri', y: TOP_PAD + 5 * step + this.cellSize() / 2 },
+            { label: this.t().monday, y: TOP_PAD + 1 * step + this.cellSize() / 2 },
+            { label: this.t().wednesday, y: TOP_PAD + 3 * step + this.cellSize() / 2 },
+            { label: this.t().friday, y: TOP_PAD + 5 * step + this.cellSize() / 2 },
         ];
     });
 
@@ -179,15 +183,14 @@ export class CalendarHeatmapComponent {
     readonly tooltipRows = computed((): ChartTooltipRow[] => {
         const d = this._hover();
         if (!d) return [];
-        return [{ label: 'Count', value: formatChartValue(d.value), color: this.colorFor(d.value) }];
+        return [{ label: this.t().count, value: formatChartValue(d.value), color: this.colorFor(d.value) }];
     });
 
     readonly hoverTitle = computed(() => this._hover()?.date);
 
-    readonly ariaLabel = computed(() => {
-        const base = this.title() ? `${this.title()}. ` : '';
-        return `${base}Calendar heatmap with ${this.data().length} days.`;
-    });
+    readonly ariaLabel = computed(() =>
+        withChartTitle(this.t().summary(this.data().length), this.title()),
+    );
 
     /**
      * Sets the active day and emits {@link dayHover}. `x`/`y` are the tooltip

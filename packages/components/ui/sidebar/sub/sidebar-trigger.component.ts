@@ -7,7 +7,8 @@ import {
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { SidebarService } from '../sidebar.service';
-import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
+import { createLocaleSelector, inheritLocale, type LocaleInput } from '../../../lib/i18n';
+import { SidebarComponent } from '../sidebar.component';
 import { SIDEBAR_LOCALES, type SidebarLocale } from '../sidebar.locales';
 
 @Component({
@@ -35,7 +36,11 @@ export class SidebarTriggerComponent {
   class = input('');
   /** Locale dictionary or registry key for the button's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
   readonly locale = input<LocaleInput<SidebarLocale>>();
-  protected readonly t = createLocaleSelector(this.locale, SIDEBAR_LOCALES);
+  private readonly sidebar = inject(SidebarComponent, { optional: true });
+  protected readonly t = createLocaleSelector(
+    inheritLocale(this.locale, () => this.sidebar?.locale()),
+    SIDEBAR_LOCALES,
+  );
   readonly service = inject(SidebarService);
 
   classes = computed(() => cn(

@@ -1,9 +1,11 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CarouselComponent, CarouselContentComponent, CarouselItemComponent } from './carousel';
+import { MasonryComponent } from './masonry';
 import { MeteorsComponent } from './meteors/meteors.component';
 import { ResizableHandleComponent, ResizablePanelComponent, ResizablePanelGroupComponent } from './resizable';
 import { ScrollProgressComponent } from './scroll-progress/scroll-progress.component';
@@ -33,6 +35,18 @@ const otherDocument = (): Document => document.implementation.createHTMLDocument
     imports: [CarouselComponent, CarouselContentComponent, CarouselItemComponent],
 })
 class CarouselHost {}
+
+@Component({
+    template: `<div dir="rtl"><div dir="auto"><ui-carousel><ui-carousel-content><ui-carousel-item>One</ui-carousel-item></ui-carousel-content></ui-carousel></div></div>`,
+    imports: [CarouselComponent, CarouselContentComponent, CarouselItemComponent],
+})
+class RtlCarouselHost {}
+
+@Component({
+    template: `<ui-masonry [columns]="2"><div style="height:40px">One</div><div style="height:80px">Two</div></ui-masonry>`,
+    imports: [MasonryComponent],
+})
+class MasonryHost {}
 
 @Component({
     // No scrolling ancestor, so the component's scroll source is the window.
@@ -87,6 +101,32 @@ describe('Carousel', () => {
         const fixture = TestBed.createComponent(CarouselHost);
         expect(() => fixture.detectChanges()).not.toThrow();
         expect(fixture.nativeElement.querySelector('[data-slot="carousel-item"]')).not.toBeNull();
+    });
+});
+
+describe('Carousel direction', () => {
+    it('is read from the nearest rtl or ltr dir attribute where there are no computed styles, as on the server', () => {
+        vi.stubGlobal('getComputedStyle', undefined);
+        vi.stubGlobal('MutationObserver', undefined);
+        TestBed.configureTestingModule({ imports: [RtlCarouselHost] });
+
+        const fixture = TestBed.createComponent(RtlCarouselHost);
+        expect(() => fixture.detectChanges()).not.toThrow();
+
+        const carousel: CarouselComponent = fixture.debugElement.query(By.directive(CarouselComponent)).componentInstance;
+        expect(carousel.rtl()).toBe(true);
+    });
+});
+
+describe('Masonry', () => {
+    it('asks for no animation frame on the server, where effects run and nothing renders', () => {
+        vi.stubGlobal('requestAnimationFrame', undefined);
+        TestBed.configureTestingModule({ imports: [MasonryHost] }).overrideComponent(MasonryComponent, {
+            add: { providers: [{ provide: PLATFORM_ID, useValue: 'server' }] },
+        });
+
+        const fixture = TestBed.createComponent(MasonryHost);
+        expect(() => fixture.detectChanges()).not.toThrow();
     });
 });
 

@@ -39,16 +39,16 @@
         {{ activeComponent() | titlecase }}
       </span>
       <div class="ml-auto flex items-center gap-1 sm:gap-2">
-        <ui-button variant="ghost" size="icon" class="hidden sm:inline-flex" (click)="showShortcutBindingsDialog.set(true)" (keydown.enter)="showShortcutBindingsDialog.set(true)">
+        <ui-button variant="ghost" size="icon" class="hidden sm:inline-flex" (clicked)="showShortcutBindingsDialog.set(true)">
           <span class="sr-only">{{ t().srOnly.keyboardShortcuts }}</span>
           <ui-icon name="keyboard" size="sm" />
         </ui-button>
-        <ui-button variant="ghost" size="icon" (click)="showCommandDialog.set(true)" (keydown.enter)="showCommandDialog.set(true)">
+        <ui-button variant="ghost" size="icon" (clicked)="showCommandDialog.set(true)">
           <span class="sr-only">{{ t().srOnly.search }}</span>
           <ui-icon name="search" size="sm" />
         </ui-button>
         <div class="flex items-center gap-1 sm:gap-2">
-          <ui-button variant="ghost" size="icon" (click)="toggleDirection(!isRtl())" (keydown.enter)="toggleDirection(!isRtl())">
+          <ui-button variant="ghost" size="icon" (clicked)="toggleDirection(!isRtl())">
             <span class="text-xs font-bold">{{ isRtl() ? 'RTL' : 'LTR' }}</span>
           </ui-button>
           <ui-select [ngModel]="sidebarCollapseMode()" (ngModelChange)="sidebarCollapseMode.set($event)">
@@ -83,7 +83,7 @@
             </ui-dropdown-menu-content>
           </ui-dropdown-menu>
           <app-css-settings />
-          <ui-button variant="ghost" size="icon" (click)="toggleTheme(!isDark())" (keydown.enter)="toggleTheme(!isDark())">
+          <ui-button variant="ghost" size="icon" (clicked)="toggleTheme(!isDark())">
             @if (isDark()) {
             <ui-icon name="moon" size="sm" />
             } @else {

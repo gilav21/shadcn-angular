@@ -3,6 +3,10 @@ import { DateRangePickerComponent } from './sub/date-range-picker.component';
 import { CalendarComponent } from '../calendar';
 import { FormsModule } from '@angular/forms';
 
+const today = new Date();
+const inDays = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days);
+const isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6;
+
 const meta: Meta<DateRangePickerComponent> = {
     title: 'UI/DateRangePicker',
     component: DateRangePickerComponent,
@@ -22,9 +26,14 @@ const meta: Meta<DateRangePickerComponent> = {
             description: 'Locale used to format the selected date/time range label.',
         },
         class: { control: 'text', description: 'Extra classes merged onto the trigger button.' },
+        min: { control: 'object', description: 'Earliest selectable day (`Date` or `YYYY-MM-DD`).' },
+        max: { control: 'object', description: 'Latest selectable day (`Date` or `YYYY-MM-DD`).' },
+        disabledDate: { control: false, description: 'Predicate returning `true` for a day that cannot be selected.' },
+        yearRange: { control: 'object', description: '`{ from, to }` years offered by the year select. Derived from `min` / `max` when unset.' },
     },
     args: {
-        placeholder: 'Pick a date range',
+        // Unset: the placeholder comes from the locale dictionary.
+        placeholder: undefined,
         disabled: false,
         showTime: false,
         locale: 'en',
@@ -41,7 +50,11 @@ const TEMPLATE = `
         [disabled]="disabled"
         [showTime]="showTime"
         [locale]="locale"
-        [class]="class">
+        [class]="class"
+        [min]="min"
+        [max]="max"
+        [disabledDate]="disabledDate"
+        [yearRange]="yearRange">
     </ui-date-range-picker>`;
 
 const render: NonNullable<Story['render']> = (args) => ({
@@ -88,5 +101,16 @@ export const HebrewRTL: Story = {
 
 export const Disabled: Story = {
     args: { disabled: true },
+    render,
+};
+
+/** Only weekdays within the next two months can be picked. */
+export const ConstrainedDates: Story = {
+    args: { min: inDays(0), max: inDays(60), disabledDate: isWeekend },
+    render,
+};
+
+export const LocalizedPlaceholder: Story = {
+    args: { locale: 'de' },
     render,
 };

@@ -376,3 +376,14 @@ describe('PropertyEditorComponent', () => {
         expect(el.querySelector('button[title="Toggle Data Binding"]')!.textContent).toContain('Static');
     });
 });
+
+describe('PropertyEditorComponent select inputs', () => {
+    it('name the field in their placeholder', () => {
+        const fixture = TestBed.createComponent(PropertyEditorComponent);
+        fixture.componentRef.setInput('item', { id: '1', x: 1, y: 1, cols: 1, rows: 1, inputs: {} });
+        fixture.componentRef.setInput('componentMeta', { id: 'tone', name: 'Tone', category: 'general', component: class {}, icon: 'box', inputs: [{ name: 'tone', type: 'select', label: 'Tone', options: ['calm'] }] });
+        fixture.detectChanges();
+
+        expect((fixture.nativeElement as HTMLElement).textContent).toContain('Select Tone');
+    });
+});

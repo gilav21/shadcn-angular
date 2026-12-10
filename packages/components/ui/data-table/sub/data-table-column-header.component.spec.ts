@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, signal } from '@angular/core';
 import { DataTableColumnHeaderComponent } from './data-table-column-header.component';
+import { DataTableComponent } from '../data-table.component';
+import { DATA_TABLE_LOCALES } from '../data-table.locales';
 import { SortDirection } from '../data-table.types';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { By } from '@angular/platform-browser';
@@ -206,5 +208,24 @@ describe('DataTableColumnHeaderComponent', () => {
             const button = fixture.nativeElement.querySelector('button');
             expect(button.getAttribute('aria-label')).toContain('sort priority 2');
         });
+    });
+});
+
+describe('DataTableColumnHeaderComponent inside a table', () => {
+    it("names every header's sort button, the tree column's included, from the table's own custom dictionary", () => {
+        @Component({
+            template: '<ui-data-table [columns]="columns" [data]="data" [enableSubRows]="true" [locale]="locale" />',
+            imports: [DataTableComponent],
+        })
+        class TableHostComponent {
+            readonly columns = [{ accessorKey: 'name', header: 'Name' }, { accessorKey: 'role', header: 'Role' }];
+            readonly data = [{ name: 'Ada', role: 'Engineer' }];
+            readonly locale = { ...DATA_TABLE_LOCALES['en'], code: 'en-pirate', unsortedAriaLabel: '{column} be unsorted' };
+        }
+        const fixture = TestBed.createComponent(TableHostComponent);
+        fixture.detectChanges();
+
+        const buttons: HTMLElement[] = [...fixture.nativeElement.querySelectorAll('ui-data-table-column-header button')];
+        expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Name be unsorted', 'Role be unsorted']);
     });
 });

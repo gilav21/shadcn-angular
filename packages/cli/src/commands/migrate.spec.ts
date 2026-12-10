@@ -74,6 +74,7 @@ function makeExecution(overrides: Partial<MigrationExecution> = {}): MigrationEx
   return {
     result: {
       installed: ['button', 'ripple'] as ComponentName[],
+      current: [], behind: [],
       skipped: [],
       declined: [] as ComponentName[],
       pruned: [],

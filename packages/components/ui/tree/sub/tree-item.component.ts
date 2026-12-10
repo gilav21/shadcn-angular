@@ -80,8 +80,6 @@ export class TreeItemComponent {
 
     isFocused = computed(() => this.tree?.isFocused(this.value()) ?? false);
 
-    isRtl = computed(() => this.tree?.isRtl() ?? false);
-
     classes = computed(() =>
         cn(
             'select-none',
@@ -102,7 +100,9 @@ export class TreeItemComponent {
         cn(
             'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
             this.isExpanded() && 'rotate-90',
-            this.isRtl() && !this.isExpanded() && 'rotate-180'
+            // CSS, since an item can be created while detached (a closed popover) with no direction to
+            // read; :dir() follows the nearest direction, where `rtl:` also matches any outer one.
+            !this.isExpanded() && '[&:dir(rtl)]:rotate-180'
         )
     );
 
@@ -114,14 +114,17 @@ export class TreeItemComponent {
      */
     onExpandClick(event: MouseEvent): void {
         event.stopPropagation();
+        // A click focuses the button in some browsers, and the tree acts only on its own keys.
+        this.tree?.treeRoot()?.nativeElement.focus({ preventScroll: true });
         this.tree?.toggleExpanded(this.value());
     }
 
     /**
-     * Header row handler, bound to click as well as Enter/Space on the row. Moves the tree's
-     * focused key to this item and toggles its selection — a no-op for selection when the tree's
-     * `selectable` is `'none'`, in which case it only moves focus. Clicking a parent's label does
-     * not expand it; that is the chevron's job ({@link onExpandClick}).
+     * Header row click handler. Moves the tree's focused key to this item and toggles its
+     * selection — a no-op for selection when the tree's `selectable` is `'none'`, in which case
+     * it only moves focus. The row takes no DOM focus of its own, so the click focuses the tree
+     * root, which owns every key. Clicking a parent's label does not expand it; that is the
+     * chevron's job ({@link onExpandClick}).
      */
     onHeaderClick(): void {
         this.tree?.focusedKey.set(this.value());

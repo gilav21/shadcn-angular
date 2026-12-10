@@ -60,8 +60,8 @@ import { EDITOR_IN_DIALOG_DEMO_LOCALES } from './editor-in-dialog-demo.locales';
           </ui-dialog-content>
         </ui-dialog>
 
-        <ui-button (click)="openNative()" (keydown.enter)="openNative()">{{ t().openNativeLabel }}</ui-button>
-        <ui-button (click)="openHighZ()" (keydown.enter)="openHighZ()">{{ t().openHighZLabel }}</ui-button>
+        <ui-button (clicked)="openNative()">{{ t().openNativeLabel }}</ui-button>
+        <ui-button (clicked)="openHighZ()">{{ t().openHighZLabel }}</ui-button>
       </div>
 
       <!-- Native <dialog> opened via showModal() — the top-layer reproducer. -->
@@ -81,7 +81,7 @@ import { EDITOR_IN_DIALOG_DEMO_LOCALES } from './editor-in-dialog-demo.locales';
           [(ngModel)]="content"
         />
         <div class="flex flex-wrap justify-end gap-2">
-          <ui-button (click)="closeNative()" (keydown.enter)="closeNative()">{{ t().closeLabel }}</ui-button>
+          <ui-button (clicked)="closeNative()">{{ t().closeLabel }}</ui-button>
         </div>
       </dialog>
 
@@ -101,7 +101,7 @@ import { EDITOR_IN_DIALOG_DEMO_LOCALES } from './editor-in-dialog-demo.locales';
               [(ngModel)]="content"
             />
             <div class="flex flex-wrap justify-end gap-2">
-              <ui-button (click)="closeHighZ()" (keydown.enter)="closeHighZ()">{{ t().closeLabel }}</ui-button>
+              <ui-button (clicked)="closeHighZ()">{{ t().closeLabel }}</ui-button>
             </div>
           </div>
         </div>

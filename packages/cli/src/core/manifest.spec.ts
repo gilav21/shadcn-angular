@@ -65,6 +65,23 @@ describe('manifest persistence (back-compat)', () => {
   beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'manifest-')); });
   afterEach(async () => { await fs.remove(dir); });
 
+  it('reads a missing lockfile as empty', async () => {
+    expect(await readManifest(dir)).toEqual(emptyManifest());
+  });
+
+  it.each([
+    ['a git conflict', '{\n<<<<<<< HEAD\n"version": 2,\n=======\n"version": 3,\n>>>>>>> branch\n"files": {}\n}\n'],
+    ['a truncated write', '{ "version": 2, "files": { "a.ts": '],
+    ['a trailing comma', '{ "version": 2, "files": {}, }'],
+    ['the wrong shape', '[]'],
+    ['no files object', '{ "version": 2 }'],
+  ])('refuses a lockfile damaged by %s and leaves it as it was', async (...[, text]: [string, string]) => {
+    const file = path.join(dir, MANIFEST_FILENAME);
+    await fs.writeFile(file, text);
+    await expect(readManifest(dir)).rejects.toThrow(/components\.lock\.json is damaged/);
+    expect(await fs.readFile(file, 'utf8')).toBe(text);
+  });
+
   it('round-trips component refs through write then read', async () => {
     const m = emptyManifest();
     recordFile(m, 'button/button.component.ts', 'x', 'button');

@@ -11,6 +11,8 @@
     class="px-3"
     [disabled]="isDisabled()"
     [placeholder]="placeholder()"
+    [elementId]="elementId()"
+    [ariaLabel]="ariaLabel()"
     [lang]="resolvedLocale()"
     [ngModel]="displayValue()"
     (ngModelChange)="onInputChange($event)"

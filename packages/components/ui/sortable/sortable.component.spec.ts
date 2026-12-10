@@ -162,11 +162,15 @@ function restoreDomStubs(): void {
     else delete win.matchMedia;
 }
 
+/** A finger already on the screen, so it is first in `touches` and never the one that grabs. */
+const RESTING_FINGER = { identifier: 1, clientX: 300, clientY: 300 };
+
 /** Build a touch-like event carrying a `touches` array jsdom otherwise lacks. */
-function makeTouchEvent(type: string, clientX: number, clientY: number): TouchEvent {
+function makeTouchEvent(type: string, clientX: number, clientY: number, others: object[] = []): TouchEvent {
     const evt = new Event(type, { bubbles: true, cancelable: true });
-    const point = { clientX, clientY };
-    Object.assign(evt, { touches: [point], changedTouches: [point] });
+    const point = { identifier: 7, clientX, clientY };
+    const lifted = type === 'touchend' || type === 'touchcancel';
+    Object.assign(evt, { touches: lifted ? others : [...others, point], changedTouches: [point] });
     return evt as unknown as TouchEvent;
 }
 
@@ -1197,9 +1201,11 @@ describe('SortableComponent — coverage completion', () => {
         globalThis.dispatchEvent(new MouseEvent('mouseup', { clientX: 3, clientY: 3 }));
         expect(sortable.dragSource()).toBeNull();
 
-        handle.dispatchEvent(makeTouchEvent('touchstart', 4, 4));
+        handle.dispatchEvent(makeTouchEvent('touchstart', 4, 4, [RESTING_FINGER]));
         expect(sortable.dragSource()).toBe(0);
-        globalThis.dispatchEvent(makeTouchEvent('touchend', 4, 4));
+        globalThis.dispatchEvent(makeTouchEvent('touchmove', 4, 24, [RESTING_FINGER]));
+        expect(sortable.dragDelta()).toEqual({ x: 0, y: 20 });
+        globalThis.dispatchEvent(makeTouchEvent('touchend', 4, 24, [RESTING_FINGER]));
         expect(sortable.dragSource()).toBeNull();
 
         document.body.removeChild(f.nativeElement);
@@ -1212,14 +1218,42 @@ describe('SortableComponent — coverage completion', () => {
         const sortable = firstSortable<TestRow>(f);
         const items: NodeListOf<HTMLElement> = f.nativeElement.querySelectorAll('[data-slot="sortable-item"]');
 
-        items[0].dispatchEvent(makeTouchEvent('touchstart', 5, 5));
+        items[0].dispatchEvent(makeTouchEvent('touchstart', 5, 5, [RESTING_FINGER]));
         expect(sortable.dragSource()).toBe(0);
-        globalThis.dispatchEvent(makeTouchEvent('touchmove', 5, 115));
-        globalThis.dispatchEvent(makeTouchEvent('touchend', 5, 115));
+        // A second finger on another row while the first holds one.
+        items[1].dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true, cancelable: true }), {
+            touches: [{ identifier: 7, clientX: 5, clientY: 5 }, { identifier: 9, clientX: 5, clientY: 60 }],
+            changedTouches: [{ identifier: 9, clientX: 5, clientY: 60 }],
+        }));
+        expect(sortable.dragSource()).toBe(0);
+        globalThis.dispatchEvent(makeTouchEvent('touchmove', 5, 115, [RESTING_FINGER]));
+        expect(sortable.dragDelta()).toEqual({ x: 0, y: 110 });
+        globalThis.dispatchEvent(makeTouchEvent('touchend', 5, 115, [RESTING_FINGER]));
         f.detectChanges();
 
         expect(sortable.dragSource()).toBeNull();
         expect(f.componentInstance.rows()[2].name).toBe('Alpha');
+        document.body.removeChild(f.nativeElement);
+    });
+
+    it('a cancelled touch drag reorders nothing and emits nothing', () => {
+        const f = TestBed.createComponent(TestHostComponent);
+        document.body.appendChild(f.nativeElement);
+        f.detectChanges();
+        const sortable = firstSortable<TestRow>(f);
+        const emitted: unknown[] = [];
+        sortable.reorder.subscribe(event => emitted.push(event));
+        const items: NodeListOf<HTMLElement> = f.nativeElement.querySelectorAll('[data-slot="sortable-item"]');
+        const before = f.componentInstance.rows().map(row => row.name);
+
+        items[0].dispatchEvent(makeTouchEvent('touchstart', 5, 5));
+        globalThis.dispatchEvent(makeTouchEvent('touchmove', 5, 115));
+        globalThis.dispatchEvent(makeTouchEvent('touchcancel', 5, 115));
+        f.detectChanges();
+
+        expect(f.componentInstance.rows().map(row => row.name)).toEqual(before);
+        expect(emitted).toEqual([]);
+        expect(sortable.dragSource()).toBeNull();
         document.body.removeChild(f.nativeElement);
     });
 
@@ -1480,6 +1514,54 @@ describe('SortableComponent — coverage completion', () => {
         expect(leaves).toBe(1);
 
         globalThis.dispatchEvent(new MouseEvent('mouseup', { clientX: 350, clientY: 10 }));
+        document.body.removeChild(f.nativeElement);
+    });
+
+    it('a drag that replaces another forgets the list it was hovering', () => {
+        clearRegistry();
+        @Component({
+            selector: 'app-replaced-drag-host',
+            standalone: true,
+            imports: [SortableComponent, SortableItemComponent, SortableItemTemplateDirective],
+            template: `
+                <ui-sortable [(items)]="left" group="rd" listId="L"
+                    style="display:block; position:fixed; left:0px; top:0px; width:200px;">
+                    <ng-template uiSortableItem let-row let-i="index">
+                        <ui-sortable-item [index]="i" style="display:block; height:40px; width:200px;">{{ $any(row).name }}</ui-sortable-item>
+                    </ng-template>
+                </ui-sortable>
+                <ui-sortable [(items)]="right" group="rd" listId="R" (itemLeave)="leaves = leaves + 1"
+                    style="display:block; position:fixed; left:300px; top:0px; width:200px;">
+                    <ng-template uiSortableItem let-row let-i="index">
+                        <ui-sortable-item [index]="i" style="display:block; height:40px; width:200px;">{{ $any(row).name }}</ui-sortable-item>
+                    </ng-template>
+                </ui-sortable>
+            `,
+        })
+        class ReplacedDragHost {
+            readonly left = signal<TestRow[]>([{ id: 1, name: 'A' }, { id: 2, name: 'B' }]);
+            readonly right = signal<TestRow[]>([{ id: 3, name: 'X' }]);
+            leaves = 0;
+        }
+        const f = TestBed.createComponent(ReplacedDragHost);
+        document.body.appendChild(f.nativeElement);
+        f.detectChanges();
+        const items: NodeListOf<HTMLElement> = f.nativeElement.querySelectorAll('ui-sortable')[0].querySelectorAll('[data-slot="sortable-item"]');
+        const press = (item: HTMLElement, clientY: number): void => {
+            item.dispatchEvent(new MouseEvent('mousedown', { clientX: 50, clientY, bubbles: true }));
+        };
+
+        press(items[0], 10);
+        globalThis.dispatchEvent(new MouseEvent('mousemove', { clientX: 350, clientY: 10 }));
+        f.detectChanges();
+        // The release is lost; the next press is a plain click.
+        press(items[1], 50);
+        globalThis.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 50 }));
+        f.detectChanges();
+
+        expect(f.componentInstance.left().map(row => row.name)).toEqual(['A', 'B']);
+        expect(f.componentInstance.right().map(row => row.name)).toEqual(['X']);
+        expect(f.componentInstance.leaves).toBe(1);
         document.body.removeChild(f.nativeElement);
     });
 

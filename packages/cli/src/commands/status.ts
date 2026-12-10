@@ -2,13 +2,13 @@ import chalk from 'chalk';
 import fs from 'fs-extra';
 import { getConfig, getPrefix, type Config } from '../utils/config.js';
 import { resolveProjectPath, aliasToProjectPath } from '../utils/paths.js';
-import { readRootVar, resolveTokenCssPath } from '../utils/styles-vars.js';
+import { readEffectiveVar, resolveTokenCssPath, sheetOf, type Sheet } from '../utils/styles-vars.js';
 import { DENSITY_MULTIPLIERS, COMPONENT_DENSITY_VARS } from './set-density.js';
 import { MOTION_MULTIPLIERS, MOTION_LABELS } from './set-motion.js';
 import { RADIUS_NAMED } from './set-radius.js';
-import { collectDoctorReport, installedComponents } from './doctor.js';
+import { collectDoctorReport } from './doctor.js';
 import { baseColors, themeColors, type BaseColor, type ThemeColor } from '../templates/styles.js';
-import type { AddOptions } from '../core/plan.js';
+import { installedComponents, resolveInstallTargets, type AddOptions } from '../core/plan.js';
 
 export interface StatusReport {
     tokens: {
@@ -40,8 +40,18 @@ export interface StatusReport {
         missingFiles: string[];
         userEdited: string[];
         updateAvailable: string[];
+        conflicted: string[];
         legacy: string[];
+        /** Installed components whose registry copy could not be fetched, so nothing is known about them. */
+        unchecked: string[];
         missingNpmDeps: string[];
+        /** Shared lib files that components need but are absent or behind the registry. */
+        libMissing: string[];
+        libStale: string[];
+        /** Pristine files the registry no longer ships; `doctor --fix` deletes them. */
+        staleFiles: string[];
+        /** Pristine files that moved to another component, as `file → component`; `doctor --fix` migrates them. */
+        relocated: string[];
         healthy: boolean;
     };
     config: {
@@ -97,34 +107,34 @@ export function detectTheme(
     return byBase ?? candidates[0];
 }
 
-function collectDensityOverrides(css: string): Record<string, string> {
+type TokenReader = (varName: string) => string | null;
+
+function collectDensityOverrides(read: TokenReader): Record<string, string> {
     const overrides: Record<string, string> = {};
     for (const [component, varName] of Object.entries(COMPONENT_DENSITY_VARS)) {
-        const value = readRootVar(css, varName);
+        const value = read(varName);
         if (value !== null) overrides[component] = value;
     }
     return overrides;
 }
 
-async function readCss(cssFile: string): Promise<string> {
-    if (await fs.pathExists(cssFile)) {
-        return fs.readFile(cssFile, 'utf-8');
-    }
-    return '';
+async function readSheet(cssFile: string): Promise<Sheet> {
+    const css = await fs.pathExists(cssFile) ? await fs.readFile(cssFile, 'utf-8') : '';
+    return sheetOf(css, cssFile);
 }
 
-function buildTokens(css: string, configuredTheme: string | undefined): StatusReport['tokens'] {
-    const density = readRootVar(css, '--density');
-    const radius = readRootVar(css, '--radius');
-    const motion = readRootVar(css, '--motion');
-    const primary = readRootVar(css, '--primary');
-    const foreground = readRootVar(css, '--foreground');
+function buildTokens(read: TokenReader, configuredTheme: string | undefined): StatusReport['tokens'] {
+    const density = read('--density');
+    const radius = read('--radius');
+    const motion = read('--motion');
+    const primary = read('--primary');
+    const foreground = read('--foreground');
     const motionLevel = levelForMultiplier(MOTION_MULTIPLIERS, motion);
     return {
         density: {
             value: density,
             level: levelForMultiplier(DENSITY_MULTIPLIERS, density),
-            overrides: collectDensityOverrides(css),
+            overrides: collectDensityOverrides(read),
         },
         radius: { value: radius, named: namedRadius(radius) },
         motion: { value: motion, label: motionLevel === null ? null : MOTION_LABELS[motionLevel] },
@@ -143,22 +153,28 @@ export async function statusCore(cwd: string, options: AddOptions): Promise<Stat
     }
     const opts: AddOptions = { ...options, registry: options.registry ?? config.registry };
 
-    const cssPath = await resolveTokenCssPath(resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css)));
-    const css = await readCss(cssPath);
+    const configuredPath = resolveProjectPath(cwd, aliasToProjectPath(config.tailwind.css));
+    const token = await readSheet(await resolveTokenCssPath(configuredPath));
+    const own = await readSheet(configuredPath);
 
     const report = await collectDoctorReport(cwd, config, opts);
-    const targetDir = resolveProjectPath(cwd, aliasToProjectPath(config.aliases.ui || 'src/components/ui'));
-    const installed = await installedComponents(targetDir);
+    const installed = await installedComponents(cwd, resolveInstallTargets(cwd, config));
 
     return {
-        tokens: buildTokens(css, config.tailwind.theme),
+        tokens: buildTokens(varName => readEffectiveVar(own, token, varName), config.tailwind.theme),
         components: {
             installed: installed.length,
             missingFiles: report.missingFiles,
             userEdited: report.userEdited,
             updateAvailable: report.updateAvailable,
+            conflicted: report.conflicted,
             legacy: report.legacy,
+            unchecked: report.unchecked,
             missingNpmDeps: report.missingNpmDeps,
+            libMissing: report.libMissing,
+            libStale: report.libStale,
+            staleFiles: report.stale.filter(e => e.action === 'prune').map(e => e.file),
+            relocated: report.stale.filter(e => e.action === 'migrate').map(e => `${e.file} → ${e.move?.toComponent}`),
             healthy: report.ok,
         },
         config: {
@@ -201,10 +217,16 @@ function printComponents(components: StatusReport['components']): void {
         return;
     }
     listLine('Missing files', components.missingFiles, chalk.yellow);
+    listLine('Unresolved conflict markers', components.conflicted, chalk.red);
     listLine('Locally modified (your edits)', components.userEdited, chalk.yellow);
     listLine('Update available', components.updateAvailable, chalk.cyan);
     listLine('Legacy layout — run `migrate`', components.legacy, chalk.magenta);
+    listLine('Could not check (registry unreachable)', components.unchecked, chalk.red);
     listLine('Missing npm deps', components.missingNpmDeps, chalk.red);
+    listLine('Shared lib files missing', components.libMissing, chalk.yellow);
+    listLine('Shared lib files behind the registry', components.libStale, chalk.cyan);
+    listLine('Stale files the registry no longer ships — run `doctor --fix`', components.staleFiles, chalk.cyan);
+    listLine('Moved to another component — run `doctor --fix`', components.relocated, chalk.cyan);
 }
 
 function printConfig(config: StatusReport['config']): void {

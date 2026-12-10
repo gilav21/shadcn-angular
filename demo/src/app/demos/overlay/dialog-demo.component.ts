@@ -54,7 +54,7 @@ import { DIALOG_DEMO_LOCALES } from './dialog-demo.locales';
             </div>
           </div>
           <ui-dialog-footer>
-            <ui-button (click)="uiDialog.hide()" (keydown.enter)="uiDialog.hide()">{{ t().saveLabel }}</ui-button>
+            <ui-button (clicked)="uiDialog.hide()">{{ t().saveLabel }}</ui-button>
           </ui-dialog-footer>
         </ui-dialog-content>
       </ui-dialog>

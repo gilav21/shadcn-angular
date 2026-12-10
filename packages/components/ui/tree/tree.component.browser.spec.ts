@@ -1,7 +1,10 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { TreeComponent, TreeNode } from './tree.component';
+import { TreeItemComponent } from './sub/tree-item.component';
+import { TreeLabelComponent } from './sub/tree-label.component';
 
 /** Real-browser check: the chevron's mirroring is computed style, which jsdom does not resolve. */
 const data: TreeNode[] = [
@@ -22,11 +25,16 @@ class ChevronHost {
     readonly data = data;
 }
 
-function collapsedChevronRotation(dir: 'ltr' | 'rtl'): string {
+function collapsedChevronRotation(dir: 'ltr' | 'rtl', page: 'ltr' | 'rtl' = dir): string {
     TestBed.configureTestingModule({ imports: [ChevronHost] });
     const fixture = TestBed.createComponent(ChevronHost);
+    const element = fixture.nativeElement as HTMLElement;
+    // Built while detached, as the content of a closed popover is.
+    element.remove();
+    element.dir = page;
     fixture.componentInstance.dir.set(dir);
     fixture.detectChanges();
+    document.body.appendChild(element);
     const chevron = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="tree-item"] button')!;
     // The chevron transitions its rotation; read the settled value.
     for (const animation of chevron.getAnimations()) animation.finish();
@@ -38,6 +46,8 @@ describe('Tree RTL rendering (browser)', () => {
         expect(collapsedChevronRotation('ltr')).toBe('none');
         TestBed.resetTestingModule();
         expect(collapsedChevronRotation('rtl')).toBe('180deg');
+        TestBed.resetTestingModule();
+        expect(collapsedChevronRotation('ltr', 'rtl')).toBe('none');
     });
 });
 
@@ -100,5 +110,86 @@ describe('Tree keyboard navigation in a scroll container (browser)', () => {
 
         fixture.destroy();
         fixture.nativeElement.remove();
+    });
+});
+
+@Component({
+    template: `
+        <ui-tree selectable="single">
+            <ui-tree-item value="src">
+                <ui-tree-label>src</ui-tree-label>
+                <ui-tree-item value="main"><ui-tree-label>main.ts</ui-tree-label></ui-tree-item>
+            </ui-tree-item>
+            <ui-tree-item value="notes">
+                <ui-tree-label>
+                    notes.md
+                    <input aria-label="Rename" />
+                    <button type="button" (click)="$event.stopPropagation(); shared = shared + 1">Share</button>
+                </ui-tree-label>
+            </ui-tree-item>
+        </ui-tree>
+    `,
+    imports: [TreeComponent, TreeItemComponent, TreeLabelComponent],
+})
+class ControlTreeHost {
+    shared = 0;
+}
+
+async function renderControlTree() {
+    const fixture = TestBed.createComponent(ControlTreeHost);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const item = (key: string): HTMLElement => root.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
+    return {
+        fixture,
+        item,
+        tree: root.querySelector<HTMLElement>('[role="tree"]')!,
+        row: (key: string): HTMLElement => item(key).firstElementChild as HTMLElement,
+    };
+}
+
+/** Only a real browser moves focus on a click and turns keys into a control's own action. */
+describe('Tree keyboard ownership (browser)', () => {
+    it('takes focus itself when a row is clicked, so one press toggles that node once', async () => {
+        const { fixture, item, row, tree } = await renderControlTree();
+
+        await userEvent.click(row('src').querySelector('[data-slot="tree-label"]')!);
+        expect(document.activeElement).toBe(tree);
+        expect(getComputedStyle(tree).boxShadow).toBe('none');
+
+        await userEvent.keyboard('{Enter}');
+        await fixture.whenStable();
+        expect(item('src').dataset['selected']).toBe('false');
+
+        await userEvent.keyboard(' ');
+        await fixture.whenStable();
+        expect(item('src').dataset['selected']).toBe('true');
+    });
+
+    it('keeps the arrow keys after the chevron is clicked', async () => {
+        const { fixture, item, row } = await renderControlTree();
+
+        await userEvent.click(row('src').querySelector('button')!);
+        await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+        await fixture.whenStable();
+
+        expect(item('main').dataset['focused']).toBe('true');
+    });
+
+    it('leaves the keys of a control inside a node to that control', async () => {
+        const { fixture, item, tree } = await renderControlTree();
+        const field = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+        const share = item('notes').querySelector('button')!;
+
+        field.focus();
+        await userEvent.keyboard('a *b{Enter}');
+        share.focus();
+        await userEvent.keyboard('{Enter} ');
+        await fixture.whenStable();
+
+        expect(field.value).toBe('a *b');
+        expect(fixture.componentInstance.shared).toBe(2);
+        expect(tree.getAttribute('aria-activedescendant')).toBeNull();
+        expect(item('src').dataset['expanded']).toBe('false');
     });
 });

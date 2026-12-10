@@ -1597,23 +1597,67 @@ describe('DataTableComponent', () => {
         expect(component.cellRange()).toBeNull();
     });
 
-    it('drives a touch-based range drag via onPointerDrag', () => {
+    it('drives a touch-based range drag from the held finger, not one already resting', () => {
         fixture.componentRef.setInput('enableCellRangeSelection', true);
         fixture.detectChanges();
 
         const targetCell = cellEl(2, 'name');
+        const startCell = cellEl(0, 'id');
         const doc = document as Document & { elementFromPoint?: (x: number, y: number) => Element | null };
-        doc.elementFromPoint = () => targetCell;
+        doc.elementFromPoint = (x: number) => (x === 10 ? startCell : targetCell);
 
-        cellEl(0, 'id').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-        const rect = targetCell.getBoundingClientRect();
-        const touchMove = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
-            touches: [{ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }],
-        }) as unknown as TouchEvent;
-        globalThis.dispatchEvent(touchMove);
+        const resting = { identifier: 1, clientX: 5, clientY: 500 };
+        const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 10 });
+        const touch = (type: string, touches: object[], changedTouches: object[]): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches });
+
+        vi.useFakeTimers();
+        try {
+            component.scrollContainerRef()!.nativeElement.dispatchEvent(touch('touchstart', [finger(10)], [finger(10)]));
+            vi.advanceTimersByTime(500);
+        } finally {
+            vi.useRealTimers();
+        }
+        globalThis.dispatchEvent(touch('touchend', [finger(10)], [resting]));
+        globalThis.dispatchEvent(touch('touchmove', [resting, finger(40)], [finger(40)]));
 
         expect(component.cellRange()).toEqual({ startRow: 0, startCol: 'id', endRow: 2, endCol: 'name' });
-        globalThis.dispatchEvent(new MouseEvent('mouseup'));
+        globalThis.dispatchEvent(touch('touchend', [], [finger(40)]));
+    });
+
+    it.each([
+        { rows: 'unchanged', kept: undefined, endRow: 1 },
+        { rows: 'cut to one meanwhile', kept: 1, endRow: 0 },
+    ])('a cancelled touch range drag puts the previous selection and focus back, rows $rows', ({ kept, endRow }) => {
+        fixture.componentRef.setInput('enableCellRangeSelection', true);
+        fixture.detectChanges();
+        const doc = document as Document & { elementFromPoint?: (x: number, y: number) => Element | null };
+        // The press lands on an unselected cell: a hold on a selected one starts no drag.
+        doc.elementFromPoint = (x: number) => (x === 10 ? cellEl(1, 'name') : cellEl(2, 'name'));
+        const range = { startRow: 0, startCol: 'id', endRow: 1, endCol: 'id' };
+        component.focusedCell.set({ rowIndex: 0, columnKey: 'id' });
+        component.cellRange.set(range);
+        const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 10 });
+        const touch = (type: string, touches: object[], changedTouches: object[]): Event =>
+            Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches });
+
+        vi.useFakeTimers();
+        try {
+            component.scrollContainerRef()!.nativeElement.dispatchEvent(touch('touchstart', [finger(10)], [finger(10)]));
+            vi.advanceTimersByTime(500);
+        } finally {
+            vi.useRealTimers();
+        }
+        globalThis.dispatchEvent(touch('touchmove', [finger(40)], [finger(40)]));
+        expect(component.cellRange()).toEqual({ startRow: 1, startCol: 'name', endRow: 2, endCol: 'name' });
+        if (kept !== undefined) {
+            fixture.componentRef.setInput('data', component.data().slice(0, kept));
+            fixture.detectChanges();
+        }
+        globalThis.dispatchEvent(touch('touchcancel', [], [finger(40)]));
+
+        expect(component.cellRange()).toEqual({ ...range, endRow });
+        expect(component.focusedCell()).toEqual({ rowIndex: 0, columnKey: 'id' });
     });
 
     it('starts a range drag on long-press when cell range selection is enabled', () => {
@@ -4412,6 +4456,7 @@ describe('DataTableComponent - Keyboard navigation extras', () => {
         expect(component.focusedCell()?.columnKey).toBe('score');
 
         fixture.nativeElement.setAttribute('dir', 'rtl');
+        fixture.nativeElement.style.direction = 'rtl';
         component.focusedCell.set({ rowIndex: 1, columnKey: 'name' });
         press('ArrowRight');
         expect(component.focusedCell()?.columnKey).toBe('id');
@@ -4680,25 +4725,38 @@ describe('DataTableComponent - Cell flash', () => {
         fixture.detectChanges();
     });
 
-    it('flashes "up" when a numeric value increases and "down" when it decreases', () => {
+    /** The `data-flash` of the rendered cell, `''` when it is not flashing. Row ids are 1-based row numbers. */
+    const flashOf = (rowId: string, column: string): string => {
+        fixture.detectChanges();
+        const cell = fixture.nativeElement.querySelector(
+            `[data-row-index="${Number(rowId) - 1}"] [data-column="${column}"]`) as HTMLElement;
+        return cell.dataset['flash'] ?? '';
+    };
+
+    // A duration that is not above 0 has no pulse to run, and must not break the update.
+    it.each([500, -1, Number.NaN])('flashes "up" on an increase and "down" on a decrease, cellFlashDuration %s', (duration) => {
+        fixture.componentRef.setInput('cellFlashDuration', duration);
         const next = structuredClone(NUM_DATA);
         next[0] = { ...next[0], score: 999 }; // Alice 30 -> 999 (up)
         next[1] = { ...next[1], score: 1 };   // Bob 10 -> 1 (down)
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
-        expect(component.getCellFlashClass('1', 'score')).toContain('green');
-        expect(component.getCellFlashClass('2', 'score')).toContain('flash-down');
-        expect(component.getCellFlashClass('2', 'score')).toContain('red');
+        expect(flashOf('1', 'score')).toBe('up');
+        expect(flashOf('2', 'score')).toBe('down');
     });
 
-    it('flashes "changed" for non-numeric value changes', () => {
+    it('flashes "changed" unless one number became a bigger or a smaller one', () => {
         const next = structuredClone(NUM_DATA);
         next[0] = { ...next[0], name: 'Alicia' };
+        // Cleared, blanked, and rewritten as the same number in another type.
+        next[1] = { ...next[1], score: null as unknown as number };
+        next[2] = { ...next[2], score: '' as unknown as number };
+        next[3] = { ...next[3], score: '20.0' as unknown as number };
         component.data.set(next);
         fixture.detectChanges();
-        expect(component.getCellFlashClass('1', 'name')).toContain('flash-changed');
+        expect([flashOf('1', 'name'), flashOf('2', 'score'), flashOf('3', 'score'), flashOf('4', 'score')])
+            .toEqual(['changed', 'changed', 'changed', 'changed']);
     });
 
     it('does not flash the cells that did not change', () => {
@@ -4707,16 +4765,23 @@ describe('DataTableComponent - Cell flash', () => {
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).not.toBe('');
-        expect(component.getCellFlashClass('1', 'name')).toBe('');
-        expect(component.getCellFlashClass('2', 'score')).toBe('');
+        expect(flashOf('1', 'score')).toBe('up');
+        expect(flashOf('1', 'name')).toBe('');
+        expect(flashOf('2', 'score')).toBe('');
     });
 
     it('skips columns with enableCellFlash=false and special (underscore-prefixed) accessor keys', () => {
+        let reads = 0;
+        /** An opted-out column may hold something large: its content is never walked. */
+        const history = { get entries(): string[] { reads++; return []; } };
         fixture.componentRef.setInput('columns', [
             { accessorKey: 'id', header: 'ID' },
             { accessorKey: 'name', header: 'Name' },
             { accessorKey: 'score', header: 'Score', enableCellFlash: false },
+            {
+                accessorKey: 'history' as keyof NumRow, header: 'History', enableCellFlash: false,
+                accessorFn: () => history, cell: () => '',
+            },
             { accessorKey: '_internal' as keyof NumRow, header: 'Internal', accessorFn: (r: NumRow) => r.score },
         ] as ColumnDef<NumRow>[]);
         fixture.detectChanges();
@@ -4726,8 +4791,153 @@ describe('DataTableComponent - Cell flash', () => {
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).toBe('');
-        expect(component.getCellFlashClass('1', '_internal')).toBe('');
+        expect(flashOf('1', 'score')).toBe('');
+        expect(flashOf('1', '_internal')).toBe('');
+        expect(reads).toBe(0);
+    });
+
+    it('gives every changed cell its own full window, restarted by a repeat change', () => {
+        vi.useFakeTimers();
+        try {
+            fixture.componentRef.setInput('cellFlashDuration', 50);
+            const rows = structuredClone(NUM_DATA);
+            const change = (index: number, score: number): void => {
+                rows[index] = { ...rows[index], score };
+                component.data.set([...rows]);
+                fixture.detectChanges();
+            };
+            const flashes = (): string[] => [flashOf('1', 'score'), flashOf('2', 'score')];
+
+            change(0, 999);
+            vi.advanceTimersByTime(30);
+            change(1, 999);
+            expect(flashes()).toEqual(['up', 'up']);
+            change(0, 1000);
+            expect(flashes()).toEqual(['up', 'up']);
+            change(0, 1);
+
+            vi.advanceTimersByTime(40);
+            expect(flashes()).toEqual(['down', 'up']);
+            vi.advanceTimersByTime(10);
+            expect(flashes()).toEqual(['', '']);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('compares what a re-fetched cell holds, reading dotted keys as the table renders them', () => {
+        /** A decimal library's shape: both `valueOf` and `toJSON` give the digits as a string. */
+        class Decimal {
+            constructor(private readonly digits: string) {}
+            valueOf(): string { return this.digits; }
+            toJSON(): string { return this.digits; }
+        }
+        /** Nothing to read from outside: serialized, every instance is `{}`. */
+        class Account {
+            readonly #owner: string;
+            constructor(owner: string) { this.#owner = owner; }
+            toString(): string { return this.#owner; }
+        }
+        /** As Temporal objects do, refuses to become a primitive. */
+        class Instant {
+            valueOf(): never { throw new TypeError('use compare()'); }
+        }
+        const kept = new Account('Ada');
+        const cyclic: { self?: unknown } = {};
+        cyclic.self = cyclic;
+        /** A fetch of its own: one object it refers to twice. */
+        const lines = (line = { qty: 1 }) => [line, line];
+        const fetch = (changed: boolean) => ({
+            id: '1',
+            history: [new Date('2026-01-05')],
+            lines: lines(),
+            codes: [changed ? '7' : 7],
+            placed: new Date('2026-01-05'),
+            shipped: new Date(changed ? '2026-01-09' : '2026-01-06'),
+            ratio: Number.NaN,
+            quote: { price: changed ? 11 : 10 },
+            tags: ['rush'],
+            meta: changed ? { b: 2, a: 1 } : { a: 1, b: 2 },
+            roles: new Set(changed ? ['write', 'read'] : ['read', 'write']),
+            labels: new Set(changed ? ['a', 'b'] : ['a']),
+            prices: new Map(changed ? [['eur', 2], ['usd', 1]] : [['usd', 1], ['eur', 2]]),
+            stock: new Map([['berlin', changed ? 4 : 5]]),
+            filters: { picked: new Set([changed ? 'open' : 'closed']) },
+            total: new Decimal(changed ? '10.25' : '9.50'),
+            fee: new Decimal('2.00'),
+            owner: new Account(changed ? 'Grace' : 'Ada'),
+            reviewer: kept,
+            due: new Instant(),
+            node: cyclic,
+        });
+        const expected = {
+            history: '', lines: '', codes: 'changed', placed: '', shipped: 'up', ratio: '', 'quote.price': 'up', tags: '', meta: '', roles: '', labels: 'changed',
+            prices: '', stock: 'changed', filters: 'changed', total: 'up', fee: '', owner: 'changed', reviewer: '',
+            due: 'changed', node: '',
+        };
+        fixture.componentRef.setInput('columns', Object.keys(expected).map(key => ({ accessorKey: key, header: key, cell: () => key })));
+        fixture.componentRef.setInput('data', [fetch(false)]);
+        fixture.componentRef.setInput('enableCellFlash', false);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('enableCellFlash', true);
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('data', [fetch(true)]);
+
+        expect(Object.fromEntries(Object.keys(expected).map(column => [column, flashOf('1', column)]))).toEqual(expected);
+    });
+
+    it('flashes a changed sub-row', () => {
+        const child = { id: '8', name: 'Child', score: 1 };
+        /** As an API marks a leaf: `children` holds something that is no list. */
+        const leaf = { id: '9', name: 'Leaf', score: 1, children: false };
+        const tree = (score: number) => [{
+            id: '7', name: 'Parent', score: 5, owner: { name: `Ada ${score}` }, children: [
+                // From the second fetch the child has an owner too: nothing was there to have changed from.
+                { ...child, score, ...(score > 1 && { owner: { name: 'Bo' } }) },
+                { ...leaf, score },
+            ],
+        }];
+        /** Written for parent rows, whose cells alone call it: a leaf has no owner, and a template draws its cell. */
+        const owner = {
+            accessorKey: 'owner' as keyof NumRow, header: 'Owner', cell: () => '',
+            accessorFn: (row: NumRow) => (row as unknown as { owner: { name: string } }).owner.name,
+        };
+        fixture.componentRef.setInput('columns', [...NUM_COLUMNS, owner]);
+        fixture.componentRef.setInput('enableSubRows', true);
+        fixture.componentRef.setInput('data', tree(1));
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('data', tree(2));
+        fixture.detectChanges();
+
+        expect(Array.from(component.flashingCells(), ([key, flash]) => [key, flash.direction])).toEqual([['7:owner', 'changed'], ['8:score', 'up'], ['9:score', 'up']]);
+    });
+
+    it('drops its tints when turned off, and does not flash what changed meanwhile', () => {
+        const change = (score: number): void => {
+            const next = structuredClone(NUM_DATA);
+            next[0] = { ...next[0], score };
+            component.data.set(next);
+            fixture.detectChanges();
+        };
+        change(999);
+
+        fixture.componentRef.setInput('enableCellFlash', false);
+        expect(flashOf('1', 'score')).toBe('');
+
+        change(1);
+        fixture.componentRef.setInput('enableCellFlash', true);
+        expect(flashOf('1', 'score')).toBe('');
+    });
+
+    it('does not flash a column that was just added', () => {
+        fixture.componentRef.setInput('columns', NUM_COLUMNS.filter(col => col.accessorKey !== 'score'));
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('columns', NUM_COLUMNS);
+
+        expect(flashOf('1', 'score')).toBe('');
     });
 
     // Scaled like the flash animation; at --motion 0 the still tint keeps the full window.
@@ -4745,13 +4955,13 @@ describe('DataTableComponent - Cell flash', () => {
             component.data.set(next);
             fixture.detectChanges();
 
-            expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
+            expect(flashOf('1', 'score')).toBe('up');
 
             vi.advanceTimersByTime(window - 1);
-            expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
+            expect(flashOf('1', 'score')).toBe('up');
 
             vi.advanceTimersByTime(1);
-            expect(component.getCellFlashClass('1', 'score')).toBe('');
+            expect(flashOf('1', 'score')).toBe('');
         } finally {
             document.documentElement.style.removeProperty('--motion');
             vi.useRealTimers();
@@ -4770,7 +4980,7 @@ describe('DataTableComponent - Cell flash', () => {
         component.data.set(next);
         fixture.detectChanges();
 
-        expect(component.getCellFlashClass('1', 'score')).toContain('flash-up');
+        expect(flashOf('1', 'score')).toBe('up');
     });
 });
 
@@ -5336,8 +5546,10 @@ describe('DataTableComponent - Tree row drag (tree mode)', () => {
             const container = component.scrollContainerRef()!.nativeElement;
             // Shorter than the four rows, so there is something to scroll (the container is a flex child of the host).
             Object.assign(container.style, { flex: 'none', height: '60px', maxHeight: '60px', overflow: 'auto' });
+            // Given explicitly: without layout there is no bottom edge to be near.
+            vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 60 } as DOMRect);
             startDrag(T_DATA[0]);
-            over(1, container.getBoundingClientRect().bottom - 5); // inside the dragged node's own subtree, at the bottom edge
+            over(1, 55); // inside the dragged node's own subtree, at the bottom edge
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             expect(container.scrollTop).toBeGreaterThan(0);
         });
@@ -5504,13 +5716,30 @@ describe('DataTableComponent - Column resize drag', () => {
         fixture.detectChanges();
     });
 
+    it('starts no column resize from a right or middle press on the handle', () => {
+        // The first handle is the ID column's.
+        const handle = fixture.nativeElement.querySelector('[role="separator"]') as HTMLElement;
+        const drag = (button: number): void => {
+            handle.dispatchEvent(new MouseEvent('mousedown', { button, clientX: 100, bubbles: true, cancelable: true }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true }));
+            document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+        };
+
+        drag(1);
+        drag(2);
+        expect(component.columnWidths()).toEqual({});
+
+        drag(0);
+        expect(component.columnWidths()['id']).toBeDefined();
+    });
+
     it('resizing a width-less column starts from its rendered width, or 150px when there is no container or header cell to measure', () => {
         const scoreCell = fixture.nativeElement.querySelector('[data-column="score"]') as HTMLElement;
         Object.defineProperty(scoreCell, 'offsetWidth', { configurable: true, value: 180 });
         let scoreCol = component.enhancedColumns().find((c) => c.accessorKey === 'score')!;
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), scoreCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         expect(component.columnWidths()['score']).toBe('240px');
 
         component.columnWidths.set({});
@@ -5518,8 +5747,8 @@ describe('DataTableComponent - Column resize drag', () => {
         vi.spyOn(component, 'scrollContainerRef').mockReturnValue(undefined as never);
         try {
             component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), scoreCol);
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             expect(component.columnWidths()['score']).toBe('210px');
         } finally {
             vi.restoreAllMocks();
@@ -5531,8 +5760,8 @@ describe('DataTableComponent - Column resize drag', () => {
         vi.spyOn(component, 'scrollContainerRef').mockReturnValue({ nativeElement: headerlessContainer } as never);
         try {
             component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), scoreCol);
-            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
-            document.dispatchEvent(new MouseEvent('mouseup'));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
+            document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
             expect(component.columnWidths()['score']).toBe('210px');
         } finally {
             vi.restoreAllMocks();
@@ -5545,10 +5774,10 @@ describe('DataTableComponent - Column resize drag', () => {
         const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
 
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160 })); // +60
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true })); // +60
         expect(component.columnWidths()['id']).toBe('160px');
 
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         expect(resizeSpy).toHaveBeenCalledWith(expect.objectContaining({
             columnKey: 'id',
             newWidth: '160px',
@@ -5563,17 +5792,21 @@ describe('DataTableComponent - Column resize drag', () => {
         const resizeSpy = vi.fn();
         component.columnResize.subscribe(resizeSpy);
         const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
-        const touchStart = { touches: [{ clientX: 100 }], preventDefault: vi.fn(), stopPropagation: vi.fn() } as unknown as TouchEvent;
+        const point = { identifier: 7, clientX: 100, clientY: 0 };
+        const touchStart = {
+            touches: [point], changedTouches: [point], targetTouches: [point],
+            preventDefault: vi.fn(), stopPropagation: vi.fn(),
+        } as unknown as TouchEvent;
 
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         component.onResizeTouchStart(touchStart, idCol);
-        document.dispatchEvent(new TouchEvent('touchend'));
+        document.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
         expect(resizeSpy).not.toHaveBeenCalled();
 
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 130 }));
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 130, bubbles: true }));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
         expect(resizeSpy).toHaveBeenCalledTimes(1);
         expect(resizeSpy).toHaveBeenCalledWith({ columnKey: 'id', oldWidth: '100px', newWidth: '130px' });
     });
@@ -5581,29 +5814,66 @@ describe('DataTableComponent - Column resize drag', () => {
     it('clamps the column width to its minWidth', () => {
         const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
-        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0 })); // -100 -> clamps
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 0, bubbles: true })); // -100 -> clamps
         expect(component.columnWidths()['id']).toBe('60px');
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
-    it('touch drag resizes the column', () => {
+    const resting = { identifier: 1, clientX: 900, clientY: 0 };
+    const finger = (clientX: number, identifier = 7) => ({ identifier, clientX, clientY: 0 });
+    const touch = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            touches, changedTouches, targetTouches: changedTouches,
+        }) as unknown as TouchEvent;
+
+    it('a touch resize follows its own finger, with another resting and a second one on a handle', () => {
         const nameCol = component.enhancedColumns().find((c) => c.accessorKey === 'name')!;
-        const touchStart = {
-            touches: [{ clientX: 100 }],
-            preventDefault: vi.fn(),
-            stopPropagation: vi.fn(),
-        } as unknown as TouchEvent;
-        component.onResizeTouchStart(touchStart, nameCol);
+        const idCol = component.enhancedColumns().find((c) => c.accessorKey === 'id')!;
+        const second = finger(500, 9);
+        component.onResizeTouchStart(touch('touchstart', [resting, finger(100)], [finger(100)]), nameCol);
+        component.onResizeTouchStart(touch('touchstart', [resting, finger(100), second], [second]), idCol);
         expect(component.isResizingColumn(nameCol)).toBe(true);
 
-        const move = new TouchEvent('touchmove');
-        Object.defineProperty(move, 'touches', { value: [{ clientX: 250 }] });
+        const move = touch('touchmove', [resting, finger(250), second], [finger(250)]);
         document.dispatchEvent(move);
+        document.dispatchEvent(touch('touchend', [resting, finger(250)], [second]));
         // name starts at 200px, delta = 250 - 100 = +150 -> 350px
         expect(component.columnWidths()['name']).toBe('350px');
+        expect(move.defaultPrevented).toBe(true);
+        expect(component.isResizingColumn(nameCol)).toBe(true);
 
-        document.dispatchEvent(new TouchEvent('touchend'));
+        document.dispatchEvent(touch('touchend', [resting], [finger(250)]));
         expect(component.isResizingColumn(nameCol)).toBe(false);
+    });
+
+    it('a cancelled touch resize puts the width back and reports nothing', () => {
+        const resizeSpy = vi.fn();
+        component.columnResize.subscribe(resizeSpy);
+        const nameCol = component.enhancedColumns().find((c) => c.accessorKey === 'name')!;
+        component.onResizeTouchStart(touch('touchstart', [finger(100)], [finger(100)]), nameCol);
+        document.dispatchEvent(touch('touchmove', [finger(250)], [finger(250)]));
+        expect(component.columnWidths()['name']).toBe('350px');
+
+        document.dispatchEvent(touch('touchcancel', [], [finger(250)]));
+
+        expect(component.columnWidths()).toEqual({});
+        expect(component.isResizingColumn(nameCol)).toBe(false);
+        expect(document.body.style.cursor).toBe('');
+        expect(resizeSpy).not.toHaveBeenCalled();
+    });
+
+    it('a resize that replaces an unreleased one reports it first', () => {
+        const resizeSpy = vi.fn();
+        component.columnResize.subscribe(resizeSpy);
+        const [idCol, nameCol] = ['id', 'name'].map((key) => component.enhancedColumns().find((c) => c.accessorKey === key)!);
+
+        component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
+        document.dispatchEvent(new MouseEvent('mousemove', { clientX: 160, bubbles: true }));
+        // The release is lost; the next press is on another column's handle.
+        component.onResizeStart(new MouseEvent('mousedown', { clientX: 300 }), nameCol);
+
+        expect(resizeSpy.mock.calls).toEqual([[{ columnKey: 'id', oldWidth: '100px', newWidth: '160px' }]]);
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('resizeLineClass reflects active vs idle state', () => {
@@ -5611,7 +5881,7 @@ describe('DataTableComponent - Column resize drag', () => {
         expect(component.resizeLineClass(idCol)).toContain('bg-transparent');
         component.onResizeStart(new MouseEvent('mousedown', { clientX: 100 }), idCol);
         expect(component.resizeLineClass(idCol)).toContain('bg-primary/70');
-        document.dispatchEvent(new MouseEvent('mouseup'));
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
     it('onResizeDoubleClick prevents default/propagation and auto-fits the column', () => {
@@ -6864,21 +7134,61 @@ describe('DataTableComponent fill handle (B1)', () => {
         expect(component.isCellInFillPreview(2, 'n')).toBe(true);
         expect(component.isCellInFillPreview(3, 'n')).toBe(true);
         expect(component.isCellInFillPreview(2, 'label')).toBe(false);
-        component['_onFillEnd']();
+        document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     });
 
-    it('extends the fill preview from a touch drag', () => {
-        const rowEl = fixture.debugElement.query(By.css('[data-row-index="2"]')).nativeElement as HTMLElement;
+    const finger = (clientY: number, identifier = 7) => ({ identifier, clientX: 5, clientY });
+    const resting = { identifier: 1, clientX: 900, clientY: 0 };
+    const touch = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+        Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
+    /** The row under a point is its `clientY`; a resting finger (y 0) is over row 0. */
+    const rowsByPoint = (): void => {
         const doc = document as Document & { elementFromPoint?: (x: number, y: number) => Element | null };
-        doc.elementFromPoint = () => rowEl;
+        doc.elementFromPoint = (...[, y]) => fixture.debugElement.query(By.css(`[data-row-index="${y}"]`)).nativeElement as HTMLElement;
         component.focusedCell.set({ rowIndex: 0, columnKey: 'n' });
-        component.onFillHandleStart(new MouseEvent('mousedown'));
-        const touchMove = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
-            touches: [{ clientX: 5, clientY: 5 }],
-        }) as unknown as TouchEvent;
-        document.dispatchEvent(touchMove);
-        expect(component['_fillPreviewEndRow']()).toBe(2);
-        component['_onFillEnd']();
+    };
+
+    it('a right or middle press on the fill handle writes no cell', () => {
+        rowsByPoint();
+        component.fillHandlePosition.set({ top: 12, left: 34 });
+        fixture.detectChanges();
+        const handle = fixture.nativeElement.querySelector('[data-slot="fill-handle"]') as HTMLElement;
+        const before = structuredClone(component.data());
+
+        for (const button of [1, 2]) {
+            handle.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, cancelable: true }));
+            document.dispatchEvent(new MouseEvent('mousemove', { clientX: 5, clientY: 3, bubbles: true }));
+            expect(component.isCellInFillPreview(2, 'n')).toBe(false);
+            document.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true }));
+        }
+
+        expect(component.data()).toEqual(before);
+    });
+
+    it('a touch fill drag follows its own finger and fills on that finger leaving', () => {
+        rowsByPoint();
+        const second = finger(1, 9);
+        component.onFillHandleStart(touch('touchstart', [resting, finger(0)], [finger(0)]));
+        component.onFillHandleStart(touch('touchstart', [resting, finger(0), second], [second]));
+
+        document.dispatchEvent(touch('touchmove', [resting, finger(3), second], [finger(3)]));
+        document.dispatchEvent(touch('touchend', [resting, finger(3)], [second]));
+        expect(component.isCellInFillPreview(3, 'n')).toBe(true);
+        expect(component.data().map((r) => r.n)).toEqual([1, 2, 0, 0]);
+
+        document.dispatchEvent(touch('touchend', [resting], [finger(3)]));
+        expect(component.data().map((r) => r.n)).toEqual([1, 1, 1, 1]);
+    });
+
+    it('a cancelled touch fill drag fills nothing', () => {
+        rowsByPoint();
+        component.onFillHandleStart(touch('touchstart', [finger(0)], [finger(0)]));
+        document.dispatchEvent(touch('touchmove', [finger(3)], [finger(3)]));
+
+        document.dispatchEvent(touch('touchcancel', [], [finger(3)]));
+
+        expect(component.isCellInFillPreview(3, 'n')).toBe(false);
+        expect(component.data().map((r) => r.n)).toEqual([1, 2, 0, 0]);
     });
 
     it('is a no-op with no fillSeries emitted when the column has no valueSetter', () => {
@@ -6912,17 +7222,6 @@ describe('DataTableComponent fill handle (B1)', () => {
         const spy = vi.spyOn(evt, 'preventDefault');
         component.onFillHandleStart(evt);
         expect(spy).not.toHaveBeenCalled();
-    });
-
-    it('_onFillMove ignores move events with no coordinate (empty touch list)', () => {
-        component.focusedCell.set({ rowIndex: 0, columnKey: 'n' });
-        component.onFillHandleStart(new MouseEvent('mousedown'));
-        const touchMove = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), {
-            touches: [],
-        }) as unknown as TouchEvent;
-        document.dispatchEvent(touchMove);
-        expect(component['_fillPreviewEndRow']()).toBe(0);
-        component['_onFillEnd']();
     });
 });
 

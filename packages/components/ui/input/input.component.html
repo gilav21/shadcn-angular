@@ -60,7 +60,7 @@
     }
     @if (loading()) {
       <div [class]="spinnerClasses()">
-        <ui-spinner size="xs" />
+        <ui-spinner size="xs" [locale]="spinnerLocale()" />
       </div>
     }
     @if (suffix() && !loading()) {

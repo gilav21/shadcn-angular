@@ -21,7 +21,8 @@ import { setDensityCore, DENSITY_MULTIPLIERS } from '../src/commands/set-density
 import { setRadiusCore, RADIUS_NAMED } from '../src/commands/set-radius.js';
 import { setMotionCore, MOTION_MULTIPLIERS, MOTION_LABELS } from '../src/commands/set-motion.js';
 import { changeThemeCore, VALID_THEMES } from '../src/commands/change-theme.js';
-import { readBlockVar } from '../src/utils/styles-vars.js';
+import { readBlockVar, type Sheet } from '../src/utils/styles-vars.js';
+import { getStylesTemplate } from '../src/templates/styles.js';
 import {
     BASE_COLORS,
     buildThemeCss,
@@ -39,11 +40,14 @@ import {
     type ThemeSettings,
 } from '../../../demo/src/app/docs/theme-tokens.js';
 
+const asCss = (css: string): Sheet => ({ css, syntax: 'css' });
+
 const temps: string[] = [];
 
 /**
- * A minimal initialised project: `components.json` plus a `tailwind.css` whose
- * `:root` / `.dark` blocks hold the tokens the CLI edits in place.
+ * A minimal initialised project: `components.json` plus the token file `init`
+ * writes for the configured base colour. An accent theme leaves the base colours
+ * alone, so only that file shows what the two agree on.
  */
 function project(): string {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'theme-parity-'));
@@ -55,56 +59,9 @@ function project(): string {
     }));
     const src = path.join(dir, 'src');
     fs.mkdirSync(src, { recursive: true });
-    fs.writeFileSync(path.join(src, 'styles.css'), TOKEN_CSS);
+    fs.writeFileSync(path.join(src, 'styles.css'), getStylesTemplate('neutral', 'zinc'));
     return dir;
 }
-
-/** Enough of the real token file for the CLI's in-place edits to land. */
-const TOKEN_CSS = `:root {
-  --background: oklch(0 0 0);
-  --foreground: oklch(0 0 0);
-  --card: oklch(0 0 0);
-  --card-foreground: oklch(0 0 0);
-  --popover: oklch(0 0 0);
-  --popover-foreground: oklch(0 0 0);
-  --primary: oklch(0 0 0);
-  --primary-foreground: oklch(0 0 0);
-  --secondary: oklch(0 0 0);
-  --secondary-foreground: oklch(0 0 0);
-  --muted: oklch(0 0 0);
-  --muted-foreground: oklch(0 0 0);
-  --accent: oklch(0 0 0);
-  --accent-foreground: oklch(0 0 0);
-  --destructive: oklch(0 0 0);
-  --border: oklch(0 0 0);
-  --input: oklch(0 0 0);
-  --ring: oklch(0 0 0);
-  --radius: 0.625rem;
-  --density: 1;
-  --motion: 1;
-}
-
-.dark {
-  --background: oklch(0 0 0);
-  --foreground: oklch(0 0 0);
-  --card: oklch(0 0 0);
-  --card-foreground: oklch(0 0 0);
-  --popover: oklch(0 0 0);
-  --popover-foreground: oklch(0 0 0);
-  --primary: oklch(0 0 0);
-  --primary-foreground: oklch(0 0 0);
-  --secondary: oklch(0 0 0);
-  --secondary-foreground: oklch(0 0 0);
-  --muted: oklch(0 0 0);
-  --muted-foreground: oklch(0 0 0);
-  --accent: oklch(0 0 0);
-  --accent-foreground: oklch(0 0 0);
-  --destructive: oklch(0 0 0);
-  --border: oklch(0 0 0);
-  --input: oklch(0 0 0);
-  --ring: oklch(0 0 0);
-}
-`;
 
 function cssOf(dir: string): string {
     return fs.readFileSync(path.join(dir, 'src/styles.css'), 'utf-8');
@@ -124,7 +81,10 @@ function parseEmitted(css: string, selector: string): Record<string, string> {
 
 /** Run every CLI command the playground claims to mirror, for one setting set. */
 async function runCli(dir: string, settings: ThemeSettings): Promise<void> {
-    await changeThemeCore(settings.theme, dir);
+    for (const command of equivalentCommands(settings)) {
+        const theme = /change-theme (\S+)$/.exec(command)?.[1];
+        if (theme) await changeThemeCore(theme, dir);
+    }
     await setRadiusCore(settings.radius, dir);
     await setDensityCore(settings.density, undefined, dir);
     await setMotionCore(settings.motion, dir);
@@ -143,6 +103,8 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
         { density: 5, radius: 'full', motion: 2, theme: 'slate', baseColor: 'neutral' },
         { density: 4, radius: '0.5rem', motion: 1, theme: 'rose', baseColor: 'neutral' },
         { density: 2, radius: '8px', motion: 2, theme: 'stone', baseColor: 'neutral' },
+        // A base other than the project's own, under an accent theme.
+        { density: 3, radius: 'md', motion: 1, theme: 'rose', baseColor: 'slate' },
     ];
 
     it.each(cases)('matches the CLI for %j', async settings => {
@@ -153,12 +115,12 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
 
         const emittedRoot = parseEmitted(emitted, ':root');
         for (const [name, value] of Object.entries(emittedRoot)) {
-            expect(readBlockVar(written, ':root', name)).toBe(value);
+            expect(readBlockVar(asCss(written), ':root', name)).toBe(value);
         }
 
         const emittedDark = parseEmitted(emitted, '.dark');
         for (const [name, value] of Object.entries(emittedDark)) {
-            expect(readBlockVar(written, '.dark', name)).toBe(value);
+            expect(readBlockVar(asCss(written), '.dark', name)).toBe(value);
         }
     });
 
@@ -170,7 +132,7 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
         const after = cssOf(dir);
 
         const changed = [...new Set([...before.matchAll(/--[\w-]+/g)].map(m => m[0]))]
-            .filter(name => readBlockVar(before, ':root', name) !== readBlockVar(after, ':root', name));
+            .filter(name => readBlockVar(asCss(before), ':root', name) !== readBlockVar(asCss(after), ':root', name));
 
         expect(changed.length).toBeGreaterThan(5);
         const emitted = parseEmitted(buildThemeCss(settings), ':root');
@@ -185,8 +147,8 @@ describe('T-11: the playground emits the CSS the CLI writes', () => {
                 await runCli(dir, settings);
                 const written = cssOf(dir);
                 const vars = scalarVars(settings);
-                expect(readBlockVar(written, ':root', '--density')).toBe(vars['--density']);
-                expect(readBlockVar(written, ':root', '--motion')).toBe(vars['--motion']);
+                expect(readBlockVar(asCss(written), ':root', '--density')).toBe(vars['--density']);
+                expect(readBlockVar(asCss(written), ':root', '--motion')).toBe(vars['--motion']);
             }
         }
     });
@@ -254,6 +216,7 @@ describe('the playground offers exactly what the CLI accepts', () => {
             density: 4, radius: 'sm', motion: 0, theme: 'blue', baseColor: 'neutral',
         });
         expect(commands).toEqual([
+            'npx @gilav21/shadcn-angular change-theme neutral',
             'npx @gilav21/shadcn-angular change-theme blue',
             'npx @gilav21/shadcn-angular set-radius sm',
             'npx @gilav21/shadcn-angular set-density 4',

@@ -10,8 +10,10 @@ import {
 import { cn } from '../../lib/utils';
 import { observeChartWidth } from '../../lib/chart-responsive';
 import { ChartDirection } from '../../lib/chart.types';
-import { extent, formatChartValue } from '../../lib/chart.utils';
+import { extent, formatChartValue, withChartTitle } from '../../lib/chart.utils';
 import { linearScale } from '../../lib/chart-scale';
+import { createLocaleSelector, interpolate, type LocaleInput } from '../../lib/i18n';
+import { BULLET_CHART_LOCALES, type BulletChartLocale } from './bullet-chart.locales';
 
 interface RangeBand {
     x: number;
@@ -59,6 +61,9 @@ export class BulletChartComponent {
     readonly unit = input('');
     /** Extra classes merged onto the `block w-full` host. Keep it full-width, since that is what the resize observer measures to size the SVG. */
     readonly class = input('');
+    /** Locale dictionary or registry key for the chart's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    readonly locale = input<LocaleInput<BulletChartLocale>>();
+    private readonly t = createLocaleSelector(this.locale, BULLET_CHART_LOCALES);
     /** Chart title, prefixed to the accessible label. Supply it when the chart has no visible heading beside it. */
     readonly title = input<string | undefined>(undefined);
     /** Text direction for the labels: `'auto'` inherits from the document. The bar itself always grows left-to-right and does not mirror in RTL. */
@@ -107,10 +112,11 @@ export class BulletChartComponent {
     readonly displayValue = computed(() => `${formatChartValue(this.value())}${this.unit()}`);
 
     readonly ariaLabel = computed(() => {
-        const base = this.title() ? `${this.title()}. ` : '';
         const lbl = this.label() ? `${this.label()}: ` : '';
-        const t = this.target();
-        const targetText = t === undefined ? '' : ` (target ${formatChartValue(t)}${this.unit()})`;
-        return `${base}Bullet chart. ${lbl}${this.displayValue()}${targetText}.`;
+        const target = this.target();
+        const targetText = target === undefined
+            ? ''
+            : interpolate(this.t().target, { target: `${formatChartValue(target)}${this.unit()}` });
+        return withChartTitle(this.t().summary(`${lbl}${this.displayValue()}${targetText}`), this.title());
     });
 }

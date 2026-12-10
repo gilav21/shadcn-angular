@@ -66,7 +66,7 @@ export class ${className} {}
 function installResult(
     mergeReport: MergeReport = emptyMergeReport(), warnings: string[] = [], failures: InstallFailure[] = [],
 ) {
-    return { installed: [], skipped: [], declined: [], pruned: [], warnings, mergeReport, failures, unchecked: [] };
+    return { installed: [], current: [], behind: [], skipped: [], declined: [], pruned: [], warnings, mergeReport, failures, unchecked: [] };
 }
 
 describe('apply', () => {

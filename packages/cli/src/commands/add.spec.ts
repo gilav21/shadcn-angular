@@ -604,7 +604,7 @@ describe('add()', () => {
   let logged: string[] = [];
 
   const installResult = (partial: Partial<InstallResult> = {}): InstallResult => ({
-    installed: [], skipped: [], declined: [], pruned: [], warnings: [],
+    installed: [], current: [], behind: [], skipped: [], declined: [], pruned: [], warnings: [],
     mergeReport: emptyMergeReport(), failures: [], unchecked: [], ...partial,
   });
 
@@ -806,7 +806,7 @@ describe('add()', () => {
 
     await expect(add(['badge'], { branch: 'master', remote: true, yes: true })).rejects.toMatchObject({ code: 1 });
     expect(spinnerText(spinner.fail)).toContain('Failed to add components');
-    expect(consoleError).toHaveBeenCalledWith(error);
+    expect(consoleError.mock.calls[0][0]).toContain('disk full');
   });
 
   it('reports "no new components" through the spinner when the install writes nothing', async () => {

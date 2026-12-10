@@ -5,6 +5,7 @@ import {
     model,
     computed,
     signal,
+    untracked,
     forwardRef,
     viewChild,
     effect,
@@ -83,9 +84,9 @@ export class NumberInputComponent implements ControlValueAccessor {
      * value — the rendered value is {@link displayValue}.
      */
     readonly value = model<number | null>(null);
-    /** Lower bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing below it is allowed until the field loses focus. */
+    /** Lower bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing below it is allowed until then; a value written in by a form is not clamped. */
     readonly min = input<number | undefined>(undefined);
-    /** Upper bound applied by the steppers, arrow keys and wheel, and enforced on blur. Typing above it is allowed until the field loses focus. */
+    /** Upper bound applied by the steppers, arrow keys and wheel, and enforced on a typed number when the edit ends (blur or Enter). Typing above it is allowed until then; a value written in by a form is not clamped. */
     readonly max = input<number | undefined>(undefined);
     /**
      * Grid spacing for {@link increment}/{@link decrement}, the arrow keys and
@@ -105,6 +106,10 @@ export class NumberInputComponent implements ControlValueAccessor {
     readonly disabled = input<boolean>(false);
     /** Placeholder shown while the value is `null`. */
     readonly placeholder = input<string>('0');
+    /** Accessible name of the field. Unset, name it with an external `<label for>` via {@link elementId}. */
+    readonly ariaLabel = input<string | undefined>(undefined);
+    /** Id of the inner `<input>`, so a `<label for>` outside the component reaches it; an `id` on the host does not. */
+    readonly elementId = input<string | undefined>(undefined);
     /** Extra classes merged onto the wrapper that frames the field and the stepper buttons, not onto the inner `<input>`. */
     readonly class = input('');
     /** Border/shape treatment of the wrapper. The inner `ui-input` renders borderless because this component itself provides `UI_INPUT_GROUP`. */
@@ -123,13 +128,30 @@ export class NumberInputComponent implements ControlValueAccessor {
 
 
     readonly inputRef = viewChild.required<InputComponent>('inputRef');
+    /** The same field, readable before the view exists. */
+    private readonly field = viewChild<InputComponent>('inputRef');
 
     private readonly _currentValue = signal<number | null>(null);
+    /**
+     * The text as typed, until editing ends. Writing the parsed number back
+     * mid-typing loses characters: `-0` parses to a zero that prints as `0`.
+     */
+    private readonly _typed = signal<string | null>(null);
     private readonly _formDisabled = signal(false);
+    /** The last `value` this component published or followed; only another one is a write from outside. */
+    private followed: number | null = null;
+    /**
+     * Whether the value is one the person typed. Clamping settles an edit; a value
+     * that was written in, or one tabbed through, must be left as it is, so a write
+     * from outside ends the edit.
+     */
+    private edited = false;
 
     readonly isDisabled = computed(() => this.disabled() || this._formDisabled());
 
     readonly displayValue = computed(() => {
+        const typed = this._typed();
+        if (typed !== null) return typed;
         const v = this._currentValue();
         return v === null ? '' : String(v);
     });
@@ -143,8 +165,13 @@ export class NumberInputComponent implements ControlValueAccessor {
     private onTouched: () => void = () => { };
 
     constructor() {
+        // The default `null` is not applied at creation: that would overwrite what a form
+        // wrote before this first ran.
         effect(() => {
-            this._currentValue.set(this.value());
+            const next = this.value();
+            if (Object.is(next, this.followed)) return;
+            this.followed = next;
+            untracked(() => this.show(next));
         });
         effect(() => {
             const nativeInput = this.inputRef().inputRef()?.nativeElement;
@@ -162,19 +189,23 @@ export class NumberInputComponent implements ControlValueAccessor {
 
     /** Parses raw typed text (empty or unparsable becomes `null`) and publishes it. Deliberately does not clamp — {@link onBlur} does that once editing ends. */
     onInputChange(raw: string): void {
+        this.edited = true;
+        this._typed.set(raw);
         this.commit(this.parseValue(raw));
     }
 
-    /** Clamps the typed value into {@link min}/{@link max}, emitting only if that actually changed it, then marks the control touched. */
+    /** Clamps a value the person typed into {@link min}/{@link max}, emitting only if that actually changed it, then marks the control touched. A value that was written in and not edited is left as it is. */
     onBlur(): void {
-        const clamped = this.clamp(this._currentValue());
-        if (clamped !== this._currentValue()) {
-            this.commit(clamped);
-        }
+        this._typed.set(null);
+        this.settle();
         this.onTouched();
     }
 
-    /** Maps ArrowUp/ArrowDown to {@link increment}/{@link decrement}, suppressing the browser's own caret movement. */
+    /**
+     * Maps ArrowUp/ArrowDown to {@link increment}/{@link decrement}, suppressing the browser's own caret movement.
+     * Enter settles what was typed, as leaving the field does, so a form it submits holds the clamped number; the
+     * key itself is left to the browser.
+     */
     onKeydown(event: KeyboardEvent): void {
         if (event.key === 'ArrowUp') {
             event.preventDefault();
@@ -182,7 +213,22 @@ export class NumberInputComponent implements ControlValueAccessor {
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
             this.decrement();
+        } else if (event.key === 'Enter' && !event.isComposing) {
+            this.settle();
         }
+    }
+
+    /** Clamps a typed value into range, publishing it only if that changed it, and shows the number it settled on (`7`, not the `007` that was typed). */
+    private settle(): void {
+        if (!this.edited) return;
+        this.edited = false;
+        const current = this._currentValue();
+        // Text that is no number stays for its owner to correct.
+        if (current === null) return;
+        this._typed.set(null);
+        const clamped = this.clamp(current);
+        if (clamped === current) this.syncField();
+        else this.commit(clamped);
     }
 
     /** Steps up to the next grid point of {@link step} (see there), treating a `null` value as `0`, within {@link min}/{@link max}. Also bound to the wheel and ArrowUp. */
@@ -197,12 +243,13 @@ export class NumberInputComponent implements ControlValueAccessor {
 
     private stepBy(direction: 1 | -1): void {
         const grid = { min: this.min(), max: this.max(), step: this.step() };
+        this._typed.set(null);
         this.updateValue(stepFrom(this._currentValue() ?? 0, direction, 1, grid));
     }
 
     /** Pushes a form value in as-is — `null` empties the field — without clamping to {@link min}/{@link max} and without emitting {@link valueChange}. */
     writeValue(value: number | null): void {
-        this._currentValue.set(value);
+        this.show(value);
     }
 
     /** Stores the form's change callback, invoked alongside {@link valueChange} on every user-driven change. */
@@ -241,6 +288,26 @@ export class NumberInputComponent implements ControlValueAccessor {
         return result;
     }
 
+    /** Renders a value from outside. One the field already holds keeps the typed text. */
+    private show(value: number | null): void {
+        if (Object.is(value, this._currentValue())) return;
+        this.edited = false;
+        this._typed.set(null);
+        this._currentValue.set(value);
+        this.syncField();
+    }
+
+    /**
+     * NgModel skips a text it last saw before a keystroke, so a correction that
+     * restores it, or a later step to it, would leave the rejected number on
+     * screen. Whatever changes what is shown writes the native field itself.
+     */
+    private syncField(): void {
+        const native = this.field()?.inputRef()?.nativeElement;
+        const shown = this.displayValue();
+        if (native && native.value !== shown) native.value = shown;
+    }
+
     private updateValue(value: number | null): void {
         this.commit(value);
     }
@@ -252,7 +319,9 @@ export class NumberInputComponent implements ControlValueAccessor {
      */
     private commit(value: number | null): void {
         this._currentValue.set(value);
+        this.syncField();
         this.onChange(value);
+        this.followed = value;
         this.value.set(value);
     }
 }

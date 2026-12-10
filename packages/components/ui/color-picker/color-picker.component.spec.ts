@@ -150,6 +150,23 @@ describe('ColorPickerComponent', () => {
         });
     });
 
+    describe('Saturation/Value area presses', () => {
+        it('starts no drag from a right or middle press', async () => {
+            await openAndGetPicker(fixture);
+            const area = document.querySelector('div[role="slider"]') as HTMLElement;
+            const before = host.color();
+
+            for (const button of [1, 2]) {
+                area.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+                window.dispatchEvent(new MouseEvent('mousemove', { clientX: 60, clientY: 60 }));
+                window.dispatchEvent(new MouseEvent('mouseup', { button }));
+            }
+            fixture.detectChanges();
+
+            expect(host.color()).toBe(before);
+        });
+    });
+
     describe('Keyboard nav on SV area', () => {
         it('ArrowRight increases saturation, Shift+ArrowDown lowers value by 10, and Home/End clamp saturation to 0 and 100', async () => {
             const picker = await openAndGetPicker(fixture);
@@ -450,18 +467,26 @@ describe('ColorPickerComponent', () => {
             expect(picker.saturation()).toBe(before);
         });
 
-        it('onAreaTouchStart updates color from the first touch', async () => {
+        it('a touch drag picks under the grabbing finger, not one already resting', async () => {
             const picker = await openAndGetPicker(fixture);
             stubAreaRect(picker);
-            const ev = new Event('touchstart', { cancelable: true }) as unknown as TouchEvent;
-            Object.defineProperty(ev, 'touches', { value: [{ clientX: 200, clientY: 0 }] });
+            const resting = { identifier: 1, clientX: 0, clientY: 100 };
+            const finger = (clientX: number) => ({ identifier: 7, clientX, clientY: 0 });
+            const touch = (type: string, touches: object[], changedTouches: object[]): TouchEvent =>
+                Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches, changedTouches }) as unknown as TouchEvent;
             picker.hue.set(0);
-            picker.onAreaTouchStart(ev);
-            fixture.detectChanges();
-            expect(picker.saturation()).toBe(100);
-            expect(picker.hsvValue()).toBe(100);
+
+            picker.onAreaTouchStart(touch('touchstart', [resting, finger(200)], [finger(200)]));
             expect(picker.currentColor()).toBe('#ff0000');
-            document.dispatchEvent(new Event('touchend'));
+
+            const second = { identifier: 9, clientX: 0, clientY: 0 };
+            picker.onAreaTouchStart(touch('touchstart', [resting, finger(200), second], [second]));
+            expect(picker.currentColor()).toBe('#ff0000');
+
+            globalThis.dispatchEvent(touch('touchend', [finger(200)], [resting]));
+            globalThis.dispatchEvent(touch('touchmove', [finger(100)], [finger(100)]));
+            expect(picker.saturation()).toBe(50);
+            globalThis.dispatchEvent(touch('touchend', [], [finger(100)]));
         });
     });
 

@@ -40,8 +40,8 @@ async function dragPinnedColumn(middleWidth: string, dragBy: number) {
     const before = edges();
     const col = fixture.componentInstance.table().enhancedColumns().find((c) => c.accessorKey === 'c')!;
     fixture.componentInstance.table().onResizeStart(new MouseEvent('mousedown', { clientX: 300 }), col);
-    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 300 + dragBy }));
-    document.dispatchEvent(new MouseEvent('mouseup'));
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 300 + dragBy, bubbles: true }));
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
     fixture.detectChanges();
     await fixture.whenStable();
     return { before, after: edges() };

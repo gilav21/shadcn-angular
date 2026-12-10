@@ -100,7 +100,7 @@ export class WaterfallChartComponent implements AfterViewInit {
     readonly barRadius = input(2);
     /** Extra classes merged onto the chart container, which already carries `relative w-full`. */
     readonly class = input('');
-    /** Locale dictionary or registry key for each bar's accessible name. Falls back to `UI_LOCALE_ID` when not set. */
+    /** Locale dictionary or registry key for the tooltip rows and accessible names. Falls back to `UI_LOCALE_ID` when not set. */
     readonly locale = input<LocaleInput<WaterfallChartLocale>>();
     private readonly t = createLocaleSelector(this.locale, WATERFALL_CHART_LOCALES);
 
@@ -237,8 +237,8 @@ export class WaterfallChartComponent implements AfterViewInit {
         const bar = this.bars()[i];
         if (!bar) return [];
         return [
-            { label: 'Change', value: formatChartValue(bar.value), color: bar.color },
-            { label: 'Total', value: formatChartValue(bar.toLevel) },
+            { label: this.t().change, value: formatChartValue(bar.value), color: bar.color },
+            { label: this.t().total, value: formatChartValue(bar.toLevel) },
         ];
     });
 

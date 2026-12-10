@@ -20,24 +20,33 @@
       </svg>
     </output>
   } @else if (variant() === 'dots') {
-    <output class="flex items-center gap-1" [attr.aria-label]="resolvedLabel()" [attr.data-slot]="'spinner'">
+    <output [class]="cn('flex items-center gap-1', class())" [attr.aria-label]="resolvedLabel()" [attr.data-slot]="'spinner'">
       @for (timing of dotTimings; track $index) {
-        <div [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce')" [style]="timing"></div>
+        <div
+          [class]="cn(dotClass(), 'rounded-full bg-current animate-bounce')"
+          [style]="timing"
+          [style.width.px]="customPixels(0.4)"
+          [style.height.px]="customPixels(0.4)"
+        ></div>
       }
     </output>
   } @else if (variant() === 'bars') {
-    <output class="flex items-center gap-0.5" [attr.aria-label]="resolvedLabel()" [attr.data-slot]="'spinner'">
+    <output [class]="cn('flex items-center gap-0.5', class())" [attr.aria-label]="resolvedLabel()" [attr.data-slot]="'spinner'">
       @for (timing of barTimings; track $index) {
         <div
           [class]="cn(barClass(), 'bg-current rounded-sm animate-pulse')"
           [style]="timing"
+          [style.width.px]="customPixels(0.2)"
+          [style.height.px]="customPixels(1)"
         ></div>
       }
     </output>
   } @else if (variant() === 'pulse') {
     <output
-      [class]="cn(pulseClass(), 'block rounded-full bg-current animate-pulse')"
+      [class]="cn(pulseClass(), 'block rounded-full bg-current animate-pulse', class())"
       [style]="pulseTiming"
+      [style.width.px]="customPixels(1)"
+      [style.height.px]="customPixels(1)"
       [attr.aria-label]="resolvedLabel()"
       [attr.data-slot]="'spinner'"
     ></output>

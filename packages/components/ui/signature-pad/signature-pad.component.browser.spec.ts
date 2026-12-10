@@ -5,19 +5,29 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { SignaturePadComponent } from './signature-pad.component';
 
 @Component({
     imports: [SignaturePadComponent],
-    template: `<ui-signature-pad [(value)]="signature" />`,
+    template: `<ui-signature-pad [(value)]="signature" [penColor]="pen()" />`,
 })
 class HostComponent {
     readonly signature = signal<string | null>(null);
+    readonly pen = signal('currentColor');
 }
 
 /** A saved signature as a form would hold it: a real (1x1) PNG data URL. */
 const SAVED_PNG =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+@Component({
+    imports: [SignaturePadComponent, ReactiveFormsModule],
+    template: `<ui-signature-pad [formControl]="control" />`,
+})
+class PresetHostComponent {
+    readonly control = new FormControl<string | null>(SAVED_PNG);
+}
 
 describe('SignaturePadComponent (browser)', () => {
     let fixture: ComponentFixture<HostComponent>;
@@ -29,6 +39,30 @@ describe('SignaturePadComponent (browser)', () => {
 
     function canvas(): HTMLCanvasElement {
         return fixture.nativeElement.querySelector('[data-slot="signature-pad-canvas"]');
+    }
+
+    function inkedPixels(): number {
+        const surface = canvas();
+        const { data } = surface.getContext('2d')!.getImageData(0, 0, surface.width, surface.height);
+        let inked = 0;
+        for (let alpha = 3; alpha < data.length; alpha += 4) {
+            if (data[alpha] > 0) inked++;
+        }
+        return inked;
+    }
+
+    /** Brightness (0-255) of the bottom-right pixel of an image, which no stroke in these tests reaches. */
+    async function cornerOf(url: string): Promise<number> {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const probe = document.createElement('canvas');
+        probe.width = image.naturalWidth;
+        probe.height = image.naturalHeight;
+        const context = probe.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const [red, green, blue] = context.getImageData(probe.width - 2, probe.height - 2, 1, 1).data;
+        return (red + green + blue) / 3;
     }
 
     async function settle(): Promise<void> {
@@ -82,6 +116,67 @@ describe('SignaturePadComponent (browser)', () => {
         expect(host.signature()).toBeNull();
     });
 
+    it('is erased by a null write after a saved signature was loaded into it', async () => {
+        pad().writeValue(SAVED_PNG);
+        await vi.waitFor(() => expect(pad().hasSignature()).toBe(true));
+
+        pad().writeValue(null);
+
+        expect(pad().hasSignature()).toBe(false);
+    });
+
+    it('does not restore a saved signature whose image loads after the value was cleared', async () => {
+        const loaded = new Promise<void>(resolve => {
+            const probe = new Image();
+            probe.addEventListener('load', () => resolve());
+            pad().writeValue(SAVED_PNG);
+            pad().writeValue(null);
+            probe.src = SAVED_PNG;
+        });
+        await loaded;
+        await settle();
+
+        expect(pad().hasSignature()).toBe(false);
+    });
+
+    it('shows none of the previous signature when the next one is a broken image', async () => {
+        pad().writeValue(SAVED_PNG);
+        await vi.waitFor(() => expect(inkedPixels()).toBeGreaterThan(0));
+
+        pad().writeValue('data:image/png;base64,AAAA');
+        await settle();
+
+        expect(pad().hasSignature()).toBe(false);
+        expect(inkedPixels()).toBe(0);
+    });
+
+    it('shows the signature a form already holds when the pad is created', async () => {
+        const preset = TestBed.createComponent(PresetHostComponent);
+        preset.detectChanges();
+        const created = preset.debugElement.children[0].componentInstance as SignaturePadComponent;
+
+        await vi.waitFor(() => expect(created.hasSignature()).toBe(true));
+        preset.destroy();
+    });
+
+    it('stays blank when a finished stroke is rejected from strokeEnd', async () => {
+        pad().strokeEnd.subscribe(() => pad().writeValue(null));
+
+        await draw([
+            [10, 10],
+            [40, 40],
+        ]);
+        // The committed image, had it been taken back, would have loaded before this one.
+        await new Promise<void>(resolve => {
+            const probe = new Image();
+            probe.addEventListener('load', () => resolve());
+            probe.src = host.signature()!;
+        });
+        await settle();
+
+        expect(pad().hasSignature()).toBe(false);
+    });
+
     it('records a stroke', async () => {
         await draw([
             [10, 10],
@@ -126,16 +221,6 @@ describe('SignaturePadComponent (browser)', () => {
     });
 
     it('paints the ink onto the canvas and erases it on clear', async () => {
-        const inkedPixels = (): number => {
-            const surface = canvas();
-            const { data } = surface.getContext('2d')!.getImageData(0, 0, surface.width, surface.height);
-            let inked = 0;
-            for (let alpha = 3; alpha < data.length; alpha += 4) {
-                if (data[alpha] > 0) inked++;
-            }
-            return inked;
-        };
-
         await draw([
             [10, 10],
             [80, 40],
@@ -155,6 +240,37 @@ describe('SignaturePadComponent (browser)', () => {
         ]);
 
         expect(host.signature()).toMatch(/^data:image\/png;base64,/);
+    });
+
+    /** JPEG has no alpha: the ink has to land on a paper it can be read on, whatever the theme. */
+    it.each([
+        ['dark ink', '#111827', 255],
+        ['light ink', '#f9fafb', 0],
+        ['the text colour of a dark theme', 'currentColor', 0],
+    ])('puts %s on a paper it shows against in a JPEG', async (...[, ink, paper]) => {
+        fixture.nativeElement.style.color = '#f9fafb';
+        host.pen.set(ink);
+        await settle();
+        await draw([
+            [10, 10],
+            [40, 40],
+        ]);
+
+        expect(await cornerOf(pad().toDataURL('image/jpeg')!)).toBeCloseTo(paper, -1);
+    });
+
+    it('puts the ink of a loaded-in signature on a paper it shows against, whatever the pen is', async () => {
+        const saved = document.createElement('canvas');
+        saved.width = 40;
+        saved.height = 20;
+        const ink = saved.getContext('2d')!;
+        ink.fillStyle = '#111827';
+        ink.fillRect(0, 0, 20, 10);
+        fixture.nativeElement.style.color = '#f9fafb';
+        pad().writeValue(saved.toDataURL('image/png'));
+        await vi.waitFor(() => expect(inkedPixels()).toBeGreaterThan(0));
+
+        expect(await cornerOf(pad().toDataURL('image/jpeg')!)).toBeCloseTo(255, -1);
     });
 
     it('offers a JPEG without changing the value type', async () => {

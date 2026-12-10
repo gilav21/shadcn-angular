@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 // ── Shared helpers (hoisted to module scope, no duplication) ─────────────────
-/** Runs the ngAfterContentInit setTimeout(0) then re-renders. */
+/** Lets the content element attach itself after the first render, then re-renders. */
 async function flushSetup(fixture: ComponentFixture<unknown>): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
@@ -266,6 +266,21 @@ describe('Carousel scroll behaviour (RTL horizontal)', () => {
         expect(scrollBy).toHaveBeenCalledWith({ left: -100, behavior: 'smooth' });
     });
 
+    it('puts next on the left: the left button is named next, and ArrowLeft goes the way it does', () => {
+        const prev = fixture.debugElement.query(By.css('[data-slot="carousel-previous"]')).nativeElement as HTMLButtonElement;
+        const next = fixture.debugElement.query(By.css('[data-slot="carousel-next"]')).nativeElement as HTMLButtonElement;
+        fixture.detectChanges();
+        expect(prev.getAttribute('aria-label')).toBe('Next slide');
+        expect(next.getAttribute('aria-label')).toBe('Previous slide');
+
+        prev.click();
+        expect(scrollBy).toHaveBeenLastCalledWith({ left: -100, behavior: 'smooth' });
+        carousel.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+        expect(scrollBy).toHaveBeenLastCalledWith({ left: 100, behavior: 'smooth' });
+        carousel.onKeydown(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+        expect(scrollBy).toHaveBeenLastCalledWith({ left: -100, behavior: 'smooth' });
+    });
+
     it('scrollPrev inverts direction in RTL', () => {
         carousel.scrollPrev();
         expect(scrollBy).toHaveBeenCalledWith({ left: 100, behavior: 'smooth' });
@@ -338,19 +353,142 @@ describe('Carousel with empty content', () => {
     });
 });
 
-describe('Carousel lifecycle cleanup', () => {
-    it('clears the pending setup timer when destroyed before it fires', async () => {
-        await TestBed.configureTestingModule({ imports: [TestHostComponent] }).compileComponents();
-        const fixture = TestBed.createComponent(TestHostComponent);
+@Component({
+    template: `
+        <ui-carousel>
+            @if (shown()) {
+                <ui-carousel-content>
+                    @for (n of slides(); track n) {
+                        <ui-carousel-item>Slide {{ n }}</ui-carousel-item>
+                    }
+                </ui-carousel-content>
+            }
+        </ui-carousel>
+    `,
+    imports: [CarouselComponent, CarouselContentComponent, CarouselItemComponent],
+})
+class LateContentHost {
+    readonly shown = signal(false);
+    readonly slides = signal([1]);
+}
+
+@Component({
+    template: `
+        <ui-carousel>
+            <ui-carousel-content>
+                <ui-carousel-item>
+                    <input class="field" type="text" />
+                    <input class="range" type="range" />
+                    <button class="inner" type="button">More</button>
+                </ui-carousel-item>
+            </ui-carousel-content>
+        </ui-carousel>
+    `,
+    imports: [CarouselComponent, CarouselContentComponent, CarouselItemComponent],
+})
+class ControlsHost { }
+
+describe('Carousel content that arrives or changes after the carousel', () => {
+    it('follows a content element created later, and the slides added to it', async () => {
+        // Only slides being added can tell the carousel: the track's own box does not change.
+        vi.stubGlobal('ResizeObserver', undefined);
+        await TestBed.configureTestingModule({ imports: [LateContentHost] }).compileComponents();
+        const fixture = TestBed.createComponent(LateContentHost);
         fixture.detectChanges();
-        const addSpy = vi.spyOn(getScrollEl(fixture), 'addEventListener');
+        const carousel = getCarousel(fixture);
 
-        fixture.destroy();
+        fixture.componentInstance.shown.set(true);
+        fixture.detectChanges();
+        await flushSetup(fixture);
+        const track = getScrollEl(fixture);
+        // One slide that fits: nothing to scroll to.
+        setMetrics(track, { scrollLeft: 0, scrollWidth: 100, clientWidth: 100 });
+        track.dispatchEvent(new Event('scroll'));
+        expect(carousel.canScrollNext()).toBe(false);
+
+        // A slide appended: the track now scrolls, though its own box did not change.
+        setMetrics(track, { scrollWidth: 300 });
+        fixture.componentInstance.slides.set([1, 2, 3]);
+        fixture.detectChanges();
         await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(carousel.canScrollNext()).toBe(true);
+    });
+});
 
-        expect(addSpy).not.toHaveBeenCalledWith('scroll', expect.any(Function));
+describe('Carousel content that is removed and comes back', () => {
+    it('lets go of the removed track and follows the one that replaces it', async () => {
+        await TestBed.configureTestingModule({ imports: [LateContentHost] }).compileComponents();
+        const fixture = TestBed.createComponent(LateContentHost);
+        fixture.componentInstance.shown.set(true);
+        fixture.detectChanges();
+        await flushSetup(fixture);
+        const carousel = getCarousel(fixture);
+        const oldTrack = getScrollEl(fixture);
+        const removeSpy = vi.spyOn(oldTrack, 'removeEventListener');
+
+        fixture.componentInstance.shown.set(false);
+        fixture.detectChanges();
+        expect(removeSpy).toHaveBeenCalledWith('scroll', expect.any(Function));
+
+        fixture.componentInstance.shown.set(true);
+        fixture.detectChanges();
+        await flushSetup(fixture);
+        const newTrack = getScrollEl(fixture);
+        expect(newTrack).not.toBe(oldTrack);
+        setMetrics(newTrack, { scrollLeft: 50, scrollWidth: 300, clientWidth: 100 });
+        newTrack.dispatchEvent(new Event('scroll'));
+        expect(carousel.canScrollPrev()).toBe(true);
+
+        // The old content going away after the new one attached must not drop the new track.
+        carousel.detachContent(oldTrack);
+        setMetrics(newTrack, { scrollLeft: 0 });
+        newTrack.dispatchEvent(new Event('scroll'));
+        expect(carousel.canScrollPrev()).toBe(false);
+    });
+});
+
+describe('Carousel keys', () => {
+    let fixture: ComponentFixture<ControlsHost>;
+    let scrollBy: ReturnType<typeof vi.fn>;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [ControlsHost] }).compileComponents();
+        fixture = TestBed.createComponent(ControlsHost);
+        fixture.detectChanges();
+        await flushSetup(fixture);
+        const track = getScrollEl(fixture);
+        setMetrics(track, { clientWidth: 100 });
+        scrollBy = vi.fn();
+        (track as unknown as { scrollBy: unknown }).scrollBy = scrollBy;
     });
 
+    const press = (selector: string): KeyboardEvent => {
+        const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+        fixture.nativeElement.querySelector(selector).dispatchEvent(event);
+        return event;
+    };
+
+    it('leaves the arrow keys to a field or widget inside a slide, and pages from anything else', () => {
+        for (const control of ['.field', '.range']) {
+            expect(press(control).defaultPrevented).toBe(false);
+        }
+        expect(scrollBy).not.toHaveBeenCalled();
+
+        expect(press('.inner').defaultPrevented).toBe(true);
+        expect(scrollBy).toHaveBeenCalledWith({ left: 100, behavior: 'smooth' });
+    });
+
+    it('leaves a key with Alt, Ctrl or Meta held to the browser (Alt+Arrow is Back/Forward)', () => {
+        for (const modifier of ['altKey', 'ctrlKey', 'metaKey']) {
+            const event = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, [modifier]: true });
+            fixture.nativeElement.querySelector('.inner').dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(false);
+        }
+        expect(scrollBy).not.toHaveBeenCalled();
+    });
+});
+
+describe('Carousel lifecycle cleanup', () => {
     it('detaches the scroll listener and observers on destroy', async () => {
         await TestBed.configureTestingModule({ imports: [TestHostComponent] }).compileComponents();
         const fixture = TestBed.createComponent(TestHostComponent);
@@ -481,8 +619,7 @@ describe('Carousel RTL auto-detection on init', () => {
             const carousel = rtlFixture.debugElement.query(By.directive(CarouselComponent)).componentInstance as CarouselComponent;
 
             carousel.rtl.set(false);
-            carousel.ngAfterContentInit();
-            await new Promise(resolve => setTimeout(resolve, 5));
+            carousel.attachContent(rtlFixture.nativeElement.querySelector('[data-slot="carousel-content"]'));
 
             expect(carousel.rtl()).toBe(true);
             rtlFixture.nativeElement.remove();

@@ -15,6 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { cn } from '../../lib/utils';
+import { ARROW_KEY_USERS_SELECTOR, startedOnControl, startedWithin } from '../../lib/a11y';
 import { createResizeObserver } from '../../lib/observers';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { INFINITE_CANVAS_LOCALES, type InfiniteCanvasLocale } from './infinite-canvas.locales';
@@ -75,6 +76,10 @@ function emptyItemContext<T extends CanvasItem>(): CanvasItemContext<T> {
   return { $implicit: undefined as unknown as T, index: 0 };
 }
 
+/** Controls the browser presses when Space is released. */
+const SPACE_PRESSES = 'button, summary, input:is([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="file"], [type="color"], [type="image"])';
+/** Controls that take Space as input; every other input matches here once {@link SPACE_PRESSES} is ruled out. */
+const SPACE_TYPES = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 /**
  * The infinite-canvas engine: an infinitely pannable and zoomable plane.
  *
@@ -95,6 +100,15 @@ function emptyItemContext<T extends CanvasItem>(): CanvasItemContext<T> {
  *
  * `viewportChange` is therefore emitted when the interaction **settles**, not
  * per frame. Read {@link viewport} for the live value.
+ *
+ * ### Controls on the canvas
+ *
+ * Content keeps what it uses. A field (shadow-root ones included) or a widget
+ * that works with arrows keeps its keys, as does any control that has already
+ * called `preventDefault()`; arrows, `+`, `-` and `0` still drive the canvas
+ * from a button, link or checkbox. A press on a control is that control's,
+ * inside an item or projected outside one, while a press on anything else
+ * outside an item pans.
  *
  * @example Simple mode
  * ```html
@@ -419,6 +433,9 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     this.rootRef().nativeElement.focus();
   }
 
+  /** Whether a pointer press used the current Space hold. */
+  private spaceHoldPanned = false;
+
   // -------------------------------------------------------------- event entry
 
   onPointerDown(event: PointerEvent): void {
@@ -428,6 +445,7 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     );
     if (!started) return;
 
+    if (this.machine.spacePressed) this.spaceHoldPanned = true;
     event.preventDefault();
     this.captureQuietly(event.pointerId);
     this.beginInteraction();
@@ -472,10 +490,19 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
     if (this.machine.mode === 'idle') this.endInteraction();
   }
 
-  /** Losing focus mid-drag must not leave the machine stuck in `panning`. */
-  onBlur(): void {
-    this.machine.setSpacePressed(false);
-    this.spacePressed.set(false);
+  /**
+   * Focus leaving the canvas — from the root or from a control inside it — ends a Space hold,
+   * whose release would not be heard. Focus moving within the canvas is not leaving. Only the
+   * root losing focus also ends a pointer interaction: a control inside can lose it because a
+   * pan scrolled its card out of the DOM, and that pan goes on.
+   */
+  onFocusOut(event: FocusEvent): void {
+    const root = this.rootRef().nativeElement;
+    const next = event.relatedTarget as Node | null;
+    if (next && root.contains(next)) return;
+
+    this.endSpaceHold();
+    if (event.target !== root) return;
 
     /*
      * Cancel whatever the mode, so tracked pointers go too.
@@ -508,23 +535,31 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
 
   onKeyDown(event: KeyboardEvent): void {
     if (event.key === ' ') {
-      this.setSpace(true);
-      event.preventDefault();
+      this.onSpaceDown(event);
       return;
     }
+    // A control inside that uses the key, or has already acted on it, keeps it.
+    if (event.defaultPrevented || startedWithin(event, ARROW_KEY_USERS_SELECTOR)) return;
     if (this.applyKeyboardCommand(event)) event.preventDefault();
   }
 
   onKeyUp(event: KeyboardEvent): void {
-    if (event.key === ' ') this.setSpace(false);
+    if (event.key !== ' ') return;
+    // The release is what presses a focused button, which a hold used for panning must not do.
+    if (this.spaceHoldPanned) event.preventDefault();
+    this.endSpaceHold();
   }
 
   // ------------------------------------------------------------------ helpers
 
-  /** Whether a press landed on the plane rather than on a mounted item. */
+  /**
+   * Whether a press landed on the plane rather than on a mounted item or on a control, such as
+   * an overlay button projected outside any item. A press taken for a pan is prevented and
+   * captured, which would stop that control from ever being clicked.
+   */
   private isEmptySpace(event: PointerEvent): boolean {
     const target = event.target as Element | null;
-    return !target?.closest('[data-slot="canvas-item"]');
+    return !target?.closest('[data-slot="canvas-item"]') && !startedOnControl(event);
   }
 
   /** World bounds of every item, or `null` when there are none. */
@@ -598,6 +633,26 @@ export class InfiniteCanvasComponent<T extends CanvasItem = CanvasItem> implemen
   private toLocalClient(event: { clientX: number; clientY: number }): { clientX: number; clientY: number } {
     const local = this.toLocal({ x: event.clientX, y: event.clientY });
     return { clientX: local.x, clientY: local.y };
+  }
+
+  /**
+   * A field keeps Space entirely. A button arms the pan like the plane does but keeps its
+   * keydown, because preventing it would cancel the press.
+   */
+  private onSpaceDown(event: KeyboardEvent): void {
+    // The composed path sees a field in a shadow root, where `target` names only its host.
+    const target = event.composedPath()[0] as Element;
+    const pressable = target.matches(SPACE_PRESSES);
+    if (!pressable && target.matches(SPACE_TYPES)) return;
+    // Each fresh press starts clean: the last hold's keyup may have gone elsewhere.
+    if (!event.repeat) this.spaceHoldPanned = false;
+    this.setSpace(true);
+    if (!pressable) event.preventDefault();
+  }
+
+  private endSpaceHold(): void {
+    this.spaceHoldPanned = false;
+    this.setSpace(false);
   }
 
   private setSpace(down: boolean): void {

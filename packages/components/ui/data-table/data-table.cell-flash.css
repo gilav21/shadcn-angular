@@ -1,0 +1,16 @@
+/*
+ * A stylesheet of its own: Angular's default `anyComponentStyle` budget counts each file, and the table's
+ * other one sits just under it.
+ *
+ * The still, soft tint of a cell whose value just changed (enableCellFlash), until the flash clears. An inset
+ * shadow lies over whatever the cell is painted with (tree shade, pinned, selected range) and under its text.
+ * The bright pulse over it is the cell flash directive's.
+ */
+[data-flash] {
+  box-shadow: var(--_ring, 0 0 transparent), inset 0 0 0 100vmax color-mix(in oklab, var(--_flash) 20%, transparent);
+}
+/* The focused cell's ring is a box-shadow too. */
+[data-flash].ring-inset { --_ring: inset 0 0 0 2px var(--primary); }
+[data-flash='up'] { --_flash: var(--color-green-500, #22c55e); }
+[data-flash='down'] { --_flash: var(--color-red-500, #ef4444); }
+[data-flash='changed'] { --_flash: var(--color-yellow-500, #eab308); }

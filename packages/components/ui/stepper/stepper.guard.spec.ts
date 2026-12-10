@@ -154,6 +154,25 @@ describe('StepperComponent — canLeave guard', () => {
         expect(stepper.activeStep()).toBe(2);
     });
 
+    it('lets a move back to the current step cancel a guard still deciding, announcing nothing', async () => {
+        const changes: number[] = [];
+        stepper.stepChange.subscribe(i => changes.push(i));
+        let release!: (ok: boolean) => void;
+        host.guard.set(() => new Promise<boolean>(resolve => { release = resolve; }));
+        fixture.detectChanges();
+
+        stepper.goToStep(1);
+        expect(stepper.guardPending()).toBe(true);
+        stepper.goToStep(0);
+        expect(stepper.guardPending()).toBe(false);
+
+        release(true);
+        await fixture.whenStable();
+
+        expect(stepper.activeStep()).toBe(0);
+        expect(changes).toEqual([]);
+    });
+
     it('lets a later SYNCHRONOUS move invalidate a guard still in flight', async () => {
         // Regression: the sync branch used not to bump the staleness token, so a
         // sync move landed, then the older promise resolved and snapped the

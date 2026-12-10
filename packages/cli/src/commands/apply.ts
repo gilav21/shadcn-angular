@@ -1,3 +1,4 @@
+import { errorMessage } from '../utils/error-message.js';
 import path from 'node:path';
 import fs from 'fs-extra';
 import chalk from 'chalk';
@@ -198,7 +199,7 @@ async function installAndCheckCompat(addon: AddonInfo, cwd: string, uiAlias: str
         return { hadConflicts: reportMergeSummary(result.mergeReport), failures: result.failures, unchecked: result.unchecked };
     } catch (error) {
         spinner.fail('Install failed');
-        console.error(error);
+        console.error(chalk.red(errorMessage(error)));
         process.exit(1);
     }
 }

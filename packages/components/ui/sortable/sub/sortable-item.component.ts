@@ -5,6 +5,7 @@ import {
     computed,
     inject,
 } from '@angular/core';
+import { pointOf } from '../../../lib/touch';
 import { cn } from '../../../lib/utils';
 import { SortableComponent } from '../sortable.component';
 import { resolveLocale, UI_LOCALE_ID } from '../../../lib/i18n';
@@ -84,20 +85,20 @@ export class SortableItemComponent {
      */
     onMouseDown(event: MouseEvent): void {
         if (!this.parent || this.parent.handleOnly() || event.button !== 0 || !this.ownsEvent(event)) return;
-        this.parent.startDrag(this.index(), event.clientX, event.clientY);
+        this.parent.startDrag(this.index(), event.clientX, event.clientY, event);
     }
 
     /**
      * Host `touchstart` counterpart to {@link onMouseDown} — row dragging works
      * on touch-only devices with no long-press required. Calls
      * `preventDefault()` (with the row's `touch-none` class) so the gesture
-     * drags instead of scrolling; only the first touch point is tracked.
+     * drags instead of scrolling; only the finger on this row is followed.
      */
     onTouchStart(event: TouchEvent): void {
         if (!this.parent || this.parent.handleOnly() || event.touches.length === 0 || !this.ownsEvent(event)) return;
         event.preventDefault();
-        const touch = event.touches[0];
-        this.parent.startDrag(this.index(), touch.clientX, touch.clientY);
+        const { x, y } = pointOf(event);
+        this.parent.startDrag(this.index(), x, y, event);
     }
 
     /**

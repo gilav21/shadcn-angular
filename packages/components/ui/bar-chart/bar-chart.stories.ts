@@ -34,6 +34,11 @@ const meta: Meta<BarChartComponent> = {
         },
         barClick: { control: false, description: 'Emits `{ point, index, event }` when a bar is clicked.' },
         barHover: { control: false, description: 'Emits `{ point, index }` on hover/focus, or `null` on leave/blur.' },
+        locale: {
+            control: 'select',
+            options: ['en', 'he', 'ar', 'de', 'fr', 'es', 'ja', 'zh', 'ru', 'pt'],
+            description: 'Locale key for the chart\'s accessible name. Unset, it follows the app-wide `UI_LOCALE_ID`.',
+        },
     },
     args: {
         data: [
@@ -56,6 +61,7 @@ const meta: Meta<BarChartComponent> = {
         class: '',
         title: undefined,
         dir: 'auto',
+        locale: 'en',
     },
 };
 
@@ -68,7 +74,7 @@ const TEMPLATE = `
         [showGrid]="showGrid" [showValues]="showValues" [showTooltip]="showTooltip"
         [barRadius]="barRadius" [barGap]="barGap"
         [xAxisLabel]="xAxisLabel" [yAxisLabel]="yAxisLabel"
-        [class]="class" [title]="title" [dir]="dir" />`;
+        [class]="class" [title]="title" [locale]="locale" [dir]="dir" />`;
 
 const render: NonNullable<Story['render']> = (args) => ({
     props: args,

@@ -37,14 +37,14 @@ import { SPLIT_BUTTON_DEMO_LOCALES } from './split-button-demo.locales';
         <div class="space-y-2">
           <ui-label>{{ t().contentProjectionLabel }}</ui-label>
           <ui-split-button>
-            <ui-split-button-primary (click)="onSplitPrimaryClick()" (keydown.enter)="onSplitPrimaryClick()">
+            <ui-split-button-primary (click)="onSplitPrimaryClick()">
               {{ t().deploy }}
             </ui-split-button-primary>
             <ui-split-button-menu>
-              <ui-split-button-item (click)="onSplitItemClick({label: t().deployToStaging})" (keydown.enter)="onSplitItemClick({label: t().deployToStaging})">
+              <ui-split-button-item (click)="onSplitItemClick({label: t().deployToStaging})">
                 {{ t().deployToStaging }}
               </ui-split-button-item>
-              <ui-split-button-item (click)="onSplitItemClick({label: t().deployToProduction})" (keydown.enter)="onSplitItemClick({label: t().deployToProduction})">
+              <ui-split-button-item (click)="onSplitItemClick({label: t().deployToProduction})">
                 {{ t().deployToProduction }}
               </ui-split-button-item>
             </ui-split-button-menu>

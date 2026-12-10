@@ -346,7 +346,7 @@ const config = getDefaultConfig();
 
 function installResult(installed: ComponentName[], skipped: string[] = [], warnings: string[] = []) {
   return {
-    installed, skipped, warnings,
+    installed, current: installed, behind: [] as ComponentName[], skipped, warnings,
     declined: [] as ComponentName[],
     pruned: [] as string[],
     mergeReport: emptyMergeReport(), failures: [], unchecked: [],

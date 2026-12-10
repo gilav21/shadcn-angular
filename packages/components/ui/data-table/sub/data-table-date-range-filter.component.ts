@@ -8,7 +8,7 @@ import {
   effect,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { CalendarComponent, DateRange } from '../../calendar';
+import { CalendarComponent, DateRange, orderRange } from '../../calendar';
 import { ButtonComponent } from '../../button';
 import { createLocaleBindings, type LocaleInput } from '../../../lib/i18n';
 import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES, type CalendarLocale } from '../../../lib/i18n/calendar.locales';
@@ -75,7 +75,7 @@ export class DataTableDateRangeFilterComponent {
     effect(() => {
       const sel = this.selected();
       if (sel) {
-        this._selected.set(sel);
+        this._selected.set(orderRange(sel));
       } else {
         this._selected.set({ start: null, end: null });
       }
@@ -110,13 +110,14 @@ export class DataTableDateRangeFilterComponent {
 
   /**
    * Selects a quick range and emits it immediately, without waiting for a
-   * second calendar click. The preset's `range` object is stored by reference —
-   * it is not cloned or normalized to midnight, so a caller-supplied preset
-   * carrying a time-of-day is passed through as-is.
+   * second calendar click. The range is not normalized to midnight, so a
+   * caller-supplied preset carrying a time-of-day is passed through as-is, but
+   * its ends are put in day order.
    */
   applyPreset(preset: DateRangePreset): void {
-    this._selected.set(preset.range);
-    this.filterChange.emit(preset.range);
+    const range = orderRange(preset.range);
+    this._selected.set(range);
+    this.filterChange.emit(range);
   }
 
   /** Empties both endpoints and emits `null`, which {@link dateRangeFilterFn} treats as "no filter". */
@@ -165,19 +166,20 @@ export function dateRangeFilterFn<TRow>(
   getValue: (row: TRow) => unknown
 ): boolean {
   if (!filterValue) return true;
-  if (!filterValue.start && !filterValue.end) return true;
+  // A range written end-before-start is the same range as start-before-end.
+  const { start, end } = orderRange(filterValue);
+  if (!start && !end) return true;
 
   const cellDate = asEditableDate(getValue(row));
   if (!cellDate) return false;
   const cellTs = toDateOnlyTimestamp(cellDate);
 
-  if (filterValue.start && filterValue.end) {
-    return cellTs >= toDateOnlyTimestamp(filterValue.start)
-      && cellTs <= toDateOnlyTimestamp(filterValue.end);
+  if (start && end) {
+    return cellTs >= toDateOnlyTimestamp(start) && cellTs <= toDateOnlyTimestamp(end);
   }
-  if (filterValue.start) {
-    return cellTs >= toDateOnlyTimestamp(filterValue.start);
+  if (start) {
+    return cellTs >= toDateOnlyTimestamp(start);
   }
-  if (!filterValue.end) return true;
-  return cellTs <= toDateOnlyTimestamp(filterValue.end);
+  if (!end) return true;
+  return cellTs <= toDateOnlyTimestamp(end);
 }

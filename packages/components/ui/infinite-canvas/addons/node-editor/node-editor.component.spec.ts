@@ -205,6 +205,17 @@ describe('NodeEditorComponent', () => {
             expect(host.selection().nodes).toEqual([]);
         });
 
+        it('keeps the selection when the plane is pressed to pan or to open a menu', async () => {
+            pointer(nodeEl('a'), 'pointerdown', { clientX: 10, clientY: 10 });
+            await settle();
+            for (const button of [1, 2]) {
+                pointer(root, 'pointerdown', { button, clientX: 800, clientY: 500 });
+                pointer(root, 'pointerup', { button, clientX: 800, clientY: 500 });
+                await settle();
+            }
+            expect(host.selection().nodes).toEqual(['a']);
+        });
+
         it('marks the selected card, so selection is visible and not just modelled', async () => {
             pointer(nodeEl('a'), 'pointerdown', { clientX: 10, clientY: 10 });
             await settle();
@@ -232,6 +243,26 @@ describe('NodeEditorComponent', () => {
             const after = host.nodes().find(n => n.id === 'a') as EditorNode;
             expect(after.x).toBeCloseTo(before + 60, 0);
             expect(after.y).toBeCloseTo(40, 0);
+        });
+
+        it('a right or middle press moves no node and starts no connection', async () => {
+            const nodes = structuredClone(host.nodes());
+            const connections = structuredClone(host.connections());
+            const end = portScreen('b', 'in');
+
+            for (const button of [1, 2]) {
+                pointer(nodeEl('a'), 'pointerdown', { button, clientX: 100, clientY: 100 });
+                pointer(root, 'pointermove', { clientX: 160, clientY: 140 });
+                pointer(root, 'pointerup', { button, clientX: 160, clientY: 140 });
+                pointer(portEl('a', 'out'), 'pointerdown', { button, clientX: 0, clientY: 0 });
+                await settle();
+                pointer(portEl('b', 'in'), 'pointermove', { clientX: end.x, clientY: end.y });
+                pointer(portEl('b', 'in'), 'pointerup', { button, clientX: end.x, clientY: end.y });
+                await settle();
+            }
+
+            expect(host.nodes()).toEqual(nodes);
+            expect(host.connections()).toEqual(connections);
         });
 
         it('ignores movement below the drag threshold, so a click is not a move', async () => {

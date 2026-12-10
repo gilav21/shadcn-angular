@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import {
     CommandComponent,
     CommandInputComponent,
@@ -691,5 +691,89 @@ describe('CommandDialogComponent', () => {
 
         const handled = shortcuts.dispatch(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
         expect(handled).toBe(false);
+    });
+});
+
+describe('Command palette keys owned by an IME', () => {
+    @Component({
+        template: `
+            <ui-command>
+                <ui-command-input />
+                <ui-command-list>
+                    <ui-command-item value="tokyo" (selectItem)="picked.push($event)">東京</ui-command-item>
+                </ui-command-list>
+            </ui-command>
+        `,
+        imports: [CommandComponent, CommandInputComponent, CommandListComponent, CommandItemComponent],
+    })
+    class ImeHost {
+        readonly picked: string[] = [];
+    }
+
+    it('selects nothing on the Enter that confirms a candidate, composing or Safari style', () => {
+        TestBed.configureTestingModule({ imports: [ImeHost] });
+        const fixture = TestBed.createComponent(ImeHost);
+        fixture.detectChanges();
+        const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+        const press = (init: KeyboardEventInit): void => {
+            input.dispatchEvent(new KeyboardEvent('keydown', { cancelable: true, ...init }));
+            fixture.detectChanges();
+        };
+        press({ key: 'ArrowDown' });
+
+        press({ key: 'Enter', isComposing: true });
+        press({ key: 'Enter', keyCode: 229 });
+        expect(fixture.componentInstance.picked).toEqual([]);
+
+        press({ key: 'Enter' });
+        expect(fixture.componentInstance.picked).toEqual(['tokyo']);
+
+        // Safari's Escape on a nested page stays with the palette, or the dialog around it closes.
+        fixture.debugElement.query(By.directive(CommandComponent)).componentInstance.pushPage({ id: 'cities' });
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, cancelable: true });
+        input.dispatchEvent(escape);
+        expect(escape.defaultPrevented).toBe(true);
+    });
+});
+
+describe('CommandDialogComponent with rows projected straight into it', () => {
+    @Component({
+        template: `
+            <ui-command-dialog [(open)]="files" shortcutActionId="files.toggle">
+                <ui-command-input />
+                <ui-command-list><ui-command-item value="readme">Readme</ui-command-item></ui-command-list>
+            </ui-command-dialog>
+            <ui-command-dialog [(open)]="people" shortcutActionId="people.toggle">
+                <ui-command-input />
+                <ui-command-list><ui-command-item value="ada">Ada</ui-command-item></ui-command-list>
+            </ui-command-dialog>
+        `,
+        imports: [CommandDialogComponent, CommandInputComponent, CommandListComponent, CommandItemComponent],
+    })
+    class TwoDialogsHost {
+        readonly files = signal(false);
+        readonly people = signal(false);
+    }
+
+    it('keeps each dialog its own query and rows', async () => {
+        TestBed.configureTestingModule({ imports: [TwoDialogsHost] });
+        const fixture = TestBed.createComponent(TwoDialogsHost);
+        const show = async (dialog: 'files' | 'people'): Promise<HTMLInputElement> => {
+            fixture.componentInstance.files.set(dialog === 'files');
+            fixture.componentInstance.people.set(dialog === 'people');
+            fixture.detectChanges();
+            await fixture.whenStable();
+            return fixture.nativeElement.querySelector('input');
+        };
+
+        const filesInput = await show('files');
+        filesInput.value = 'read';
+        filesInput.dispatchEvent(new Event('input'));
+        const peopleInput = await show('people');
+
+        expect(peopleInput.value).toBe('');
+        const row: HTMLElement = fixture.nativeElement.querySelector('[data-slot="command-item"]');
+        expect(row.textContent?.trim()).toBe('Ada');
+        expect(row.classList.contains('hidden')).toBe(false);
     });
 });

@@ -168,6 +168,12 @@ export interface BreakingChange {
    * consumer's own templates; `update` alone reports them.
    */
   readonly codemod?: BreakingCodemod;
+  /**
+   * The element a `*-rename` / `input-merge` / `input-drop` / `rte-counter` rewrite is confined to,
+   * as its canonical `ui-` selector (`ui-rich-text-editor`; the consumer's prefix is applied). Several
+   * components declare the same input name, so a rule without one rewrites every start tag.
+   */
+  readonly on?: string;
   /** `input-rename` / `output-rename` / `identifier-rename`: old name → new name. */
   readonly rename?: Readonly<Record<string, string>>;
   /** `input-merge`: the old inputs (keys) that become fields of one object bound to `into`. */
@@ -269,7 +275,7 @@ export const registry = defineRegistry({
     category: 'navigation',
     description: 'Clickable button with variants (default, destructive, outline, ghost, link) and sizes.',
     tags: ['button', 'action', 'cta', 'submit', 'click'],
-    files: ['button/button.component.css', 'button/button.component.html', 'button/button.component.ts', 'button/confirm-dialog.component.ts', 'button/confirm.directive.ts', 'button/index.ts'],
+    files: ['button/button.component.css', 'button/button.component.html', 'button/button.component.ts', 'button/confirm-dialog.component.ts', 'button/confirm-dialog.locales.ts', 'button/confirm.directive.ts', 'button/index.ts'],
     libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'theme-presets.ts'],
     dependencies: ['alert-dialog', 'ripple', 'skeleton', 'spinner'],
     testFiles: ['button/button.component.spec.ts', 'button/confirm.directive.spec.ts'],
@@ -287,10 +293,10 @@ export const registry = defineRegistry({
     category: 'data-display',
     description: 'Month-grid date calendar for selecting single dates with localized weekdays.',
     tags: ['calendar', 'date', 'datepicker', 'schedule', 'month'],
-    files: ['calendar/calendar.component.css', 'calendar/calendar.component.html', 'calendar/calendar.component.ts', 'calendar/index.ts'],
+    files: ['calendar/calendar.component.css', 'calendar/calendar.component.html', 'calendar/calendar.component.ts', 'calendar/calendar.utils.ts', 'calendar/index.ts'],
     libFiles: ['i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     dependencies: ['button', 'select'],
-    testFiles: ['calendar/calendar.component.spec.ts'],
+    testFiles: ['calendar/calendar.component.spec.ts', 'calendar/calendar.utils.spec.ts'],
   },
   card: {
     name: 'card',
@@ -307,7 +313,7 @@ export const registry = defineRegistry({
     description: 'Sliding content slider with previous/next controls for cycling through items.',
     tags: ['carousel', 'slider', 'slideshow', 'gallery', 'swiper'],
     files: ['carousel/carousel.component.ts', 'carousel/carousel.locales.ts', 'carousel/index.ts', 'carousel/sub/carousel-content.component.ts', 'carousel/sub/carousel-item.component.ts', 'carousel/sub/carousel-next.component.ts', 'carousel/sub/carousel-previous.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['carousel/carousel.component.spec.ts'],
   },
   checkbox: {
@@ -325,6 +331,7 @@ export const registry = defineRegistry({
     description: 'Single region that toggles its content open and closed via a trigger.',
     tags: ['collapsible', 'collapse', 'expand', 'toggle', 'disclosure'],
     files: ['collapsible/collapsible.component.ts', 'collapsible/index.ts', 'collapsible/sub/collapsible-content.component.ts', 'collapsible/sub/collapsible-trigger.component.ts'],
+    libFiles: ['a11y.ts'],
     testFiles: ['collapsible/collapsible.component.spec.ts'],
   },
   'color-picker': {
@@ -368,8 +375,8 @@ export const registry = defineRegistry({
     category: 'navigation',
     description: 'Right-click (or long-press) menu with items, submenus, and keyboard shortcuts.',
     tags: ['context-menu', 'right-click', 'menu', 'dropdown', 'actions'],
-    files: ['context-menu/context-menu.component.ts', 'context-menu/index.ts', 'context-menu/sub/context-menu-content.component.ts', 'context-menu/sub/context-menu-item.component.ts', 'context-menu/sub/context-menu-label.component.ts', 'context-menu/sub/context-menu-separator.component.ts', 'context-menu/sub/context-menu-shortcut.component.ts', 'context-menu/sub/context-menu-sub-content.component.ts', 'context-menu/sub/context-menu-sub-trigger.component.ts', 'context-menu/sub/context-menu-sub.component.ts', 'context-menu/sub/context-menu-trigger.component.ts', 'context-menu/sub/context-menu-trigger.directive.ts'],
-    libFiles: ['menu-activation.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
+    files: ['context-menu/context-menu-panel.utils.ts', 'context-menu/context-menu.component.ts', 'context-menu/index.ts', 'context-menu/sub/context-menu-content.component.ts', 'context-menu/sub/context-menu-item.component.ts', 'context-menu/sub/context-menu-label.component.ts', 'context-menu/sub/context-menu-separator.component.ts', 'context-menu/sub/context-menu-shortcut.component.ts', 'context-menu/sub/context-menu-sub-content.component.ts', 'context-menu/sub/context-menu-sub-trigger.component.ts', 'context-menu/sub/context-menu-sub.component.ts', 'context-menu/sub/context-menu-trigger.component.ts', 'context-menu/sub/context-menu-trigger.directive.ts'],
+    libFiles: ['menu-activation.ts', 'observers.ts', 'overlay-stack.service.ts', 'theme-presets.ts', 'touch.ts'],
     testFiles: ['context-menu/context-menu.component.spec.ts', 'context-menu/context-menu.coverage.spec.ts', 'context-menu/sub/context-menu-sub-content.component.spec.ts'],
     breaking: [
       { kind: 'type', from: 'data: signal<StoredSuggestion>', to: 'data: signal<unknown>', note: 'The context-menu `data` signal is now typed `unknown`; cast or narrow it at the read site (e.g. `$any(contextMenu.data())` or a type guard).', codemod: 'none' },
@@ -381,7 +388,7 @@ export const registry = defineRegistry({
     description: 'Popover date and date-range picker combining an input trigger with a calendar.',
     tags: ['date-picker', 'date', 'calendar', 'range', 'datepicker'],
     files: ['date-picker/date-picker.component.css', 'date-picker/date-picker.component.html', 'date-picker/date-picker.component.ts', 'date-picker/index.ts', 'date-picker/sub/date-range-picker.component.css', 'date-picker/sub/date-range-picker.component.html', 'date-picker/sub/date-range-picker.component.ts'],
-    libFiles: ['overlay-stack.service.ts', 'top-layer.ts'],
+    libFiles: ['i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'overlay-stack.service.ts', 'top-layer.ts'],
     dependencies: ['calendar'],
     testFiles: ['date-picker/date-picker.component.spec.ts', 'date-picker/date-picker.coverage.spec.ts'],
   },
@@ -466,9 +473,9 @@ export const registry = defineRegistry({
     category: 'data-display',
     description: 'Feature-rich table with sorting, filtering, pagination, and column tools.',
     tags: ['data-table', 'table', 'grid', 'datagrid', 'sorting', 'filter'],
-    files: ['data-table/data-table-column-builder.ts', 'data-table/data-table.component.css', 'data-table/data-table.component.html', 'data-table/data-table.component.ts', 'data-table/data-table.host.ts', 'data-table/data-table.locales.ts', 'data-table/data-table.spreadsheet.ts', 'data-table/data-table.types.ts', 'data-table/data-table.utils.ts', 'data-table/index.ts', 'data-table/sub/data-table-column-header.component.html', 'data-table/sub/data-table-column-header.component.ts', 'data-table/sub/data-table-date-filter.component.html', 'data-table/sub/data-table-date-filter.component.ts', 'data-table/sub/data-table-date-range-filter.component.html', 'data-table/sub/data-table-date-range-filter.component.ts', 'data-table/sub/data-table-date-utils.ts', 'data-table/sub/data-table-filter-builder.component.ts', 'data-table/sub/data-table-multiselect-filter.component.html', 'data-table/sub/data-table-multiselect-filter.component.ts', 'data-table/sub/data-table-pagination.component.html', 'data-table/sub/data-table-pagination.component.ts'],
+    files: ['data-table/data-table-column-builder.ts', 'data-table/data-table.cell-content.ts', 'data-table/data-table.cell-flash.css', 'data-table/data-table.component.css', 'data-table/data-table.component.html', 'data-table/data-table.component.ts', 'data-table/data-table.host.ts', 'data-table/data-table.locales.ts', 'data-table/data-table.spreadsheet.ts', 'data-table/data-table.types.ts', 'data-table/data-table.utils.ts', 'data-table/index.ts', 'data-table/sub/data-table-cell-flash.directive.ts', 'data-table/sub/data-table-column-header.component.html', 'data-table/sub/data-table-column-header.component.ts', 'data-table/sub/data-table-date-filter.component.html', 'data-table/sub/data-table-date-filter.component.ts', 'data-table/sub/data-table-date-range-filter.component.html', 'data-table/sub/data-table-date-range-filter.component.ts', 'data-table/sub/data-table-date-utils.ts', 'data-table/sub/data-table-filter-builder.component.ts', 'data-table/sub/data-table-multiselect-filter.component.html', 'data-table/sub/data-table-multiselect-filter.component.ts', 'data-table/sub/data-table-pagination.component.html', 'data-table/sub/data-table-pagination.component.ts'],
     dependencies: ['badge', 'button', 'calendar', 'checkbox', 'command', 'component-outlet', 'date-picker', 'icon', 'input', 'pagination', 'popover', 'select', 'skeleton', 'table'],
-    testFiles: ['data-table/data-table-advanced-filter.spec.ts', 'data-table/data-table-ai.spec.ts', 'data-table/data-table-autofit.spec.ts', 'data-table/data-table-column-builder.spec.ts', 'data-table/data-table-editor-types.spec.ts', 'data-table/data-table-fill.spec.ts', 'data-table/data-table-grid-semantics.spec.ts', 'data-table/data-table-key-scope.spec.ts', 'data-table/data-table-paste.spec.ts', 'data-table/data-table-pinned-resize.spec.ts', 'data-table/data-table-query.spec.ts', 'data-table/data-table-roving-focus.spec.ts', 'data-table/data-table-view-state.spec.ts', 'data-table/data-table-virtual-scroll.spec.ts', 'data-table/data-table.component.spec.ts', 'data-table/data-table.coverage.spec.ts', 'data-table/data-table.host.spec.ts', 'data-table/sub/data-table-column-header.component.spec.ts', 'data-table/sub/data-table-date-filter.component.spec.ts', 'data-table/sub/data-table-multiselect-filter.component.spec.ts', 'data-table/sub/data-table-pagination.component.spec.ts'],
+    testFiles: ['data-table/data-table-advanced-filter.spec.ts', 'data-table/data-table-ai.spec.ts', 'data-table/data-table-autofit.spec.ts', 'data-table/data-table-column-builder.spec.ts', 'data-table/data-table-editor-types.spec.ts', 'data-table/data-table-fill.spec.ts', 'data-table/data-table-grid-semantics.spec.ts', 'data-table/data-table-key-scope.spec.ts', 'data-table/data-table-paste.spec.ts', 'data-table/data-table-query.spec.ts', 'data-table/data-table-roving-focus.spec.ts', 'data-table/data-table-view-state.spec.ts', 'data-table/data-table-virtual-scroll.spec.ts', 'data-table/data-table.component.spec.ts', 'data-table/data-table.coverage.spec.ts', 'data-table/data-table.host.spec.ts', 'data-table/sub/data-table-column-header.component.spec.ts', 'data-table/sub/data-table-date-filter.component.spec.ts', 'data-table/sub/data-table-multiselect-filter.component.spec.ts', 'data-table/sub/data-table-pagination.component.spec.ts'],
     libFiles: ['addon-slots.ts', 'ai.ts', 'component-pool.service.ts', 'i18n/calendar.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'media.ts', 'theme-presets.ts', 'touch.ts'],
     addons: ['data-table/context-menu', 'data-table/export', 'data-table/pivot'],
     presets: {
@@ -582,7 +589,7 @@ export const registry = defineRegistry({
     description: 'Infinite pannable, zoomable plane that renders only the items in view.',
     tags: ['infinite-canvas', 'canvas', 'pan', 'zoom', 'virtualization', 'diagram'],
     files: ['infinite-canvas/index.ts', 'infinite-canvas/infinite-canvas-item.directive.ts', 'infinite-canvas/infinite-canvas.component.css', 'infinite-canvas/infinite-canvas.component.html', 'infinite-canvas/infinite-canvas.component.ts', 'infinite-canvas/infinite-canvas.edge-renderer.ts', 'infinite-canvas/infinite-canvas.item-layer.ts', 'infinite-canvas/infinite-canvas.item-pool.ts', 'infinite-canvas/infinite-canvas.locales.ts', 'infinite-canvas/infinite-canvas.pointer.ts', 'infinite-canvas/infinite-canvas.spatial-hash.ts', 'infinite-canvas/infinite-canvas.transform.ts', 'infinite-canvas/infinite-canvas.types.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     addons: ['infinite-canvas/node-editor'],
   },
   'input-mask': {
@@ -776,7 +783,7 @@ export const registry = defineRegistry({
     files: ['phone-input/index.ts', 'phone-input/phone-input-data.ts', 'phone-input/phone-input.component.html', 'phone-input/phone-input.component.ts', 'phone-input/phone-input.locales.ts'],
     libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'input-group.token.ts'],
     dependencies: ['input', 'input-group', 'input-mask', 'popover'],
-    testFiles: ['phone-input/phone-input.component.spec.ts', 'phone-input/phone-input.coverage.spec.ts'],
+    testFiles: ['phone-input/phone-input.component.number.spec.ts', 'phone-input/phone-input.component.spec.ts', 'phone-input/phone-input.coverage.spec.ts'],
   },
   popover: {
     name: 'popover',
@@ -820,7 +827,7 @@ export const registry = defineRegistry({
     description: 'Split panes the user can resize by dragging handles, with touch support.',
     tags: ['resizable', 'split', 'panes', 'panels', 'drag'],
     files: ['resizable/index.ts', 'resizable/resizable.component.html', 'resizable/resizable.component.ts', 'resizable/resizable.locales.ts', 'resizable/sub/resizable-handle.component.ts', 'resizable/sub/resizable-panel.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
     testFiles: ['resizable/resizable.component.spec.ts'],
   },
   'scroll-area': {
@@ -883,7 +890,7 @@ export const registry = defineRegistry({
     description: 'Draggable slider for selecting a value or range from a numeric scale.',
     tags: ['slider', 'range', 'track', 'thumb', 'input'],
     files: ['slider/index.ts', 'slider/slider.component.css', 'slider/slider.component.html', 'slider/slider.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'numeric-step.ts'],
+    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'numeric-step.ts', 'touch.ts'],
     testFiles: ['slider/slider.component.spec.ts'],
   },
   spinner: {
@@ -1044,7 +1051,7 @@ export const registry = defineRegistry({
     obsoleteFiles: ['rich-text-editor/rich-text-locales.ts'],
     dependencies: ['separator'],
     testFiles: ['rich-text-editor/barrel.spec.ts', 'rich-text-editor/rich-text-command-registry.service.spec.ts', 'rich-text-editor/rich-text-editor.component.spec.ts', 'rich-text-editor/rich-text-editor.validators.spec.ts', 'rich-text-editor/rich-text-find.utils.spec.ts', 'rich-text-editor/rich-text-input-rules.spec.ts', 'rich-text-editor/rich-text-lines.spec.ts', 'rich-text-editor/rich-text-markdown.roundtrip.spec.ts', 'rich-text-editor/rich-text-markdown.service.spec.ts', 'rich-text-editor/rich-text-paste-normalizer.service.spec.ts', 'rich-text-editor/rich-text-resource-policy.spec.ts', 'rich-text-editor/rich-text-sanitizer.service.spec.ts', 'rich-text-editor/sub/rich-text-toolbar.component.spec.ts'],
-    libFiles: ['addon-slots.ts', 'code-highlight.ts', 'grapheme.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/image-validator.ts', 'parsers/svg-sanitizer.ts', 'shortcut-binding.service.ts', 'theme-presets.ts'],
+    libFiles: ['addon-slots.ts', 'code-highlight.ts', 'grapheme.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/image-validator.ts', 'parsers/svg-sanitizer.ts', 'shortcut-binding.service.ts', 'theme-presets.ts', 'touch.ts'],
     breaking: [
       { kind: 'removal', from: "the 'emoji' toolbar item + [emojiPicker] input on <ui-rich-text-editor>", to: 'the uiRteEmoji directive', note: "The emoji picker moved to the opt-in emoji addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/emoji`, add `uiRteEmoji` to the editor element, and remove 'emoji' from any custom [toolbarItems] arrays (the button now renders after the built-in items).", codemod: 'none', suggestedAddon: 'rich-text-editor/emoji' },
       { kind: 'removal', from: "the 'fontColor' + 'backgroundColor' toolbar items on <ui-rich-text-editor>", to: 'the uiRteColors directive', note: "The text-colour and highlight-colour pickers moved to the opt-in colours addon, dropping the 'color-picker' dependency from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/colors`, add `uiRteColors` to the editor element, and remove 'fontColor'/'backgroundColor' from any custom [toolbarItems] arrays (the buttons now render after the built-in items). Existing coloured content keeps rendering with the base alone; only the picker UI is opt-in. Colour strings resolve from [uiRteColorsLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/colors' },
@@ -1054,13 +1061,13 @@ export const registry = defineRegistry({
       { kind: 'removal', from: "the 'link' toolbar item, its insert popover, the click-to-edit link popover, the Ctrl/Cmd+K shortcut action, and the /link slash command on <ui-rich-text-editor>", to: 'the uiRteLinks directive', note: "The link insert/edit UI moved to the opt-in links addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/links`, add `uiRteLinks` to the editor element, and remove 'link' from any custom [toolbarItems] arrays (the button now renders after the built-in items). The base keeps the showLinkDialog host method and the Ctrl/Cmd+K shortcut definition as a delegation seam; both are inert without the addon. Existing link content keeps rendering with the base alone; only the editing UI is opt-in. The base RichTextLocale no longer carries a `link` section or `toolbar.insertLink`; link strings resolve from [uiRteLinksLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]. The /link slash command now appears only when both the slash-commands and links addons are present.", codemod: 'none', suggestedAddon: 'rich-text-editor/links' },
       { kind: 'removal', from: "the 'table' toolbar item + its 8x8 grid-picker popover on <ui-rich-text-editor>", to: 'the uiRteTables directive', note: "The table-insert UI (toolbar button + grid picker) moved to the opt-in tables addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/tables`, add `uiRteTables` to the editor element, and remove 'table' from any custom [toolbarItems] arrays (the button now renders after the built-in items). Only the INSERT UI is opt-in — editing an existing table (add/delete rows and columns, merge cells, borders, cell colour) stays in the base, so table content keeps rendering and editing with the base alone. Table-insert strings resolve from [uiRteTablesLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/tables' },
       { kind: 'removal', from: "the 'image' toolbar item + its insert popover, image paste/drag-drop, the [images]/[imageUploader]/[autoImageUpload]/[imageSources]/[imageResize]/[imageAlignment]/[defaultImageWidth]/[defaultImageHeight]/[defaultImageAlignment]/[minImageWidth]/[maxImageWidth]/[lockImageAspectRatio] inputs, the (imageUploadStart)/(imageUploadComplete)/(imageUploadError)/(autoImageUploadComplete)/(autoImageUploadError) outputs, and the resize/align overlay on <ui-rich-text-editor>", to: 'the uiRteImages directive', note: "The whole image feature moved to the opt-in images addon, dropping the image UI (toolbar button, insert popover, paste/drop insertion, upload + auto-upload pipeline, and the resize/align overlay) from the base. Run `npx @gilav21/shadcn-angular apply rich-text-editor/images`, add `uiRteImages` to the editor element, and remap the inputs: [images]->[uiRteImages]; [imageUploader]/[autoImageUpload]/[imageSources] onto [uiRteImagesUpload]='{ uploader, auto, sources }'; [imageResize]/[imageAlignment]/[defaultImageWidth]/[defaultImageHeight]/[defaultImageAlignment]/[minImageWidth]/[maxImageWidth]/[lockImageAspectRatio] onto [uiRteImagesLayout]='{ resize, alignment, defaultWidth, defaultHeight, defaultAlignment, minWidth, maxWidth, lockAspectRatio }'. The upload outputs (imageUploadStart/Complete/Error, autoImageUploadComplete/Error) move onto the directive with the same names. Remove 'image' from any custom [toolbarItems] arrays (the button now renders after the built-in items). Content-level image support stays in the base — the sanitizer keeps allowing <img> and markdown still serializes images — so existing image content keeps rendering with the base alone; only the editing UI is opt-in. The base RichTextLocale no longer carries the `image` or `imageResizer` sections, `toolbar.insertImage`, or the `editor.uploadingImage`/`autoUpload*` keys; image strings resolve from [uiRteImagesLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]. This extraction also removes `popover` from the base's dependencies (the image button was its last consumer).", codemod: 'none', suggestedAddon: 'rich-text-editor/images' },
-      { kind: 'input', from: '[allowedResourceHosts] on <ui-rich-text-editor>', to: '[allowedImageHosts]', note: 'Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links. Same values, same matching.', codemod: 'input-rename', rename: { allowedResourceHosts: 'allowedImageHosts' } },
-      { kind: 'input', from: '[inheritResourcePolicy] on <ui-rich-text-editor>', note: 'Removed. An editor or view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any element that had it set to false: it inherits now unless you give it a list of its own.', codemod: 'input-drop', drop: ['inheritResourcePolicy'] },
+      { kind: 'input', from: '[allowedResourceHosts] on <ui-rich-text-editor>', to: '[allowedImageHosts]', note: 'Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links. Same values, same matching.', on: 'ui-rich-text-editor', codemod: 'input-rename', rename: { allowedResourceHosts: 'allowedImageHosts' } },
+      { kind: 'input', from: '[inheritResourcePolicy] on <ui-rich-text-editor>', note: 'Removed. An editor or view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any element that had it set to false: it inherits now unless you give it a list of its own.', on: 'ui-rich-text-editor', codemod: 'input-drop', drop: ['inheritResourcePolicy'] },
       { kind: 'input', from: '[uiRichTextResourcePolicy]="hosts" on a wrapper element', to: '[uiRichTextAllow]="{ imageHosts: hosts, linkSchemes: [...] }"', note: 'The wrapper carries image hosts AND link schemes as one RichTextAllow object, and every editor and view beneath it inherits without opting in.', codemod: 'input-merge', merge: { into: 'uiRichTextAllow', keys: { uiRichTextResourcePolicy: 'imageHosts' } } },
       { kind: 'type', from: 'RichTextResourcePolicyDirective / RichTextResourcePolicyHost', to: 'RichTextAllowDirective / RichTextAllowHost', note: 'Import names follow the wrapper rename; the file is rich-text-allow.directive.ts.', codemod: 'identifier-rename', rename: { RichTextResourcePolicyDirective: 'RichTextAllowDirective', RichTextResourcePolicyHost: 'RichTextAllowHost' } },
-      { kind: 'output', from: '(remoteResource) on <ui-rich-text-editor>', to: '(imageBlocked)', note: 'Emits only for a remote image or background the policy BLOCKED; allowed and no-policy decisions no longer fire. A handler that filtered on `allowed` can drop the filter.', codemod: 'output-rename', rename: { remoteResource: 'imageBlocked' } },
-      { kind: 'input', from: '[showCount] + [showWordCount] on <ui-rich-text-editor>', to: 'counter="characters" | "words" | "both"', note: 'One input for the counter row (CounterMode). Two literal booleans become the matching value; bound expressions become a ternary you may want to simplify.', codemod: 'rte-counter' },
-      { kind: 'input', from: '[historyLimit] + [historyDebounceMs] + [recordExternalWrites] on <ui-rich-text-editor>', to: '[history]="{ limit, debounceMs, recordExternalWrites }"', note: 'One RichTextHistoryOptions object; unset fields keep the defaults (100, 450, false).', codemod: 'input-merge', merge: { into: 'history', keys: { historyLimit: 'limit', historyDebounceMs: 'debounceMs', recordExternalWrites: 'recordExternalWrites' } } },
+      { kind: 'output', from: '(remoteResource) on <ui-rich-text-editor>', to: '(imageBlocked)', note: 'Emits only for a remote image or background the policy BLOCKED; allowed and no-policy decisions no longer fire. A handler that filtered on `allowed` can drop the filter.', on: 'ui-rich-text-editor', codemod: 'output-rename', rename: { remoteResource: 'imageBlocked' } },
+      { kind: 'input', from: '[showCount] + [showWordCount] on <ui-rich-text-editor>', to: 'counter="characters" | "words" | "both"', note: 'One input for the counter row (CounterMode). Two literal booleans become the matching value; bound expressions become a ternary you may want to simplify.', on: 'ui-rich-text-editor', codemod: 'rte-counter' },
+      { kind: 'input', from: '[historyLimit] + [historyDebounceMs] + [recordExternalWrites] on <ui-rich-text-editor>', to: '[history]="{ limit, debounceMs, recordExternalWrites }"', note: 'One RichTextHistoryOptions object; unset fields keep the defaults (100, 450, false).', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'history', keys: { historyLimit: 'limit', historyDebounceMs: 'debounceMs', recordExternalWrites: 'recordExternalWrites' } } },
       { kind: 'removal', from: "the [mentions]/[mentionSearch]/[mentionRender]/[tags]/[tagSearch]/[tagRender] inputs, the (mentionInsert)/(tagInsert) outputs, the @/# trigger popover, and the MentionItem/TagItem/RichTextEntity* type exports on <ui-rich-text-editor>", to: 'the uiRteMentions directive', note: "The whole @mention / #tag authoring feature (trigger detection, async search popover, keyboard nav, and entity insertion) moved to the opt-in mentions addon. Run `npx @gilav21/shadcn-angular apply rich-text-editor/mentions`, add `uiRteMentions` to the editor element, and remap the inputs/outputs to the uiRteMentions*/uiRteTags* prefix: [mentions] is replaced by adding the directive; [mentionSearch]->[uiRteMentionsSearch], [mentionRender]->[uiRteMentionsRender], [tags]->[uiRteTags], [tagSearch]->[uiRteTagsSearch], [tagRender]->[uiRteTagsRender]. The (mentionInsert)/(tagInsert) outputs move onto the directive with the same names. Import MentionItem, TagItem, RichTextEntityRenderOptions, RichTextEntityInsertEvent (and the other RichTextEntity* types) from the addon barrel (`.../addons/mentions`) instead of the base package. Content-level rendering stays in the base — the sanitizer keeps allowing `data-mention`/`data-tag` chips and the colour/typography addons still style them — so existing mention/tag content keeps rendering with the base alone; only the authoring UI is opt-in. The base RichTextLocale no longer carries the `mentions` section; popover strings resolve from [uiRteMentionsLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale].", codemod: 'none', suggestedAddon: 'rich-text-editor/mentions' },
       { kind: 'removal', from: "the 'importFile' toolbar item, its hidden .pdf/.docx picker, document drag-and-drop import, and the (fileImportStart)/(fileImportComplete)/(fileImportError) outputs on <ui-rich-text-editor>", to: 'the uiRteFileImport directive', note: "The DOCX/PDF import feature (toolbar import button, document drag-and-drop, the lazy-loaded docx/pdf parsers, and the busy/error overlay) moved to the opt-in file-import addon, removing the `docx-parser`, `docx-to-editor-html`, `zip-reader`, `inflate`, and `pdf-parser` lib files from the base install. Run `npx @gilav21/shadcn-angular apply rich-text-editor/file-import`, add `uiRteFileImport` to the editor element, and remove 'importFile' from any custom [toolbarItems] arrays (the button now renders after the built-in items). The (fileImportStart)/(fileImportComplete)/(fileImportError) outputs move onto the directive with the same names. No component dependency changes. Import strings resolve from [uiRteFileImportLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]; the base RichTextLocale no longer carries `toolbar.importFile` or the `editor.importingFile`/`importFailed`/`importInvalidFile` keys.", codemod: 'none', suggestedAddon: 'rich-text-editor/file-import' },
       { kind: 'removal', from: "the [aiProvider] input, the (aiRequest)/(aiResult)/(aiError) outputs, the ✨ Ask-AI selection chip + task panel, and the /ai slash command on <ui-rich-text-editor>", to: 'the uiRteAi directive', note: "The AI-assist feature (selection chip, task menu + custom-prompt panel, streaming draft with Accept/Discard/Try-again, and the /ai slash command) moved to the opt-in ai addon, removing the `ai.ts` lib file from the base install. Run `npx @gilav21/shadcn-angular apply rich-text-editor/ai`, then bind the provider with `[uiRteAi]=\"provider\"` in place of `[aiProvider]=\"provider\"` — the presence of a provider is what turns the feature on. The (aiRequest)/(aiResult)/(aiError) outputs move onto the directive with the same names. No component dependency changes. The provider contract is unchanged (a callback returning string/Promise/Observable that emits the full text so far). AI strings resolve from [uiRteAiLocale] (or the global UI_LOCALE_ID), and otherwise inherit the editor's [locale]; the base RichTextLocale no longer carries the `ai` section. The /ai slash command now appears only when both the slash-commands and ai addons are present.", codemod: 'none', suggestedAddon: 'rich-text-editor/ai' },
@@ -1085,9 +1092,9 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-view/rich-text-view.component.spec.ts'],
     testDependencies: ['rich-text-editor/actions'],
     breaking: [
-      { kind: 'input', from: '[allowedResourceHosts] on <ui-rich-text-view>', to: '[allowedImageHosts]', note: 'Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links.', codemod: 'input-rename', rename: { allowedResourceHosts: 'allowedImageHosts' } },
-      { kind: 'input', from: '[inheritResourcePolicy] on <ui-rich-text-view>', note: 'Removed. A view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any view that had it set to false: it inherits now unless you give it a list of its own.', codemod: 'input-drop', drop: ['inheritResourcePolicy'] },
-      { kind: 'output', from: '(remoteResource) on <ui-rich-text-view>', to: '(imageBlocked)', note: 'Emits only for a remote image or background the policy BLOCKED.', codemod: 'output-rename', rename: { remoteResource: 'imageBlocked' } },
+      { kind: 'input', from: '[allowedResourceHosts] on <ui-rich-text-view>', to: '[allowedImageHosts]', note: 'Renamed so the pair says what it governs: allowedImageHosts for images and CSS backgrounds, allowedLinkSchemes for links.', on: 'ui-rich-text-view', codemod: 'input-rename', rename: { allowedResourceHosts: 'allowedImageHosts' } },
+      { kind: 'input', from: '[inheritResourcePolicy] on <ui-rich-text-view>', note: 'Removed. A view under a [uiRichTextAllow] wrapper takes the wrapper policy by default now, and its own [allowedImageHosts] wins whole when set. Review any view that had it set to false: it inherits now unless you give it a list of its own.', on: 'ui-rich-text-view', codemod: 'input-drop', drop: ['inheritResourcePolicy'] },
+      { kind: 'output', from: '(remoteResource) on <ui-rich-text-view>', to: '(imageBlocked)', note: 'Emits only for a remote image or background the policy BLOCKED.', on: 'ui-rich-text-view', codemod: 'output-rename', rename: { remoteResource: 'imageBlocked' } },
     ],
   },
   // Chart Components
@@ -1096,8 +1103,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Pie/donut chart for showing parts of a whole as proportional slices.',
     tags: ['pie-chart', 'pie', 'donut', 'chart', 'proportion'],
-    files: ['pie-chart/index.ts', 'pie-chart/pie-chart.component.html', 'pie-chart/pie-chart.component.ts'],
-    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts'],
+    files: ['pie-chart/index.ts', 'pie-chart/pie-chart.component.html', 'pie-chart/pie-chart.component.ts', 'pie-chart/pie-chart.locales.ts'],
+    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['pie-chart/pie-chart.component.spec.ts'],
   },
   'pie-chart-drilldown': {
@@ -1105,8 +1112,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Interactive pie chart whose slices drill down into nested sub-charts.',
     tags: ['pie-chart-drilldown', 'pie', 'drilldown', 'chart', 'interactive'],
-    files: ['pie-chart-drilldown/index.ts', 'pie-chart-drilldown/pie-chart-drilldown.component.html', 'pie-chart-drilldown/pie-chart-drilldown.component.ts'],
-    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts'],
+    files: ['pie-chart-drilldown/index.ts', 'pie-chart-drilldown/pie-chart-drilldown.component.html', 'pie-chart-drilldown/pie-chart-drilldown.component.ts', 'pie-chart-drilldown/pie-chart-drilldown.locales.ts'],
+    libFiles: ['chart-interaction.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['pie-chart-drilldown/pie-chart-drilldown.component.spec.ts'],
   },
   'bar-chart': {
@@ -1114,8 +1121,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Bar chart comparing categorical values with horizontal or vertical bars.',
     tags: ['bar-chart', 'bar', 'column', 'chart', 'comparison'],
-    files: ['bar-chart/bar-chart.component.html', 'bar-chart/bar-chart.component.ts', 'bar-chart/index.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['bar-chart/bar-chart.component.html', 'bar-chart/bar-chart.component.ts', 'bar-chart/bar-chart.locales.ts', 'bar-chart/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['bar-chart/bar-chart.component.spec.ts'],
   },
   'bar-chart-drilldown': {
@@ -1123,8 +1130,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Interactive bar chart whose bars drill down into nested detail charts.',
     tags: ['bar-chart-drilldown', 'bar', 'drilldown', 'chart', 'interactive'],
-    files: ['bar-chart-drilldown/bar-chart-drilldown.component.html', 'bar-chart-drilldown/bar-chart-drilldown.component.ts', 'bar-chart-drilldown/index.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['bar-chart-drilldown/bar-chart-drilldown.component.html', 'bar-chart-drilldown/bar-chart-drilldown.component.ts', 'bar-chart-drilldown/bar-chart-drilldown.locales.ts', 'bar-chart-drilldown/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['bar-chart-drilldown/bar-chart-drilldown.component.spec.ts'],
   },
   'stacked-bar-chart': {
@@ -1132,8 +1139,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Bar chart that stacks multiple series within each bar to show composition.',
     tags: ['stacked-bar-chart', 'stacked', 'bar', 'chart', 'series'],
-    files: ['stacked-bar-chart/index.ts', 'stacked-bar-chart/stacked-bar-chart.component.html', 'stacked-bar-chart/stacked-bar-chart.component.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['stacked-bar-chart/index.ts', 'stacked-bar-chart/stacked-bar-chart.component.html', 'stacked-bar-chart/stacked-bar-chart.component.ts', 'stacked-bar-chart/stacked-bar-chart.locales.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['stacked-bar-chart/stacked-bar-chart.component.spec.ts'],
   },
   'column-range-chart': {
@@ -1141,8 +1148,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Column chart plotting a low-to-high range per category as floating bars.',
     tags: ['column-range-chart', 'range', 'column', 'chart', 'min-max'],
-    files: ['column-range-chart/column-range-chart.component.html', 'column-range-chart/column-range-chart.component.ts', 'column-range-chart/index.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['column-range-chart/column-range-chart.component.html', 'column-range-chart/column-range-chart.component.ts', 'column-range-chart/column-range-chart.locales.ts', 'column-range-chart/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['column-range-chart/column-range-chart.component.spec.ts'],
   },
   'bar-race-chart': {
@@ -1159,8 +1166,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Organizational chart rendering hierarchical node relationships as a tree.',
     tags: ['org-chart', 'organization', 'hierarchy', 'chart', 'tree'],
-    files: ['org-chart/index.ts', 'org-chart/org-chart.component.html', 'org-chart/org-chart.component.ts'],
-    libFiles: ['chart.types.ts', 'chart.utils.ts', 'color.ts'],
+    files: ['org-chart/index.ts', 'org-chart/org-chart.component.html', 'org-chart/org-chart.component.ts', 'org-chart/org-chart.locales.ts'],
+    libFiles: ['chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['org-chart/org-chart.component.spec.ts'],
   },
   'bento-grid': {
@@ -1171,7 +1178,7 @@ export const registry = defineRegistry({
     dependencies: ['component-outlet', 'context-menu'],
     testFiles: ['bento-grid/bento-grid.component.spec.ts'],
     files: ['bento-grid/bento-grid.component.css', 'bento-grid/bento-grid.component.html', 'bento-grid/bento-grid.component.ts', 'bento-grid/bento-grid.locales.ts', 'bento-grid/index.ts', 'bento-grid/sub/bento-grid-item.component.html', 'bento-grid/sub/bento-grid-item.component.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
+    libFiles: ['a11y.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
   },
   'page-builder': {
     name: 'page-builder',
@@ -1376,7 +1383,7 @@ export const registry = defineRegistry({
     description: 'Dialog listing keyboard shortcuts grouped by category for reference.',
     tags: ['shortcut-bindings-dialog', 'shortcuts', 'keyboard', 'hotkeys', 'dialog'],
     files: ['shortcut-bindings-dialog/index.ts', 'shortcut-bindings-dialog/shortcut-bindings-dialog.component.html', 'shortcut-bindings-dialog/shortcut-bindings-dialog.component.ts', 'shortcut-bindings-dialog/shortcut-bindings-dialog.locales.ts'],
-    libFiles: ['i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'shortcut-binding.service.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'shortcut-binding.service.ts'],
     dependencies: ['accordion', 'badge', 'button', 'dialog', 'scroll-area'],
     testFiles: ['shortcut-bindings-dialog/shortcut-bindings-dialog.component.spec.ts'],
   },
@@ -1548,7 +1555,7 @@ export const registry = defineRegistry({
     description: 'Directive that copies a string to the clipboard on click and shows a localized "Copied!" indicator.',
     tags: ['copy', 'clipboard', 'directive', 'copy-to-clipboard'],
     files: ['copy-to.directive.ts'],
-    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'media.ts'],
     testFiles: ['copy-to.directive.spec.ts'],
     obsoleteFiles: ['directives/copy-to.directive.ts', 'directives/copy-to.directive.spec.ts'],
   },
@@ -1566,8 +1573,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Dialog that visualizes a data table\'s selected range as a bar, pie, or stacked bar chart.',
     tags: ['data-table-range-chart', 'chart', 'range', 'dialog', 'visualization'],
-    files: ['data-table-range-chart/data-table-range-chart.component.html', 'data-table-range-chart/data-table-range-chart.component.ts'],
-    libFiles: ['chart.types.ts'],
+    files: ['data-table-range-chart/data-table-range-chart.component.html', 'data-table-range-chart/data-table-range-chart.component.ts', 'data-table-range-chart/data-table-range-chart.locales.ts'],
+    libFiles: ['chart.types.ts', 'i18n/common.locales.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     dependencies: ['bar-chart', 'button', 'dialog', 'pie-chart', 'stacked-bar-chart'],
     testFiles: ['data-table-range-chart/data-table-range-chart.component.spec.ts'],
   },
@@ -1594,7 +1601,7 @@ export const registry = defineRegistry({
     description: 'Zoom, pan, and brush selection overlay for dense cartesian charts.',
     tags: ['chart', 'brush', 'zoom', 'pan'],
     files: ['chart-brush/chart-brush.component.html', 'chart-brush/chart-brush.component.ts', 'chart-brush/chart-brush.locales.ts', 'chart-brush/index.ts'],
-    libFiles: ['chart-interaction.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
+    libFiles: ['chart-interaction.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'touch.ts'],
     testFiles: ['chart-brush/chart-brush.component.spec.ts', 'chart-brush/chart-brush.dom.spec.ts'],
   },
   'line-chart': {
@@ -1602,8 +1609,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Multi-series line chart with crosshair, hover tooltip, smoothing curves, and a clickable legend that toggles series.',
     tags: ['line-chart', 'line', 'chart', 'time-series', 'trend'],
-    files: ['line-chart/index.ts', 'line-chart/line-chart.component.html', 'line-chart/line-chart.component.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-path.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['line-chart/index.ts', 'line-chart/line-chart.component.html', 'line-chart/line-chart.component.ts', 'line-chart/line-chart.locales.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-path.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-legend', 'chart-tooltip'],
     testFiles: ['line-chart/line-chart.component.spec.ts'],
   },
@@ -1612,8 +1619,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Area chart with optional stacking (absolute or percent), smoothing curves, crosshair, and an interactive legend.',
     tags: ['area-chart', 'area', 'stacked-area', 'chart', 'trend'],
-    files: ['area-chart/area-chart.component.html', 'area-chart/area-chart.component.ts', 'area-chart/index.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-path.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['area-chart/area-chart.component.html', 'area-chart/area-chart.component.ts', 'area-chart/area-chart.locales.ts', 'area-chart/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-path.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-legend', 'chart-tooltip'],
     testFiles: ['area-chart/area-chart.component.spec.ts'],
   },
@@ -1632,8 +1639,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Scatter plot over continuous x/y axes with nearest-point hover tooltip and an interactive legend.',
     tags: ['scatter-chart', 'scatter', 'xy', 'correlation', 'chart'],
-    files: ['scatter-chart/index.ts', 'scatter-chart/scatter-chart.component.html', 'scatter-chart/scatter-chart.component.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['scatter-chart/index.ts', 'scatter-chart/scatter-chart.component.html', 'scatter-chart/scatter-chart.component.ts', 'scatter-chart/scatter-chart.locales.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-legend', 'chart-tooltip'],
     testFiles: ['scatter-chart/scatter-chart.component.spec.ts'],
   },
@@ -1642,8 +1649,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Scatter plot with a third dimension encoded as area-proportional bubble size.',
     tags: ['bubble-chart', 'bubble', 'xy', 'scatter', 'chart'],
-    files: ['bubble-chart/bubble-chart.component.html', 'bubble-chart/bubble-chart.component.ts', 'bubble-chart/index.ts'],
-    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['bubble-chart/bubble-chart.component.html', 'bubble-chart/bubble-chart.component.ts', 'bubble-chart/bubble-chart.locales.ts', 'bubble-chart/index.ts'],
+    libFiles: ['chart-interaction.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-legend', 'chart-tooltip'],
     testFiles: ['bubble-chart/bubble-chart.component.spec.ts'],
   },
@@ -1652,8 +1659,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Radial gauge for a single KPI with colored threshold zones and a semicircular value arc.',
     tags: ['gauge-chart', 'gauge', 'kpi', 'radial', 'chart'],
-    files: ['gauge-chart/gauge-chart.component.html', 'gauge-chart/gauge-chart.component.ts', 'gauge-chart/index.ts'],
-    libFiles: ['chart.types.ts', 'chart.utils.ts'],
+    files: ['gauge-chart/gauge-chart.component.html', 'gauge-chart/gauge-chart.component.ts', 'gauge-chart/gauge-chart.locales.ts', 'gauge-chart/index.ts'],
+    libFiles: ['chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     testFiles: ['gauge-chart/gauge-chart.component.spec.ts'],
   },
   'bullet-chart': {
@@ -1661,8 +1668,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Compact linear KPI bar with qualitative range bands and a target marker.',
     tags: ['bullet-chart', 'bullet', 'kpi', 'target', 'chart'],
-    files: ['bullet-chart/bullet-chart.component.html', 'bullet-chart/bullet-chart.component.ts', 'bullet-chart/index.ts'],
-    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['bullet-chart/bullet-chart.component.html', 'bullet-chart/bullet-chart.component.ts', 'bullet-chart/bullet-chart.locales.ts', 'bullet-chart/index.ts'],
+    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     testFiles: ['bullet-chart/bullet-chart.component.spec.ts'],
   },
   histogram: {
@@ -1670,8 +1677,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Distribution of a raw numeric sample, auto-binned with the Sturges rule, or with an explicit bin count or bin edges.',
     tags: ['histogram', 'distribution', 'bins', 'statistics', 'chart'],
-    files: ['histogram/histogram.component.html', 'histogram/histogram.component.ts', 'histogram/histogram.types.ts', 'histogram/histogram.utils.ts', 'histogram/index.ts'],
-    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['histogram/histogram.component.html', 'histogram/histogram.component.ts', 'histogram/histogram.locales.ts', 'histogram/histogram.types.ts', 'histogram/histogram.utils.ts', 'histogram/index.ts'],
+    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-tooltip'],
   },
   boxplot: {
@@ -1679,8 +1686,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Quartile summary per group: box, median, 1.5xIQR whiskers and outlier points, from raw values or pre-computed stats.',
     tags: ['boxplot', 'box-plot', 'quartiles', 'distribution', 'statistics', 'chart'],
-    files: ['boxplot/boxplot.component.html', 'boxplot/boxplot.component.ts', 'boxplot/boxplot.types.ts', 'boxplot/boxplot.utils.ts', 'boxplot/index.ts'],
-    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['boxplot/boxplot.component.html', 'boxplot/boxplot.component.ts', 'boxplot/boxplot.locales.ts', 'boxplot/boxplot.types.ts', 'boxplot/boxplot.utils.ts', 'boxplot/index.ts'],
+    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-tooltip'],
   },
   candlestick: {
@@ -1688,8 +1695,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'OHLC price chart with bodies and high/low wicks, on an ordinal axis that closes weekend gaps or a continuous time axis.',
     tags: ['candlestick', 'ohlc', 'finance', 'stock', 'chart'],
-    files: ['candlestick/candlestick.component.html', 'candlestick/candlestick.component.ts', 'candlestick/candlestick.types.ts', 'candlestick/candlestick.utils.ts', 'candlestick/index.ts'],
-    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['candlestick/candlestick.component.html', 'candlestick/candlestick.component.ts', 'candlestick/candlestick.locales.ts', 'candlestick/candlestick.types.ts', 'candlestick/candlestick.utils.ts', 'candlestick/index.ts'],
+    libFiles: ['chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-tooltip'],
   },
   treemap: {
@@ -1697,8 +1704,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Hierarchical part-to-whole as nested area, squarified so rectangles stay near square and labels fit.',
     tags: ['treemap', 'hierarchy', 'part-to-whole', 'squarified', 'chart'],
-    files: ['treemap/index.ts', 'treemap/treemap.component.html', 'treemap/treemap.component.ts', 'treemap/treemap.types.ts', 'treemap/treemap.utils.ts'],
-    libFiles: ['chart-responsive.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['treemap/index.ts', 'treemap/treemap.component.html', 'treemap/treemap.component.ts', 'treemap/treemap.locales.ts', 'treemap/treemap.types.ts', 'treemap/treemap.utils.ts'],
+    libFiles: ['chart-responsive.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-tooltip'],
   },
   'radar-chart': {
@@ -1706,8 +1713,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Radar (spider) chart comparing multiple series across shared axes, with an interactive legend.',
     tags: ['radar-chart', 'radar', 'spider', 'chart', 'comparison'],
-    files: ['radar-chart/index.ts', 'radar-chart/radar-chart.component.html', 'radar-chart/radar-chart.component.ts'],
-    libFiles: ['chart-polar.ts', 'chart.types.ts', 'chart.utils.ts'],
+    files: ['radar-chart/index.ts', 'radar-chart/radar-chart.component.html', 'radar-chart/radar-chart.component.ts', 'radar-chart/radar-chart.locales.ts'],
+    libFiles: ['chart-polar.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts'],
     dependencies: ['chart-legend', 'chart-tooltip'],
     testFiles: ['radar-chart/radar-chart.component.spec.ts'],
   },
@@ -1716,8 +1723,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Grid heatmap with a sequential color scale, cell tooltips, and a gradient legend.',
     tags: ['heatmap', 'matrix', 'grid', 'chart', 'density'],
-    files: ['heatmap/heatmap.component.html', 'heatmap/heatmap.component.ts', 'heatmap/index.ts'],
-    libFiles: ['chart-color-scale.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'observers.ts'],
+    files: ['heatmap/heatmap.component.html', 'heatmap/heatmap.component.ts', 'heatmap/heatmap.locales.ts', 'heatmap/index.ts'],
+    libFiles: ['chart-color-scale.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-tooltip'],
     testFiles: ['heatmap/heatmap.component.spec.ts'],
   },
@@ -1726,8 +1733,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'GitHub-style contribution calendar: days as cells colored by value, with tooltips.',
     tags: ['calendar-heatmap', 'calendar', 'contributions', 'heatmap', 'chart'],
-    files: ['calendar-heatmap/calendar-heatmap.component.html', 'calendar-heatmap/calendar-heatmap.component.ts', 'calendar-heatmap/index.ts'],
-    libFiles: ['chart-color-scale.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'observers.ts'],
+    files: ['calendar-heatmap/calendar-heatmap.component.html', 'calendar-heatmap/calendar-heatmap.component.ts', 'calendar-heatmap/calendar-heatmap.locales.ts', 'calendar-heatmap/index.ts'],
+    libFiles: ['chart-color-scale.ts', 'chart-responsive.ts', 'chart-scale.ts', 'chart.types.ts', 'chart.utils.ts', 'color.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-tooltip'],
     testFiles: ['calendar-heatmap/calendar-heatmap.component.spec.ts'],
   },
@@ -1736,8 +1743,8 @@ export const registry = defineRegistry({
     category: 'charts',
     description: 'Conversion funnel of narrowing stages with per-stage percentages and tooltips.',
     tags: ['funnel-chart', 'funnel', 'conversion', 'chart', 'stages'],
-    files: ['funnel-chart/funnel-chart.component.html', 'funnel-chart/funnel-chart.component.ts', 'funnel-chart/index.ts'],
-    libFiles: ['chart-responsive.ts', 'chart.types.ts', 'chart.utils.ts', 'observers.ts'],
+    files: ['funnel-chart/funnel-chart.component.html', 'funnel-chart/funnel-chart.component.ts', 'funnel-chart/funnel-chart.locales.ts', 'funnel-chart/index.ts'],
+    libFiles: ['chart-responsive.ts', 'chart.types.ts', 'chart.utils.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'observers.ts'],
     dependencies: ['chart-tooltip'],
     testFiles: ['funnel-chart/funnel-chart.component.spec.ts'],
   },
@@ -1781,7 +1788,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/emoji/rich-text-emoji-button.component.spec.ts', 'rich-text-editor/addons/emoji/rich-text-emoji.directive.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteEmojiOrder] on <ui-rich-text-editor uiRteEmoji>', to: '[uiRteEmoji]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteEmoji` keeps the defaults, `[uiRteEmoji]="false"` turns it off, `[uiRteEmoji]="{ order }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteEmoji', keys: { uiRteEmojiOrder: 'order' } } },
+      { kind: 'input', from: '[uiRteEmojiOrder] on <ui-rich-text-editor uiRteEmoji>', to: '[uiRteEmoji]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteEmoji` keeps the defaults, `[uiRteEmoji]="false"` turns it off, `[uiRteEmoji]="{ order }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteEmoji', keys: { uiRteEmojiOrder: 'order' } } },
     ],
     attach: {
       import: "RichTextEmojiDirective from './ui/rich-text-editor/addons/emoji'",
@@ -1818,7 +1825,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/history/rich-text-history-panel.component.spec.ts', 'rich-text-editor/addons/history/rich-text-history.directive.spec.ts', 'rich-text-editor/barrel.spec.ts', 'rich-text-editor/rich-text-command-registry.service.spec.ts', 'rich-text-editor/rich-text-editor.component.spec.ts', 'rich-text-editor/rich-text-editor.validators.spec.ts', 'rich-text-editor/rich-text-find.utils.spec.ts', 'rich-text-editor/rich-text-input-rules.spec.ts', 'rich-text-editor/rich-text-lines.spec.ts', 'rich-text-editor/rich-text-markdown.roundtrip.spec.ts', 'rich-text-editor/rich-text-markdown.service.spec.ts', 'rich-text-editor/rich-text-paste-normalizer.service.spec.ts', 'rich-text-editor/rich-text-resource-policy.spec.ts', 'rich-text-editor/rich-text-sanitizer.service.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteHistoryButton] on <ui-rich-text-editor uiRteHistory>', to: '[uiRteHistory]="{ toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteHistory` keeps the defaults, `[uiRteHistory]="false"` turns it off, `[uiRteHistory]="{ toolbar }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteHistory', keys: { uiRteHistoryButton: 'toolbar' } } },
+      { kind: 'input', from: '[uiRteHistoryButton] on <ui-rich-text-editor uiRteHistory>', to: '[uiRteHistory]="{ toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteHistory` keeps the defaults, `[uiRteHistory]="false"` turns it off, `[uiRteHistory]="{ toolbar }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteHistory', keys: { uiRteHistoryButton: 'toolbar' } } },
     ],
     attach: {
       import: "RichTextHistoryDirective from './ui/rich-text-editor/addons/history'",
@@ -1838,7 +1845,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/colors/rich-text-colors-button.component.spec.ts', 'rich-text-editor/addons/colors/rich-text-colors.directive.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteColorsOrder] on <ui-rich-text-editor uiRteColors>', to: '[uiRteColors]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteColors` keeps the defaults, `[uiRteColors]="false"` turns it off, `[uiRteColors]="{ order }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteColors', keys: { uiRteColorsOrder: 'order' } } },
+      { kind: 'input', from: '[uiRteColorsOrder] on <ui-rich-text-editor uiRteColors>', to: '[uiRteColors]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteColors` keeps the defaults, `[uiRteColors]="false"` turns it off, `[uiRteColors]="{ order }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteColors', keys: { uiRteColorsOrder: 'order' } } },
     ],
     attach: {
       import: "RichTextColorsDirective from './ui/rich-text-editor/addons/colors'",
@@ -1858,7 +1865,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/typography/rich-text-typography.directive.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteTypographyOrder] on <ui-rich-text-editor uiRteTypography>', to: '[uiRteTypography]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTypography` keeps the defaults, `[uiRteTypography]="false"` turns it off, `[uiRteTypography]="{ order }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteTypography', keys: { uiRteTypographyOrder: 'order' } } },
+      { kind: 'input', from: '[uiRteTypographyOrder] on <ui-rich-text-editor uiRteTypography>', to: '[uiRteTypography]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTypography` keeps the defaults, `[uiRteTypography]="false"` turns it off, `[uiRteTypography]="{ order }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteTypography', keys: { uiRteTypographyOrder: 'order' } } },
     ],
     attach: {
       import: "RichTextTypographyDirective from './ui/rich-text-editor/addons/typography'",
@@ -1878,7 +1885,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/links/rich-text-links-button.component.spec.ts', 'rich-text-editor/addons/links/rich-text-links-form.component.spec.ts', 'rich-text-editor/addons/links/rich-text-links.directive.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts', 'rich-text-editor/rich-text-sanitizer.service.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteLinksOrder] + [uiRteLinksToolbar] + [uiRteLinksSlashCommand] on <ui-rich-text-editor uiRteLinks>', to: '[uiRteLinks]="{ order, slashCommand, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteLinks` keeps the defaults, `[uiRteLinks]="false"` turns it off, `[uiRteLinks]="{ order, slashCommand, toolbar }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteLinks', keys: { uiRteLinksOrder: 'order', uiRteLinksToolbar: 'toolbar', uiRteLinksSlashCommand: 'slashCommand' } } },
+      { kind: 'input', from: '[uiRteLinksOrder] + [uiRteLinksToolbar] + [uiRteLinksSlashCommand] on <ui-rich-text-editor uiRteLinks>', to: '[uiRteLinks]="{ order, slashCommand, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteLinks` keeps the defaults, `[uiRteLinks]="false"` turns it off, `[uiRteLinks]="{ order, slashCommand, toolbar }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteLinks', keys: { uiRteLinksOrder: 'order', uiRteLinksToolbar: 'toolbar', uiRteLinksSlashCommand: 'slashCommand' } } },
     ],
     attach: {
       import: "RichTextLinksDirective from './ui/rich-text-editor/addons/links'",
@@ -1898,7 +1905,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/tables/rich-text-tables-button.component.spec.ts', 'rich-text-editor/addons/tables/rich-text-tables.directive.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteTablesOrder] on <ui-rich-text-editor uiRteTables>', to: '[uiRteTables]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTables` keeps the defaults, `[uiRteTables]="false"` turns it off, `[uiRteTables]="{ order }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteTables', keys: { uiRteTablesOrder: 'order' } } },
+      { kind: 'input', from: '[uiRteTablesOrder] on <ui-rich-text-editor uiRteTables>', to: '[uiRteTables]="{ order }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteTables` keeps the defaults, `[uiRteTables]="false"` turns it off, `[uiRteTables]="{ order }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteTables', keys: { uiRteTablesOrder: 'order' } } },
     ],
     attach: {
       import: "RichTextTablesDirective from './ui/rich-text-editor/addons/tables'",
@@ -1913,14 +1920,14 @@ export const registry = defineRegistry({
     description: 'Image support for the rich text editor: toolbar insert popover, paste/drag-drop, upload + auto-upload pipeline, and a resize/align overlay.',
     tags: ['rich-text', 'image', 'upload', 'resize', 'toolbar', 'addon'],
     files: ['rich-text-editor/addons/images/index.ts', 'rich-text-editor/addons/images/rich-text-images-button.component.html', 'rich-text-editor/addons/images/rich-text-images-button.component.ts', 'rich-text-editor/addons/images/rich-text-images-overlay.component.html', 'rich-text-editor/addons/images/rich-text-images-overlay.component.ts', 'rich-text-editor/addons/images/rich-text-images-resizer.component.html', 'rich-text-editor/addons/images/rich-text-images-resizer.component.ts', 'rich-text-editor/addons/images/rich-text-images.context.ts', 'rich-text-editor/addons/images/rich-text-images.directive.ts', 'rich-text-editor/addons/images/rich-text-images.locales.ts', 'rich-text-editor/addons/images/rich-text-images.utils.ts'],
-    libFiles: ['addon-slots.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/image-validator.ts'],
+    libFiles: ['addon-slots.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'parsers/image-validator.ts', 'touch.ts'],
     dependencies: ['button', 'popover', 'rich-text-editor'],
     testFiles: ['rich-text-editor/addons/images/rich-text-images-button.component.spec.ts', 'rich-text-editor/addons/images/rich-text-images-overlay.component.spec.ts', 'rich-text-editor/addons/images/rich-text-images-resizer.component.spec.ts', 'rich-text-editor/addons/images/rich-text-images.directive.spec.ts', 'rich-text-editor/addons/images/rich-text-images.utils.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts', 'rich-text-editor/rich-text-sanitizer.service.ts', 'rich-text-editor/rich-text-paste-normalizer.service.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteImagesUploader] + [uiRteImagesAutoUpload] + [uiRteImagesSources] on <ui-rich-text-editor uiRteImages>', to: '[uiRteImagesUpload]="{ uploader, auto, sources }"', note: 'One RichTextImagesUploadOptions object; unset fields keep the defaults (no uploader, auto false, sources all).', codemod: 'input-merge', merge: { into: 'uiRteImagesUpload', keys: { uiRteImagesUploader: 'uploader', uiRteImagesAutoUpload: 'auto', uiRteImagesSources: 'sources' } } },
-      { kind: 'input', from: '[uiRteImagesResize] + [uiRteImagesAlignment] + [uiRteImagesDefaultWidth] + [uiRteImagesDefaultHeight] + [uiRteImagesDefaultAlignment] + [uiRteImagesMinWidth] + [uiRteImagesMaxWidth] + [uiRteImagesLockAspectRatio] on <ui-rich-text-editor uiRteImages>', to: '[uiRteImagesLayout]="{ resize, alignment, defaultWidth, defaultHeight, defaultAlignment, minWidth, maxWidth, lockAspectRatio }"', note: 'One RichTextImagesLayoutOptions object; unset fields keep the defaults (resize and alignment on, inline, minWidth 20, aspect ratio locked).', codemod: 'input-merge', merge: { into: 'uiRteImagesLayout', keys: { uiRteImagesResize: 'resize', uiRteImagesAlignment: 'alignment', uiRteImagesDefaultWidth: 'defaultWidth', uiRteImagesDefaultHeight: 'defaultHeight', uiRteImagesDefaultAlignment: 'defaultAlignment', uiRteImagesMinWidth: 'minWidth', uiRteImagesMaxWidth: 'maxWidth', uiRteImagesLockAspectRatio: 'lockAspectRatio' } } },
-      { kind: 'input', from: '[uiRteImagesOrder] + [uiRteImagesToolbar] on <ui-rich-text-editor uiRteImages>', to: '[uiRteImages]="{ order, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteImages` keeps the defaults, `[uiRteImages]="false"` turns it off, `[uiRteImages]="{ order, toolbar }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteImages', keys: { uiRteImagesOrder: 'order', uiRteImagesToolbar: 'toolbar' } } },
+      { kind: 'input', from: '[uiRteImagesUploader] + [uiRteImagesAutoUpload] + [uiRteImagesSources] on <ui-rich-text-editor uiRteImages>', to: '[uiRteImagesUpload]="{ uploader, auto, sources }"', note: 'One RichTextImagesUploadOptions object; unset fields keep the defaults (no uploader, auto false, sources all).', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteImagesUpload', keys: { uiRteImagesUploader: 'uploader', uiRteImagesAutoUpload: 'auto', uiRteImagesSources: 'sources' } } },
+      { kind: 'input', from: '[uiRteImagesResize] + [uiRteImagesAlignment] + [uiRteImagesDefaultWidth] + [uiRteImagesDefaultHeight] + [uiRteImagesDefaultAlignment] + [uiRteImagesMinWidth] + [uiRteImagesMaxWidth] + [uiRteImagesLockAspectRatio] on <ui-rich-text-editor uiRteImages>', to: '[uiRteImagesLayout]="{ resize, alignment, defaultWidth, defaultHeight, defaultAlignment, minWidth, maxWidth, lockAspectRatio }"', note: 'One RichTextImagesLayoutOptions object; unset fields keep the defaults (resize and alignment on, inline, minWidth 20, aspect ratio locked).', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteImagesLayout', keys: { uiRteImagesResize: 'resize', uiRteImagesAlignment: 'alignment', uiRteImagesDefaultWidth: 'defaultWidth', uiRteImagesDefaultHeight: 'defaultHeight', uiRteImagesDefaultAlignment: 'defaultAlignment', uiRteImagesMinWidth: 'minWidth', uiRteImagesMaxWidth: 'maxWidth', uiRteImagesLockAspectRatio: 'lockAspectRatio' } } },
+      { kind: 'input', from: '[uiRteImagesOrder] + [uiRteImagesToolbar] on <ui-rich-text-editor uiRteImages>', to: '[uiRteImages]="{ order, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteImages` keeps the defaults, `[uiRteImages]="false"` turns it off, `[uiRteImages]="{ order, toolbar }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteImages', keys: { uiRteImagesOrder: 'order', uiRteImagesToolbar: 'toolbar' } } },
     ],
     attach: {
       import: "RichTextImagesDirective from './ui/rich-text-editor/addons/images'",
@@ -1957,7 +1964,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/file-import/rich-text-file-import-button.component.spec.ts', 'rich-text-editor/addons/file-import/rich-text-file-import-overlay.component.spec.ts', 'rich-text-editor/addons/file-import/rich-text-file-import.directive.spec.ts', 'rich-text-editor/addons/file-import/rich-text-file-import.utils.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts', 'rich-text-editor/rich-text-sanitizer.service.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteFileImportOrder] + [uiRteFileImportToolbar] on <ui-rich-text-editor uiRteFileImport>', to: '[uiRteFileImport]="{ order, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteFileImport` keeps the defaults, `[uiRteFileImport]="false"` turns it off, `[uiRteFileImport]="{ order, toolbar }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteFileImport', keys: { uiRteFileImportOrder: 'order', uiRteFileImportToolbar: 'toolbar' } } },
+      { kind: 'input', from: '[uiRteFileImportOrder] + [uiRteFileImportToolbar] on <ui-rich-text-editor uiRteFileImport>', to: '[uiRteFileImport]="{ order, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteFileImport` keeps the defaults, `[uiRteFileImport]="false"` turns it off, `[uiRteFileImport]="{ order, toolbar }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteFileImport', keys: { uiRteFileImportOrder: 'order', uiRteFileImportToolbar: 'toolbar' } } },
     ],
     attach: {
       import: "RichTextFileImportDirective from './ui/rich-text-editor/addons/file-import'",
@@ -1994,7 +2001,7 @@ export const registry = defineRegistry({
     testFiles: ['rich-text-editor/addons/outline/rich-text-outline-panel.component.spec.ts', 'rich-text-editor/addons/outline/rich-text-outline.directive.spec.ts'],
     requiresBaseFiles: ['rich-text-editor/rich-text-editor.host.ts'],
     breaking: [
-      { kind: 'input', from: '[uiRteOutlineButton] + [uiRteOutlineOrder] + [uiRteOutlineSlashCommand] on <ui-rich-text-editor uiRteOutline>', to: '[uiRteOutline]="{ order, slashCommand, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteOutline` keeps the defaults, `[uiRteOutline]="false"` turns it off, `[uiRteOutline]="{ order, slashCommand, toolbar }"` overrides the fields you name.', codemod: 'input-merge', merge: { into: 'uiRteOutline', keys: { uiRteOutlineButton: 'toolbar', uiRteOutlineOrder: 'order', uiRteOutlineSlashCommand: 'slashCommand' } } },
+      { kind: 'input', from: '[uiRteOutlineButton] + [uiRteOutlineOrder] + [uiRteOutlineSlashCommand] on <ui-rich-text-editor uiRteOutline>', to: '[uiRteOutline]="{ order, slashCommand, toolbar }"', note: 'The enable attribute now also tunes the addon (RichTextAddonOptions): a bare `uiRteOutline` keeps the defaults, `[uiRteOutline]="false"` turns it off, `[uiRteOutline]="{ order, slashCommand, toolbar }"` overrides the fields you name.', on: 'ui-rich-text-editor', codemod: 'input-merge', merge: { into: 'uiRteOutline', keys: { uiRteOutlineButton: 'toolbar', uiRteOutlineOrder: 'order', uiRteOutlineSlashCommand: 'slashCommand' } } },
     ],
     attach: {
       import: "RichTextOutlineDirective from './ui/rich-text-editor/addons/outline'",

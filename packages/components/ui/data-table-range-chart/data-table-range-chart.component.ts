@@ -7,9 +7,12 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ChartDataPoint, ChartSeries } from '../../lib/chart.types';
-import { BarChartComponent } from '../bar-chart';
-import { PieChartComponent } from '../pie-chart';
-import { StackedBarChartComponent } from '../stacked-bar-chart';
+import { createLocaleSelector, localeForChild, type LocaleInput } from '../../lib/i18n';
+import { COMMON_LOCALES } from '../../lib/i18n/common.locales';
+import { DATA_TABLE_RANGE_CHART_LOCALES, type DataTableRangeChartLocale } from './data-table-range-chart.locales';
+import { BarChartComponent, BAR_CHART_LOCALES } from '../bar-chart';
+import { PieChartComponent, PIE_CHART_LOCALES } from '../pie-chart';
+import { StackedBarChartComponent, STACKED_BAR_CHART_LOCALES } from '../stacked-bar-chart';
 import { ButtonComponent } from '../button';
 import {
   DialogComponent,
@@ -63,8 +66,16 @@ export class DataTableRangeChartComponent {
   readonly payload = input<RangeChartData | null>(null);
   /** Two-way dialog visibility. */
   readonly open = model(false);
-  /** Dialog title. */
-  readonly title = input('Chart');
+  /** Dialog title. Unset, it comes from {@link locale}. */
+  readonly title = input<string>();
+  /** Locale for the dialog's own strings and the charts in it. Falls back to `UI_LOCALE_ID`. */
+  readonly locale = input<LocaleInput<DataTableRangeChartLocale>>();
+  protected readonly t = createLocaleSelector(this.locale, DATA_TABLE_RANGE_CHART_LOCALES);
+  /** What the dialog content (close button, direction) and each chart get as their locale. */
+  protected readonly contentLocale = localeForChild(this.t, COMMON_LOCALES);
+  protected readonly barLocale = localeForChild(this.t, BAR_CHART_LOCALES);
+  protected readonly pieLocale = localeForChild(this.t, PIE_CHART_LOCALES);
+  protected readonly stackedLocale = localeForChild(this.t, STACKED_BAR_CHART_LOCALES);
   /** Active chart type; two-way so consumers can preset/observe it. */
   readonly chartType = model<RangeChartType>('bar');
 

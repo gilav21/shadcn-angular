@@ -8,6 +8,10 @@
         --ui-select-trigger-h: 1.75rem;
     }
     
+    [data-slot="calendar-day"] {
+        padding-inline: calc(1rem * var(--_d));
+    }
+
     [data-slot="calendar-filler"] {
         height: calc(2.25rem * var(--_d));
         width: calc(2.25rem * var(--_d));
