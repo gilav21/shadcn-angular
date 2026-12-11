@@ -401,7 +401,7 @@ defineRule<Shift>({
 
 // Change rule: frozen 48 h before the start, overridable
 defineChangeRule<Shift>({
-  id: 'freeze-48h', check: ({ before, now }) => before && before.start - now < 48 * 3_600_000,
+  id: 'freeze-48h', check: ({ before, now }) => before !== undefined && before.start - now < 48 * 3_600_000,
   levels: [{ atLeast: 1, severity: 'error', actions: ['override'] }],
 });
 ```
@@ -1680,3 +1680,56 @@ Also fixed:
     with `@`;
   - `type !== undefined && types.includes(type)` → `types.includes(type ?? '')`
     differs only for a type id `''`.
+
+**Review round 2 (score 78).** Every real finding is fixed.
+
+1. **Touched read the change's labels.** Whether a generated occurrence was
+   touched depended on `scope` and `occurrenceKey`, which the client sets.
+   A hand-built change that renamed a series under `scope: 'this'` passed
+   every change rule.
+   - Invariant: the data decides. A generated occurrence that keeps its
+     key and times is edited when its series item changed in a field other
+     than the series' shape.
+   - The shape fields are the item fields the adapter's `rrule`, `exdates`
+     and `rdates` name. A function accessor names no field, so it fails
+     closed.
+   - The labels are no longer read.
+2. **The verdict on a series still depended on the range.** A series the
+   change writes is now judged from its first occurrence to `now` plus the
+   longest `judgesAhead` of the change rules.
+   - `judgesAhead` is a new optional `SchedulerRule` field, and a
+     `ChangeRuleOptions` one; `freezeBefore` sets it to its hours.
+   - Spec gap: §3.1 had no way for a change rule to say how far ahead of
+     `now` it reaches.
+   - Expansion is bounded by the recurrence cap.
+3. **`eligibleKeys` ignored item-type limits.** It now takes the full
+   `EligibleOptions` and `{ type?, record?, itemTypes? }`, and selects
+   through the new exported `ruleSelects`. `ruleSelects` shares its core
+   with the engine's own selection.
+4. **`types` and `when` on pair rules read both sides of a pair.** This is
+   now documented on `PairRuleOptions`. I kept the decision: the rule reads
+   the items it selects.
+5. **Tests for the reviewer's test gaps.** New rows:
+   - a change rule reads `user` and `change`, in preview and in
+     `validateChange`;
+   - a preview that only lengthens an item;
+   - a mislabelled change;
+   - range independence for a renamed series, a backdated new series and a
+     freeze;
+   - `eligibleKeys` with item types.
+6. **`previewChange` passed the whole delta to change rules.** It now
+   passes only `{ change, user }`.
+7. **§3.1 example fixed.** `before && …` did not type-check against
+   `number | boolean`.
+
+Left as they are:
+- Default ids collide when two pair rules share a dimension. Give `id`; a
+  duplicate-id dev warning is a later concern.
+- Unscoped `coveredBy` is O(items × covers).
+- Overrides inside a nested batch part are not read (documented).
+- An item id with `@<number>` widens the judged range.
+
+**Mutation check of round 2:** 19 mutants.
+- 18 were killed (four after the freeze row was reworked).
+- One is equivalent: dropping `recurrenceId === undefined` from the
+  series test. An override item never recurs in any fixture.

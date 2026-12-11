@@ -9,12 +9,14 @@ import type { Interval } from './markings';
 import { levelViolation, text } from './rule-kit';
 import type { BuiltinRuleOptions } from './rule-kit';
 import { formatSpan, reachedLevels, resolveLevels, touchedOccurrence } from './rules';
-import type { ChangeRuleInput, RuleLevel, SchedulerRule } from './rules';
+import type { ChangeRuleInput, Duration, RuleLevel, SchedulerRule } from './rules';
 
 /** Options every change rule takes. */
 export interface ChangeRuleOptions<T> extends Omit<BuiltinRuleOptions<T>, 'during'> {
     /** Levels on what `check` returns (`true` is 1). Default: 1 or more refuses, at the rule's severity. */
     levels?: readonly RuleLevel[];
+    /** How far after `now` the rule can refuse an occurrence, for a series edited as a whole (`SchedulerRule.judgesAhead`). */
+    judgesAhead?: Duration;
 }
 
 /** A change rule: what it reads of a change, as a number or yes/no. */
@@ -41,6 +43,7 @@ export function defineChangeRule<T>(definition: ChangeRuleDefinition<T>): Schedu
         actions: definition.actions ?? ['block'],
         types: definition.types,
         when: definition.when,
+        judgesAhead: definition.judgesAhead,
         check: () => [],
         judge: (input, ctx) => {
             const occurrence = touchedOccurrence(input);
@@ -69,7 +72,7 @@ export interface FreezeBeforeOptions<T> extends ChangeRuleOptions<T> {
  */
 export function freezeBefore<T>(options: FreezeBeforeOptions<T>): SchedulerRule<T> {
     const { hours } = options;
-    return defineChangeRule({ ...options, id: options.id ?? 'freezeBefore', check: ({ before, now }) => before !== undefined && before.start - now < hours * HOUR });
+    return defineChangeRule({ ...options, id: options.id ?? 'freezeBefore', judgesAhead: options.judgesAhead ?? { hours }, check: ({ before, now }) => before !== undefined && before.start - now < hours * HOUR });
 }
 
 /**

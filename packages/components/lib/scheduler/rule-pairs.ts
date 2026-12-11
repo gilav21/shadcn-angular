@@ -12,12 +12,16 @@ import type { Occurrence } from './occurrences';
 import { base, consecutivePairs, dimensionOf, groupsOf, keyOf, levelViolation, recordOf, text } from './rule-kit';
 import type { BuiltinRuleOptions, RuleGroupBy } from './rule-kit';
 import { keysIn } from './rule-measures';
-import { formatSpan, levelEdge, reachedLevels, resolveLevels, widenBy } from './rules';
+import type { SchedulerItemType } from './item-types';
+import { formatSpan, levelEdge, reachedLevels, resolveLevels, ruleSelects, widenBy } from './rules';
 import type { Duration, RuleContext, RuleLevel, RuleLookaround, SchedulerRule, SchedulerViolation } from './rules';
 
 /**
  * Options of every pair rule: the built-in options, and levels on how many
  * pairs are broken. A pair is of whole items, so there is no `during`.
+ * `types` and `when` choose the items the rule reads, on both sides of a
+ * pair: a `linked` rule for follow-ups lists the first visits' type too, and
+ * `coveredBy` the covering items'.
  */
 export interface PairRuleOptions<T> extends Omit<BuiltinRuleOptions<T>, 'during'> {
     /** Default: one broken pair or more, at the rule's severity. */
@@ -269,24 +273,25 @@ function ineligible<T>(ctx: RuleContext<T>, setup: PairSetup<T>, { dimension, al
 }
 
 /** What `eligibleKeys` knows of the item and its keys beyond the item itself. */
-export interface EligibleKeysContext {
-    /** The item's type id (the adapter's `type`), for a rule limited by `types`. */
+export interface EligibleKeysContext<T> {
+    /** The item's type id (the adapter's `type`), for a rule limited by `types` or by item types. */
     type?: string;
     /** A key's record (the options' `keyData`). */
     record?: (key: string) => unknown;
+    /** The scheduler's item types, whose `rules` may limit the rule. */
+    itemTypes?: readonly SchedulerItemType<T>[];
 }
 
 /**
  * The keys of `keys` that `eligible` with the same options accepts on `item`:
  * what an availability-aware picker offers. An item the rule does not select
- * (`types`, `when`) may have any key.
+ * (`types`, `when`, item types) may have any key.
  *
- * @example eligibleKeys(icuRule, shift, workers, { type: adapter.type(shift), record: worker => workerById[worker] })
+ * @example eligibleKeys(icuRule, shift, workers, { type: adapter.type(shift), record: worker => workerById[worker], itemTypes })
  */
-export function eligibleKeys<T>(options: Pick<EligibleOptions<T>, 'allowed' | 'types' | 'when'>, item: T, keys: readonly string[], context: EligibleKeysContext = {}): string[] {
-    const { types, when } = options;
-    const { type, record } = context;
-    const selected = (types === undefined || (type !== undefined && types.includes(type))) && (when?.(item) ?? true);
+export function eligibleKeys<T>(options: EligibleOptions<T>, item: T, keys: readonly string[], context: EligibleKeysContext<T> = {}): string[] {
+    const { type, record, itemTypes } = context;
+    const selected = ruleSelects(eligible(options), item, type, itemTypes);
     return selected ? keys.filter(key => options.allowed(item, key, record?.(key))) : [...keys];
 }
 

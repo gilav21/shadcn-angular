@@ -51,7 +51,7 @@ export interface RuleActionContext<T> {
 export interface RuleGateContext<T> extends RuleActionContext<T> {
     /** The override the change carries for this instance (`change.meta.overrides`, or the options' `overrides`). */
     readonly override?: RuleOverride;
-    /** Records that this instance was overridden (with the user's reason, or the carried override), for `change.meta.overrides`. */
+    /** Records that this instance was overridden (with the user's reason, or the carried override), for `change.meta.overrides`; the host's `user` wins over the override's. */
     recordOverride(override?: Pick<RuleOverride, 'reason' | 'user'>): void;
 }
 

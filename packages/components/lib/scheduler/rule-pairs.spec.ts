@@ -112,6 +112,9 @@ describe('pair rules (T-37)', () => {
         expect([eligibleKeys(forVisits, icuShift, WORKERS, { record, type: 'shift' }), eligibleKeys(forVisits, icuShift, WORKERS, { record }), eligibleKeys({ ...onIcu, types: ['shift'] }, icuShift, WORKERS, { record, type: 'shift' }).length])
             .toEqual([[...WORKERS], [...WORKERS], 11]);
         expect(check(ROSTER_SHIFTS, shiftAdapter, [eligible<Shift>(forVisits)], week, ROSTER_ZONE, { keyData: (...[, worker]) => CONTRACTS[worker] })).toEqual([]);
+        // An item type that keeps the rule to visits does so for the picker too.
+        const itemTypes = [{ id: 'visit', label: 'Visit', rules: ['eligible:worker'] }];
+        expect([eligibleKeys(onIcu, icuShift, WORKERS, { record, type: 'shift', itemTypes }), eligibleKeys(onIcu, icuShift, WORKERS, { record, type: 'visit', itemTypes }).length]).toEqual([[...WORKERS], 11]);
     });
 
     it('a surgery is covered by an anaesthetist for all of it, or flagged', () => {

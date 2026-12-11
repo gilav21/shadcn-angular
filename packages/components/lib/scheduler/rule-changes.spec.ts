@@ -72,8 +72,28 @@ describe('change rules (T-38)', () => {
             updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'this', changes: renamed }, TIMETABLE_ZONE),
             updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'all', changes: renamed }, TIMETABLE_ZONE),
         ];
-        const verdicts = await Promise.all(changes.map(change => validateChange(TIMETABLE_LECTURES, change, lectureOptions)));
-        expect(verdicts.map(verdict => verdict.refusedBy.flatMap(v => v.occurrenceKeys))).toEqual([[], [], [], [], [`CS101@${berlinDate('2026-05-04', '09:00').getTime()}`]]);
+        // Renaming the series renames every past class, from its first in March, whatever range is checked;
+        // the moved 16 March class keeps its own title. A change that calls itself scope `this` is judged by what it does.
+        const classesBefore = (at: number): string[] => toOccurrences(TIMETABLE_LECTURES, lectureAdapter, { start: 0, end: at }, TIMETABLE_ZONE).occurrences
+            .filter(each => each.id === 'CS101' && each.start < at).map(each => each.key);
+        const pastClasses = classesBefore(now);
+        expect(pastClasses.length).toBeGreaterThan(5);
+        const master = TIMETABLE_LECTURES.find(lecture => lecture.code === 'CS101') ?? TIMETABLE_LECTURES[0];
+        const mislabelled: SchedulerChange<Lecture> = { kind: 'update', scope: 'this', occurrenceKey: occurrence.key, before: [master], after: [{ ...master, title: 'Programming I' }] };
+        const june = { start: berlinDate('2026-06-01', '00:00').getTime(), end: berlinDate('2026-06-08', '00:00').getTime() };
+        const verdicts = await Promise.all([...changes, mislabelled].map(change => validateChange(TIMETABLE_LECTURES, change, { ...lectureOptions, range: june })));
+        expect(verdicts.map(verdict => verdict.violationsAdded.flatMap(v => v.occurrenceKeys))).toEqual([[], [], [], [], pastClasses, pastClasses]);
+        // A new series that started in the past is refused too, and a rename of all of it is frozen up to the class 21 h away.
+        const backdated = { kind: 'create' as const, before: [], after: [{ ...master, code: 'CS102', series: undefined }] };
+        expect((await validateChange(TIMETABLE_LECTURES, backdated, { ...lectureOptions, range: june })).allowed).toBe(false);
+        const sunday = berlinDate('2026-05-10', '12:00').getTime();
+        // Renamed from its first class and checked over March alone, the series is still frozen up to Monday's class.
+        const first = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, { start: 0, end: sunday }, TIMETABLE_ZONE).occurrences.find(each => each.id === 'CS101') ?? occurrence;
+        const fromFirst = updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: first, scope: 'all', changes: renamed }, TIMETABLE_ZONE);
+        const march = { start: berlinDate('2026-03-02', '00:00').getTime(), end: berlinDate('2026-03-09', '00:00').getTime() };
+        const frozen = await validateChange(TIMETABLE_LECTURES, fromFirst, { ...lectureOptions, range: march, now: sunday, rules: [freezeBefore<Lecture>({ hours: 48 })] });
+        expect(frozen.violationsAdded.flatMap(v => v.occurrenceKeys)).toEqual(classesBefore(sunday + 48 * 3_600_000));
+        expect(frozen.violationsAdded.at(-1)?.occurrenceKeys).toEqual([`CS101@${berlinDate('2026-05-11', '09:00').getTime()}`]);
         // A rule that reports every class it judges as it was sees the one the user acted on, and only it, from any range.
         const judged = defineChangeRule<Lecture>({ id: 'seen', check: ({ before }) => before !== undefined, actions: ['mark'] });
         const seen = async (change: SchedulerChange<Lecture>, start: string, end: string): Promise<string[]> => {
@@ -81,16 +101,13 @@ describe('change rules (T-38)', () => {
             return verdict.violationsAdded.flatMap(v => v.occurrenceKeys);
         };
         expect([await seen(changes[0], '2026-06-01', '2026-06-08'), await seen(changes[3], '2026-06-01', '2026-06-08')]).toEqual([[occurrence.key], [occurrence.key]]);
-        // Renaming the series renames every class but the moved 16 March one, which keeps its own title.
-        const renamedAll = await seen(changes[4], '2026-03-16', '2026-03-23');
         const classOn = (day: string, time: string): string => `CS101@${berlinDate(day, time).getTime()}`;
-        expect([renamedAll.includes(classOn('2026-03-16', '09:00')), renamedAll.includes(classOn('2026-03-23', '09:00'))]).toEqual([false, true]);
         // Editing the moved class itself is a change of it, though it stays where it is.
         const moved = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, { start: berlinDate('2026-03-16', '00:00').getTime(), end: berlinDate('2026-03-17', '00:00').getTime() }, TIMETABLE_ZONE).occurrences.find(each => each.isOverride) ?? occurrence;
         expect(await seen(updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: moved, scope: 'this', changes: renamed }, TIMETABLE_ZONE), '2026-06-01', '2026-06-08')).toEqual([classOn('2026-03-16', '09:00')]);
     });
 
-    it('change rules judge only the change: never reported on load, and only the touched items in a preview', () => {
+    it('change rules judge only the change: never reported on load, and only the touched items in a preview', async () => {
         const rules = [freezeBefore<Shift>({ hours: 48 }), lockPast<Shift>(), onlyWhen<Shift>(shift => shift.wardId !== 'ward-c')];
         const now = Date.parse(berlin(18, 12));
         expect(validateSchedule(ROSTER_SHIFTS, options(rules, now)).violations).toEqual([]);
@@ -103,6 +120,16 @@ describe('change rules (T-38)', () => {
         // `onlyWhen` reads the item as stored: moving it off ward C does not unlock it.
         const offWardC = previewChange({ occurrences, rules: [rules[2]], options: rulesOptions }, { remove: [friday.key], add: [{ ...friday, item: { ...friday.item, wardId: 'ward-a' } }] });
         expect(offWardC.added.map(v => v.ruleId)).toEqual(['onlyWhen']);
+        // Making a frozen shift end later is a change of it, as a move is.
+        const longer = previewChange({ occurrences, rules: [rules[0]], options: rulesOptions }, { remove: [friday.key], add: [{ ...friday, end: friday.end + 3_600_000 }] });
+        expect(longer.added.map(v => v.ruleId)).toEqual(['freezeBefore']);
+        // A rule reads who makes the change and what it is: only the rota owner moves shifts, anyone may delete one.
+        const ownerOnly = defineChangeRule<Shift>({ id: 'ownerOnly', check: ({ user, change }) => user !== 'owner' && change?.kind !== 'delete' });
+        const moved = { remove: [friday.key], add: [{ ...friday, start: friday.start + 3_600_000, end: friday.end + 3_600_000 }] };
+        const asWho = (user: string, change: SchedulerItemChange<Shift>) => previewChange({ occurrences, rules: [ownerOnly], options: rulesOptions }, { ...moved, change, user }).added.length;
+        const fridayShift = byId('w12-20-day');
+        expect([asWho('owner', moveLater(fridayShift)), asWho('guest', moveLater(fridayShift)), asWho('guest', { kind: 'delete', before: [fridayShift], after: [] })]).toEqual([0, 1, 0]);
+        expect((await validateChange(ROSTER_SHIFTS, moveLater(fridayShift), { ...options([ownerOnly], now), user: 'guest' })).allowed).toBe(false);
         // A change rule that throws is one error naming it, as any rule; it gates nothing.
         const broken = defineChangeRule<Shift>({ id: 'broken', check: () => { throw new TypeError('no status field'); } });
         const failed = previewChange({ occurrences, rules: [broken], options: rulesOptions }, { remove: [friday.key], add: [{ ...friday, start: friday.start + 3_600_000 }] });

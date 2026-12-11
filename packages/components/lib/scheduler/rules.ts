@@ -213,6 +213,13 @@ export interface SchedulerRule<T> {
      * reports gates or marks the change and is gone once the change is done.
      */
     judge?(input: ChangeRuleInput<T>, ctx: RuleContext<T>): readonly SchedulerViolation[];
+    /**
+     * For a change rule: how far after `now` it can refuse an occurrence
+     * (`freezeBefore`'s hours). A series the change writes is judged from its
+     * first occurrence to `now` plus the longest of these, whatever range the
+     * caller checks.
+     */
+    judgesAhead?: Duration;
 }
 
 /** Options of the rules engine. */
@@ -360,12 +367,24 @@ export function evaluationRange<T>(rules: readonly SchedulerRule<T>[], options: 
     );
 }
 
-function selects<T>(rule: SchedulerRule<T>, occurrence: Occurrence<T>, env: Env<T>): boolean {
-    const { type } = occurrence;
+/**
+ * Whether `rule` reads `item` of type `type`: its `types` and `when`, and
+ * the item types (`itemTypes[].rules`) that limit it.
+ *
+ * @example ruleSelects(rule, shift, shiftAdapter.type(shift), itemTypes)
+ */
+export function ruleSelects<T>(rule: Pick<SchedulerRule<T>, 'id' | 'types' | 'when'>, item: T, type: string | undefined, itemTypes: readonly SchedulerItemType<T>[] = []): boolean {
+    return selectedBy(rule, item, type, typesByRule(itemTypes).get(rule.id));
+}
+
+function selectedBy<T>(rule: Pick<SchedulerRule<T>, 'types' | 'when'>, item: T, type: string | undefined, restricted: ReadonlySet<string> | undefined): boolean {
     if (rule.types && (type === undefined || !rule.types.includes(type))) return false;
-    const restricted = env.typesByRule.get(rule.id);
     if (restricted && (type === undefined || !restricted.has(type))) return false;
-    return rule.when?.(occurrence.item) ?? true;
+    return rule.when?.(item) ?? true;
+}
+
+function selects<T>(rule: SchedulerRule<T>, occurrence: Occurrence<T>, env: Env<T>): boolean {
+    return selectedBy(rule, occurrence.item, occurrence.type, env.typesByRule.get(rule.id));
 }
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
@@ -684,7 +703,7 @@ export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>
         added,
     };
     const diffs = state.rules.map(rule => previewRule(rule, sides, env));
-    const judged = judgeTouched(state.rules, touchedBy(sides.removed, added, delta.change), env, delta);
+    const judged = judgeTouched(state.rules, touchedBy(sides.removed, added, env.adapter), env, { change: delta.change, user: delta.user });
     return { added: [...diffs.flatMap(diff => diff.added), ...judged], removed: diffs.flatMap(diff => diff.removed) };
 }
 
@@ -695,35 +714,47 @@ function itemParts<T>(change: SchedulerChange<T>): SchedulerItemChange<T>[] {
     return change.kind === 'batch' ? change.changes.flatMap(part => itemParts(part)) : [change];
 }
 
-/** The series and original start of the occurrence a change acted on (`seriesId@originalStart`); none for a single item or no occurrence. */
-function actedOn<T>(part: SchedulerItemChange<T>): { seriesId: string; originalStart: number } | undefined {
+/** The original start of the occurrence a change acted on (`seriesId@originalStart`); none for a single item or no occurrence. */
+function actedOn<T>(part: SchedulerItemChange<T>): number | undefined {
     const key = part.occurrenceKey ?? '';
     const at = key.lastIndexOf('@');
     const originalStart = Number(key.slice(at + 1));
-    return at > 0 && Number.isFinite(originalStart) ? { seriesId: key.slice(0, at), originalStart } : undefined;
+    return at > 0 && Number.isFinite(originalStart) ? originalStart : undefined;
 }
+
+/** The item's own fields a series' shape is stored in (its rule, exdates and rdates), when the adapter names them. */
+function shapeFields<T>(adapter: SchedulerAdapter<T>): Set<string> {
+    const recurrence = adapter.config.recurrence;
+    return new Set([recurrence?.rrule, recurrence?.exdates, recurrence?.rdates].filter(accessor => typeof accessor === 'string'));
+}
+
+const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
+
+/** Whether two versions of an item differ in a field other than `skip`. */
+function editedBeyond<T>(from: T, to: T, skip: ReadonlySet<string>): boolean {
+    const [a, b] = [Object(from), Object(to)];
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].some(field => !skip.has(field) && !sameValue(Reflect.get(a, field), Reflect.get(b, field)));
+}
+
+const generated = <T>(occurrence: Occurrence<T>): boolean => occurrence.isRecurring && !occurrence.isOverride;
 
 /**
- * Whether a new item under an occurrence that kept its key and times changes
- * that occurrence. Deleting one occurrence of a series (an EXDATE) or splitting
- * it (an UNTIL) rewrites the series item under every sibling, so a generated
- * occurrence counts only when the change edits its whole series (scope `all`).
- * Without the change, every new item counts.
+ * The occurrences that differ between two placements, by key: moved, gone,
+ * new, or with an item edited. Deleting one occurrence of a series (an
+ * EXDATE) or splitting it (an UNTIL) rewrites the series item under every
+ * sibling, so a generated occurrence counts as edited only when its series
+ * item changed in more than its shape. The data decides, not what the change
+ * says it is: a change that calls itself scope `this` and renames the series
+ * touches every occurrence.
  */
-function editsItemOf<T>(change: SchedulerChange<T> | undefined): (occurrence: Occurrence<T>) => boolean {
-    if (change === undefined) return () => true;
-    const wholeSeries = new Set(itemParts(change).filter(part => part.scope === 'all').map(part => actedOn(part)?.seriesId));
-    return occurrence => !occurrence.isRecurring || occurrence.isOverride || wholeSeries.has(occurrence.seriesId);
-}
-
-/** The occurrences `change` touches between two placements, by key: moved, edited, gone or new. */
-function touchedBy<T>(before: readonly Occurrence<T>[], after: readonly Occurrence<T>[], change: SchedulerChange<T> | undefined): Touched<T>[] {
-    const edits = editsItemOf(change);
+function touchedBy<T>(before: readonly Occurrence<T>[], after: readonly Occurrence<T>[], adapter: SchedulerAdapter<T>): Touched<T>[] {
+    const shape = shapeFields(adapter);
     const was = new Set(before.map(occurrence => occurrence.key));
     const is = new Map(after.map(occurrence => [occurrence.key, occurrence]));
     const kept: Touched<T>[] = before.map(occurrence => ({ before: occurrence, after: is.get(occurrence.key) }));
     const created: Touched<T>[] = after.filter(occurrence => !was.has(occurrence.key)).map(occurrence => ({ after: occurrence }));
-    const changed = (from: Occurrence<T>, to: Occurrence<T>): boolean => from.start !== to.start || from.end !== to.end || (from.item !== to.item && (edits(from) || edits(to)));
+    const edited = (from: Occurrence<T>, to: Occurrence<T>): boolean => from.item !== to.item && (!generated(from) || !generated(to) || editedBeyond(from.item, to.item, shape));
+    const changed = (from: Occurrence<T>, to: Occurrence<T>): boolean => from.start !== to.start || from.end !== to.end || edited(from, to);
     return [...kept, ...created].filter(({ before: from, after: to }) => from === undefined || to === undefined || changed(from, to));
 }
 
@@ -742,24 +773,30 @@ function judgeTouched<T>(rules: readonly SchedulerRule<T>[], touched: readonly T
     });
 }
 
-/** What a change concerns: the ids of the items it writes and of the series its overrides belong to, and where its single items and occurrences lie. */
+/** What a change concerns: the ids of the items it writes and of the series its overrides belong to, and the times its judging must cover. */
 interface ChangeFocus {
     ids: Set<string>;
     spans: Interval[];
 }
 
-function changeFocus<T>(change: SchedulerChange<T>, adapter: SchedulerAdapter<T>, zone: string): ChangeFocus {
+/**
+ * Where a change is judged: each item it writes where it lies, the
+ * occurrence the user acted on, and each series it writes from its first
+ * occurrence to `seriesUntil` (`now` and the rules' reach ahead).
+ */
+function changeFocus<T>(change: SchedulerChange<T>, adapter: SchedulerAdapter<T>, zone: string, seriesUntil: number): ChangeFocus {
     const focus: ChangeFocus = { ids: new Set(), spans: [] };
     for (const part of itemParts(change)) {
         for (const item of [...part.before, ...part.after]) {
             focus.ids.add(adapter.id(item));
             const recurrence = adapter.recurrence(item, zone);
             if (recurrence?.seriesId !== undefined) focus.ids.add(recurrence.seriesId);
-            // A series is judged where it is placed; a single item or an override wherever it lies.
-            if (recurrence === undefined || recurrence.recurrenceId !== undefined || !recurs(recurrence)) focus.spans.push({ start: adapter.start(item, zone), end: adapter.end(item, zone) });
+            const span = { start: adapter.start(item, zone), end: adapter.end(item, zone) };
+            const series = recurrence !== undefined && recurrence.recurrenceId === undefined && recurs(recurrence);
+            focus.spans.push(series ? { start: span.start, end: Math.max(span.end, seriesUntil) } : span);
         }
         const acted = actedOn(part);
-        if (acted !== undefined) focus.spans.push({ start: acted.originalStart, end: acted.originalStart + 1 });
+        if (acted !== undefined) focus.spans.push({ start: acted, end: acted + 1 });
     }
     return focus;
 }
@@ -767,12 +804,12 @@ function changeFocus<T>(change: SchedulerChange<T>, adapter: SchedulerAdapter<T>
 /**
  * What the change rules of `options.rules` report about a change from the
  * items `before` to the items `after`: each occurrence the change touches,
- * judged by every change rule that selects it. A single item or an
- * occurrence the user acted on is judged wherever it lies, outside
- * `options.range` too, so a server's range cannot let a change past; an edit
- * of a whole series is judged on its occurrences in that range widened to
- * the change. Only the items the change writes, their series and the series'
- * overrides are placed.
+ * judged by every change rule that selects it. The verdict does not depend
+ * on `options.range`: an item the change writes is judged wherever it lies,
+ * and a series from its first occurrence to `now` and the rules'
+ * `judgesAhead`, so a server's range cannot let a change past. Only the
+ * items the change writes, their series and the series' overrides are
+ * placed.
  *
  * @example const refused = judgeChange(stored, applySchedulerChange(stored, change, adapter), change, { ...options, user });
  */
@@ -781,11 +818,13 @@ export function judgeChange<T>(before: readonly T[], after: readonly T[], change
     if (judges.length === 0) return [];
     const { adapter, timeZone } = options;
     const rulesOptions: RulesOptions<T> = { ...options, zone: timeZone };
-    const focus = changeFocus(change, adapter, timeZone);
+    const env = environment(rulesOptions);
+    const ahead = Math.max(...judges.map(rule => widenBy({ start: env.now, end: env.now }, rule.judgesAhead ?? {}, timeZone).end));
+    const focus = changeFocus(change, adapter, timeZone, ahead);
     const range = focus.spans.reduce((union, span) => ({ start: Math.min(union.start, span.start), end: Math.max(union.end, span.end) }), evaluationRange(judges, rulesOptions));
     const concerns = (item: T): boolean => focus.ids.has(adapter.id(item)) || focus.ids.has(adapter.recurrence(item, timeZone)?.seriesId ?? '');
     const place = (items: readonly T[]): Occurrence<T>[] => toOccurrences(items.filter(concerns), adapter, range, timeZone, options.markings).occurrences;
-    return judgeTouched(judges, touchedBy(place(before), place(after), change), environment(rulesOptions), { change, user: options.user });
+    return judgeTouched(judges, touchedBy(place(before), place(after), adapter), env, { change, user: options.user });
 }
 
 // ── Levels ──
