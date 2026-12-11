@@ -241,11 +241,14 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Lines wrap: follows {@link wrap}, and the header toggle overrides it until the input changes. */
     protected readonly wrapped = linkedSignal(() => this.wrap());
     /**
-     * The body is folded away: by {@link collapsed}, or because the file is marked viewed. Checking
-     * or unchecking "Viewed" (or a new `[collapsed]`) sets it afresh; the chevron overrides it in
-     * between, so a viewed file can be read again without unchecking it.
+     * The body is folded away. The most recent action decides: a change of {@link collapsed}, a
+     * change of {@link reviewed} (checking "Viewed" folds, unchecking unfolds), or the chevron. So a
+     * viewed file opens with the chevron, and unchecking unfolds whatever `[collapsed]` still holds.
      */
-    protected readonly folded = linkedSignal(() => this.collapsed() || this.reviewed());
+    protected readonly folded = linkedSignal<FoldInputs, boolean>({
+        source: () => ({ collapsed: this.collapsed(), reviewed: this.reviewed() }),
+        computation: (now, previous) => foldAfter(now, previous?.source),
+    });
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
@@ -307,7 +310,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         wrap: this.wrapped(),
         toggleWrap: () => this.toggleWrap(),
         reviewed: this.reviewed(),
-        setReviewed: (reviewed) => this.setReviewed(reviewed),
+        setReviewed: (reviewed) => this.reviewed.set(reviewed),
         collapsed: this.folded(),
         toggleCollapsed: () => this.toggleCollapsed(),
     }));
@@ -371,19 +374,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Fold or unfold the file's body, and emit {@link collapsedChange}. Leaves "Viewed" as it is. */
     toggleCollapsed(): void {
-        this.setFolded(!this.folded());
-    }
-
-    /**
-     * Mark the file viewed (folding it) or not viewed (unfolding it). The fold is reported through
-     * {@link collapsedChange} too, so a parent holding `[(collapsed)]` stays in step with the screen.
-     */
-    setReviewed(reviewed: boolean): void {
-        this.reviewed.set(reviewed);
-        this.setFolded(reviewed);
-    }
-
-    private setFolded(collapsed: boolean): void {
+        const collapsed = !this.folded();
         this.folded.set(collapsed);
         this.collapsedChange.emit(collapsed);
     }
@@ -518,10 +509,56 @@ export class DiffViewerComponent implements DiffViewerHost {
     }
 }
 
-/** The monospace columns a line spans unwrapped: a tab advances to the next 8-column stop, as CSS `tab-size` does. */
+/** The inputs that fold a file's body. */
+interface FoldInputs {
+    readonly collapsed: boolean;
+    readonly reviewed: boolean;
+}
+
+/**
+ * The fold after an input changed: the one that changed decides, "Viewed" first when both did.
+ * Without an earlier state (the first render) either input folds.
+ */
+function foldAfter(now: FoldInputs, before: FoldInputs | undefined): boolean {
+    if (!before) return now.collapsed || now.reviewed;
+    return now.reviewed === before.reviewed ? now.collapsed : now.reviewed;
+}
+
+/**
+ * Code point ranges a monospace font draws two cells wide: Hangul Jamo, CJK and its punctuation,
+ * kana, Hangul syllables, compatibility ideographs, fullwidth forms, and emoji.
+ */
+const WIDE_RANGES: readonly (readonly [number, number])[] = [
+    [0x1100, 0x115f],
+    [0x2e80, 0x303e],
+    [0x3041, 0x33ff],
+    [0x3400, 0x4dbf],
+    [0x4e00, 0x9fff],
+    [0xa000, 0xa4cf],
+    [0xac00, 0xd7a3],
+    [0xf900, 0xfaff],
+    [0xfe30, 0xfe4f],
+    [0xff00, 0xff60],
+    [0xffe0, 0xffe6],
+    [0x1f300, 0x1f64f],
+    [0x1f900, 0x1f9ff],
+    [0x20000, 0x3fffd],
+];
+
+/** Monospace cells one character takes. */
+function cellWidth(char: string): number {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < WIDE_RANGES[0][0]) return 1;
+    return WIDE_RANGES.some(([first, last]) => code >= first && code <= last) ? 2 : 1;
+}
+
+/**
+ * The monospace columns a line spans unwrapped: a tab advances to the next 8-column stop, as CSS
+ * `tab-size` does, and a wide (CJK, fullwidth, emoji) character takes two.
+ */
 function columns(line: string | undefined): number {
     let width = 0;
-    for (const char of line ?? '') width = char === '\t' ? width + 8 - (width % 8) : width + 1;
+    for (const char of line ?? '') width = char === '\t' ? width + 8 - (width % 8) : width + cellWidth(char);
     return width;
 }
 

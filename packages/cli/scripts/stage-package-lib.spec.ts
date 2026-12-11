@@ -274,18 +274,19 @@ describe('renderPublicApi (T-5)', () => {
     // first (and, for rte, that addons/full comes last). The order among the
     // addons themselves carries no meaning, so asserting it would pin an
     // incidental detail and cry wolf on a legitimate refactor.
-    it('data-table re-exports the base barrel, its three addon barrels, the query builder and the query model', () => {
+    // The query model comes from the package's own query entry, not a second copy in lib/,
+    // so a class imported from either path is the same class.
+    it('data-table re-exports the base barrel, its three addon barrels, the query builder and the query entry', () => {
         const lines = renderPublicApi('data-table')
             .split('\n')
             .filter((l) => l.startsWith('export *'));
         expect(lines[0]).toBe("export * from './ui/data-table';");
         expect(lines.slice(1).sort((a, b) => a.localeCompare(b))).toEqual([
-            "export * from './lib/query-export';",
-            "export * from './lib/query';",
             "export * from './ui/data-table/addons/context-menu';",
             "export * from './ui/data-table/addons/export';",
             "export * from './ui/data-table/addons/pivot';",
             "export * from './ui/query-builder';",
+            "export * from '@gilav21/shadcn-angular-data-table/query';",
         ]);
     });
 

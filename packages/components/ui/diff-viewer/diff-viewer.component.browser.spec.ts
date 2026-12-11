@@ -270,6 +270,14 @@ describe('DiffViewerComponent (browser)', () => {
         expect(root.querySelectorAll('[data-slot="diff-viewer-row"]').length).toBeLessThanOrEqual(300);
         expect(root.textContent).not.toContain('export const TABLE');
         expectOneSidewaysScroll(root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')!);
+
+        // A wide (CJK) line in the window is wider than its character count: every row still takes it.
+        const note = `// ${'漢字かな'.repeat(150)}`;
+        host.oldText.set(`${note}\n${module(1001).join('\n')}`);
+        host.newText.set(`${note}\n${edit(module(1001))}`);
+        await settle(fixture);
+        expect(root.textContent).toContain('漢字かな');
+        expectOneSidewaysScroll(root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')!);
     });
 
     /** T-19 */

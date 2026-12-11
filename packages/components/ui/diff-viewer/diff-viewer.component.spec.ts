@@ -305,13 +305,19 @@ describe('DiffViewerComponent', () => {
         fixture.detectChanges();
         expect(state()).toEqual([false, 'false', false]);
 
-        // Bound two-way, [(collapsed)] follows Viewed too, so unchecking still unfolds.
+        // Bound two-way, and still collapsed by "collapse all": the latest action decides. Viewed
+        // folds and unchecking unfolds, without writing [(collapsed)] (shared by every file), and
+        // the chevron opens a viewed file and it stays open.
         fixture.componentInstance.collapsedChange.subscribe((collapsed) => fixture.componentRef.setInput('collapsed', collapsed));
+        const chevronPresses = emitted.length;
         press(viewed());
         expect(state()).toEqual([false, 'false', true]);
         press(viewed());
         expect(state()).toEqual([true, 'true', false]);
-        expect(emitted.at(-1)).toBe(false);
+        expect(emitted).toHaveLength(chevronPresses);
+        press(viewed());
+        press(chevron());
+        expect(state()).toEqual([true, 'true', true]);
     });
 
     /** T-12 */

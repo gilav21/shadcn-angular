@@ -542,7 +542,11 @@ export function sameQuery(a: QueryGroup | null, b: QueryGroup | null): boolean {
 
 // ── Validation ──
 
-function isMissing(value: unknown): boolean {
+/**
+ * A value a condition counts as not given: null, undefined, NaN, blank text or an empty list.
+ * Such a value never completes a condition, so it is no use as a choice in a value list.
+ */
+export function isMissing(value: unknown): boolean {
     if (value === null || value === undefined) return true;
     if (typeof value === 'number') return Number.isNaN(value);
     if (typeof value === 'string') return value.trim() === '';

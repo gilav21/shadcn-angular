@@ -96,7 +96,7 @@
         </span>
         @if (reviewable()) {
           <span data-slot="diff-viewer-reviewed" class="inline-flex items-center pointer-coarse:min-h-11">
-            <ui-checkbox [label]="t().viewed" [checked]="reviewed()" (checkedChange)="setReviewed($event)" />
+            <ui-checkbox [label]="t().viewed" [checked]="reviewed()" (checkedChange)="reviewed.set($event)" />
           </span>
         }
       </div>

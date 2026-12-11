@@ -1,4 +1,4 @@
-import { isQueryOperator, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryRule } from '../../lib/query';
+import { isMissing, isQueryOperator, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -787,7 +787,7 @@ function toQueryOption(option: { label: string; value: unknown }): QueryFieldOpt
 /** An editor's options as filter options. A blank option is left out: it could never complete a condition, and isEmpty covers it. */
 function editFilterOptions<T>(column: ColumnDef<T>): QueryFieldOption[] | undefined {
     if (column.editType !== 'select' || !column.editOptions) return undefined;
-    return column.editOptions.filter((option) => option.value !== null && option.value !== undefined).map(toQueryOption);
+    return column.editOptions.map(toQueryOption).filter((option) => !isMissing(option.value));
 }
 
 /** Types whose values are chosen from a list: without options the value editor has nothing to offer. */

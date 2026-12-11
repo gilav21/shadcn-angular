@@ -60,7 +60,7 @@ const COLUMNS: ColumnDef<Invoice>[] = [
     accessorKey: 'status',
     header: 'Status',
     editType: 'select',
-    editOptions: [{ label: 'None', value: null }, { label: 'Draft', value: 'draft' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }],
+    editOptions: [{ label: 'None', value: null }, { label: 'Unset', value: '' }, { label: 'Draft', value: 'draft' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }],
   },
   {
     accessorKey: 'region',
