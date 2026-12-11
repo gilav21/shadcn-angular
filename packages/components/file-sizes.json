@@ -3406,20 +3406,20 @@
       "lines": 26
     },
     "input-mask.directive.browser.spec.ts": {
-      "bytes": 6028,
-      "lines": 145
+      "bytes": 6728,
+      "lines": 163
     },
     "input-mask.directive.spec.ts": {
-      "bytes": 11220,
-      "lines": 299
+      "bytes": 18303,
+      "lines": 470
     },
     "input-mask.directive.ts": {
-      "bytes": 12474,
-      "lines": 301
+      "bytes": 15126,
+      "lines": 336
     },
     "input-mask.stories.ts": {
-      "bytes": 3835,
-      "lines": 100
+      "bytes": 5063,
+      "lines": 120
     },
     "input-otp/index.ts": {
       "bytes": 226,
@@ -4198,7 +4198,7 @@
       "lines": 450
     },
     "phone-input/phone-input.component.ts": {
-      "bytes": 18420,
+      "bytes": 18412,
       "lines": 408
     },
     "phone-input/phone-input.coverage.spec.ts": {
@@ -5494,7 +5494,7 @@
       "lines": 28
     },
     "select/select.component.spec.ts": {
-      "bytes": 54434,
+      "bytes": 54448,
       "lines": 1342
     },
     "select/select.component.ts": {
