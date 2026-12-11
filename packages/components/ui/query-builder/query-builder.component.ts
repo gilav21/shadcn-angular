@@ -11,6 +11,7 @@ import {
     inject,
     input,
     isDevMode,
+    linkedSignal,
     model,
     signal,
     type TemplateRef,
@@ -126,9 +127,15 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
      */
     private lastEmitted: QueryGroup | null = null;
 
+    /**
+     * The query on screen: {@link query}, or what a form last wrote. A form write goes here and not
+     * into `query`, because setting a model emits `queryChange`, and a write or reset is not an edit.
+     */
+    private readonly current = linkedSignal(() => this.query());
+
     /** The query with an id on every rule: what is rendered and edited. */
     readonly tree = computed(() => {
-        const query = this.query();
+        const query = this.current();
         // A plain field, not a signal: it only changes together with `query`, in `edit`.
         const emitted = this.lastEmitted;
         // Only an id-less query is taken for it: ids a parent sets are its own, and are kept.
@@ -261,7 +268,7 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
 
     /** A form writes the query; a null value (a reset) is the empty query. */
     writeValue(value: QueryGroup | null): void {
-        this.query.set(value ?? emptyQuery());
+        this.current.set(value ?? emptyQuery());
     }
 
     registerOnChange(fn: (value: QueryGroup) => void): void {

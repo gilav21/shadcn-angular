@@ -60,7 +60,7 @@ const COLUMNS: ColumnDef<Invoice>[] = [
     accessorKey: 'status',
     header: 'Status',
     editType: 'select',
-    editOptions: [{ label: 'Draft', value: 'draft' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }],
+    editOptions: [{ label: 'None', value: null }, { label: 'Draft', value: 'draft' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }],
   },
   {
     accessorKey: 'region',
@@ -71,7 +71,8 @@ const COLUMNS: ColumnDef<Invoice>[] = [
     filterOptions: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
   },
   { accessorKey: 'reviewed', header: 'Reviewed', editType: 'select', editOptions: [{ label: 'Yes', value: true }, { label: 'No', value: false }] },
-  { accessorKey: 'note', header: 'Note' },
+  // A list type with nothing to pick from could never be completed: it filters as text.
+  { accessorKey: 'note', header: 'Note', filterType: 'multiselect' },
 ];
 
 const group = (combinator: 'and' | 'or', rules: QueryGroup['rules'], not = false): QueryGroup =>
@@ -93,7 +94,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
   const ids = (): string[] => component.filteredData().map((r) => r.id);
 
-  it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions', () => {
+  it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions without the blank one (isEmpty covers it); a list type without options is text', () => {
     expect(component.queryFields()).toEqual([
       { name: 'id', label: 'Invoice', type: 'text' },
       { name: 'customer', label: 'Customer', type: 'text' },

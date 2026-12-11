@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeTextDiff } from '../../lib/text-diff';
+import { computeHunks, computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type { DiffViewerMode } from './diff-viewer.types';
@@ -304,6 +304,14 @@ describe('DiffViewerComponent', () => {
         fixture.componentRef.setInput('collapsed', true);
         fixture.detectChanges();
         expect(state()).toEqual([false, 'false', false]);
+
+        // Bound two-way, [(collapsed)] follows Viewed too, so unchecking still unfolds.
+        fixture.componentInstance.collapsedChange.subscribe((collapsed) => fixture.componentRef.setInput('collapsed', collapsed));
+        press(viewed());
+        expect(state()).toEqual([false, 'false', true]);
+        press(viewed());
+        expect(state()).toEqual([true, 'true', false]);
+        expect(emitted.at(-1)).toBe(false);
     });
 
     /** T-12 */
@@ -396,6 +404,13 @@ describe('DiffViewerComponent', () => {
             '3 unchanged lines',
             '7 unchanged lines',
         ]);
+
+        // A new context reshapes the hunks without re-running the diff of the texts.
+        const rows = fixture.componentInstance.result().rows;
+        fixture.componentRef.setInput('context', 1);
+        fixture.detectChanges();
+        expect(fixture.componentInstance.result().rows).toBe(rows);
+        expect(fixture.componentInstance.result().hunks).toEqual(computeHunks(rows, 1));
 
         // An unchanged file is one run touching both edges: it collapses whole.
         fixture.componentRef.setInput('newText', before.join('\n'));

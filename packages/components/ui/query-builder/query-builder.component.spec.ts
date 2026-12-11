@@ -79,11 +79,12 @@ class CustomHost {
 
 @Component({
     imports: [QueryBuilderComponent, ReactiveFormsModule],
-    template: `<ui-query-builder [fields]="fields" [formControl]="control" />`,
+    template: `<ui-query-builder [fields]="fields" [formControl]="control" (queryChange)="changes.push($event)" />`,
 })
 class FormHost {
     readonly fields = FIELDS;
     readonly control = new FormControl<QueryGroup>(group('and', [cond('name', 'contains', 'ada')]), { nonNullable: true });
+    readonly changes: QueryGroup[] = [];
 }
 
 afterEach(() => {
@@ -608,18 +609,24 @@ describe('ui-query-builder — custom mode (T-14)', () => {
 
     it('is a form control: the form writes the query, edits and leaving update it, and disabling makes it inert', async () => {
         const fixture = await render(FormHost);
-        const { control } = fixture.componentInstance;
+        const { control, changes } = fixture.componentInstance;
         const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
         expect(all(fixture, '[data-slot="query-condition"]')).toHaveLength(1);
 
         await click(fixture, button(fixture, 'Add condition'));
         expect(control.value.rules).toHaveLength(2);
+        expect(changes).toEqual([control.value]);
         root.querySelector<HTMLElement>('button')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         expect([control.dirty, control.touched]).toEqual([true, true]);
 
         control.setValue(group('or', [cond('age', 'gt', 30), cond('age', 'lt', 60), cond('name', 'isEmpty')]));
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-condition"]')).toHaveLength(3);
+        // A form write or reset is not the user's edit: (queryChange) stays quiet.
+        control.reset();
+        await settle(fixture);
+        expect(all(fixture, '[data-slot="query-condition"]')).toHaveLength(1);
+        expect(changes).toHaveLength(1);
 
         control.disable();
         await settle(fixture);

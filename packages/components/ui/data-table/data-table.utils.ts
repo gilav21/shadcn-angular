@@ -784,6 +784,15 @@ function toQueryOption(option: { label: string; value: unknown }): QueryFieldOpt
     return { label, value: typeof value === 'number' || typeof value === 'string' ? value : stringifyValue(value) };
 }
 
+/** An editor's options as filter options. A blank option is left out: it could never complete a condition, and isEmpty covers it. */
+function editFilterOptions<T>(column: ColumnDef<T>): QueryFieldOption[] | undefined {
+    if (column.editType !== 'select' || !column.editOptions) return undefined;
+    return column.editOptions.filter((option) => option.value !== null && option.value !== undefined).map(toQueryOption);
+}
+
+/** Types whose values are chosen from a list: without options the value editor has nothing to offer. */
+const LIST_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['select', 'multiselect']);
+
 /** Types whose values are typed in, not chosen: a column's options do not apply to them. */
 const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'number', 'date', 'boolean']);
 
@@ -793,15 +802,17 @@ const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'numbe
  * An untyped column offers only what every exporter can translate, so it has no
  * `gt` / `between`: give a numeric column `filterType: 'number'`.
  * Options, for a type chosen from a list (`select`, `multiselect`, custom),
- * come from `filterOptions`, else — for a `select` editor — from `editOptions`.
+ * come from `filterOptions`, else — for a `select` editor — from `editOptions`;
+ * a `select` or `multiselect` left with no options filters as text.
  */
 export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
     const field: QueryField = { name: String(column.accessorKey), label: column.header, type: 'text' };
     const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : undefined);
     if (type === undefined) return field;
     if (SCALAR_FILTER_TYPES.has(type)) return { ...field, type };
-    const options = column.filterOptions
-        ?? (column.editType === 'select' && column.editOptions ? column.editOptions.map(toQueryOption) : undefined);
+    const options = column.filterOptions ?? editFilterOptions(column);
+    // A list with nothing to pick could never complete a condition: the column filters as text instead.
+    if (LIST_FILTER_TYPES.has(type) && !options?.length) return field;
     return options ? { ...field, type, options } : { ...field, type };
 }
 

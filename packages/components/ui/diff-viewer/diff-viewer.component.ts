@@ -22,7 +22,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
-import { computeTextDiff, DEFAULT_MAX_COST, wholeCount, type TextDiff } from '../../lib/text-diff';
+import { computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type TextDiff } from '../../lib/text-diff';
 import { cn } from '../../lib/utils';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
@@ -177,18 +177,25 @@ export class DiffViewerComponent implements DiffViewerHost {
     private readonly modeToggle = viewChild(ToggleGroupComponent);
     private readonly virtualScroll = viewChild(VirtualScrollComponent);
 
-    /** The diff on screen: {@link diff} when given, else computed from the texts. */
-    readonly result = computed<TextDiff>(
-        () =>
-            this.diff() ??
-            computeTextDiff(this.oldText(), this.newText(), {
-                context: this.context(),
-                ignoreWhitespace: this.ignoreWhitespace(),
-                ignoreCase: this.ignoreCase(),
-                wordDiff: this.wordDiff(),
-                maxCost: this.maxCost(),
-            }),
+    /**
+     * The diff of the texts, without {@link context}: context only shapes the hunks, so a new
+     * context must not re-run the line and word search (up to {@link maxCost} steps).
+     */
+    private readonly computedDiff = computed<TextDiff>(() =>
+        computeTextDiff(this.oldText(), this.newText(), {
+            ignoreWhitespace: this.ignoreWhitespace(),
+            ignoreCase: this.ignoreCase(),
+            wordDiff: this.wordDiff(),
+            maxCost: this.maxCost(),
+        }),
     );
+    /** The diff on screen: {@link diff} when given, else computed from the texts. */
+    readonly result = computed<TextDiff>(() => {
+        const given = this.diff();
+        if (given) return given;
+        const diff = this.computedDiff();
+        return { ...diff, hunks: computeHunks(diff.rows, this.context()) };
+    });
     /** Line totals of the diff on screen. */
     readonly summary = computed(() => this.result().summary);
     /** `true` when the cost cap turned the middle of the diff into one block replacement. */
@@ -300,7 +307,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         wrap: this.wrapped(),
         toggleWrap: () => this.toggleWrap(),
         reviewed: this.reviewed(),
-        setReviewed: (reviewed) => this.reviewed.set(reviewed),
+        setReviewed: (reviewed) => this.setReviewed(reviewed),
         collapsed: this.folded(),
         toggleCollapsed: () => this.toggleCollapsed(),
     }));
@@ -364,7 +371,19 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Fold or unfold the file's body, and emit {@link collapsedChange}. Leaves "Viewed" as it is. */
     toggleCollapsed(): void {
-        const collapsed = !this.folded();
+        this.setFolded(!this.folded());
+    }
+
+    /**
+     * Mark the file viewed (folding it) or not viewed (unfolding it). The fold is reported through
+     * {@link collapsedChange} too, so a parent holding `[(collapsed)]` stays in step with the screen.
+     */
+    setReviewed(reviewed: boolean): void {
+        this.reviewed.set(reviewed);
+        this.setFolded(reviewed);
+    }
+
+    private setFolded(collapsed: boolean): void {
         this.folded.set(collapsed);
         this.collapsedChange.emit(collapsed);
     }
