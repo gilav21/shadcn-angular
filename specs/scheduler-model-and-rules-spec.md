@@ -528,7 +528,7 @@ packages/components/lib/scheduler/
 | 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⚠️ Done, review < 91 | 2026-12-11 08:03 | 80 (best of 3 rounds: 72, 78, 80) | The pair rules held from the start. Each round instead found another input class in what a change "touches": siblings rewritten by an EXDATE, mislabelled scopes, then raw-field comparison of items. Comparing through the adapter with a structural deep-equal, and deciding one gate per rule and level per change, should have been the design from round 0. |
 | 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⚠️ Done, review < 91 | 2026-12-11 09:17 | 80 (best of 3 rounds: 80, 68, 74) | Hook timing, `update`, remote/authority, the gate clock, rollback and penalties held from round 1. Every round instead found another class in `partial` (series edits cut in two, count classes, gaps, then re-asking and failing gates): batch dropping needed its own design up front. Open findings are in the build log. |
 | 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⚠️ Done, review < 91 | 2026-12-11 10:27 | 76 (best of 3 rounds: 68, 74, 76) | Presets now record their source and configs compile through a per-preset schema; each round found another input class that compiled and then misbehaved or threw (defineRule shapes, either-or options, windows, ranges, untyped queries). The schema should have mirrored each factory's option union from the start. Open findings are in the build log. |
-| 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⬜ Not started | — | — | — |
+| 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⚠️ Done, review < 91 | 2026-12-11 11:16 | 86 (best of 3 rounds: 70, 86, 84) | All budgets met with room once previews share per-dimension touched lists and range texts are kept (preview 2.0 → 0.5 ms, rules 25 → 17 ms); all 13 §2.4 mutants killed. Reviews pulled the preview back to the full-diff contract for failures, with one stated limit (a check throwing only on untouched data). |
 
 ## Definition of Done (per task)
 
@@ -2604,3 +2604,52 @@ Chromium, best warm p95:
 - `previewChange`: 0.5 ms;
 - rolling: 14.0 ms;
 - `findFreeSlots`: 0.6 ms.
+
+**Review round 3: 84** (so the best score of the three rounds is 86). The
+reviewer fuzzed `previewChange` against a full `diffViolations` in Node:
+3 seeds × 300 moves, 14 rules, 0 mismatches. The fuzz covered multi-key
+occurrences, ward reassignment, `when` and `types` on grouped and per-item
+rules, `during`, rolling, streak, balance, `keys` universes and lookaround.
+With `when` on all 6 workload rules, `selectionFails` raises the Node
+preview p95 from 1.18 to 1.39 ms.
+
+The findings were fixed after round 3, and the fixes mutation-checked:
+
+1. *Untested per-item failure fallback* (must-fix). Reverting the per-item
+   branch to the direct diff survived, though it is not equivalent: the
+   preview showed 1 removed violation where the full diff has 116. The
+   failure test gained a per-item row: `duration` with a 7 h cap on w06's
+   six shifts, whose check throws once a shift passes 12 h. The full diff
+   is +failure and −6. The revert mutant is now killed.
+2. *The JSDoc promised more than the code keeps.* A grouped or per-item
+   rule whose check throws only on other keys' or items' data, on both
+   sides, is not seen by the preview. The full evaluations fail alike and
+   differ by nothing, while the preview shows the change. This was already
+   so before task 9.
+   - It is now the stated limit on `previewChange`: such a check breaks
+     `groupBy`'s and `perItem`'s own promise to read only that key or item.
+   - Making it exact would need a full run on every drag frame.
+   - The round 2 line "the preview contract is now whole again" holds for
+     `when` and for failures on touched data only.
+3. *The free-slot check read only slot starts.* It now checks each `all`
+   slot for overlap with that day's 06–14 early shift. A mutant that tests
+   only the slot's start against busy time is killed by the workload spec.
+4. *`formatSpan`'s branch.* The zero-length case gave the same text either
+   way. An end-before-start span replaces it, as the §2.2 edge "end before
+   start" asks, and the `>` → `true` mutant is killed.
+5. *`groupedRuns`' `ofAffected` filter is equivalent.* Untouched keys' lists
+   are the same on both sides and cancel. The comment now says the filter
+   only spares the diff that work.
+
+Final gate: lint has 0 errors, typecheck 0, the CLI leg 2,246 tests, the
+scheduler 274, and coverage of all 16 model files is full.
+
+Chromium, best warm p95:
+- `toOccurrences`: 8.2 ms;
+- `evaluateRules`: 17.0 ms kept, 17.4 ms fresh;
+- `previewChange`: 0.5 ms;
+- rolling: 13.7 ms;
+- `findFreeSlots`: 0.5 ms.
+
+Task 9 is closed ⚠️ at 86, the best of rounds 70, 86 and 84. Round 3's
+findings are fixed, so none is left open.

@@ -274,6 +274,8 @@ describe('previewChange', () => {
         };
         const rest = restWhen(() => true);
         const week = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 });
+        // w06's six shifts from Mar 20 on, each 8 h against a 7 h cap.
+        const shortLates = duration<Shift>({ max: 7 * 60, when: shift => shift.id.startsWith('w06-2') });
         const tooLong = [['+', 'Rule minGap:worker failed: RangeError: shift too long to rate'], ['-', expect.stringMatching(/^w06: 8 h between items/)]];
         const cases: [SchedulerRule<Shift>, OccurrenceDelta<Shift>, string[][]][] = [
             // Fails after the change only, in its check on the touched worker's data: the failure replaces
@@ -288,6 +290,18 @@ describe('previewChange', () => {
                 },
                 stretched(byKey('w01-16-night')),
                 tooLong,
+            ],
+            // A per-item rule the same way: the failure replaces every item's violation, not only the changed one's.
+            [
+                {
+                    ...shortLates,
+                    check: ctx => {
+                        if (ctx.occurrences.some(occurrence => occurrence.end - occurrence.start > 12 * HOUR)) throw new RangeError('shift too long to rate');
+                        return shortLates.check(ctx);
+                    },
+                },
+                stretched(late),
+                [['+', 'Rule duration failed: RangeError: shift too long to rate'], ...Array.from({ length: 6 }, () => ['-', '8 h, longer than 7 h'])],
             ],
             // The same in its `when`: on a worker's shift, and on an unassigned shift no worker's re-run reads.
             [restWhen(unlessLong), stretched(byKey('w01-16-night')), tooLong],
@@ -486,7 +500,7 @@ describe('messages', () => {
     it('name a range by its shape, zone and locale, however many other ranges were named in between', () => {
         const shift = { start: Date.parse(berlin(18, 10)), end: Date.parse(berlin(18, 12)) };
         const week = { start: Date.parse(berlin(16, 0)), end: Date.parse(berlin(23, 0)) };
-        const named = (): string[] => [formatSpan(shift, ROSTER_ZONE, 'en'), formatDays(week, ROSTER_ZONE, 'en'), formatSpan(shift, 'America/New_York', 'en'), formatSpan(shift, ROSTER_ZONE, 'de'), formatSpan({ start: shift.start, end: shift.start }, ROSTER_ZONE, 'en'), formatDays(shift, ROSTER_ZONE, 'en')];
+        const named = (): string[] => [formatSpan(shift, ROSTER_ZONE, 'en'), formatDays(week, ROSTER_ZONE, 'en'), formatSpan(shift, 'America/New_York', 'en'), formatSpan(shift, ROSTER_ZONE, 'de'), formatSpan({ start: shift.start, end: shift.start - HOUR }, ROSTER_ZONE, 'en'), formatDays(shift, ROSTER_ZONE, 'en')];
         const first = named();
         expect(first).toEqual([
             expect.stringMatching(/^Wed, Mar 18, 10:00\s–\s12:00$/),

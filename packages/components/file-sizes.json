@@ -7900,16 +7900,16 @@
       "lines": 305
     },
     "scheduler/rules.spec.ts": {
-      "bytes": 38352,
-      "lines": 523
+      "bytes": 39213,
+      "lines": 537
     },
     "scheduler/rules.ts": {
-      "bytes": 52478,
-      "lines": 1071
+      "bytes": 52929,
+      "lines": 1077
     },
     "scheduler/rules.workload.spec.ts": {
-      "bytes": 11902,
-      "lines": 188
+      "bytes": 12266,
+      "lines": 194
     },
     "scheduler/types.ts": {
       "bytes": 8753,

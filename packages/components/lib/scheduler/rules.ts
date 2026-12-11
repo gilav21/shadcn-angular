@@ -729,8 +729,9 @@ function touchedSlices<T>(sides: PreviewSides<T>): (dimension: string) => Touche
 /** A grouped rule run on the touched keys alone, before and after the change. */
 function groupedRuns<T>(rule: SchedulerRule<T>, { affected, before, after }: TouchedSlice<T>, env: Env<T>): [SchedulerViolation[], SchedulerViolation[]] {
     if (affected.size === 0) return [[], []];
-    // Another key's list is partial here, so only the affected keys' violations are compared
-    // (a grouped rule's violations carry their key: see `groupBy`), plus the rule's own failure.
+    // Only the affected keys' violations are kept (a grouped rule's violations carry their key: see `groupBy`),
+    // plus the rule's own failure. Another key's would be the same on both sides and cancel in the diff anyway:
+    // the filter only spares the diff that work.
     const failed = failureId(rule);
     const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : affected.has(violation.key));
     return [runRule(rule, before, env, affected).filter(ofAffected), runRule(rule, after, env, affected).filter(ofAffected)];
@@ -774,7 +775,12 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, sliceOf:
  * occurrences. The result equals the difference of two full evaluations,
  * where a violation is the same when its rule, instance, key, range, value,
  * bound, message and set of occurrences are. A rule that fails on either
- * side, or whose `when` throws on any item, is compared whole.
+ * side, or whose `when` throws on any item, is compared whole. One limit:
+ * a grouped or per-item rule is re-run on the changed keys or items only, so
+ * a check that throws only on other keys' or items' data, on both sides, is
+ * not seen; the full evaluations fail alike and differ by nothing, while the
+ * preview shows the change. Such a check breaks `groupBy`'s and `perItem`'s
+ * own promise to read only that key or item.
  *
  * @example
  * const { added, removed } = previewChange(state, { remove: [dragged.key], add: [{ ...dragged, start, end }] });

@@ -178,9 +178,15 @@ describe('scheduler rules workload (T-21, §3.2)', () => {
         const all = measure(slots => `findFreeSlots 50 keys / 1 week, all (${slots.length} slots)`, run('all'), 40);
         const any = measure(slots => `findFreeSlots 50 keys / 1 week, any (${slots.length} slots)`, run('any'), 40);
         // All 50 are free together only outside the early shift and the vacation, and w000 is free in no vacation slot.
-        const cetHour = (at: number): number => new Date(at + 3_600_000).getUTCHours();
+        const hour = 3_600_000;
+        // The early shift (06–14 CET) of the CET day a slot starts on; a one-hour slot reaches no other day's early.
+        const earlyOf = (slot: Interval): Interval => {
+            const day = Math.floor((slot.start + hour) / (24 * hour)) * 24 * hour - hour;
+            return { start: day + 6 * hour, end: day + 14 * hour };
+        };
+        const overlaps = (a: Interval, b: Interval): boolean => a.start < b.end && b.start < a.end;
         expect(all.result.length).toBeGreaterThan(0);
-        expect(all.result.filter(slot => inVacation(slot) || (cetHour(slot.start) >= 6 && cetHour(slot.start) < 14))).toEqual([]);
+        expect(all.result.filter(slot => inVacation(slot) || overlaps(slot, earlyOf(slot)))).toEqual([]);
         expect(any.result.filter(slot => inVacation(slot) && slot.keys.includes('w000'))).toEqual([]);
         expect(any.result.some(slot => slot.keys.includes('w000'))).toBe(true);
         expect(Math.max(all.best, any.best)).toBeLessThan(20);
