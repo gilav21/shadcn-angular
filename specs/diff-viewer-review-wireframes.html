@@ -39,6 +39,8 @@
   .hl { background: rgba(220, 38, 38, .18); border-bottom: 2px solid var(--err); }
   .thread { margin: 6px 10px 8px 40px; border: 1px solid var(--border); border-left: 4px solid var(--err); border-radius: 8px; background: #fff; font: 13px/1.45 system-ui, sans-serif; }
   .thread.warn { border-left-color: var(--warn); }
+  .outd { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; background: #fef3c7; color: #92400e; }
+  .was { margin: 6px 10px 0; border: 1px dashed var(--border); border-radius: 6px; padding: 2px 8px; font: 12px/20px var(--mono); color: var(--muted); white-space: pre; overflow-x: auto; }
   .thread.done { border-left-color: var(--ok); opacity: .6; }
   .th-h { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
   .msg { display: grid; grid-template-columns: 24px 1fr; gap: 8px; padding: 8px 10px; }
@@ -88,7 +90,7 @@
 </head>
 <body>
 <h1>Diff viewer review — D3: where do comment threads go?</h1>
-<p class="lead">Same review in both options: a person's question answered back and forth, an agent's comment with a suggested change, answered back and forth (a reply in a thread with an agent asks that agent to answer), and a resolved thread shown done (check, greyed). Severity colours the thread's edge and the line it points at: red error, amber warning, blue info.</p>
+<p class="lead">Same review in both options: a person's question answered back and forth, an agent's comment with a suggested change, answered back and forth (a reply in a thread with an agent asks that agent to answer), a resolved thread shown done (check, greyed), and an outdated thread: its code changed, so it is labelled Outdated and shows the code it was written on, but it stays open until someone resolves it (D6, the GitHub way). Severity colours the thread's edge and the line it points at: red error, amber warning, blue info.</p>
 
 <!-- ================= OPTION A ================= -->
 <h2>threadLayout="inline" — threads under the lines they point at</h2>
@@ -119,6 +121,7 @@
         <div class="row a"><span class="n"></span><span class="n">18</span><span>+</span><span>  clear(cartId: string) &#123;</span></div>
       </div>
       <div class="done-line"><span class="check">✓</span><span><b>Resolved</b> · Gemini review · “Missing return type on clear()” · 2 messages</span><span class="sp"></span><span>Show</span></div>
+      <div class="thread warn"><div class="th-h"><span class="outd">Outdated</span><span class="sev warn">warning</span><span>was new line 16 · the code changed since</span><span class="sp"></span><span>1 message · open</span></div><div class="was">Written on:  async checkout(cartId) &#123;</div><div class="msg"><span class="av">D</span><div><div class="who">Dana<span class="kind h">Person</span><span class="t">3 h ago</span></div>Should checkout retry when the payment call times out?</div></div><div class="acts"><span class="btn">Resolve</span></div><div class="reply">Reply…</div></div>
       <div class="rows">
         <div class="row a anch" style="box-shadow: inset 3px 0 0 var(--warn)"><span class="n"></span><span class="n">19</span><span>+</span><span>    return this.http.delete("/api/carts/" + cartId);</span></div>
       </div>
@@ -212,7 +215,7 @@
 <span class="av">G</span><span>A person without one, or whose picture fails to load: initials.</span>
 <span class="av agent logo"><svg viewBox="0 0 24 24" width="16" height="16" fill="#fff"><path d="m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg><i class="bdg"><svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M4 4h16v13H9l-5 4z"/></svg></i></span><span>An agent with <code>avatarUrl</code> (say the app's logo for it): rounded square, plus the agent badge, so a face can never pass for a person.</span>
 <span class="av agent"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v13H9l-5 4z"/><path d="M9 10v1"/><path d="M15 10v1"/><path d="M9 13.5h6"/><path d="M12 4V2"/></svg></span><span>An agent without one: the default agent avatar.</span>
-</div><p>Full control: <code>&lt;ng-template uiDiffAvatar let-author&gt;</code> renders every avatar the app's way (its own user component, a presence dot).</p></div><div><h3>Decision (owner, 2026-12-11)</h3><ul><li>Both layouts, an input: <code>threadLayout="inline" | "rail"</code>, default inline.</li><li>A rail narrower than its breakpoint renders inline: one phone layout to build and test.</li><li>Accept is an outline button with a green accent, not the black primary.</li><li>No "Ask agent" button: a reply in a thread with an agent asks it to answer.</li></ul></div>
+</div><p>Full control: <code>&lt;ng-template uiDiffAvatar let-author&gt;</code> renders every avatar the app's way (its own user component, a presence dot).</p></div><div><h3>Decision (owner, 2026-12-11)</h3><ul><li>Both layouts, an input: <code>threadLayout="inline" | "rail"</code>, default inline.</li><li>A rail narrower than its breakpoint renders inline: one phone layout to build and test.</li><li>Accept is an outline button with a green accent, not the black primary.</li><li>No "Ask agent" button: a reply in a thread with an agent asks it to answer.</li><li>Changed code makes a thread Outdated, never done; only Resolve gives the check (D6, as GitHub).</li></ul></div>
 </div>
 </body>
 </html>

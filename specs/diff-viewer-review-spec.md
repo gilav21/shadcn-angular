@@ -29,8 +29,8 @@ one-time sticky note."
 | D3 | Where does a thread render? | **Both, the developer chooses:** `threadLayout="inline"` (default; threads under the lines they point at) or `"rail"` (threads beside the code, markers in the lines). A rail narrower than `autoInlineBelow` renders inline, the way split falls back to unified, so phones have one layout. |
 | D4 | How is a suggestion applied? | **Accept carries the patched text** from a pure, tested `applySuggestion()`. The app decides whether to keep it. |
 | D5 | What marks a person or an agent? | **Both have the same fields.** Every author says whether it is a person or an agent, and an agent says which one: product and model, e.g. "Claude Code · Opus 5.5", "Gemini Carbon". **Severity** (`error` / `warning` / `info`) is open to both and **colours the thread** (edge, anchored line, header count), so a reader sees what to look at first. No confidence score. |
-| D6 | The code a thread points at changed | **Marked done: a check, greyed out, folded** — as a resolved thread is. The word is localizable because teams say it differently ("Resolved", "Done", "Addressed", "Reviewed"). See 0.3 for how this was read. |
-| D7 | What format do reviews arrive in? | **Compatible with GitHub and GitLab**, the two most used hosts. There is no shared standard (0.4); our model mirrors GitHub's line/side fields, and converters read and write both. |
+| D6 | The code a thread points at changed | **The GitHub way.** The thread is marked **Outdated** and stays open; only a person (or the app) pressing **Resolve** makes it resolved: a check, greyed, folded. Outdated and resolved are independent, as on GitHub: a thread can be outdated and open, or outdated and resolved. See 0.3. (Owner, 2026-12-11.) |
+| D7 | What format do reviews arrive in? | **Our model follows GitHub.** There is no shared standard (0.4). **A converter for each big host** — GitHub, GitLab, Gitea/Forgejo, Bitbucket Cloud, Bitbucket Data Center, Azure DevOps, Gerrit — plus import from the agent/linter formats SARIF and reviewdog. **New formats plug in** through one small public interface, `DiffReviewFormat`, with a contract checker a new converter runs to prove itself (0.5). (Owner, 2026-12-11.) |
 | D8 | Multi-file review container | **A separate spec** (`ui-diff-review`: file list, "3 of 12 viewed", submit). |
 | D9 | Message bodies | **Markdown, through the existing sanitized `rich-text-view`**, loaded lazily; plain text when it is not installed. |
 | D10 | Draft reviews | **No pending state inside the viewer**: every action emits at once and the app batches if it wants; a message may carry `pending` to render as a draft. |
@@ -41,48 +41,31 @@ one-time sticky note."
 
 ### 0.2 Still open
 
-- **D6 reading** — see 0.3, now with how GitHub does it.
 - **Agent replies to every reply?** As decided (D12), every reply in a thread
   with an agent asks it to answer, including a person's "thanks" or a remark
   meant for a colleague. The app sees each request and may skip some (its own
   rule, or a per-thread "mute agent" it stores). If that proves noisy, a
   composer option "don't ask the agent" is the fallback; not planned now.
 
-### 0.3 How D6 was read — please confirm
+### 0.3 D6: outdated, the GitHub way
 
-D6 asked what happens to a thread when the code it points at changes. The
-answer "mark it with a check, maybe greyed out, as completed / done /
-reviewed" is read as: **a change at the anchor most likely means the comment
-was addressed, so the thread is shown done** (check, greyed, folded to one
-line, "Show" to open), the same way a resolved thread is shown. Two states stay
-distinct in the data because they mean different things:
+GitHub (checked 2026-12-11): when the exact line a review comment points at
+changes in a later push, the conversation is marked **Outdated**. Outdated is
+not resolved: the conversation stays unresolved until someone presses
+**Resolve conversation**, which collapses it. A filter lists unresolved,
+resolved and outdated threads. Nothing found says an outdated thread is ever
+resolved automatically. We do the same:
 
-| State | Set by | Shown as |
+| Data | Set by | Shown as |
 |---|---|---|
-| `resolved` | a person (or the app) pressing Resolve | ✓ Resolved, greyed, folded |
-| `addressed` | the viewer, when the anchored text changed | ✓ Addressed, greyed, folded; opening it shows the text it was written against |
-| `open` | default | coloured by severity |
+| `state: 'open'` | default; Reopen | coloured by severity |
+| `state: 'resolved'` | a person (or the app) pressing Resolve | ✓ Resolved, greyed, folded; "Show" opens it |
+| `outdated: true` | `anchorThread()` when the anchored text changed, or the host said so on import | an **Outdated** label; the thread shows the code it was written against instead of pointing at the current line. Open stays open, resolved stays resolved. |
 
-The labels are locale strings, so a team can call them "Done" / "Reviewed".
-
-**How GitHub does it (checked 2026-12-11).** When the exact line a review
-comment points at changes in a later push, GitHub marks the conversation
-**Outdated**. Outdated is *not* resolved: the conversation stays unresolved
-until someone presses **Resolve conversation**, which collapses it. The
-"Conversations" menu filters unresolved / resolved / outdated threads. The
-search found nothing saying an outdated thread is ever resolved automatically.
-GitLab behaves alike (a thread on an older version of the diff stays open until
-resolved) — from general knowledge, not checked.
-
-So the reading above goes one step further than GitHub: it treats changed code
-as done. The GitHub-like alternative is: changed code → **Outdated** (label,
-folded, shown against the text it was written on, *not* greyed and *no* check);
-only Resolve gives the check. A team that wants the GitHub feel would not see
-an outdated question vanish as done before anyone answered it. Converting back
-to GitHub (task 9) has no "addressed" to write in either case; it maps to
-"unresolved" there.
 A thread whose anchored text only **moved** (it appears exactly once,
-unchanged, elsewhere) follows it and stays open — never a fuzzy guess.
+unchanged, elsewhere) follows it and is not outdated — never a fuzzy guess.
+Labels are locale strings, so a team can rename them. The filter (task 8)
+offers open / resolved / outdated, as GitHub's does.
 
 ### 0.4 D7 research: is there a standard? (checked 2026-12-11)
 
@@ -96,11 +79,59 @@ No. Each host has its own shape, and the agent/linter world has two more:
 | reviewdog RDFormat (`rdjson`) | Ranges with severity, rule code and URL. | Yes. reviewdog's own format; it posts to GitHub and GitLab. |
 | SARIF 2.x (OASIS standard) | Static-analysis results with ranges and `level` (`error`/`warning`/`note`). | Fixes. GitHub code scanning reads it. |
 
-**Plan:** our anchor mirrors GitHub's (side + start/end line) plus columns
-(D1). `lib/diff-review-github.ts` and `lib/diff-review-gitlab.ts` convert both
-ways, including their suggestion blocks, so a review read from either host can
-be posted back to it. SARIF import (agents and linters that emit it) is a
-follow-up; its `level` maps onto our severity.
+Added after D7 (searched 2026-12-11; every converter task re-checks its host's
+current docs before coding — these are what the search showed, not a contract):
+
+| Source | Where a comment points | Threads / state | Suggestions |
+|---|---|---|---|
+| Bitbucket Cloud (API 2.0) | an `inline` object: `path` with `from` (old line) or `to` (new line). Community threads report anchoring that silently falls back to a general comment. | replies by `parent.id` | none found |
+| Bitbucket Data Center | an `anchor` on the comment (line, line type, file type — fields not confirmed by the search) | replies nested in `comments` | yes: a `comments/{id}/apply-suggestion` endpoint exists; the body syntax is unconfirmed |
+| Azure DevOps (Repos) | a thread's `threadContext`: `filePath` and `leftFileStart/End` or `rightFileStart/End`, each `{ line, offset }` — line *and column*, a close match for D1 | a thread holds comments; thread `status` (enum values not confirmed by the search) | unconfirmed |
+| Gerrit | `line`, or `range` `{ start_line, start_character, end_line, end_character }` (lines 1-based, characters 0-based, end exclusive) — also columns | `in_reply_to` the parent comment's id; `unresolved` flag | `fix_suggestions` (replacements), moved from robot comments to all comments |
+
+**Plan:** our model follows GitHub's (side + start/end line) plus columns (D1);
+every converter maps onto it. Hosts that carry columns (Azure DevOps, Gerrit)
+keep them; the rest anchor whole lines. Each converter reads and writes; the
+agent/linter formats (SARIF, rdjson) are import only. A field a host cannot
+hold (a column on GitHub, a severity on GitLab) is dropped on write and listed
+in the write result's `dropped`, never silently lost.
+
+Sources for the added hosts: [Azure DevOps: Pull Request Threads - Create](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create), [CommentThreadContext](https://learn.microsoft.com/en-us/javascript/api/azure-devops-extension-api/commentthreadcontext), [Gerrit REST API: changes](https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html), [Gerrit: move fix-suggestions to Comment](https://gerrit.googlesource.com/gerrit.git/+/ad9efd470ea1867b1a47bac4c82bbdf4756f9dbc%5E%21), [Bitbucket DC REST: pull requests](https://developer.atlassian.com/server/bitbucket/rest/v902/api-group-pull-requests), [Atlassian community: inline PR comments](https://community.developer.atlassian.com/t/api-post-endpoint-for-inline-pull-request-comments/60452), [GitHub changelog: comment outdating](https://github.blog/changelog/2018-09-25-precision-review-comment-outdating/).
+
+### 0.5 D7: adding a format
+
+The converters are not special: each is a plain object implementing a public
+interface, and an app's own format for a product that does not exist yet is
+built the same way, with no change to the library.
+
+```ts
+interface DiffReviewFormat<TIn, TOut = TIn> {
+  readonly id: string;                         // 'github', 'acme-review'
+  read(data: TIn, ctx: DiffReviewContext): DiffReviewRead;
+  write?(threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<TOut>;
+}
+interface DiffReviewContext { path: string; oldText?: string; newText?: string }
+interface DiffReviewRead  { threads: DiffThread[]; skipped: { item: unknown; reason: string }[] }
+interface DiffReviewWrite<T> { data: T; dropped: { threadId: string; field: string }[] }
+```
+
+- The viewer only ever takes `DiffThread[]`; a format is used by the app:
+  `[threads]="github.read(json, { path }).threads"`. No registry, no DI
+  (house rule): the app imports the format it needs.
+- **Shared helpers** a new format reuses instead of rewriting: fenced
+  suggestion blocks (`parseSuggestionFence` / `fenceSuggestion`, with
+  GitHub's and GitLab's `-N+M` variants), severity maps, author building
+  (person/agent, D5), reply chains from a parent-id field into ordered
+  messages, and `anchorThread` for outdated (D6).
+- **Contract checker** `checkReviewFormat(format, samples)` returns a list of
+  problems (empty = passes), framework-free so any test runner uses it: every
+  sample reads without throwing; every thread has a valid anchor and ids;
+  `read(write(t))` keeps anchor, bodies, reply order, resolved state and
+  suggestions, except what `dropped` lists; malformed items land in
+  `skipped` with a reason. Every built-in converter passes it in its own
+  spec, so the checker is proven before an app relies on it.
+- Each converter is its own lib file, shipped as a diff-viewer addon, so an
+  app installs only the hosts it uses.
 
 Sources: [GitHub REST: pull request review comments](https://docs.github.com/en/rest/pulls/comments),
 [GitHub REST: pull request reviews](https://docs.github.com/en/rest/pulls/reviews),
@@ -131,8 +162,9 @@ inside them, on the old or the new side, and holds a **conversation**:
 - A message may carry a **suggested change**: replacement text for the
   anchored lines, shown as a small diff with **Accept** / **Decline**. A later
   message can revise it; only the newest open suggestion is actionable.
-- A thread is **open**, **resolved** (by a person) or **addressed** (its code
-  changed); the last two show done: a check, greyed, folded.
+- A thread is **open** or **resolved** (by a person: a check, greyed,
+  folded). Separately it may be **outdated**: its code changed, shown with a
+  label and the code it was written against (D6, the GitHub way).
 - New threads start from a **"+"** in a line's gutter, or from a **"Comment"**
   button that appears beside selected text (long-press on touch).
 
@@ -160,8 +192,8 @@ custom widgets (multi-MB, no theme), or building it by hand.
 | UC-8 | Severity colours the thread edge, the anchored line and the header's count of open threads by severity; no severity is a neutral thread. |
 | UC-9 | A message with a suggestion shows the proposed lines as a mini diff. **Accept** emits `(suggestionAccept)` with the patched full text from `applySuggestion()`; **Decline** emits `(suggestionDecline)`. A later suggestion in the same thread replaces the earlier one as the actionable one. |
 | UC-10 | **Resolve** / **Reopen** emit `(threadResolve)`; a resolved thread shows ✓, greyed and folded to one line, and opens on "Show". |
-| UC-11 | After the text changes: a thread whose anchored text is unchanged stays; one whose text moved to one exact new place follows it; any other shows ✓ Addressed (greyed, folded) with the text it was written against. |
-| UC-12 | A review read from GitHub or GitLab (comments, ranges, suggestion blocks) renders through `fromGitHub…` / `fromGitLab…`; a thread written here converts back with `toGitHub…` / `toGitLab…`. |
+| UC-11 | After the text changes: a thread whose anchored text is unchanged stays; one whose text moved to one exact new place follows it; any other is marked Outdated and keeps its open or resolved state, showing the text it was written against. |
+| UC-12 | A review from any of the seven hosts (comments, ranges, replies, resolved and outdated state, suggestions where the host has them) renders through its format's `read`; a thread written here converts back with `write`, listing what the host cannot hold. SARIF and rdjson import. An app's own `DiffReviewFormat` works the same and passes `checkReviewFormat`. |
 | UC-13 | Navigation moves between threads as well as changes; each is announced ("Thread 2 of 5, error, by Review bot"). A filter shows all / open / by severity / people / agents. |
 | UC-14 | Screen readers hear a thread as a labelled region (author kind, side, lines, state); every action is a named button; the keyboard reaches all of it. |
 | UC-15 | At 320 px threads stay inside the viewport in wrap and scroll modes; actions are ≥ 44 px under `pointer: coarse`. |
@@ -176,7 +208,7 @@ custom widgets (multi-MB, no theme), or building it by hand.
 - Running an agent. The viewer asks the app to; the app calls the model and streams the reply back through `[threads]`.
 - The multi-file container (D8) — next spec.
 - Reactions, attachments, @mention search, editing someone else's message.
-- Gitea/Forgejo and SARIF converters (0.4) — follow-ups.
+- Calling any host's API: converters translate JSON only (D2).
 
 ---
 
@@ -189,10 +221,10 @@ changed.
 
 | ID | Layer | Behaviour |
 |---|---|---|
-| T-1 | unit (`lib/diff-review.ts`) | `anchorThread()` keeps, moves (exact unique match) or marks addressed; input classes: unchanged, lines inserted above, text moved, text edited, text duplicated (→ addressed, never a guess). |
+| T-1 | unit (`lib/diff-review.ts`) | `anchorThread()` keeps, moves (exact unique match) or marks outdated without touching open/resolved; input classes: unchanged, lines inserted above, text moved, text edited, text duplicated (→ outdated, never a guess), a resolved thread whose code changed (→ resolved and outdated). |
 | T-2 | unit | `applySuggestion(newText, thread)` replaces exactly the anchored range; LF/CRLF, a final newline, a multi-line range and a column range are preserved; the newest open suggestion wins. |
-| T-3 | unit | GitHub converters both ways: single line, range, both sides, suggestion block; `fromGitHub(toGitHub(t))` keeps the anchor and body. A malformed entry is skipped with a reason. |
-| T-4 | unit | GitLab converters both ways, including ```` ```suggestion:-N+M ```` and `line_range`. |
+| T-3 | unit | `checkReviewFormat` itself: it reports each broken contract (a throwing read, a lost anchor, lost reply order, a field dropped without `dropped`) on deliberately broken formats, and passes a correct one. |
+| T-4 | unit | Per converter: real-shaped host JSON (single line, range, both sides, replies, resolved, outdated, suggestion where the host has one, one malformed item) reads to the expected threads, and the converter passes `checkReviewFormat`. GitLab includes ```` ```suggestion:-N+M ```` and `line_range`; Azure DevOps and Gerrit include columns. |
 | T-5 | component | Threads render by the right row in split, unified and virtualized bodies. |
 | T-6 | component | `threadCreate`, `messageCreate` (with `replyTo` and the thread's agents), `threadResolve`, edit/delete of one's own message emit the right payloads; nothing changes until the app's next `[threads]` (controlled). |
 | T-7 | component | A person's reply emits one `agentReplyRequest` per agent in the thread (none in a people-only thread, none for an agent's own message); a `streaming` message renders its partial body and the replying indicator. |
@@ -214,7 +246,7 @@ Mutation check per task, as in the house rules.
 
 ```ts
 type DiffSeverity = 'error' | 'warning' | 'info';
-type DiffThreadState = 'open' | 'resolved' | 'addressed';
+type DiffThreadState = 'open' | 'resolved';
 
 interface DiffAnchor {
   side: 'old' | 'new';
@@ -249,6 +281,7 @@ interface DiffThread {
   anchor: DiffAnchor;
   severity?: DiffSeverity;    // D5: anyone may set it
   state: DiffThreadState;
+  outdated?: boolean;         // D6: its code changed; independent of state
   messages: readonly DiffMessage[];
 }
 ```
@@ -268,8 +301,8 @@ the agent and adds its reply to `[threads]`, as `status: 'streaming'` while it
 is written.
 
 Pure functions in `lib/diff-review.ts`: `anchorThread`, `applySuggestion`,
-`threadAgents`. Converters in `lib/diff-review-github.ts` and
-`lib/diff-review-gitlab.ts`.
+`threadAgents`. Formats per 0.5: `lib/diff-review-format.ts` (interface, shared helpers,
+`checkReviewFormat`) and one file per host.
 
 ### 3.2 Budgets
 
@@ -289,7 +322,8 @@ The thread component is the same in both; only its placement differs.
 ### 3.4 Files
 
 - `lib/diff-review.ts` (+ spec): types, anchoring, suggestions.
-- `lib/diff-review-github.ts`, `lib/diff-review-gitlab.ts` (+ specs).
+- `lib/diff-review-format.ts` (+ spec): the interface, shared helpers, `checkReviewFormat`.
+- `lib/diff-review-github.ts`, `-gitlab`, `-gitea` (Forgejo shares Gitea's API; verify), `-bitbucket-cloud`, `-bitbucket-dc`, `-azure-devops`, `-gerrit`, `-sarif`, `-rdjson` (+ specs), each a diff-viewer addon.
 - `ui/diff-viewer/sub/diff-thread.component.*`, `diff-message.component.*`, `diff-composer.component.*`, `diff-author-avatar.component.*` (built on `ui-avatar`), and the projection directives `diff-thread-template.directive.ts`, `diff-avatar-template.directive.ts`.
 - `diff-viewer.utils.ts`: thread lines in `viewLines`.
 - Locales en/he/ar, plus the open issue to bring the viewer to the library's 10 languages.
@@ -316,8 +350,14 @@ The thread component is the same in both; only its placement differs.
 | 6 | Gutter "+", the composer, selection → comment, long-press (T-6, T-10, T-11) | 4, D3 |
 | 7 | Suggestions: mini diff, accept/decline, revised suggestions (T-9) | 2, 3 |
 | 8 | Thread navigation and filter (T-12) | 3 |
-| 9 | GitHub converters (T-3) — verify the suggestion syntax against the current docs first | 1 |
-| 10 | GitLab converters (T-4) | 1 |
+| 9 | `DiffReviewFormat`, shared helpers, `checkReviewFormat` (T-3) | 1, 2 |
+| 10a | GitHub format (T-4) — verify the suggestion syntax and outdated fields against current docs first | 9 |
+| 10b | GitLab format (T-4) | 9 |
+| 10c | Gitea / Forgejo format (T-4) — confirm one API serves both | 9 |
+| 10d | Bitbucket Cloud and Data Center formats (T-4) — confirm the anchor fields and DC suggestion syntax | 9 |
+| 10e | Azure DevOps format (T-4) — confirm the status enum and whether suggestions exist | 9 |
+| 10f | Gerrit format (T-4) | 9 |
+| 10g | SARIF and rdjson import (T-4) | 9 |
 | 11 | Projection `<ui-diff-thread>`; stories; demo with an agent review and a conversation; e2e | 3–8 |
 | 12 | Performance (T-13), 320 px pass, mutation check, Sonar gate | all |
 
@@ -350,3 +390,12 @@ look like agents (default agent avatar, or the picture plus a badge);
 `uiDiffAvatar` for full control. Owner asked how GitHub handles D6: it marks
 the thread Outdated but leaves it unresolved (0.3); the D6 reading awaits the
 owner's choice between "done" and the GitHub-like "outdated".
+
+### 2026-12-11 — D6 and D7 decided (lead)
+
+D6: the GitHub way — Outdated is a flag beside open/resolved, never a done
+state; `addressed` removed. D7: GitHub-shaped model; converters for GitHub,
+GitLab, Gitea/Forgejo, Bitbucket Cloud and Data Center, Azure DevOps, Gerrit;
+SARIF and rdjson import; `DiffReviewFormat` + `checkReviewFormat` for formats
+that do not exist yet (0.5). 0.4 extended with what the search showed for the
+new hosts; unconfirmed fields are marked and each converter task re-checks them.
