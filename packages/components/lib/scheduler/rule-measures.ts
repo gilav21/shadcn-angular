@@ -107,8 +107,12 @@ export function partsIn<T>(list: readonly Occurrence<T>[], range: Interval, attr
             .filter(occurrence => (occurrence.start === occurrence.end ? occurrence.start >= range.start : occurrence.end > range.start) && occurrence.start < range.end)
             .map(occurrence => ({ ...occurrence, start: Math.max(occurrence.start, range.start), end: Math.min(occurrence.end, range.end) }));
     }
-    const instant = (occurrence: Occurrence<T>): number => (attribute === 'start' ? occurrence.start : Math.max(occurrence.start, occurrence.end - 1));
-    return list.filter(occurrence => instant(occurrence) >= range.start && instant(occurrence) < range.end);
+    // An item cut into parts (by `during`) is one item: all its parts go to the window of its first start, or its last instant.
+    const items = new Map<string, Occurrence<T>[]>();
+    for (const part of list) items.set(part.key, [...(items.get(part.key) ?? []), part]);
+    const instant = (parts: readonly Occurrence<T>[]): number =>
+        (attribute === 'start' ? Math.min(...parts.map(part => part.start)) : Math.max(...parts.map(part => Math.max(part.start, part.end - 1))));
+    return [...items.values()].filter(parts => instant(parts) >= range.start && instant(parts) < range.end).flat().sort((a, b) => a.start - b.start);
 }
 
 /** A measured value and the items it counted. */

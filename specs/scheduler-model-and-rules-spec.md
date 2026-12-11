@@ -1335,3 +1335,52 @@ universe-only keys appear on both sides. The first pass had 7 more survivors:
 empty windows without keys, warn-once, a lower bound of 0, key-zone slack,
 the message key, measurePerPeriod count attribution, and idle overlap. Each
 became a row in an existing test.
+
+- *Review round 1 (72).* Four real bugs, all fixed, each with a row in an
+  existing test:
+  - *Balance previews.* `previewChange` re-ran a balance rule per key, but
+    each key is measured against the median of all keys. The rule now
+    leaves `rule.groupBy` unset, so a preview re-runs it whole. New row: a
+    preview where one worker's extra shift moves the others.
+  - *Regression.* With start or end attribution, an item cut by `during`
+    was counted once per window it had parts in. The old `periodTotals`
+    counted it once. The invariant is now explicit: an item is attributed
+    whole, to the window of its first start or last instant. Row: a visit
+    through windows on two days.
+  - *Ratio before the view.* Ratio stretches before the view were computed
+    from an incomplete set of items. Stretches are now clipped to the view.
+  - *Streak reach.* The streak lookaround assumed about one item a day.
+    Streaks gain `reach?: Duration`. The default is still a month, or a day
+    more than the largest fixed bound, and is documented as a cap.
+  - Also fixed:
+    - `BalanceShape.window` is narrowed to `{period, attribute}`. Balance
+      compares keys on one clock, so a per-key zone or an average would be
+      silently ignored.
+    - Key-zone violations are worded in the key's zone.
+    - The key-zone lookaround is now widen by 2 days, round out to whole
+      periods, and widen by 2 days again. The old "+1 day" missed a key week
+      that began up to six days before the view: a mutant found that the NY
+      weekly case failed and a key 25 h ahead failed too.
+    - Rolling windows no longer give the no-keys warning: they are anchored
+      on items, so keys change nothing for them.
+    - Items that have already started are not checked for lead time.
+    - The explicit lead-time `instanceId` is removed: the default
+      (rule, level, start) is already stable as `now` moves.
+    - The `idleGap` doc says it sums over the window.
+    - The T-36 test is split into "keys measure zero" and "the notice".
+  - *Mutation check of the fixes and of the reviewer's survivors:* 21
+    mutants, all killed, after rows for the following:
+    - an end-anchored rolling maximum;
+    - an even median;
+    - ratio runs split by value, and check-in instants;
+    - a stable lead-time instance;
+    - an instant at a day start;
+    - a shift ending at midnight;
+    - a contained item for idle time;
+    - a run that began eight days before the view;
+    - key zones on both sides.
+  - Recorded, not changed:
+    - The reviewer marked `mergeRuns` `<` vs `<=` and ratio
+      `firstParts(active)` as equivalent.
+    - A `day` streak longer than its reach is cut at the edge, as
+      concurrency's runs are.

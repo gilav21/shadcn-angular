@@ -424,6 +424,10 @@ describe('combine and during (T-33)', () => {
         const through = visit('t1', 'dr-b', 15, 0, 60);
         const daily = maxPerPeriod<Appt>({ dimension: 'doctor', period: 'day', measure: 'count', max: 1, during: twoAfternoons });
         expect(clinic([daily], [...CLINIC_APPOINTMENTS, through, visit('t2', 'dr-b', 15, 50, 5)]).map(v => [v.value, v.occurrenceKeys])).toEqual([[2, ['t1', 't2']]]);
+        // Through windows on two days, it is still counted once: on the day its first part starts.
+        const aroundMidnight = [{ start: jerusalem(7, 23, 30), end: jerusalem(8, 0) }, { start: jerusalem(8, 1), end: jerusalem(8, 2) }];
+        const none = maxPerPeriod<Appt>({ dimension: 'doctor', period: 'day', measure: 'count', max: 0, during: aroundMidnight });
+        expect(clinic([none], [visit('late', 'dr-b', 23, 0, 180)]).map(v => [v.value, v.occurrenceKeys, span(v.range)])).toEqual([[1, ['late'], [iso(jerusalem(7, 0)), iso(jerusalem(8, 0))]]]);
         expect(clinic([minGap<Appt>({ dimension: 'doctor', minutes: 30, during: twoAfternoons })], [...CLINIC_APPOINTMENTS, through])).toEqual([]);
         const minutes = maxMinutesPerPeriod<Appt>({ dimension: 'doctor', period: 'day', max: 40, during: twoAfternoons });
         expect(clinic([minutes], [through]).map(v => [v.value, v.occurrenceKeys])).toEqual([[45, ['t1']]]);

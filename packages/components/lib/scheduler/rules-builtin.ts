@@ -196,7 +196,7 @@ export type WindowMeasure<T> =
     | Only<'days', { days: 'withItems' }>
     /** Minutes from the first start to the last end. */
     | Only<'span', { span: 'minutes' }>
-    /** Minutes between items, with none in between. */
+    /** Minutes between consecutive items with none in between, summed over the window: per day, the idle time of a split shift. */
     | Only<'idleGap', { idleGap: 'minutes' }>
     /** Anything: the value of a key (none without `groupBy`) in a window. */
     | Only<'custom', { custom: (ctx: RuleContext<T>, key: string | undefined, window: Interval) => number }>;
@@ -217,13 +217,24 @@ export interface WindowedShape<T> {
 export interface BalanceShape<T> {
     measure: Only<'balance', { balance: { of: TotalOf<T> } }>;
     groupBy: RuleGroupBy<T>;
-    window: PeriodWindow;
+    /** Periods of the display zone: keys are compared with each other, so they share one clock. */
+    window: Pick<PeriodWindow, 'period' | 'attribute'>;
     levels: RuleLevels;
 }
 
 /** The length of each run of consecutive working days, or of consecutive items that `when` accepts (nights in a row). */
 export interface StreakShape<T> {
-    measure: Only<'streak', { streak: { unit: 'day' | 'item'; when?: (item: T) => boolean } }>;
+    measure: Only<'streak', {
+        streak: {
+            unit: 'day' | 'item';
+            when?: (item: T) => boolean;
+            /**
+             * How far either side of the view a run is read. Default a month, or a day more than the largest
+             * fixed bound; a run reaching further is cut there. Sparse items (a weekly duty) need more.
+             */
+            reach?: Duration;
+        };
+    }>;
     groupBy?: RuleGroupBy<T>;
     window?: undefined;
     levels: RuleLevels;
@@ -883,7 +894,6 @@ interface WindowReport<T> {
     counted: readonly Occurrence<T>[];
 }
 
-const DAY = 24 * 60 * MINUTE;
 
 /** The unit a windowed value is in. */
 function windowUnit<T>(measure: WindowMeasure<T>): RuleUnit {
@@ -894,7 +904,7 @@ function windowUnit<T>(measure: WindowMeasure<T>): RuleUnit {
 }
 
 /** Where a window counts an item unless told: time is shared out; counts and weights go where the item starts. */
-function attributionOf<T>(total: TotalOf<T> | undefined, frame: RuleWindow): RuleAttribution {
+function attributionOf<T>(total: TotalOf<T> | undefined, frame: { attribute?: RuleAttribution }): RuleAttribution {
     if (frame.attribute !== undefined) return frame.attribute;
     return total === undefined || total === 'minutes' ? 'split' : 'start';
 }
@@ -990,7 +1000,8 @@ function windowedRule<T>(definition: Defined<T, WindowedShape<T>>): SchedulerRul
         return 'rolling' in frame ? mergeRuns(reports) : reports;
     };
     const report = (ctx: RuleContext<T>, key: string, found: WindowReport<T>): SchedulerViolation => {
-        const when = 'rolling' in frame ? formatSpan(found.range, ctx.zone, ctx.locale) : formatDays(found.range, ctx.zone, ctx.locale);
+        // A key's own zone words its days as that key counts them.
+        const when = 'rolling' in frame ? formatSpan(found.range, ctx.zone, ctx.locale) : formatDays(found.range, zoneOf(ctx, key), ctx.locale);
         return measuredViolation(ctx, definition, { level: found.level, key: keyOf(groupBy, key), value: found.value, range: found.range, occurrences: found.counted, unit, when });
     };
     return {
@@ -998,7 +1009,8 @@ function windowedRule<T>(definition: Defined<T, WindowedShape<T>>): SchedulerRul
         groupBy: dimensionOf(groupBy),
         lookaround: windowLookaround(frame),
         check: ctx => {
-            warnWithoutKeys(ctx, definition, groupBy);
+            // A rolling window is anchored on items, so a key with none is never measured, keys or not.
+            if ('period' in frame) warnWithoutKeys(ctx, definition, groupBy);
             const lists = new Map(groupsOf(ctx, groupBy));
             // The whole schedule is always one group; a dimension's keys with no items are measured with a key universe.
             const measureEmpty = groupBy === undefined || hasUniverse(ctx, groupBy);
@@ -1010,8 +1022,11 @@ function windowedRule<T>(definition: Defined<T, WindowedShape<T>>): SchedulerRul
 /**
  * How far a windowed rule reads beyond the view (UC-39: derived): a rolling
  * window's length either side; the whole periods the view touches, back to
- * the first period an average reads; a day more either side for a key's own
- * zone, whose periods start up to a day from the display zone's.
+ * the first period an average reads. A key's own zone moves its period
+ * boundaries by up to 26 h (UTC-12 to UTC+14) from the display zone's, so the
+ * view is widened by two days, rounded out to whole periods, and widened by
+ * two days again: that holds every key period the view touches, whichever way
+ * its zone lies and wherever in a period the view starts.
  */
 function windowLookaround(frame: RuleWindow): RuleLookaround {
     if ('rolling' in frame) {
@@ -1019,11 +1034,11 @@ function windowLookaround(frame: RuleWindow): RuleLookaround {
         return (range, clock) => widenBy(range, rolling, clock.zone);
     }
     const { period, average, zone } = frame;
+    const slack: Duration = typeof zone === 'function' ? { days: 2 } : {};
     return (range, clock) => {
-        const whole = periodRange(range, period, clock);
+        const whole = widenBy(periodRange(widenBy(range, slack, clock.zone), period, clock), slack, clock.zone);
         const start = average === undefined ? whole.start : periodStart(widenBy(whole, average, clock.zone).start, period, clock);
-        const slack = typeof zone === 'function' ? DAY : 0;
-        return { start: start - slack, end: whole.end + slack };
+        return { start, end: whole.end };
     };
 }
 
@@ -1055,7 +1070,7 @@ function balanceRule<T>(definition: Defined<T, BalanceShape<T>>): SchedulerRule<
     };
     return {
         ...ruleBase(definition),
-        groupBy: dimensionOf(groupBy),
+        // No `groupBy` for previews: each key is measured against all the others, so one key's change moves them all.
         lookaround: (range, clock) => periodRange(range, frame.period, clock),
         // Keys are compared period by period in the display zone: each key's total against the median of all of them.
         check: ctx => {
@@ -1109,7 +1124,7 @@ function streakLookaround(levels: RuleLevels): Duration {
 
 function streakRule<T>(definition: Defined<T, StreakShape<T>>): SchedulerRule<T> {
     const { groupBy, combine } = definition;
-    const { unit: step, when = () => true } = definition.measure.streak;
+    const { unit: step, when = () => true, reach } = definition.measure.streak;
     const levels = levelsOf(definition.levels);
     const unit: RuleUnit = step === 'day' ? 'days' : 'count';
     const runsOf = (ctx: RuleContext<T>, list: readonly Occurrence<T>[]): { value: number; items: Occurrence<T>[] }[] => {
@@ -1126,22 +1141,23 @@ function streakRule<T>(definition: Defined<T, StreakShape<T>>): SchedulerRule<T>
     return {
         ...ruleBase(definition),
         groupBy: dimensionOf(groupBy),
-        lookaround: streakLookaround(definition.levels),
+        lookaround: reach ?? streakLookaround(definition.levels),
         check: ctx => groupsOf(ctx, groupBy).flatMap(([key, list]) => keyStreaks(ctx, key, list)),
     };
 }
 
 function leadTimeRule<T>(definition: Defined<T, LeadTimeShape>): SchedulerRule<T> {
-    const { id, combine, levels } = definition;
+    const { combine, levels } = definition;
     return {
         ...ruleBase(definition),
         perItem: true,
-        check: ctx => itemLengths(ctx.occurrences).flatMap(({ occurrence, range }) => {
+        // An item that has already started has no lead time left to check.
+        check: ctx => itemLengths(ctx.occurrences).filter(({ range }) => range.start >= ctx.now).flatMap(({ occurrence, range }) => {
             const minutes = (range.start - ctx.now) / MINUTE;
             const when = formatSpan(range, ctx.zone, ctx.locale);
-            // The lead time changes with `now`; the item and level do not, so the instance stays the same one.
+            // The default instance (rule, level, start) does not read the value: it stays the same one as `now` moves on.
             return reachedLevels(resolveLevels(levels, '', range.start, undefined), minutes, combine).map(level => measuredViolation(ctx, definition, {
-                level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', when, instanceId: `${id}|${level.index}|${occurrence.key}`,
+                level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', when,
             }));
         }),
     };
@@ -1166,8 +1182,10 @@ function ratioRule<T>(definition: Defined<T, RatioShape<T>>): SchedulerRule<T> {
     };
     const keyReports = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): WindowReport<T>[] => {
         const reports: WindowReport<T>[] = [];
-        // An instant (a zero-length item) holds no time to staff.
-        for (const stretch of segments(list).filter(each => each.end > each.start)) {
+        // Only the view: before it, the items that ended earlier are not loaded. An instant holds no time to staff.
+        const { visible } = ctx;
+        const stretches = segments(list).map(each => ({ ...each, start: Math.max(each.start, visible.start), end: Math.min(each.end, visible.end) }));
+        for (const stretch of stretches.filter(each => each.end > each.start)) {
             const value = ratioOf(stretch.active);
             if (value === undefined) continue;
             for (const level of reachedLevels(resolveLevels(levels(key), key, stretch.start, recordOf(ctx, groupBy, key)), value, combine)) {
