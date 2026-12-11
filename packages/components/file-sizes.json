@@ -3410,16 +3410,16 @@
       "lines": 163
     },
     "input-mask.directive.spec.ts": {
-      "bytes": 17767,
-      "lines": 456
+      "bytes": 18303,
+      "lines": 470
     },
     "input-mask.directive.ts": {
-      "bytes": 14600,
-      "lines": 328
+      "bytes": 15126,
+      "lines": 336
     },
     "input-mask.stories.ts": {
-      "bytes": 5012,
-      "lines": 119
+      "bytes": 5063,
+      "lines": 120
     },
     "input-otp/index.ts": {
       "bytes": 226,
