@@ -112,6 +112,49 @@ describe('ColorPickerComponent', () => {
     });
 
     describe('Color selection', () => {
+        it('keeps what is typed in the hex field until it loses focus, even where a prefix is a valid shorthand', async () => {
+            host.inline.set(true);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const field = fixture.nativeElement.querySelector('input[placeholder="#000000"]') as HTMLInputElement;
+            // A write to the field lands a few change-detection passes after the keystroke, so each one settles fully.
+            const settle = async (): Promise<void> => {
+                for (let pass = 0; pass < 3; pass++) {
+                    fixture.detectChanges();
+                    await fixture.whenStable();
+                    await new Promise<void>(resolve => setTimeout(resolve, 0));
+                }
+            };
+            const type = async (text: string): Promise<void> => {
+                for (const char of text) {
+                    field.value += char;
+                    field.dispatchEvent(new Event('input', { bubbles: true }));
+                    await settle();
+                }
+            };
+
+            field.value = '';
+            await type('#aabbcc');
+            expect(field.value).toBe('#aabbcc');
+            expect(host.color()).toBe('#aabbcc');
+
+            // `#f80` is already a whole colour (#ff8800): the expansion shows only once focus leaves.
+            field.value = '';
+            await type('#f80');
+            expect(field.value).toBe('#f80');
+            expect(host.color()).toBe('#ff8800');
+            field.dispatchEvent(new Event('focusout', { bubbles: true }));
+            await settle();
+            expect(field.value).toBe('#ff8800');
+
+            // A colour moved from elsewhere (a swatch, the area) while the field keeps focus replaces the typed text.
+            field.value = '';
+            await type('#f80');
+            fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance.selectPreset('#ef4444');
+            await settle();
+            expect(field.value).toBe('#ef4444');
+        });
+
         it('writes a preset, a hex input and RGB channels to the bound model, and clamps RGB to 0..255', async () => {
             const picker = await openAndGetPicker(fixture);
             picker.selectPreset('#ef4444');
