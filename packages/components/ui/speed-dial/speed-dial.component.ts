@@ -6,7 +6,6 @@ import {
     signal,
     inject,
     ElementRef,
-    DestroyRef,
     booleanAttribute,
     computed,
     InjectionToken,
@@ -140,14 +139,8 @@ export class SpeedDialComponent {
      */
     hidden = output<void>();
 
-    private readonly clickListener = (event: MouseEvent): void => {
-        if (isOutsideClick(event, this.el.nativeElement)) {
-            this.hide();
-        }
-    };
-
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.open(), this.clickListener);
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement), () => this.hide());
     }
 
     /**

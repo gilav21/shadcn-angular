@@ -10,7 +10,6 @@ import {
     InjectionToken,
     forwardRef,
     booleanAttribute,
-    DestroyRef,
     viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
@@ -214,14 +213,8 @@ export class SplitButtonComponent {
 
     isOpen = signal(false);
 
-    private readonly clickListener = (event: MouseEvent): void => {
-        if (isOutsideClick(event, this.el.nativeElement)) {
-            this.isOpen.set(false);
-        }
-    };
-
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.isOpen(), this.clickListener);
+        listenForDocumentClicks(this.document, event => this.isOpen() && isOutsideClick(event, this.el.nativeElement), () => this.isOpen.set(false));
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.isOpen(), {
             modal: false,

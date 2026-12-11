@@ -5,7 +5,6 @@ import {
     model,
     inject,
     ElementRef,
-    DestroyRef,
     Injectable,
     InjectionToken,
     forwardRef,
@@ -170,17 +169,11 @@ export class DropdownMenuComponent {
     open = model(false);
 
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.open(), this.clickListener);
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement), () => this.hide());
         this.service.registerRoot(this.el.nativeElement);
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });
     }
-
-    private readonly clickListener = (event: MouseEvent): void => {
-        if (isOutsideClick(event, this.el.nativeElement)) {
-            this.hide();
-        }
-    };
 
     /** Flips {@link open}. Ignores any disabled state — the trigger guards that. */
     toggle(): void {

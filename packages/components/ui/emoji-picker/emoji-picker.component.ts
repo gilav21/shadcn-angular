@@ -298,7 +298,7 @@ export class EmojiPickerComponent {
     private scrollCleanup: (() => void) | null = null;
 
     constructor() {
-        listenForDocumentClicks(this.document, this.destroyRef, () => this.open(), event => this.onDocumentClick(event));
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement), () => this.hide());
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {
             modal: false,
@@ -367,15 +367,4 @@ export class EmojiPickerComponent {
         }
     }
 
-    /**
-     * Document-level dismissal: closes whenever the click lands outside this picker's own
-     * element (a click inside another picker instance closes this one). Bound unconditionally,
-     * in the capture phase, so it also runs while the picker is closed and sees clicks whose
-     * target stops propagation.
-     */
-    onDocumentClick(event: MouseEvent): void {
-        if (isOutsideClick(event, this.el.nativeElement)) {
-            this.hide();
-        }
-    }
 }

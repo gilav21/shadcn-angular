@@ -10,7 +10,6 @@ import {
     InjectionToken,
     input,
     model,
-    DestroyRef,
     computed,
     signal,
     Signal,
@@ -308,14 +307,6 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
 
     @ViewChild('contentEl') contentEl?: ElementRef<HTMLElement>;
 
-    private readonly clickListener = (event: MouseEvent): void => {
-        // Only an open select reacts: closing marks the control touched, and a
-        // click elsewhere must not do that to a select nobody opened.
-        if (this.open() && isOutsideClick(event, this.el.nativeElement)) {
-            this.close();
-        }
-    };
-
     readonly triggerClasses = computed(() => cn(
         'border-input data-[placeholder]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50',
         'flex w-full items-center justify-between rounded-md border bg-transparent text-sm',
@@ -332,7 +323,9 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
     ));
 
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.open(), this.clickListener);
+        // Only an open select reacts: closing marks the control touched, and a
+        // click elsewhere must not do that to a select nobody opened.
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement), () => this.close());
 
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {

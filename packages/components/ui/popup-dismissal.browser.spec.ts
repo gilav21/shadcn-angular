@@ -1,4 +1,4 @@
-import { Component, viewChild, viewChildren } from '@angular/core';
+import { Component, signal, viewChild, viewChildren } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DatePickerComponent, DateRangePickerComponent } from './date-picker';
@@ -88,6 +88,25 @@ class LabelledTriggersHostComponent {
     readonly dropdown = viewChildren(DropdownMenuComponent);
 }
 
+/** A popover whose content stops its clicks and removes the button that was clicked. */
+@Component({
+    template: `
+        <ui-popover>
+            <ui-popover-trigger><button type="button">Open</button></ui-popover-trigger>
+            <ui-popover-content>
+                @if (shown()) {
+                    <button type="button" data-testid="self-removing" (click)="$event.stopPropagation(); shown.set(false)">Remove me</button>
+                }
+            </ui-popover-content>
+        </ui-popover>
+    `,
+    imports: [PopoverComponent, PopoverTriggerComponent, PopoverContentComponent],
+})
+class SelfRemovingHostComponent {
+    readonly shown = signal(true);
+    readonly popover = viewChild.required(PopoverComponent);
+}
+
 /** Controls that open or toggle a popover from outside it. */
 @Component({
     template: `
@@ -157,6 +176,25 @@ describe('a popup closes when another one is opened', () => {
 
         await click(fixture.nativeElement.querySelector('[data-testid="stops-clicks"]'));
         expect(open(fixture.componentInstance)).toEqual([false, false]);
+    });
+});
+
+describe('a click inside a popup that stops it and removes its own target', () => {
+    it('does not close the popup', async () => {
+        await TestBed.configureTestingModule({ imports: [SelfRemovingHostComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(SelfRemovingHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+        fixture.componentInstance.popover().show();
+        fixture.detectChanges();
+
+        (document.querySelector('[data-testid="self-removing"]') as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve));
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.shown()).toBe(false);
+        expect(fixture.componentInstance.popover().open()).toBe(true);
+        fixture.nativeElement.remove();
     });
 });
 

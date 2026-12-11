@@ -63,14 +63,10 @@ export class PopoverComponent {
         this.portalEl = el;
     }
 
-    private readonly clickListener = (event: MouseEvent): void => {
-        if (isOutsideClick(event, this.el.nativeElement, this.portalEl)) this.hide();
-    };
-
     private scrollCleanup: (() => void) | null = null;
 
     constructor() {
-        listenForDocumentClicks(this.document, this.destroyRef, () => this.open(), this.clickListener);
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement, this.portalEl), () => this.hide());
 
         // Non-modal layer: the stack gives Escape to the innermost open layer, whose dismiss is hide().
         bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });

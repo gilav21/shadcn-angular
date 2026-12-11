@@ -12,7 +12,6 @@ import {
   inject,
   ViewChild,
   OnDestroy,
-  DestroyRef,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
@@ -189,7 +188,6 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
 
   private readonly el = inject(ElementRef);
   private readonly document = inject(DOCUMENT);
-  private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild('popupEl') popupEl?: ElementRef<HTMLElement>;
   @ViewChild('triggerEl') triggerEl?: ElementRef<HTMLElement>;
@@ -202,7 +200,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private isFirstTimeInput = true;
 
   constructor() {
-    listenForDocumentClicks(this.document, this.destroyRef, () => this.isOpen(), event => this.onDocumentClick(event));
+    // Any click outside this picker's own element closes the popup (a click inside another picker included);
+    // closing this way does not touch the selected value.
+    listenForDocumentClicks(this.document, event => this.isOpen() && isOutsideClick(event, this.el.nativeElement), () => this.isOpen.set(false));
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
     effect(() => {
       if (!this.isDisabled()) return;
@@ -359,18 +359,6 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.timeValue.set(time);
     const day = this.internalValue();
     if (day) this.internalValue.set(atTime(day, time));
-  }
-
-  /**
-   * Document-level click-outside dismissal, listening in the capture phase so it also sees
-   * clicks whose target stops propagation. Any click outside this picker's own element
-   * closes the popup. Closing this way does not touch the selected value.
-   */
-  onDocumentClick(event: MouseEvent): void {
-    // This picker's own wrapper, not any picker's: a click inside another picker is outside this one.
-    if (isOutsideClick(event, this.el.nativeElement)) {
-      this.isOpen.set(false);
-    }
   }
 
   /**

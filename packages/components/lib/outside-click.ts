@@ -1,4 +1,4 @@
-import type { DestroyRef } from '@angular/core';
+import { DestroyRef, NgZone, inject } from '@angular/core';
 
 /**
  * Whether a click landed outside every one of `inside`: the test a popup runs on a document click to
@@ -24,34 +24,35 @@ export function isOutsideClick(event: Event, ...inside: readonly (Node | null | 
 }
 
 /**
- * Runs `listener` for every document click that happens while the popup is open, until `destroyRef`
- * is destroyed, including a click whose target stops propagation (a trigger, a table cell). Those
- * never reach the document in the bubble phase, so the click is picked up in the capture phase and
- * `listener` runs when it reaches the document or, if it never does, right after it was dispatched.
+ * Closes a popup on a document click, including one whose target stops propagation (a trigger, a
+ * table cell). Those never reach the document in the bubble phase, so `shouldClose` is asked in the
+ * capture phase, before any handler could change the DOM, and `close` runs when the click reaches the
+ * document or, if it never does, right after it was dispatched. Call it from an injection context;
+ * the listener is removed when that context is destroyed.
  *
- * Deciding at capture time whether the popup is open, and acting only once the click's own handlers
- * have run, keeps both ways of driving a popup from outside working: a button that opens it needs no
- * `stopPropagation()`, and a button that toggles it closes it instead of reopening what the click closed.
+ * Deciding at capture time and closing at the end of the click keeps both ways of driving a popup
+ * from outside working: a button that opens it needs no `stopPropagation()`, and a button that toggles
+ * it closes it instead of reopening what the click closed.
+ *
+ * @param shouldClose Whether this click should close the popup: it is open and the click is outside it.
  */
-export function listenForDocumentClicks(
-    doc: Document,
-    destroyRef: DestroyRef,
-    isOpen: () => boolean,
-    listener: (event: MouseEvent) => void,
-): void {
+export function listenForDocumentClicks(doc: Document, shouldClose: (event: MouseEvent) => boolean, close: () => void): void {
+    const zone = inject(NgZone);
     let destroyed = false;
     const arm = (event: MouseEvent): void => {
-        if (!isOpen()) return;
+        if (!shouldClose(event)) return;
         const settle = (): void => {
             doc.removeEventListener('click', settle);
             clearTimeout(timer);
-            if (!destroyed) listener(event);
+            if (!destroyed) zone.run(close);
         };
-        const timer = setTimeout(settle, 0);
+        // Outside the zone: a click that bubbled settles from the listener, so this timer only fires, and
+        // only costs a change-detection pass, for a click that something stopped.
+        const timer = zone.runOutsideAngular(() => setTimeout(settle, 0));
         doc.addEventListener('click', settle);
     };
     doc.addEventListener('click', arm, true);
-    destroyRef.onDestroy(() => {
+    inject(DestroyRef).onDestroy(() => {
         destroyed = true;
         doc.removeEventListener('click', arm, true);
     });
