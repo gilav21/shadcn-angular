@@ -120,6 +120,10 @@ const INVERSE_KIND: Readonly<Record<SchedulerChangeKind, SchedulerChangeKind>> =
  * gives back the same items; an item the change removed comes back at the
  * end of the array, since a change carries no positions. A batch is undone
  * part by part, last part first.
+ *
+ * @example
+ * const undo = invertSchedulerChange(change);
+ * this.shifts.update(items => applySchedulerChange(items, undo, shiftAdapter));
  */
 export function invertSchedulerChange<T>(change: SchedulerItemChange<T>): SchedulerItemChange<T>;
 export function invertSchedulerChange<T>(change: SchedulerChange<T>): SchedulerChange<T>;

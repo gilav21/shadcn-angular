@@ -2390,3 +2390,69 @@ Open findings:
 The reviewer's mutation check: 10 probes, 1 killed. The 9 survivors are the
 items under point 5; two of them are equivalent or unspecified (the start
 check of a symmetric range, and the cap's exact size).
+
+#### Task 9 — perf T-21, §2.4 mutation check, barrel and JSDoc examples
+
+**Perf (T-21).** `rules.workload.spec.ts` (skipped unless `WORKLOAD=1`, like
+`recurrence.workload.spec.ts`) times each §3.2 budget, plus `findFreeSlots`,
+in the browser leg. Each is timed once cold, then as the best warm p95 of 3
+passes, and every pass is logged.
+
+The data is a roster of 200 workers on three rotating shifts, six days in
+seven, over four CET weeks: 4,850 occurrences. It carries real violations,
+as the task 4 note asked. Every one of the 6 rules reports, with 885
+violations in all. The calendar data is 2,000 events, 300 of them
+recurring: 3,747 occurrences.
+
+Best warm p95 over three full runs, against the budget:
+
+| Workload | Best p95 | Budget |
+|---|---|---|
+| `toOccurrences`, 2,000 items over a month | 8.1–8.5 ms | 40 ms |
+| `evaluateRules`, 6 rules | 25.0–28.1 ms | 30 ms |
+| `previewChange`, one shift moved | 1.9 ms | 2 ms |
+| rolling 7 days | 14.0–14.5 ms | 30 ms |
+| `findFreeSlots`, 50 keys × 1 week, blocks, `all` and `any` | 0.5 ms | 20 ms |
+
+`evaluateRules` and `previewChange` sit near their budgets. Profiled in
+Node:
+- Each grouped rule costs about 0.45 ms of a preview, and the four worker
+  rules are most of it.
+- The cost is the scan of both sides, about 9,700 occurrences, through the
+  range, `selects` and scope filters.
+- Putting the scope filter first saves only 0.1 ms per rule. It would also
+  change one class: a `when` that throws only on another key's item fails
+  the rule in a full evaluation, but not in the preview. So it was not made.
+
+If the budget needs room, the next step is one touched list per dimension,
+computed once per preview, with that equivalence decided first.
+
+**Mutation check §2.4.** 13 mutants were run against the whole scheduler
+folder (273 tests), and all 13 were killed:
+- count coverage in UTC hours: killed by 1 test;
+- drop `weight`: 5;
+- `copyRange` moving by 24 h: 3;
+- `findFreeSlots` ignoring blocks: 2;
+- touching intervals counted as intersecting: 5;
+- only the first key of a multi-key dimension (co-taught classes): 3;
+- drop `lookaround`: 12;
+- skip markings applied to single items: 1;
+- skip markings applied to overrides: 1;
+- `previewChange` with no removed violations: 7;
+- the offset colon style lost: 1;
+- the offset dropped: 9;
+- an unknown type resolved to `undefined`: 1.
+
+**Barrel.** `index.ts` exports every module except two. `rule-kit` is
+internal by design; its public types (`BuiltinRuleOptions`, `RuleGroupBy`)
+are re-exported from `rules-builtin`. `dev.ts` is internal too.
+
+**JSDoc examples.** Of the §3.1 functions, only `invertSchedulerChange` had
+no `@example`, and it now has one. The 30 exported building blocks without
+examples are left as they are, since their one-line JSDoc is enough:
+- the level helpers;
+- the `format*` helpers;
+- the measure readers (`totalOf`, `daysOf`, …);
+- `intersects`, `keysIn`, `recurs`, `readTime`, `newItemId`.
+
+Spec decision: "JSDoc examples" is read as the §3.1 public API.
