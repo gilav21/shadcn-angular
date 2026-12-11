@@ -523,7 +523,7 @@ packages/components/lib/scheduler/
 | 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ✅ Done | 2026-12-11 01:36 | 93 (rounds: 89, 93) | Row 8b replaces the shorthand, so 8a is T-28 alone: `validateSchedule` with no rules places no item. The first test asserted calls that could not fail; counting adapter reads is what made it able to. |
 | 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⚠️ Done, review < 91 | 2026-12-11 02:12 | 86 (best of 3 rounds: 80, 84, 86) | Most of 8b had landed in task 4, so the work was the shorthand; read literally, "highest level wins" dropped the actions of lower thresholds. Every later round found the same class, a lookup that finds nothing, in one more place (per-key threshold, function bound, pair function). Naming that class at the start would have closed it in one round. |
 | 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⚠️ Done, review < 91 | 2026-12-11 03:54 | 84 (best of 3 rounds: 74, 84, 78) | Each round found the hook contract one input class short (front edits, unawaited applies, gates on improving changes); the third class was a round-2 regression. Stating "a gate judges what a change makes worse" as a rule up front, with deletes as one representative, would have avoided it. |
-| 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⬜ Not started | — | — | — |
+| 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⚠️ Done, review < 91 | 2026-12-11 05:14 | 87 (best of 3 rounds: 78, 84, 87) | Every round found the new empty-time path one input class short: inferred from a level shape, then fractional weights and hour-changing bounds, then bounds before the range and zero-length items. Stating up front that "stretches and gaps read the same instants and count the same items" would have found all three. |
 | 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⬜ Not started | — | — | — |
 | 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⬜ Not started | — | — | — |
 | 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⬜ Not started | — | — | — |
@@ -1237,3 +1237,30 @@ this branch out of a spec other agents edit.
   the noon row. 1 is the new work-saving guard. 1 showed that
   `Math.max(start, end)` for inverted items was equivalent: `toOccurrences`
   already makes such an item zero length. That code is removed.
+- *Review round 3 (87; best 87 after 3 rounds: 78, 84, 87).* The round limit
+  is reached, so the task is closed ⚠️. Fixed after round 3, mutation-checked
+  but not re-reviewed:
+  - With `includeEmpty`, a stretch starting before the scanned range read its
+    bound before the range, where the gaps read it at the range start. One
+    value could get two levels, or none. Stretches are now also cut at the
+    scanned ranges' edges. Row: an item crossing the range start, with a
+    bound that differs before it.
+  - A zero-length item was worth 1 on the stretches and 0 in the gaps. With
+    `includeEmpty`, its instant is now dropped from the stretches too: it
+    covers no time.
+  - Rows for three survivors:
+    - an exclusive band (`above`);
+    - the order of keys without `includeEmpty`. Round 1 wrongly logged this
+      as equivalent: the violation order is observable;
+    - the widest of several fixed gap bounds.
+  - Nits: levels are resolved once per key, not per stretch; the file header
+    names `defineRule`.
+
+  Mutation check of these fixes: 5 mutants, all killed. Open:
+  - "measuring empty time…" in `rules-builtin.spec.ts` is one `it` holding
+    about a dozen rows, against "one test per behaviour". Split it by
+    behaviour (routing, weights, bounds, the presets without empty time)
+    when the file is next touched.
+  - `splitAt` is O(stretches × hours): about 320 ms for a mixed-level
+    `includeEmpty` rule over a year (the reviewer's measurement). The presets
+    are not affected (`coverage` measures no stretches).

@@ -516,21 +516,35 @@ describe('defineRule (T-34)', () => {
         // A band (one or two at once) has a lower edge, so it is reported on the items' stretches.
         const band = defineRule<Shift>({ id: 'band', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, levels: [{ atLeast: 1, below: 3, severity: 'info', label: 'band' }] });
         expect(runs(band)).toEqual([['band', at(6), at(8), 1, 1, 1], ['band', at(10), at(12), 2, 1, 2]]);
-        // A bound that changes on the hour inside an item is read at the same instants by both: one level per value.
-        // At noon, where the item ends, it falls back to 1: nothing is there to reach it.
+        const exclusive = defineRule<Shift>({ id: 'band', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, levels: [{ above: 0, below: 3, severity: 'info', label: 'band' }] });
+        expect(runs(exclusive)).toEqual([['band', at(6), at(8), 1, 0, 1], ['band', at(10), at(12), 2, 0, 2]]);
+        // A zero-length item covers no time, on the stretches as in the gaps: the ward is empty throughout.
+        const presentOrNot = defineRule<Shift>({
+            id: 'present', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true },
+            levels: [{ below: 1, severity: 'warning', label: 'empty' }, { atLeast: 1, severity: 'info', label: 'present' }],
+        });
+        expect(roster([presentOrNot], [nurse('z', 'w05', berlin(17, 10), berlin(17, 10))], range).map(v => [v.level?.label, ...span(v.range), v.value]))
+            .toEqual([['empty', at(6), at(14), 0]]);
+        // A bound that changes on the hour inside an item, or before the range an item crosses, is read at the same instants by
+        // both: one level per value. At noon, where an item ends, it falls back to 1: nothing is there to reach it.
         const tenOClock = Date.parse(berlin(17, 10));
         const noon = Date.parse(berlin(17, 12));
         const shifting = defineRule<Shift>({
             id: 'shifting', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true },
-            levels: [{ atLeast: (...[, instant]: [string, number]) => (instant >= tenOClock && instant < noon ? 5 : 1), severity: 'info', label: 'staffed' }, { below: 2, severity: 'warning', label: 'thin' }],
+            levels: [{ atLeast: (...[, instant]: [string, number]) => (instant < range.start || (instant >= tenOClock && instant < noon) ? 5 : 1), severity: 'info', label: 'staffed' }, { below: 2, severity: 'warning', label: 'thin' }],
         });
-        expect(roster([shifting], [nurse('d', 'w04', berlin(17, 8), berlin(17, 12))], range).map(v => [v.level?.label, ...span(v.range), v.value, v.occurrenceKeys.length]))
-            .toEqual([['thin', at(6), at(8), 0, 0], ['staffed', at(8), at(10), 1, 1], ['thin', at(10), at(14), 0, 0]]);
+        const crossing = [nurse('e', 'w05', berlin(17, 4), berlin(17, 7)), nurse('d', 'w04', berlin(17, 8), berlin(17, 12))];
+        expect(roster([shifting], crossing, range).map(v => [v.level?.label, ...span(v.range), v.value, v.occurrenceKeys.length]))
+            .toEqual([['staffed', at(6), at(7), 1, 1], ['thin', at(7), at(8), 0, 0], ['staffed', at(8), at(10), 1, 1], ['thin', at(10), at(14), 0, 0]]);
         // A level with no edge at all flags every stretch of items, not the empty time.
         const any = defineRule<Shift>({ id: 'any', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, levels: [{ severity: 'info' }] });
         expect(runs(any)).toEqual([[undefined, at(6), at(12), 3, 0, 3]]);
         // Without empty time, `concurrency` reports a too-few level on the stretches with items, holding them.
         expect(runs(concurrency<Shift>({ dimension: 'ward', levels: [{ below: 2, severity: 'info' }] }))).toEqual([[undefined, at(6), at(8), 1, 2, 1]]);
+        // ... and keeps the order of the keys with items, whatever the key universe's order.
+        const wardB = [{ ...nurse('e', 'w05', berlin(17, 8), berlin(17, 10)), wardId: 'ward-b' }, { ...nurse('f', 'w06', berlin(17, 8), berlin(17, 10)), wardId: 'ward-b' }];
+        const byWard = evaluate([...shifts, ...wardB], [noDoubleBooking<Shift>({ dimension: 'ward' })], { adapter: shiftAdapter, zone: ROSTER_ZONE, range, keys: () => ['ward-b', 'ward-a'] });
+        expect(byWard.map(v => v.key)).toEqual(['ward-a', 'ward-b']);
         // Weighed items at a limit of one are counted, never double-booked.
         const weighedPair = concurrency<Shift>({ dimension: 'ward', weight: () => 1, levels: [{ atLeast: 2, severity: 'warning' }] });
         expect(roster([weighedPair], shifts, range).map(v => v.message)).toEqual([expect.stringMatching(/^ward-a: 3 of max 1 at once, /)]);

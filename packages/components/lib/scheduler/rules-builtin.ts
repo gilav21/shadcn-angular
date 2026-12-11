@@ -1,7 +1,9 @@
 /**
- * The built-in rules. Each factory returns a plain `SchedulerRule<T>`; they
- * take `types` and `when` filters, a `severity`, `actions` and a `message`
- * override, and report violations with localized default messages.
+ * The built-in rules. `defineRule` builds a rule from its shape (what it
+ * selects, groups, measures and the levels it reaches); every built-in with
+ * levels is a preset of it. Each factory returns a plain `SchedulerRule<T>`;
+ * they take `types` and `when` filters, a `severity`, `actions` and a
+ * `message` override, and report violations with localized default messages.
  */
 import { expandWindows, markingsOn } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerWindow } from './markings';
@@ -365,22 +367,21 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
     // With `includeEmpty`, too-few levels are runs with no items; every other level is reported on the items' stretches.
     const asGap = (level: ResolvedLevel): boolean => includeEmpty && isAbsence(level.level);
     // The levels a value reaches are chosen from all of them before they are routed, so `'highest'` reports one level per value.
-    const reachedAt = (ctx: RuleContext<T>, key: string, at: number, value: number): ResolvedLevel[] =>
-        reachedLevels(resolveLevels(levels(key), key, at, ctx.keyData(dimension, key)), value, combine);
-    const presence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
+    const reachedAt = (ctx: RuleContext<T>, key: string, keyLevels: readonly RuleLevel[], at: number, value: number): ResolvedLevel[] =>
+        reachedLevels(resolveLevels(keyLevels, key, at, ctx.keyData(dimension, key)), value, combine);
+    const presence = (ctx: RuleContext<T>, key: string, keyLevels: readonly RuleLevel[], list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
         // Only too-few levels (`coverage`): no stretch can report, so none is measured.
-        if (includeEmpty && levels(key).every(isAbsence)) return [];
-        const reached = (stretch: Measured<T>): ResolvedLevel[] => reachedAt(ctx, key, stretch.start, stretch.value).filter(level => !asGap(level));
-        // With empty time, stretches split on the whole hours as gaps do, so both read a bound at the same instants.
-        const stretches = includeEmpty ? segments(list).flatMap(segment => splitAt(segment, scan().hours)) : segments(list);
+        if (includeEmpty && keyLevels.every(isAbsence)) return [];
+        const reached = (stretch: Measured<T>): ResolvedLevel[] => reachedAt(ctx, key, keyLevels, stretch.start, stretch.value).filter(level => !asGap(level));
+        const stretches = includeEmpty ? scannedStretches(segments(list), scan()) : segments(list);
         const measured = stretches.map(segment => ({ ...segment, value: segment.active.reduce((sum, occurrence) => sum + weigh(occurrence), 0) }));
         return stretchSets(measured, combine, reached)
             .flatMap(set => conflicts(set).flatMap(levelReports))
             .map(report => ({ level: report.level, range: { start: report.start, end: report.end }, value: report.value, occurrences: report.occurrences }));
     };
-    const absence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
-        if (!includeEmpty || !levels(key).some(isAbsence)) return [];
-        const reached = (at: number, value: number): ResolvedLevel[] => reachedAt(ctx, key, at, value).filter(asGap);
+    const absence = (ctx: RuleContext<T>, key: string, keyLevels: readonly RuleLevel[], list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
+        if (!includeEmpty || !keyLevels.some(isAbsence)) return [];
+        const reached = (at: number, value: number): ResolvedLevel[] => reachedAt(ctx, key, keyLevels, at, value).filter(asGap);
         const { ranges, hours } = scan();
         return ranges.flatMap(range => absenceGaps(list, weigh, range, hours, reached)).map(gap => ({ ...gap, occurrences: [] }));
     };
@@ -402,7 +403,8 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
             const keys = includeEmpty ? groupKeys(ctx, dimension, lists) : [...lists.keys()];
             return keys.flatMap(key => {
                 const list = lists.get(key) ?? [];
-                const found = [...(list.length > 0 ? presence(ctx, key, list, scan) : []), ...absence(ctx, key, list, scan)];
+                const keyLevels = levels(key);
+                const found = [...(list.length > 0 ? presence(ctx, key, keyLevels, list, scan) : []), ...absence(ctx, key, keyLevels, list, scan)];
                 found.sort((a, b) => a.range.start - b.range.start || compareLevels(a.level, b.level));
                 return found.map(each => report(ctx, key, each));
             });
@@ -811,8 +813,7 @@ export function duration<T>(options: DurationOptions<T>): SchedulerRule<T> {
 }
 
 function durationRule<T>(definition: Defined<T, DurationShape>): SchedulerRule<T> {
-    const { id, combine } = definition;
-    const { levels } = definition;
+    const { id, combine, levels } = definition;
     return {
         ...ruleBase(definition),
         perItem: true,
@@ -1033,6 +1034,17 @@ function sweep<T>(list: readonly Occurrence<T>[]): (at: number) => Occurrence<T>
         for (; ended < ends.length && ends[ended].end <= at; ended++) active.delete(ends[ended]);
         return [...active];
     };
+}
+
+/**
+ * The stretches as a rule measuring empty time reads them, so stretches and
+ * gaps read a bound at the same instants and count the same items: each cut
+ * on the scanned ranges' edges and whole hours, and a zero-length item's
+ * instant dropped (it covers no time, as in a gap).
+ */
+function scannedStretches<T>(stretches: readonly Segment<T>[], scan: AbsenceScan): Segment<T>[] {
+    const cuts = [...scan.hours, ...scan.ranges.flatMap(range => [range.start, range.end])];
+    return stretches.filter(stretch => stretch.end > stretch.start).flatMap(stretch => splitAt(stretch, cuts));
 }
 
 /** A stretch cut at each of the instants strictly inside it. */

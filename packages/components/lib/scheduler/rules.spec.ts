@@ -376,6 +376,9 @@ describe('minGap lookaround', () => {
         const perKey = defineRule<Shift>({ id: 'per-key', groupBy: 'worker', measure: { gap: 'minutes' }, levels: () => hour });
         const perPair = defineRule<Shift>({ id: 'per-pair', groupBy: 'worker', measure: { gap: 'minutes', levelsFor: () => hour } });
         expect([perKey, perPair].map(rule => ruleRange(rule, { range, zone: ROSTER_ZONE }).start)).toEqual([Date.parse(berlin(22, 0)), Date.parse(berlin(22, 0))]);
+        // Of several fixed bounds, the widest.
+        const twoTiers = minGap<Shift>({ dimension: 'worker', levels: [{ below: 9 * 60, severity: 'error' }, { below: 11 * 60, severity: 'warning' }] });
+        expect(ruleRange(twoTiers, { range, zone: ROSTER_ZONE }).start).toBe(range.start - 11 * 3_600_000);
     });
 });
 
