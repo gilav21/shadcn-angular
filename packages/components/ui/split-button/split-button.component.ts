@@ -221,7 +221,7 @@ export class SplitButtonComponent {
     };
 
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), this.clickListener);
+        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.isOpen(), this.clickListener);
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.isOpen(), {
             modal: false,

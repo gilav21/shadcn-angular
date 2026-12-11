@@ -332,7 +332,7 @@ export class SelectComponent<T = string> implements ControlValueAccessor {
     ));
 
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), this.clickListener);
+        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.open(), this.clickListener);
 
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {

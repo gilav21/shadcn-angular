@@ -6,7 +6,6 @@ import {
     ElementRef,
     InjectionToken,
     forwardRef,
-    OnDestroy,
     effect,
     model,
     DestroyRef,
@@ -29,7 +28,7 @@ export const POPOVER = new InjectionToken<PopoverComponent>('POPOVER');
     // Static, not bound: a template `data-slot` (tree-select sets its own on this host) must win.
     host: { '[class]': 'classes()', 'data-slot': 'popover' },
 })
-export class PopoverComponent implements OnDestroy {
+export class PopoverComponent {
     /** Extra classes merged onto the element this component renders, after its built-in styling. */
     readonly class = input('');
     readonly classes = computed(() => cn('relative inline-block', this.class()));
@@ -71,7 +70,7 @@ export class PopoverComponent implements OnDestroy {
     private scrollCleanup: (() => void) | null = null;
 
     constructor() {
-        listenForDocumentClicks(this.document, this.destroyRef, this.clickListener);
+        listenForDocumentClicks(this.document, this.destroyRef, () => this.open(), this.clickListener);
 
         // Non-modal layer: the stack gives Escape to the innermost open layer, whose dismiss is hide().
         bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });
@@ -105,10 +104,6 @@ export class PopoverComponent implements OnDestroy {
             this.scrollCleanup();
             this.scrollCleanup = null;
         }
-    }
-
-    ngOnDestroy(): void {
-        this.removeScrollListener();
     }
 
     /** Flips the open state. This is what the trigger calls, and the usual entry point for a custom trigger of your own. */

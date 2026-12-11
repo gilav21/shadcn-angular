@@ -147,7 +147,7 @@ export class SpeedDialComponent {
     };
 
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), this.clickListener);
+        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.open(), this.clickListener);
     }
 
     /**

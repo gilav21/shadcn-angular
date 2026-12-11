@@ -1,4 +1,4 @@
-import { Component, viewChildren } from '@angular/core';
+import { Component, viewChild, viewChildren } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DatePickerComponent, DateRangePickerComponent } from './date-picker';
@@ -67,6 +67,7 @@ class TwoOfEachHostComponent {
             <ui-popover-trigger><button id="trigger-button" type="button">Open</button></ui-popover-trigger>
             <ui-popover-content>Details</ui-popover-content>
         </ui-popover>
+        <label for="trigger-button" data-testid="help-label">See <a href="#help" (click)="$event.preventDefault()">help</a></label>
         <label for="outside-input">Name</label>
         <input id="outside-input" />
         <label for="disabled-button">Disabled</label>
@@ -87,6 +88,21 @@ class LabelledTriggersHostComponent {
     readonly dropdown = viewChildren(DropdownMenuComponent);
 }
 
+/** Controls that open or toggle a popover from outside it. */
+@Component({
+    template: `
+        <button type="button" data-testid="toggle" (click)="popover.toggle()">Toggle</button>
+        <button type="button" data-testid="toggle-stopped" (click)="$event.stopPropagation(); popover.toggle()">Toggle, stopped</button>
+        <button type="button" data-testid="show" (click)="popover.show()">Show</button>
+        <button type="button" data-testid="show-stopped" (click)="$event.stopPropagation(); popover.show()">Show, stopped</button>
+        <ui-popover #popover><ui-popover-content>Details</ui-popover-content></ui-popover>
+    `,
+    imports: [PopoverComponent, PopoverContentComponent],
+})
+class OutsideControlsHostComponent {
+    readonly popover = viewChild.required(PopoverComponent);
+}
+
 describe('a popup closes when another one is opened', () => {
     let fixture: ComponentFixture<TwoOfEachHostComponent>;
 
@@ -99,8 +115,10 @@ describe('a popup closes when another one is opened', () => {
 
     afterEach(() => fixture.nativeElement.remove());
 
-    const click = (element: Element | null): void => {
+    // A click whose target stops propagation never reaches the document, so the popups settle it a macrotask later.
+    const click = async (element: Element | null): Promise<void> => {
         (element as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve));
         fixture.detectChanges();
     };
     const triggers = (selector: string): Element[] => Array.from(fixture.nativeElement.querySelectorAll(selector));
@@ -114,13 +132,13 @@ describe('a popup closes when another one is opened', () => {
         { name: 'split button', selector: '[aria-haspopup="menu"]', open: (h: TwoOfEachHostComponent) => h.splits().map(s => s.isOpen()) },
         { name: 'date picker', selector: 'ui-date-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.datePickers().map(p => p.isOpen()) },
         { name: 'date range picker', selector: 'ui-date-range-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.rangePickers().map(p => p.isOpen()) },
-    ])('$name: opening the second leaves only the second open', ({ selector, open }) => {
+    ])('$name: opening the second leaves only the second open', async ({ selector, open }) => {
         const [first, second] = triggers(selector);
 
-        click(first);
+        await click(first);
         expect(open(fixture.componentInstance)).toEqual([true, false]);
 
-        click(second);
+        await click(second);
         expect(open(fixture.componentInstance)).toEqual([false, true]);
     });
 
@@ -133,12 +151,42 @@ describe('a popup closes when another one is opened', () => {
         { name: 'split button', selector: '[aria-haspopup="menu"]', open: (h: TwoOfEachHostComponent) => h.splits().map(s => s.isOpen()) },
         { name: 'date picker', selector: 'ui-date-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.datePickers().map(p => p.isOpen()) },
         { name: 'date range picker', selector: 'ui-date-range-picker button[aria-haspopup="dialog"]', open: (h: TwoOfEachHostComponent) => h.rangePickers().map(p => p.isOpen()) },
-    ])('$name: closes on a click whose target stops propagation', ({ selector, open }) => {
-        click(triggers(selector)[0]);
+    ])('$name: closes on a click whose target stops propagation', async ({ selector, open }) => {
+        await click(triggers(selector)[0]);
         expect(open(fixture.componentInstance)).toEqual([true, false]);
 
-        click(fixture.nativeElement.querySelector('[data-testid="stops-clicks"]'));
+        await click(fixture.nativeElement.querySelector('[data-testid="stops-clicks"]'));
         expect(open(fixture.componentInstance)).toEqual([false, false]);
+    });
+});
+
+describe('a control outside a popover that opens or toggles it', () => {
+    let fixture: ComponentFixture<OutsideControlsHostComponent>;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [OutsideControlsHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(OutsideControlsHostComponent);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+    });
+
+    afterEach(() => fixture.nativeElement.remove());
+
+    const press = async (testId: string): Promise<boolean> => {
+        (fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve));
+        fixture.detectChanges();
+        return fixture.componentInstance.popover().open();
+    };
+
+    it.each(['toggle', 'toggle-stopped'])('%s: opens it, closes it again, and opens it again', async (testId) => {
+        expect(await press(testId)).toBe(true);
+        expect(await press(testId)).toBe(false);
+        expect(await press(testId)).toBe(true);
+    });
+
+    it.each(['show', 'show-stopped'])('%s: opens it and leaves it open', async (testId) => {
+        expect(await press(testId)).toBe(true);
     });
 });
 
@@ -172,6 +220,7 @@ describe('a click on a label for a trigger', () => {
     it.each([
         { name: 'a control outside the popup', label: 'label[for="outside-input"]', popover: 0 },
         { name: 'a disabled trigger, which the browser forwards nothing to', label: 'label[for="disabled-button"]', popover: 1 },
+        { name: 'the trigger, but the click is on a link inside the label, which is not forwarded', label: '[data-testid="help-label"] a', popover: 0 },
     ])('closes an open popover when its control is $name', ({ label, popover }) => {
         fixture.componentInstance.popover()[popover].show();
         fixture.detectChanges();

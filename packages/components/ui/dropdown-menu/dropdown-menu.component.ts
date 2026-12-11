@@ -170,7 +170,7 @@ export class DropdownMenuComponent {
     open = model(false);
 
     constructor() {
-        listenForDocumentClicks(this.document, inject(DestroyRef), this.clickListener);
+        listenForDocumentClicks(this.document, inject(DestroyRef), () => this.open(), this.clickListener);
         this.service.registerRoot(this.el.nativeElement);
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });

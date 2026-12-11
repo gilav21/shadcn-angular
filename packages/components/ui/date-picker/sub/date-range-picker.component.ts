@@ -128,7 +128,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private topLayer: TopLayerHandle | null = null;
 
   constructor() {
-    listenForDocumentClicks(this.document, this.destroyRef, event => this.onDocumentClick(event));
+    listenForDocumentClicks(this.document, this.destroyRef, () => this.isOpen(), event => this.onDocumentClick(event));
     effect(() => {
       const timeInput = this.time();
       const isInitialRun = this.isFirstTimeInput;

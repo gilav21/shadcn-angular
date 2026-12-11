@@ -202,7 +202,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private isFirstTimeInput = true;
 
   constructor() {
-    listenForDocumentClicks(this.document, this.destroyRef, event => this.onDocumentClick(event));
+    listenForDocumentClicks(this.document, this.destroyRef, () => this.isOpen(), event => this.onDocumentClick(event));
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
     effect(() => {
       if (!this.isDisabled()) return;

@@ -298,7 +298,7 @@ export class EmojiPickerComponent {
     private scrollCleanup: (() => void) | null = null;
 
     constructor() {
-        listenForDocumentClicks(this.document, this.destroyRef, event => this.onDocumentClick(event));
+        listenForDocumentClicks(this.document, this.destroyRef, () => this.open(), event => this.onDocumentClick(event));
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {
             modal: false,
@@ -344,9 +344,7 @@ export class EmojiPickerComponent {
 
     /**
      * Opens the panel. Calling it from a click handler outside the picker's own DOM is
-     * fine: the dismissal listener runs in the capture phase, before that handler. For the
-     * same reason an outside button that *toggles* the picker reopens what the click just
-     * closed; use a dedicated {@link show} or {@link hide} button (or the picker's own trigger) there.
+     * fine: the dismissal only acts on a picker that was already open when the click began.
      */
     show(): void {
         this.open.set(true);
