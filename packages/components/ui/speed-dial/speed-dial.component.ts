@@ -6,7 +6,7 @@ import {
     signal,
     inject,
     ElementRef,
-    OnDestroy,
+    DestroyRef,
     booleanAttribute,
     computed,
     InjectionToken,
@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../lib/utils';
-import { isOutsideClick } from '../../lib/outside-click';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 
 export type SpeedDialType = 'linear' | 'circle' | 'semi-circle' | 'quarter-circle';
 export type SpeedDialDirection =
@@ -58,7 +58,7 @@ export const SPEED_DIAL = new InjectionToken<SpeedDialComponent>('SPEED_DIAL');
         '[attr.data-state]': 'open() ? "open" : "closed"',
     },
 })
-export class SpeedDialComponent implements OnDestroy {
+export class SpeedDialComponent {
     private readonly el = inject(ElementRef);
     private readonly document = inject(DOCUMENT);
 
@@ -147,11 +147,7 @@ export class SpeedDialComponent implements OnDestroy {
     };
 
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
-    }
-
-    ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
+        listenForDocumentClicks(this.document, inject(DestroyRef), this.clickListener);
     }
 
     /**

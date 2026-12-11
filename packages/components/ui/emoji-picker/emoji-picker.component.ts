@@ -12,9 +12,10 @@ import {
     effect,
     computed,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
-import { isOutsideClick } from '../../lib/outside-click';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 
 export const EMOJI_PICKER = new InjectionToken<EmojiPickerComponent>('EMOJI_PICKER');
 
@@ -261,7 +262,6 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
     `,
     host: {
         class: 'contents',
-        '(document:click)': 'onDocumentClick($event)',
     },
 })
 export class EmojiPickerComponent {
@@ -271,6 +271,7 @@ export class EmojiPickerComponent {
 
     private readonly el = inject(ElementRef);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly document = inject(DOCUMENT);
 
     /**
      * Two-way open state of the panel, also driven by the trigger and by the
@@ -297,6 +298,7 @@ export class EmojiPickerComponent {
     private scrollCleanup: (() => void) | null = null;
 
     constructor() {
+        listenForDocumentClicks(this.document, this.destroyRef, event => this.onDocumentClick(event));
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {
             modal: false,
@@ -367,10 +369,10 @@ export class EmojiPickerComponent {
     }
 
     /**
-     * Document-level dismissal: closes whenever the click lands outside any
-     * `[data-slot="emoji-picker"]` subtree. Bound unconditionally, so it also runs while
-     * the picker is closed, and a click inside *another* picker instance's markup will
-     * not close this one.
+     * Document-level dismissal: closes whenever the click lands outside this picker's own
+     * element (a click inside another picker instance closes this one). Bound unconditionally,
+     * in the capture phase, so it also runs while the picker is closed and sees clicks whose
+     * target stops propagation.
      */
     onDocumentClick(event: MouseEvent): void {
         if (isOutsideClick(event, this.el.nativeElement)) {

@@ -20,7 +20,7 @@ import { hasInteractiveContent } from '../../../lib/a11y';
       #trigger
       [attr.role]="wrapsInteractive() ? null : 'button'"
       [attr.tabindex]="wrapsInteractive() ? null : 0"
-      (click)="onClick()"
+      (click)="onClick($event)"
       (keydown)="onKeydown($event)"
       [attr.data-slot]="'dropdown-trigger'"
     >
@@ -55,11 +55,12 @@ export class DropdownMenuTriggerComponent {
     }
 
     /**
-     * Toggles the menu. The click keeps bubbling: the menu's own outside-click
-     * listener ignores clicks on its trigger, and every other open menu needs
-     * to see it to close.
+     * Toggles the menu and stops propagation, so the menu's document-level
+     * outside-click listener does not immediately close what this click just
+     * opened.
      */
-    onClick(): void {
+    onClick(event: MouseEvent): void {
+        event.stopPropagation();
         this.menu?.toggle();
     }
 

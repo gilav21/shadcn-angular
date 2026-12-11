@@ -18,7 +18,7 @@ import { hasInteractiveContent } from '../../../lib/a11y';
       [class]="class()"
       [attr.role]="wrapsInteractive() ? null : 'button'"
       [attr.tabindex]="wrapsInteractive() ? null : 0"
-      (click)="onClick()"
+      (click)="onClick($event)"
       (keydown.enter)="onKeydown($event)"
       (keydown.space)="onKeydown($event)"
       [attr.data-slot]="'popover-trigger'"
@@ -49,8 +49,9 @@ export class PopoverTriggerComponent {
         });
     }
 
-    /** Toggles the popover. The click keeps bubbling: the popover's own outside-click listener ignores its trigger, and every other open popup needs to see it to close. */
-    onClick(): void {
+    /** Toggles the popover and stops the click propagating, which is what keeps the document-level outside-click listener from immediately closing what this click just opened. */
+    onClick(event: MouseEvent): void {
+        event.stopPropagation();
         this.popover?.toggle();
     }
 

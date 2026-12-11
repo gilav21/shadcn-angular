@@ -18,7 +18,7 @@ import { hasInteractiveContent } from '../../../lib/a11y';
             [class]="class()"
             [attr.tabindex]="wrapsInteractive() ? null : 0"
             [attr.role]="wrapsInteractive() ? null : 'button'"
-            (click)="onClick()"
+            (click)="onClick($event)"
             (keydown.enter)="onKeydown($event)"
             (keydown.space)="onKeydown($event)"
             [attr.data-slot]="'emoji-picker-trigger'"
@@ -45,10 +45,11 @@ export class EmojiPickerTriggerComponent {
     }
 
     /**
-     * Toggles the parent picker. The click keeps bubbling: the picker's own
-     * dismissal ignores its trigger, and every other open popup needs to see it to close.
+     * Toggles the parent picker and stops propagation, so the picker's own
+     * document-click dismissal does not immediately undo the open.
      */
-    onClick(): void {
+    onClick(event: Event): void {
+        event.stopPropagation();
         this.picker?.toggle();
     }
 
@@ -61,6 +62,6 @@ export class EmojiPickerTriggerComponent {
     onKeydown(event: Event): void {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        this.onClick();
+        this.onClick(event);
     }
 }

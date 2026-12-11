@@ -15,7 +15,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
-import { isOutsideClick } from '../../lib/outside-click';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 export type PopoverSide = 'top' | 'right' | 'bottom' | 'left';
 export type PopoverAlign = 'start' | 'center' | 'end';
 
@@ -71,7 +71,7 @@ export class PopoverComponent implements OnDestroy {
     private scrollCleanup: (() => void) | null = null;
 
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
+        listenForDocumentClicks(this.document, this.destroyRef, this.clickListener);
 
         // Non-modal layer: the stack gives Escape to the innermost open layer, whose dismiss is hide().
         bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });
@@ -108,7 +108,6 @@ export class PopoverComponent implements OnDestroy {
     }
 
     ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
         this.removeScrollListener();
     }
 

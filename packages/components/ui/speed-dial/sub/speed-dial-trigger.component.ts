@@ -21,7 +21,7 @@ import { SPEED_DIAL } from '../speed-dial.component';
     <span
       [attr.tabindex]="wrapsInteractive() ? null : 0"
       [attr.role]="wrapsInteractive() ? null : 'button'"
-      (click)="onClick()"
+      (click)="onClick($event)"
       (keydown.enter)="onKeydown($event)"
       (keydown.space)="onKeydown($event)"
       [class]="classes()"
@@ -78,12 +78,13 @@ export class SpeedDialTriggerComponent {
     }
 
     /**
-     * Toggles the speed dial open/closed. The click keeps bubbling: the parent's
-     * outside-click listener ignores its trigger, and every other open popup needs
-     * to see it to close. Does nothing extra when the speed dial is `disabled` —
+     * Toggles the speed dial open/closed. Stops propagation so the parent's
+     * document-level outside-click listener does not immediately close what this
+     * click just opened. Does nothing extra when the speed dial is `disabled` —
      * the parent's `toggle()` guards that.
      */
-    onClick(): void {
+    onClick(event: Event): void {
+        event.stopPropagation();
         this.speedDial?.toggle();
     }
 
@@ -97,6 +98,6 @@ export class SpeedDialTriggerComponent {
     onKeydown(event: Event): void {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        this.onClick();
+        this.onClick(event);
     }
 }

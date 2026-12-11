@@ -10,7 +10,7 @@ import {
     InjectionToken,
     input,
     model,
-    OnDestroy,
+    DestroyRef,
     computed,
     signal,
     Signal,
@@ -20,7 +20,7 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
-import { isOutsideClick } from '../../lib/outside-click';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
@@ -147,7 +147,7 @@ export function selectItemText(item: HTMLElement): string {
         { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SelectComponent), multi: true }
     ],
 })
-export class SelectComponent<T = string> implements OnDestroy, ControlValueAccessor {
+export class SelectComponent<T = string> implements ControlValueAccessor {
     /** Extra classes merged onto the element this component renders, after its built-in styling. */
     readonly class = input('');
     readonly classes = computed(() => cn('relative inline-block', this.class()));
@@ -332,7 +332,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     ));
 
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
+        listenForDocumentClicks(this.document, inject(DestroyRef), this.clickListener);
 
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {
@@ -401,10 +401,6 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         } else {
             contentEl.focus({ preventScroll: true });
         }
-    }
-
-    ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
     }
 
     /** Label shown for an option, via {@link displayWith}. */

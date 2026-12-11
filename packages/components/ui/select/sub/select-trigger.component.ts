@@ -31,7 +31,7 @@ import { SkeletonComponent } from '../../skeleton';
         [attr.aria-label]="resolvedAriaLabel()"
         [attr.aria-controls]="select?.listId"
         [attr.data-slot]="'select-trigger'"
-        (click)="onClick()"
+        (click)="onClick($event)"
         (keydown)="onKeyDown($event)"
       >
         <ng-content />
@@ -102,11 +102,12 @@ export class SelectTriggerComponent {
     );
 
     /**
-     * Toggles the parent select. The click keeps bubbling: the select's own
-     * outside-click listener ignores its trigger, and every other open popup
-     * needs to see it to close.
+     * Toggles the parent select and stops propagation, so the select's
+     * document-level outside-click listener does not immediately close what
+     * this click just opened.
      */
-    onClick(): void {
+    onClick(event: MouseEvent): void {
+        event.stopPropagation();
         this.select?.toggle();
     }
 
