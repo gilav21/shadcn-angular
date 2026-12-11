@@ -197,7 +197,7 @@ export function changeConditionField(condition: QueryCondition, field: QueryFiel
     const operators = fieldOperators(field);
     const operator = operators.includes(condition.operator) ? condition.operator : operators[0];
     const previous = fields.find((f) => f.name === condition.field);
-    const keepValue = previous?.type === field.type && operator === condition.operator && offersValue(field, condition.value);
+    const keepValue = previous?.type === field.type && operator === condition.operator && (!picksOption(field) || offersValue(field, condition.value));
     return { ...condition, field: field.name, operator, value: keepValue ? condition.value : emptyValueFor(operator) };
 }
 
@@ -278,8 +278,11 @@ export function toQueryDay(value: unknown): string | null {
     if (value instanceof Date) date = value;
     else if (typeof value === 'number' && Number.isFinite(value)) date = new Date(value);
     if (!date || Number.isNaN(date.getTime())) return null;
-    // A four-digit year: days compare as text, and "999-12-31" sorts after "2027-03-14".
-    return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const year = date.getFullYear();
+    // A four-digit year, as the string form: days compare as text ("999-12-31" sorts after "2027-03-14"),
+    // and no database or ISO string reads a year past 9999 or before 0 the same way.
+    if (year < 0 || year > 9999) return null;
+    return `${String(year).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** Blank as the legacy evaluator saw it: by its text, so an untyped `[]` cell is the text `"[]"`, not empty. */
@@ -636,9 +639,13 @@ function valueIssue(condition: QueryCondition, field: QueryField): IssueBody | n
  * since the view was saved) would filter every record away while the picker
  * shows nothing. A text field's options are suggestions and are not checked.
  */
+/** Whether a field's value must be one of its options. A text field's options are suggestions: any text is valid there. */
+function picksOption(field: QueryField): boolean {
+    return field.type === 'select' || field.type === 'multiselect';
+}
+
 function notAnOption(field: QueryField, values: readonly unknown[]): boolean {
-    const picked = field.type === 'select' || field.type === 'multiselect';
-    return picked && (field.options?.length ?? 0) > 0 && !offersValue(field, values);
+    return picksOption(field) && (field.options?.length ?? 0) > 0 && !offersValue(field, values);
 }
 
 function conditionIssue(condition: QueryCondition, fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>): IssueBody | null {

@@ -7680,20 +7680,20 @@
       "lines": 51
     },
     "query-export.spec.ts": {
-      "bytes": 38517,
-      "lines": 545
+      "bytes": 39488,
+      "lines": 564
     },
     "query-export.ts": {
-      "bytes": 33838,
-      "lines": 716
+      "bytes": 34843,
+      "lines": 734
     },
     "query.spec.ts": {
-      "bytes": 30808,
-      "lines": 455
+      "bytes": 31347,
+      "lines": 461
     },
     "query.ts": {
-      "bytes": 34313,
-      "lines": 777
+      "bytes": 34692,
+      "lines": 784
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

@@ -42,12 +42,30 @@ const FIELD_CODES: ReadonlySet<QueryIssue['code']> = new Set(['missingField', 'u
  * meant — and indexes the fields.
  */
 function exportableFields(query: QueryGroup, fields: readonly QueryField[]): ReadonlyMap<string, QueryField> {
+    requireQueryShape(query);
     return indexOrRefuse(fields, validateQuery(query, fields));
 }
 
 /** As {@link exportableFields}, but conditions on undeclared fields pass, for the converter that treats them as untyped. */
 function exportableUntypedFields(query: QueryGroup, fields: readonly QueryField[]): ReadonlyMap<string, QueryField> {
+    requireQueryShape(query);
     return indexOrRefuse(fields, validateQuery(query, fields).filter((issue) => issue.code !== 'unknownField'));
+}
+
+/**
+ * A posted body is only typed as a query. A group must combine with `and` or
+ * `or` and hold a list of rule objects: anything else is refused here, so no
+ * exporter guesses (`toJsonLogic` would write an unknown combinator as a JSON
+ * Logic operator, the others read it as AND) and none throws a bare TypeError.
+ */
+function requireQueryShape(group: QueryGroup): void {
+    const { combinator, rules }: { combinator: unknown; rules: unknown } = group;
+    if (combinator !== 'and' && combinator !== 'or') throw new QueryExportError(`Not a query: unknown combinator ${JSON.stringify(combinator)}`);
+    if (!Array.isArray(rules)) throw new QueryExportError('Not a query: a group needs a list of rules');
+    for (const rule of rules) {
+        if (typeof rule !== 'object' || rule === null) throw new QueryExportError(`Not a query: ${JSON.stringify(rule)} is no rule`);
+        if (rule.type === 'group') requireQueryShape(rule);
+    }
 }
 
 function indexOrRefuse(fields: readonly QueryField[], issues: readonly QueryIssue[]): ReadonlyMap<string, QueryField> {

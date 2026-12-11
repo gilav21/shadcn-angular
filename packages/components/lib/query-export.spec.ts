@@ -78,6 +78,25 @@ describe('toSql', () => {
         }
     });
 
+    it('refuses a posted body that is not a query, in every exporter, before reading it', () => {
+        const ada = cond('name', 'equals', 'Ada');
+        // JSON from a request: typed as a query, shaped as anything.
+        const bodies = [
+            { type: 'group', combinator: 'none', rules: [ada] },
+            { type: 'group', combinator: 'and', rules: { 0: ada } },
+            group('or', [ada, { type: 'group', combinator: 'and', rules: [null] } as unknown as QueryRule]),
+        ] as unknown as QueryGroup[];
+        const exporters = [
+            (q: QueryGroup) => toSql(q, FIELDS, { dialect: 'postgres' }),
+            (q: QueryGroup) => toMongo(q, FIELDS),
+            (q: QueryGroup) => toJsonLogic(q, FIELDS),
+            (q: QueryGroup) => toJsonLogic(q),
+        ];
+        for (const body of bodies) {
+            for (const exporter of exporters) expect(() => exporter(body), JSON.stringify(body)).toThrow(QueryExportError);
+        }
+    });
+
     it('keeps hostile values in params and quotes hostile declared names; an undeclared field throws', () => {
         const hostile: QueryField[] = [...FIELDS, { name: 'name"; --', label: 'Evil', type: 'text' }, { name: 'a`]b', label: 'Evil 2', type: 'text' }];
         const drop = `'; DROP TABLE x; --`;

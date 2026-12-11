@@ -267,6 +267,9 @@ describe('operatorsFor and field / operator changes', () => {
         expect(changeConditionField(cond('name', 'isEmpty'), FIELDS[4], FIELDS)).toEqual({ type: 'condition', field: 'country', operator: 'isEmpty', value: undefined });
         expect(changeConditionField(cond('name', 'equals', 'x'), FIELDS[3], FIELDS)).toEqual({ type: 'condition', field: 'active', operator: 'isTrue', value: undefined });
         expect(changeConditionField(cond('name', 'equals', 'x'), { name: 'email', label: 'Email', type: 'text' }, FIELDS)).toEqual({ type: 'condition', field: 'email', operator: 'equals', value: 'x' });
+        // A text field's options are suggestions: the typed text survives a move to one.
+        const town: QueryField = { name: 'town', label: 'Town', type: 'text', options: [{ value: 'Paris', label: 'Paris' }] };
+        expect(changeConditionField(cond('name', 'contains', 'Lon'), town, FIELDS)).toEqual(cond('town', 'contains', 'Lon'));
         const region: QueryField = { name: 'region', label: 'Region', type: 'select', options: [{ value: 'EU', label: 'EU' }, { value: 'GB', label: 'GB' }] };
         const fields = [...FIELDS, region];
         expect(changeConditionField(cond('country', 'in', ['GB']), region, fields)).toEqual(cond('region', 'in', ['GB']));
@@ -335,6 +338,8 @@ describe('validateQuery', () => {
             cond('score', 'between', ['10', '2']),
             cond('signupDate', 'equals', '2027-02-30'),
             cond('signupDate', 'gt', '2027-03-14junk'),
+            // An instant past year 9999: no four-digit day names it, as no string form does.
+            cond('signupDate', 'lte', Date.UTC(10000, 0, 1, 12)),
         ]);
         expect(validateQuery(query, withScore).map((issue) => [issue.path, issue.code])).toEqual([
             [[0], 'missingField'],
@@ -356,6 +361,7 @@ describe('validateQuery', () => {
             [[19], 'reversedRange'],
             [[20], 'invalidValue'],
             [[21], 'invalidValue'],
+            [[22], 'invalidValue'],
         ]);
         expect(validateQuery(query, withScore)[11].id).toBe('r9');
         expect(validateQuery(query, withScore)[1].message).toBe('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags, score');
