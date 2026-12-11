@@ -431,7 +431,8 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
     const range = ruleRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
     // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
     const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true));
-    const selected = (rule.during ? clipToWindows(inRange, expandWindows(rule.during, range, env.zone)) : inRange).sort(byStartThenKey);
+    // Windows reach as far as the items do, so the parts of an item outside the view count as they would inside it.
+    const selected = (rule.during ? clipToWindows(inRange, expandWindows(rule.during, extent(range, inRange), env.zone)) : inRange).sort(byStartThenKey);
     let violations: readonly SchedulerViolation[];
     try {
         violations = rule.check(createContext(rule, selected, range, env, scope?.affected));
@@ -442,8 +443,30 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
         devWarn(`Rule "${rule.id}" groups by "${rule.groupBy}" but returned a violation without a key; previewChange cannot see it.`);
     }
     const byKey = new Map(selected.map(occurrence => [occurrence.key, occurrence]));
-    return violations.filter(violation => inView(violation, byKey, env.visible));
+    const shown = violations.filter(violation => inView(violation, byKey, env.visible));
+    return rule.during ? mergeParts(shown) : shown;
 }
+
+/** `range` widened to every occurrence's whole span. */
+function extent<T>(range: Interval, occurrences: readonly Occurrence<T>[]): Interval {
+    return occurrences.reduce((all, occurrence) => ({ start: Math.min(all.start, occurrence.start), end: Math.max(all.end, occurrence.end) }), range);
+}
+
+/**
+ * One violation per instance and items: a per-item rule under `during` judges
+ * each part of an item, so the parts' violations are one, spanning them all.
+ */
+function mergeParts(violations: readonly SchedulerViolation[]): SchedulerViolation[] {
+    const merged = new Map<string, SchedulerViolation>();
+    for (const violation of violations) {
+        const id = JSON.stringify([violation.instanceId, violation.occurrenceKeys]);
+        const held = merged.get(id);
+        merged.set(id, held ? { ...held, range: spanOf(held.range, violation.range) } : violation);
+    }
+    return [...merged.values()];
+}
+
+const spanOf = (a?: Interval, b?: Interval): Interval | undefined => (a && b ? { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end) } : a);
 
 /** Each occurrence cut to the windows it meets; one that meets none is dropped. */
 function clipToWindows<T>(occurrences: readonly Occurrence<T>[], windows: readonly Interval[]): Occurrence<T>[] {

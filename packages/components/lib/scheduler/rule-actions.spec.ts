@@ -4,7 +4,7 @@ import type { SchedulerChange } from './changes';
 import { applyWithRules, defineRuleActions, ruleTransitions, runRuleActions } from './rule-actions';
 import type { RuleActionContext, RuleActionOptions } from './rule-actions';
 import { validateSchedule } from './rules';
-import type { SchedulerRule } from './rules';
+import type { SchedulerRule, SchedulerViolation } from './rules';
 import { concurrency } from './rules-builtin';
 import { apptAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
@@ -48,6 +48,14 @@ function happyHourHost() {
                 log.push(`enter ${ctx.violation.instanceId}`);
                 if (await ctx.apply(createChange(happyHour))) lounge.set(ctx.violation.instanceId, happyHour);
             },
+            // An item joining at the front moves the instance's start, and so its id: the happy hour follows it.
+            move: ctx => {
+                const from = ctx.previous?.instanceId ?? '';
+                log.push(`move ${from} ${ctx.violation.instanceId}`);
+                const happyHour = lounge.get(from);
+                lounge.delete(from);
+                if (happyHour) lounge.set(ctx.violation.instanceId, happyHour);
+            },
             leave: async ctx => {
                 log.push(`leave ${ctx.violation.instanceId}`);
                 const happyHour = lounge.get(ctx.violation.instanceId);
@@ -70,9 +78,21 @@ describe('rule actions (T-32)', () => {
         expect([third.allowed, happyHours(third.items), log]).toEqual([true, ['happy-1'], [`enter ${instance(x3.start)}`]]);
         expect(third.transitions.enter.map(v => v.level?.label)).toEqual(['happy']);
         expect(third.change && applySchedulerChange(third.items, invertSchedulerChange(third.change), apptAdapter)).toEqual([...CLINIC_APPOINTMENTS]);
+        // One joining earlier keeps the level (no leave, no enter) but moves its start; a fifth then ends it, and its happy hour goes.
+        const x0 = visit('x0', 'dr-a', 9, 12);
+        const moving = happyHourHost();
+        const started = await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), moving.options);
+        const earlier = await applyWithRules(started.items, createChange(x0), moving.options);
+        expect([happyHours(earlier.items), earlier.transitions.enter, earlier.transitions.leave, moving.log.at(-1)]).toEqual([['happy-1'], [], [], `move ${instance(x3.start)} ${instance(x0.start)}`]);
+        const crowded = await applyWithRules(earlier.items, createChange(x4), moving.options);
+        expect([happyHours(crowded.items), moving.log.at(-1)]).toEqual([[], `leave ${instance(x0.start)}`]);
+        // A move a hook's change makes is reported with the rest.
+        const joinEarly = defineRuleActions<Appt>({ createHappyHour: async ctx => { await ctx.apply(createChange(x0)); } });
+        const joined = await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { ...options, actions: joinEarly });
+        expect(joined.transitions.move.map(({ from, to }) => [from.instanceId, to.instanceId])).toEqual([[instance(x3.start), instance(x0.start)]]);
         // A fourth stays in the range: nothing new runs.
         const fourth = await applyWithRules(third.items, createChange(x4), options);
-        expect([happyHours(fourth.items), log.length, fourth.transitions]).toEqual([['happy-1'], 1, { enter: [], leave: [] }]);
+        expect([happyHours(fourth.items), log.length, fourth.transitions]).toEqual([['happy-1'], 1, { enter: [], leave: [], move: [] }]);
         // A fifth leaves the range (the happy hour goes) and enters the busy level.
         const fifth = await applyWithRules(fourth.items, createChange(x5), options);
         expect([happyHours(fifth.items), log.at(-1)]).toEqual([[], `leave ${instance(x3.start)}`]);
@@ -120,8 +140,10 @@ describe('rule actions (T-32)', () => {
         vi.stubGlobal('ngDevMode', true);
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const unknown = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'info', actions: ['createHapyHour'] }] });
-        await expect(applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { adapter: apptAdapter, rules: [unknown], range: WEEK, timeZone: CLINIC_ZONE }))
-            .rejects.toThrow(/unknown rule action "createHapyHour" in rule "concurrency:doctor"/);
+        const unknownOptions = { adapter: apptAdapter, rules: [unknown], range: WEEK, timeZone: CLINIC_ZONE };
+        await expect(applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), unknownOptions)).rejects.toThrow(/unknown rule action "createHapyHour" in rule "concurrency:doctor"/);
+        const entered = ruleTransitions([], validateSchedule([...CLINIC_APPOINTMENTS, x3], unknownOptions).violations);
+        await expect(runRuleActions(entered, createChange(x3), {})).rejects.toThrow(/unknown rule action "createHapyHour"/);
         // Every new visit gets a follow-up an hour later, which is a new visit too.
         const everyVisit: SchedulerRule<Appt> = { id: 'every-visit', perItem: true, check: ctx => ctx.occurrences.map(occurrence => ctx.violation({ occurrences: [occurrence], actions: ['followUp'] })) };
         const followUp = defineRuleActions<Appt>({
@@ -135,15 +157,47 @@ describe('rule actions (T-32)', () => {
         const chain = await applyWithRules([], createChange(visit('first', 'dr-b', 8, 0)), { adapter: apptAdapter, rules: [everyVisit], actions: followUp, range: WEEK, timeZone: CLINIC_ZONE });
         expect(chain.items.map(item => item.apptId)).toEqual(['first', 'first+', 'first++', 'first+++']);
         expect(chain.change?.changes).toHaveLength(4);
+        // Every level the chain started is reported, the last one's too (its hooks did not run).
+        expect(chain.transitions.enter.map(v => v.occurrenceKeys[0].split('@')[0])).toEqual(['first', 'first+', 'first++', 'first+++']);
         expect(error).toHaveBeenCalledWith(expect.stringMatching(/"followUp" .* deeper than 3/));
         // A chain that ends by itself at depth 3 (the last follow-up needs none) is not cut short.
         error.mockClear();
         const shortChain = { ...everyVisit, when: (appt: Appt) => appt.apptId !== 'first+++' };
         const ended = await applyWithRules([], createChange(visit('first', 'dr-b', 8, 0)), { adapter: apptAdapter, rules: [shortChain], actions: followUp, range: WEEK, timeZone: CLINIC_ZONE });
         expect([ended.items.length, error.mock.calls]).toEqual([4, []]);
+        // Two applies at once both land, each on what the other left, and undo together.
+        const twin: SchedulerRule<Appt> = { id: 'twin', perItem: true, when: appt => appt.apptId === 'solo', check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o], actions: ['twins'] })) };
+        const twins = defineRuleActions<Appt>({ twins: async ctx => { await Promise.all([ctx.apply(createChange(visit('t1', 'dr-b', 10, 0))), ctx.apply(createChange(visit('t2', 'dr-b', 11, 0)))]); } });
+        const both = await applyWithRules([], createChange(visit('solo', 'dr-b', 9, 0)), { adapter: apptAdapter, rules: [twin], actions: twins, range: WEEK, timeZone: CLINIC_ZONE });
+        expect([both.items.map(item => item.apptId), both.change && applySchedulerChange(both.items, invertSchedulerChange(both.change), apptAdapter)]).toEqual([['solo', 't1', 't2'], []]);
         // In production an unknown action does nothing.
         vi.stubGlobal('ngDevMode', false);
         expect((await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { adapter: apptAdapter, rules: [unknown], range: WEEK, timeZone: CLINIC_ZONE })).allowed).toBe(true);
+    });
+});
+
+describe('ruleTransitions', () => {
+    /** A level instance as the rules report it: rule, level, key, span and items. */
+    const reported = (instanceId: string, level: number, start: number, end: number, items: string[]): SchedulerViolation => ({
+        ruleId: 'concurrency:doctor', severity: 'warning', message: 'm', occurrenceKeys: items, dimension: 'doctor', key: 'dr-a',
+        range: { start, end }, actions: ['track'], level: { index: level }, instanceId,
+    });
+    const gap = (instanceId: string, start: number, end: number): SchedulerViolation => ({ ...reported(instanceId, 0, start, end, []), ruleId: 'coverage:doctor' });
+
+    it('an instance whose start moved over the same items (or a gap that shrank) moves; anything else leaves and enters', async () => {
+        const moved = ruleTransitions(
+            [reported('a@10', 0, 10, 20, ['a', 'b']), gap('g@0', 0, 30), reported('c@40', 0, 40, 50, ['c', 'd']), reported('e@60', 0, 60, 70, ['e', 'f']), reported('h@80', 0, 80, 90, ['h', 'i'])],
+            [reported('a@5', 0, 5, 20, ['a', 'b', 'x']), gap('g@10', 10, 30), reported('c@40|1', 1, 40, 50, ['c', 'd']), reported('e@65', 0, 65, 70, ['y', 'z']), reported('h@95', 0, 95, 99, ['h', 'i'])],
+        );
+        expect([moved.move.map(({ from, to }) => [from.instanceId, to.instanceId]), moved.leave.map(v => v.instanceId), moved.enter.map(v => v.instanceId)])
+            .toEqual([[['a@10', 'a@5'], ['g@0', 'g@10']], ['c@40', 'e@60', 'h@80'], ['c@40|1', 'e@65', 'h@95']]);
+        // A server runs move hooks too, with the instance as it was.
+        const seen: string[] = [];
+        await runRuleActions(moved, createChange(x3), { actions: defineRuleActions<Appt>({ track: { move: ctx => { seen.push(`${ctx.previous?.instanceId} ${ctx.violation.instanceId}`); } } }) });
+        expect(seen).toEqual(['a@10 a@5', 'g@0 g@10']);
+        // In dev mode a move's action is checked as well.
+        vi.stubGlobal('ngDevMode', true);
+        await expect(runRuleActions({ enter: [], leave: [], move: moved.move }, createChange(x3), {})).rejects.toThrow(/unknown rule action "track"/);
     });
 });
 

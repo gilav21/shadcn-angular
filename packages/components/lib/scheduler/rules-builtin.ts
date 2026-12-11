@@ -190,7 +190,9 @@ function stretchSets<T>(measured: readonly Measured<T>[], combine: RuleCombine |
     for (const stretch of measured) {
         for (const top of reached(stretch)) {
             const set = combine === 'all' ? top.index : 0;
-            sets.set(set, [...(sets.get(set) ?? []), { ...stretch, top }]);
+            const list = sets.get(set) ?? [];
+            list.push({ ...stretch, top });
+            sets.set(set, list);
         }
     }
     return [...sets.values()];
@@ -752,7 +754,7 @@ function wholeHours(range: Interval, zone: string): number[] {
 /** Where the count or the minimum can change: the range's edges, each item's edges and each whole hour in between. */
 function coverageEdges<T>(list: readonly Occurrence<T>[], range: Interval, hours: readonly number[]): number[] {
     const inside = (instant: number): boolean => instant > range.start && instant < range.end;
-    const edges = new Set([range.start, range.end, ...hours, ...list.flatMap(occurrence => [occurrence.start, occurrence.end]).filter(inside)]);
+    const edges = new Set([range.start, range.end, ...hours.filter(inside), ...list.flatMap(occurrence => [occurrence.start, occurrence.end]).filter(inside)]);
     return [...edges].sort((a, b) => a - b);
 }
 
@@ -796,6 +798,11 @@ function addToGaps(gaps: Gap[], slice: Gap): void {
     }
 }
 
+/** The windows clipped to `range`. */
+function insideRange(windows: readonly Interval[], range: Interval): Interval[] {
+    return windows.map(open => ({ start: Math.max(open.start, range.start), end: Math.min(open.end, range.end) }));
+}
+
 /**
  * Too few items of a key at once: a ward with fewer nurses than it needs, a
  * help desk left unstaffed. It counts items, not people: one nurse booked
@@ -813,9 +820,9 @@ function addToGaps(gaps: Gap[], slice: Gap): void {
  */
 export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
     const { dimension, min } = options;
-    const keyGaps = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], hours: readonly number[]): SchedulerViolation[] =>
+    const keyGaps = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], hours: readonly number[], range: Interval): SchedulerViolation[] =>
         // A bound that gives no number is NaN, which `coverageGaps` reads as unknown.
-        coverageGaps(list, ctx.range, at => Number(boundValue(min, key, at, ctx.keyData(dimension, key))), hours).map(gap => {
+        coverageGaps(list, range, at => Number(boundValue(min, key, at, ctx.keyData(dimension, key))), hours).map(gap => {
             const message = text(ctx, 'belowMin', {
                 key, value: formatValue(gap.value, 'count', ctx.messages), bound: formatValue(gap.bound, 'count', ctx.messages), when: formatSpan(gap.range, ctx.zone, ctx.locale),
             });
@@ -830,7 +837,9 @@ export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
             const compared = ctx.comparedKeys;
             const checked = compared === undefined ? keys : keys.filter(key => compared.has(key));
             const hours = wholeHours(ctx.range, ctx.zone);
-            return checked.flatMap(key => keyGaps(ctx, key, lists.get(key) ?? [], hours));
+            // With `during`, only the time inside the windows is scanned.
+            const scanned = options.during ? insideRange(expandWindows(options.during, ctx.range, ctx.zone), ctx.range) : [ctx.range];
+            return checked.flatMap(key => scanned.flatMap(range => keyGaps(ctx, key, lists.get(key) ?? [], hours, range)));
         },
     };
 }

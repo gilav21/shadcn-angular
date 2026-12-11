@@ -422,6 +422,23 @@ describe('combine and during (T-33)', () => {
         expect(clinic([minutes], [through]).map(v => [v.value, v.occurrenceKeys])).toEqual([[45, ['t1']]]);
         // Its length is the time inside the windows: 30 + 15 minutes, over the span of its parts.
         expect(clinic([duration<Appt>({ max: 40, during: twoAfternoons })], [through]).map(v => [v.value, span(v.range)])).toEqual([[45, [at(15, 0), at(16, 0)]]]);
+        // A per-item rule judges the item once, whatever it returns per part; a gap is looked for only inside the windows.
+        const flag: SchedulerRule<Appt> = { id: 'flag', perItem: true, during: twoAfternoons, check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o], instanceId: `flag|${o.key}` })) };
+        const perItem = clinic([requireDimension<Appt>({ dimension: 'room', during: twoAfternoons }), flag], [through]);
+        expect(perItem.map(v => [v.ruleId, span(v.range)])).toEqual([['requireDimension:room', [at(15, 0), at(16, 0)]], ['flag', []]]);
+        // Two visits flagged at the same instant stay two, though a rule's default ids for them are the same.
+        const startFlag: SchedulerRule<Appt> = { id: 'start-flag', during: twoAfternoons, check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o] })) };
+        expect(clinic([startFlag], [visit('v1', 'dr-b', 15, 0, 20), visit('v2', 'dr-c', 15, 0, 20)]).map(v => v.occurrenceKeys)).toEqual([['v1'], ['v2']]);
+        // A window that began before the view is scanned from the view's start.
+        const night = { start: jerusalem(5, 22), end: jerusalem(6, 2) };
+        const staffed = clinic([coverage<Appt>({ dimension: 'doctor', min: 2, during: [night, ...twoAfternoons] })], [through]);
+        expect(staffed.map(v => [v.value, span(v.range)])).toEqual([[0, [iso(jerusalem(6, 0)), iso(jerusalem(6, 2))]], [1, [at(15, 0), at(15, 30)]], [1, [at(15, 45), at(16, 0)]]]);
+        // An item from before the view is cut by the windows it crossed there too: the verdict does not depend on the view.
+        const workday = [{ start: jerusalem(6, 9), end: jerusalem(6, 17), rrule: 'FREQ=DAILY', timeZone: CLINIC_ZONE }];
+        const overnight: Appt = { ...through, apptId: 'overnight', start: jerusalem(6, 10), end: jerusalem(7, 12) };
+        const monday = { start: jerusalem(7, 0), end: jerusalem(8, 0) };
+        const long = evaluate([overnight], [duration<Appt>({ max: 8 * 60, during: workday })], { adapter: apptAdapter, zone: CLINIC_ZONE, range: monday });
+        expect(long.map(v => v.value)).toEqual([7 * 60 + 3 * 60]);
     });
 });
 

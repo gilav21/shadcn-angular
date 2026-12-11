@@ -10,11 +10,12 @@
 import { applySchedulerChange } from './changes';
 import type { SchedulerBatchChange, SchedulerChange } from './changes';
 import { devWarn, schedulerDevMode } from './dev';
+import { intersects } from './markings';
 import { validateSchedule } from './rules';
 import type { SchedulerViolation, ValidateScheduleOptions } from './rules';
 
-/** When a hook runs: `gate` before the change commits, `enter`/`leave` after. */
-export type RuleActionPhase = 'gate' | 'enter' | 'leave';
+/** When a hook runs: `gate` before the change commits, `enter`/`leave`/`move` after. */
+export type RuleActionPhase = 'gate' | 'enter' | 'leave' | 'move';
 
 /** What a gate decides. */
 export type RuleGateResult = 'allow' | 'block';
@@ -26,6 +27,8 @@ export interface RuleActionContext<T> {
     /** The change that made the level start or stop applying (or, for a gate, that would). */
     readonly change: SchedulerChange<T>;
     readonly phase: RuleActionPhase;
+    /** For `move`: the instance as it was, under its old `instanceId`. */
+    readonly previous?: SchedulerViolation;
     /**
      * Applies a further change. It goes through the rules like any other (gates
      * included) and is undone together with `change`; the hooks it triggers run
@@ -43,6 +46,12 @@ export interface RuleActionContext<T> {
 export interface RuleActionHandler<T> {
     enter?(ctx: RuleActionContext<T>): void | Promise<void>;
     leave?(ctx: RuleActionContext<T>): void | Promise<void>;
+    /**
+     * The level still applies to the same items, but its span start moved (an
+     * item joined or left at the front), so its `instanceId` changed: state kept
+     * per instance moves from `ctx.previous.instanceId` to `ctx.violation.instanceId`.
+     */
+    move?(ctx: RuleActionContext<T>): void | Promise<void>;
     gate?(ctx: RuleActionContext<T>): RuleGateResult | Promise<RuleGateResult>;
 }
 
@@ -85,9 +94,26 @@ function builtinActions<T>(): RuleActionRegistry<T> {
 export interface RuleTransitions {
     enter: SchedulerViolation[];
     leave: SchedulerViolation[];
+    /** Instances that still apply under a new `instanceId` (their start moved). */
+    move: RuleMove[];
 }
 
-const NO_TRANSITIONS: RuleTransitions = { enter: [], leave: [] };
+/** One level instance before and after a change that moved its start. */
+export interface RuleMove {
+    from: SchedulerViolation;
+    to: SchedulerViolation;
+}
+
+/**
+ * Whether `to` is `from` carried on: the same rule, level and key, over time
+ * that still meets, with an item in common (or, for a gap, no items at all).
+ */
+function continues(from: SchedulerViolation, to: SchedulerViolation): boolean {
+    if (from.ruleId !== to.ruleId || from.level?.index !== to.level?.index || from.key !== to.key) return false;
+    if (!from.range || !to.range || !intersects(from.range, to.range)) return false;
+    const shared = from.occurrenceKeys.some(key => to.occurrenceKeys.includes(key));
+    return shared || (from.occurrenceKeys.length === 0 && to.occurrenceKeys.length === 0);
+}
 
 /** One violation per instance: the first. */
 function eachInstanceOnce(violations: readonly SchedulerViolation[]): SchedulerViolation[] {
@@ -99,17 +125,27 @@ function eachInstanceOnce(violations: readonly SchedulerViolation[]): SchedulerV
  * The level instances that start (`enter`) and stop (`leave`) applying between
  * two evaluations, by `instanceId`: the same level of the same rule, key and
  * span start is the same instance, so an overlap that grows within its level
- * enters once.
+ * enters once. One whose start moved (an item joined or left at the front) is
+ * matched by `continues` and `move`s instead of leaving and entering again.
  *
  * @example const { enter, leave } = ruleTransitions(validateSchedule(before, options).violations, validateSchedule(after, options).violations);
  */
 export function ruleTransitions(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[]): RuleTransitions {
     const was = new Set(before.map(violation => violation.instanceId));
     const is = new Set(after.map(violation => violation.instanceId));
-    return {
-        enter: eachInstanceOnce(after.filter(violation => !was.has(violation.instanceId))),
-        leave: eachInstanceOnce(before.filter(violation => !is.has(violation.instanceId))),
-    };
+    const leave = eachInstanceOnce(before.filter(violation => !is.has(violation.instanceId)));
+    const enter: SchedulerViolation[] = [];
+    const move: RuleMove[] = [];
+    for (const to of eachInstanceOnce(after.filter(violation => !was.has(violation.instanceId)))) {
+        const index = leave.findIndex(from => continues(from, to));
+        if (index < 0) {
+            enter.push(to);
+        } else {
+            move.push({ from: leave[index], to });
+            leave.splice(index, 1);
+        }
+    }
+    return { enter, leave, move };
 }
 
 /** What runs the hooks: the handlers and the host's ways to talk to the user. */
@@ -124,9 +160,10 @@ export interface RuleActionHost<T> {
 
 /** One hook to run: an action of a level instance in a phase. */
 interface HookJob<T> {
-    phase: 'enter' | 'leave';
+    phase: 'enter' | 'leave' | 'move';
     action: string;
     violation: SchedulerViolation;
+    previous?: SchedulerViolation;
     change: SchedulerChange<T>;
     /** How many changes deep in a chain of actions it runs: 1 for the user's change. */
     depth: number;
@@ -143,10 +180,19 @@ function checkActions<T>(violations: readonly SchedulerViolation[], registry: Ru
 
 /** Leaves first, so what a level undoes is gone before the next level starts; one job per action with a hook. */
 function hookJobs<T>(transitions: RuleTransitions, change: SchedulerChange<T>, depth: number, registry: RuleActionRegistry<T>): HookJob<T>[] {
-    const phases: ['leave' | 'enter', SchedulerViolation[]][] = [['leave', transitions.leave], ['enter', transitions.enter]];
-    return phases.flatMap(([phase, violations]) => violations.flatMap(violation =>
-        violation.actions.filter(action => registry[action]?.[phase] !== undefined).map(action => ({ phase, action, violation, change, depth }))));
+    const moves = transitions.move.map(({ from, to }) => ({ phase: 'move' as const, violation: to, previous: from }));
+    const all = [
+        ...transitions.leave.map(violation => ({ phase: 'leave' as const, violation })),
+        ...moves,
+        ...transitions.enter.map(violation => ({ phase: 'enter' as const, violation })),
+    ];
+    return all.flatMap(job => job.violation.actions
+        .filter(action => registry[action]?.[job.phase] !== undefined)
+        .map(action => ({ ...job, action, change, depth })));
 }
+
+/** Every instance a set of transitions reaches, for `checkActions`. */
+const touched = (transitions: RuleTransitions): SchedulerViolation[] => [...transitions.leave, ...transitions.enter, ...transitions.move.map(({ to }) => to)];
 
 /** Pieces of a hook's context that do not depend on the job. */
 interface HostCalls {
@@ -164,8 +210,8 @@ function hostCalls<T>(host: RuleActionHost<T>): HostCalls {
 }
 
 async function runHook<T>(registry: RuleActionRegistry<T>, job: HookJob<T>, calls: HostCalls, apply: (change: SchedulerChange<T>) => Promise<boolean>): Promise<void> {
-    const { phase, violation, change } = job;
-    await registry[job.action][phase]?.({ ...calls, violation, change, phase, apply });
+    const { phase, violation, previous, change } = job;
+    await registry[job.action][phase]?.({ ...calls, violation, previous, change, phase, apply });
 }
 
 /** The first entering level a gate refuses, if any: gates run in order and stop at the first `block`. */
@@ -181,10 +227,12 @@ async function refusal<T>(entering: readonly SchedulerViolation[], change: Sched
 }
 
 /**
- * Runs the `leave` hooks, then the `enter` hooks, of `transitions` for
+ * Runs the `leave`, `move`, then `enter` hooks of `transitions` for
  * `change`: what a server runs after it wrote a change, so it acts exactly
  * where the scheduler does. A hook's `ctx.apply` goes to `apply` (the server's
- * own write); without it nothing is applied.
+ * own write); without it nothing is applied. A change `apply` writes is the
+ * server's to follow up: diff it and call `runRuleActions` for it too, as
+ * `applyWithRules` does in the scheduler (and stop the chain as deep as it does).
  *
  * @example
  * const before = validateSchedule(stored, options).violations;
@@ -197,7 +245,7 @@ export async function runRuleActions<T>(
     options: RuleActionHost<T> & { apply?(change: SchedulerChange<T>): boolean | Promise<boolean> },
 ): Promise<void> {
     const registry: RuleActionRegistry<T> = { ...builtinActions<T>(), ...options.actions };
-    checkActions([...transitions.leave, ...transitions.enter], registry);
+    checkActions(touched(transitions), registry);
     const calls = hostCalls(options);
     const apply = async (next: SchedulerChange<T>): Promise<boolean> => (options.apply ? options.apply(next) : false);
     for (const job of hookJobs(transitions, change, 1, registry)) await runHook(registry, job, calls, apply);
@@ -214,9 +262,13 @@ export interface RuleActionResult<T> {
     items: readonly T[];
     /** The user's change and every change the actions applied, as one step to undo. */
     change?: SchedulerBatchChange<T>;
-    /** Every level that started and stopped applying along the way. */
+    /**
+     * Every level that started, stopped or moved along the way, change by
+     * change: an instance one change started and a later one (a hook's) ended
+     * is in both `enter` and `leave`.
+     */
     transitions: RuleTransitions;
-    /** The level instance whose gate refused the change. */
+    /** The level instance whose gate refused the change, if one did (at most one). */
     refusedBy: SchedulerViolation[];
 }
 
@@ -238,6 +290,8 @@ interface Session<T> {
     applied: SchedulerChange<T>[];
     transitions: RuleTransitions;
     queue: HookJob<T>[];
+    /** Settles when the last `apply` has: applies run one at a time. */
+    pending: Promise<unknown>;
 }
 
 /**
@@ -246,7 +300,7 @@ interface Session<T> {
  * `enter` hooks of the levels it ends and starts run. A change a hook applies
  * goes through the same steps, its hooks run after the current one, and
  * everything applied is one undo step. Hooks run at most three changes deep:
- * a deeper chain is not run, with a dev-mode error naming the action. A hook
+ * a deeper chain is applied but its hooks do not run, with a dev-mode warning naming the action. A hook
  * that throws rejects the call.
  *
  * @example
@@ -266,15 +320,20 @@ export async function applyWithRules<T>(items: readonly T[], change: SchedulerCh
     const start = validateSchedule(items, options).violations;
     checkActions(start, registry);
     const first = await step(items, start, change);
-    if (first.refusedBy) return { allowed: false, items, transitions: NO_TRANSITIONS, refusedBy: [first.refusedBy] };
-    const session: Session<T> = { ...first, applied: [change], queue: hookJobs(first.transitions, change, 1, registry) };
+    if (first.refusedBy) return { allowed: false, items, transitions: { enter: [], leave: [], move: [] }, refusedBy: [first.refusedBy] };
+    const session: Session<T> = { ...first, applied: [change], queue: hookJobs(first.transitions, change, 1, registry), pending: Promise.resolve() };
     for (let job = session.queue.shift(); job; job = session.queue.shift()) {
         const parent = job;
-        const apply = async (next: SchedulerChange<T>): Promise<boolean> => {
-            const result = await step(session.items, session.violations, next);
-            if (result.refusedBy) return false;
-            commit(session, result, next, parent, registry);
-            return true;
+        // Each apply starts from the items the last one left, so two at once (Promise.all) both land.
+        const apply = (next: SchedulerChange<T>): Promise<boolean> => {
+            const run = session.pending.then(async () => {
+                const result = await step(session.items, session.violations, next);
+                if (result.refusedBy) return false;
+                commit(session, result, next, parent, registry);
+                return true;
+            });
+            session.pending = Promise.allSettled([run]);
+            return run;
         };
         await runHook(registry, job, calls, apply);
     }
@@ -289,6 +348,7 @@ function commit<T>(session: Session<T>, result: Step<T>, change: SchedulerChange
     session.transitions = {
         enter: [...session.transitions.enter, ...result.transitions.enter],
         leave: [...session.transitions.leave, ...result.transitions.leave],
+        move: [...session.transitions.move, ...result.transitions.move],
     };
     const jobs = hookJobs(result.transitions, change, parent.depth + 1, registry);
     if (parent.depth < MAX_DEPTH) {

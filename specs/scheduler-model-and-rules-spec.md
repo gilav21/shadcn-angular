@@ -1045,3 +1045,35 @@ this branch out of a spec other agents edit.
   item, a change that both leaves and enters hooked levels). The sort inside
   `levelReports` (task 4) became redundant once every report is sorted by
   the same comparator, and is removed.
+- *Review round 1 (74).* Fixed, each with one more representative in an
+  existing test:
+  - *Instance identity:* the default `instanceId` carries the span start, so
+    an item joining or leaving at the front of a level changed the id and ran
+    `leave` + `enter`. `ruleTransitions` now matches a vanished instance with a
+    new one of the same rule, level and key whose span still meets it and
+    that shares an item (or, for gaps, has none): it `move`s. A new `move`
+    hook gets `ctx.previous`, so a host re-keys state it keeps per instance
+    (the T-32 happy hour follows its level). An id that is stable across
+    front edits is impossible statelessly; this is the smallest fix.
+  - `during` windows are expanded over the items' whole extent, not the
+    view, so an item from before the view is cut the same way (the verdict no
+    longer depends on the view).
+  - A per-item rule under `during` returned one violation per part: parts'
+    violations with the same instance and items are merged into one spanning
+    them (keyed on items too, so two items a custom rule flags at the same
+    instant stay two).
+  - `coverage` with `during` scans only the windows (clipped to the view);
+    whole hours are now clipped to the scanned range.
+  - Two `ctx.apply` at once (`Promise.all`) lost a change: applies run one at
+    a time, each from the items the last left.
+  - `runRuleActions` does not follow up a change its `apply` writes; that is
+    documented as the server's to diff and run (with the same depth limit).
+  - Nits: a fresh refused-transitions object per call, `refusedBy` and the
+    depth warning worded as they behave, `result.transitions` documented as
+    per change (an instance can be in both `enter` and `leave`).
+  - Not changed: `minGap` under `during` measures from the clipped end of an
+    item (rest counts only inside the windows, as everything else does).
+  Mutation check: 18 mutants of the fixes, all killed after adding five
+  representatives (disjoint spans with the same items, a move-only server
+  run, a move from a hook's change, two same-instant custom flags, a window
+  across the view's edge).
