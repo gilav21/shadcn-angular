@@ -1,7 +1,7 @@
 /**
  * T-34: what the built-in presets report on the three fixtures, reduced to
  * what a refactor must keep: rule, key, value, bound, unit, severity,
- * actions, level label, items, range and message. `preset-report.snapshot.ts`
+ * actions, level label, items, range, message and rule label. `preset-report.snapshot.ts`
  * holds the report the presets gave before they became `defineRule` presets.
  * Every space in a message is a plain one: date ranges come with thin spaces
  * in Node and plain ones in Chromium, and the snapshot is read in both.
@@ -21,13 +21,13 @@ import { GROUP_SIZE, ROOM_SEATS, TIMETABLE_LECTURES, TIMETABLE_ZONE } from './un
 import type { Lecture } from './university-timetable';
 
 /** One violation as T-34 compares it. */
-export type PresetLine = [string, string | null, number | null, number | null, string | null, string, string[], string | null, string[], number | null, number | null, string];
+export type PresetLine = [string, string | null, number | null, number | null, string | null, string, string[], string | null, string[], number | null, number | null, string, string | null];
 
 function report<T>(items: readonly T[], rules: readonly SchedulerRule<T>[], adapter: SchedulerAdapter<T>, zone: string, range: Interval, keys?: (dimension: string) => readonly string[]): PresetLine[] {
     const { occurrences } = toOccurrences(items, adapter, range, zone);
     return evaluateRules(occurrences, rules, { adapter, zone, range, weekStartsOn: 1, keys }).violations.map(v => [
         v.ruleId, v.key ?? null, v.value ?? null, v.bound ?? null, v.unit ?? null, v.severity, [...v.actions], v.level?.label ?? null,
-        [...v.occurrenceKeys], v.range?.start ?? null, v.range?.end ?? null, v.message.replaceAll(/\s/g, ' '),
+        [...v.occurrenceKeys], v.range?.start ?? null, v.range?.end ?? null, v.message.replaceAll(/\s/g, ' '), v.ruleLabel ?? null,
     ]);
 }
 
@@ -45,12 +45,12 @@ export function rosterRules(): SchedulerRule<Shift>[] {
     return [
         noDoubleBooking<Shift>({ dimension: 'worker', severity: 'error' }),
         minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 }),
-        minGap<Shift>({ id: 'rest-by-ward', dimension: 'worker', minutes: (previous, next) => (previous.wardId === next.wardId ? 11 * 60 : 12 * 60) }),
+        minGap<Shift>({ id: 'rest-by-ward', label: 'Rest', severity: 'info', dimension: 'worker', minutes: (previous, next) => (previous.wardId === next.wardId ? 11 * 60 : 12 * 60) }),
         minGap<Shift>({ id: 'rest-levels', dimension: 'worker', levels: [{ below: 9 * 60, severity: 'error', label: 'critical' }, { below: 11 * 60, severity: 'warning', label: 'short' }], combine: 'all' }),
-        maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 }),
+        maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60, severity: 'error', label: 'Weekly hours' }),
         maxMinutesPerPeriod<Shift>({ id: 'week-levels', dimension: 'worker', period: 'week', levels: [{ atLeast: 38 * 60, severity: 'warning', label: 'near' }, { above: 45 * 60, severity: 'error', label: 'over' }] }),
         maxPerPeriod<Shift>({ dimension: 'worker', period: 'day', measure: 'count', max: 1 }),
-        coverage<Shift>({ dimension: 'ward', min: nightOrDay }),
+        coverage<Shift>({ dimension: 'ward', min: nightOrDay, label: 'Staffing' }),
         duration<Shift>({ min: 5 * 60, max: 8 * 60 }),
     ];
 }
@@ -60,7 +60,7 @@ export function timetableRules(): SchedulerRule<Lecture>[] {
         concurrency<Lecture>({ dimension: 'room', weight: lecture => GROUP_SIZE[lecture.groupId], levels: [{ atLeast: room => ROOM_SEATS[room] + 1, severity: 'error' }] }),
         concurrency<Lecture>({ id: 'busy-teachers', dimension: 'teacher', levels: [{ atLeast: 2, severity: 'warning', label: 'shared' }, { atLeast: 3, severity: 'error', label: 'crowded' }], combine: 'all' }),
         noDoubleBooking<Lecture>({ dimension: 'teacher' }),
-        maxPerPeriod<Lecture>({ dimension: 'group', period: 'day', measure: 'count', max: 1 }),
+        maxPerPeriod<Lecture>({ dimension: 'group', period: 'day', measure: 'count', max: 1, severity: 'info', label: 'One exam a day' }),
     ];
 }
 

@@ -7712,11 +7712,11 @@
       "lines": 2
     },
     "scheduler/__fixtures__/preset-report.snapshot.ts": {
-      "bytes": 20122,
+      "bytes": 20955,
       "lines": 115
     },
     "scheduler/__fixtures__/preset-report.ts": {
-      "bytes": 5507,
+      "bytes": 5692,
       "lines": 83
     },
     "scheduler/__fixtures__/rfc5545-examples.ts": {
@@ -7844,19 +7844,19 @@
       "lines": 208
     },
     "scheduler/rules-builtin.spec.ts": {
-      "bytes": 56248,
-      "lines": 632
+      "bytes": 58052,
+      "lines": 650
     },
     "scheduler/rules-builtin.ts": {
-      "bytes": 50397,
-      "lines": 1034
+      "bytes": 51680,
+      "lines": 1056
     },
     "scheduler/rules.locales.ts": {
       "bytes": 13248,
       "lines": 245
     },
     "scheduler/rules.spec.ts": {
-      "bytes": 31904,
+      "bytes": 31890,
       "lines": 432
     },
     "scheduler/rules.ts": {

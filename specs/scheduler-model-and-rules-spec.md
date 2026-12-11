@@ -1151,18 +1151,27 @@ this branch out of a spec other agents edit.
   `(key) => RuleLevel[]` as well as a list.
 - *Spec gap: a gap's minimum per pair.* `minGap` takes a function of the two
   items (travel time between sites), which a bound `(key, at)` cannot see.
-  The gap measure takes `levelsFor: (previous, next) => RuleLevel[]`, which
-  replaces `levels` for each pair (the preset passes `levels: []`).
-- *Absence is a level, not a rule.* `coverage` is a `concurrent` rule with
-  the level `{ below: min }`. A concurrent level with an upper edge and no
-  lower edge flags too few items at once. It is scanned over the range (or
-  the `during` windows), empty time included, for the key universe and every
-  key with items. Every other level is reported on the items' stretches as
-  before. Each absence level reached has its own runs, so `combine: 'all'`
-  reports a deeper shortfall inside a shallower one. Coverage violations now
-  carry `level: { index: 0 }`, so their default `instanceId` gains the level
-  index (`coverage:ward|0|ward-a|…`). T-34 compares no ids, and no stored id
-  depends on it before release. A weighed absence sums the weights.
+  The gap measure takes `levelsFor: (previous, next) => RuleLevel[]` in
+  place of `levels`: the types refuse both together.
+- *Absence is a level of a rule that measures empty time.* `coverage` is a
+  `concurrent` rule with `includeEmpty: true` and the level
+  `{ below: min }`. With `includeEmpty`:
+  - a level with an upper edge and no lower one (too few at once) is reported
+    as runs of time with no items, empty time included, scanned over the
+    range (or the `during` windows) for the key universe and every key with
+    items;
+  - every other level is reported on the items' stretches;
+  - the levels a value reaches are chosen from all of them before they are
+    routed, so `'highest'` reports one level per value;
+  - each too-few level reached has its own runs, so `combine: 'all'`
+    reports a deeper shortfall inside a shallower one;
+  - a weighed absence sums the weights.
+
+  Without `includeEmpty` (every other preset) every level is reported on the
+  stretches with items, as before. Coverage violations now carry
+  `level: { index: 0 }`, so their default `instanceId` gains the level index
+  (`coverage:ward|0|ward-a|…`). T-34 compares no ids, and no stored id
+  depends on it before release.
 - *`minGap`'s `lookaround` option is removed* (UC-39: derived, never set
   by hand). It is the largest fixed bound, else a day: no bound, a bound that
   is not fixed, levels per key or per pair.
@@ -1182,3 +1191,26 @@ this branch out of a spec other agents edit.
     - the compared-keys filter: a preview drops what other keys report;
     - an unknown pair minimum read as 0 rather than NaN: a gap between
       items that do not overlap is never negative.
+- *Review round 1 (78).* Fixed:
+  - Two absence findings:
+    - Absence was inferred from a level's shape, so `concurrency` with a
+      too-few level started scanning empty time and lost its items. Absence
+      is now the opt-in `includeEmpty`, which only `coverage` sets.
+    - Presence and absence each chose their own highest level, so one value
+      reported two levels under `'highest'`. Levels are now reached once,
+      then routed.
+  - Universe keys and their order apply only with `includeEmpty`.
+  - Types: a measure names exactly one measure, a per-pair gap has no
+    `levels`, and a duration's levels are one list.
+  - T-34 now compares the rule label. The fixture gives `severity` and
+    `label` to a `minGap`, a `maxMinutesPerPeriod`, a `maxPerPeriod` and
+    `coverage`. The report of the code before the refactor on the extended
+    fixture equals the new one, except for the two documented
+    double-booked lines.
+  - The `levelsFor` check in the gap lookaround was equivalent once
+    per-pair rules have no levels, and is removed.
+
+  Mutation check of the fixes: 6 mutants. 3 killed at once, and 1 more after
+  a row where a too-few level outranks a level with no edge. 2 are
+  equivalent guards that skip work producing no violations: the universe
+  keys without `includeEmpty`, and the absence short-circuit.

@@ -108,8 +108,6 @@ export interface RuleDefinitionBase<T> {
     id: string;
     label?: string;
     select?: RuleSelect<T>;
-    /** What each level means; each value reports the levels it reaches. */
-    levels: RuleLevels;
     /** Which reached levels apply: the highest (default) or all (UC-35). */
     combine?: RuleCombine;
     /** The actions of a level that names none. Default `['mark']`. */
@@ -118,40 +116,65 @@ export interface RuleDefinitionBase<T> {
     message?: string | ((violation: SchedulerViolation) => string);
 }
 
+type MeasureName = 'concurrent' | 'total' | 'gap' | 'duration';
+
+/** A measure that names `K` and none of the others, so a definition cannot carry two. */
+type Only<K extends MeasureName, M> = M & { [N in Exclude<MeasureName, K>]?: never };
+
 /** How many items of a key overlap at each instant, or the sum of their `weight` (students in a room). */
 export interface ConcurrentShape<T> {
-    measure: { concurrent: 'count' | { weight: (item: T) => number } };
+    measure: Only<'concurrent', {
+        concurrent: 'count' | { weight: (item: T) => number };
+        /**
+         * Measures the time with no items too (`coverage`): a level with an
+         * upper edge and no lower one (too few at once) is then reported as
+         * runs of time with no items, empty time included, for the key
+         * universe and every key with items. Without it every level is
+         * reported on the stretches that have items.
+         */
+        includeEmpty?: boolean;
+    }>;
     groupBy: string;
     window?: 'instant';
+    /** What each level means; each value reports the levels it reaches. */
+    levels: RuleLevels;
 }
 
 /** The minutes (split at period boundaries) or items (by their start) of a key in each period. */
 export interface TotalShape {
-    measure: { total: PeriodMeasure };
+    measure: Only<'total', { total: PeriodMeasure }>;
     groupBy: string;
     /** A day, week or month of the display zone (weeks start on `weekStartsOn`). */
     window: { period: RulePeriod };
+    levels: RuleLevels;
 }
 
-/** The minutes between consecutive items of a key. */
-export interface GapShape<T> {
-    measure: {
-        gap: 'minutes';
-        /** Each pair's own levels (travel time between two sites), in place of `levels`. */
-        levelsFor?: (previous: T, next: T) => readonly RuleLevel[];
-    };
+/** The minutes between consecutive items of a key, against `levels` or each pair's own. */
+export type GapShape<T> = {
     groupBy: string;
     window?: undefined;
-}
+} & (
+    | { measure: Only<'gap', { gap: 'minutes'; levelsFor?: undefined }>; levels: RuleLevels }
+    | {
+        measure: Only<'gap', {
+            gap: 'minutes';
+            /** Each pair's own levels (travel time between two sites), in place of `levels`. */
+            levelsFor: (previous: T, next: T) => readonly RuleLevel[];
+        }>;
+        levels?: undefined;
+    }
+);
 
 /** Each item's own length in minutes. */
 export interface DurationShape {
-    measure: { duration: 'minutes' };
+    measure: Only<'duration', { duration: 'minutes' }>;
     groupBy?: undefined;
     window?: undefined;
+    /** Not grouped, so one list for every item. */
+    levels: readonly RuleLevel[];
 }
 
-/** What a rule measures, per what, and over which window. */
+
 export type RuleMeasureShape<T> = ConcurrentShape<T> | TotalShape | GapShape<T> | DurationShape;
 
 /** One rule: the items it selects, grouped and measured over a window, against its levels (UC-37). */
@@ -199,7 +222,7 @@ export function defineRule<T>(definition: RuleDefinition<T>): SchedulerRule<T> {
 }
 
 /** A preset's definition fields from the built-in options every factory takes. */
-function presetBase<T>(options: BuiltinRuleOptions<T>, id: string): Omit<RuleDefinitionBase<T>, 'levels'> {
+function presetBase<T>(options: BuiltinRuleOptions<T>, id: string): RuleDefinitionBase<T> {
     return {
         id: options.id ?? id,
         label: options.label,
@@ -321,11 +344,7 @@ function concurrentKind<T>(wording: { kind: 'max' | 'atLimit' | 'belowMin'; boun
     return wording.bound === 1 && weight === undefined ? 'doubleBooked' : 'concurrent';
 }
 
-/**
- * A level that flags too few at once: an upper edge and no lower one. It is
- * reached over empty time too, so it is scanned over the range rather than
- * over the items' stretches.
- */
+/** A level that flags too few at once: an upper edge and no lower one. */
 const isAbsence = (level: RuleLevel): boolean => level.atLeast === undefined && level.above === undefined && (level.atMost !== undefined || level.below !== undefined);
 
 /** One run of time a level holds: a conflict of items, or a gap with none. */
@@ -338,24 +357,25 @@ interface ConcurrentReport<T> {
 
 function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): SchedulerRule<T> {
     const { groupBy: dimension, combine } = definition;
-    const { concurrent } = definition.measure;
+    const { concurrent, includeEmpty = false } = definition.measure;
     const weight = concurrent === 'count' ? undefined : concurrent.weight;
     const levels = levelsOf(definition.levels);
     const weigh = (occurrence: Occurrence<T>): number => (weight ? weight(occurrence.item) : 1);
+    // With `includeEmpty`, too-few levels are runs with no items; every other level is reported on the items' stretches.
+    const asGap = (level: ResolvedLevel): boolean => includeEmpty && isAbsence(level.level);
+    // The levels a value reaches are chosen from all of them before they are routed, so `'highest'` reports one level per value.
+    const reachedAt = (ctx: RuleContext<T>, key: string, at: number, value: number): ResolvedLevel[] =>
+        reachedLevels(resolveLevels(levels(key), key, at, ctx.keyData(dimension, key)), value, combine);
     const presence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): ConcurrentReport<T>[] => {
-        const keyLevels = levels(key);
-        const reached = (stretch: Measured<T>): ResolvedLevel[] =>
-            reachedLevels(resolveLevels(keyLevels, key, stretch.start, ctx.keyData(dimension, key)).filter(level => !isAbsence(level.level)), stretch.value, combine);
+        const reached = (stretch: Measured<T>): ResolvedLevel[] => reachedAt(ctx, key, stretch.start, stretch.value).filter(level => !asGap(level));
         const measured = segments(list).map(segment => ({ ...segment, value: segment.active.reduce((sum, occurrence) => sum + weigh(occurrence), 0) }));
         return stretchSets(measured, combine, reached)
             .flatMap(set => conflicts(set).flatMap(levelReports))
             .map(report => ({ level: report.level, range: { start: report.start, end: report.end }, value: report.value, occurrences: report.occurrences }));
     };
     const absence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
-        const keyLevels = levels(key);
-        if (!keyLevels.some(isAbsence)) return [];
-        const reached = (at: number, value: number): ResolvedLevel[] =>
-            reachedLevels(resolveLevels(keyLevels, key, at, ctx.keyData(dimension, key)).filter(level => isAbsence(level.level)), value, combine);
+        if (!includeEmpty || !levels(key).some(isAbsence)) return [];
+        const reached = (at: number, value: number): ResolvedLevel[] => reachedAt(ctx, key, at, value).filter(asGap);
         const { ranges, hours } = scan();
         return ranges.flatMap(range => absenceGaps(list, weigh, range, hours, reached)).map(gap => ({ ...gap, occurrences: [] }));
     };
@@ -373,7 +393,9 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
             const lists = new Map(ctx.byKey(dimension));
             let scanned: AbsenceScan | undefined;
             const scan = (): AbsenceScan => (scanned ??= absenceScan(ctx));
-            return groupKeys(ctx, dimension, lists).flatMap(key => {
+            // Only a rule that measures empty time reports keys with no items.
+            const keys = includeEmpty ? groupKeys(ctx, dimension, lists) : [...lists.keys()];
+            return keys.flatMap(key => {
                 const list = lists.get(key) ?? [];
                 const found = [...(list.length > 0 ? presence(ctx, key, list) : []), ...absence(ctx, key, list, scan)];
                 found.sort((a, b) => a.range.start - b.range.start || compareLevels(a.level, b.level));
@@ -572,8 +594,9 @@ function consecutivePairs<T>(list: readonly Occurrence<T>[]): [Occurrence<T>, Oc
  * that is not fixed, levels per key or per pair) a day.
  */
 function gapLookaround<T>(definition: Defined<T, GapShape<T>>): Duration {
-    const { levels } = definition;
-    if (definition.measure.levelsFor !== undefined || typeof levels === 'function') return { days: 1 };
+    // Per-pair levels leave `levels` unset: no fixed bound, so a day.
+    const { levels = [] } = definition;
+    if (typeof levels === 'function') return { days: 1 };
     const fixed = levels.flatMap(level => [level.atLeast, level.atMost, level.above, level.below]).filter(bound => bound !== undefined);
     return fixed.length > 0 && fixed.every(bound => typeof bound === 'number') ? { minutes: Math.max(...fixed) } : { days: 1 };
 }
@@ -581,7 +604,7 @@ function gapLookaround<T>(definition: Defined<T, GapShape<T>>): Duration {
 function gapRule<T>(definition: Defined<T, GapShape<T>>): SchedulerRule<T> {
     const { groupBy: dimension, combine } = definition;
     const { levelsFor } = definition.measure;
-    const levels = levelsOf(definition.levels);
+    const levels = levelsOf(definition.levels ?? []);
     const pairViolations = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
         const gap = (next.start - previous.end) / MINUTE;
         const pairLevels = levelsFor ? levelsFor(previous.item, next.item) : levels(key);
@@ -623,7 +646,7 @@ export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
             const needed: unknown = minutes(previous, next);
             return [{ below: typeof needed === 'number' ? needed : Number.NaN, severity }];
         };
-        return defineRule<T>({ ...presetBase(options, id), groupBy: dimension, measure: { gap: 'minutes', levelsFor }, levels: [] });
+        return defineRule<T>({ ...presetBase(options, id), groupBy: dimension, measure: { gap: 'minutes', levelsFor } });
     }
     return defineRule<T>({ ...presetBase(options, id), groupBy: dimension, measure: { gap: 'minutes' }, levels: options.levels ?? [{ below: minutes, severity }] });
 }
@@ -784,8 +807,7 @@ export function duration<T>(options: DurationOptions<T>): SchedulerRule<T> {
 
 function durationRule<T>(definition: Defined<T, DurationShape>): SchedulerRule<T> {
     const { id, combine } = definition;
-    // Not grouped, so the levels are the one list for no key.
-    const levels = levelsOf(definition.levels)('');
+    const { levels } = definition;
     return {
         ...ruleBase(definition),
         perItem: true,
@@ -1030,5 +1052,5 @@ function insideRange(windows: readonly Interval[], range: Interval): Interval[] 
  */
 export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
     const { dimension, min } = options;
-    return defineRule<T>({ ...presetBase(options, `coverage:${dimension}`), groupBy: dimension, measure: { concurrent: 'count' }, levels: [{ below: min, severity: options.severity ?? 'warning' }] });
+    return defineRule<T>({ ...presetBase(options, `coverage:${dimension}`), groupBy: dimension, measure: { concurrent: 'count', includeEmpty: true }, levels: [{ below: min, severity: options.severity ?? 'warning' }] });
 }

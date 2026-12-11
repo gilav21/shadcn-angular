@@ -374,7 +374,7 @@ describe('minGap lookaround', () => {
         // Levels per key or per pair may need any gap, so they look back a day too.
         const hour = [{ below: 60, severity: 'warning' as const }];
         const perKey = defineRule<Shift>({ id: 'per-key', groupBy: 'worker', measure: { gap: 'minutes' }, levels: () => hour });
-        const perPair = defineRule<Shift>({ id: 'per-pair', groupBy: 'worker', measure: { gap: 'minutes', levelsFor: () => hour }, levels: hour });
+        const perPair = defineRule<Shift>({ id: 'per-pair', groupBy: 'worker', measure: { gap: 'minutes', levelsFor: () => hour } });
         expect([perKey, perPair].map(rule => ruleRange(rule, { range, zone: ROSTER_ZONE }).start)).toEqual([Date.parse(berlin(22, 0)), Date.parse(berlin(22, 0))]);
     });
 });

@@ -464,7 +464,7 @@ describe('defineRule (T-34)', () => {
             [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 }),
                 defineRule<Shift>({ id: 'maxMinutesPerPeriod:worker:week', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' }, levels: [{ above: 40 * 60, severity: 'warning' }] })],
             [coverage<Shift>({ dimension: 'ward', min: 2, severity: 'error' }),
-                defineRule<Shift>({ id: 'coverage:ward', groupBy: 'ward', measure: { concurrent: 'count' }, levels: [{ below: 2, severity: 'error' }] })],
+                defineRule<Shift>({ id: 'coverage:ward', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, levels: [{ below: 2, severity: 'error' }] })],
             [duration<Shift>({ min: 5 * 60, max: 8 * 60 }),
                 defineRule<Shift>({ id: 'duration', measure: { duration: 'minutes' }, levels: [{ below: 5 * 60, severity: 'warning', label: 'tooShort' }, { above: 8 * 60, severity: 'warning', label: 'tooLong' }] })],
         ];
@@ -476,14 +476,14 @@ describe('defineRule (T-34)', () => {
             .toEqual(timetable(concurrency<Lecture>({ dimension: 'room', weight: lecture => GROUP_SIZE[lecture.groupId], levels: [seats] })));
     });
 
-    it('a concurrent level with only an upper edge flags too few at once, empty time too; each level reached has its own runs', () => {
+    it('measuring empty time, a level with only an upper edge flags too few at once as runs with no items; each level reached has its own runs', () => {
         // Ward A, 06:00-14:00: one nurse, then three, then two, then none.
         const shifts = [nurse('a', 'w01', berlin(17, 6), berlin(17, 10)), nurse('b', 'w02', berlin(17, 8), berlin(17, 12)), nurse('c', 'w03', berlin(17, 8), berlin(17, 12))];
         const range = { start: Date.parse(berlin(17, 6)), end: Date.parse(berlin(17, 14)) };
         const at = (hour: number): string => iso(Date.parse(berlin(17, hour)));
         const runs = (rule: SchedulerRule<Shift>) => roster([rule], shifts, range).map(v => [v.level?.label, ...span(v.range), v.value, v.bound, v.occurrenceKeys.length]);
         const staffing = defineRule<Shift>({
-            id: 'staffing', groupBy: 'ward', measure: { concurrent: 'count' }, combine: 'all',
+            id: 'staffing', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, combine: 'all',
             levels: [{ below: 2, severity: 'warning', label: 'thin' }, { below: 1, severity: 'error', label: 'empty' }, { atLeast: 3, severity: 'info', label: 'crowded' }],
         });
         expect(runs(staffing)).toEqual([
@@ -492,12 +492,30 @@ describe('defineRule (T-34)', () => {
             ['empty', at(12), at(14), 0, 1, 0],
             ['thin', at(12), at(14), 0, 2, 0],
         ]);
+        // With the highest level only, three at once is crowded, not also few: one level per value.
+        const highest = defineRule<Shift>({
+            id: 'highest', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true },
+            levels: [{ atLeast: 3, severity: 'info', label: 'crowded' }, { atMost: 3, severity: 'warning', label: 'few' }],
+        });
+        expect(runs(highest)).toEqual([['few', at(6), at(8), 1, 3, 0], ['crowded', at(8), at(10), 3, 3, 3], ['few', at(10), at(14), 0, 3, 0]]);
+        // And the other way round: where too few outranks a level with no edge, the items' stretch is not reported.
+        const outranked = defineRule<Shift>({
+            id: 'outranked', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true },
+            levels: [{ severity: 'info', label: 'any' }, { below: 2, severity: 'warning', label: 'thin' }],
+        });
+        expect(runs(outranked)).toEqual([['thin', at(6), at(8), 1, 2, 0], ['any', at(8), at(12), 3, 0, 3], ['thin', at(12), at(14), 0, 2, 0]]);
         // Weighed, W01 counts twice: below 3 from 10:00 on is one run, reporting its least.
-        const weighed = defineRule<Shift>({ id: 'weighed', groupBy: 'ward', measure: { concurrent: { weight: shift => (shift.workerId === 'w01' ? 2 : 1) } }, levels: [{ below: 3, severity: 'warning' }] });
+        const weight = (shift: Shift): number => (shift.workerId === 'w01' ? 2 : 1);
+        const weighed = defineRule<Shift>({ id: 'weighed', groupBy: 'ward', measure: { concurrent: { weight }, includeEmpty: true }, levels: [{ below: 3, severity: 'warning' }] });
         expect(runs(weighed)).toEqual([[undefined, at(6), at(8), 2, 3, 0], [undefined, at(10), at(14), 0, 3, 0]]);
         // A level with no edge at all flags every stretch of items, not the empty time.
-        const any = defineRule<Shift>({ id: 'any', groupBy: 'ward', measure: { concurrent: 'count' }, levels: [{ severity: 'info' }] });
+        const any = defineRule<Shift>({ id: 'any', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, levels: [{ severity: 'info' }] });
         expect(runs(any)).toEqual([[undefined, at(6), at(12), 3, 0, 3]]);
+        // Without empty time, `concurrency` reports a too-few level on the stretches with items, holding them.
+        expect(runs(concurrency<Shift>({ dimension: 'ward', levels: [{ below: 2, severity: 'info' }] }))).toEqual([[undefined, at(6), at(8), 1, 2, 1]]);
+        // Weighed items at a limit of one are counted, never double-booked.
+        const weighedPair = concurrency<Shift>({ dimension: 'ward', weight: () => 1, levels: [{ atLeast: 2, severity: 'warning' }] });
+        expect(roster([weighedPair], shifts, range).map(v => v.message)).toEqual([expect.stringMatching(/^ward-a: 3 of max 1 at once, /)]);
     });
 });
 
