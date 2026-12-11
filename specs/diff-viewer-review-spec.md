@@ -37,6 +37,7 @@ one-time sticky note."
 | D11 | Authoring | **Full authoring**, each part behind its own flag (`commentable` for new threads and replies). |
 | D12 | One comment or a conversation? | **A conversation.** A thread has an id; each message in it has its own id. People and agents reply to each other in the same thread. **Replying in a thread that has an agent asks that agent to answer** — no separate "Ask agent" button (owner: "isn't it just triggered by writing a comment?"). The viewer emits `(agentReplyRequest)` for each agent in the thread along with `(messageCreate)`; the app runs the agent and streams its answer back. |
 | D14 | Avatars | **The app passes each author's picture** (`avatarUrl`, for people and agents alike); a person without one shows initials. **An agent always looks like an agent:** rounded square instead of a circle, and without `avatarUrl` a default agent avatar (the library's bot icon); with one (say the app's logo for that agent) a small agent badge is added in the corner, so a face can never pass for a person. A picture that fails to load falls back the same way. `<ng-template uiDiffAvatar let-author>` renders every avatar the app's own way. (Owner, 2026-12-11.) |
+| D15 | Invite an agent | **Yes** (owner, 2026-12-11, from the agent-age list). A person brings an agent into any thread, or starts one on selected code addressed to an agent, by typing `@` and picking from `[agents]` (the agents the app offers). The viewer emits `(agentReplyRequest)` for each agent mentioned, and from then on that agent is in the thread (D12). The mention is stored in the message (`mentions: string[]` of author ids), so converters can write it as the host's @mention text. |
 | D13 | Accept button style | **Not the black primary button.** Accept is an outline button with a green (success) accent; Decline a plain outline button. (Owner, on the wireframes.) |
 
 ### 0.2 Still open
@@ -199,6 +200,7 @@ custom widgets (multi-MB, no theme), or building it by hand.
 | UC-15 | At 320 px threads stay inside the viewport in wrap and scroll modes; actions are ≥ 44 px under `pointer: coarse`. |
 | UC-16 | A 20,000-line diff with 500 threads stays inside the viewer's performance budget. |
 | UC-18 | `threadLayout="rail"` shows threads beside the code with a numbered marker in each anchored line; threads line up with their lines and push down rather than overlap. Below `autoInlineBelow` the rail renders inline. |
+| UC-20 | `@` in the composer lists `[agents]`; posting a message that mentions one emits `(agentReplyRequest)` for it, in a thread that had no agent or on a new thread from a selection (D15). Keyboard and touch pick the agent; the list is announced. |
 | UC-19 | Accept is an outline button with a green accent; Decline is a plain outline button (D13). |
 | UC-17 | Simple mode is inputs and outputs only. Custom mode projects a `<ui-diff-thread>` template to render a thread the app's own way, with the same actions in its context. |
 
@@ -227,6 +229,7 @@ changed.
 | T-4 | unit | Per converter: real-shaped host JSON (single line, range, both sides, replies, resolved, outdated, suggestion where the host has one, one malformed item) reads to the expected threads, and the converter passes `checkReviewFormat`. GitLab includes ```` ```suggestion:-N+M ```` and `line_range`; Azure DevOps and Gerrit include columns. |
 | T-5 | component | Threads render by the right row in split, unified and virtualized bodies. |
 | T-6 | component | `threadCreate`, `messageCreate` (with `replyTo` and the thread's agents), `threadResolve`, edit/delete of one's own message emit the right payloads; nothing changes until the app's next `[threads]` (controlled). |
+| T-15 | component | `@` lists `[agents]`; a mention emits one request per mentioned agent (none for a person mentioned); a new thread from a selection addressed to an agent; `mentions` round-trips through the GitHub format as @text. |
 | T-7 | component | A person's reply emits one `agentReplyRequest` per agent in the thread (none in a people-only thread, none for an agent's own message); a `streaming` message renders its partial body and the replying indicator. |
 | T-14 | browser | Rail: threads beside their lines (rendered geometry), close threads stacked without overlap, markers in the lines; below `autoInlineBelow` the inline layout renders. |
 | T-8 | component | Author kind and agent identity; avatars in the four D14 classes (person with/without picture, agent with/without picture) plus a picture that errors, and a projected `uiDiffAvatar`; severity colours (computed style, real browser) and header counts. |
@@ -271,6 +274,7 @@ interface DiffMessage {
   body: string;               // markdown (D9)
   createdAt: string;          // ISO 8601
   replyTo?: string;           // the message this answers
+  mentions?: readonly string[]; // D15: author ids mentioned with @
   suggestion?: { text: string; state: 'open' | 'accepted' | 'declined' };
   status?: 'sent' | 'pending' | 'streaming'; // pending = draft (D10); streaming = agent still writing
   meta?: Record<string, unknown>; // the app's own data, untouched
@@ -346,6 +350,7 @@ The thread component is the same in both; only its placement differs.
 | 3 | Thread lines in `viewLines`; read-only conversation rendering, author kinds and avatars (D14), severity colours (T-5, T-8) | 1, D3 |
 | 4 | Replies, resolve/reopen, edit/delete own message; controlled events (T-6) | 3 |
 | 5 | Agent replies: `agentReplyRequest` on a person's reply, streaming messages (T-7) | 4 |
+| 5c | Invite an agent: `@` picker, `[agents]`, `mentions` (T-15) | 5, 6 |
 | 5b | Rail layout, markers, stacking, `autoInlineBelow` fallback (T-14) | 3 |
 | 6 | Gutter "+", the composer, selection → comment, long-press (T-6, T-10, T-11) | 4, D3 |
 | 7 | Suggestions: mini diff, accept/decline, revised suggestions (T-9) | 2, 3 |
@@ -399,3 +404,8 @@ GitLab, Gitea/Forgejo, Bitbucket Cloud and Data Center, Azure DevOps, Gerrit;
 SARIF and rdjson import; `DiffReviewFormat` + `checkReviewFormat` for formats
 that do not exist yet (0.5). 0.4 extended with what the search showed for the
 new hosts; unconfirmed fields are marked and each converter task re-checks them.
+
+### 2026-12-11 — D15 agent invite (lead)
+
+From the owner's agent-age list: `@` brings an agent into any thread. The
+rest of that list is `diff-viewer-next-spec.md`.

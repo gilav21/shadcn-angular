@@ -88,7 +88,8 @@ waiting idle.
 
 | Spec | Prerequisites | Scope |
 |---|---|---|
-| `diff-viewer-review-spec.md` *(draft 2026-12-11)* | `diff-viewer-spec.md` on master | Review conversations on lines or selected text, suggestions with accept/decline, agent reviews and agent replies; GitHub/GitLab converters (inline or rail layout) |
+| `diff-viewer-review-spec.md` *(draft 2026-12-11)* | `diff-viewer-spec.md` on master | Review conversations on lines or selected text, suggestions, agent reviews, replies and @-invites; converters for seven hosts + SARIF/rdjson, `DiffReviewFormat` for new ones (inline or rail layout) |
+| `diff-viewer-next-spec.md` *(approved list 2026-12-11)* | `diff-viewer-spec.md`; review spec for F4 | Find, line links, since-last-review, batch suggestions, rendered markdown (+ file-viewer toggle), image diff, clean copy, shortcuts; agent age: keep/undo per change, live diff, annotations, walkthrough, grouped edits, test evidence |
 
 ## Conflict map
 
