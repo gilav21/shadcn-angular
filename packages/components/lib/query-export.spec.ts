@@ -85,6 +85,8 @@ describe('toSql', () => {
             { type: 'group', combinator: 'none', rules: [ada] },
             { type: 'group', combinator: 'and', rules: { 0: ada } },
             { type: 'group', combinator: 'and', not: 'false', rules: [ada] },
+            // Untyped JSON Logic would read the field as `{ var: { var: 'apiKey' } }`: logic that runs.
+            { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: { var: 'apiKey' }, operator: 'equals', value: 'x' }] },
             group('or', [ada, { type: 'group', combinator: 'and', rules: [null] } as unknown as QueryRule]),
         ] as unknown as QueryGroup[];
         const exporters = [

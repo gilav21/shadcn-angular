@@ -11,6 +11,7 @@ import {
     operatorsFor,
     parseQuery,
     serializeQuery,
+    QueryShapeError,
     validateQuery,
     type QueryCondition,
     type QueryField,
@@ -101,6 +102,21 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         expect(match([], 'isEmpty', undefined)).toBe(false);
         expect(match([], 'isNotEmpty', undefined)).toBe(true);
         expect(match('  ', 'isNotEmpty', undefined)).toBe(false);
+    });
+
+    it('refuses a tree that is no query, as the exporters do, and validation has nothing to say about it', () => {
+        const age = cond('age', 'gt', 30);
+        // A posted JSON body: typed as a query, shaped as anything.
+        const bodies = [
+            { type: 'group', combinator: 'none', rules: [age] },
+            { type: 'group', combinator: 'and', not: 'false', rules: [age] },
+            { type: 'group', combinator: 'and', rules: { 0: age } },
+            group('or', [age, { type: 'condition', field: { var: 'apiKey' }, operator: 'equals', value: 'x' } as unknown as QueryRule]),
+        ] as unknown as QueryGroup[];
+        for (const body of bodies) {
+            expect(() => evaluateQuery(body, { age: 40 }, []), JSON.stringify(body)).toThrow(QueryShapeError);
+            expect(validateQuery(body, []), JSON.stringify(body)).toEqual([]);
+        }
     });
 
     it('matches everything for an unknown operator, Object.prototype names included, typed or not', () => {

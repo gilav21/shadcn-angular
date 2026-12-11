@@ -497,6 +497,8 @@ export function compileQuery<R = Record<string, unknown>>(
     fields: readonly QueryField[],
     options: QueryEvaluateOptions<R> = {},
 ): (record: R) => boolean {
+    const problem = queryShapeProblem(query);
+    if (problem !== null) throw new QueryShapeError(problem);
     const types = new Map(fields.map((f) => [f.name, f.type] as const));
     return compileGroup(query, types, options.getValue ?? readProperty);
 }
@@ -675,12 +677,51 @@ function collectIssues(group: QueryGroup, path: readonly number[], fields: reado
 
 /**
  * Every incomplete or invalid condition, at most one per condition, in tree
- * order. Empty groups are valid: they match everything.
+ * order. Empty groups are valid: they match everything. A tree that is no query
+ * at all ({@link queryShapeProblem}) has no conditions to report on: the
+ * evaluator and the exporters refuse it instead.
  */
 export function validateQuery(query: QueryGroup, fields: readonly QueryField[]): QueryIssue[] {
     const out: QueryIssue[] = [];
-    collectIssues(query, [], fields, new Map(fields.map((f) => [f.name, f])), out);
+    if (queryShapeProblem(query) === null) collectIssues(query, [], fields, new Map(fields.map((f) => [f.name, f])), out);
     return out;
+}
+
+/** A tree that is no query, refused by {@link compileQuery} and {@link evaluateQuery}. */
+export class QueryShapeError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'QueryShapeError';
+    }
+}
+
+/**
+ * Why a tree is not a query, or `null`. A posted body or a stored view is only
+ * typed as one: a group must combine with `and` or `or`, be negated by a boolean
+ * or not at all, and hold a list of rules; a condition names its field and
+ * operator as text. The evaluator and every exporter refuse anything else, so
+ * none guesses (`not: 'false'` would negate by truthiness, an unknown combinator
+ * would read as AND here and as a JSON Logic operator there).
+ */
+export function queryShapeProblem(group: QueryGroup): string | null {
+    const { combinator, not, rules }: { combinator: unknown; not?: unknown; rules: unknown } = group;
+    if (combinator !== 'and' && combinator !== 'or') return `Not a query: unknown combinator ${JSON.stringify(combinator)}`;
+    if (not !== undefined && typeof not !== 'boolean') return `Not a query: "not" is ${JSON.stringify(not)}, not true or false`;
+    if (!Array.isArray(rules)) return 'Not a query: a group needs a list of rules';
+    for (const rule of rules) {
+        const problem = ruleShapeProblem(rule);
+        if (problem !== null) return problem;
+    }
+    return null;
+}
+
+function ruleShapeProblem(rule: unknown): string | null {
+    if (typeof rule !== 'object' || rule === null) return `Not a query: ${JSON.stringify(rule)} is no rule`;
+    const { type, field, operator } = rule as Partial<Record<'type' | 'field' | 'operator', unknown>>;
+    if (type === 'group') return queryShapeProblem(rule as QueryGroup);
+    // A field read as JSON Logic's `{ var: field }` must be a name, not logic that runs.
+    if (typeof field !== 'string' || typeof operator !== 'string') return `Not a query: a condition names its field and operator as text, not ${JSON.stringify(rule)}`;
+    return null;
 }
 
 // ── URL serialization ──

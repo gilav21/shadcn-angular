@@ -10,7 +10,7 @@ import { QUERY_BUILDER_LOCALES } from '../query-builder';
 import { DataTableComponent } from './data-table.component';
 import { DATA_TABLE_LOCALE_EN, type DataTableLocale } from './data-table.locales';
 import { ColumnDef } from './data-table.types';
-import { CODE_ONLY_ISSUES, droppedFilterWarnings } from './data-table.utils';
+import { CODE_ONLY_ISSUES, droppedFilterWarnings, finishedQuery } from './data-table.utils';
 
 let originalResizeObserver: typeof ResizeObserver | undefined;
 
@@ -356,5 +356,9 @@ describe('droppedFilterWarnings', () => {
       '[ui-data-table] advancedFilter: "Amount" needs a value. That condition filters nothing.',
     ]);
     expect(droppedFilterWarnings(null, fields)).toEqual([]);
+    // A bound tree that is no query filters nothing, and says why.
+    const notAQuery = { type: 'group', combinator: 'none', rules: [condition('amount', 'gt', 1000)] } as unknown as QueryGroup;
+    expect(droppedFilterWarnings(notAQuery, fields)).toEqual(['[ui-data-table] advancedFilter: Not a query: unknown combinator "none". The filter filters nothing.']);
+    expect(finishedQuery(notAQuery, fields)).toBeNull();
   });
 });

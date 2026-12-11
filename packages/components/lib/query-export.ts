@@ -7,6 +7,7 @@
  * SQL text.
  */
 import {
+    queryShapeProblem,
     toQueryDay,
     toQueryNumber,
     utcDate,
@@ -52,23 +53,10 @@ function exportableUntypedFields(query: QueryGroup, fields: readonly QueryField[
     return indexOrRefuse(fields, validateQuery(query, fields).filter((issue) => issue.code !== 'unknownField'));
 }
 
-/**
- * A posted body is only typed as a query. A group must combine with `and` or
- * `or`, be negated by a boolean or not at all, and hold a list of rule objects:
- * anything else is refused here, so no exporter guesses (`toJsonLogic` would
- * write an unknown combinator as a JSON Logic operator, the others read it as
- * AND; a `not: 'false'` would negate by truthiness) and none throws a bare
- * TypeError.
- */
+/** A posted tree that is no query is refused before any exporter reads it ({@link queryShapeProblem}). */
 function requireQueryShape(group: QueryGroup): void {
-    const { combinator, not, rules }: { combinator: unknown; not?: unknown; rules: unknown } = group;
-    if (combinator !== 'and' && combinator !== 'or') throw new QueryExportError(`Not a query: unknown combinator ${JSON.stringify(combinator)}`);
-    if (not !== undefined && typeof not !== 'boolean') throw new QueryExportError(`Not a query: "not" is ${JSON.stringify(not)}, not true or false`);
-    if (!Array.isArray(rules)) throw new QueryExportError('Not a query: a group needs a list of rules');
-    for (const rule of rules) {
-        if (typeof rule !== 'object' || rule === null) throw new QueryExportError(`Not a query: ${JSON.stringify(rule)} is no rule`);
-        if (rule.type === 'group') requireQueryShape(rule);
-    }
+    const problem = queryShapeProblem(group);
+    if (problem !== null) throw new QueryExportError(problem);
 }
 
 function indexOrRefuse(fields: readonly QueryField[], issues: readonly QueryIssue[]): ReadonlyMap<string, QueryField> {

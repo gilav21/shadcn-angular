@@ -199,6 +199,8 @@ describe('parseICS', () => {
         const event = (lines: string[]): SchedulerEvent => parseICS(['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:d', ...lines, 'END:VEVENT', 'END:VCALENDAR'].join('\n')).events[0];
         // Day and week durations are nominal: one day across the spring-forward night is 23 hours, still 09:00 to 09:00.
         expect(event(['DTSTART;TZID=America/New_York:20260307T090000', 'DURATION:P1DT2H']).end).toBe('2026-03-08T11:00:00-04:00');
+        // New York's local mean time before 1883, −4:56:02: no `±HH:MM` names the instant, so it is written in UTC.
+        expect(event(['DTSTART;TZID=America/New_York:18800601T090000', 'DURATION:PT1H'])).toMatchObject({ start: '1880-06-01T13:56:02Z', end: '1880-06-01T14:56:02Z' });
         expect(event(['DTSTART;VALUE=DATE:20260227', 'DURATION:P1W']).end).toBe('2026-03-06');
         expect(event(['DTSTART;VALUE=DATE:20260228']).end).toBe('2026-03-01');
         // An all-day event lasts whole days: a time part rounds up.

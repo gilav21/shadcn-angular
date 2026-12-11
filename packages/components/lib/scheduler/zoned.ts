@@ -105,19 +105,27 @@ const offsets: ZoneOffsetProvider = {
     },
 };
 
-/** An ISO 8601 date-time that names its offset (date and time halves); anything else is a wall time, not an instant. */
-const ISO_DATE = /^[+-]?\d{4,6}-\d{2}-\d{2}T/i;
-const ISO_TIME_WITH_OFFSET = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+/**
+ * An instant in ECMAScript's date-time string format, the one form `Date.parse` reads alike in every
+ * engine: a 4-digit or signed 6-digit year, upper-case `T` and `Z`, an offset with a colon (Safari
+ * refuses `+0200`). Read in two halves: through the minutes, then the seconds with any fraction and the zone.
+ */
+const ISO_MINUTES = /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_SECONDS_AND_ZONE = /^(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/;
 
-function isIsoInstant(text: string): boolean {
-    const date = ISO_DATE.exec(text);
-    return date !== null && ISO_TIME_WITH_OFFSET.test(text.slice(date[0].length));
+/** The epoch of an ISO instant, or NaN. A fraction of any length is cut to the milliseconds the format defines. */
+function parseIsoInstant(text: string): number {
+    const minutes = ISO_MINUTES.exec(text)?.[0];
+    const rest = minutes === undefined ? null : ISO_SECONDS_AND_ZONE.exec(text.slice(minutes.length));
+    if (!minutes || !rest) return Number.NaN;
+    const [, seconds = '00', fraction = '', zone] = rest;
+    return Date.parse(`${minutes}:${seconds}.${fraction.slice(0, 3).padEnd(3, '0')}${zone}`);
 }
 
 /**
  * Converts an instant to epoch milliseconds. A string must be ISO 8601 with
- * `Z` or an offset: without one it is a wall time, and `Date.parse` would
- * silently read it in the machine's zone.
+ * `Z` or an offset, in ECMAScript's form: without one it is a wall time, and
+ * `Date.parse` would silently read it in the machine's zone.
  *
  * @example toEpoch('2026-12-04T09:00:00+02:00') // 1796367600000
  * @throws RangeError for a string that is not an ISO instant, or an invalid number/Date.
@@ -129,7 +137,7 @@ export function toEpoch(instant: InstantInput): number {
     } else if (instant instanceof Date) {
         epoch = instant.getTime();
     } else {
-        epoch = isIsoInstant(instant) ? Date.parse(instant) : Number.NaN;
+        epoch = parseIsoInstant(instant);
     }
     if (!Number.isFinite(epoch)) throw new RangeError(`Not an instant: ${String(instant)} — pass epoch ms, a Date, or ISO 8601 with Z or an offset`);
     return epoch;

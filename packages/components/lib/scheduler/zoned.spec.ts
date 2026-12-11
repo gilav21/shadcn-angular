@@ -59,6 +59,8 @@ describe('zonedParts / fromZoned', () => {
         expect(zonedParts('2026-12-04T14:05:07.250Z', 'Asia/Kolkata')).toEqual(expected);
         expect(zonedParts(new Date('2026-12-04T14:05:07.250Z'), 'Asia/Kolkata')).toEqual(expected);
         expect(zonedParts('2026-12-04T16:05:07.250+02:00', 'Asia/Kolkata')).toEqual(expected);
+        // A finer fraction (Python, Postgres) is cut to milliseconds: ECMAScript defines exactly three digits.
+        expect(zonedParts('2026-12-04T16:05:07.250999+02:00', 'Asia/Kolkata')).toEqual(expected);
         expect(fromZoned(expected, 'Asia/Kolkata')).toBe(utc('2026-12-04T14:05:07.250Z'));
         // Years before AD 1 use ISO numbering (year 0 = 1 BC), not Intl's era-relative count.
         expect(zonedParts('-000001-06-15T12:00:00Z', 'UTC')).toMatchObject({ year: -1, month: 6, day: 15, hour: 12 });
@@ -96,6 +98,10 @@ describe('zonedParts / fromZoned', () => {
         // would silently read it in the machine's zone.
         expect(() => zonedParts('2026-12-04T09:00:00', 'UTC')).toThrow(RangeError);
         expect(() => zonedParts('2026-12-04', 'UTC')).toThrow(RangeError);
+        // Forms outside ECMAScript's format parse in some engines only (Safari refuses `+0200`).
+        for (const loose of ['2026-12-04T09:00:00+0200', '2026-12-04t09:00:00z']) {
+            expect(() => zonedParts(loose, 'UTC'), loose).toThrow(RangeError);
+        }
     });
 });
 

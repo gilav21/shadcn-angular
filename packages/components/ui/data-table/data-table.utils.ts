@@ -1,4 +1,4 @@
-import { isMissing, isQueryOperator, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryRule } from '../../lib/query';
+import { isMissing, isQueryOperator, queryShapeProblem, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -844,7 +844,8 @@ function pruneGroup(group: QueryGroup, path: readonly number[], dropped: Readonl
  * state keeps the whole tree, so the builder still shows those conditions.
  */
 export function finishedQuery(query: QueryGroup | null, fields: readonly QueryField[]): QueryGroup | null {
-    if (!query) return null;
+    // A bound tree that is no query filters nothing rather than throwing from the evaluator.
+    if (!query || queryShapeProblem(query) !== null) return null;
     const dropped = new Set(validateQuery(query, fields).map((issue) => issue.path.join('.')));
     const kept = pruneGroup(query, [], dropped);
     return kept.rules.length > 0 ? kept : null;
@@ -877,9 +878,11 @@ export const CODE_ONLY_ISSUES: ReadonlySet<QueryIssue['code']> = new Set(['unkno
  */
 export function droppedFilterWarnings(query: QueryGroup | null, fields: readonly QueryField[], only?: ReadonlySet<QueryIssue['code']>): string[] {
     if (!query) return [];
-    return validateQuery(query, fields)
-        .filter((issue) => !only || only.has(issue.code))
-        .map((issue) => `[ui-data-table] advancedFilter: ${issue.message}. That condition filters nothing.`);
+    const problem = queryShapeProblem(query);
+    const messages = problem === null
+        ? validateQuery(query, fields).filter((issue) => !only || only.has(issue.code)).map((issue) => `${issue.message}. That condition filters nothing`)
+        : [`${problem}. The filter filters nothing`];
+    return messages.map((message) => `[ui-data-table] advancedFilter: ${message}.`);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;

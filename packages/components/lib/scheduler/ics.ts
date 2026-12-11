@@ -49,8 +49,18 @@ function offsetText(minutes: number, separator: string): string {
     return `${sign}${pad(Math.floor(Math.abs(minutes) / 60))}${separator}${pad(Math.abs(minutes) % 60)}`;
 }
 
-/** The ISO form `SchedulerEvent` holds (see its doc for the four forms). */
+/**
+ * The zone's offset at a stamp is whole minutes, so `±HH:MM` names its instant. A local mean time
+ * (Amsterdam before 1937: +00:19:32) carries seconds, which an ISO offset cannot write.
+ */
+function hasMinuteOffset(stamp: Stamp & { kind: 'zoned' }): boolean {
+    const exact = fromZoned(zonedParts(stamp.epoch, stamp.zone), 'UTC') - stamp.epoch;
+    return exact === zoneOffset(stamp.epoch, stamp.zone) * 60_000;
+}
+
+/** The ISO form `SchedulerEvent` holds (see its doc for the four forms); an offset with seconds is written as UTC. */
 function isoOf(stamp: Stamp): string {
+    if (stamp.kind === 'zoned' && !hasMinuteOffset(stamp)) return isoOf({ kind: 'utc', epoch: stamp.epoch });
     const [year, month, day, hour, minute, second] = wallFields(stamp);
     const date = `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
     if (stamp.kind === 'date') return date;
