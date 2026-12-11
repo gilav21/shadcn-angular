@@ -1214,3 +1214,26 @@ this branch out of a spec other agents edit.
   a row where a too-few level outranks a level with no edge. 2 are
   equivalent guards that skip work producing no violations: the universe
   keys without `includeEmpty`, and the absence short-circuit.
+- *Review round 2 (84).* Fixed:
+  - A weighed absence kept a running sum, so fractional weights left
+    rounding residue in empty time: 2.7e-17 where nobody is there missed an
+    `atMost: 0` level. The value is now summed afresh over the items active
+    at each edge. Row: weights 0.1 and 0.2.
+  - With `includeEmpty`, stretches read a bound at their start while gaps
+    read it every whole hour, so a bound changing on the hour inside an item
+    gave two levels under `'highest'`. The stretches are now split on the
+    same hours. Row: a bound that changes at 10:00 inside an item and again
+    at noon, where the item ends.
+  - Dispatch read `name in measure`, so `{ gap, concurrent: undefined }`
+    type-checked and then crashed. It now reads the values.
+  - A band level was not protected by any test; there is a row for it now.
+  - Nits:
+    - `levelViolation`'s actions fallback is removed: `makeViolation` falls
+      back to the rule's actions already;
+    - the lost JSDoc of `RuleMeasureShape` is restored;
+    - a rule with only too-few levels no longer measures stretches.
+
+  Mutation check of the fixes: 8 mutants. 5 killed at once, and 1 more after
+  the noon row. 1 is the new work-saving guard. 1 showed that
+  `Math.max(start, end)` for inverted items was equivalent: `toOccurrences`
+  already makes such an item zero length. That code is removed.

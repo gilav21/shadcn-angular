@@ -67,8 +67,8 @@ interface Reached<T> {
     instanceId?: string;
 }
 
-/** What a levelled violation falls back to when its level gives no actions or message. */
-type RuleDefaults = Pick<BuiltinRuleOptions<unknown>, 'actions' | 'message'>;
+/** What a levelled violation falls back to when its level gives no message (its actions fall back to the rule's). */
+type RuleDefaults = Pick<BuiltinRuleOptions<unknown>, 'message'>;
 
 function levelViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, reached: Reached<T>): SchedulerViolation {
     const { level } = reached;
@@ -81,7 +81,7 @@ function levelViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, reached: 
         bound: reached.bound ?? levelEdge(level),
         unit: reached.unit,
         severity: level.level.severity,
-        actions: level.level.actions ?? options.actions,
+        actions: level.level.actions,
         level: { index: level.index, label: level.level.label },
         instanceId: reached.instanceId,
     });
@@ -174,7 +174,7 @@ export interface DurationShape {
     levels: readonly RuleLevel[];
 }
 
-
+/** What a rule measures, per what, and over which window. */
 export type RuleMeasureShape<T> = ConcurrentShape<T> | TotalShape | GapShape<T> | DurationShape;
 
 /** One rule: the items it selects, grouped and measured over a window, against its levels (UC-37). */
@@ -191,7 +191,8 @@ interface ShapeOf<T> {
 type Defined<T, S> = RuleDefinitionBase<T> & S;
 
 function measures<T, K extends keyof ShapeOf<T>>(definition: RuleDefinition<T>, name: K): definition is RuleDefinition<T> & ShapeOf<T>[K] {
-    return name in definition.measure;
+    const measure: Partial<Record<MeasureName, unknown>> = definition.measure;
+    return measure[name] !== undefined;
 }
 
 /** Each key's levels, whether the rule gives one list or one per key. */
@@ -366,9 +367,13 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
     // The levels a value reaches are chosen from all of them before they are routed, so `'highest'` reports one level per value.
     const reachedAt = (ctx: RuleContext<T>, key: string, at: number, value: number): ResolvedLevel[] =>
         reachedLevels(resolveLevels(levels(key), key, at, ctx.keyData(dimension, key)), value, combine);
-    const presence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): ConcurrentReport<T>[] => {
+    const presence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
+        // Only too-few levels (`coverage`): no stretch can report, so none is measured.
+        if (includeEmpty && levels(key).every(isAbsence)) return [];
         const reached = (stretch: Measured<T>): ResolvedLevel[] => reachedAt(ctx, key, stretch.start, stretch.value).filter(level => !asGap(level));
-        const measured = segments(list).map(segment => ({ ...segment, value: segment.active.reduce((sum, occurrence) => sum + weigh(occurrence), 0) }));
+        // With empty time, stretches split on the whole hours as gaps do, so both read a bound at the same instants.
+        const stretches = includeEmpty ? segments(list).flatMap(segment => splitAt(segment, scan().hours)) : segments(list);
+        const measured = stretches.map(segment => ({ ...segment, value: segment.active.reduce((sum, occurrence) => sum + weigh(occurrence), 0) }));
         return stretchSets(measured, combine, reached)
             .flatMap(set => conflicts(set).flatMap(levelReports))
             .map(report => ({ level: report.level, range: { start: report.start, end: report.end }, value: report.value, occurrences: report.occurrences }));
@@ -397,7 +402,7 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
             const keys = includeEmpty ? groupKeys(ctx, dimension, lists) : [...lists.keys()];
             return keys.flatMap(key => {
                 const list = lists.get(key) ?? [];
-                const found = [...(list.length > 0 ? presence(ctx, key, list) : []), ...absence(ctx, key, list, scan)];
+                const found = [...(list.length > 0 ? presence(ctx, key, list, scan) : []), ...absence(ctx, key, list, scan)];
                 found.sort((a, b) => a.range.start - b.range.start || compareLevels(a.level, b.level));
                 return found.map(each => report(ctx, key, each));
             });
@@ -1001,14 +1006,12 @@ interface Gap {
  * is reported inside a shallower one.
  */
 function absenceGaps<T>(list: readonly Occurrence<T>[], weigh: (occurrence: Occurrence<T>) => number, range: Interval, hours: readonly number[], reached: (at: number, value: number) => ResolvedLevel[]): Gap[] {
-    // A zero-length item starts and ends at the same edge, so it never adds to the value.
-    const steps = list.flatMap(occurrence => [{ at: occurrence.start, by: weigh(occurrence) }, { at: occurrence.end, by: -weigh(occurrence) }]).sort((a, b) => a.at - b.at);
     const runs = new Map<number, Gap[]>();
-    let taken = 0;
-    let value = 0;
     const edges = coverageEdges(list, range, hours);
+    const activeAt = sweep(list);
     for (const [index, at] of edges.slice(0, -1).entries()) {
-        for (; taken < steps.length && steps[taken].at <= at; taken++) value += steps[taken].by;
+        // Summed afresh at each edge: a running sum of fractional weights would leave rounding residue in empty time.
+        const value = activeAt(at).reduce((sum, occurrence) => sum + weigh(occurrence), 0);
         for (const level of reached(at, value)) {
             const gaps = runs.get(level.index) ?? [];
             runs.set(level.index, gaps);
@@ -1016,6 +1019,27 @@ function absenceGaps<T>(list: readonly Occurrence<T>[], weigh: (occurrence: Occu
         }
     }
     return [...runs.values()].flat();
+}
+
+/** The items active at each instant, asked in increasing order; a zero-length item is never active. */
+function sweep<T>(list: readonly Occurrence<T>[]): (at: number) => Occurrence<T>[] {
+    const starts = [...list].sort((a, b) => a.start - b.start);
+    const ends = [...list].sort((a, b) => a.end - b.end);
+    const active = new Set<Occurrence<T>>();
+    let started = 0;
+    let ended = 0;
+    return at => {
+        for (; started < starts.length && starts[started].start <= at; started++) active.add(starts[started]);
+        for (; ended < ends.length && ends[ended].end <= at; ended++) active.delete(ends[ended]);
+        return [...active];
+    };
+}
+
+/** A stretch cut at each of the instants strictly inside it. */
+function splitAt<T>(segment: Segment<T>, cuts: readonly number[]): Segment<T>[] {
+    const inside = cuts.filter(cut => cut > segment.start && cut < segment.end).sort((a, b) => a - b);
+    const bounds = [segment.start, ...inside, segment.end];
+    return bounds.slice(0, -1).map((start, index) => ({ ...segment, start, end: bounds[index + 1] }));
 }
 
 /** Extends the last run with a slice that continues it under the same bound, keeping its fewest; else starts a run. */

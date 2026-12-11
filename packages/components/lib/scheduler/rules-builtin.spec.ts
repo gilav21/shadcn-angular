@@ -460,7 +460,8 @@ describe('defineRule (T-34)', () => {
             [noDoubleBooking<Shift>({ dimension: 'worker', severity: 'error' }),
                 defineRule<Shift>({ id: 'noDoubleBooking:worker', groupBy: 'worker', measure: { concurrent: 'count' }, levels: [{ atLeast: 2, severity: 'error' }] })],
             [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 }),
-                defineRule<Shift>({ id: 'minGap:worker', groupBy: 'worker', measure: { gap: 'minutes' }, levels: [{ below: 11 * 60, severity: 'warning' }] })],
+                // A measure key given as undefined is no measure.
+                defineRule<Shift>({ id: 'minGap:worker', groupBy: 'worker', measure: { gap: 'minutes', concurrent: undefined }, levels: [{ below: 11 * 60, severity: 'warning' }] })],
             [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 }),
                 defineRule<Shift>({ id: 'maxMinutesPerPeriod:worker:week', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' }, levels: [{ above: 40 * 60, severity: 'warning' }] })],
             [coverage<Shift>({ dimension: 'ward', min: 2, severity: 'error' }),
@@ -508,6 +509,23 @@ describe('defineRule (T-34)', () => {
         const weight = (shift: Shift): number => (shift.workerId === 'w01' ? 2 : 1);
         const weighed = defineRule<Shift>({ id: 'weighed', groupBy: 'ward', measure: { concurrent: { weight }, includeEmpty: true }, levels: [{ below: 3, severity: 'warning' }] });
         expect(runs(weighed)).toEqual([[undefined, at(6), at(8), 2, 3, 0], [undefined, at(10), at(14), 0, 3, 0]]);
+        // Fractional weights: when the last item ends, nobody is there, exactly.
+        const fractions = (shift: Shift): number => (shift.workerId === 'w01' ? 0.1 : 0.2);
+        const nobody = defineRule<Shift>({ id: 'nobody', groupBy: 'ward', measure: { concurrent: { weight: fractions }, includeEmpty: true }, levels: [{ atMost: 0, severity: 'error', label: 'nobody' }] });
+        expect(runs(nobody)).toEqual([['nobody', at(12), at(14), 0, 0, 0]]);
+        // A band (one or two at once) has a lower edge, so it is reported on the items' stretches.
+        const band = defineRule<Shift>({ id: 'band', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, levels: [{ atLeast: 1, below: 3, severity: 'info', label: 'band' }] });
+        expect(runs(band)).toEqual([['band', at(6), at(8), 1, 1, 1], ['band', at(10), at(12), 2, 1, 2]]);
+        // A bound that changes on the hour inside an item is read at the same instants by both: one level per value.
+        // At noon, where the item ends, it falls back to 1: nothing is there to reach it.
+        const tenOClock = Date.parse(berlin(17, 10));
+        const noon = Date.parse(berlin(17, 12));
+        const shifting = defineRule<Shift>({
+            id: 'shifting', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true },
+            levels: [{ atLeast: (...[, instant]: [string, number]) => (instant >= tenOClock && instant < noon ? 5 : 1), severity: 'info', label: 'staffed' }, { below: 2, severity: 'warning', label: 'thin' }],
+        });
+        expect(roster([shifting], [nurse('d', 'w04', berlin(17, 8), berlin(17, 12))], range).map(v => [v.level?.label, ...span(v.range), v.value, v.occurrenceKeys.length]))
+            .toEqual([['thin', at(6), at(8), 0, 0], ['staffed', at(8), at(10), 1, 1], ['thin', at(10), at(14), 0, 0]]);
         // A level with no edge at all flags every stretch of items, not the empty time.
         const any = defineRule<Shift>({ id: 'any', groupBy: 'ward', measure: { concurrent: 'count', includeEmpty: true }, levels: [{ severity: 'info' }] });
         expect(runs(any)).toEqual([[undefined, at(6), at(12), 3, 0, 3]]);
