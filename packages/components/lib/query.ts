@@ -309,36 +309,38 @@ function asPair(value: unknown): readonly [unknown, unknown] {
 type Matcher = (cell: unknown, value: unknown) => boolean;
 type Comparable = string | number;
 
-/** A comparison over values reduced by `read`; a value it cannot read never matches. */
-function ordered(read: (v: unknown) => Comparable | null, test: (a: Comparable, b: Comparable) => boolean): Matcher {
+type Reader = (v: unknown) => Comparable | null;
+
+/** A comparison over a cell reduced by `read` and a value by `readValue`; one it cannot read never matches. */
+function ordered(read: Reader, test: (a: Comparable, b: Comparable) => boolean, readValue: Reader = read): Matcher {
     return (cell, value) => {
         const a = read(cell);
-        const b = read(value);
+        const b = readValue(value);
         return a !== null && b !== null && test(a, b);
     };
 }
 
-function between(read: (v: unknown) => Comparable | null): Matcher {
+function between(read: Reader, readValue: Reader = read): Matcher {
     return (cell, value) => {
         const [from, to] = asPair(value);
         const a = read(cell);
-        const lo = read(from);
-        const hi = read(to);
+        const lo = readValue(from);
+        const hi = readValue(to);
         return a !== null && lo !== null && hi !== null && a >= lo && a <= hi;
     };
 }
 
 /** The comparison operators over one reading of the value — shared by numbers and days. */
-function comparisons(read: (v: unknown) => Comparable | null): Partial<Record<QueryOperator, Matcher>> {
-    const equals = ordered(read, (a, b) => a === b);
+function comparisons(read: Reader, readValue: Reader = read): Partial<Record<QueryOperator, Matcher>> {
+    const equals = ordered(read, (a, b) => a === b, readValue);
     return {
         equals,
         notEquals: (cell, value) => !equals(cell, value),
-        gt: ordered(read, (a, b) => a > b),
-        gte: ordered(read, (a, b) => a >= b),
-        lt: ordered(read, (a, b) => a < b),
-        lte: ordered(read, (a, b) => a <= b),
-        between: between(read),
+        gt: ordered(read, (a, b) => a > b, readValue),
+        gte: ordered(read, (a, b) => a >= b, readValue),
+        lt: ordered(read, (a, b) => a < b, readValue),
+        lte: ordered(read, (a, b) => a <= b, readValue),
+        between: between(read, readValue),
     };
 }
 
@@ -432,7 +434,7 @@ const BOOLEAN_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
 const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Matcher>>>> = {
     text: TEXT_MATCHERS,
     number: { ...EMPTINESS, ...comparisons(toQueryNumber) },
-    date: { ...EMPTINESS, ...comparisons(toQueryDay) },
+    date: { ...EMPTINESS, ...comparisons(toQueryDay, valueDay) },
     boolean: BOOLEAN_MATCHERS,
     select: SELECT_MATCHERS,
     multiselect: MULTISELECT_MATCHERS,
@@ -591,8 +593,17 @@ function isScalar(value: unknown): boolean {
     return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
+/**
+ * A date condition's value as its day. Only text is read, as the day it spells: an epoch number is an
+ * instant, whose day depends on the reader's zone, so a browser and a server would filter different days.
+ * A cell may still be an instant: it is read where the data lives.
+ */
+function valueDay(value: unknown): string | null {
+    return typeof value === 'string' ? toQueryDay(value) : null;
+}
+
 function rangeKey(type: QueryFieldType, value: unknown): Comparable | null {
-    return type === 'date' ? toQueryDay(value) : toQueryNumber(value);
+    return type === 'date' ? valueDay(value) : toQueryNumber(value);
 }
 
 type IssueBody = Pick<QueryIssue, 'code' | 'message'>;
@@ -675,7 +686,7 @@ const isObject = (value: unknown): boolean => typeof value === 'object' && value
 function collectIssues(group: QueryGroup, path: readonly number[], fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>, out: QueryIssue[]): void {
     // A tree that is no query ({@link queryShapeProblem}) is still walked as far as it goes, so its
     // other conditions keep their marks: a rule list that is no list, or a rule that is no object, has none.
-    if (!Array.isArray(group.rules)) return;
+    if (!isObject(group) || !Array.isArray(group.rules)) return;
     group.rules.forEach((rule, i) => {
         if (!isObject(rule)) return;
         const here = [...path, i];
@@ -718,6 +729,8 @@ export class QueryShapeError extends Error {
  * would read as AND here and as a JSON Logic operator there).
  */
 export function queryShapeProblem(group: QueryGroup): string | null {
+    // A posted body is typed as a query and shaped as anything: a missing one is refused, not destructured.
+    if (!isObject(group)) return `Not a query: the query is ${describeValue(group)}`;
     const { type, combinator, not, rules }: { type: unknown; combinator: unknown; not?: unknown; rules: unknown } = group;
     // A group is told from a condition by its type alone, the root included: one rule for every reader of a tree.
     if (type !== 'group') return `Not a query: a group's type is ${describeValue(type)}, not "group"`;

@@ -4410,12 +4410,12 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 41103,
-      "lines": 710
+      "bytes": 42333,
+      "lines": 726
     },
     "query-builder/query-builder.component.ts": {
-      "bytes": 13151,
-      "lines": 304
+      "bytes": 13330,
+      "lines": 307
     },
     "query-builder/query-builder.context.ts": {
       "bytes": 2158,
@@ -4434,8 +4434,8 @@
       "lines": 265
     },
     "query-builder/query-builder.tree.ts": {
-      "bytes": 5278,
-      "lines": 112
+      "bytes": 6000,
+      "lines": 129
     },
     "query-builder/query-field-label.directive.ts": {
       "bytes": 582,
@@ -7680,20 +7680,20 @@
       "lines": 51
     },
     "query-export.spec.ts": {
-      "bytes": 40518,
-      "lines": 577
+      "bytes": 40596,
+      "lines": 579
     },
     "query-export.ts": {
       "bytes": 34363,
       "lines": 727
     },
     "query.spec.ts": {
-      "bytes": 32738,
-      "lines": 481
+      "bytes": 33491,
+      "lines": 490
     },
     "query.ts": {
-      "bytes": 38767,
-      "lines": 853
+      "bytes": 39546,
+      "lines": 866
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

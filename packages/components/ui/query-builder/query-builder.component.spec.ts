@@ -233,6 +233,17 @@ describe('ui-query-builder — editing (T-8)', () => {
         await settle(fixture);
         expect(fixture.componentInstance.query()).toEqual(expect.objectContaining({ type: 'group', id: 'root', rules: [expect.objectContaining({ value: 'Grace' })] }));
 
+        // A new rule put before rules holding positional ids takes none of theirs: the parent's ids are kept.
+        const held = [{ ...cond('name', 'contains', 'b'), id: 'rule-0' }, { ...cond('name', 'contains', 'c'), id: 'rule-1' }];
+        fixture.componentInstance.query.set(group('and', [{ type: 'condition', field: 'name', operator: 'contains', value: 'a' }, ...held]));
+        await settle(fixture);
+        const front = all(fixture, '[data-slot="query-value"] input')[0] as HTMLInputElement;
+        front.value = 'Ada';
+        front.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        expect(fixture.componentInstance.query().rules.map((rule) => [rule.id, rule.type === 'group' ? null : rule.value]))
+            .toEqual([[expect.not.stringMatching(/^rule-[01]$/), 'Ada'], ['rule-0', 'b'], ['rule-1', 'c']]);
+
         // A served condition may carry no type: it renders and edits as a condition, never walked as a group.
         const untyped = { field: 'name', operator: 'contains', value: 'ada' } as unknown as QueryCondition;
         fixture.componentInstance.query.set(group('and', [untyped, cond('name', 'contains', 'lin')]));
@@ -606,6 +617,11 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         fixture.componentInstance.query.set(group('and', [{ id: 0, type: 'condition', field: 'country', operator: 'in', value: [] } as unknown as QueryCondition]));
         await settle(fixture);
         expect(valueControls(1).map(message)).toEqual(['Enter a value']);
+
+        // A served operator named like an Object.prototype member is shown as written, not as a function.
+        fixture.componentInstance.query.set(group('and', [{ ...cond('name', 'contains', 'x'), operator: 'constructor' as QueryOperator }]));
+        await settle(fixture);
+        expect(trigger(fixture, 'Operator for condition 1').textContent?.trim()).toBe('constructor');
 
         // A tree that is no query (a posted body's unknown combinator, a null rule, no rules) renders empty and is not valid.
         for (const body of [

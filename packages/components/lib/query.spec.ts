@@ -121,6 +121,10 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         const noList = { type: 'group', combinator: 'and', rules: { 0: unfinished } } as unknown as QueryGroup;
         expect(validateQuery(noList, FIELDS)).toEqual([]);
         expect(() => evaluateQuery(noList, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
+        // Nor does a request that carried no query.
+        const missing = null as unknown as QueryGroup;
+        expect(validateQuery(missing, FIELDS)).toEqual([]);
+        expect(() => evaluateQuery(missing, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
     });
 
     it('matches everything for an unknown operator, Object.prototype names included, typed or not', () => {
@@ -180,6 +184,11 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T23:30:00Z' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T00:30:00+05:00' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: GRACE.signupDate.getTime() }, day)).toBe(true);
+        // A condition's value is a day as text: an epoch number is an instant, a different day on a server in another zone.
+        for (const epoch of [cond('d', 'equals', GRACE.signupDate.getTime()), cond('d', 'between', [0, GRACE.signupDate.getTime()])]) {
+            const query = group('and', [epoch]);
+            expect([evaluateQuery(query, { d: GRACE.signupDate.getTime() }, day), validateQuery(query, day).map((issue) => issue.code)]).toEqual([false, ['invalidValue']]);
+        }
         // An instant is read in the local calendar: either one of these falls on another UTC day unless the zone is UTC.
         for (const instant of [new Date(2027, 2, 13, 0, 30), new Date(2027, 2, 13, 23, 30)]) {
             expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: instant }, day)).toBe(true);

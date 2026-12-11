@@ -25,6 +25,7 @@ import {
     createGroup,
     emptyQuery,
     sameQuery,
+    isQueryOperator,
     queryShapeProblem,
     validateQuery,
     type QueryCombinator,
@@ -225,6 +226,8 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     }
 
     operatorLabel(type: QueryFieldType | undefined, operator: QueryOperator): string {
+        // A served operator is any text: `constructor` must not be read off the locale's prototype.
+        if (!isQueryOperator(operator)) return operator;
         const t = this.t();
         return (type === 'date' ? t.dateOperators[operator] : undefined) ?? t.operators[operator] ?? operator;
     }

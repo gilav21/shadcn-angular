@@ -23,14 +23,30 @@ function positionalId(path: string, seen: ReadonlySet<string>): string {
     return id;
 }
 
-/** `rule` with an id no earlier rule holds; `seen` collects the ids taken so far. */
-function withUniqueIds(rule: QueryRule, seen: Set<string>, path: string): QueryRule {
-    const id = rule.id !== undefined && !seen.has(rule.id) ? rule.id : positionalId(path, seen);
+/** Ids held so far while walking (`claimed`), and every id in the tree, which no positional id may take (`taken`). */
+interface IdLedger {
+    readonly claimed: Set<string>;
+    readonly taken: Set<string>;
+}
+
+/** Every id in the tree below `group`, so a positional id given to an earlier rule cannot take a later rule's own. */
+function collectIds(group: QueryGroup, into: Set<string>): Set<string> {
+    for (const rule of group.rules) {
+        if (rule.id !== undefined) into.add(rule.id);
+        if (rule.type === 'group') collectIds(rule, into);
+    }
+    return into;
+}
+
+/** `rule` with an id no earlier rule holds: the first holder of an id keeps it, a later one gets a positional id. */
+function withUniqueIds(rule: QueryRule, ids: IdLedger, path: string): QueryRule {
+    const id = rule.id !== undefined && !ids.claimed.has(rule.id) ? rule.id : positionalId(path, ids.taken);
     const keep = id === rule.id;
-    seen.add(id);
+    ids.claimed.add(id);
+    ids.taken.add(id);
     // A rule is a group only by its type, as the evaluator reads it: a served condition may carry none.
     if (rule.type !== 'group') return keep ? rule : { ...rule, id };
-    const rules = rule.rules.map((r, i) => withUniqueIds(r, seen, `${path}.${i}`));
+    const rules = rule.rules.map((r, i) => withUniqueIds(r, ids, `${path}.${i}`));
     return keep && rules.every((r, i) => r === rule.rules[i]) ? rule : { ...rule, id, rules };
 }
 
@@ -47,8 +63,9 @@ export function hasRuleIds(rule: QueryRule): boolean {
  */
 export function ensureRuleIds(root: QueryGroup): QueryGroup {
     // The root's id is taken too: a child sharing it would be edited as the root.
-    const seen = new Set<string>(root.id === undefined ? [] : [root.id]);
-    const rules = root.rules.map((r, i) => withUniqueIds(r, seen, String(i)));
+    const own = root.id === undefined ? [] : [root.id];
+    const ids: IdLedger = { claimed: new Set(own), taken: collectIds(root, new Set(own)) };
+    const rules = root.rules.map((r, i) => withUniqueIds(r, ids, String(i)));
     return rules.every((r, i) => r === root.rules[i]) ? root : { ...root, rules };
 }
 

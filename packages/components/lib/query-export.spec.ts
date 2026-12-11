@@ -82,6 +82,8 @@ describe('toSql', () => {
         const ada = cond('name', 'equals', 'Ada');
         // JSON from a request: typed as a query, shaped as anything.
         const bodies = [
+            // A request that carried no query at all.
+            undefined,
             { type: 'group', combinator: 'none', rules: [ada] },
             { type: 'group', combinator: 'and', rules: { 0: ada } },
             { type: 'group', combinator: 'and', not: 'false', rules: [ada] },
