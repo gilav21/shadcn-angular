@@ -2543,3 +2543,64 @@ Chromium after round 1, best warm p95:
 
 The gate is green: lint has 0 errors, typecheck 0, the CLI leg 2,246 tests,
 the scheduler 274 tests, and the coverage of all 16 model files is full.
+
+**Review round 2: 86.** The reviewer probed the timetable in Node: 3 seeds ×
+400 random moves, copies and deletes, with multi-key teacher and room
+reassignments and 7 rules grouped by 3 dimensions. Preview and full
+evaluation matched on all of them. The findings and their fixes:
+
+- *The preview contract is now whole again.* Round 1 had left two failure
+  classes where preview and full evaluation differed. The first came from
+  round 1: a `when` throwing on another key's item. The second was there
+  before task 9: a rule failing on one side only, where the full diff swaps
+  every key's violations for the failure and the preview swapped only the
+  touched keys'. Both are fixed:
+  - When a rule's shortcut run fails on either side, it is compared whole.
+  - When a rule's `when` throws on any item it would read, it is compared
+    whole (`selectionFails`, run only for rules with a `when`).
+  - A rule that does not fail keeps the shortcut, and a rule with no `when`
+    pays nothing.
+  - The `previewChange` JSDoc now says exactly this. The round 1 note on
+    the `picky` case is withdrawn: that preview now changes nothing, as the
+    full evaluation does.
+  - The failure test now checks 6 cases against both `previewChange` and a
+    full `diffViolations`. It checks failures in the check and in the
+    `when`, before and after the change, and on a worker's shift and an
+    unassigned one.
+- *Honest `evaluateRules` timing.* The warm passes reuse range texts kept by
+  earlier calls. A second measurement now gives each call a fresh
+  private-use locale tag (`en-x-call<n>`), still English, so every text is
+  named anew, as on the first evaluation after a load. It must match the
+  cached messages and also stay under 30 ms. Chromium: 17.4 ms with fresh
+  texts, 17.0 ms with kept ones.
+  - The cold first call is still about 30 ms (28–31 ms). Most of that is
+    JIT warm-up, which no warm budget covers.
+- *Nits fixed.*
+  - `runRule` lost its redundant `touches` filter (`PreviewScope` is gone;
+    it now takes the compared keys).
+  - A dimension with no touched key is not scanned at all.
+  - The cache test's comment now claims only what it asserts.
+
+My mutation check of round 2: 11 probes, 9 killed.
+- Killed: no failure fallback; the `when` probe on one side only (each
+  side, 2 probes); the failure check on one side only (each side,
+  2 probes); the grouped failure filtered out.
+- Equivalent survivors, perf only: probing rules with no `when`, and
+  previewing per-item rules whole.
+
+`rule-actions.spec.ts` once failed to load in a full-folder run. It passed
+alone (8/8), and passes in the gate below.
+
+The gate then found one uncovered branch: `selectionFails`' range check, as
+no test had a `when` throwing on an item outside the rule's range. Both
+outcomes give the same result, since comparing whole is exact, so the check
+was dropped and every item is asked. After that, coverage of `rules.ts` is
+full again (274 tests). Lint, typecheck and the CLI leg (2,246 tests) are
+green.
+
+Chromium, best warm p95:
+- `toOccurrences`: 8.3 ms;
+- `evaluateRules`: 17.4 ms with kept texts, 17.9 ms with fresh ones;
+- `previewChange`: 0.5 ms;
+- rolling: 14.0 ms;
+- `findFreeSlots`: 0.6 ms.

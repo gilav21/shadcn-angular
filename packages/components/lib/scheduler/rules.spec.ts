@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
-import { evaluateRules, evaluationRange, formatDays, formatSpan, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
-import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
+import { diffViolations, evaluateRules, evaluationRange, formatDays, formatSpan, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
+import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation, ViolationDiff } from './rules';
 import { expandWindows } from './markings';
 import { concurrency, coverage, defineRule, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
@@ -253,30 +253,80 @@ describe('previewChange', () => {
         }
     });
 
-    it('a grouped rule is previewed on the touched keys alone: it fails there only on their data', () => {
+    it('a rule that fails on either side, or whose `when` throws on any item, previews as the full re-evaluation does', () => {
         vi.stubGlobal('ngDevMode', false);
-        const fragile: SchedulerRule<Shift> = {
-            id: 'fragile', groupBy: 'worker',
-            check: ctx => {
-                if (ctx.occurrences.some(occurrence => occurrence.end - occurrence.start > 12 * HOUR)) throw new RangeError('shift too long to rate');
-                return [];
-            },
+        const fullDiff = (rule: SchedulerRule<Shift>, delta: OccurrenceDelta<Shift>): ViolationDiff => {
+            const taken = new Set(delta.remove ?? []);
+            const after = [...ROSTER_OCCURRENCES.filter(occurrence => !taken.has(occurrence.key)), ...(delta.add ?? [])];
+            return diffViolations(evaluateRules(ROSTER_OCCURRENCES, [rule], ROSTER_OPTIONS).violations, evaluateRules(after, [rule], ROSTER_OPTIONS).violations);
         };
+        const rows = ({ added, removed }: ViolationDiff): string[][] => [...added.map(v => ['+', v.message]), ...removed.map(v => ['-', v.message])];
+        const restWhen = (when: (shift: Shift) => boolean): SchedulerRule<Shift> => minGap<Shift>({ dimension: 'worker', minutes: 11 * 60, when });
         const late = byKey('w06-20-late');
-        const diff = previewChange({ ...state, rules: [fragile] }, { remove: [late.key], add: [{ ...late, end: late.end + 8 * HOUR }] });
-        expect(diff.added.map(v => [v.ruleId, v.severity, v.message])).toEqual([['fragile', 'error', 'Rule fragile failed: RangeError: shift too long to rate']]);
-        expect(diff.removed).toEqual([]);
-        // Only the touched keys are read: a `when` that throws on another worker's shift fails the full evaluation, not the preview.
-        const picky = minGap<Shift>({
-            dimension: 'worker', minutes: 11 * 60,
-            when: shift => {
-                if (shift.workerId === 'w01') throw new TypeError('no contract for w01');
-                return true;
-            },
-        });
-        expect(evaluateRules(ROSTER_OCCURRENCES, [picky], ROSTER_OPTIONS).violations.map(v => v.message)).toEqual([expect.stringMatching(/failed: TypeError: no contract for w01$/)]);
-        const rested = previewChange({ ...state, rules: [picky] }, { remove: [late.key], add: [moved(late, 4)] });
-        expect([rested.added, rested.removed.map(v => [v.ruleId, v.key])]).toEqual([[], [['minGap:worker', 'w06']]]);
+        // A shift stretched by 8 h, in the occurrence and in the item a `when` reads.
+        const stretched = (occurrence: Occurrence<Shift>): OccurrenceDelta<Shift> => {
+            const end = occurrence.end + 8 * HOUR;
+            return { remove: [occurrence.key], add: [{ ...occurrence, end, item: { ...occurrence.item, endsAt: new Date(end).toISOString() } }] };
+        };
+        const unlessLong = (shift: Shift): boolean => {
+            if (Date.parse(shift.endsAt) - Date.parse(shift.startsAt) > 12 * HOUR) throw new RangeError('shift too long to rate');
+            return true;
+        };
+        const rest = restWhen(() => true);
+        const week = maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 });
+        const tooLong = [['+', 'Rule minGap:worker failed: RangeError: shift too long to rate'], ['-', expect.stringMatching(/^w06: 8 h between items/)]];
+        const cases: [SchedulerRule<Shift>, OccurrenceDelta<Shift>, string[][]][] = [
+            // Fails after the change only, in its check on the touched worker's data: the failure replaces
+            // every worker's violations, w06's short rest among them.
+            [
+                {
+                    ...rest,
+                    check: ctx => {
+                        if (ctx.occurrences.some(occurrence => occurrence.end - occurrence.start > 12 * HOUR)) throw new RangeError('shift too long to rate');
+                        return rest.check(ctx);
+                    },
+                },
+                stretched(byKey('w01-16-night')),
+                tooLong,
+            ],
+            // The same in its `when`: on a worker's shift, and on an unassigned shift no worker's re-run reads.
+            [restWhen(unlessLong), stretched(byKey('w01-16-night')), tooLong],
+            [restWhen(unlessLong), stretched(byKey('open-21')), tooLong],
+            // And before the change only, on the unassigned shift as it was: w06's short rest comes back.
+            [
+                restWhen(shift => {
+                    if (shift.id === 'open-21' && shift.endsAt === byKey('open-21').item.endsAt) throw new RangeError('open-21 as it was');
+                    return true;
+                }),
+                stretched(byKey('open-21')),
+                [['+', expect.stringMatching(/^w06: 8 h between items/)], ['-', 'Rule minGap:worker failed: RangeError: open-21 as it was']],
+            ],
+            // Fails before the change only: after it, every worker's violations are back, w11's long week among them.
+            [
+                {
+                    ...week,
+                    check: ctx => {
+                        if (ctx.occurrences.some(occurrence => occurrence.key === late.key && occurrence.start === late.start)) throw new RangeError('stale late');
+                        return week.check(ctx);
+                    },
+                },
+                { remove: [late.key], add: [moved(late, 4)] },
+                [['+', expect.stringMatching(/^w11: 46 h of max 40 h/)], ['-', 'Rule maxMinutesPerPeriod:worker:week failed: RangeError: stale late']],
+            ],
+            // Fails on another worker's shift on both sides: the full evaluation changes nothing, so neither does the preview.
+            [
+                restWhen(shift => {
+                    if (shift.workerId === 'w01') throw new TypeError('no contract for w01');
+                    return true;
+                }),
+                { remove: [late.key], add: [moved(late, 4)] },
+                [],
+            ],
+        ];
+        for (const [rule, delta, expected] of cases) {
+            expect(rows(previewChange({ ...state, rules: [rule] }, delta))).toEqual(expected);
+            expect(rows(fullDiff(rule, delta))).toEqual(expected);
+        }
     });
 
     it('a change to an item with no key in a grouped rule\'s dimension does not re-run that rule', () => {
@@ -446,7 +496,7 @@ describe('messages', () => {
             'Wed, Mar 18, 10:00',
             'Mar 18',
         ]);
-        // A long session names thousands of ranges; the texts it keeps stay bounded and the old ones come back the same.
+        // More ranges than the text cache holds: a range named before them still comes back the same.
         for (let minute = 0; minute < 6000; minute++) formatSpan({ start: shift.start + minute * 60_000, end: shift.end }, ROSTER_ZONE, 'en');
         expect(named()).toEqual(first);
     });

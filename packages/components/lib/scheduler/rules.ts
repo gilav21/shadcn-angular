@@ -522,12 +522,6 @@ function inView<T>(violation: SchedulerViolation, byKey: ReadonlyMap<string, Occ
     return involved.length === 0 || involved.some(occurrence => intersects(occurrence, visible));
 }
 
-/** A preview's re-run of a grouped rule: only the items with an affected key, and only those keys. */
-interface PreviewScope<T> {
-    readonly touches: (occurrence: Occurrence<T>) => boolean;
-    readonly affected: ReadonlySet<string>;
-}
-
 /** What a rule reads: its occurrences (cut to its windows), its range and its windows. */
 interface Selection<T> {
     readonly occurrences: readonly Occurrence<T>[];
@@ -535,7 +529,8 @@ interface Selection<T> {
     readonly during: readonly Interval[] | undefined;
 }
 
-function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, scope?: PreviewScope<T>): SchedulerViolation[] {
+/** Runs one rule; `compared` limits a preview's re-run of a grouped rule to the keys a change touches. */
+function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, compared?: ReadonlySet<string>): SchedulerViolation[] {
     let during: Interval[] | undefined;
     let selected: Occurrence<T>[];
     let violations: readonly SchedulerViolation[];
@@ -543,11 +538,11 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
     try {
         const range = readRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
         // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
-        const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true));
+        const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env));
         // Windows reach as far as the items do, so the parts of an item outside the view count as they would inside it.
         during = rule.during && expandWindows(rule.during, extent(range, inRange), env.zone);
         selected = (during ? clipToWindows(inRange, during) : inRange).sort(byStartThenKey);
-        violations = rule.check(createContext(rule, { occurrences: selected, range, during }, env, scope?.affected));
+        violations = rule.check(createContext(rule, { occurrences: selected, range, during }, env, compared));
     } catch (error) {
         return [ruleFailure(rule, error, env)];
     }
@@ -707,7 +702,7 @@ interface PreviewSides<T> {
 
 /** One dimension's side of a preview: the keys the change touches and, on each side, the occurrences that carry one. */
 interface TouchedSlice<T> {
-    scope: PreviewScope<T>;
+    affected: ReadonlySet<string>;
     before: readonly Occurrence<T>[];
     after: readonly Occurrence<T>[];
 }
@@ -724,23 +719,52 @@ function touchedSlices<T>(sides: PreviewSides<T>): (dimension: string) => Touche
         if (known) return known;
         const affected = new Set([...sides.removed, ...sides.added].flatMap(occurrence => keysIn(occurrence, dimension)));
         const touches = (occurrence: Occurrence<T>): boolean => keysIn(occurrence, dimension).some(key => affected.has(key));
-        const slice = { scope: { touches, affected }, before: sides.before.filter(touches), after: sides.after.filter(touches) };
+        // A change with no key in this dimension re-runs none of its rules: nothing to scan for.
+        const slice = affected.size === 0 ? { affected, before: [], after: [] } : { affected, before: sides.before.filter(touches), after: sides.after.filter(touches) };
         slices.set(dimension, slice);
         return slice;
     };
 }
 
-function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, sliceOf: (dimension: string) => TouchedSlice<T>, env: Env<T>): ViolationDiff {
-    if (rule.perItem) return diffViolations(runRule(rule, sides.removed, env), runRule(rule, sides.added, env));
-    const { groupBy } = rule;
-    if (groupBy === undefined) return diffViolations(runRule(rule, sides.before, env), runRule(rule, sides.after, env));
-    const { scope, before, after } = sliceOf(groupBy);
-    if (scope.affected.size === 0) return { added: [], removed: [] };
+/** A grouped rule run on the touched keys alone, before and after the change. */
+function groupedRuns<T>(rule: SchedulerRule<T>, { affected, before, after }: TouchedSlice<T>, env: Env<T>): [SchedulerViolation[], SchedulerViolation[]] {
+    if (affected.size === 0) return [[], []];
     // Another key's list is partial here, so only the affected keys' violations are compared
     // (a grouped rule's violations carry their key: see `groupBy`), plus the rule's own failure.
     const failed = failureId(rule);
-    const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : scope.affected.has(violation.key));
-    return diffViolations(runRule(rule, before, env, scope).filter(ofAffected), runRule(rule, after, env, scope).filter(ofAffected));
+    const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : affected.has(violation.key));
+    return [runRule(rule, before, env, affected).filter(ofAffected), runRule(rule, after, env, affected).filter(ofAffected)];
+}
+
+/**
+ * Whether the rule's `when` throws on an item of `list`. Every item is asked, even one outside
+ * the rule's range that a full run would not read: comparing whole is exact either way.
+ */
+function selectionFails<T>(rule: SchedulerRule<T>, list: readonly Occurrence<T>[], env: Env<T>): boolean {
+    if (rule.when === undefined) return false;
+    try {
+        for (const occurrence of list) selects(rule, occurrence, env);
+        return false;
+    } catch {
+        // The full run reports this failure itself; here it only says the shortcut cannot stand in for it.
+        return true;
+    }
+}
+
+function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, sliceOf: (dimension: string) => TouchedSlice<T>, env: Env<T>): ViolationDiff {
+    const whole = (): ViolationDiff => diffViolations(runRule(rule, sides.before, env), runRule(rule, sides.after, env));
+    const { groupBy } = rule;
+    let before: SchedulerViolation[];
+    let after: SchedulerViolation[];
+    if (rule.perItem) [before, after] = [runRule(rule, sides.removed, env), runRule(rule, sides.added, env)];
+    else if (groupBy === undefined) return whole();
+    else [before, after] = groupedRuns(rule, sliceOf(groupBy), env);
+    // A failing rule is one failure violation in place of all its others, on that side only:
+    // the shortcut's partial lists cannot show that, so a failure on either side is compared whole.
+    const failed = failureId(rule);
+    const fails = (violations: readonly SchedulerViolation[]): boolean => violations.some(violation => violation.instanceId === failed);
+    if (fails(before) || fails(after) || selectionFails(rule, sides.before, env) || selectionFails(rule, sides.after, env)) return whole();
+    return diffViolations(before, after);
 }
 
 /**
@@ -749,9 +773,8 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, sliceOf:
  * only for the keys the change touches, a per-item rule only for the changed
  * occurrences. The result equals the difference of two full evaluations,
  * where a violation is the same when its rule, instance, key, range, value,
- * bound, message and set of occurrences are. One difference: a grouped rule
- * reads only the touched keys' occurrences, so a `when` that throws on
- * another key's item fails the full evaluation but not the preview.
+ * bound, message and set of occurrences are. A rule that fails on either
+ * side, or whose `when` throws on any item, is compared whole.
  *
  * @example
  * const { added, removed } = previewChange(state, { remove: [dragged.key], add: [{ ...dragged, start, end }] });

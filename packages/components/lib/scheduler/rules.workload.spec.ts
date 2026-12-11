@@ -135,7 +135,12 @@ describe('scheduler rules workload (T-21, §3.2)', () => {
         // The workload is real: every rule finds something to report.
         expect(occurrences.length).toBeGreaterThan(4800);
         expect(new Set(result.violations.map(v => v.ruleId)).size).toBe(ROSTER_RULES.length);
-        expect(best).toBeLessThan(30);
+        // The range texts are kept between calls, so a warm pass reuses them. A fresh private-use locale tag
+        // per call (English all the same) names every range anew, as the first evaluation after a load does.
+        let call = 0;
+        const fresh = measure(() => 'evaluateRules 6 rules, no range text kept', () => evaluateRules(occurrences, ROSTER_RULES, { ...OPTIONS, locale: `en-x-call${call++}` }), 20);
+        expect(fresh.result.violations.map(v => v.message)).toEqual(result.violations.map(v => v.message));
+        expect(Math.max(best, fresh.best)).toBeLessThan(30);
     });
 
     it('previews one moved shift on the same state within 2 ms p95', () => {
