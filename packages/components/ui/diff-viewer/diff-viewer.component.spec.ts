@@ -264,6 +264,48 @@ describe('DiffViewerComponent', () => {
         expect(next().disabled).toBe(false);
     });
 
+    it('the chevron folds and unfolds the file on its own, opens a viewed file, and yields to Viewed and [collapsed]', () => {
+        const fixture = create({ oldText: TS_OLD, newText: TS_NEW, reviewable: true });
+        const emitted: boolean[] = [];
+        fixture.componentInstance.collapsedChange.subscribe((collapsed) => emitted.push(collapsed));
+        const root = fixture.nativeElement as HTMLElement;
+        const chevron = () => root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-collapse"] button')!;
+        const viewed = () => root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-reviewed"] input[type="checkbox"]')!;
+        const press = (control: HTMLElement) => {
+            control.click();
+            fixture.detectChanges();
+        };
+        /** Is the body shown, does the chevron say so, and is the file marked viewed? */
+        const state = () => [root.querySelector('[data-slot="diff-viewer-body"]') !== null, chevron().getAttribute('aria-expanded'), viewed().checked];
+
+        expect(state()).toEqual([true, 'true', false]);
+        press(chevron());
+        expect(state()).toEqual([false, 'false', false]);
+        // Folded, there is no change on screen to go to.
+        expect(root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.disabled).toBe(true);
+        press(chevron());
+        expect(state()).toEqual([true, 'true', false]);
+        expect(emitted).toEqual([true, false]);
+
+        // Viewed folds; the chevron opens the viewed file again without unchecking it.
+        press(viewed());
+        expect(state()).toEqual([false, 'false', true]);
+        press(chevron());
+        expect(state()).toEqual([true, 'true', true]);
+        // Unchecking unfolds, checking folds again, whatever the chevron did in between.
+        press(chevron());
+        press(viewed());
+        expect(state()).toEqual([true, 'true', false]);
+        press(viewed());
+        expect(state()).toEqual([false, 'false', true]);
+
+        // The app folds a file it has not marked, e.g. "collapse all".
+        press(viewed());
+        fixture.componentRef.setInput('collapsed', true);
+        fixture.detectChanges();
+        expect(state()).toEqual([false, 'false', false]);
+    });
+
     /** T-12 */
     it('collapse bar shows the localized count; expand-all and expand-20 reveal the right lines', () => {
         const before = Array.from({ length: 80 }, (...[, i]) => `line ${i + 1}`);
@@ -579,6 +621,8 @@ describe('DiffViewerComponent', () => {
                     let-toggleWrap="toggleWrap"
                     let-reviewed="reviewed"
                     let-setReviewed="setReviewed"
+                    let-collapsed="collapsed"
+                    let-toggleCollapsed="toggleCollapsed"
                 >
                     <span data-testid="file">orders.service.ts</span>
                     <span data-testid="counts">{{ summary.added }}/{{ summary.removed }}/{{ summary.changes }} {{ mode }}</span>
@@ -586,6 +630,7 @@ describe('DiffViewerComponent', () => {
                     <button type="button" data-testid="back" (click)="previous()">Back</button>
                     <button type="button" data-testid="wrap" (click)="toggleWrap()">{{ wrap ? 'wrapped' : 'scrolling' }}</button>
                     <button type="button" data-testid="viewed" (click)="setReviewed(!reviewed)">{{ reviewed ? 'viewed' : 'to review' }}</button>
+                    <button type="button" data-testid="fold" (click)="toggleCollapsed()">{{ collapsed ? 'folded' : 'open' }}</button>
                 </ng-template>
             </ui-diff-viewer-header>
         </ui-diff-viewer>
@@ -633,7 +678,7 @@ describe('DiffViewerComponent custom header', () => {
         const root = fixture.nativeElement as HTMLElement;
 
         // Nothing of the default header renders beside the custom one.
-        const defaults = ['mode', 'label', 'summary', 'previous', 'next', 'copy-old', 'copy-new', 'wrap', 'reviewed'];
+        const defaults = ['mode', 'label', 'summary', 'previous', 'next', 'copy-old', 'copy-new', 'wrap', 'reviewed', 'collapse'];
         expect(defaults.filter((slot) => root.querySelector(`[data-slot="diff-viewer-${slot}"]`))).toEqual([]);
         expect(root.querySelector('[data-testid="file"]')!.textContent).toBe('orders.service.ts');
         expect(root.querySelector('[data-testid="counts"]')!.textContent).toBe('1/1/1 split');
@@ -672,6 +717,10 @@ describe('DiffViewerComponent custom header', () => {
         expect(press('viewed')).toBe('viewed');
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
         expect(press('viewed')).toBe('to review');
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')).not.toBeNull();
+        expect(press('fold')).toBe('folded');
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
+        expect(press('fold')).toBe('open');
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).not.toBeNull();
     });
 });

@@ -121,7 +121,9 @@ const meta: Meta<DiffViewerStoryProps> = {
         lineNumbers: { control: 'boolean', description: 'Show the line-number gutters.' },
         wrap: { control: 'boolean', description: 'Wrap long lines instead of scrolling the body sideways; the header toggle flips it ([(wrap)]).' },
         wrapChange: { action: 'wrapChange', description: 'Emits when the reader flips the wrap toggle.' },
-        reviewable: { control: 'boolean', description: 'Show a "Viewed" checkbox that folds the body away when checked.' },
+        collapsed: { control: 'boolean', description: 'Start with the body folded; the header chevron folds and unfolds it ([(collapsed)]).' },
+        collapsedChange: { action: 'collapsedChange', description: 'Emits when the reader folds or unfolds the file.' },
+        reviewable: { control: 'boolean', description: 'Show a "Viewed" checkbox: checking folds the file, unchecking unfolds it.' },
         reviewed: { control: 'boolean', description: 'The file is marked viewed (two-way: [(reviewed)]).' },
         oldLabel: { control: 'text', description: 'Name of the original side.' },
         newLabel: { control: 'text', description: 'Name of the changed side.' },
@@ -146,6 +148,7 @@ const meta: Meta<DiffViewerStoryProps> = {
         ignoreCase: false,
         lineNumbers: true,
         wrap: false,
+        collapsed: false,
         reviewable: true,
         reviewed: false,
         oldLabel: 'cart.service.ts',
@@ -162,7 +165,7 @@ const template = `
   <ui-diff-viewer
     [oldText]="oldText" [newText]="newText" [mode]="mode" [language]="language" [context]="context"
     [collapseUnchanged]="collapseUnchanged" [wordDiff]="wordDiff" [ignoreWhitespace]="ignoreWhitespace"
-    [ignoreCase]="ignoreCase" [lineNumbers]="lineNumbers" [wrap]="wrap" (wrapChange)="wrapChange($event)" [reviewable]="reviewable" [(reviewed)]="reviewed" [oldLabel]="oldLabel"
+    [ignoreCase]="ignoreCase" [lineNumbers]="lineNumbers" [wrap]="wrap" (wrapChange)="wrapChange($event)" [collapsed]="collapsed" (collapsedChange)="collapsedChange($event)" [reviewable]="reviewable" [(reviewed)]="reviewed" [oldLabel]="oldLabel"
     [newLabel]="newLabel" [autoUnifiedBelow]="autoUnifiedBelow" [locale]="locale" [maxCost]="maxCost" [class]="class"
     (changeFocus)="changeFocus($event)" />
 `;

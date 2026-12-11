@@ -67,9 +67,3 @@
         }
     }
 }
-
-@layer components {
-    .diff-reviewed {
-        padding-inline: calc(0.5rem * var(--_d));
-    }
-}

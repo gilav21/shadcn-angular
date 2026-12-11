@@ -133,11 +133,19 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Emitted when the reader flips the header's wrap toggle. */
     readonly wrapChange = output<boolean>();
     /**
-     * Show a "Viewed" checkbox in the header, for a page of several files (a pull request): a
-     * checked file folds its body away until unchecked. Bind {@link reviewed} to count them.
+     * Start with the body folded away. The header's chevron folds and unfolds the file and emits
+     * {@link collapsedChange}, so `[(collapsed)]` keeps the reader's choice (or drives "collapse all").
+     */
+    readonly collapsed = input(false, { transform: booleanAttribute });
+    /** Emitted when the reader folds or unfolds the file with the header's chevron. */
+    readonly collapsedChange = output<boolean>();
+    /**
+     * Show a "Viewed" checkbox in the header, for a page of several files (a pull request).
+     * Checking it folds the file and unchecking unfolds it; the chevron still opens a viewed file.
+     * Bind {@link reviewed} to count them.
      */
     readonly reviewable = input(false, { transform: booleanAttribute });
-    /** The file is marked viewed: its body is folded away. Two-way bindable; the header checkbox writes it. */
+    /** The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it. */
     readonly reviewed = model(false);
     /** Name shown for the original side; defaults to the localized "Original". */
     readonly oldLabel = input<string>();
@@ -225,8 +233,14 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly changeTotal = computed(() => this.starts().size);
     /** Lines wrap: follows {@link wrap}, and the header toggle overrides it until the input changes. */
     protected readonly wrapped = linkedSignal(() => this.wrap());
-    /** A viewed file's body is folded away, so there is no change on screen to go to. */
-    protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.reviewed());
+    /**
+     * The body is folded away: by {@link collapsed}, or because the file is marked viewed. Checking
+     * or unchecking "Viewed" (or a new `[collapsed]`) sets it afresh; the chevron overrides it in
+     * between, so a viewed file can be read again without unchecking it.
+     */
+    protected readonly folded = linkedSignal(() => this.collapsed() || this.reviewed());
+    /** A folded body has no change on screen to go to. */
+    protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
     protected readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
@@ -287,6 +301,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         toggleWrap: () => this.toggleWrap(),
         reviewed: this.reviewed(),
         setReviewed: (reviewed) => this.reviewed.set(reviewed),
+        collapsed: this.folded(),
+        toggleCollapsed: () => this.toggleCollapsed(),
     }));
 
     private warnedBoth = false;
@@ -344,6 +360,13 @@ export class DiffViewerComponent implements DiffViewerHost {
         const wrap = !this.wrapped();
         this.wrapped.set(wrap);
         this.wrapChange.emit(wrap);
+    }
+
+    /** Fold or unfold the file's body, and emit {@link collapsedChange}. Leaves "Viewed" as it is. */
+    toggleCollapsed(): void {
+        const collapsed = !this.folded();
+        this.folded.set(collapsed);
+        this.collapsedChange.emit(collapsed);
     }
 
     /** Open every collapsed run. */
