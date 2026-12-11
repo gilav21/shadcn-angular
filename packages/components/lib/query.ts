@@ -49,7 +49,13 @@ export interface QueryField {
     readonly type: QueryFieldType;
     /** Choices of a `select` / `multiselect` field. */
     readonly options?: readonly QueryFieldOption[];
-    /** Overrides {@link operatorsFor} for this field — the way to give a custom type richer operators. */
+    /**
+     * Overrides {@link operatorsFor} for this field — the way to give a custom type richer operators.
+     * The evaluator applies an operator outside the type's own set through its text reading, but the
+     * exporters translate only what the database can run as written: `gt` on a `text` field, say, makes
+     * `toSql` / `toMongo` throw `QueryExportError` rather than cast free text. Offer such an operator only
+     * where the query is evaluated, or type the field to match its column.
+     */
     readonly operators?: readonly QueryOperator[];
 }
 

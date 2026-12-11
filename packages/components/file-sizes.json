@@ -1998,7 +1998,7 @@
       "lines": 754
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 26199,
+      "bytes": 26280,
       "lines": 570
     },
     "diff-viewer/diff-viewer.locales.ts": {
@@ -7692,8 +7692,8 @@
       "lines": 481
     },
     "query.ts": {
-      "bytes": 38364,
-      "lines": 847
+      "bytes": 38767,
+      "lines": 853
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

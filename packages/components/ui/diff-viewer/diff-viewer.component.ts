@@ -103,7 +103,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly oldText = input('');
     /** The changed text. Ignored when {@link diff} is set. */
     readonly newText = input('');
-    /** A precomputed diff from `computeTextDiff()`; wins over the texts. */
+    /** A precomputed diff from `computeTextDiff()`; wins over the texts. Folding follows {@link context}, so pass the context the diff was computed with. */
     readonly diff = input<TextDiff | undefined>(undefined);
     /** `split` (side by side) or `unified`. Two-way bindable; the header toggle writes it. */
     readonly mode = model<DiffViewerMode>('split');

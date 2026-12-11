@@ -6844,7 +6844,7 @@
             {
               "name": "diff",
               "type": "TextDiff | undefined",
-              "description": "A precomputed diff from `computeTextDiff()`; wins over the texts."
+              "description": "A precomputed diff from `computeTextDiff()`; wins over the texts. Folding follows {@link context}, so pass the context the diff was computed with."
             },
             {
               "name": "ignoreCase",
