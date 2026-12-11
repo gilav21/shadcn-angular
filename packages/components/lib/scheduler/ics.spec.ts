@@ -349,15 +349,18 @@ describe('toICS', () => {
         };
         const [back] = parseICS(toICS([repeated], { now })).events;
         expect([back.start, Date.parse(back.end)]).toEqual(['2026-11-01T06:30:00Z', Date.parse(repeated.end)]);
-        // Each date keeps its own form: a UTC EXDATE stays UTC, another zone's offset is written in UTC, a UTC end
-        // of a zoned start comes back in the start's zone, and a DATE UNTIL becomes that day's last second in UTC.
+        // In an event that names a zone every instant is that zone's wall time, whatever form it was stored in (Z,
+        // another zone's offset), so other readers repeat it at 09:00 Berlin across DST; a DATE UNTIL becomes that
+        // day's last second in UTC.
         const berlin: SchedulerEvent = {
-            id: 'b', title: 'B', start: '2026-06-01T09:00:00+02:00', end: '2026-06-01T08:30:00Z', timeZone: 'Europe/Berlin',
+            id: 'b', title: 'B', start: '2026-06-01T07:00:00Z', end: '2026-06-01T08:30:00Z', timeZone: 'Europe/Berlin',
             rrule: 'FREQ=DAILY;UNTIL=20260610', exdates: ['2026-06-03T07:00:00Z'], rdates: ['2026-06-12T09:00:00-04:00'],
         };
         const until = 'FREQ=DAILY;UNTIL=20260610T215959Z';
+        expect(toICS([berlin], { now })).toContain('\r\nDTSTART;TZID=Europe/Berlin:20260601T090000\r\n');
         expect(parseICS(toICS([berlin], { now })).events).toEqual([{
-            ...berlin, end: '2026-06-01T10:30:00+02:00', rrule: until, rdates: ['2026-06-12T13:00:00Z'],
+            ...berlin, start: '2026-06-01T09:00:00+02:00', end: '2026-06-01T10:30:00+02:00', rrule: until,
+            exdates: ['2026-06-03T09:00:00+02:00'], rdates: ['2026-06-12T15:00:00+02:00'],
         }]);
         // The UNTIL moved form, not meaning: the same occurrences, through 10 June in Berlin.
         const series = (rrule: string): number[] => expandRecurrence([{

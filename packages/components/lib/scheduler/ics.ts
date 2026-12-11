@@ -108,15 +108,15 @@ function stampOfIso(iso: string, zone: string | undefined, allDay: boolean): Sta
 }
 
 /**
- * An instant keeps its own form: Z stays UTC, and an offset the zone does not
- * hold then (a flight's arrival zone) is written in UTC, which keeps the
- * instant; only the zone's own offset becomes TZID wall time.
+ * An instant of an event that names a zone is that zone's wall time, whatever
+ * form it was stored in (`Z`, the zone's offset, another zone's): a recurring
+ * event keeps its wall time across DST changes in every reader only when its
+ * DTSTART carries the TZID. Without a zone the instant is written in UTC.
  */
 function instantStamp(wall: number, offset: string, zone: string | undefined): Stamp {
     const minutesEast = offset === 'Z' ? 0 : Number(`${offset[0]}1`) * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6)));
     const instant = wall - minutesEast * MINUTE;
-    const inZone = zone !== undefined && offset !== 'Z' && zoneOffset(instant, zone) === minutesEast;
-    return inZone ? { kind: 'zoned', epoch: instant, zone } : { kind: 'utc', epoch: instant };
+    return zone === undefined ? { kind: 'utc', epoch: instant } : { kind: 'zoned', epoch: instant, zone };
 }
 
 // ─── Content lines ──────────────────────────────────────────────────────────
@@ -730,13 +730,14 @@ function zonesOf(events: readonly SchedulerEvent[]): Map<string, { from: number;
  * zone's own transitions (a yearly RRULE where one BYDAY ordinal names every
  * year's change, otherwise each change written out).
  *
- * `parseICS(toICS(events)).events` deep-equals `events` for events in the
- * forms `parseICS` produces, with every date in the event's zone or in UTC.
- * Each date keeps its own form; the instant is always kept, but an offset the
- * event's zone does not hold (another zone's) is written and re-read in UTC,
- * and a UTC end of a zoned start is written as a DURATION and re-read in the
- * start's zone. A DATE or local UNTIL of a zoned or UTC start is written in
- * UTC (RFC 5545 §3.3.10). Not written: `calendarId`, `editable`, `meta`,
+ * `parseICS(toICS(events)).events` deep-equals `events` for events whose
+ * instants are all in the event's zone (or, with no zone, in UTC). The instant
+ * is always kept: in an event that names a zone, every instant (`Z`, another
+ * zone's offset) is written as TZID wall time and re-read in that zone, so a
+ * recurring event keeps its wall time across DST changes in Google and
+ * Outlook. A DATE or local UNTIL of a zoned or UTC start is written in UTC,
+ * and UNTIL of an all-day or floating start in that start's form
+ * (RFC 5545 §3.3.10). Not written: `calendarId`, `editable`, `meta`,
  * and people without an email; an override's id is rebuilt as
  * `${seriesId}::${recurrenceId}`; an instant with no `timeZone` is written in
  * UTC; fractions of a second are dropped (iCalendar times are whole seconds).

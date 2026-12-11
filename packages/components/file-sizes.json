@@ -7680,12 +7680,12 @@
       "lines": 51
     },
     "query-export.spec.ts": {
-      "bytes": 36952,
-      "lines": 525
+      "bytes": 37705,
+      "lines": 535
     },
     "query-export.ts": {
-      "bytes": 32604,
-      "lines": 695
+      "bytes": 33162,
+      "lines": 707
     },
     "query.spec.ts": {
       "bytes": 30242,
@@ -7712,12 +7712,12 @@
       "lines": 14
     },
     "scheduler/ics.spec.ts": {
-      "bytes": 26898,
-      "lines": 430
+      "bytes": 27129,
+      "lines": 433
     },
     "scheduler/ics.ts": {
-      "bytes": 38791,
-      "lines": 774
+      "bytes": 38853,
+      "lines": 775
     },
     "scheduler/index.ts": {
       "bytes": 337,
