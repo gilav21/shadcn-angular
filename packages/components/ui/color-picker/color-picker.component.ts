@@ -277,6 +277,15 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         return `linear-gradient(to right, rgba(${r},${g},${b},0), rgba(${r},${g},${b},1))`;
     });
 
+    /** What the user last typed into the hex field and the colour it produced; shown only while that is still the current colour. */
+    private readonly hexDraft = signal<{ readonly text: string; readonly color: string } | null>(null);
+    /** The hex field's text: the user's own draft while it still describes the current colour, otherwise the canonical hex. */
+    protected readonly hexFieldText = computed(() => {
+        const draft = this.hexDraft();
+        const canonical = this.currentColor();
+        return draft !== null && draft.color === canonical ? draft.text : canonical;
+    });
+
     readonly formatValues = computed(() => ({
         hex: this.currentColor(),
         rgb: formatRgb(this.rgba()),
@@ -509,10 +518,19 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.rgba.update(prev => ({ ...prev, a: clamped }));
     }
 
-    /** Applies text typed into the hex field. Anything `parseColor` rejects is ignored silently, leaving the previous colour — so partially typed values do not flash. Accepts any CSS colour, not just hex. */
+    /**
+     * Applies text typed into the hex field. Anything `parseColor` rejects is ignored silently, leaving the previous colour — so partially typed values do not flash. Accepts any CSS colour, not just hex.
+     * The typed text stays in the field until the colour changes from elsewhere or the field loses focus ({@link onHexBlur}): `#aab` is already a valid shorthand, and echoing its `#aaaabb` expansion back would rewrite the text under the caret mid-word.
+     */
     onHexInput(value: string): void {
         const parsed = parseColor(value);
         if (parsed) this.applyRgba(parsed);
+        this.hexDraft.set({ text: value, color: this.currentColor() });
+    }
+
+    /** Ends hex-field editing: the field shows the canonical hex again. */
+    onHexBlur(): void {
+        this.hexDraft.set(null);
     }
 
     /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */

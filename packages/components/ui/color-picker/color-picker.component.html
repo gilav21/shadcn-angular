@@ -260,8 +260,9 @@
             <div class="flex items-center gap-1">
               <ui-input
                 type="text"
-                [ngModel]="formatValues().hex"
+                [ngModel]="hexFieldText()"
                 (ngModelChange)="onHexInput($event)"
+                (focusout)="onHexBlur()"
                 placeholder="#000000"
                 class="h-8 text-xs font-mono flex-1"
               />
