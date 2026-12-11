@@ -106,8 +106,9 @@ export const UnmaskedValue: Story = {
     render: () => ({
         template: `
             <div class="space-y-2 w-full max-w-[calc(100vw-2rem)] sm:max-w-[300px]">
-                <label class="text-sm font-medium">Phone, extension optional</label>
+                <label for="phone-ext" class="text-sm font-medium">Phone, extension optional</label>
                 <input
+                    id="phone-ext"
                     uiInputMask="(999) 999-9999? x999"
                     #m="uiInputMask"
                     class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
