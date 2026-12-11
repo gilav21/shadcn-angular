@@ -7744,8 +7744,8 @@
       "lines": 376
     },
     "scheduler/changes.ts": {
-      "bytes": 30509,
-      "lines": 554
+      "bytes": 30652,
+      "lines": 558
     },
     "scheduler/dev.ts": {
       "bytes": 806,
@@ -7906,6 +7906,10 @@
     "scheduler/rules.ts": {
       "bytes": 49245,
       "lines": 1007
+    },
+    "scheduler/rules.workload.spec.ts": {
+      "bytes": 9834,
+      "lines": 169
     },
     "scheduler/types.ts": {
       "bytes": 8753,
