@@ -2264,3 +2264,68 @@ New guards killed:
 
 The one survivor, `Number.isInteger` dropped, is equivalent while
 `RULE_CONFIG_VERSION` is 1: a version of 1.5 is above it either way.
+
+Review round 2: **74**. Round 1's six classes held. The rest of the class
+"whatever a rule brings fails that rule alone" was still open, along with
+three schema gaps.
+
+- *The rule's own range.*
+  - Problem: a lookaround past the times a `Date` can hold threw before
+    `runRule`'s `try`, and inside `evaluationRange` (which `validateSchedule`
+    reads), so the whole calendar went down. Examples:
+    - a rolling window of 1e12 days;
+    - an `average`;
+    - a streak `reach`, or a large fixed streak bound, which its
+      lookaround turns into days.
+  - Fix:
+    - `readRange` computes a rule's range and refuses one that is not a
+      `Date`-representable time.
+    - `runRule` reads it inside its `try`.
+    - `evaluationRange` leaves out a range it cannot read, and that rule
+      then fails alone when it runs.
+    - `judgeChange` ignores a `judgesAhead` it cannot read. The rule still
+      judges what the change touches.
+  - The two input classes are distinct: days throw inside `addDays`, while
+    hours are added as milliseconds and give a finite time past the last
+    `Date`. The test samples the second. The first is the `judgesAhead`
+    case in `rule-changes.spec.ts`.
+  - New exported alias: `RangeOptions<T>`.
+- *A change rule's `when`.* It ran outside `judgeTouched`'s `try`, so
+  `judgeChange` and `validateChange` threw. It now runs inside it.
+- *Spans in configs* are capped at a thousand years either way. That covers
+  `rolling`, `average`, `reach` and `judgesAhead`.
+- *Untyped queries.* Without `fields`, only the operators the untyped
+  evaluator has a matcher for are taken: the text ones plus `gt`, `gte`,
+  `lt`, `lte` and `between`. `isTrue` and `containsAny` would have matched
+  every item. Every condition's value must fit its operator's `valueKind`:
+  - none (or `null`, as the builder leaves it);
+  - one plain value;
+  - a list;
+  - a `[from, to]` pair.
+
+  Groups may nest at most 32 deep, because 20 000 overflowed the stack.
+- *Schema rows the tests lacked* were added to test 4: a bound without
+  `fromKey`, a streak without `unit`, a ratio without `denominator`, a
+  `combine` outside its enum, and a non-numeric `judgesAhead`.
+- *Not changed:* the `timeZone` of a non-recurring window is not checked.
+  The rules ignore it there too, so the compiled rule behaves like the
+  hand-written one.
+
+Gate: lint 0 errors, typecheck 0, CLI 2246, scheduler 273, and
+`rule-config.ts` and `rules.ts` at full coverage.
+
+Mutation re-check: 16 probes, all killed. They cover the reviewer's five
+survivors, plus:
+
+- the span cap;
+- untyped operators;
+- value shapes, the pair length and the none-kind value;
+- the depth cap;
+- the range check;
+- the `evaluationRange` guard;
+- `runRule`'s range inside the `try`;
+- the `judgesAhead` guard;
+- `judgeTouched`'s `when` inside the `try`.
+
+`range unchecked` and `runRule range outside try` first survived, until
+the test sampled the hours class.

@@ -173,6 +173,12 @@ describe('rules as data (T-41)', () => {
             { preset: 'duration', options: { min: 240, during: [{ start: '2026-03-16' }] } },
             { preset: 'defineRule', options: { id: 'weekly', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' } } },
             { preset: 'defineRule', options: { id: 'weekly', groupBy: 'worker', measure: 'minutes', window: { period: 'week' }, levels: [] } },
+            { preset: 'defineRule', options: { id: 'long-days', groupBy: 'worker', measure: { span: 'minutes' }, window: { rolling: { days: 1e12 } }, levels: [] } },
+            { preset: 'lockPast', options: { judgesAhead: { days: 'two' } } },
+            { preset: 'concurrency', options: { dimension: 'ward', levels: [{ atLeast: { plus: 3 }, severity: 'warning' }] } },
+            { preset: 'defineRule', options: { id: 'nights', groupBy: 'worker', measure: { streak: { reach: { days: 7 } } }, levels: [] } },
+            { preset: 'defineRule', options: { id: 'seniors', groupBy: 'ward', measure: { ratio: { numerator: DOCTORS } }, levels: [] } },
+            { preset: 'concurrency', options: { dimension: 'ward', combine: 'max', levels: [] } },
         ] as unknown as RuleConfig[];
         const { rules, issues } = compileRules<Shift>(rows, { fields: SHIFT_FIELDS });
         expect(issues.map(issue => [issue.index, issue.code, issue.path])).toEqual([
@@ -215,11 +221,36 @@ describe('rules as data (T-41)', () => {
             [34, 'invalid', 'during[0].end'],
             [35, 'invalid', 'levels'],
             [36, 'invalid', 'measure'],
+            // A span past what a date can hold would throw while the calendar validates.
+            [37, 'invalid', 'window.rolling'],
+            [38, 'invalid', 'judgesAhead.days'],
+            [39, 'invalid', 'levels[0].atLeast.fromKey'],
+            [40, 'invalid', 'measure.streak.unit'],
+            [41, 'invalid', 'measure.ratio.denominator'],
+            [42, 'invalid', 'combine'],
         ]);
         expect([issues[0].message, issues[15].message]).toEqual(['Unknown rule preset "noDoubleBookng".', '"when": Unknown field "wardId" — declared fields: role, breakMin, day.']);
-        // Without the builder's fields only a query's shape is checked: nested groups, and plain values (not a Mongo-style `{ $gt }`).
-        const mongoStyle = { preset: 'requireDimension', options: { dimension: 'worker', when: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'breakMin', operator: 'gt', value: { $gt: 30 } }] } } };
-        expect(compileRules<Shift>([rows[15], mongoStyle]).issues.map(issue => [issue.code, issue.path])).toEqual([['invalid', 'when'], ['invalid', 'when']]);
+        // Without the builder's fields a query's shape is checked, nested groups included: an operator an untyped field has no
+        // matcher for (it would match every item), a value that does not fit its operator, and nesting no admin builds.
+        const untyped = (condition: object) => ({ preset: 'requireDimension', options: { dimension: 'worker', when: { type: 'group', combinator: 'and', rules: [condition] } } });
+        const deep = Array.from({ length: 40 }).reduce<object>(inner => ({ type: 'group', combinator: 'and', rules: [inner] }), { type: 'condition', field: 'role', operator: 'equals', value: 'nurse' });
+        const shapes = [
+            rows[15],
+            untyped({ type: 'condition', field: 'breakMin', operator: 'gt', value: { $gt: 30 } }),
+            untyped({ type: 'condition', field: 'icu', operator: 'isTrue' }),
+            untyped({ type: 'condition', field: 'role', operator: 'in', value: 'nurse' }),
+            untyped({ type: 'condition', field: 'breakMin', operator: 'between', value: [15] }),
+            untyped({ type: 'condition', field: 'grade', operator: 'isEmpty', value: 'senior' }),
+            { preset: 'requireDimension', options: { dimension: 'worker', when: deep } },
+        ] as RuleConfig[];
+        expect(compileRules<Shift>(shapes).issues.map(issue => [issue.code, issue.path])).toEqual(shapes.map(() => ['invalid', 'when']));
+        // The same conditions in the shapes they take compile.
+        const fitting = [
+            untyped({ type: 'condition', field: 'role', operator: 'in', value: ['nurse'] }),
+            untyped({ type: 'condition', field: 'breakMin', operator: 'between', value: [15, 45] }),
+            untyped({ type: 'condition', field: 'grade', operator: 'isEmpty' }),
+        ] as RuleConfig[];
+        expect(compileRules<Shift>(fitting).issues).toEqual([]);
         // The one good row runs as it would alone.
         expect(violationsOf(rules)).toEqual(violationsOf([noDoubleBooking({ dimension: 'worker', severity: 'error' })]));
         // An action the host registers is known; a row naming no version is read as `schemaVersion`'s.

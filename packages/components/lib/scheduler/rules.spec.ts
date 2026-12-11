@@ -92,13 +92,16 @@ describe('evaluateRules', () => {
             },
         };
         const broken: SchedulerRule<Shift> = { id: 'broken', label: 'Broken rule', check: () => { throw new Error('no data'); } };
-        // A rule's own `when` or windows fail it alone, as its check does.
+        // A rule's own `when`, windows or lookaround fail it alone, as its check does; its range drops out of the evaluation range.
         const unreadable: SchedulerRule<Shift>[] = [
             { id: 'bad-window', during: [{ start: 'next monday', end: 'friday' }], check: () => [] },
             { id: 'bad-when', when: () => { throw new TypeError('no grade'); }, check: () => [] },
+            { id: 'too-far', lookaround: { hours: 1e12 }, check: () => [] },
         ];
         const { violations, byOccurrence } = evaluateRules(ROSTER_OCCURRENCES, [probe, broken, ...unreadable, nightsInARow], ROSTER_OPTIONS);
-        expect(violations.filter(violation => violation.occurrenceKeys.length === 0).map(violation => violation.ruleId)).toEqual(['broken', 'bad-window', 'bad-when']);
+        expect(violations.filter(violation => violation.occurrenceKeys.length === 0).map(violation => violation.ruleId)).toEqual(['broken', 'bad-window', 'bad-when', 'too-far']);
+        expect(evaluationRange([...unreadable, minGap<Shift>({ dimension: 'worker', minutes: 660 })], ROSTER_OPTIONS))
+            .toEqual({ start: ROSTER_RANGE.start - 660 * 60_000, end: ROSTER_RANGE.end + 660 * 60_000 });
         // The first key is the worker of the earliest shift (w02, early on Monday 16 March).
         expect(seen).toEqual(['w02', 'nurse · ward-a', 'ward-a', ROSTER_ZONE, '1']);
         expect(violations[0]).toMatchObject({ ruleId: 'broken', severity: 'error', message: 'Rule Broken rule failed: Error: no data', occurrenceKeys: [], actions: ['mark'] });

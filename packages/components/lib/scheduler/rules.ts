@@ -341,18 +341,41 @@ function environment<T>(options: RulesOptions<T>): Env<T> {
     };
 }
 
+/** What a rule's range is read from: the visible range and the clock. */
+export type RangeOptions<T> = Pick<RulesOptions<T>, 'range' | 'zone' | 'weekStartsOn' | 'locale'>;
+
 /**
  * The range a rule reads: the visible range widened by its lookaround, so a
  * conflict at the edge of the view is still found.
  *
  * @example ruleRange(minGap({ dimension: 'worker', minutes: 660 }), options) // the view ± 11 h
  */
-export function ruleRange<T>(rule: Pick<SchedulerRule<T>, 'lookaround'>, options: Pick<RulesOptions<T>, 'range' | 'zone' | 'weekStartsOn' | 'locale'>): Interval {
+export function ruleRange<T>(rule: Pick<SchedulerRule<T>, 'lookaround'>, options: RangeOptions<T>): Interval {
     const { lookaround } = rule;
     const { range, zone } = options;
     if (lookaround === undefined) return range;
     if (typeof lookaround === 'function') return lookaround(range, { zone, weekStartsOn: weekStartOf(options) });
     return widenBy(range, lookaround, zone);
+}
+
+/** Whether `at` is a time a `Date` can hold. */
+const isInstant = (at: number): boolean => !Number.isNaN(new Date(at).getTime());
+
+/** A rule's range, checked: a lookaround that throws or reaches past the times a `Date` can hold is the rule's own error. */
+function readRange<T>(rule: Pick<SchedulerRule<T>, 'lookaround'>, options: RangeOptions<T>): Interval {
+    const range = ruleRange(rule, options);
+    if (!isInstant(range.start) || !isInstant(range.end)) throw new RangeError('The rule\'s lookaround reaches past the times a Date can hold');
+    return range;
+}
+
+/** A rule's range, or none when it cannot be read. */
+function readableRange<T>(rule: Pick<SchedulerRule<T>, 'lookaround'>, options: RangeOptions<T>): Interval[] {
+    try {
+        return [readRange(rule, options)];
+    } catch {
+        // The rule reports this failure itself when it runs; the other rules' ranges still count.
+        return [];
+    }
 }
 
 /**
@@ -373,8 +396,8 @@ export function widenBy(range: Interval, duration: Duration, zone: string): Inte
  *
  * @example toOccurrences(items, adapter, evaluationRange(rules, options), zone)
  */
-export function evaluationRange<T>(rules: readonly SchedulerRule<T>[], options: Pick<RulesOptions<T>, 'range' | 'zone' | 'weekStartsOn' | 'locale'>): Interval {
-    return rules.map(rule => ruleRange(rule, options)).reduce(
+export function evaluationRange<T>(rules: readonly SchedulerRule<T>[], options: RangeOptions<T>): Interval {
+    return rules.flatMap(rule => readableRange(rule, options)).reduce(
         (union, range) => ({ start: Math.min(union.start, range.start), end: Math.max(union.end, range.end) }),
         options.range,
     );
@@ -513,12 +536,12 @@ interface Selection<T> {
 }
 
 function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, scope?: PreviewScope<T>): SchedulerViolation[] {
-    const range = ruleRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
     let during: Interval[] | undefined;
     let selected: Occurrence<T>[];
     let violations: readonly SchedulerViolation[];
-    // Everything the rule brings runs here: its `when`, its windows (a bad time or RRULE) and its check fail the rule alone.
+    // Everything the rule brings runs here: its lookaround, its `when`, its windows (a bad time or RRULE) and its check fail the rule alone.
     try {
+        const range = readRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
         // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
         const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true));
         // Windows reach as far as the items do, so the parts of an item outside the view count as they would inside it.
@@ -795,10 +818,11 @@ function judgeTouched<T>(rules: readonly SchedulerRule<T>[], touched: readonly T
     return rules.flatMap(rule => {
         const { judge } = rule;
         if (judge === undefined) return [];
-        const judged = touched.filter(({ before, after }) => [before, after].some(occurrence => occurrence !== undefined && selects(rule, occurrence, env)));
-        if (judged.length === 0) return [];
-        const ctx = createContext(rule, { occurrences: judged.map(touchedOccurrence), range: env.visible, during: undefined }, env);
+        // The rule's `when` runs here too, so it fails the rule alone, as its judge does.
         try {
+            const judged = touched.filter(({ before, after }) => [before, after].some(occurrence => occurrence !== undefined && selects(rule, occurrence, env)));
+            if (judged.length === 0) return [];
+            const ctx = createContext(rule, { occurrences: judged.map(touchedOccurrence), range: env.visible, during: undefined }, env);
             return judged.flatMap(each => judge.call(rule, { ...about, ...each, now: env.now }, ctx));
         } catch (error) {
             return [ruleFailure(rule, error, env)];
@@ -852,7 +876,8 @@ export function judgeChange<T>(before: readonly T[], after: readonly T[], change
     const { adapter, timeZone } = options;
     const rulesOptions: RulesOptions<T> = { ...options, zone: timeZone };
     const env = environment(rulesOptions);
-    const ahead = Math.max(...judges.map(rule => widenBy({ start: env.now, end: env.now }, rule.judgesAhead ?? {}, timeZone).end));
+    // A `judgesAhead` past the times a Date can hold widens nothing; the rule still judges what the change touches.
+    const ahead = Math.max(env.now, ...judges.flatMap(rule => readableRange({ lookaround: rule.judgesAhead }, { range: { start: env.now, end: env.now }, zone: timeZone }).map(range => range.end)));
     const focus = changeFocus(change, adapter, timeZone, ahead);
     const range = focus.spans.reduce((union, span) => ({ start: Math.min(union.start, span.start), end: Math.max(union.end, span.end) }), evaluationRange(judges, rulesOptions));
     const concerns = (item: T): boolean => focus.ids.has(adapter.id(item)) || focus.ids.has(adapter.recurrence(item, timeZone)?.seriesId ?? '');

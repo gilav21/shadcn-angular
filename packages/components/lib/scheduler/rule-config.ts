@@ -7,8 +7,8 @@
  * a bad row costs one rule, not the calendar. `ruleToConfig` turns a rule a
  * preset built back into its config.
  */
-import { compileQuery, isQueryOperator, validateQuery } from '../query';
-import type { QueryField, QueryGroup } from '../query';
+import { compileQuery, isQueryOperator, operatorsFor, validateQuery, valueKind } from '../query';
+import type { QueryField, QueryGroup, QueryOperator } from '../query';
 import { expandWindows } from './markings';
 import type { SchedulerWindow } from './markings';
 import type { RuleActionRegistry } from './rule-actions';
@@ -140,26 +140,42 @@ const action: Field = (value, path, env) => {
 
 const isScalar = (value: unknown): boolean => value === null || typeof value === 'string' || typeof value === 'boolean' || isNumber(value);
 
-/** Whether `rule` is a query group or condition by shape: groups of conditions with known operators and plain values. */
-function queryShape(rule: unknown): boolean {
-    if (!isRecord(rule)) return false;
+/** The operators an untyped field has a matcher for (text ones, and comparisons read as numbers): any other would match every item. */
+const UNTYPED_OPERATORS: ReadonlySet<string> = new Set([...operatorsFor('text'), 'gt', 'gte', 'lt', 'lte', 'between']);
+
+/** How deep groups may nest: deeper is no admin's query, and would overflow the stack before it was read. */
+const MAX_QUERY_DEPTH = 32;
+
+/** Whether a condition's value has the shape its operator reads: none, one plain value, a list, or a `[from, to]` pair. */
+function fitsOperator(operator: QueryOperator, value: unknown): boolean {
+    const shape = valueKind(operator);
+    if (shape === 'none') return value === undefined || value === null;
+    if (shape === 'single') return isScalar(value);
+    return Array.isArray(value) && value.every(isScalar) && (shape === 'list' || value.length === 2);
+}
+
+/** Whether `rule` is a query group or condition by shape: nested groups of conditions whose operators are `known` and whose values fit them. */
+function queryShape(rule: unknown, known: (operator: QueryOperator) => boolean, depth = 0): boolean {
+    if (!isRecord(rule) || depth > MAX_QUERY_DEPTH) return false;
     if (rule['type'] === 'group') {
         const combines = rule['combinator'] === 'and' || rule['combinator'] === 'or';
-        return combines && (rule['not'] === undefined || typeof rule['not'] === 'boolean') && Array.isArray(rule['rules']) && rule['rules'].every(queryShape);
+        return combines && (rule['not'] === undefined || typeof rule['not'] === 'boolean') && Array.isArray(rule['rules']) && rule['rules'].every(child => queryShape(child, known, depth + 1));
     }
     const { field, operator, value } = rule;
-    const plain = value === undefined || isScalar(value) || (Array.isArray(value) && value.every(isScalar));
-    return rule['type'] === 'condition' && typeof field === 'string' && typeof operator === 'string' && isQueryOperator(operator) && plain;
+    return rule['type'] === 'condition' && typeof field === 'string' && typeof operator === 'string' && isQueryOperator(operator) && known(operator) && fitsOperator(operator, value);
 }
 
 /**
  * A `QueryGroup` compiled to an item test. Its shape is always checked; with
  * the builder's fields, its fields, operators and values too. Without them a
  * field is untyped, as `compileQuery` reads it (loose equality, numeric
- * comparisons), so no operator can be refused for its type.
+ * comparisons), so only the operators it has a matcher for are taken.
  */
 const query: Field = (value, path, env) => {
-    if (!queryShape(value) || !isRecord(value) || value['type'] !== 'group') return fail('invalid', path, `"${path}" must be a query group.`);
+    const known = env.fields === undefined ? (operator: QueryOperator) => UNTYPED_OPERATORS.has(operator) : () => true;
+    if (!queryShape(value, known) || !isRecord(value) || value['type'] !== 'group') {
+        return fail('invalid', path, `"${path}" must be a query group whose operators and values fit (without the builder's fields: text and number comparisons only).`);
+    }
     const group = value as unknown as QueryGroup;
     const issue = env.fields === undefined ? undefined : validateQuery(group, env.fields).at(0);
     if (issue !== undefined) return fail('invalid', path, `"${path}": ${issue.message}.`);
@@ -171,7 +187,17 @@ const severity = oneOf('error', 'warning', 'info');
 const actions = list(action);
 const level = record({ atLeast: bound, atMost: bound, above: bound, below: bound, severity, label: text, actions, message: text, penalty: count }, ['severity']);
 const levels = list(level);
-const span = record({ weeks: count, days: count, hours: count, minutes: count });
+const spanFields = record({ weeks: count, days: count, hours: count, minutes: count });
+const MAX_SPAN_MINUTES = 1000 * 366 * 24 * 60;
+
+/** A length the calendar can add to a date: at most a thousand years either way, so a rule's range stays a time a `Date` can hold. */
+const span: Field = (value, path, env) => {
+    const read = spanFields(value, path, env);
+    if (!read.ok) return read;
+    const { weeks = 0, days = 0, hours = 0, minutes = 0 } = read.value as Partial<Record<string, number>>;
+    const total = ((weeks * 7 + days) * 24 + hours) * 60 + minutes;
+    return Math.abs(total) <= MAX_SPAN_MINUTES ? read : fail('invalid', path, `"${path}" must be at most a thousand years.`);
+};
 const time = kind(value => typeof value === 'string' || isNumber(value), 'an ISO time or epoch milliseconds');
 const windowFields = record({ start: time, end: time, allDay: flag, rrule: text, exdates: list(time), timeZone: text }, ['start', 'end']);
 

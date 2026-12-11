@@ -147,6 +147,10 @@ describe('change rules (T-38)', () => {
         const broken = defineChangeRule<Shift>({ id: 'broken', check: () => { throw new TypeError('no status field'); } });
         const failed = previewChange({ occurrences, rules: [broken], options: rulesOptions }, { remove: [friday.key], add: [{ ...friday, start: friday.start + 3_600_000 }] });
         expect(failed.added.map(v => [v.ruleId, v.severity, v.actions])).toEqual([['broken', 'error', ['mark']]]);
+        // So is one whose `when` throws, and a `judgesAhead` past the times a Date can hold widens nothing: neither stops the server's check.
+        const unreadable = defineChangeRule<Shift>({ id: 'unreadable', when: () => { throw new TypeError('no status field'); }, judgesAhead: { days: 1e12 }, check: () => true });
+        const verdict = await validateChange(ROSTER_SHIFTS, moveLater(fridayShift), options([unreadable], now));
+        expect([verdict.allowed, verdict.violationsAdded.map(v => [v.ruleId, v.severity])]).toEqual([true, [['unreadable', 'error']]]);
     });
 
     it('an override with a reason lets the change through and records it; the server refuses it unless its own canOverride agrees', async () => {

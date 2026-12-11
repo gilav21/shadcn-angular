@@ -7844,20 +7844,20 @@
       "lines": 942
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 19540,
-      "lines": 185
+      "bytes": 20111,
+      "lines": 189
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5454,
       "lines": 112
     },
     "scheduler/rule-config.spec.ts": {
-      "bytes": 19770,
-      "lines": 232
+      "bytes": 22250,
+      "lines": 263
     },
     "scheduler/rule-config.ts": {
-      "bytes": 23000,
-      "lines": 394
+      "bytes": 24840,
+      "lines": 420
     },
     "scheduler/rule-kit.ts": {
       "bytes": 7486,
@@ -7900,12 +7900,12 @@
       "lines": 305
     },
     "scheduler/rules.spec.ts": {
-      "bytes": 32724,
-      "lines": 441
+      "bytes": 33094,
+      "lines": 444
     },
     "scheduler/rules.ts": {
-      "bytes": 47930,
-      "lines": 982
+      "bytes": 49245,
+      "lines": 1007
     },
     "scheduler/types.ts": {
       "bytes": 8753,
