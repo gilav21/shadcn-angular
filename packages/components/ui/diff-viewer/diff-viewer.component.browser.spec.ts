@@ -60,6 +60,22 @@ class Host {
     readonly focusEvents: { index: number; total: number }[] = [];
 }
 
+/**
+ * The body scrolls sideways and carries every row with it: all rows are one width, at least as
+ * wide as their text, and no line is a scroller of its own.
+ */
+function expectOneSidewaysScroll(viewer: HTMLElement): void {
+    // A virtualized body scrolls inside its virtual-scroll, which sits within the body section.
+    const body = viewer.querySelector<HTMLElement>('[data-slot="virtual-scroll"]') ?? viewer.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+    // scrollWidth counts clipped overflow too: the reader can only reach it if the body scrolls.
+    expect(body.scrollWidth).toBeGreaterThan(body.clientWidth);
+    expect(getComputedStyle(body).overflowX).toBe('auto');
+    const lines = Array.from(viewer.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]'));
+    expect(lines.filter((line) => line.scrollWidth > line.clientWidth + 1 || getComputedStyle(line).overflowX !== 'visible')).toEqual([]);
+    const widths = Array.from(viewer.querySelectorAll('[data-slot="diff-viewer-row"]'), (row) => Math.round(row.getBoundingClientRect().width));
+    expect(new Set(widths).size).toBe(1);
+}
+
 async function render(setup: (host: Host) => void = () => undefined) {
     const fixture = TestBed.createComponent(Host);
     setup(fixture.componentInstance);
@@ -94,6 +110,10 @@ describe('DiffViewerComponent (browser)', () => {
         await settle(fixture);
         expect(focusedChange()).toBe('0');
         expect(status().textContent!.trim()).toBe('Change 1 of 2');
+        // Where it landed stays marked without focus: a tap on a touch screen draws no focus ring.
+        const outline = (change: string) => getComputedStyle(root.querySelector(`[data-change="${change}"]`)!).outlineStyle;
+        (document.activeElement as HTMLElement).blur();
+        expect([outline('0'), outline('1')]).toEqual(['solid', 'none']);
 
         // Without Alt, or with another arrow, the keys stay the page's.
         viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
@@ -105,7 +125,8 @@ describe('DiffViewerComponent (browser)', () => {
         await settle(fixture);
         expect(focusedChange()).toBe('1');
         expect(status().textContent!.trim()).toBe('Change 2 of 2');
-        const rect = (document.activeElement as HTMLElement).getBoundingClientRect();
+        expect([outline('0'), outline('1')]).toEqual(['none', 'solid']);
+        const rect =(document.activeElement as HTMLElement).getBoundingClientRect();
         expect(rect.top).toBeGreaterThanOrEqual(0);
         expect(rect.bottom).toBeLessThanOrEqual(innerHeight);
 
@@ -206,6 +227,11 @@ describe('DiffViewerComponent (browser)', () => {
             const rect = focused.getBoundingClientRect();
             expect(rect.top).toBeGreaterThanOrEqual(scroller.top - 1);
             expect(rect.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
+            // Centred, not just brought to an edge, so the change lands where the eye is. The
+            // second change sits 10 lines from the end, where no scroll can centre it.
+            if (change === '0') {
+                expect(Math.abs(rect.top + rect.height / 2 - (scroller.top + scroller.height / 2))).toBeLessThanOrEqual(rect.height);
+            }
         }
 
         // Two quick presses from the top: the first navigation's pending retry must not take
@@ -234,11 +260,16 @@ describe('DiffViewerComponent (browser)', () => {
         expect(root.querySelectorAll('[data-slot="diff-viewer-row"]')).toHaveLength(1000);
         expect(virtualized()).toBe(false);
 
-        host.oldText.set(module(1001).join('\n'));
-        host.newText.set(edit(module(1001)));
+        // The last line is wider than the viewer and far outside the rendered window: the rows
+        // that are rendered still take its width, so the shared sideways scroll reaches it.
+        const table = `export const TABLE = [${Array.from({ length: 200 }, (...[, i]) => i * 7).join(', ')}];`;
+        host.oldText.set(`${module(1001).join('\n')}\n${table}`);
+        host.newText.set(`${edit(module(1001))}\n${table}`);
         await settle(fixture);
         expect(virtualized()).toBe(true);
         expect(root.querySelectorAll('[data-slot="diff-viewer-row"]').length).toBeLessThanOrEqual(300);
+        expect(root.textContent).not.toContain('export const TABLE');
+        expectOneSidewaysScroll(root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')!);
     });
 
     /** T-19 */
@@ -279,16 +310,15 @@ describe('DiffViewerComponent (browser)', () => {
         expect((first.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="diff-viewer"]')!.dataset['mode']).toBe('unified');
         first.destroy();
 
-        // A minified line far wider than the phone: only that line's own cell may scroll sideways.
+        // A minified line far wider than the phone: the body scrolls every row sideways as one;
+        // no line scrolls on its own.
         const route = (i: number): string => `{path:"p${i}",load:()=>import("./p${i}")}`;
         const minified = 'export const routes=[' + Array.from({ length: 60 }, (...[, i]) => route(i)).join(',') + '];';
         const { fixture, host, viewer } = await render((h) => {
             h.oldText.set(`${LONG_OLD.join('\n')}\n${minified}`);
             h.newText.set(`${LONG_NEW.join('\n')}\n${minified.replace('p59', 'p60')}`);
         });
-        const wide = Array.from(viewer.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]')).find((line) => line.textContent!.startsWith('export const routes'))!;
-        expect(wide.scrollWidth).toBeGreaterThan(wide.clientWidth);
-        expect(getComputedStyle(wide).overflowX).toBe('auto');
+        expectOneSidewaysScroll(viewer);
 
         expect(host.mode()).toBe('split');
         expect(viewer.dataset['mode']).toBe('unified');
@@ -306,6 +336,13 @@ describe('DiffViewerComponent (browser)', () => {
         await page.viewport(1024, 768);
         await settle(fixture);
         expect(viewer.dataset['mode']).toBe('split');
+        // Side by side, the minified line is still wider than its half, and the halves meet at
+        // the same x on every row.
+        expectOneSidewaysScroll(viewer);
+        const dividers = Array.from(viewer.querySelectorAll('[data-slot="diff-viewer-cell"][data-side="new"]'), (cell) =>
+            Math.round(cell.getBoundingClientRect().left),
+        );
+        expect(new Set(dividers).size).toBe(1);
     });
 
     /** T-21 */

@@ -6,23 +6,40 @@
  */
 :host {
     --_gutter: var(--diff-gutter-width, 4ch);
+    --_text: 0px;
     color: var(--foreground);
 }
 
+/*
+ * Unwrapped, every text column is as wide as the longest line (--diff-line-chars, set by the
+ * viewer, plus the line padding), so all rows are one width and the body scrolls them sideways
+ * together; a row never scrolls on its own.
+ */
+:host(.diff-row-unwrapped) {
+    --_text: calc(var(--diff-line-chars, 0) * 1ch + 1rem * var(--_d, 1));
+    min-width: max-content;
+}
+
 :host(.diff-row-split) {
-    grid-template-columns: var(--_gutter) minmax(0, 1fr) var(--_gutter) minmax(0, 1fr);
+    grid-template-columns: var(--_gutter) minmax(var(--_text), 1fr) var(--_gutter) minmax(var(--_text), 1fr);
 }
 
 :host(.diff-row-unified) {
-    grid-template-columns: var(--_gutter) var(--_gutter) 2ch minmax(0, 1fr);
+    grid-template-columns: var(--_gutter) var(--_gutter) 2ch minmax(var(--_text), 1fr);
 }
 
 :host(.diff-row-split.diff-row-bare) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(var(--_text), 1fr) minmax(var(--_text), 1fr);
 }
 
 :host(.diff-row-unified.diff-row-bare) {
-    grid-template-columns: 2ch minmax(0, 1fr);
+    grid-template-columns: 2ch minmax(var(--_text), 1fr);
+}
+
+/* Where navigation landed, shown without focus: a tap moves focus but draws no focus ring. */
+:host([data-current]) {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
 }
 
 .diff-gutter {

@@ -4,6 +4,7 @@
   [attr.data-mode]="effectiveMode()"
   [attr.dir]="dir()"
   [style.--diff-gutter-width]="gutterWidth()"
+  [style.--diff-line-chars]="lineChars()"
 >
   @if (hasCustomHeader()) {
     <ng-content select="ui-diff-viewer-header" />
@@ -79,21 +80,23 @@
 
   <section
     data-slot="diff-viewer-body"
-    class="diff-viewer-body min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    [class]="bodyClasses()"
     [attr.tabindex]="virtual() ? null : 0"
     [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
     @if (virtual()) {
-      <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" class="h-full">
+      <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrap() ? 'h-full' : 'h-full overflow-x-auto'">
         <ng-template uiVirtualItem let-line>
           <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
         </ng-template>
       </ui-virtual-scroll>
     } @else {
-      @for (line of lines(); track line.id) {
-        <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
-      } @empty {
-        <p data-slot="diff-viewer-empty" class="diff-viewer-empty text-sm text-muted-foreground">{{ t().noChanges }}</p>
-      }
+      <div data-slot="diff-viewer-lines" [class]="wrap() ? 'grid' : 'grid w-max min-w-full'">
+        @for (line of lines(); track line.id) {
+          <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
+        } @empty {
+          <p data-slot="diff-viewer-empty" class="diff-viewer-empty text-sm text-muted-foreground">{{ t().noChanges }}</p>
+        }
+      </div>
     }
   </section>
 
@@ -145,6 +148,7 @@
       [wordDiff]="wordDiff()"
       [lineNumbers]="lineNumbers()"
       [wrap]="wrap()"
+      [current]="line.change !== undefined && line.change === changeIndex()"
       [t]="t()"
     />
   }
