@@ -609,9 +609,11 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(builder.issues().map((i) => i.code)).toEqual(['reversedRange', 'unknownField', 'missingValue']);
 
         // The message describes the focusable control the issue is about: the value's text boxes, or the field picker.
+        // Resolved as assistive technology resolves it: a list of ids separated by whitespace.
         const message = (control: HTMLElement) => {
-            const id = control.getAttribute('aria-describedby');
-            return id && control.getAttribute('aria-invalid') === 'true' ? (fixture.nativeElement as HTMLElement).querySelector(`#${CSS.escape(id)}`)?.textContent?.trim() : undefined;
+            const ids = control.getAttribute('aria-describedby');
+            const text = (id: string) => (fixture.nativeElement as HTMLElement).querySelector(`#${CSS.escape(id)}`)?.textContent?.trim() ?? '';
+            return ids && control.getAttribute('aria-invalid') === 'true' ? ids.split(/\s+/).map(text).join(' ') : undefined;
         };
         const valueControls = (n: number) => Array.from(all(fixture, '[data-slot="query-condition"]')[n - 1].querySelectorAll<HTMLElement>('[data-slot="query-value"] input'));
         expect(valueControls(1).map(message)).toEqual([undefined]);
@@ -641,10 +643,10 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(builder.issues()).toEqual([]);
         expect(all(fixture, '[aria-invalid]')).toEqual([]);
 
-        // A served id may be any value, 0 included: its row still carries its issue.
-        fixture.componentInstance.query.set(group('and', [{ id: 0, type: 'condition', field: 'country', operator: 'in', value: [] } as unknown as QueryCondition]));
+        // A served id may be any value, 0 or text with a space included: its row still carries its issue.
+        fixture.componentInstance.query.set(group('and', [0, 'country rule'].map((id) => ({ id, type: 'condition', field: 'country', operator: 'in', value: [] }) as unknown as QueryCondition)));
         await settle(fixture);
-        expect(valueControls(1).map(message)).toEqual(['Enter a value']);
+        expect([...valueControls(1), ...valueControls(2)].map(message)).toEqual(['Enter a value', 'Enter a value']);
 
         // A served operator named like an Object.prototype member is shown as written, not as a function.
         fixture.componentInstance.query.set(group('and', [{ ...cond('name', 'contains', 'x'), operator: 'constructor' as QueryOperator }]));

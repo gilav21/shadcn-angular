@@ -4410,8 +4410,8 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 44396,
-      "lines": 754
+      "bytes": 44673,
+      "lines": 756
     },
     "query-builder/query-builder.component.ts": {
       "bytes": 14290,
@@ -4450,8 +4450,8 @@
       "lines": 48
     },
     "query-builder/sub/query-condition.component.ts": {
-      "bytes": 3763,
-      "lines": 84
+      "bytes": 3875,
+      "lines": 85
     },
     "query-builder/sub/query-control-issue.directive.ts": {
       "bytes": 2502,

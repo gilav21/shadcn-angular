@@ -66,7 +66,8 @@ export class QueryConditionComponent {
         const issue = this.issue();
         return issue ? this.builder.issueMessage(issue, this.condition()) : '';
     });
-    protected readonly issueElementId = computed(() => `${this.builder.idPrefix}-issue-${this.id()}`);
+    // Encoded: a rule id is free text, and a space would split aria-describedby's id list.
+    protected readonly issueElementId = computed(() => `${this.builder.idPrefix}-issue-${encodeURIComponent(this.id())}`);
 
     protected operatorLabel(operator: QueryOperator): string {
         return this.builder.operatorLabel(this.field()?.type, operator);
