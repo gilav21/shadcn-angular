@@ -9590,8 +9590,14 @@
         {
           "name": "mask",
           "type": "unknown",
-          "description": "The mask pattern, where `9` accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`.",
+          "description": "The mask pattern, where `9` (or `0`) accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`. Every other character is a literal. A `?` ends the required part: what follows it may be left empty (`(999) 999-9999? x99999`).",
           "default": "'', { alias: 'uiInputMask' }"
+        },
+        {
+          "name": "requireComplete",
+          "type": "boolean",
+          "description": "Make the control invalid (`maskIncomplete`) while the field holds some input but not every required slot is filled. An empty field stays valid: that is for `required` to judge.",
+          "default": "false"
         },
         {
           "name": "showMaskTyped",
@@ -9602,11 +9608,17 @@
         {
           "name": "slotChar",
           "type": "string",
-          "description": "Placeholder character shown for a slot that has not been filled yet.",
+          "description": "Placeholder character shown for a slot that has not been filled yet. Use one the slots do not accept: a `0` on a digit mask reads back as a typed zero.",
           "default": "'_'"
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "name": "unmaskedChange",
+          "type": "string",
+          "description": "Emits the characters typed into the slots, without the literals, each time they change."
+        }
+      ],
       "methods": []
     },
     {

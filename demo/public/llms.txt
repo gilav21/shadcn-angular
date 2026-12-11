@@ -2009,7 +2009,8 @@ Directive that formats input text against a pattern (phone, date, card numbers).
 - Category: form
 - Depends on: `input`
 - npm dependencies: none
-- Inputs: `mask: unknown = '', { alias: 'uiInputMask' }`, `showMaskTyped: boolean = false`, `slotChar: string = '_'`
+- Inputs: `mask: unknown = '', { alias: 'uiInputMask' }`, `requireComplete: boolean = false`, `showMaskTyped: boolean = false`, `slotChar: string = '_'`
+- Outputs: `unmaskedChange: string`
 
 ```html
 <div uiInputMask></div>
