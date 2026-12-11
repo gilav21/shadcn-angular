@@ -68,7 +68,9 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
     private ngControl: NgControl | null = null;
     private readonly uiInput = inject(InputComponent, { optional: true, self: true });
 
-    private readonly slots = signal<readonly string[]>([]);
+    /** What the field holds, kept as text so the slots follow a mask that changes under it. */
+    private readonly field = signal({ text: '', afterDeletion: false });
+    private readonly slots = computed(() => this.fill(this.field().text, this.field().afterDeletion));
     /** The data in the field without its literals: `5551234567` for `(555) 123-4567`. */
     readonly unmaskedValue = computed(() => this.slots().join(''));
     /** Whether every required slot of the mask is filled. */
@@ -178,12 +180,12 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
         // Any other write is the form's: an echo is only the one that follows a user edit.
         this.userText = null;
         if (current === '' || current === null || current === undefined) {
-            this.record(this.fill('', false));
+            this.record('', false);
             return;
         }
         if (typeof current !== 'string') return;
         const rendered = this.render(this.fill(current, false));
-        this.record(rendered.slots);
+        this.record(rendered.text, false);
         if (rendered.text === current) return;
         this.inputElement.value = rendered.text;
         // Silent on purpose: formatting a programmatic write is not a user edit, so the control must not turn dirty.
@@ -192,7 +194,7 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
     }
 
     private show(rendered: Rendered): void {
-        this.record(rendered.slots);
+        this.record(rendered.text, false);
         this.inputElement.value = rendered.text;
     }
 
@@ -202,7 +204,7 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
         const deleted = inputType.startsWith('delete');
         const slots = this.fill(value, deleted);
         const rendered = this.render(slots);
-        this.record(slots);
+        this.record(value, deleted);
 
         // A deletion is never typed back: literals it removed stay removed (re-adding them would make
         // Backspace a no-op), and with no data left the field is empty.
@@ -231,9 +233,9 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
         }
     }
 
-    private record(slots: readonly string[]): void {
+    private record(text: string, afterDeletion: boolean): void {
         const before = this.unmaskedValue();
-        this.slots.set(slots);
+        this.field.set({ text, afterDeletion });
         const after = this.unmaskedValue();
         if (this.ready && after !== before) this.unmaskedChange.emit(after);
     }

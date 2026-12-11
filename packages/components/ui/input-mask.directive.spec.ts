@@ -174,6 +174,16 @@ describe('InputMaskDirective data and literals', () => {
         expect(fixture.componentInstance.changes.at(-1)).toBe('');
     });
 
+    it('re-reads the data it holds when the mask changes under it', () => {
+        setMask('(999) 999-9999');
+        typeEach('5551234567');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('5551234567');
+
+        setMask('99-99');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('5551');
+        expect(fixture.componentInstance.directive().complete()).toBe(true);
+    });
+
     it('leaves the subscribers of the control alone while completeness is not enforced', async () => {
         const other = TestBed.createComponent(MaskDataHostComponent);
         let emissions = 0;
