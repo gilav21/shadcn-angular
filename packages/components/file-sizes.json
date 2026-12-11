@@ -2629,6 +2629,90 @@
       "bytes": 39,
       "lines": 1
     },
+    "form-renderer/__fixtures__/contact-he.ts": {
+      "bytes": 1674,
+      "lines": 29
+    },
+    "form-renderer/__fixtures__/insurance-claim.ts": {
+      "bytes": 3430,
+      "lines": 59
+    },
+    "form-renderer/__fixtures__/job-application.ts": {
+      "bytes": 3265,
+      "lines": 50
+    },
+    "form-renderer/form-renderer.bindings.ts": {
+      "bytes": 4506,
+      "lines": 94
+    },
+    "form-renderer/form-renderer.component.browser.spec.ts": {
+      "bytes": 7917,
+      "lines": 171
+    },
+    "form-renderer/form-renderer.component.css": {
+      "bytes": 2811,
+      "lines": 85
+    },
+    "form-renderer/form-renderer.component.html": {
+      "bytes": 3273,
+      "lines": 72
+    },
+    "form-renderer/form-renderer.component.spec.ts": {
+      "bytes": 48696,
+      "lines": 940
+    },
+    "form-renderer/form-renderer.component.ts": {
+      "bytes": 21820,
+      "lines": 473
+    },
+    "form-renderer/form-renderer.context.ts": {
+      "bytes": 3357,
+      "lines": 73
+    },
+    "form-renderer/form-renderer.directives.ts": {
+      "bytes": 2385,
+      "lines": 57
+    },
+    "form-renderer/form-renderer.locales.spec.ts": {
+      "bytes": 1626,
+      "lines": 26
+    },
+    "form-renderer/form-renderer.locales.ts": {
+      "bytes": 11530,
+      "lines": 234
+    },
+    "form-renderer/form-renderer.stories.ts": {
+      "bytes": 13972,
+      "lines": 294
+    },
+    "form-renderer/form-renderer.workload.spec.ts": {
+      "bytes": 5507,
+      "lines": 119
+    },
+    "form-renderer/index.ts": {
+      "bytes": 374,
+      "lines": 8
+    },
+    "form-renderer/sub/form-renderer-actions.component.ts": {
+      "bytes": 797,
+      "lines": 19
+    },
+    "form-renderer/sub/form-renderer-field.component.css": {
+      "bytes": 135,
+      "lines": 6
+    },
+    "form-renderer/sub/form-renderer-field.component.html": {
+      "bytes": 7373,
+      "lines": 141
+    },
+    "form-renderer/sub/form-renderer-field.component.ts": {
+      "bytes": 16674,
+      "lines": 359
+    },
+    "form-renderer/sub/form-renderer-section.component.ts": {
+      "bytes": 1384,
+      "lines": 35
+    },
     "funnel-chart/funnel-chart.component.browser.spec.ts": {
       "bytes": 1280,
       "lines": 32
@@ -2834,8 +2918,8 @@
       "lines": 2
     },
     "index.ts": {
-      "bytes": 6250,
-      "lines": 185
+      "bytes": 6364,
+      "lines": 188
     },
     "infinite-canvas/addons/node-editor-context-menu/index.ts": {
       "bytes": 156,
@@ -7302,6 +7386,22 @@
     "flip.ts": {
       "bytes": 4026,
       "lines": 122
+    },
+    "form-schema-reactive.spec.ts": {
+      "bytes": 2619,
+      "lines": 43
+    },
+    "form-schema-reactive.ts": {
+      "bytes": 1622,
+      "lines": 27
+    },
+    "form-schema.spec.ts": {
+      "bytes": 37386,
+      "lines": 584
+    },
+    "form-schema.ts": {
+      "bytes": 52679,
+      "lines": 1098
     },
     "grapheme.ts": {
       "bytes": 2422,

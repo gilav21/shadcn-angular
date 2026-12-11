@@ -6920,5 +6920,68 @@
       "number-input",
       "select"
     ]
+  },
+  "form-renderer": {
+    "name": "form-renderer",
+    "category": "form",
+    "description": "Renders a JSON form schema as a working form: library controls per field type, validation, conditional fields, sections and steps.",
+    "tags": [
+      "form",
+      "schema",
+      "dynamic-form",
+      "form-builder",
+      "validation"
+    ],
+    "files": [
+      "form-renderer/index.ts",
+      "form-renderer/form-renderer.bindings.ts",
+      "form-renderer/form-renderer.component.css",
+      "form-renderer/form-renderer.component.html",
+      "form-renderer/form-renderer.component.ts",
+      "form-renderer/form-renderer.context.ts",
+      "form-renderer/form-renderer.directives.ts",
+      "form-renderer/form-renderer.locales.ts",
+      "form-renderer/sub/form-renderer-actions.component.ts",
+      "form-renderer/sub/form-renderer-field.component.css",
+      "form-renderer/sub/form-renderer-field.component.html",
+      "form-renderer/sub/form-renderer-field.component.ts",
+      "form-renderer/sub/form-renderer-section.component.ts"
+    ],
+    "libFiles": [
+      "form-schema-reactive.ts",
+      "form-schema.ts",
+      "i18n/i18n.token.ts",
+      "i18n/i18n.types.ts",
+      "i18n/i18n.utils.ts",
+      "i18n/index.ts",
+      "query.ts"
+    ],
+    "dependencies": [
+      "button",
+      "checkbox",
+      "chip-list",
+      "color-picker",
+      "component-outlet",
+      "currency-input",
+      "date-picker",
+      "duration-input",
+      "field",
+      "file-upload",
+      "input",
+      "input-otp",
+      "number-input",
+      "phone-input",
+      "radio-group",
+      "rating",
+      "select",
+      "separator",
+      "signature-pad",
+      "slider",
+      "stepper",
+      "switch",
+      "textarea",
+      "time-picker",
+      "toggle-group"
+    ]
   }
 }

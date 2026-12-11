@@ -317,6 +317,7 @@ export class AppComponent {
     { id: 'faq', name: 'FAQ', category: 'Blocks', icon: '❓' },
     { id: 'pricing', name: 'Pricing', category: 'Blocks', icon: '💳' },
     { id: 'diff-viewer', name: 'Diff Viewer', category: 'Data Display', icon: '🔀' },
+    { id: 'form-renderer', name: 'Form Renderer', category: 'Inputs', icon: '📝' },
   ];
 
   readonly categories = computed(() => {

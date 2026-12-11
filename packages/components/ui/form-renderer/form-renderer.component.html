@@ -1,0 +1,72 @@
+<form [class]="classes()" data-slot="form-renderer" novalidate (submit)="onSubmit($event)" (reset)="onReset($event)">
+  @if (issues().length > 0) {
+    <section data-slot="form-renderer-issues" class="rounded-md border border-destructive text-sm">
+      <p class="font-medium text-destructive">{{ issuesTitle() }}</p>
+      <ul class="list-disc ps-5">
+        @for (issue of issues(); track $index) {
+          <li><code>{{ issue.path || '(schema)' }}</code> — {{ issue.message }}</li>
+        }
+      </ul>
+    </section>
+  } @else {
+    @if (title()) {
+      <h2 data-slot="form-renderer-title" class="text-lg font-semibold">{{ title() }}</h2>
+    }
+    @if (description()) {
+      <p data-slot="form-renderer-description" class="text-sm text-muted-foreground">{{ description() }}</p>
+    }
+    @if (stepped()) {
+      <ui-stepper [steps]="stepConfigs()" [activeStep]="activeStep()" [linear]="true" (stepChange)="onStepChange($event)" />
+    }
+    <div data-slot="form-renderer-nodes" tabindex="-1" class="outline-none">
+      <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ $implicit: currentNodes() }" />
+    </div>
+    <div data-slot="form-renderer-actions">
+      @if (stepped() && activeStep() > 0) {
+        <ui-button data-slot="form-renderer-back" type="button" variant="outline" [disabled]="formDisabled()" (clicked)="previousStep()">{{ t().back }}</ui-button>
+      }
+      @if (stepped() && !lastStep()) {
+        <ui-button data-slot="form-renderer-next" type="submit" [disabled]="formDisabled()">{{ t().next }}</ui-button>
+      } @else if (customActions()) {
+        <ng-content select="ui-form-renderer-actions" />
+      } @else {
+        <ui-button data-slot="form-renderer-submit" type="submit" [disabled]="formDisabled()">{{ submitText() }}</ui-button>
+      }
+      @if (showReset() && !showCustomActions()) {
+        <ui-button data-slot="form-renderer-reset" type="reset" variant="outline" [disabled]="formDisabled()">{{ t().reset }}</ui-button>
+      }
+    </div>
+  }
+  <p data-slot="form-renderer-summary" aria-live="polite" class="text-sm">{{ announcement() }}</p>
+  <p data-slot="form-renderer-step-status" aria-live="polite" class="sr-only">{{ stepStatus() }}</p>
+</form>
+
+<ng-template #nodeList let-nodes>
+  @for (node of nodes; track $index) {
+    @switch (node.kind) {
+      @case ('field') {
+        @if (modelOf(node); as fieldModel) {
+          @if (fieldModel.visible()) {
+            <ui-form-renderer-field [model]="fieldModel" />
+          }
+        }
+      }
+      @case ('section') {
+        <ui-form-renderer-section [title]="text(node.title)" [description]="text(node.description)">
+          <div data-slot="form-renderer-grid" [attr.data-columns]="node.columns ?? 1">
+            <ng-container [ngTemplateOutlet]="nodeList" [ngTemplateOutletContext]="{ $implicit: node.nodes }" />
+          </div>
+        </ui-form-renderer-section>
+      }
+      @case ('heading') {
+        <h3 data-slot="form-renderer-heading" class="text-base font-semibold">{{ text(node.text) }}</h3>
+      }
+      @case ('text') {
+        <p data-slot="form-renderer-text" class="text-sm text-muted-foreground">{{ text(node.text) }}</p>
+      }
+      @case ('divider') {
+        <ui-separator />
+      }
+    }
+  }
+</ng-template>

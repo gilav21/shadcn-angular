@@ -1,0 +1,473 @@
+import {
+    afterNextRender,
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    contentChild,
+    contentChildren,
+    effect,
+    ElementRef,
+    forwardRef,
+    inject,
+    Injector,
+    input,
+    model,
+    output,
+    signal,
+    untracked,
+} from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { NG_VALUE_ACCESSOR, type ControlValueAccessor } from '@angular/forms';
+import {
+    collectFields,
+    compileFormSchema,
+    defaultFormValue,
+    withFormDefaults,
+    pruneHiddenValues,
+    resolveLocalizedText,
+    validateFormSchema,
+    visibleValueReader,
+    type CompiledFormSchema,
+    type FormCustomValidator,
+    type FormErrors,
+    type FormFieldTypeDefinition,
+    type FormNode,
+    type FormSchema,
+    type FormValidateOptions,
+    type FormValue,
+    type LocalizedText,
+} from '../../lib/form-schema';
+import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
+import { cn } from '../../lib/utils';
+import { ButtonComponent } from '../button';
+import { SeparatorComponent } from '../separator';
+import { StepperComponent, type StepConfig } from '../stepper';
+import { FORM_RENDERER, FormFieldModel, type FormFieldModelHost, type FormRendererContext } from './form-renderer.context';
+import { FormFieldTemplateDirective } from './form-renderer.directives';
+import { FormRendererActionsComponent } from './sub/form-renderer-actions.component';
+import { FORM_RENDERER_LOCALES, formRendererMessages, pluralForm, type FormRendererLocale, type FormRendererPlural } from './form-renderer.locales';
+import { FormRendererFieldComponent } from './sub/form-renderer-field.component';
+import { FormRendererSectionComponent } from './sub/form-renderer-section.component';
+
+let rendererCount = 0;
+
+const NO_FIELD_TYPES: readonly FormFieldTypeDefinition[] = [];
+/**
+ * Languages written right to left. A locale with a word table says so itself
+ * (`rtl`); this covers one without (`fa`, `ur`), whose schema text still shows.
+ */
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur', 'ps', 'sd', 'ug', 'yi', 'dv', 'ckb']);
+const NO_VALIDATORS: Readonly<Record<string, FormCustomValidator>> = {};
+
+/** Elements a keyboard user can land on, for moving focus to the first invalid field. */
+const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Renders a {@link FormSchema} with the library's own controls, owns the
+ * form's value and validation, and emits the submission.
+ *
+ * ```html
+ * <ui-form-renderer [schema]="schema" [(value)]="answers" (formSubmit)="save($event)" />
+ * ```
+ *
+ * `value` is a `model()`, which makes the renderer a Signal Forms
+ * `FormValueControl` without importing `@angular/forms/signals`.
+ */
+@Component({
+    selector: 'ui-form-renderer',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [NgTemplateOutlet, ButtonComponent, SeparatorComponent, StepperComponent, FormRendererFieldComponent, FormRendererSectionComponent],
+    templateUrl: './form-renderer.component.html',
+    styleUrl: './form-renderer.component.css',
+    providers: [
+        { provide: FORM_RENDERER, useExisting: forwardRef(() => FormRendererComponent) },
+        { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => FormRendererComponent), multi: true },
+    ],
+    host: { class: 'block', '[attr.dir]': 'dir()' },
+})
+export class FormRendererComponent implements FormRendererContext, ControlValueAccessor {
+    /** The form to render. A schema with mistakes shows the dev panel listing them instead of the form. */
+    readonly schema = input.required<FormSchema>();
+    /** The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults. */
+    readonly value = model<FormValue>({});
+    /** Disables every control. */
+    readonly disabled = input(false);
+    /** Custom field types, rendered through `UiComponentOutletDirective`. */
+    readonly fieldTypes = input<readonly FormFieldTypeDefinition[]>(NO_FIELD_TYPES);
+    /** Named functions for the schema's `custom` validators. */
+    readonly validators = input<Readonly<Record<string, FormCustomValidator>>>(NO_VALIDATORS);
+    /** Submit hidden fields' values too, instead of only the visible fields'. */
+    readonly keepHiddenValues = input(false);
+    /** The submit button's text; the locale's word by default. */
+    readonly submitLabel = input<string>();
+    /** Show a reset button beside submit. */
+    readonly showReset = input(false);
+    /** The renderer's words, and the language `LocalizedText` in the schema resolves to. RTL locales mirror the form. */
+    readonly locale = input<LocaleInput<FormRendererLocale>>();
+    /** Extra classes for the `<form>`. */
+    readonly class = input('');
+
+    /** A valid submission: the visible fields' values (all values with `keepHiddenValues`). */
+    readonly formSubmit = output<FormValue>();
+    /** Emits whenever the form turns valid or invalid. */
+    readonly validityChange = output<boolean>();
+
+    readonly idPrefix = `form-renderer-${++rendererCount}`;
+    private readonly i18n = createLocaleBindings(this.locale, FORM_RENDERER_LOCALES);
+    protected readonly t = this.i18n.t;
+    protected readonly dir = computed<'rtl' | null>(() => {
+        if (this.i18n.dir()) return 'rtl';
+        return RTL_LANGUAGES.has(this.textLocale().split(/[-_]/)[0]) ? 'rtl' : null;
+    });
+    /**
+     * The language schema text resolves to: the requested locale, even one the
+     * renderer has no word table for (`it`, `pt-PT`), so a schema can carry
+     * languages the UI words do not.
+     */
+    readonly textLocale = computed(() => {
+        const requested = this.locale();
+        if (typeof requested === 'string') return requested;
+        return requested?.code ?? this.t().code;
+    });
+
+    /** Disabled by a parent form (Reactive Forms `disable()`). */
+    protected readonly parentDisabled = signal(false);
+    readonly formDisabled = computed(() => this.disabled() || this.parentDisabled());
+    private readonly rebuilds = signal(0);
+    readonly generation = this.rebuilds.asReadonly();
+    readonly strings = this.i18n.t;
+    private readonly templates = contentChildren(FormFieldTemplateDirective);
+    /** The last `uiFormField` template for a type wins. */
+    readonly fieldTemplates = computed(() => new Map(this.templates().map((directive) => [directive.type(), directive.template])));
+    /** Whether the consumer projected `<ui-form-renderer-actions>` in place of the submit and reset buttons. */
+    private readonly actions = contentChild(FormRendererActionsComponent);
+    protected readonly customActions = computed(() => this.actions() !== undefined);
+    /** Where the custom actions show: in place of submit, so on a stepped form only on the last step. */
+    protected readonly showCustomActions = computed(() => this.customActions() && (!this.stepped() || this.lastStep()));
+    private onChange: (value: FormValue) => void = () => undefined;
+    private onTouched: () => void = () => undefined;
+    /** The last value the renderer itself produced; any other value was written from outside. */
+    private produced: FormValue | undefined;
+    protected readonly announcement = signal('');
+    /** The step just moved to, spoken but not shown: the stepper already shows it. */
+    protected readonly stepStatus = signal('');
+
+    private readonly step = signal(0);
+    /** The step shown, for a schema with `steps`. Moves only through {@link nextStep} (which checks the step), {@link previousStep} and a submit. */
+    readonly activeStep = this.step.asReadonly();
+    protected readonly stepped = computed(() => Array.isArray(this.schema().steps));
+    protected readonly stepConfigs = computed<StepConfig[]>(() =>
+        (this.schema().steps ?? []).map((step, index) => ({
+            value: String(index),
+            title: this.text(step.title),
+            description: this.text(step.description) || undefined,
+        })),
+    );
+    protected readonly lastStep = computed(() => this.activeStep() >= this.stepConfigs().length - 1);
+    /** The nodes on screen: the whole form, or the active step's. */
+    protected readonly currentNodes = computed<readonly FormNode[]>(() => {
+        const schema = this.schema();
+        return schema.steps ? (schema.steps[this.activeStep()]?.nodes ?? []) : (schema.nodes ?? []);
+    });
+    /** Field keys per step, in order. */
+    private readonly stepKeys = computed(() => (this.schema().steps ?? []).map((step) => collectFields(step.nodes).map((field) => field.key)));
+
+    /** Mistakes in `schema`; any at all replace the form with the dev panel. */
+    readonly issues = computed(() => validateFormSchema(this.schema(), { fieldTypes: this.fieldTypes() }));
+    private readonly compiled = computed(() => compileFormSchema(this.schema(), this.fieldTypes()));
+
+    private readonly read = visibleValueReader(
+        (key) => this.models().get(key)?.visible() ?? true,
+        (key) => this.models().get(key)?.value(),
+    );
+    private readonly visibleValue = computed(() =>
+        Object.fromEntries(Object.entries(this.value()).filter(([key]) => this.models().get(key)?.visible() !== false)),
+    );
+    private readonly validateOptions = computed<FormValidateOptions>(() => ({
+        validators: this.validators(),
+        messages: formRendererMessages(this.t()),
+        locale: this.textLocale(),
+        fieldTypes: this.fieldTypes(),
+    }));
+    private readonly modelHost: FormFieldModelHost = {
+        value: this.value,
+        read: this.read,
+        visibleValue: () => this.visibleValue(),
+        validateOptions: this.validateOptions,
+    };
+    /** One live model per field key, rebuilt only when the schema or the field types change. */
+    private readonly models = computed(() => {
+        const compiled = this.compiled();
+        return new Map(compiled.fields.map((field, index) => [field.node.key, new FormFieldModel(field, index, this.modelHost)]));
+    });
+
+    /** Every visible, enabled field that fails a check, by key. Empty while the schema has issues. */
+    readonly errors = computed<FormErrors>(() => {
+        if (this.issues().length > 0) return {};
+        const errors: FormErrors = {};
+        for (const [key, fieldModel] of this.models()) {
+            const list = fieldModel.errors();
+            if (list.length > 0) errors[key] = [...list];
+        }
+        return errors;
+    });
+    /** Whether the value passes every check. A schema with issues is never valid. */
+    readonly valid = computed(() => this.issues().length === 0 && Object.keys(this.errors()).length === 0);
+
+    protected readonly classes = computed(() => cn('min-w-0', this.class()));
+    protected readonly title = computed(() => this.text(this.schema().title));
+    protected readonly description = computed(() => this.text(this.schema().description));
+    protected readonly submitText = computed(() => this.submitLabel() ?? this.t().submit);
+    protected readonly issuesTitle = computed(() => this.counted(this.t().schemaIssues, this.issues().length));
+
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly injector = inject(Injector);
+    private renderedSchema: CompiledFormSchema | null = null;
+
+    /** Normalizes the value whenever the schema changes: defaults filled, a replaced schema's stale keys dropped. */
+    protected readonly normalizeValue = effect(() => {
+        const compiled = this.compiled();
+        if (this.issues().length > 0) return;
+        untracked(() => this.normalize(compiled));
+    });
+    /** Controls that cannot be cleared (radio, file, tags) follow an outside write only when rebuilt. */
+    protected readonly rebuildOnOutsideWrite = effect(() => {
+        const value = this.value();
+        // An equal copy (a store, a spread in a valueChange handler) is not a new value: rebuilding would drop focus.
+        if (this.produced !== undefined && sameValue(value, this.produced)) {
+            this.produced = value;
+            return;
+        }
+        const first = this.produced === undefined;
+        this.produced = value;
+        if (!first) untracked(() => this.rebuilds.update((count) => count + 1));
+    });
+    protected readonly reportValidity = effect(() => {
+        const valid = this.valid();
+        untracked(() => this.validityChange.emit(valid));
+    });
+
+    /** Resolves schema text in the renderer's language. */
+    protected text(value: LocalizedText | undefined): string {
+        return resolveLocalizedText(value, this.textLocale());
+    }
+
+    /** The live model of a field node, for the template. */
+    protected modelOf(node: FormNode): FormFieldModel | undefined {
+        return node.kind === 'field' ? this.models().get(node.key) : undefined;
+    }
+
+    setFieldValue(key: string, value: unknown): void {
+        this.value.update((current) => ({ ...current, [key]: value }));
+        this.produced = this.value();
+        this.onChange(this.value());
+    }
+
+    touchField(key: string): void {
+        this.models().get(key)?.touched.set(true);
+        this.onTouched();
+    }
+
+    /**
+     * ControlValueAccessor: a value from a parent form. Keys it lacks show their
+     * defaults; they are not reported back, so the control stays pristine. A
+     * value equal to the current one (the renderer's own edit echoed back) is
+     * ignored, so an edit emits once. `null` (a reset control) is an empty form
+     * shown as a fresh one: errors and summary hidden, back on the first step.
+     * A non-null reset (`nonNullable`, `reset(value)`) cannot be told from any
+     * other write: call the renderer's `reset()` for a fresh form instead.
+     */
+    writeValue(value: unknown): void {
+        if (value === null || value === undefined) this.restart();
+        const next = withFormDefaults(this.schema(), value, this.fieldTypes());
+        if (!sameValue(next, this.value())) this.value.set(next);
+    }
+
+    registerOnChange(fn: (value: FormValue) => void): void {
+        this.onChange = fn;
+    }
+
+    registerOnTouched(fn: () => void): void {
+        this.onTouched = fn;
+    }
+
+    setDisabledState(isDisabled: boolean): void {
+        this.parentDisabled.set(isDisabled);
+    }
+
+    /** Shows every field's errors, as a submit does, and marks a parent form's control touched. */
+    markAllTouched(): void {
+        for (const fieldModel of this.models().values()) fieldModel.touched.set(true);
+        this.onTouched();
+    }
+
+    /**
+     * Checks the active step: shows its errors and blocks, or moves to the
+     * next step and announces it. Returns whether it moved.
+     */
+    nextStep(): boolean {
+        if (this.lastStep()) return false;
+        const keys = this.stepKeys()[this.activeStep()] ?? [];
+        if (!this.checkFields(keys)) return false;
+        this.showStep(this.activeStep() + 1);
+        return true;
+    }
+
+    /** Moves to the previous step without checking anything. */
+    previousStep(): void {
+        if (this.activeStep() > 0) this.showStep(this.activeStep() - 1);
+    }
+
+    /**
+     * Validates and, when valid, emits {@link formSubmit}. With errors it shows
+     * them all, announces how many fields need attention and moves focus to
+     * the first. Returns whether the form was submitted.
+     */
+    submit(): boolean {
+        this.markAllTouched();
+        if (!this.valid()) {
+            const errors = this.errors();
+            const firstStep = this.stepKeys().findIndex((keys) => keys.some((key) => key in errors));
+            if (firstStep >= 0 && firstStep !== this.activeStep()) {
+                this.step.set(firstStep);
+                this.stepStatus.set(this.stepText(firstStep));
+            }
+            this.reportErrors(Object.keys(errors).length);
+            return false;
+        }
+        const value = this.value();
+        this.formSubmit.emit(this.keepHiddenValues() ? { ...value } : pruneHiddenValues(this.schema(), value, this.fieldTypes()));
+        this.announcement.set(this.t().submitted);
+        return true;
+    }
+
+    /**
+     * Restores every field's default and hides the errors again. The reset is
+     * the user's edit, so a parent form's control receives it and turns dirty.
+     */
+    reset(): void {
+        this.value.set(defaultFormValue(this.schema(), this.fieldTypes()));
+        this.produced = this.value();
+        this.onChange(this.value());
+        this.restart();
+        this.rebuilds.update((count) => count + 1);
+    }
+
+    /** Moves focus into the first field that shows an error, in document order. Returns whether one was found. */
+    focusFirstInvalid(): boolean {
+        return focusWithin(this.host.nativeElement.querySelector('[data-slot="form-renderer-field"][data-invalid]'));
+    }
+
+    protected onSubmit(event: Event): void {
+        // The renderer may sit inside a consumer's own <form>: its submit is not theirs.
+        event.preventDefault();
+        event.stopPropagation();
+        // Projected actions are the consumer's buttons: a disabled form must refuse them itself.
+        if (this.formDisabled()) return;
+        // Before the last step, Enter and the Next button both submit the form element: they mean "next".
+        if (this.stepped() && !this.lastStep()) this.nextStep();
+        else this.submit();
+    }
+
+    /** A click on the stepper: linear, so it only ever goes back to a step already passed. */
+    protected onStepChange(index: number): void {
+        this.showStep(index);
+    }
+
+    /** Touches `keys`; when any has an error, announces how many and focuses the first. Returns whether all are valid. */
+    private checkFields(keys: readonly string[]): boolean {
+        for (const key of keys) this.touchField(key);
+        const errors = this.errors();
+        const invalid = keys.filter((key) => key in errors).length;
+        if (invalid > 0) this.reportErrors(invalid);
+        return invalid === 0;
+    }
+
+    /**
+     * Shows step `index`, announces it and moves focus into its first field:
+     * the button or input that had focus may not exist on the new step.
+     */
+    private showStep(index: number): void {
+        this.step.set(index);
+        this.stepStatus.set(this.stepText(index));
+        // The last step's error count does not describe this one.
+        this.announcement.set('');
+        afterNextRender(() => {
+            const nodes = this.host.nativeElement.querySelector<HTMLElement>('[data-slot="form-renderer-nodes"]');
+            // A step of text only has nothing to focus: its container takes focus (tabindex -1) instead.
+            if (!focusWithin(nodes)) nodes?.focus();
+        }, { injector: this.injector });
+    }
+
+    /** Plural rules of the word table's language, which wrote `forms`, not of the requested tag. */
+    private counted(forms: FormRendererPlural, count: number): string {
+        return interpolate(pluralForm(forms, count, this.t().code), { count });
+    }
+
+    private stepText(index: number): string {
+        const steps = this.stepConfigs();
+        return interpolate(this.t().stepOf, { current: index + 1, total: steps.length, title: steps[index]?.title ?? '' });
+    }
+
+    /** Announces how many fields need attention, then focuses the first of them once it is rendered. */
+    private reportErrors(count: number): void {
+        const summary = this.counted(this.t().errorSummary, count);
+        // Cleared first and set after the render, so a repeated submit with the same count is announced again.
+        this.announcement.set('');
+        afterNextRender(() => {
+            this.announcement.set(summary);
+            this.focusFirstInvalid();
+        }, { injector: this.injector });
+    }
+
+    /** Shows the form as new: no field touched, nothing announced, the first step. */
+    private restart(): void {
+        for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
+        this.announcement.set('');
+        this.stepStatus.set('');
+        this.step.set(0);
+    }
+
+    protected onReset(event: Event): void {
+        event.preventDefault();
+        event.stopPropagation();
+        if (this.formDisabled()) return;
+        this.reset();
+    }
+
+    private normalize(compiled: CompiledFormSchema): void {
+        const replaced = this.renderedSchema !== null && this.renderedSchema.schema !== compiled.schema;
+        this.renderedSchema = compiled;
+        const current = this.value();
+        const defaults = defaultFormValue(compiled.schema, this.fieldTypes());
+        if (replaced) {
+            this.step.set(0);
+            this.stepStatus.set('');
+        }
+        const next: FormValue = replaced ? {} : { ...current };
+        for (const [key, fallback] of Object.entries(defaults)) {
+            next[key] = Object.hasOwn(current, key) ? current[key] : fallback;
+        }
+        if (sameValue(current, next)) return;
+        this.value.set(next);
+        this.produced = next;
+        // Defaults filled in are not an edit. A replaced schema's value is: a parent form must hold it, and it turns dirty.
+        if (replaced) this.onChange(next);
+    }
+}
+
+/** Focuses the first element inside `root` that takes focus. Returns whether one did. */
+function focusWithin(root: Element | null): boolean {
+    // Array.from: a consumer's tsconfig may lack DOM.Iterable, where a NodeList cannot be iterated.
+    for (const candidate of Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])) {
+        candidate.focus();
+        if (candidate.ownerDocument.activeElement === candidate) return true;
+    }
+    return false;
+}
+
+/** Same keys holding the same values (by identity). */
+function sameValue(a: FormValue, b: FormValue): boolean {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]));
+}
