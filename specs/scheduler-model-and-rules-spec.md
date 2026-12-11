@@ -2073,3 +2073,92 @@ without adding an item is not gated (`worse()`, 8f).
 
 The reviewer's own mutation check: 30 mutants, 29 killed. The survivor is
 "`canOverride`'s `violations` holds the whole group" (finding 2's test gap).
+
+#### Task 8h — rules as data: `RuleConfig`, `compileRules`, `ruleToConfig`
+
+Decisions (spec gaps filled with the smallest reasonable behaviour):
+
+- *Every preset records how it was built.* `SchedulerRule.source?:
+  { preset, options }` (`RuleSource`), stamped by each preset factory
+  through `fromPreset` (`rule-kit.ts`). A factory that builds on another
+  (`noDoubleBooking` on `defineRule`, `freezeBefore` on `defineChangeRule`)
+  keeps its own name, because the outer stamp wins. `ruleToConfig` reads this;
+  a rule no preset built has no config.
+- *`compileRules` returns `{ rules, issues }`.* UC-50 says it "returns
+  `SchedulerRule<T>[]`" and that bad rows are "reported", without saying
+  where. Each issue carries the row `index`, a `code`, the option `path`
+  (`levels[0].atLeast`) and an English `message`.
+- *Codes:* `unknown-preset`, `unknown-field`, `unknown-action`,
+  `needs-function`, `unsupported-version`, `invalid`.
+- *Validation is a schema per preset, checked before any factory runs.* An
+  unknown option is reported, because a misspelt option (`minuts`) would
+  otherwise be silently ignored. A value of the wrong type or outside its
+  enum is `invalid`, at its path. A missing required option is `invalid`.
+  Factories never see a bad value, so they need no try/catch, and a rule's
+  `check` that throws is already isolated by `runRule`.
+- *`keyData` is not a `compileRules` option.* It is a `validateSchedule`
+  option already, and a `{ fromKey }` bound stays data in the compiled rule
+  and is read there.
+- *Queries.* Every item test is a `QueryGroup`:
+  - `when`, `select.when`;
+  - `onlyWhen`'s `allowed`, and `coveredBy`'s `items` and `by`;
+  - `defineRule`'s `streak.when`, and `ratio.numerator` / `ratio.denominator`.
+
+  Its shape is always checked. With the builder's `fields` option, its
+  fields, operators and values are checked too, and it compares by their
+  types (a date by its day). Without `fields`, a field is untyped, as
+  `compileQuery` reads it: no operator can be refused for a type nobody
+  gave. `getValue` reads a field (default `item[field]`).
+- *Function-only presets cannot compile.* `withinWindows`, `overlapPairs`,
+  `consecutive`, `linked`, `eligible` and `defineChangeRule` report
+  `needs-function` with the function's option as the path.
+- *Function-valued options of data presets.* `weight`, `custom`,
+  `levelsFor`, and a `{ weight }` total report `needs-function` when a
+  config holds them.
+- *Versions.* `RULE_CONFIG_VERSION = 1`. `schemaVersion` is the version
+  assumed for a row that names none. A version outside 1…current is
+  `unsupported-version`. `ruleToConfig` writes the current version.
+- *Sources.* A compiled rule's source is a `structuredClone` of the row's
+  JSON options, so `ruleToConfig(compileRules(x))` gives `x` back.
+  `ruleToConfig` turns a `Date` into its ISO time, and leaves out functions
+  and lists their paths in `excluded`.
+- *Imports.* `lib/scheduler` now imports `lib/query.ts`, which UC-50 names.
+  `node-only.spec.ts` allows exactly `../query`, and asserts that `query.ts`
+  imports nothing, so the scheduler lib stays Node-safe.
+
+Spec bugs: UC-50's signature (`returns SchedulerRule<T>[]`, `keyData` as a
+compile option); the issue codes and paths are unspecified.
+
+Gate: lint 0 errors; typecheck 0; CLI 2246 passed; scheduler 272 passed;
+`rule-config.ts` at 100% coverage, and every other scheduler lib file is
+still full. Sonar is deferred to the lead's wave gate.
+
+Mutation check (17 probes). First run: 15 killed, 2 survived.
+
+- *"Query compiled without the field types."* It survived because the
+  untyped path also compares numbers as numbers. A date condition
+  (`startsAt gte 2026-03-23`) now separates the two.
+- *"`or` read as `and`."* No valid `or` query was compiled. Test 1's query
+  is now an `or`.
+
+Both survivors were fixed by test inputs, and are killed on re-run.
+
+Fixing the first survivor also exposed a design flaw. Without `fields`,
+every field had been validated as text, which refuses `gt`/`lt`, yet the
+evaluator would have accepted them. The shape-only rule above replaced that.
+
+Killed:
+
+- unknown field ignored;
+- required option not checked;
+- the host's actions ignored;
+- a newer version accepted;
+- a query not validated;
+- `onlyWhen`'s query dropped;
+- a compiled rule losing its source;
+- functions kept in a config;
+- a `Date` not converted;
+- `fromKey` bounds rejected;
+- function-only presets let through;
+- level actions not checked;
+- factories not stamped.

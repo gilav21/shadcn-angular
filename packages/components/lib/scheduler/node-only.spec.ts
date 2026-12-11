@@ -4,7 +4,8 @@
  *
  * The default suite runs in the browser, where Angular and the DOM exist, so
  * running there proves nothing by itself. The proof is static: every module may
- * import only its siblings and may touch no browser global, which this test
+ * import only its siblings (and `lib/query.ts`, which imports nothing: rules
+ * as data read their queries with it, UC-50) and may touch no browser global, which this test
  * checks on the source text, so nothing can reach Angular or the DOM.
  *
  * The repo's Vitest config always loads a browser setup file, so the Node smoke
@@ -16,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 
 const sources = import.meta.glob(['./*.ts', '!./*.spec.ts'], { query: '?raw', import: 'default', eager: true });
 const modules = import.meta.glob(['./*.ts', '!./*.spec.ts'], { eager: true });
+const query = import.meta.glob('../query.ts', { query: '?raw', import: 'default', eager: true });
 
 /** Every import specifier of a module's source. */
 function importsOf(source: string): string[] {
@@ -29,11 +31,12 @@ describe('lib/scheduler without Angular', () => {
         expect(files.length).toBeGreaterThan(0);
         for (const file of files) {
             const source = String(sources[file]);
-            // Only sibling modules: no Angular, no other part of the library.
-            for (const specifier of importsOf(source)) expect(`${file} → ${specifier}`).toMatch(/ → \.\/[\w.-]+$/);
+            // Only sibling modules and the query library: no Angular, no other part of the library.
+            for (const specifier of importsOf(source)) expect(`${file} → ${specifier}`).toMatch(/ → (?:\.\/[\w.-]+|\.\.\/query)$/);
             // No browser globals: a server has none of them.
             expect(source, file).not.toMatch(/\b(?:window|document|navigator|localStorage|sessionStorage)\.\w/);
         }
+        expect(importsOf(String(query['../query.ts']))).toEqual([]);
         // Each module evaluated without throwing and exposes a runtime export.
         for (const file of files) expect(Object.keys(modules[file] as object).length, file).toBeGreaterThan(0);
 

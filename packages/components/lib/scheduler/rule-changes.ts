@@ -6,7 +6,7 @@
  * loaded, so they gate a change and leave no marking once it is done.
  */
 import type { Interval } from './markings';
-import { levelViolation, text } from './rule-kit';
+import { fromPreset, levelViolation, text } from './rule-kit';
 import type { BuiltinRuleOptions } from './rule-kit';
 import { formatSpan, reachedLevels, resolveLevels, touchedOccurrence } from './rules';
 import type { ChangeRuleInput, Duration, RuleLevel, SchedulerRule } from './rules';
@@ -34,6 +34,10 @@ export interface ChangeRuleDefinition<T> extends ChangeRuleOptions<T> {
  * @example defineChangeRule<Shift>({ id: 'no-weekend-edits', check: ({ now }) => isWeekend(now) })
  */
 export function defineChangeRule<T>(definition: ChangeRuleDefinition<T>): SchedulerRule<T> {
+    return fromPreset('defineChangeRule', definition, defineChangeRuleRule(definition));
+}
+
+function defineChangeRuleRule<T>(definition: ChangeRuleDefinition<T>): SchedulerRule<T> {
     const { id, check, combine } = definition;
     const levels = definition.levels ?? [{ atLeast: 1, severity: definition.severity ?? 'error' }];
     return {
@@ -71,6 +75,10 @@ export interface FreezeBeforeOptions<T> extends ChangeRuleOptions<T> {
  * @example freezeBefore<Shift>({ hours: 48, actions: ['override'] })
  */
 export function freezeBefore<T>(options: FreezeBeforeOptions<T>): SchedulerRule<T> {
+    return fromPreset('freezeBefore', options, freezeBeforeRule(options));
+}
+
+function freezeBeforeRule<T>(options: FreezeBeforeOptions<T>): SchedulerRule<T> {
     const { hours } = options;
     return defineChangeRule({ ...options, id: options.id ?? 'freezeBefore', judgesAhead: options.judgesAhead ?? { hours }, check: ({ before, now }) => before !== undefined && before.start - now < hours * HOUR });
 }
@@ -82,6 +90,10 @@ export function freezeBefore<T>(options: FreezeBeforeOptions<T>): SchedulerRule<
  * @example lockPast<Shift>()
  */
 export function lockPast<T>(options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
+    return fromPreset('lockPast', options, lockPastRule(options));
+}
+
+function lockPastRule<T>(options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
     return defineChangeRule({ ...options, id: options.id ?? 'lockPast', check: ({ before, after, now }) => (before !== undefined && before.start < now) || (after !== undefined && after.start < now) });
 }
 
@@ -92,5 +104,9 @@ export function lockPast<T>(options: ChangeRuleOptions<T> = {}): SchedulerRule<T
  * @example onlyWhen<Shift>(shift => shift.status !== 'published')
  */
 export function onlyWhen<T>(allowed: (item: T) => boolean, options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
+    return fromPreset('onlyWhen', { ...options, allowed }, onlyWhenRule(allowed, options));
+}
+
+function onlyWhenRule<T>(allowed: (item: T) => boolean, options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
     return defineChangeRule({ ...options, id: options.id ?? 'onlyWhen', check: ({ before }) => before !== undefined && !allowed(before.item) });
 }

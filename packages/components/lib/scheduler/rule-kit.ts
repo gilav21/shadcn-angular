@@ -11,6 +11,9 @@ import type { RuleMessageParams, RuleMessages } from './rules.locales';
 import type { Interval, SchedulerWindow } from './markings';
 
 /** Options every built-in rule takes. */
+/** The rule a preset built, marked with the preset and the options it was given, for `ruleToConfig` (UC-50). */
+export const fromPreset = <T>(preset: string, options: object, rule: SchedulerRule<T>): SchedulerRule<T> => ({ ...rule, source: { preset, options } });
+
 export interface BuiltinRuleOptions<T> {
     /** Default: the factory name and its dimension, e.g. `noDoubleBooking:worker`. */
     id?: string;

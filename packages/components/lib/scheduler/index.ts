@@ -22,3 +22,4 @@ export * from './rule-actions';
 export * from './rule-pairs';
 export * from './rule-changes';
 export * from './rule-suggest';
+export * from './rule-config';

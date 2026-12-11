@@ -9,7 +9,7 @@
  */
 import type { Interval } from './markings';
 import type { Occurrence } from './occurrences';
-import { base, consecutivePairs, dimensionOf, groupsOf, keyOf, levelViolation, recordOf, text } from './rule-kit';
+import { base, consecutivePairs, dimensionOf, fromPreset, groupsOf, keyOf, levelViolation, recordOf, text } from './rule-kit';
 import type { BuiltinRuleOptions, RuleGroupBy } from './rule-kit';
 import { keysIn } from './rule-measures';
 import type { SchedulerItemType } from './item-types';
@@ -145,6 +145,10 @@ const overlapSpan = <T>([a, b]: Pair<T>): Interval => ({ start: Math.max(a.start
  * @example overlapPairs({ groupBy: 'machine', conflict: (a, b) => a.kind === 'maintenance' || b.kind === 'maintenance' })
  */
 export function overlapPairs<T>(options: OverlapPairsOptions<T>): SchedulerRule<T> {
+    return fromPreset('overlapPairs', options, overlapPairsRule(options));
+}
+
+function overlapPairsRule<T>(options: OverlapPairsOptions<T>): SchedulerRule<T> {
     const { groupBy, conflict } = options;
     return pairRule(options, 'overlapPairs', groupBy, { find: (...[, list]) => overlappingPairs(list, conflict), spanOf: overlapSpan });
 }
@@ -168,6 +172,10 @@ export interface ConsecutiveOptions<T> extends PairRuleOptions<T> {
  * @example consecutive({ groupBy: 'worker', forbid: (previous, next) => isLate(previous) && isEarly(next) })
  */
 export function consecutive<T>(options: ConsecutiveOptions<T>): SchedulerRule<T> {
+    return fromPreset('consecutive', options, consecutiveRule(options));
+}
+
+function consecutiveRule<T>(options: ConsecutiveOptions<T>): SchedulerRule<T> {
     const { groupBy, forbid } = options;
     const within = options.within ?? { days: 1 };
     const find = (ctx: RuleContext<T>, list: readonly Occurrence<T>[]): Pair<T>[] => consecutivePairs(list).filter(([previous, next]) =>
@@ -216,6 +224,10 @@ function breaksLink<T>(options: LinkedOptions<T>, other: Occurrence<T>, occurren
  * @example linked({ link: appt => appt.parentId, gap: { atLeast: { days: 7 } }, order: 'after' })
  */
 export function linked<T>(options: LinkedOptions<T>): SchedulerRule<T> {
+    return fromPreset('linked', options, linkedRule(options));
+}
+
+function linkedRule<T>(options: LinkedOptions<T>): SchedulerRule<T> {
     const rule = base(options, 'linked');
     const { atLeast = {}, atMost = {} } = options.gap;
     const lookaround: RuleLookaround = (range, clock) => widenBy(widenBy(range, atLeast, clock.zone), atMost, clock.zone);
@@ -256,6 +268,10 @@ export interface EligibleOptions<T> extends PairRuleOptions<T> {
  * @example eligible({ dimension: 'worker', allowed: (shift, worker, record) => !shift.icu || isIcuTrained(record) })
  */
 export function eligible<T>(options: EligibleOptions<T>): SchedulerRule<T> {
+    return fromPreset('eligible', options, eligibleRule(options));
+}
+
+function eligibleRule<T>(options: EligibleOptions<T>): SchedulerRule<T> {
     const { dimension } = options;
     const rule = base(options, `eligible:${dimension}`);
     const setup: PairSetup<T> = { id: rule.id, options, groupBy: dimension };
@@ -323,6 +339,10 @@ function fewestAtOnce(span: Interval, covers: readonly Interval[]): number {
  * @example coveredBy({ groupBy: 'theatre', items: b => b.kind === 'surgery', by: b => b.kind === 'anaesthesia' })
  */
 export function coveredBy<T>(options: CoveredByOptions<T>): SchedulerRule<T> {
+    return fromPreset('coveredBy', options, coveredByRule(options));
+}
+
+function coveredByRule<T>(options: CoveredByOptions<T>): SchedulerRule<T> {
     const { groupBy, items, by } = options;
     const min = options.min ?? 1;
     const rule = base(options, idOf('coveredBy', groupBy));

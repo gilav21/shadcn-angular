@@ -181,6 +181,12 @@ export type ChangeRuleInput<T> = Touched<T> & ChangeAbout<T> & { readonly now: n
 export type RuleLookaround = Duration | ((range: Interval, clock: { zone: string; weekStartsOn: Weekday }) => Interval);
 
 /** A rule: any code can be one. */
+/** Where a rule came from: a preset's name (`concurrency`) and the options it was built with. */
+export interface RuleSource {
+    readonly preset: string;
+    readonly options: object;
+}
+
 export interface SchedulerRule<T> {
     id: string;
     label?: string;
@@ -225,6 +231,8 @@ export interface SchedulerRule<T> {
      * caller checks.
      */
     judgesAhead?: Duration;
+    /** The preset that built the rule and the options it was given (UC-50): what `ruleToConfig` stores. Absent on a hand-written rule. */
+    readonly source?: RuleSource;
 }
 
 /** Options of the rules engine. */
