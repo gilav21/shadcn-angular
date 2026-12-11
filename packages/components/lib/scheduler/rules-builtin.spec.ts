@@ -5,6 +5,7 @@ import type { Interval, SchedulerMarking } from './markings';
 import { toOccurrences } from './occurrences';
 import { evaluateRules, previewChange, validateSchedule } from './rules';
 import type { RuleLevel, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
+import type { OverlapConfig } from './rules-builtin';
 import { measurePerPeriod, periodRange } from './rule-measures';
 import { concurrency, coverage, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, overlapRules, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
@@ -142,16 +143,20 @@ describe('built-in rules', () => {
         expect(lengths.map(v => v.message)).toEqual(['20 min, shorter than 25 min', '1 h, longer than 45 min', '20 min, shorter than 25 min']);
         expect(clinic([duration<Appt>({ min: 25 })]).map(v => v.occurrenceKeys[0])).toEqual(['appt-03', 'appt-11']);
         expect(clinic([duration<Appt>({ max: 45 })]).map(v => v.occurrenceKeys[0])).toEqual(['appt-08']);
-        // Levels replace min and max (the 40 min minimum here is unused): a follow-up under 25 min notifies, a visit over 45 min is refused.
-        const tiers = duration<Appt>({ min: 40, levels: [{ below: 25, severity: 'info', label: 'brief', actions: ['notify'] }, { above: 45, severity: 'error', label: 'overlong', actions: ['block'] }] });
+        // Levels in place of min and max: a follow-up under 25 min notifies, a visit over 45 min is refused.
+        const tiers = duration<Appt>({ levels: [{ below: 25, severity: 'info', label: 'brief', actions: ['notify'] }, { above: 45, severity: 'error', label: 'overlong', actions: ['block'] }] });
         expect(clinic([tiers]).map(v => [v.occurrenceKeys[0], v.severity, v.actions, v.bound, v.message])).toEqual([
             ['appt-03', 'info', ['notify'], 25, '20 min, shorter than 25 min'],
             ['appt-08', 'error', ['block'], 45, '1 h, longer than 45 min'],
             ['appt-11', 'info', ['notify'], 25, '20 min, shorter than 25 min'],
         ]);
-        // An inclusive upper edge is a "too short" level too; a band with a lower edge is a "too long" one, named by that edge.
-        expect(clinic([duration<Appt>({ levels: [{ atMost: 25, severity: 'info' }] })]).map(v => v.message)).toEqual(['20 min, shorter than 25 min', '20 min, shorter than 25 min']);
-        expect(clinic([duration<Appt>({ levels: [{ above: 45, below: 90, severity: 'info' }] })]).map(v => v.message)).toEqual(['1 h, longer than 45 min']);
+        // The message is always true: below an upper edge it is shorter, above a lower one longer, on an inclusive edge at its limit; a band names its upper edge.
+        const said = (level: RuleLevel): string[] => clinic([duration<Appt>({ levels: [level] })]).map(v => `${v.occurrenceKeys[0]} ${v.message} (${v.bound})`);
+        expect(said({ atMost: 25, severity: 'info' })).toEqual(['appt-03 20 min, shorter than 25 min (25)', 'appt-11 20 min, shorter than 25 min (25)']);
+        expect(said({ atMost: 20, severity: 'info' })).toEqual(['appt-03 20 min, limit of 20 min reached (20)', 'appt-11 20 min, limit of 20 min reached (20)']);
+        expect(said({ atLeast: 60, severity: 'info' })).toEqual(['appt-08 1 h, limit of 1 h reached (60)']);
+        expect(said({ above: 45, below: 90, severity: 'info' })).toEqual(['appt-08 1 h, shorter than 1 h 30 min (90)']);
+        expect(said({ atLeast: 15, below: 25, severity: 'info' })).toEqual(['appt-03 20 min, shorter than 25 min (25)', 'appt-11 20 min, shorter than 25 min (25)']);
     });
 
     it('T-9: respectBlocks flags items in a block that applies to them; shade never does', () => {
@@ -224,7 +229,7 @@ describe('totals per period', () => {
         expect(violations.map(v => [v.key, v.value, v.bound, v.unit])).toEqual([['g1', 2, 1, 'count']]);
         expect(violations[0].message).toMatch(/^g1: 2 of max 1, Jul 6$/);
         // The same limit as a level at 2 reads the same.
-        const atTwo = maxPerPeriod<Lecture>({ dimension: 'group', period: 'day', max: 1, measure: 'count', levels: [{ atLeast: 2, severity: 'error' }] });
+        const atTwo = maxPerPeriod<Lecture>({ dimension: 'group', period: 'day', measure: 'count', levels: [{ atLeast: 2, severity: 'error' }] });
         expect(evaluate(TIMETABLE_LECTURES.filter(lecture => lecture.kind === 'exam'), [atTwo], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: july }).map(v => v.message))
             .toEqual([expect.stringMatching(/^g1: 2 of max 1, Jul 6$/)]);
     });
@@ -277,46 +282,64 @@ describe('overlap levels and the overlap shorthand (T-30, T-31)', () => {
     // dr-a's two first visits at 09:00 and 09:10 on Monday overlap; a third at 09:15 and a fourth at 09:20 escalate.
     const third: Appt = { apptId: 'appt-x3', doctor: 'dr-a', start: jerusalem(7, 9, 15), end: jerusalem(7, 9, 45), patientName: 'Sara Amir', kind: 'first' };
     const fourth: Appt = { apptId: 'appt-x4', doctor: 'dr-a', start: jerusalem(7, 9, 20), end: jerusalem(7, 9, 50), patientName: 'Gil Navon', kind: 'first' };
+    const three = [...CLINIC_APPOINTMENTS, third];
+    const four = [...three, fourth];
     const at = (hour: number, minute: number): string => iso(jerusalem(7, hour, minute));
     const shown = (violations: readonly SchedulerViolation[]): unknown[] =>
         violations.map(v => [v.key, v.severity, v.actions, v.level?.label, v.value, v.occurrenceKeys, span(v.range)]);
+    const reached = (violations: readonly SchedulerViolation[]): unknown[] => violations.map(v => [v.severity, v.actions, v.level?.label]);
 
-    it('the third overlapping visit notifies and the fourth is refused, each visit at its highest level only', () => {
+    it('T-30: with levels, the third overlapping visit notifies and the fourth is refused, each visit at its highest level only', () => {
         const escalation = concurrency<Appt>({
             dimension: 'doctor',
             levels: [{ atLeast: 3, severity: 'info', label: 'notify', actions: ['notify'] }, { atLeast: 4, severity: 'error', label: 'block', actions: ['mark', 'block'] }],
         });
-        const shorthand = overlapRules<Appt>({ doctor: { notifyAt: 3, blockAt: 4 } });
-        for (const rules of [[escalation], shorthand]) {
-            expect(clinic(rules)).toEqual([]);
-            expect(shown(clinic(rules, [...CLINIC_APPOINTMENTS, third]))).toEqual([
-                ['dr-a', 'info', ['notify'], 'notify', 3, ['appt-01', 'appt-02', 'appt-x3'], [at(9, 15), at(9, 30)]],
-            ]);
-            expect(shown(clinic(rules, [...CLINIC_APPOINTMENTS, third, fourth]))).toEqual([
-                ['dr-a', 'error', ['mark', 'block'], 'block', 4, ['appt-01', 'appt-02', 'appt-x3', 'appt-x4'], [at(9, 15), at(9, 40)]],
-            ]);
-        }
+        expect(clinic([escalation])).toEqual([]);
+        const notified = clinic([escalation], three);
+        expect(shown(notified)).toEqual([['dr-a', 'info', ['notify'], 'notify', 3, ['appt-01', 'appt-02', 'appt-x3'], [at(9, 15), at(9, 30)]]]);
+        expect(notified[0].message).toMatch(/^dr-a: 3 of max 2 at once, /);
+        expect(shown(clinic([escalation], four))).toEqual([
+            ['dr-a', 'error', ['mark', 'block'], 'block', 4, ['appt-01', 'appt-02', 'appt-x3', 'appt-x4'], [at(9, 15), at(9, 40)]],
+        ]);
     });
 
-    it('overlap: a string acts at two at once, thresholds may be per key, and the server gets the same violations', () => {
+    it('T-31: in the shorthand each action applies from its threshold on, at the highest severity reached', () => {
+        const ladder = overlapRules<Appt>({ doctor: { markAt: 2, notifyAt: 3, blockAt: 4 } });
+        expect([clinic(ladder), clinic(ladder, three), clinic(ladder, four)].map(reached)).toEqual([
+            [['warning', ['mark'], 'mark']],
+            [['warning', ['mark', 'notify'], 'notify']],
+            [['error', ['mark', 'notify', 'block'], 'block']],
+        ]);
+        expect(clinic(ladder, three)[0].message).toMatch(/^dr-a: 3 of max 2 at once, /);
+        // Blocking from two on still blocks three; a notice from three on does not lower it.
+        expect(reached(clinic(overlapRules<Appt>({ doctor: { blockAt: 2, notifyAt: 3 } }), three))).toEqual([['error', ['mark', 'notify', 'block'], 'block']]);
+        // Equal thresholds act together.
+        expect(reached(clinic(overlapRules<Appt>({ doctor: { markAt: 2, notifyAt: 2 } })))).toEqual([['warning', ['mark', 'notify'], 'notify']]);
+        expect(reached(clinic(overlapRules<Appt>({ doctor: { confirmAt: 2, notifyAt: 2 } })))).toEqual([['warning', ['mark', 'notify', 'confirm'], 'confirm']]);
+        // A threshold per key: dr-a may see two patients at once, so only three are marked for her.
+        const perDoctor = overlapRules<Appt>({ doctor: { markAt: doctor => (doctor === 'dr-a' ? 3 : 2), blockAt: 4 } });
+        expect(clinic(perDoctor)).toEqual([]);
+        expect(clinic(perDoctor, three).map(v => [v.key, v.severity, v.value])).toEqual([['dr-a', 'warning', 3]]);
+    });
+
+    it('T-31: a string acts at two at once, worded as a double booking; every dimension gets its rule; the server gets the same violations', () => {
         const blocked = clinic(overlapRules<Appt>({ doctor: 'block' }));
         expect(shown(blocked)).toEqual([['dr-a', 'error', ['mark', 'block'], 'block', 2, ['appt-01', 'appt-02'], [at(9, 10), at(9, 30)]]]);
         expect(blocked[0].message).toMatch(/^dr-a is double-booked, /);
-        expect(clinic(overlapRules<Appt>({ doctor: 'notify' })).map(v => [v.severity, v.actions])).toEqual([['info', ['notify']]]);
-        expect(clinic(overlapRules<Appt>({ doctor: 'confirm' })).map(v => [v.severity, v.actions])).toEqual([['warning', ['mark', 'confirm']]]);
-        expect(clinic(overlapRules<Appt>({ doctor: 'mark' })).map(v => [v.severity, v.actions])).toEqual([['warning', ['mark']]]);
-        // dr-a may see two patients at once, so a double booking is no violation for her.
-        const perDoctor = overlapRules<Appt>({ doctor: { markAt: doctor => (doctor === 'dr-a' ? 3 : 2) } });
-        expect(clinic(perDoctor)).toEqual([]);
-        expect(clinic(perDoctor, [...CLINIC_APPOINTMENTS, third]).map(v => [v.key, v.severity, v.value])).toEqual([['dr-a', 'warning', 3]]);
-        // At equal thresholds the stronger action wins.
-        expect(clinic(overlapRules<Appt>({ doctor: { blockAt: 2, markAt: 2 } })).map(v => v.level?.label)).toEqual(['block']);
-        // No dimension configured, or one with no threshold, is no rule at all.
+        expect(clinic(overlapRules<Appt>({ doctor: { blockAt: 2 } }))).toEqual(blocked);
+        expect(['notify', 'confirm', 'mark'].map(action => reached(clinic(overlapRules<Appt>({ doctor: action } as OverlapConfig))))).toEqual([
+            [['info', ['notify'], 'notify']], [['warning', ['mark', 'confirm'], 'confirm']], [['warning', ['mark'], 'mark']],
+        ]);
+        // T-31's own shape: two dimensions, two rules.
+        expect([...new Set(roster(overlapRules<Shift>({ worker: 'block', ward: { notifyAt: 3 } })).map(v => v.ruleId))]).toEqual(['overlap:worker', 'overlap:ward']);
+        // No dimension configured, or one with no threshold, is no rule at all; a name the shorthand does not know (from JSON) throws.
         expect([overlapRules({}), overlapRules({ doctor: {} })]).toEqual([[], []]);
-        const config = { doctor: { notifyAt: 3, blockAt: 4 } };
+        expect(() => overlapRules(JSON.parse('{ "doctor": "warn" }') as OverlapConfig)).toThrow(/unknown action 'warn'/);
+        expect(() => overlapRules(JSON.parse('{ "doctor": { "blokAt": 3, "markup": 2, "At": 2 } }') as OverlapConfig)).toThrow(/unknown thresholds blokAt, markup, At$/);
+        // validateSchedule on stored items, as a server runs it, reports what the scheduler shows for the same rules.
+        const rules = overlapRules<Appt>({ doctor: { notifyAt: 3, blockAt: 4 } });
         const options = { adapter: apptAdapter, range: CLINIC_WEEK, timeZone: CLINIC_ZONE, markings: CLINIC_LUNCH };
-        expect(validateSchedule([...CLINIC_APPOINTMENTS, third, fourth], { ...options, rules: overlapRules<Appt>(config) }).violations)
-            .toEqual(clinic(overlapRules<Appt>(config), [...CLINIC_APPOINTMENTS, third, fourth]));
+        expect(validateSchedule(four, { ...options, rules }).violations).toEqual(clinic(rules, four));
     });
 
     it('previewChange names the level a change reaches and its actions; a custom rule\'s own actions pass through', () => {
@@ -324,14 +347,14 @@ describe('overlap levels and the overlap shorthand (T-30, T-31)', () => {
             id: 'happy-hour',
             check: ctx => ctx.occurrences.filter(occurrence => occurrence.item.patientName === 'Sara Amir').map(occurrence => ctx.violation({ occurrences: [occurrence], message: 'Happy hour', actions: ['createHappyHour'] })),
         };
-        const { occurrences } = toOccurrences([...CLINIC_APPOINTMENTS, third], apptAdapter, CLINIC_WEEK, CLINIC_ZONE);
+        const { occurrences } = toOccurrences(three, apptAdapter, CLINIC_WEEK, CLINIC_ZONE);
         const state = { occurrences, rules: [...overlapRules<Appt>({ doctor: { notifyAt: 3, blockAt: 4 } }), happyHour], options: { adapter: apptAdapter, zone: CLINIC_ZONE, range: CLINIC_WEEK } };
         expect(evaluateRules(occurrences, state.rules, state.options).violations.map(v => [v.ruleId, v.actions])).toEqual([
             ['overlap:doctor', ['notify']], ['happy-hour', ['createHappyHour']],
         ]);
         const [fourthAt] = toOccurrences([fourth], apptAdapter, CLINIC_WEEK, CLINIC_ZONE).occurrences;
         const diff = previewChange(state, { add: [fourthAt] });
-        expect([diff.added.map(v => [v.level?.label, v.actions]), diff.removed.map(v => [v.level?.label, v.actions])]).toEqual([[['block', ['mark', 'block']]], [['notify', ['notify']]]]);
+        expect([diff.added.map(v => [v.level?.label, v.actions]), diff.removed.map(v => [v.level?.label, v.actions])]).toEqual([[['block', ['mark', 'notify', 'block']]], [['notify', ['notify']]]]);
     });
 });
 
@@ -368,7 +391,7 @@ describe('rule options', () => {
         const tiers = minGap<Shift>({ dimension: 'worker', levels: [{ below: 60, severity: 'error', label: 'critical' }, { below: 120, severity: 'warning', label: 'short' }] });
         expect(roster([tiers], shifts).map(v => [v.level?.label, v.bound])).toEqual([['critical', 60]]);
         // A band level (at least 15 min, below 45 min) names the time needed, not its floor.
-        const band = minGap<Shift>({ dimension: 'worker', minutes: 60, levels: [{ atLeast: 15, below: 45, severity: 'info' }] });
+        const band = minGap<Shift>({ dimension: 'worker', levels: [{ atLeast: 15, below: 45, severity: 'info' }] });
         expect(roster([band], shifts).map(v => v.message)).toEqual([expect.stringMatching(/^w01: 30 min between items, at least 45 min needed, /)]);
         // The upper edge may be inclusive; a level with no upper edge names its floor.
         const gapWith = (level: RuleLevel): number | undefined => roster([minGap<Shift>({ dimension: 'worker', levels: [level] })], shifts)[0].bound;

@@ -935,3 +935,37 @@ this branch out of a spec other agents edit.
   the roster's double booking with `noDoubleBooking`, so its title holds,
   and the empty result comes from `evaluateRules`. Mutation check: removing
   the guard and widening it to one rule are both killed.
+
+**Task 8b decisions and spec bugs:**
+- *Scope:* `RuleLevel`, levels on `concurrency`, `minGap` and
+  `maxPerPeriod`, actions on violations and in `previewChange` had landed in
+  task 4; `capacity` is `concurrency({ weight, levels })` (task 4). 8b adds
+  the `overlap` shorthand, `duration` levels and the either/or option types.
+  The scheduler's `overlap` input and carrying out notify, confirm and block
+  (prompts, toasts, refusing a change) belong to the component; the lib gives
+  each violation its severity and actions.
+- *Spec bug (UC-31):* "thresholds per action" with "the highest level wins"
+  would drop actions: `{ blockAt: 2, notifyAt: 3 }` would only notify at
+  three at once, `{ markAt: 2, notifyAt: 3 }` would lose the mark. Each
+  action applies from its threshold on: per key, one level per distinct
+  threshold carries every action reached by then, the highest of their
+  severities, and the strongest action as its label (mark < notify < confirm <
+  block). `confirm` and `block` also mark, so a stored overlap stays visible.
+  Severities: mark and confirm `warning`, notify `info`, block `error`. A
+  threshold may be a function of the key, so levels are built per key. A
+  string acts from two at once and, like any level at two, is worded as a
+  double booking. An unknown action or threshold name throws (config from
+  JSON is not type-checked); a dimension with no threshold is no rule.
+  The explicit `concurrency` levels of T-30 keep "highest level wins" (UC-28);
+  only the shorthand accumulates.
+- *Spec bug (UC-27 `noDoubleBooking({ dimension, action })`):* it keeps the
+  `severity` and `actions` every built-in takes.
+- `minGap`, `maxPerPeriod` and `duration` take their limit or `levels` in its
+  place, never neither and never both (type errors), so levels need no
+  placeholder `minutes: 0`. A `duration` message is always true: shorter than
+  the upper edge when below it, else longer than the lower edge when above
+  it, else "limit of N reached" on an inclusive edge (a new key-less message
+  in all ten locales); a band names its upper edge.
+- T-31's "the component's rules ≡ `overlapRules`" is, in the lib, that
+  `validateSchedule` with `overlapRules` reports what evaluating the placed
+  occurrences reports; the component part is for the component spec.

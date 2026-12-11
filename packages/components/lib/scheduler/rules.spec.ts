@@ -4,7 +4,7 @@ import type { Occurrence } from './occurrences';
 import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
 import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
 import { expandWindows } from './markings';
-import { concurrency, coverage, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
+import { concurrency, coverage, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
 import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
@@ -419,5 +419,9 @@ describe('types', () => {
         minGap<Shift>({ dimension: 'worker' });
         // @ts-expect-error maxPerPeriod needs max or levels
         maxPerPeriod<Shift>({ dimension: 'worker', period: 'week' });
+        // @ts-expect-error levels take the place of minutes, so not both
+        minGap<Shift>({ dimension: 'worker', minutes: 60, levels: [{ below: 30, severity: 'error' }] });
+        // @ts-expect-error levels take the place of min and max, so not both
+        duration<Shift>({ min: 15, levels: [{ below: 30, severity: 'error' }] });
     });
 });

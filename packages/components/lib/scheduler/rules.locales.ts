@@ -34,6 +34,8 @@ export interface RuleMessages {
     atLimit: Message;
     tooShort: Message;
     tooLong: Message;
+    /** A length exactly at a level's inclusive edge (no shorter or longer than it). */
+    lengthAtLimit: Message;
     /** Outside the key's available hours. */
     outsideWindows: Message;
     /** No key assigned in a dimension (`label` is the dimension). */
@@ -56,6 +58,7 @@ const EN: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}, limit of ${p.bound} reached, ${p.when}`,
     tooShort: p => `${p.value}, shorter than ${p.bound}`,
     tooLong: p => `${p.value}, longer than ${p.bound}`,
+    lengthAtLimit: p => `${p.value}, limit of ${p.bound} reached`,
     outsideWindows: p => `${p.key}: outside the available hours, ${p.when}`,
     unassigned: p => `No ${p.label} assigned, ${p.when}`,
     blocked: p => `Blocked by ${p.label}, ${p.when}`,
@@ -73,6 +76,7 @@ const HE: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}, הגיע למגבלה של ${p.bound}, ${p.when}`,
     tooShort: p => `${p.value}, קצר מ-${p.bound}`,
     tooLong: p => `${p.value}, ארוך מ-${p.bound}`,
+    lengthAtLimit: p => `${p.value}, הגיע למגבלה של ${p.bound}`,
     outsideWindows: p => `${p.key}: מחוץ לשעות הזמינות, ${p.when}`,
     unassigned: p => `לא שובץ ${p.label}, ${p.when}`,
     blocked: p => `חסום על ידי ${p.label}, ${p.when}`,
@@ -90,6 +94,7 @@ const AR: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}، تم بلوغ الحد ${p.bound}، ${p.when}`,
     tooShort: p => `${p.value}، أقصر من ${p.bound}`,
     tooLong: p => `${p.value}، أطول من ${p.bound}`,
+    lengthAtLimit: p => `${p.value}، تم بلوغ الحد ${p.bound}`,
     outsideWindows: p => `${p.key}: خارج ساعات التوفر، ${p.when}`,
     unassigned: p => `لم يُعيَّن ${p.label}، ${p.when}`,
     blocked: p => `محظور بسبب ${p.label}، ${p.when}`,
@@ -107,6 +112,7 @@ const DE: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}, Grenze von ${p.bound} erreicht, ${p.when}`,
     tooShort: p => `${p.value}, kürzer als ${p.bound}`,
     tooLong: p => `${p.value}, länger als ${p.bound}`,
+    lengthAtLimit: p => `${p.value}, Grenze von ${p.bound} erreicht`,
     outsideWindows: p => `${p.key}: außerhalb der verfügbaren Zeiten, ${p.when}`,
     unassigned: p => `Kein ${p.label} zugewiesen, ${p.when}`,
     blocked: p => `Blockiert durch ${p.label}, ${p.when}`,
@@ -124,6 +130,7 @@ const FR: RuleMessages = {
     atLimit: p => `${p.key} : ${p.value}, limite de ${p.bound} atteinte, ${p.when}`,
     tooShort: p => `${p.value}, plus court que ${p.bound}`,
     tooLong: p => `${p.value}, plus long que ${p.bound}`,
+    lengthAtLimit: p => `${p.value}, limite de ${p.bound} atteinte`,
     outsideWindows: p => `${p.key} : en dehors des heures disponibles, ${p.when}`,
     unassigned: p => `Aucun ${p.label} attribué, ${p.when}`,
     blocked: p => `Bloqué par ${p.label}, ${p.when}`,
@@ -141,6 +148,7 @@ const ES: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}, límite de ${p.bound} alcanzado, ${p.when}`,
     tooShort: p => `${p.value}, más corto que ${p.bound}`,
     tooLong: p => `${p.value}, más largo que ${p.bound}`,
+    lengthAtLimit: p => `${p.value}, límite de ${p.bound} alcanzado`,
     outsideWindows: p => `${p.key}: fuera del horario disponible, ${p.when}`,
     unassigned: p => `Sin ${p.label} asignado, ${p.when}`,
     blocked: p => `Bloqueado por ${p.label}, ${p.when}`,
@@ -158,6 +166,7 @@ const JA: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}（上限 ${p.bound} に到達）、${p.when}`,
     tooShort: p => `${p.value}、${p.bound} より短い`,
     tooLong: p => `${p.value}、${p.bound} より長い`,
+    lengthAtLimit: p => `${p.value}（上限 ${p.bound} に到達）`,
     outsideWindows: p => `${p.key}: 対応時間外です（${p.when}）`,
     unassigned: p => `${p.label} が割り当てられていません（${p.when}）`,
     blocked: p => `${p.label} によりブロックされています（${p.when}）`,
@@ -175,6 +184,7 @@ const ZH: RuleMessages = {
     atLimit: p => `${p.key}：${p.value}，已达上限 ${p.bound}，${p.when}`,
     tooShort: p => `${p.value}，短于 ${p.bound}`,
     tooLong: p => `${p.value}，长于 ${p.bound}`,
+    lengthAtLimit: p => `${p.value}，已达上限 ${p.bound}`,
     outsideWindows: p => `${p.key}：不在可用时间内，${p.when}`,
     unassigned: p => `未分配${p.label}，${p.when}`,
     blocked: p => `被 ${p.label} 阻止，${p.when}`,
@@ -192,6 +202,7 @@ const RU: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}, достигнут предел ${p.bound}, ${p.when}`,
     tooShort: p => `${p.value}, короче ${p.bound}`,
     tooLong: p => `${p.value}, длиннее ${p.bound}`,
+    lengthAtLimit: p => `${p.value}, достигнут предел ${p.bound}`,
     outsideWindows: p => `${p.key}: вне доступного времени, ${p.when}`,
     unassigned: p => `Не назначено: ${p.label}, ${p.when}`,
     blocked: p => `Заблокировано: ${p.label}, ${p.when}`,
@@ -209,6 +220,7 @@ const PT: RuleMessages = {
     atLimit: p => `${p.key}: ${p.value}, limite de ${p.bound} atingido, ${p.when}`,
     tooShort: p => `${p.value}, mais curto que ${p.bound}`,
     tooLong: p => `${p.value}, mais longo que ${p.bound}`,
+    lengthAtLimit: p => `${p.value}, limite de ${p.bound} atingido`,
     outsideWindows: p => `${p.key}: fora do horário disponível, ${p.when}`,
     unassigned: p => `Nenhum ${p.label} atribuído, ${p.when}`,
     blocked: p => `Bloqueado por ${p.label}, ${p.when}`,

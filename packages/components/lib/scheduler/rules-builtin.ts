@@ -163,10 +163,19 @@ function limitWording(level: ResolvedLevel, unit: RuleUnit): { kind: 'max' | 'at
     return { kind: 'atLimit', bound: level.atLeast };
 }
 
-function concurrencyRule<T>(options: ConcurrencyOptions<T>, id: string, kind: MessageKind): SchedulerRule<T> {
-    const { dimension, levels, weight } = options;
+/** What a concurrency rule counts against: per key, its levels and the wording of a whole-count limit. */
+interface ConcurrencySource<T> extends BuiltinRuleOptions<T> {
+    dimension: string;
+    weight?: (item: T) => number;
+    levelsOf: (key: string) => readonly RuleLevel[];
+    kind: (level: ResolvedLevel) => MessageKind;
+}
+
+function concurrencyRule<T>(source: ConcurrencySource<T>, id: string): SchedulerRule<T> {
+    const { dimension, weight, levelsOf, kind } = source;
     const valueOf = (stretch: Segment<T>): number => (weight ? stretch.active.reduce((sum, occurrence) => sum + weight(occurrence.item), 0) : stretch.active.length);
     const keyViolations = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] => {
+        const levels = levelsOf(key);
         const stretches = segments(list).flatMap((segment): Stretch<T>[] => {
             const value = valueOf(segment);
             const top = highestLevel(resolveLevels(levels, key, segment.start, ctx.keyData(dimension, key)), value);
@@ -175,14 +184,14 @@ function concurrencyRule<T>(options: ConcurrencyOptions<T>, id: string, kind: Me
         return conflicts(stretches).flatMap(levelReports).map(report => {
             const range = { start: report.start, end: report.end };
             const wording = limitWording(report.level, 'count');
-            const message = text(ctx, wording.kind === 'max' ? kind : wording.kind, {
+            const message = text(ctx, wording.kind === 'max' ? kind(report.level) : wording.kind, {
                 key, value: formatValue(report.value, 'count', ctx.messages), bound: formatValue(wording.bound, 'count', ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale),
             });
-            return levelViolation(ctx, options, { level: report.level, key, value: report.value, range, occurrences: report.occurrences, unit: 'count', message });
+            return levelViolation(ctx, source, { level: report.level, key, value: report.value, range, occurrences: report.occurrences, unit: 'count', message });
         });
     };
     return {
-        ...base(options, id),
+        ...base(source, id),
         groupBy: dimension,
         check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => keyViolations(ctx, key, list)),
     };
@@ -201,7 +210,7 @@ function concurrencyRule<T>(options: ConcurrencyOptions<T>, id: string, kind: Me
  * concurrency({ dimension: 'room', weight: l => groupSize[l.groupId], levels: [{ atLeast: room => seats[room] + 1, severity: 'error' }] })
  */
 export function concurrency<T>(options: ConcurrencyOptions<T>): SchedulerRule<T> {
-    return concurrencyRule(options, `concurrency:${options.dimension}`, 'concurrent');
+    return concurrencyRule({ ...options, levelsOf: () => options.levels, kind: () => 'concurrent' }, `concurrency:${options.dimension}`);
 }
 
 /** Options of `noDoubleBooking`. */
@@ -217,7 +226,7 @@ export interface NoDoubleBookingOptions<T> extends BuiltinRuleOptions<T> {
  */
 export function noDoubleBooking<T>(options: NoDoubleBookingOptions<T>): SchedulerRule<T> {
     const level: RuleLevel = { atLeast: 2, severity: options.severity ?? 'warning', actions: options.actions };
-    return concurrencyRule({ ...options, levels: [level] }, `noDoubleBooking:${options.dimension}`, 'doubleBooked');
+    return concurrencyRule({ ...options, levelsOf: () => [level], kind: () => 'doubleBooked' }, `noDoubleBooking:${options.dimension}`);
 }
 
 // ── The overlap shorthand ──
@@ -240,40 +249,68 @@ export interface OverlapThresholds {
 export type OverlapConfig = Readonly<Record<string, OverlapAction | OverlapThresholds>>;
 
 /**
- * Each action's level. Weakest first, so at equal thresholds the stronger
- * action wins (a later level wins a tie). A refused or confirmed overlap that
- * is still stored (loaded data, a confirmed save) stays marked.
+ * Each action's severity and the actions it adds, weakest first. A refused or
+ * confirmed overlap that is still stored (loaded data, a confirmed save) stays
+ * marked, so `confirm` and `block` mark too.
  */
-const OVERLAP_LEVELS: readonly { action: OverlapAction; at: keyof OverlapThresholds; severity: SchedulerSeverity; actions: readonly RuleAction[] }[] = [
-    { action: 'mark', at: 'markAt', severity: 'warning', actions: ['mark'] },
-    { action: 'notify', at: 'notifyAt', severity: 'info', actions: ['notify'] },
-    { action: 'confirm', at: 'confirmAt', severity: 'warning', actions: ['mark', 'confirm'] },
-    { action: 'block', at: 'blockAt', severity: 'error', actions: ['mark', 'block'] },
+const OVERLAP_ACTIONS: readonly { action: OverlapAction; severity: SchedulerSeverity; actions: readonly RuleAction[] }[] = [
+    { action: 'mark', severity: 'warning', actions: ['mark'] },
+    { action: 'notify', severity: 'info', actions: ['notify'] },
+    { action: 'confirm', severity: 'warning', actions: ['mark', 'confirm'] },
+    { action: 'block', severity: 'error', actions: ['mark', 'block'] },
 ];
 
+const ACTION_ORDER: readonly RuleAction[] = ['mark', 'notify', 'confirm', 'block'];
+const SEVERITY_RANK: Readonly<Record<SchedulerSeverity, number>> = { info: 0, warning: 1, error: 2 };
+
+const isOverlapAction = (name: string): boolean => OVERLAP_ACTIONS.some(spec => spec.action === name);
+
+/** A setting's thresholds; a name it does not know throws, since config read from JSON is not type-checked. */
 function thresholdsOf(setting: OverlapAction | OverlapThresholds): OverlapThresholds {
-    if (typeof setting !== 'string') return setting;
-    const twoAtOnce: OverlapThresholds = {};
-    twoAtOnce[`${setting}At`] = 2;
-    return twoAtOnce;
+    if (typeof setting === 'string') {
+        if (!isOverlapAction(setting)) throw new RangeError(`overlapRules: unknown action '${setting}'`);
+        const twoAtOnce: OverlapThresholds = {};
+        twoAtOnce[`${setting}At`] = 2;
+        return twoAtOnce;
+    }
+    const unknown = Object.keys(setting).filter(name => !name.endsWith('At') || !isOverlapAction(name.slice(0, -2)));
+    if (unknown.length > 0) throw new RangeError(`overlapRules: unknown thresholds ${unknown.join(', ')}`);
+    return setting;
 }
 
-function overlapLevels(setting: OverlapAction | OverlapThresholds): RuleLevel[] {
-    const thresholds = thresholdsOf(setting);
-    return OVERLAP_LEVELS.flatMap(({ action, at, severity, actions }) => {
-        const threshold = thresholds[at];
-        return threshold === undefined ? [] : [{ atLeast: threshold, severity, label: action, actions }];
+/**
+ * A key's levels. Each action applies from its threshold on (UC-31), so a
+ * level per distinct threshold carries every action reached by then, the
+ * highest of their severities, and the strongest action as its label: with
+ * `{ blockAt: 2, notifyAt: 3 }` three at once still blocks.
+ */
+function cumulativeLevels(thresholds: OverlapThresholds, key: string): RuleLevel[] {
+    const reaches = OVERLAP_ACTIONS.flatMap(spec => {
+        const threshold = thresholds[`${spec.action}At`];
+        if (threshold === undefined) return [];
+        return [{ ...spec, count: typeof threshold === 'number' ? threshold : threshold(key) }];
+    });
+    const counts = [...new Set(reaches.map(reach => reach.count))].sort((a, b) => a - b);
+    return counts.map(count => {
+        const reached = reaches.filter(reach => reach.count <= count);
+        return {
+            atLeast: count,
+            severity: reached.reduce<SchedulerSeverity>((top, reach) => (SEVERITY_RANK[reach.severity] > SEVERITY_RANK[top] ? reach.severity : top), 'info'),
+            label: reached.at(-1)?.action,
+            actions: ACTION_ORDER.filter(action => reached.some(reach => reach.actions.includes(action))),
+        };
     });
 }
 
 /**
  * The rules of the `overlap` shorthand (UC-31): per dimension, one
- * `concurrency` rule whose levels start each action at its threshold, the
- * highest level reached winning for each item. A string acts from two items
- * at once (`'block'` refuses a double booking). The scheduler builds the same
- * rules from its `overlap` input, so a server passing them to
- * `validateSchedule` blocks and notifies exactly where the UI does. A
- * dimension with no threshold gives no rule.
+ * `concurrency` rule in which each action applies from its threshold on
+ * (a level reached keeps the actions of the lower ones). A string acts from
+ * two items at once (`'block'` refuses a double booking); a threshold may be
+ * a function of the key. The scheduler builds the same rules from its
+ * `overlap` input, so a server passing them to `validateSchedule` blocks and
+ * notifies exactly where the UI does. A dimension with no threshold gives no
+ * rule; an unknown action or threshold name throws.
  *
  * @example
  * const rules = overlapRules<Booking>({ teacher: 'block', room: { notifyAt: 3, blockAt: room => seats[room] + 1 } });
@@ -281,30 +318,38 @@ function overlapLevels(setting: OverlapAction | OverlapThresholds): RuleLevel[] 
  */
 export function overlapRules<T>(config: OverlapConfig): SchedulerRule<T>[] {
     return Object.entries(config).flatMap(([dimension, setting]) => {
-        const levels = overlapLevels(setting);
-        if (levels.length === 0) return [];
-        // A string acts on a double booking, and its message says so.
-        return [concurrencyRule<T>({ dimension, levels }, `overlap:${dimension}`, typeof setting === 'string' ? 'doubleBooked' : 'concurrent')];
+        const thresholds = thresholdsOf(setting);
+        if (Object.values(thresholds).every(threshold => threshold === undefined)) return [];
+        return [concurrencyRule<T>({
+            dimension,
+            levelsOf: key => cumulativeLevels(thresholds, key),
+            // 'block' and { blockAt: 2 } mean the same, so they say the same.
+            kind: level => (level.atLeast === 2 ? 'doubleBooked' : 'concurrent'),
+        }, `overlap:${dimension}`)];
     });
 }
 
 // ── Gaps ──
 
-interface MinGapBase<T> extends BuiltinRuleOptions<T> {
+/** What every `minGap` takes, whichever of its limit or levels is given. */
+export interface MinGapBase<T> extends BuiltinRuleOptions<T> {
     dimension: string;
     /** How far to look for the previous item. Default `minutes` either side, or one day for a pair function. */
     lookaround?: Duration;
 }
 
-/** Options of `minGap`: `minutes`, or `levels` that replace it. */
+/** Options of `minGap`: `minutes`, or `levels` in its place (one of the two). */
 export type MinGapOptions<T> = MinGapBase<T> & (
     | {
         /** The rest needed between consecutive items of a key, or a function of the pair (travel time). */
         minutes: number | ((previous: T, next: T) => number);
-        /** Levels on the gap in minutes (e.g. `below: 660` notify, `below: 480` block), replacing the one below `minutes`. */
-        levels?: readonly RuleLevel[];
+        levels?: undefined;
     }
-    | { minutes?: undefined; levels: readonly RuleLevel[] }
+    | {
+        minutes?: undefined;
+        /** Levels on the gap in minutes (e.g. `below: 660` notify, `below: 480` block). */
+        levels: readonly RuleLevel[];
+    }
 );
 
 /** Each item with the item before it, when they do not overlap (an overlap is a double booking, not a gap). */
@@ -337,7 +382,7 @@ export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
     const levelsFor = (previous: Occurrence<T>, next: Occurrence<T>): readonly RuleLevel[] => {
         if (options.minutes === undefined) return options.levels;
         const { minutes } = options;
-        return options.levels ?? [{ below: typeof minutes === 'number' ? minutes : minutes(previous.item, next.item), severity: options.severity ?? 'warning' }];
+        return [{ below: typeof minutes === 'number' ? minutes : minutes(previous.item, next.item), severity: options.severity ?? 'warning' }];
     };
     const pairViolation = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
         const gap = (next.start - previous.end) / MINUTE;
@@ -359,23 +404,27 @@ export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
 
 // ── Totals per period ──
 
-interface PerPeriodBase<T> extends BuiltinRuleOptions<T> {
+/** What every total per period takes, whichever of its limit or levels is given. */
+export interface PerPeriodBase<T> extends BuiltinRuleOptions<T> {
     dimension: string;
     /** A day, week or month of the display zone (weeks start on `weekStartsOn`). */
     period: RulePeriod;
 }
 
-/** A total's limit, or levels that replace it. */
-type PerPeriodLimit =
+/** A total's limit, or levels in its place (one of the two). */
+export type PerPeriodLimit =
     | {
         /** More than this is a violation. */
         max: number;
-        /** Levels on the total, replacing the single level above `max`. */
-        levels?: readonly RuleLevel[];
+        levels?: undefined;
     }
-    | { max?: undefined; levels: readonly RuleLevel[] };
+    | {
+        max?: undefined;
+        /** Levels on the total. */
+        levels: readonly RuleLevel[];
+    };
 
-/** Options of `maxPerPeriod`: `max`, or `levels` that replace it. */
+/** Options of `maxPerPeriod`: `max`, or `levels` in its place. */
 export type MaxPerPeriodOptions<T> = PerPeriodBase<T> & PerPeriodLimit & {
     /** `minutes` (split at period boundaries) or `count` (items by their start). Default `minutes`. */
     measure?: PeriodMeasure;
@@ -426,19 +475,34 @@ export function maxMinutesPerPeriod<T>(options: MaxMinutesPerPeriodOptions<T>): 
 
 // ── One item at a time ──
 
-/** Options of `duration`. */
-export interface DurationOptions<T> extends BuiltinRuleOptions<T> {
-    /** Shorter than this many minutes is a violation. */
-    min?: number;
-    /** Longer than this many minutes is a violation. */
-    max?: number;
-    /** Levels on the length in minutes, replacing `min` and `max`. */
-    levels?: readonly RuleLevel[];
-}
+/** Options of `duration`: `min` and `max`, or `levels` in their place. */
+export type DurationOptions<T> = BuiltinRuleOptions<T> & (
+    | {
+        /** Shorter than this many minutes is a violation. */
+        min?: number;
+        /** Longer than this many minutes is a violation. */
+        max?: number;
+        levels?: undefined;
+    }
+    | {
+        min?: undefined;
+        max?: undefined;
+        /** Levels on the length in minutes. */
+        levels: readonly RuleLevel[];
+    }
+);
 
-/** A length level with only an upper edge flags items too short; any other, items too long (named by its lower edge). */
-function tooShort(level: ResolvedLevel): boolean {
-    return level.atLeast === undefined && level.above === undefined && (level.below ?? level.atMost) !== undefined;
+/**
+ * A true statement about a length that reached a level: shorter than its
+ * upper edge when below it, else longer than its lower edge when above it,
+ * else at an inclusive edge (a band names its upper edge).
+ */
+function lengthWording(level: ResolvedLevel, minutes: number): { kind: 'tooShort' | 'tooLong' | 'lengthAtLimit'; bound: number } {
+    const upper = Math.min(level.below ?? Infinity, level.atMost ?? Infinity);
+    const lower = Math.max(level.above ?? -Infinity, level.atLeast ?? -Infinity);
+    if (minutes < upper && Number.isFinite(upper)) return { kind: 'tooShort', bound: upper };
+    if (minutes > lower && Number.isFinite(lower)) return { kind: 'tooLong', bound: lower };
+    return { kind: 'lengthAtLimit', bound: levelEdge(level) };
 }
 
 /**
@@ -462,10 +526,10 @@ export function duration<T>(options: DurationOptions<T>): SchedulerRule<T> {
             const minutes = (occurrence.end - occurrence.start) / MINUTE;
             const level = highestLevel(resolveLevels(levels, '', occurrence.start, undefined), minutes);
             if (!level) return [];
-            const kind = tooShort(level) ? 'tooShort' : 'tooLong';
-            const message = text(ctx, kind, { value: formatMinutes(minutes, ctx.messages), bound: formatMinutes(levelEdge(level), ctx.messages) });
+            const wording = lengthWording(level, minutes);
+            const message = text(ctx, wording.kind, { value: formatMinutes(minutes, ctx.messages), bound: formatMinutes(wording.bound, ctx.messages) });
             const instanceId = `${options.id ?? 'duration'}|${level.index}|${occurrence.key}`;
-            return [levelViolation(ctx, options, { level, key: undefined, value: minutes, range: occurrence, occurrences: [occurrence], unit: 'minutes', message, instanceId })];
+            return [levelViolation(ctx, options, { level, key: undefined, value: minutes, range: occurrence, occurrences: [occurrence], unit: 'minutes', message, instanceId, bound: wording.bound })];
         }),
     };
 }
