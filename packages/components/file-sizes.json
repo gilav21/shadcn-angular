@@ -2162,7 +2162,7 @@
       "lines": 80
     },
     "dropdown-menu/sub/dropdown-menu-trigger.component.ts": {
-      "bytes": 2656,
+      "bytes": 2734,
       "lines": 84
     },
     "duration-input/duration-input.component.browser.spec.ts": {
@@ -2218,8 +2218,8 @@
       "lines": 485
     },
     "emoji-picker/emoji-picker.component.ts": {
-      "bytes": 22800,
-      "lines": 382
+      "bytes": 22966,
+      "lines": 383
     },
     "emoji-picker/emoji-picker.stories.ts": {
       "bytes": 7235,
@@ -2234,8 +2234,8 @@
       "lines": 443
     },
     "emoji-picker/sub/emoji-picker-trigger.component.ts": {
-      "bytes": 2198,
-      "lines": 67
+      "bytes": 2266,
+      "lines": 68
     },
     "empty/empty.component.browser.spec.ts": {
       "bytes": 2139,
@@ -4306,7 +4306,7 @@
       "lines": 507
     },
     "popover/sub/popover-trigger.component.ts": {
-      "bytes": 2263,
+      "bytes": 2289,
       "lines": 69
     },
     "popup-dismissal.browser.spec.ts": {
@@ -5546,7 +5546,7 @@
       "lines": 11
     },
     "select/sub/select-trigger.component.ts": {
-      "bytes": 5151,
+      "bytes": 5183,
       "lines": 134
     },
     "select/sub/select-value.component.ts": {
@@ -6022,7 +6022,7 @@
       "lines": 144
     },
     "speed-dial/sub/speed-dial-trigger.component.ts": {
-      "bytes": 3942,
+      "bytes": 3974,
       "lines": 103
     },
     "spinner/index.ts": {
@@ -7224,8 +7224,8 @@
       "lines": 32
     },
     "outside-click.ts": {
-      "bytes": 1634,
-      "lines": 29
+      "bytes": 1851,
+      "lines": 32
     },
     "overlay-stack.service.spec.ts": {
       "bytes": 9154,
