@@ -7836,16 +7836,16 @@
       "lines": 164
     },
     "scheduler/rule-actions.spec.ts": {
-      "bytes": 43010,
-      "lines": 471
+      "bytes": 48216,
+      "lines": 520
     },
     "scheduler/rule-actions.ts": {
-      "bytes": 43934,
-      "lines": 855
+      "bytes": 48723,
+      "lines": 942
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 18547,
-      "lines": 177
+      "bytes": 19540,
+      "lines": 185
     },
     "scheduler/rule-changes.ts": {
       "bytes": 4742,
@@ -7868,12 +7868,12 @@
       "lines": 353
     },
     "scheduler/rule-suggest.spec.ts": {
-      "bytes": 11551,
-      "lines": 111
+      "bytes": 13312,
+      "lines": 122
     },
     "scheduler/rule-suggest.ts": {
-      "bytes": 5609,
-      "lines": 96
+      "bytes": 6442,
+      "lines": 114
     },
     "scheduler/rules-builtin.spec.ts": {
       "bytes": 62569,
@@ -7896,8 +7896,8 @@
       "lines": 435
     },
     "scheduler/rules.ts": {
-      "bytes": 47189,
-      "lines": 969
+      "bytes": 47358,
+      "lines": 971
     },
     "scheduler/types.ts": {
       "bytes": 8753,

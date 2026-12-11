@@ -11,7 +11,7 @@ import { applyWithRules } from './rule-actions';
 import { suggestFixes } from './rule-suggest';
 import { scoreChange, validateSchedule } from './rules';
 import type { RulesOptions, RulesState, SchedulerRule } from './rules';
-import { concurrency, maxMinutesPerPeriod } from './rules-builtin';
+import { concurrency, maxMinutesPerPeriod, maxPerPeriod } from './rules-builtin';
 
 const WEEK = { start: jerusalem(6, 0), end: jerusalem(13, 0) };
 const MINUTE = 60_000;
@@ -65,7 +65,7 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
     it('a refused move is offered the nearest three free times for its doctor and the two doctors free at that time, the cheaper first', async () => {
         const blocking = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'error', actions: ['block', 'suggest'] }] });
         // dr-b would rather not see patients before noon.
-        const notMornings = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: (key: string) => (key === 'dr-b' ? 1 : Number.POSITIVE_INFINITY), severity: 'info', penalty: 2 }], during: [{ start: jerusalem(6, 0), end: jerusalem(6, 12), rrule: 'FREQ=DAILY', timeZone: CLINIC_ZONE }] });
+        const notMornings = concurrency<Appt>({ id: 'not-mornings', dimension: 'doctor', levels: [{ atLeast: (key: string) => (key === 'dr-b' ? 1 : Number.POSITIVE_INFINITY), severity: 'info', penalty: 2 }], during: [{ start: jerusalem(6, 0), end: jerusalem(6, 12), rrule: 'FREQ=DAILY', timeZone: CLINIC_ZONE }] });
         const followUp = CLINIC_APPOINTMENTS.find(appt => appt.apptId === 'appt-03') ?? CLINIC_APPOINTMENTS[0];
         const moved = { ...followUp, start: jerusalem(7, 9, 5), end: jerusalem(7, 9, 25) };
         const refused = await applyWithRules(CLINIC_APPOINTMENTS, { kind: 'update', before: [followUp], after: [moved] }, { adapter: apptAdapter, rules: [blocking], range: WEEK, timeZone: CLINIC_ZONE });
@@ -84,6 +84,15 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         // A visit that ends as the move starts leaves its doctor free.
         const touching = clinicState([blocking, notMornings], [...CLINIC_APPOINTMENTS, visit('c1', 'dr-c', 7, 8, 35)], { keys: doctors });
         expect(suggestFixes({ state: touching, occurrence, violation: refused.refusedBy[0], range: day }).keys).toEqual(['dr-c', 'dr-b']);
+        // Two visits a day cost a little, three are refused. A third for dr-c on Monday: any time that Monday is refused again, Tuesday (one visit, so
+        // two) only costs, and is offered; of the doctors, dr-a has three that Monday, dr-b one, dr-d none, so dr-d and then dr-b are.
+        const daily = maxPerPeriod<Appt>({ dimension: 'doctor', period: 'day', measure: 'count', levels: [{ above: 1, severity: 'info' as const, penalty: 1 }, { above: 2, severity: 'error' as const, actions: ['block', 'suggest'] }] });
+        const third = visit('c10', 'dr-c', 7, 14);
+        const dayOfDrC = [...CLINIC_APPOINTMENTS, visit('c8', 'dr-c', 7, 8), visit('c9', 'dr-c', 7, 9), visit('c11', 'dr-c', 8, 9)];
+        const capped = clinicState([daily], dayOfDrC);
+        const overCap = validateSchedule([...dayOfDrC, third], { adapter: apptAdapter, rules: [daily], range: WEEK, timeZone: CLINIC_ZONE }).violations.find(v => v.key === 'dr-c' && v.level?.index === 1) ?? refused.refusedBy[0];
+        const fixes = suggestFixes({ state: capped, occurrence: toOccurrences([third], apptAdapter, WEEK, CLINIC_ZONE).occurrences[0], violation: overCap, keys: ['dr-a', 'dr-b', 'dr-d'], range: { start: jerusalem(7, 7), end: jerusalem(9, 9) } });
+        expect([overCap.level?.index, fixes.times.map(slot => slot.start), fixes.keys]).toEqual([1, [jerusalem(8, 0), jerusalem(8, 0, 30), jerusalem(8, 1)], ['dr-d', 'dr-b']]);
         // A doctor off duty, or on a blocked afternoon, is not free: the same windows and blocks as the free times.
         const offDuty = (key: string) => (key === 'dr-c' ? [] : [WEEK]);
         const away = [{ id: 'away', start: jerusalem(7, 8), end: jerusalem(7, 12), effect: 'block' as const, dimension: 'doctor', keys: ['dr-b'] }];
@@ -93,7 +102,7 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         expect(suggestFixes({ state: plain, occurrence, violation: refused.refusedBy[0], keys: ['dr-c', 'dr-e', 'dr-d'] })).toEqual({ times, keys: ['dr-c', 'dr-d', 'dr-e'] });
         // Two times as near (11:00 and 11:30 for 11:15) come cheaper first, then earlier first.
         const quarterPast = { ...occurrence, start: jerusalem(7, 11, 15), end: jerusalem(7, 11, 35) };
-        const elevenOClock = concurrency<Appt>({ dimension: 'doctor', during: [{ start: jerusalem(7, 11), end: jerusalem(7, 11, 25) }], levels: [{ atLeast: 1, severity: 'info', penalty: 1 }] });
+        const elevenOClock = concurrency<Appt>({ id: 'eleven-oclock', dimension: 'doctor', during: [{ start: jerusalem(7, 11), end: jerusalem(7, 11, 25) }], levels: [{ atLeast: 1, severity: 'info', penalty: 1 }] });
         const nearest = (rules: readonly SchedulerRule<Appt>[]) => suggestFixes({ state: clinicState(rules), occurrence: quarterPast, violation: refused.refusedBy[0], n: 2, range: day }).times.map(slot => slot.start);
         // dr-a is free at 11:15 but is the move's own doctor: never offered.
         expect(suggestFixes({ state, occurrence: quarterPast, violation: refused.refusedBy[0], range: day }).keys).toEqual(['dr-c', 'dr-b']);
@@ -101,6 +110,8 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         expect(suggestFixes({ state, occurrence, violation: refused.refusedBy[0], range: { start: jerusalem(7, 8), end: jerusalem(7, 8, 30) } }).times.map(slot => slot.start)).toEqual([jerusalem(7, 8)]);
         // Asked for one, a tie at that distance still gives one.
         expect(suggestFixes({ state: clinicState([blocking]), occurrence: quarterPast, violation: refused.refusedBy[0], n: 1, range: day }).times.map(slot => slot.start)).toEqual([jerusalem(7, 11)]);
+        // Asked for one where two are as near, the cheaper is the one.
+        expect(suggestFixes({ state: clinicState([blocking, elevenOClock]), occurrence: quarterPast, violation: refused.refusedBy[0], n: 1, range: day }).times.map(slot => slot.start)).toEqual([jerusalem(7, 11, 30)]);
         expect([nearest([blocking]), nearest([blocking, elevenOClock])]).toEqual([[jerusalem(7, 11), jerusalem(7, 11, 30)], [jerusalem(7, 11, 30), jerusalem(7, 11)]]);
         // A level with no dimension has nothing to search; an item with no key of the dimension gets free keys only; no keys known, none offered.
         expect(suggestFixes({ state, occurrence, violation: { ...refused.refusedBy[0], dimension: undefined } })).toEqual({ times: [], keys: [] });

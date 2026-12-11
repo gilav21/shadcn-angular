@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { ROSTER_SHIFTS, ROSTER_ZONE, berlin } from './__fixtures__/hospital-roster';
 import type { Shift } from './__fixtures__/hospital-roster';
-import { deleteChange, updateChange } from './changes';
+import { applySchedulerChange, deleteChange, updateChange } from './changes';
 import type { SchedulerChange, SchedulerItemChange } from './changes';
 import { TIMETABLE_LECTURES, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
 import type { Lecture } from './__fixtures__/university-timetable';
@@ -91,6 +91,14 @@ describe('change rules (T-38)', () => {
         const both: SchedulerChange<Lecture> = { kind: 'batch', changes: [backdated, { kind: 'create', before: [], after: [exam] }] };
         const kept = await validateChange(TIMETABLE_LECTURES, both, { ...lectureOptions, range: june, batchPolicy: 'partial' });
         expect([kept.allowed, kept.dropped.map(lecture => lecture.code)]).toEqual([true, ['CS102']]);
+        // A series edit is one edit: refused under `partial`, it is left out whole (never cut in two at the edit), and the exam beside it is kept.
+        const noRenames: SchedulerRule<Lecture> = { id: 'no-renames', perItem: true, check: ctx => ctx.occurrences.filter(o => o.item.title === 'Programming I').map(o => ctx.violation({ occurrences: [o], actions: ['block'] })) };
+        const createExam = { kind: 'create' as const, before: [], after: [exam] };
+        const written = await Promise.all([changes[2], changes[3]].map(async edit => {
+            const verdict = await validateChange(TIMETABLE_LECTURES, { kind: 'batch', changes: [edit, createExam] }, { ...lectureOptions, rules: [noRenames], batchPolicy: 'partial' });
+            return [verdict.allowed, applySchedulerChange(TIMETABLE_LECTURES, verdict.change, lectureAdapter)];
+        }));
+        expect(written).toEqual([[true, [...TIMETABLE_LECTURES, exam]], [true, [...TIMETABLE_LECTURES, exam]]]);
         const sunday = berlinDate('2026-05-10', '12:00').getTime();
         // Renamed from its first class and checked over March alone, the series is still frozen up to Monday's class.
         const first = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, { start: 0, end: sunday }, TIMETABLE_ZONE).occurrences.find(each => each.id === 'CS101') ?? occurrence;

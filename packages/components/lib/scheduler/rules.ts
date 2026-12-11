@@ -715,6 +715,9 @@ export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>
 
 const penaltyOf = (violations: readonly SchedulerViolation[]): number => violations.reduce((sum, violation) => sum + (violation.penalty ?? 0), 0);
 
+/** What a previewed change costs: the penalties of the levels it reaches minus those of the levels it ends. */
+export const penaltyDiff = ({ added, removed }: ViolationDiff): number => penaltyOf(added) - penaltyOf(removed);
+
 /**
  * What a candidate change costs (UC-43): the penalties of the levels it
  * reaches minus those of the levels it ends. Lower is better; a preference
@@ -723,8 +726,7 @@ const penaltyOf = (violations: readonly SchedulerViolation[]): number => violati
  * @example const best = slots.toSorted((a, b) => scoreChange(state, moveTo(a)) - scoreChange(state, moveTo(b)));
  */
 export function scoreChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>): number {
-    const { added, removed } = previewChange(state, delta);
-    return penaltyOf(added) - penaltyOf(removed);
+    return penaltyDiff(previewChange(state, delta));
 }
 
 // ── Change rules ──

@@ -1931,3 +1931,91 @@ The last kills both "pause or run on every question" mutants. One
 equivalent mutant survives: dropping `if (stopped) return`. It only leaves a
 timer pending after the gate has already decided, which no public result
 shows.
+
+**Review round 2 (score 68).** Every finding is fixed except the two noted
+at the end.
+
+1. **Critical: `partial` cut series edits in two.**
+   - **What happened:** it filtered the `before` and `after` of every leaf
+     change per item. A refused `scope: 'following'` rename kept the
+     truncated master and dropped the new half, so every class after the
+     edit point was lost. With `scope: 'all'`, overrides the refusal did not
+     name stayed in `before` and were deleted.
+   - **Invariant:** the unit `partial` leaves out is a **piece**: one item a
+     create adds (a copy), or any other change whole. An update or delete is
+     one edit.
+   - A piece is named when a refusing instance has an occurrence of one of
+     its items, or the occurrence it edits (`occurrenceKey`). That also
+     catches a `scope: 'this'` override, whose id is new.
+   - New row: both renames refused beside a new exam write exactly the
+     stored lectures plus the exam.
+2. **High: one `canOverride` call decided a whole group** (regression from
+   8f).
+   - **What happened:** a manager of dr-a passed dr-c's instance in the same
+     batch.
+   - **Invariant:** `canOverride` judges each instance. It is called once per
+     member, with that member as `ctx.violation` (alone in `violations`),
+     and the gate passes only when it allows all.
+   - The `defineRuleActions` example now approves `ctx.violations`, and the
+     JSDoc says gates decide groups.
+3. **`suggestFixes` offered fixes the refusing level refuses again,** such
+   as the refused time itself and the same day under a daily cap.
+   - **Invariant:** no suggested fix makes the refusing rule's level reach
+     again.
+   - Each candidate is previewed once. That one preview gives both the
+     "refused again" check and the cost (`penaltyDiff`, now exported from
+     `rules.ts` and shared with `scoreChange`).
+   - Times are judged in distance order, stopping past the `n`th kept
+     distance.
+   - The level is matched by rule id and level index, so two presets on one
+     dimension need their own `id`s (documented; the default-id collision is
+     an 8f nit).
+4. **`partial` over-dropped.**
+   - **Invariant:** it leaves out as little as it can. It drops one piece per
+     round, the last a refusing instance names, and re-checks.
+     - Of two visits where one fits, only the last goes.
+     - The 50-copy row now records 25 refusals, of 25 doctors down to 1.
+   - A refusal that names no occurrence (a coverage gap) is attributed to the
+     last piece whose items take time in its key and span. A shortened visit
+     that opens a gap is dropped; another doctor's rename in the same half
+     hour is kept.
+   - A change left with one refused piece is refused.
+   - `dropped` lists the items in the order they were left out, last first.
+5. **`gateTimeout: Infinity` (or past `setTimeout`'s range) refused every
+   async gate.** The delay is now capped at 2^31-1 ms, so a huge or
+   infinite limit is none in effect.
+6. **A gate that had already timed out still asked the user.** Once the gate
+   has decided, its `confirm` answers `false` and its `prompt` answers
+   `undefined`, without asking.
+7. **`notify` under `ruleAuthority: 'server'`: kept as decided.** UC-52 says
+   no client hooks run, and `transitions` carries what the host needs to
+   toast.
+8. **Pre-existing, left open:** an edit that makes an existing instance worse
+   without adding an item is not gated. `worse()` (8f) compares only items,
+   so lengthening a shift already over a weekly cap passes `block`. Open
+   for the change-rules follow-up, beside 8f's round-3 findings.
+
+New rows for the reviewer's surviving mutants:
+- one rule's level with different actions per instance (two gates);
+- a gate's own time adding up across a question;
+- the default limit is not instant;
+- a failed hook's apply leaves none of the hooks it queued.
+
+Nits fixed:
+- `refusedBy` JSDoc: under `partial` it holds the instances whose refusal
+  left items out.
+- The built-ins list in `defineRuleActions` now includes `override` and
+  `suggest`.
+
+**Mutation check of round 2:** 22 mutants. All are killed: 18 at once, and
+4 after rows were added or fixed.
+- The gap row now has a same-time rename for another doctor.
+- The mixed-actions row puts `block` last.
+- The late-question row waits past the gate's wake-up. It had passed on
+  timing alone.
+- One check was redundant and went: `toOccurrences` already keeps only the
+  span's occurrences.
+
+Coverage added one more class: a create of several items (an import), of
+which only the item that does not fit is left out. Its mutant (drop the
+whole create) is killed. Every changed lib file is at 100%.

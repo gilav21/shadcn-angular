@@ -8,7 +8,7 @@ import type { FreeSlot } from './free-slots';
 import type { Interval, SchedulerMarking } from './markings';
 import type { Occurrence } from './occurrences';
 import { MINUTE, keysIn } from './rule-measures';
-import { scoreChange } from './rules';
+import { penaltyDiff, previewChange } from './rules';
 import type { RulesState, SchedulerViolation } from './rules';
 
 /** Options of `suggestFixes`. */
@@ -49,8 +49,11 @@ const withKey = <T>(occurrence: Occurrence<T>, dimension: string, key: string): 
  * the free slots nearest the time the user chose for the same keys and
  * length (from `findFreeSlots`), and the other keys of the violation's
  * dimension free for that time, by the same windows, blocks and bookings.
- * Equal distances, and keys, rank by `scoreChange`, so a preference decides
- * between them. A violation with no dimension has nothing to search: no fixes.
+ * A fix the refusing rule's level would refuse again (the same day, under a
+ * daily cap) is never offered; the level is matched by rule id and level, so
+ * two presets on one dimension need their own `id`s. Equal distances, and keys, rank by what the
+ * fix would cost (as `scoreChange`), so a preference decides between them. A
+ * violation with no dimension has nothing to search: no fixes.
  *
  * @example
  * const { times, keys } = suggestFixes({ state, occurrence: dropped, violation: result.refusedBy[0] });
@@ -60,12 +63,23 @@ export function suggestFixes<T>(options: SuggestFixesOptions<T>): RuleSuggestion
     const dimension = violation.dimension;
     if (dimension === undefined) return { times: [], keys: [] };
     const others = state.occurrences.filter(each => each.key !== occurrence.key);
-    const cost = (moved: Occurrence<T>): number => scoreChange(state, { remove: [occurrence.key], add: [moved] });
-    return { times: nearestTimes(options, dimension, others, cost, n), keys: freeKeys(options, dimension, others, cost).slice(0, n) };
+    const judge = (moved: Occurrence<T>): Judged => {
+        const diff = previewChange(state, { remove: [occurrence.key], add: [moved] });
+        const refused = diff.added.some(each => each.ruleId === violation.ruleId && each.level?.index === violation.level?.index);
+        return { refused, cost: penaltyDiff(diff) };
+    };
+    return { times: nearestTimes(options, dimension, others, judge, n), keys: freeKeys(options, dimension, others, judge).slice(0, n) };
 }
 
-/** The `n` free slots nearest the occurrence; only those as near as the `n`th are scored, since cost only breaks ties. */
-function nearestTimes<T>(options: SuggestFixesOptions<T>, dimension: string, others: readonly Occurrence<T>[], cost: (moved: Occurrence<T>) => number, n: number): FreeSlot[] {
+/** What a fix would do: whether the refusing level refuses it again, and its cost (penalties added minus removed). */
+interface Judged {
+    refused: boolean;
+    cost: number;
+}
+
+
+/** The `n` free slots nearest the occurrence that the level does not refuse again; judging stops past the `n`th's distance, since cost only breaks ties. */
+function nearestTimes<T>(options: SuggestFixesOptions<T>, dimension: string, others: readonly Occurrence<T>[], judge: (moved: Occurrence<T>) => Judged, n: number): FreeSlot[] {
     const { state, occurrence } = options;
     const keys = keysIn(occurrence, dimension);
     if (keys.length === 0) return [];
@@ -75,19 +89,23 @@ function nearestTimes<T>(options: SuggestFixesOptions<T>, dimension: string, oth
     });
     const near = slots.map(slot => ({ slot, distance: Math.abs(slot.start - occurrence.start) }));
     near.sort((a, b) => a.distance - b.distance);
-    const reach = near.at(n - 1)?.distance ?? Number.POSITIVE_INFINITY;
-    const ranked = near.filter(each => each.distance <= reach).map(each => ({ ...each, cost: cost(at(occurrence, each.slot.start)) }));
+    const ranked: { slot: FreeSlot; distance: number; cost: number }[] = [];
+    for (const each of near) {
+        if (ranked.length >= n && each.distance > ranked[n - 1].distance) break;
+        const { refused, cost } = judge(at(occurrence, each.slot.start));
+        if (!refused) ranked.push({ ...each, cost });
+    }
     ranked.sort((a, b) => a.distance - b.distance || a.cost - b.cost || a.slot.start - b.slot.start);
     return ranked.slice(0, n).map(({ slot }) => slot);
 }
 
-function freeKeys<T>(options: SuggestFixesOptions<T>, dimension: string, others: readonly Occurrence<T>[], cost: (moved: Occurrence<T>) => number): string[] {
+function freeKeys<T>(options: SuggestFixesOptions<T>, dimension: string, others: readonly Occurrence<T>[], judge: (moved: Occurrence<T>) => Judged): string[] {
     const { state, occurrence } = options;
     const current = new Set(keysIn(occurrence, dimension));
     const candidates = options.keys ?? state.options.keys?.(dimension, state.options.range) ?? [];
     const keys = candidates.filter(key => !current.has(key));
     const free = keysFreeAt({ occurrences: others, dimension, keys, zone: state.options.zone, windows: options.windows, markings: options.markings }, occurrence);
-    const ranked = free.map(key => ({ key, cost: cost(withKey(occurrence, dimension, key)) }));
+    const ranked = free.map(key => ({ key, ...judge(withKey(occurrence, dimension, key)) })).filter(each => !each.refused);
     ranked.sort((a, b) => a.cost - b.cost || compareKeys(a.key, b.key));
     return ranked.map(({ key }) => key);
 }

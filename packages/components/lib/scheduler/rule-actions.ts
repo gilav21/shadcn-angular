@@ -11,10 +11,12 @@
  * runs the same hooks.
  */
 import { applySchedulerChange } from './changes';
-import type { RuleOverride, SchedulerBatchChange, SchedulerChange } from './changes';
+import type { RuleOverride, SchedulerBatchChange, SchedulerChange, SchedulerItemChange } from './changes';
 import { devWarn, schedulerDevMode } from './dev';
 import { intersects } from './markings';
 import type { Interval } from './markings';
+import { toOccurrences } from './occurrences';
+import { keysIn } from './rule-measures';
 import { diffViolations, judgeChange, validateSchedule } from './rules';
 import type { SchedulerViolation, ValidateScheduleOptions } from './rules';
 import { ruleMessages } from './rules.locales';
@@ -58,7 +60,8 @@ export interface RuleActionContext<T> {
 /**
  * What a gate gets: a hook's context, and the change's override. One gate
  * decides every instance of one rule's level that the change reaches (UC-49:
- * a batch asks once); `violation` is the first of them.
+ * a batch asks once); `violation` is the first of them. A gate that judges
+ * per key or per instance (an approval, a permission) reads `violations`.
  */
 export interface RuleGateContext<T> extends RuleActionContext<T> {
     /** Every instance this gate decides at once. */
@@ -96,7 +99,8 @@ export type RuleActionRegistry<T> = Readonly<Record<string, RuleActionHandler<T>
 /**
  * Registers action handlers by name, for `applyWithRules` (the scheduler's
  * `[ruleActions]`) and `runRuleActions` on a server. A name of a built-in
- * (`mark`, `notify`, `confirm`, `block`) replaces it.
+ * (`mark`, `notify`, `confirm`, `block`, `override`, `suggest`) replaces it.
+ * A gate decides every instance of a level at once: judge `ctx.violations`.
  *
  * @example
  * const actions = defineRuleActions<Booking>({
@@ -105,7 +109,7 @@ export type RuleActionRegistry<T> = Readonly<Record<string, RuleActionHandler<T>
  *     move: ctx => api.renameHappyHour(ctx.previous!.instanceId, ctx.violation.instanceId),
  *     leave: ctx => api.cancelHappyHour(ctx.violation.instanceId),
  *   },
- *   approval: { gate: ctx => api.approve(ctx.violation).then(ok => (ok ? 'allow' : 'block')) },
+ *   approval: { gate: ctx => api.approve(ctx.violations).then(ok => (ok ? 'allow' : 'block')) },
  * });
  */
 export function defineRuleActions<T>(actions: Readonly<Record<string, RuleActionHandler<T> | RuleActionHook<T>>>): RuleActionRegistry<T> {
@@ -127,8 +131,18 @@ function refuse<T>(ctx: RuleGateContext<T>): RuleGateResult {
  * through: a client redoing a change that carries an override is asked again,
  * a server (no `prompt`) refuses.
  */
+/** Whether `canOverride` allows every instance the gate decides, each asked alone: a manager of one ward cannot override another's. */
+async function mayOverride<T>(ctx: RuleGateContext<T>, host: RuleActionHost<T>): Promise<boolean> {
+    const { canOverride } = host;
+    if (canOverride === undefined) return false;
+    for (const member of ctx.violations) {
+        if (!(await canOverride({ ...ctx, violation: member, violations: [member] }))) return false;
+    }
+    return true;
+}
+
 async function overrideGate<T>(ctx: RuleGateContext<T>, host: RuleActionHost<T>): Promise<RuleGateResult> {
-    if ((await host.canOverride?.(ctx)) ?? false) {
+    if (await mayOverride(ctx, host)) {
         ctx.recordOverride(ctx.override);
         return 'allow';
     }
@@ -228,11 +242,11 @@ export interface RuleActionHost<T> {
     confirm?(message: string): boolean | Promise<boolean>;
     /** Asks the user for a reason. Without it (a server) no reason is given, so `override` refuses unless `canOverride` allows. */
     prompt?(message: string): string | undefined | Promise<string | undefined>;
-    /** Whether this user may override this level instance outright; on a server, whether it accepts the override the change carries. */
+    /** Whether this user may override this level instance outright; on a server, whether it accepts the override the change carries. Called once per instance a gate decides (`ctx.violation`, alone in `ctx.violations`): the gate passes only when it allows every one. */
     canOverride?(ctx: RuleGateContext<T>): boolean | Promise<boolean>;
     /** Who makes the change, for change rules and overrides. */
     user?: unknown;
-    /** How long a gate's own work may take, in ms, before it refuses the change (UC-48); time the user spends answering `confirm` or `prompt` does not count. Default 10 000. */
+    /** How long a gate's own work may take, in ms, before it refuses the change (UC-48); time the user spends answering `confirm` or `prompt` does not count. `Infinity` (anything past about 24.8 days) sets none in effect. Default 10 000. */
     gateTimeout?: number;
     /** A hook that failed (UC-48): the change it ran for is kept, the changes it applied are not. Without it, a dev-mode warning. */
     onActionError?(event: RuleActionError): void;
@@ -395,6 +409,9 @@ function gateGroups(entering: readonly SchedulerViolation[]): SchedulerViolation
 
 const DEFAULT_GATE_TIMEOUT = 10_000;
 
+/** The longest delay `setTimeout` keeps (about 24.8 days); a longer one fires at once. */
+const MAX_DELAY = 2_147_483_647;
+
 /**
  * A gate's time limit. It stops while the user is being asked, so a user who
  * reads a dialog for a minute is not refused: only the gate's own work (a
@@ -403,8 +420,8 @@ const DEFAULT_GATE_TIMEOUT = 10_000;
 interface GateClock {
     /** Rejects when the gate's own time has run out. */
     readonly expired: Promise<never>;
-    /** Runs a question to the user with the clock stopped. */
-    asking<R>(question: () => Promise<R>): Promise<R>;
+    /** Runs a question to the user with the clock stopped; once the gate has decided (it timed out), the user is not asked and `unanswered` is the answer. */
+    asking<R>(question: () => Promise<R>, unanswered: R): Promise<R>;
     stop(): void;
 }
 
@@ -422,7 +439,7 @@ function gateClock(ms: number): GateClock {
     const run = (): void => {
         if (stopped) return;
         since = Date.now();
-        timer = setTimeout(() => expire(new Error(`no answer within ${ms} ms`)), left);
+        timer = setTimeout(() => expire(new Error(`no answer within ${ms} ms`)), Math.min(left, MAX_DELAY));
     };
     const pause = (): void => {
         clearTimeout(timer);
@@ -431,7 +448,8 @@ function gateClock(ms: number): GateClock {
     run();
     return {
         expired,
-        async asking(question) {
+        async asking(question, unanswered) {
+            if (stopped) return unanswered;
             if (open === 0) pause();
             open += 1;
             try {
@@ -483,8 +501,8 @@ async function gateGroup<T>(group: readonly SchedulerViolation[], change: Schedu
         if (gate === undefined) continue;
         const { decision, failure } = await decide(clock => gate({
             ...ctx,
-            confirm: message => clock.asking(() => ctx.confirm(message)),
-            prompt: message => clock.asking(() => ctx.prompt(message)),
+            confirm: message => clock.asking(() => ctx.confirm(message), false),
+            prompt: message => clock.asking(() => ctx.prompt(message), undefined),
         }), keeper.timeout);
         if (failure) ctx.announce(keeper.messages.actionFailed({ key: '', value: String(failure.error), bound: '', when: '', label: action }));
         verdict.gates.push({ violation, violations: group, action, decision, ...(failure ? { error: failure.error } : {}) });
@@ -587,9 +605,9 @@ export interface RuleActionResult<T> {
      * is in both `enter` and `leave`.
      */
     transitions: RuleTransitions;
-    /** The instances whose gate refused the change (empty when allowed), or, under `batchPolicy: 'partial'`, the items it dropped. */
+    /** The instances whose gate refused the change (empty when allowed), or, under `batchPolicy: 'partial'`, the instances whose refusal left items out. */
     refusedBy: SchedulerViolation[];
-    /** The items `batchPolicy: 'partial'` left out of the change, as the change had them. */
+    /** The items `batchPolicy: 'partial'` left out of the change, as the change had them, in the order left out (the last first). */
     dropped: T[];
 }
 
@@ -628,27 +646,93 @@ interface Decided<T> {
     droppedBy: SchedulerViolation[];
 }
 
-/** Whether a change still writes any item. */
-const writesAny = <T>(change: SchedulerChange<T>): boolean =>
-    change.kind === 'batch' ? change.changes.some(writesAny) : change.before.length + change.after.length > 0;
-
 /** Whether an item is one of the occurrences `keys` names: its own key, or one of its series' occurrences. */
 const namedBy = (keys: readonly string[], id: string): boolean => keys.some(key => key === id || key.startsWith(`${id}@`));
 
-/** `change` without the items `drop` matches, and the items it took out (as written: `after`, or `before` for a delete). */
-function withoutItems<T>(change: SchedulerChange<T>, drop: (item: T) => boolean): [SchedulerChange<T>, T[]] {
-    if (change.kind === 'batch') {
-        const parts = change.changes.map(part => withoutItems(part, drop));
-        return [{ ...change, changes: parts.map(([part]) => part) }, parts.flatMap(([, taken]) => taken)];
+/** A change's single changes, in order. */
+const leavesOf = <T>(change: SchedulerChange<T>): SchedulerItemChange<T>[] => (change.kind === 'batch' ? change.changes.flatMap(leavesOf) : [change]);
+
+/**
+ * What `partial` can leave out of a change: one item a create adds (a copy),
+ * or any other change whole. An update or delete is one edit: keeping part
+ * of it (the cut-off half of a split series) would lose data.
+ */
+interface Piece<T> {
+    leaf: SchedulerItemChange<T>;
+    /** The created item, for a piece of a create. */
+    item?: T;
+}
+
+const piecesOf = <T>(leaves: readonly SchedulerItemChange<T>[]): Piece<T>[] =>
+    leaves.flatMap(leaf => (leaf.kind === 'create' ? leaf.after.map(item => ({ leaf, item })) : [{ leaf }]));
+
+/** The items a piece involves, as stored and as written. */
+const itemsOf = <T>(piece: Piece<T>): readonly T[] => (piece.item === undefined ? [...piece.leaf.before, ...piece.leaf.after] : [piece.item]);
+
+/** The items a dropped piece is reported as: as written, or as they were for a delete. */
+function writtenBy<T>(piece: Piece<T>): T[] {
+    if (piece.item !== undefined) return [piece.item];
+    return [...(piece.leaf.after.length > 0 ? piece.leaf.after : piece.leaf.before)];
+}
+
+function withoutPiece<T>(leaves: readonly SchedulerItemChange<T>[], piece: Piece<T>): SchedulerItemChange<T>[] {
+    return leaves.flatMap(leaf => {
+        if (leaf !== piece.leaf) return [leaf];
+        const after = leaf.after.filter(item => item !== piece.item);
+        return piece.item !== undefined && after.length > 0 ? [{ ...leaf, after }] : [];
+    });
+}
+
+/** Whether a refusing instance names the piece: one of its occurrences is of the piece's items, or is the occurrence the piece edits. */
+function names<T>(violation: SchedulerViolation, piece: Piece<T>, id: (item: T) => string): boolean {
+    const keys = violation.occurrenceKeys;
+    const edited = piece.item === undefined ? piece.leaf.occurrenceKey : undefined;
+    return itemsOf(piece).some(item => namedBy(keys, id(item))) || (edited !== undefined && keys.includes(edited));
+}
+
+/** For a refusal that names no occurrence (a gap): whether the piece's items, as stored or as written, take time in its key and span. */
+function touches<T>(violation: SchedulerViolation, piece: Piece<T>, options: RuleActionOptions<T>): boolean {
+    const { dimension, range } = violation;
+    if (dimension === undefined || range === undefined) return false;
+    // Only occurrences that take time inside the span come back.
+    return toOccurrences(itemsOf(piece), options.adapter, range, options.timeZone).occurrences
+        .some(occurrence => keysIn(occurrence, dimension).some(key => key === violation.key));
+}
+
+/** A piece to leave out, and the refusing instances that name (or touch) it. */
+interface Drop<T> {
+    piece: Piece<T>;
+    by: SchedulerViolation[];
+}
+
+function lastOf<E>(list: readonly E[], test: (each: E) => boolean): E | undefined {
+    for (let index = list.length - 1; index >= 0; index -= 1) {
+        if (test(list[index])) return list[index];
     }
-    const taken = (change.after.length > 0 ? change.after : change.before).filter(drop);
-    return [{ ...change, before: change.before.filter(item => !drop(item)), after: change.after.filter(item => !drop(item)) }, taken];
+    return undefined;
 }
 
 /**
- * Checks a change, and under `batchPolicy: 'partial'` retries it without the
- * items of the instances that refused it until the rest passes or nothing of
- * the change is left to drop. A change with every item dropped is refused.
+ * The piece `partial` leaves out next, and the refusing instances that name
+ * it: the last piece one of them names, or failing that the last that takes
+ * time in one's key and span. None when nothing would be left.
+ */
+function nextDrop<T>(refusing: readonly SchedulerViolation[], leaves: readonly SchedulerItemChange<T>[], options: RuleActionOptions<T>): Drop<T> | undefined {
+    const pieces = piecesOf(leaves);
+    if (pieces.length < 2) return undefined;
+    const tests = [(violation: SchedulerViolation, piece: Piece<T>) => names(violation, piece, item => options.adapter.id(item)), (violation: SchedulerViolation, piece: Piece<T>) => touches(violation, piece, options)];
+    for (const test of tests) {
+        const piece = lastOf(pieces, each => refusing.some(violation => test(violation, each)));
+        if (piece) return { piece, by: refusing.filter(violation => test(violation, piece)) };
+    }
+    return undefined;
+}
+
+/**
+ * Checks a change, and under `batchPolicy: 'partial'` leaves out one piece at
+ * a time, the last a refusing instance names (so of three copies where two
+ * fit, only the third goes), until the rest passes. A change that would be
+ * left with nothing, or whose refusal names and touches nothing, is refused.
  * A gate that let instances through is not asked again on a retry for those
  * instances; one whose instances changed with the drop is.
  */
@@ -656,18 +740,21 @@ async function decideChange<T>(items: readonly T[], before: readonly SchedulerVi
     const passed: Passed = new Map();
     const first = await checkStep(items, before, change, options, keeper, passed);
     const decided: Decided<T> = { step: first, gates: [...first.gates], change, dropped: [], droppedBy: [] };
-    while (decided.step.refusedBy && options.batchPolicy === 'partial') {
-        const keys = decided.step.refusedBy.flatMap(violation => violation.occurrenceKeys);
-        const [rest, taken] = withoutItems(decided.change, item => namedBy(keys, options.adapter.id(item)));
-        if (taken.length === 0 || !writesAny(rest)) break;
-        decided.dropped.push(...taken);
-        decided.droppedBy.push(...decided.step.refusedBy);
-        decided.change = rest;
-        decided.step = await checkStep(items, before, rest, options, keeper, passed);
+    if (options.batchPolicy !== 'partial') return decided;
+    let leaves = leavesOf(change);
+    for (let drop = nextDropOf(decided.step, leaves, options); drop; drop = nextDropOf(decided.step, leaves, options)) {
+        leaves = withoutPiece(leaves, drop.piece);
+        decided.dropped.push(...writtenBy(drop.piece));
+        decided.droppedBy.push(...drop.by);
+        decided.change = { kind: 'batch', changes: leaves };
+        decided.step = await checkStep(items, before, decided.change, options, keeper, passed);
         decided.gates.push(...decided.step.gates);
     }
     return decided;
 }
+
+const nextDropOf = <T>(step: Step<T>, leaves: readonly SchedulerItemChange<T>[], options: RuleActionOptions<T>): Drop<T> | undefined =>
+    (step.refusedBy === undefined ? undefined : nextDrop(step.refusedBy, leaves, options));
 
 /** The running state of one `applyWithRules` call. */
 interface Session<T> {
@@ -820,7 +907,7 @@ export interface ChangeValidation<T> {
     readonly gates: RuleGateRecord[];
     /** The level instances the change starts, ends, moves and changes: what `runRuleActions` runs after the write. */
     readonly transitions: RuleTransitions;
-    /** The instances whose gate refused the change (empty when allowed), or, under `batchPolicy: 'partial'`, the items it dropped. */
+    /** The instances whose gate refused the change (empty when allowed), or, under `batchPolicy: 'partial'`, the instances whose refusal left items out. */
     readonly refusedBy: SchedulerViolation[];
     /** The overrides that let the change through, to store with it. */
     readonly overrides: RuleOverride[];
