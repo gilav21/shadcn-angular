@@ -1982,36 +1982,36 @@
       "lines": 63
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 19185,
-      "lines": 360
+      "bytes": 21790,
+      "lines": 397
     },
     "diff-viewer/diff-viewer.component.css": {
       "bytes": 2976,
       "lines": 69
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 6825,
-      "lines": 151
+      "bytes": 8228,
+      "lines": 182
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
-      "bytes": 31714,
-      "lines": 599
+      "bytes": 38876,
+      "lines": 726
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 19864,
-      "lines": 430
+      "bytes": 24035,
+      "lines": 512
     },
     "diff-viewer/diff-viewer.locales.ts": {
-      "bytes": 5266,
-      "lines": 129
+      "bytes": 5997,
+      "lines": 144
     },
     "diff-viewer/diff-viewer.stories.ts": {
-      "bytes": 9141,
-      "lines": 228
+      "bytes": 10063,
+      "lines": 236
     },
     "diff-viewer/diff-viewer.types.ts": {
-      "bytes": 2882,
-      "lines": 82
+      "bytes": 3576,
+      "lines": 94
     },
     "diff-viewer/diff-viewer.utils.ts": {
       "bytes": 6191,
@@ -2030,16 +2030,16 @@
       "lines": 42
     },
     "diff-viewer/sub/diff-viewer-row.component.css": {
-      "bytes": 2389,
-      "lines": 109
+      "bytes": 3033,
+      "lines": 126
     },
     "diff-viewer/sub/diff-viewer-row.component.html": {
       "bytes": 1695,
       "lines": 45
     },
     "diff-viewer/sub/diff-viewer-row.component.ts": {
-      "bytes": 5500,
-      "lines": 124
+      "bytes": 5847,
+      "lines": 131
     },
     "dock/dock.component.browser.spec.ts": {
       "bytes": 9407,
@@ -5642,12 +5642,12 @@
       "lines": 28
     },
     "select/select.component.spec.ts": {
-      "bytes": 43551,
-      "lines": 1098
+      "bytes": 54448,
+      "lines": 1342
     },
     "select/select.component.ts": {
-      "bytes": 26509,
-      "lines": 649
+      "bytes": 32021,
+      "lines": 763
     },
     "select/select.coverage.spec.ts": {
       "bytes": 13240,
@@ -5658,12 +5658,12 @@
       "lines": 26
     },
     "select/select.stories.ts": {
-      "bytes": 11408,
-      "lines": 334
+      "bytes": 12484,
+      "lines": 361
     },
     "select/sub/select-content.component.ts": {
-      "bytes": 9810,
-      "lines": 250
+      "bytes": 11018,
+      "lines": 270
     },
     "select/sub/select-group.component.ts": {
       "bytes": 386,
@@ -5674,8 +5674,8 @@
       "lines": 16
     },
     "select/sub/select-item.component.ts": {
-      "bytes": 3372,
-      "lines": 95
+      "bytes": 3624,
+      "lines": 99
     },
     "select/sub/select-label.component.ts": {
       "bytes": 654,
@@ -5690,12 +5690,12 @@
       "lines": 11
     },
     "select/sub/select-trigger.component.ts": {
-      "bytes": 5040,
+      "bytes": 5151,
       "lines": 134
     },
     "select/sub/select-value.component.ts": {
-      "bytes": 2213,
-      "lines": 65
+      "bytes": 2409,
+      "lines": 67
     },
     "separator/index.ts": {
       "bytes": 39,
@@ -7842,6 +7842,14 @@
     "touch.ts": {
       "bytes": 27776,
       "lines": 670
+    },
+    "typeahead.spec.ts": {
+      "bytes": 6915,
+      "lines": 177
+    },
+    "typeahead.ts": {
+      "bytes": 5399,
+      "lines": 116
     },
     "utils.ts": {
       "bytes": 3776,

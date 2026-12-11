@@ -3689,7 +3689,7 @@
       "file": "packages/components/ui/command/sub/command-dialog.component.ts",
       "kind": "component",
       "selector": "ui-command-dialog",
-      "description": "",
+      "description": "A command palette in a dialog. Put a `<ui-command>` inside it: that is the form that reaches `shouldFilter`, `source`, `recentKey` and `pushPage()`, and the one the demo and recipes use. Rows projected straight into the dialog get filtering with the defaults only, because the dialog does not forward those inputs.",
       "projectsContent": false,
       "inputs": [
         {
@@ -3703,6 +3703,12 @@
           "type": "boolean",
           "description": "Two-way open state of the underlying `ui-dialog`. Toggled by the global {@link shortcut}, and each transition to open focuses the projected `ui-command-input` on the next tick.",
           "default": "false"
+        },
+        {
+          "name": "resetOnClose",
+          "type": "boolean",
+          "description": "Empties the query, leaves any nested page and clears the highlight when the dialog closes, so reopening starts from the top like most palettes do. It resets the palette the projected `ui-command-input` belongs to. Set `false` to keep the last search and page for the next open.",
+          "default": "true"
         },
         {
           "name": "shortcut",
@@ -3837,7 +3843,7 @@
         {
           "name": "disabled",
           "type": "boolean",
-          "description": "Greys the row (50% opacity) and blocks pointer events, and suppresses {@link selectItem} on both click and Enter. It is *not* skipped by arrow-key navigation: a disabled row can still become the highlighted item, where Enter silently does nothing.",
+          "description": "Greys the row (50% opacity) and blocks pointer events, and suppresses {@link selectItem} on both click and Enter. Arrow-key navigation skips it, so the highlight never rests on a row Enter cannot run.",
           "default": "false"
         },
         {
@@ -6277,6 +6283,12 @@
           "default": "''"
         },
         {
+          "name": "collapsed",
+          "type": "unknown",
+          "description": "Start with the body folded away. The header's chevron folds and unfolds the file and emits {@link collapsedChange}, so `[(collapsed)]` keeps the reader's choice (or drives \"collapse all\").",
+          "default": "false, { transform: booleanAttribute }"
+        },
+        {
           "name": "collapseUnchanged",
           "type": "unknown",
           "description": "Hide unchanged runs longer than `2 × context` behind an expandable bar.",
@@ -6356,6 +6368,18 @@
           "default": "''"
         },
         {
+          "name": "reviewable",
+          "type": "unknown",
+          "description": "Show a \"Viewed\" checkbox in the header, for a page of several files (a pull request). Checking it folds the file and unchecking unfolds it; the chevron still opens a viewed file. Bind {@link reviewed} to count them.",
+          "default": "false, { transform: booleanAttribute }"
+        },
+        {
+          "name": "reviewed",
+          "type": "boolean",
+          "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
+          "default": "false"
+        },
+        {
           "name": "wordDiff",
           "type": "unknown",
           "description": "Emphasise the changed words inside a modified line.",
@@ -6364,7 +6388,7 @@
         {
           "name": "wrap",
           "type": "unknown",
-          "description": "Wrap long lines instead of scrolling each line sideways.",
+          "description": "Wrap long lines instead of scrolling the body sideways. The header's toggle flips it and emits {@link wrapChange}, so `[(wrap)]` keeps the reader's choice.",
           "default": "false, { transform: booleanAttribute }"
         }
       ],
@@ -6375,10 +6399,26 @@
           "description": "Emitted whenever navigation focuses a change, including a press past the first or last change, which keeps focus (and emits) where it is."
         },
         {
+          "name": "collapsedChange",
+          "type": "boolean",
+          "description": "Emitted when the reader folds or unfolds the file with the header's chevron."
+        },
+        {
           "name": "mode",
           "type": "DiffViewerMode",
           "description": "`split` (side by side) or `unified`. Two-way bindable; the header toggle writes it.",
           "default": "'split'"
+        },
+        {
+          "name": "reviewed",
+          "type": "boolean",
+          "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
+          "default": "false"
+        },
+        {
+          "name": "wrapChange",
+          "type": "boolean",
+          "description": "Emitted when the reader flips the header's wrap toggle."
         }
       ],
       "methods": []
@@ -6414,6 +6454,12 @@
           "type": "string",
           "description": "Extra classes merged onto the row.",
           "default": "''"
+        },
+        {
+          "name": "current",
+          "type": "boolean",
+          "description": "The first line of the change navigation last went to. Marked whatever has focus: a tap on a touch screen moves focus without a focus ring, and the reader still needs to see where it landed.",
+          "default": "false"
         },
         {
           "name": "line",
@@ -7767,7 +7813,7 @@
         {
           "name": "cropImages",
           "type": "boolean",
-          "description": "Interposes an inline crop step before an image enters the queue: the file is held, the crop panel opens, and only {@link applyCrop} (or {@link skipCrop}) releases it. `false` (the default) queues every file straight away. Non-image files bypass the step entirely rather than erroring, so a mixed drop still works — and a batch is cropped one image at a time, in order.",
+          "description": "Interposes an inline crop step before an image enters the queue: the file is held, the crop panel opens, and only {@link applyCrop} (or {@link skipCrop}) releases it. `false` (the default) queues every file straight away. Non-image files, SVG (a vector a canvas would flatten to pixels, and the browser's bitmap decoder rejects) and an image whose cropped result could never meet {@link accept} (a GIF, BMP or AVIF comes back as PNG) bypass the step entirely rather than erroring, so a mixed drop still works — and a batch is cropped one image at a time, in order.",
           "default": "false"
         },
         {
@@ -12145,6 +12191,12 @@
           "default": "['and', 'or']"
         },
         {
+          "name": "disabled",
+          "type": "boolean",
+          "description": "Disables every control: the builder is `inert`. A disabled form control does the same.",
+          "default": "false"
+        },
+        {
           "name": "fields",
           "type": "readonly QueryField[]",
           "description": "The fields a condition can test. A condition on a field missing here renders as invalid, never dropped.",
@@ -12243,7 +12295,7 @@
       "file": "packages/components/ui/query-builder/sub/query-control-issue.directive.ts",
       "kind": "directive",
       "selector": "[uiQueryControlIssue]",
-      "description": "",
+      "description": "Ties a condition's issue message to the focusable controls inside the host (a select trigger's combobox, a text box, a picker's popup button): sets `aria-invalid` and `aria-describedby` there, so a screen reader voices the message when the control is focused. Re-applied when a control replaces its inner element; it removes only what it set, never a description the control set itself.",
       "projectsContent": false,
       "inputs": [
         {
@@ -15233,7 +15285,7 @@
         {
           "name": "displayValue",
           "type": "string | undefined",
-          "description": "Renders this text instead of the parent select's raw value — use it to show a label for a value that stringifies badly (an id, an object). Overrides the value but not the empty state: when nothing is selected the placeholder still shows."
+          "description": "Renders this text instead of the selected item's own text — use it for a label that differs from what the row shows, or one that changes while the selection stays. Without it the trigger shows the text of the `ui-select-item` whose value is selected (or the raw value when no item has it). Overrides the value but not the empty state: when nothing is selected the placeholder still shows."
         },
         {
           "name": "placeholder",
@@ -18987,6 +19039,16 @@
       "projectsContent": true,
       "inputs": [
         {
+          "name": "ariaLabel",
+          "type": "string | undefined",
+          "description": "Accessible name of the built-in trigger. Falls back to a `<label>` that points at it, else to the placeholder; ignored when {@link ariaLabelledby} is set."
+        },
+        {
+          "name": "ariaLabelledby",
+          "type": "string | undefined",
+          "description": "Id of the element that names the built-in trigger, such as a visible \"Category\" label. Wins over {@link ariaLabel}."
+        },
+        {
           "name": "class",
           "type": "string",
           "description": "Extra classes merged onto the built-in combobox trigger button (data-driven mode only).",
@@ -18999,6 +19061,11 @@
           "default": "false"
         },
         {
+          "name": "elementId",
+          "type": "string | undefined",
+          "description": "Id of the built-in trigger button, so a `<label for>` outside the component reaches it; an `id` on the host does not. A label that points at the trigger names it in place of the placeholder."
+        },
+        {
           "name": "locale",
           "type": "LocaleInput<CommonLocale>",
           "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
@@ -19006,7 +19073,7 @@
         {
           "name": "nodes",
           "type": "TreeNode[]",
-          "description": "Tree data for the built-in popover. Passing a non-empty array switches the component into data-driven mode: it renders its own combobox trigger and a single-select `ui-tree` in the popover. Leave it empty to fall back to projected content: a `<ui-popover-trigger>` and a `<ui-popover-content>` (optionally wrapped in {@link TreeSelectTriggerComponent} / {@link TreeSelectContentComponent}) drive this component's popover, and you drive the selection yourself via {@link select}.",
+          "description": "Tree data for the built-in popover. The component is data-driven (its own combobox trigger and a single-select `ui-tree` in the popover) unless a `<ui-popover-trigger>` or `<ui-popover-content>` (optionally wrapped in {@link TreeSelectTriggerComponent} / {@link TreeSelectContentComponent}) is projected. The mode follows the projection, never the data, so an empty array (options still loading, a filter that matched nothing) renders a closed combobox with its placeholder. With projected content you drive the selection yourself via {@link select}.",
           "default": "[]"
         },
         {

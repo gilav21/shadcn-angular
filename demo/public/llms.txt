@@ -1265,10 +1265,10 @@ Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, 
 - Import: `import { DiffViewerComponent } from '@/components/ui/diff-viewer';`
 - Selector: `ui-diff-viewer`
 - Category: editor
-- Depends on: `badge`, `button`, `icon`, `toggle-group`, `tooltip`, `virtual-scroll`
+- Depends on: `badge`, `button`, `checkbox`, `icon`, `toggle-group`, `tooltip`, `virtual-scroll`
 - npm dependencies: none
-- Inputs: `autoUnifiedBelow: number = 640`, `class: string = ''`, `collapseUnchanged: unknown = true, { transform: booleanAttribute }`, `context: number = 3`, `diff: TextDiff | undefined`, `ignoreCase: unknown = false, { transform: booleanAttribute }`, `ignoreWhitespace: unknown = false, { transform: booleanAttribute }`, `language: string | undefined`, `lineNumbers: unknown = true, { transform: booleanAttribute }`, `locale: LocaleInput<DiffViewerLocale>`, `maxCost: unknown = DEFAULT_MAX_COST`, `mode: DiffViewerMode = 'split'`, `newLabel: string`, `newText: string = ''`, `oldLabel: string`, `oldText: string = ''`, `wordDiff: unknown = true, { transform: booleanAttribute }`, `wrap: unknown = false, { transform: booleanAttribute }`
-- Outputs: `changeFocus: DiffChangeFocus`, `mode: DiffViewerMode`
+- Inputs: `autoUnifiedBelow: number = 640`, `class: string = ''`, `collapsed: unknown = false, { transform: booleanAttribute }`, `collapseUnchanged: unknown = true, { transform: booleanAttribute }`, `context: number = 3`, `diff: TextDiff | undefined`, `ignoreCase: unknown = false, { transform: booleanAttribute }`, `ignoreWhitespace: unknown = false, { transform: booleanAttribute }`, `language: string | undefined`, `lineNumbers: unknown = true, { transform: booleanAttribute }`, `locale: LocaleInput<DiffViewerLocale>`, `maxCost: unknown = DEFAULT_MAX_COST`, `mode: DiffViewerMode = 'split'`, `newLabel: string`, `newText: string = ''`, `oldLabel: string`, `oldText: string = ''`, `reviewable: unknown = false, { transform: booleanAttribute }`, `reviewed: boolean = false`, `wordDiff: unknown = true, { transform: booleanAttribute }`, `wrap: unknown = false, { transform: booleanAttribute }`
+- Outputs: `changeFocus: DiffChangeFocus`, `collapsedChange: boolean`, `mode: DiffViewerMode`, `reviewed: boolean`, `wrapChange: boolean`
 
 ```html
 <ui-diff-viewer>Content</ui-diff-viewer>
@@ -2092,7 +2092,7 @@ Nested AND/OR/NOT query editor over typed fields, with an evaluator and safe SQL
 - Category: form
 - Depends on: `autocomplete`, `button`, `chip-list`, `date-picker`, `icon`, `input`, `number-input`, `select`
 - npm dependencies: none
-- Inputs: `allowGroups: boolean = true`, `allowNot: boolean = true`, `class: string = ''`, `combinators: readonly QueryCombinator[] = ['and', 'or']`, `fields: readonly QueryField[]` (required), `locale: LocaleInput<QueryBuilderLocale>`, `maxDepth: number = 3`, `query: QueryGroup = emptyQuery()`
+- Inputs: `allowGroups: boolean = true`, `allowNot: boolean = true`, `class: string = ''`, `combinators: readonly QueryCombinator[] = ['and', 'or']`, `disabled: boolean = false`, `fields: readonly QueryField[]` (required), `locale: LocaleInput<QueryBuilderLocale>`, `maxDepth: number = 3`, `query: QueryGroup = emptyQuery()`
 - Outputs: `query: QueryGroup`
 
 ```html
@@ -2279,7 +2279,7 @@ Dropdown select backed by a hierarchical tree for picking nested options.
 - Category: form
 - Depends on: `popover`, `tree`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `disabled: boolean = false`, `locale: LocaleInput<CommonLocale>`, `nodes: TreeNode[] = []`, `placeholder: string`, `value: string | null | undefined`
+- Inputs: `ariaLabel: string | undefined`, `ariaLabelledby: string | undefined`, `class: string = ''`, `disabled: boolean = false`, `elementId: string | undefined`, `locale: LocaleInput<CommonLocale>`, `nodes: TreeNode[] = []`, `placeholder: string`, `value: string | null | undefined`
 - Outputs: `selectionChange: string[]`
 
 ```html
