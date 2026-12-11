@@ -121,11 +121,19 @@ Each is optional — add only the attributes you want.
 to choose how it compares. The package also exports the builder itself
 (`QueryBuilderComponent`), the query model (`QueryGroup`, `QueryField`, …), the
 evaluator (`evaluateQuery`, `compileQuery`) and the server exporters (`toSql`,
-`toMongo`, `toJsonLogic`), so a server can apply the same filter:
+`toMongo`, `toJsonLogic`), so a server can apply the same filter.
+
+The main entry loads every compiled component and so needs Angular. Server
+code imports the query model from the `query` entry instead, which has no
+dependencies at all and runs in plain Node:
 
 ```ts
-import { toSql, type QueryGroup } from '@gilav21/shadcn-angular-data-table';
+import { toSql, type QueryGroup } from '@gilav21/shadcn-angular-data-table/query';
 ```
+
+Pass the fields the server allows: each exporter refuses a condition on any
+other field (`QueryFieldError`), so a posted filter cannot read a column you
+did not declare.
 
 ## Locale, RTL and density
 

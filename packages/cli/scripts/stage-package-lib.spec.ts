@@ -18,6 +18,7 @@ import {
     PACKAGE_IDS,
     PACKAGE_NAMES,
     PACKAGE_ROOTS,
+    angularFreeImportProblems,
     auditStagedImports,
     computeClosure,
     consumerInstallCommand,
@@ -150,7 +151,20 @@ describe('stagePackage (T-3)', () => {
                 expect(existsSync(path.join(srcRoot, file.dest)), file.dest).toBe(true);
             }
             expect(existsSync(path.join(srcRoot, 'public-api.ts'))).toBe(true);
-            expect(result.written).toBe(stagedFiles('data-table').length + 1);
+
+            // The Angular-free `query` entry: the query model again, an api that
+            // re-exports it, and an ng-package.json that makes it an entry point.
+            const queryRoot = path.join(dir, 'query');
+            expect(readFileSync(path.join(queryRoot, 'query-export.ts'), 'utf-8')).toBe(
+                readFileSync(path.join(REPO_ROOT, 'packages/components/lib/query-export.ts'), 'utf-8'),
+            );
+            expect(readFileSync(path.join(queryRoot, 'public-api.ts'), 'utf-8')).toContain(
+                "export * from './query';\nexport * from './query-export';",
+            );
+            expect(JSON.parse(readFileSync(path.join(queryRoot, 'ng-package.json'), 'utf-8'))).toEqual({
+                lib: { entryFile: 'public-api.ts' },
+            });
+            expect(result.written).toBe(stagedFiles('data-table').length + 1 + 4);
 
             const sample = stagedFiles('data-table').find((f) => f.dest === 'lib/utils.ts');
             expect(sample).toBeDefined();
@@ -196,6 +210,28 @@ describe('stagePackage (T-3)', () => {
                 /packages[/\\]components/,
             );
         });
+    });
+});
+
+describe('angularFreeImportProblems', () => {
+    it('passes imports between the entry\'s own files and reports every other import', () => {
+        const files = new Map([
+            ['query.ts', 'export type QueryGroup = { id: string };\n'],
+            ['query-export.ts', [
+                "import { type QueryGroup } from './query';",
+                "import { cn } from '../utils';",
+                "import { inject } from '@angular/core';",
+                "export const load = () => import('date-fns');",
+                "import './side-effect';",
+            ].join('\n')],
+        ]);
+        expect(angularFreeImportProblems(files)).toEqual([
+            'query-export.ts → ../utils',
+            'query-export.ts → ./side-effect',
+            'query-export.ts → @angular/core',
+            'query-export.ts → date-fns',
+        ]);
+        expect(angularFreeImportProblems(new Map([...files].slice(0, 1)))).toEqual([]);
     });
 });
 

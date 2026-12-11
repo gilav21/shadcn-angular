@@ -699,9 +699,13 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * `['4']`; a multiselect cell must be an array (the evaluator also takes a
  * single value as a list of one, and a string cell holds no option); and a date cell is checked for a
  * `YYYY-MM-DD` shape, not for a real day. A value must be text, a number or a boolean (an object
- * would run as logic: {@link QueryExportError}). A field missing from `fields` is untyped (text);
- * with no `fields` at all, every field is. An empty group is `true`.
+ * would run as logic: {@link QueryExportError}). Given `fields`, they are the allow-list, as for
+ * {@link toSql} and {@link toMongo}: a condition on any other field throws {@link QueryFieldError},
+ * so a posted rule cannot read a column the server did not declare. With no `fields` at all, every
+ * field is untyped (text). An empty group is `true`.
  */
 export function toJsonLogic(query: QueryGroup, fields: readonly QueryField[] = []): JsonLogic {
-    return groupLogic(query, exportableUntypedFields(query, fields));
+    // Untyped only when the caller declared nothing: a declared list is a server's allow-list.
+    const index = fields.length > 0 ? exportableFields(query, fields) : exportableUntypedFields(query, fields);
+    return groupLogic(query, index);
 }

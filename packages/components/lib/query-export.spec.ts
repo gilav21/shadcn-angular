@@ -482,8 +482,6 @@ describe('toJsonLogic', () => {
     it('agrees with evaluateQuery on 100 CRM records for every typed operator (text values in matching case)', () => {
         const queries: QueryGroup[] = [
             ...CRM_AGREEMENT_QUERIES,
-            group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
-            group('and', [cond('score', 'lte', '8.5')]),
             group('or', [cond('stars', 'equals', 0)]),
             group('or', [cond('stars', 'isEmpty')]),
             group('and', [cond('stars', 'notEquals', 4)]),
@@ -495,16 +493,26 @@ describe('toJsonLogic', () => {
         ];
         const fields: QueryField[] = [...FIELDS, { name: 'stars', label: 'Stars', type: 'rating' }, { name: 'ref', label: 'Ref', type: 'text' }];
         const records = crmRecords(100);
-        for (const query of queries) {
-            const logic = toJsonLogic(query, fields);
-            const expected = records.map((r) => evaluateQuery(query, r, fields));
+        // An untyped field (no field list): ordered comparisons on the numeric score column.
+        const untyped: QueryGroup[] = [
+            group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
+            group('and', [cond('score', 'lte', '8.5')]),
+        ];
+        const runs = [...queries.map((query) => [query, fields] as const), ...untyped.map((query) => [query, []] as const)];
+        for (const [query, declared] of runs) {
+            const logic = toJsonLogic(query, declared);
+            const expected = records.map((r) => evaluateQuery(query, r, declared));
             expect(records.map((r) => truthy(applyLogic(logic, r))), JSON.stringify(query)).toEqual(expected);
             expect(expected.some(Boolean) && !expected.every(Boolean), `discriminating: ${JSON.stringify(query)}`).toBe(true);
         }
     });
 
-    it('an empty group is true; undeclared fields use the untyped (text) operators; without fields everything is untyped', () => {
+    it('an empty group is true; declared fields are an allow-list; without fields everything is untyped', () => {
         expect(toJsonLogic(group('and', []))).toBe(true);
+        // As toSql and toMongo: a posted rule must not read a field the server did not declare.
+        for (const hidden of ['passwordHash', 'profile.ssn']) {
+            expect(() => toJsonLogic(group('and', [cond('name', 'equals', 'Ada'), cond(hidden, 'startsWith', 'a')]), FIELDS)).toThrow(QueryFieldError);
+        }
         expect(toJsonLogic(group('or', [], true))).toBe(true);
         const v = { var: 'v' };
         const numeric = (rule: JsonLogic) => ({ and: [{ '!=': [v, null] }, { and: [{ '!==': [v, ''] }, rule] }] });
