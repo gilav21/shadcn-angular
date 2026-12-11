@@ -1,39 +1,97 @@
-# Diff Viewer Review — Spec (draft for decisions)
+# Diff Viewer Review — Spec
 
 > # ⛔ PREREQUISITE: `specs/diff-viewer-spec.md` merged
 >
 > Builds on `ui-diff-viewer` (Wave 0, branch `specs/large-components`),
-> including the wrap toggle and the "Viewed" checkbox added 2026-12-11
-> (`e2013a9d`). Do not start before Wave 0 is on master.
+> including the wrap toggle, the "Viewed" checkbox and the per-file fold added
+> 2026-12-11 (`e2013a9d`, `7ac79039`). Do not start before Wave 0 is on master.
 
-**Status:** 📝 draft — waiting for the owner's decisions in §0.
-**Scope:** review comments, suggested changes with accept/decline, and
-agent-written reviews on `ui-diff-viewer`.
+**Status:** 📝 decisions taken (2026-12-11); open: a confirmation of how D6 was
+read (0.3). Wireframes: `specs/diff-viewer-review-wireframes.html`.
+**Scope:** review conversations on lines or selected text, suggested changes
+with accept/decline, and reviews written by agents, on `ui-diff-viewer`.
 **Source:** owner's request 2026-12-11: "modern diff viewers also have an
 option to add comments on specific selected text as a review, and accept and
 decline that. Now, in the agentic age, agents mostly review and add comments
-on PRs."
+on PRs." Follow-up the same day (D12): "code review is a back and forth, not a
+one-time sticky note."
 
 ---
 
-## 0. Decisions for the owner
+## 0. Decisions
 
-Each row has my recommendation. Nothing in §3 onward is final until these are
-answered; the sections below are written against the recommendations.
+### 0.1 Taken by the owner (2026-12-11)
 
-| # | Question | Options | Recommendation |
-|---|---|---|---|
-| D1 | What can a comment point at? | (a) whole lines only, like a GitHub line comment; (b) lines **and** an exact text selection inside them | **(b).** Anchor = side + line range + optional column range. Lines are the stable part; the selection is extra precision. |
-| D2 | Who owns the comments? | (a) the component stores them; (b) **controlled**: the app passes `[comments]` and handles events | **(b).** Comments live in the app's backend or an agent's output, never only in a component. The viewer renders and emits; it never persists. |
-| D3 | Where does a thread render? | (a) inline, between rows, under the anchored lines (GitHub); (b) in a side rail (Google Docs) | **(a).** It works at 320 px, survives virtualization as an extra row, and keeps the comment next to the code. A rail can come later as an option. |
-| D4 | How are suggested changes applied? | (a) Accept emits an event and the app edits its own text; (b) Accept also gives the patched text, computed by a pure lib function | **(b).** `(suggestionAccept)` carries `{ comment, newText }` from `applySuggestion()`, so every app applies a suggestion the same, tested way. The app still decides whether to keep it. |
-| D5 | What does an agent's comment carry beyond a person's? | (a) nothing; (b) an author kind (`human`/`agent`), plus optional `severity` (`info`/`warning`/`error`) and `confidence` | **(b) without confidence.** An "AI" badge and a severity are what a reviewer sorts by. Confidence numbers invite false precision; leave them in the app's own metadata field. |
-| D6 | The text changed after the comment was written. Now what? | (a) drop the comment; (b) re-anchor by searching for its text; (c) mark it **outdated** and show it folded, as GitHub does | **(c) first, (b) only on an exact unique match.** Each comment stores the text it was anchored to. If that text is still on the same lines it stays; if it moved and appears exactly once, the comment follows it; otherwise it is outdated. Never a fuzzy guess. |
-| D7 | What format do agents write? | (a) our typed `DiffComment` only; (b) also a converter from GitHub's review-comment JSON (`path`, `line`, `side`, `start_line`, a ```` ```suggestion ```` block) | **(a) now, (b) as task 9.** Agents already emit GitHub's shape, so the converter makes the viewer usable with existing review bots on day one. It is a pure function, cheap to add. |
-| D8 | Multi-file review (file list, "3 of 12 viewed", "Submit review")? | (a) in this spec; (b) a separate `ui-diff-review` container spec | **(b).** This spec makes one file reviewable. The container composes N viewers; it is a separate spec once this API settles. |
-| D9 | How is a comment body rendered? | (a) plain text with line breaks; (b) markdown through the existing sanitized `rich-text-view` | **(b), loaded lazily.** Agents write markdown (code spans, lists). Reuse the sanitizer the RTE already hardened; never a second HTML path. Plain text when the view is not installed. |
-| D10 | Draft reviews ("Start a review", posted together)? | (a) the component keeps a pending state; (b) every action emits at once, and the app batches if it wants | **(b).** Batching is a backend workflow. A `pending` flag on a comment is enough to render a draft differently. |
-| D11 | Can a reader write comments, or only read and act on them? | (a) read + resolve/accept/decline only; (b) full authoring: new thread, reply, edit, delete | **(b), each behind its own flag.** `commentable` turns on authoring; an agent-review screen may want read + accept/decline only. |
+| # | Question | Decision |
+|---|---|---|
+| D1 | What can a thread point at? | **Lines and an exact text selection inside them.** Anchor = side + line range + optional column range. |
+| D2 | Who owns the data? | **The app (controlled).** The app passes `[threads]` and handles events; the viewer renders and emits, never stores. |
+| D3 | Where does a thread render? | **Both, the developer chooses:** `threadLayout="inline"` (default; threads under the lines they point at) or `"rail"` (threads beside the code, markers in the lines). A rail narrower than `autoInlineBelow` renders inline, the way split falls back to unified, so phones have one layout. |
+| D4 | How is a suggestion applied? | **Accept carries the patched text** from a pure, tested `applySuggestion()`. The app decides whether to keep it. |
+| D5 | What marks a person or an agent? | **Both have the same fields.** Every author says whether it is a person or an agent, and an agent says which one: product and model, e.g. "Claude Code · Opus 5.5", "Gemini Carbon". **Severity** (`error` / `warning` / `info`) is open to both and **colours the thread** (edge, anchored line, header count), so a reader sees what to look at first. No confidence score. |
+| D6 | The code a thread points at changed | **Marked done: a check, greyed out, folded** — as a resolved thread is. The word is localizable because teams say it differently ("Resolved", "Done", "Addressed", "Reviewed"). See 0.3 for how this was read. |
+| D7 | What format do reviews arrive in? | **Compatible with GitHub and GitLab**, the two most used hosts. There is no shared standard (0.4); our model mirrors GitHub's line/side fields, and converters read and write both. |
+| D8 | Multi-file review container | **A separate spec** (`ui-diff-review`: file list, "3 of 12 viewed", submit). |
+| D9 | Message bodies | **Markdown, through the existing sanitized `rich-text-view`**, loaded lazily; plain text when it is not installed. |
+| D10 | Draft reviews | **No pending state inside the viewer**: every action emits at once and the app batches if it wants; a message may carry `pending` to render as a draft. |
+| D11 | Authoring | **Full authoring**, each part behind its own flag (`commentable` for new threads and replies). |
+| D12 | One comment or a conversation? | **A conversation.** A thread has an id; each message in it has its own id. People and agents reply to each other in the same thread. **Replying in a thread that has an agent asks that agent to answer** — no separate "Ask agent" button (owner: "isn't it just triggered by writing a comment?"). The viewer emits `(agentReplyRequest)` for each agent in the thread along with `(messageCreate)`; the app runs the agent and streams its answer back. |
+| D13 | Accept button style | **Not the black primary button.** Accept is an outline button with a green (success) accent; Decline a plain outline button. (Owner, on the wireframes.) |
+
+### 0.2 Still open
+
+- **D6 reading** — see 0.3.
+- **Agent replies to every reply?** As decided (D12), every reply in a thread
+  with an agent asks it to answer, including a person's "thanks" or a remark
+  meant for a colleague. The app sees each request and may skip some (its own
+  rule, or a per-thread "mute agent" it stores). If that proves noisy, a
+  composer option "don't ask the agent" is the fallback; not planned now.
+
+### 0.3 How D6 was read — please confirm
+
+D6 asked what happens to a thread when the code it points at changes. The
+answer "mark it with a check, maybe greyed out, as completed / done /
+reviewed" is read as: **a change at the anchor most likely means the comment
+was addressed, so the thread is shown done** (check, greyed, folded to one
+line, "Show" to open), the same way a resolved thread is shown. Two states stay
+distinct in the data because they mean different things:
+
+| State | Set by | Shown as |
+|---|---|---|
+| `resolved` | a person (or the app) pressing Resolve | ✓ Resolved, greyed, folded |
+| `addressed` | the viewer, when the anchored text changed | ✓ Addressed, greyed, folded; opening it shows the text it was written against |
+| `open` | default | coloured by severity |
+
+The labels are locale strings, so a team can call them "Done" / "Reviewed".
+A thread whose anchored text only **moved** (it appears exactly once,
+unchanged, elsewhere) follows it and stays open — never a fuzzy guess.
+
+### 0.4 D7 research: is there a standard? (checked 2026-12-11)
+
+No. Each host has its own shape, and the agent/linter world has two more:
+
+| Source | Where a comment points | Suggestions |
+|---|---|---|
+| GitHub REST (pull request review comments) | `path`, `line` + `side` (`LEFT`/`RIGHT`), and for a range `start_line` + `start_side`. The older `position` counts lines from the first `@@` hunk and is superseded. | A fenced block with the `suggestion` info string in the body replaces `start_line..line`. ⚠️ Taken from general knowledge, not confirmed by the search — verify against the current docs in task 9. |
+| GitLab (merge request discussions) | `position` with `new_path`/`old_path`, `new_line`/`old_line`, a `line_range` with start/end, and the base/start/head SHAs. Community reports call the line-range docs incomplete. | Fenced block ```` ```suggestion:-N+M ```` (lines above/below the anchor); applied with `PUT /suggestions/:id/apply`. |
+| Gitea / Forgejo | `path`, `old_position` / `new_position` (line numbers, one of them). | No suggestion support found. Not verified; a later converter. |
+| reviewdog RDFormat (`rdjson`) | Ranges with severity, rule code and URL. | Yes. reviewdog's own format; it posts to GitHub and GitLab. |
+| SARIF 2.x (OASIS standard) | Static-analysis results with ranges and `level` (`error`/`warning`/`note`). | Fixes. GitHub code scanning reads it. |
+
+**Plan:** our anchor mirrors GitHub's (side + start/end line) plus columns
+(D1). `lib/diff-review-github.ts` and `lib/diff-review-gitlab.ts` convert both
+ways, including their suggestion blocks, so a review read from either host can
+be posted back to it. SARIF import (agents and linters that emit it) is a
+follow-up; its `level` maps onto our severity.
+
+Sources: [GitHub REST: pull request review comments](https://docs.github.com/en/rest/pulls/comments),
+[GitHub REST: pull request reviews](https://docs.github.com/en/rest/pulls/reviews),
+[GitLab Suggest Changes API](https://docs.gitlab.com/api/suggestions),
+[GitLab forum: discussion on a line range](https://forum.gitlab.com/t/api-request-to-create-a-discussion-on-a-line-range/79157),
+[GitLab issue 35935: discussion API underdocumented](https://gitlab.com/gitlab-org/gitlab/-/issues/35935),
+[Gitea `pull_review.go`](https://www.github.com/go-gitea/gitea/blob/main/modules/structs/pull_review.go),
+[reviewdog](https://github.com/reviewdog/reviewdog),
+[SARIF 2.0 (OASIS)](https://docs.oasis-open.org/sarif/sarif/v2.0/csprd01/sarif-v2.0-csprd01.html).
 
 ---
 
@@ -41,80 +99,92 @@ answered; the sections below are written against the recommendations.
 
 ### 1.1 Business logic
 
-A reviewer (a person or an agent) leaves comments on a diff:
+A review is a set of **threads**. A thread points at lines, or at selected text
+inside them, on the old or the new side, and holds a **conversation**:
 
-- A **comment thread** points at lines, or at selected text inside them, on
-  the old or the new side. It renders under those lines, with the author,
-  the time and the body.
-- A thread can be **replied to**, **resolved** and **reopened**. A resolved
-  thread folds to one line.
-- A comment can carry a **suggested change**: replacement text for the lines it
-  points at. It renders as a small diff inside the thread, with **Accept** and
-  **Decline**.
-- **Agent comments** show an "AI" badge and, when given, a severity. A reader
-  can hide or show agent comments, and accept every suggestion from one author
-  at once.
-- Each changed line's gutter shows a **"+" button** to start a thread on it.
-  Selecting text opens a small **"Comment"** button next to the selection.
+- **Messages** from people and agents, in order, each with its own id, author,
+  time and markdown body. Anyone replies; an agent can be asked to reply.
+- **Authors** say what they are: a person, or an agent with its product and
+  model ("Claude Code · Opus 5.5"). Agents get a distinct avatar shape and
+  badge.
+- **Severity** (`error` / `warning` / `info`, optional for anyone) colours the
+  thread's edge and the line it points at; the file header counts open threads
+  by severity.
+- A message may carry a **suggested change**: replacement text for the
+  anchored lines, shown as a small diff with **Accept** / **Decline**. A later
+  message can revise it; only the newest open suggestion is actionable.
+- A thread is **open**, **resolved** (by a person) or **addressed** (its code
+  changed); the last two show done: a check, greyed, folded.
+- New threads start from a **"+"** in a line's gutter, or from a **"Comment"**
+  button that appears beside selected text (long-press on touch).
 
 ### 1.2 Why the customer wants this
 
 Code review moved from a step people do to one agents do first: an AI reviewer
-leaves ten comments, five with suggested fixes, and a person accepts, declines
-or answers them. Apps that show model output ("the agent changed these
-files"), config approval flows, contract redlines and CMS editorial review all
-need the same three things: point at text, discuss it, and accept or decline a
-proposed edit. Today that means GitHub (not embeddable), Monaco plus custom
-widgets (multi-MB, no theme), or building it by hand. A diff viewer that
-already themes, localizes, virtualizes and works on touch is the natural home.
+leaves ten comments, five with fixes, and people accept, decline or argue
+with them — and the agent answers back. Apps that show model output ("the
+agent changed these files"), config approval flows, contract redlines and CMS
+review all need the same things: point at text, talk about it, and accept or
+decline a proposed edit. Today that means GitHub (not embeddable), Monaco plus
+custom widgets (multi-MB, no theme), or building it by hand.
 
 ### 1.3 Use cases — definition of done
 
 | ID | Use case |
 |---|---|
-| UC-1 | An app passes `[comments]` and each thread renders under the lines it points at, on the right side, in split and unified layouts. |
-| UC-2 | With `commentable`, a reader taps "+" in a line's gutter, writes a comment and posts it; the viewer emits `(commentCreate)` with the anchor and body. |
-| UC-3 | A reader selects text inside one or more lines; a "Comment" button appears next to the selection, and the new thread is anchored to exactly that text. On touch, long-press selection works the same way. |
-| UC-4 | A reader replies to a thread, resolves it (it folds to one line) and reopens it. |
-| UC-5 | A comment with a suggestion shows the proposed lines as a mini diff. **Accept** emits `(suggestionAccept)` with the patched full text; **Decline** emits `(suggestionDecline)`. Both mark the comment decided in the app's next `[comments]`. |
-| UC-6 | An agent's review arrives as JSON (ours, or GitHub's review-comment shape through `fromGitHubReviewComments()`) and renders with an "AI" badge and severity. |
-| UC-7 | A reader filters by author kind (all / people / agents), and accepts all open suggestions by one author in one action. |
-| UC-8 | After the text changes, a comment whose anchored text is still there stays; one whose text moved to one exact new place follows it; any other is shown as outdated, folded, with the text it was written against. |
-| UC-9 | Next/previous navigation can move between **threads** as well as changes; each thread is announced ("Comment 2 of 5, by Review Bot"). |
-| UC-10 | Screen readers hear a thread as a labelled region (author, side, lines); every action is a button with a name; keyboard reaches all of it. |
-| UC-11 | At 320 px threads stay inside the viewport, in both wrap and scroll modes; actions are ≥ 44 px touch targets. |
-| UC-12 | A 20,000-line diff with 500 comments stays inside the existing performance budget; threads are virtualized rows. |
-| UC-13 | Simple mode is inputs only (`[comments]`, flags, outputs). Custom mode projects a `<ui-diff-comment>` template to render a thread in the app's own way, with the same actions in its context. |
+| UC-1 | An app passes `[threads]`; each renders by the lines it points at, on the right side, in split and unified layouts and in a virtualized body. |
+| UC-2 | With `commentable`, a reader taps "+" in a line's gutter, writes and posts; the viewer emits `(threadCreate)` with the anchor and the first message. |
+| UC-3 | A reader selects text in one or more lines; a "Comment" button appears beside it and the new thread is anchored to exactly that text (columns included). Long-press selection on touch works the same. |
+| UC-4 | A conversation: a reviewer asks, the author answers, the reviewer answers again — all in one thread. Each reply emits `(messageCreate)` with the thread id and, when replying to a specific message, its id. |
+| UC-5 | A person replies in a thread with an agent in it; the viewer emits `(messageCreate)` and one `(agentReplyRequest)` per agent in the thread, with the thread and the new message, so the app can run the agent. No button is needed. |
+| UC-6 | An agent's reply that is still being written renders as it arrives (a message with `status: 'streaming'`; the app updates its body), with "<agent> is replying…" until it is complete. |
+| UC-7 | Every author shows as a person or an agent; an agent shows its product and model. |
+| UC-8 | Severity colours the thread edge, the anchored line and the header's count of open threads by severity; no severity is a neutral thread. |
+| UC-9 | A message with a suggestion shows the proposed lines as a mini diff. **Accept** emits `(suggestionAccept)` with the patched full text from `applySuggestion()`; **Decline** emits `(suggestionDecline)`. A later suggestion in the same thread replaces the earlier one as the actionable one. |
+| UC-10 | **Resolve** / **Reopen** emit `(threadResolve)`; a resolved thread shows ✓, greyed and folded to one line, and opens on "Show". |
+| UC-11 | After the text changes: a thread whose anchored text is unchanged stays; one whose text moved to one exact new place follows it; any other shows ✓ Addressed (greyed, folded) with the text it was written against. |
+| UC-12 | A review read from GitHub or GitLab (comments, ranges, suggestion blocks) renders through `fromGitHub…` / `fromGitLab…`; a thread written here converts back with `toGitHub…` / `toGitLab…`. |
+| UC-13 | Navigation moves between threads as well as changes; each is announced ("Thread 2 of 5, error, by Review bot"). A filter shows all / open / by severity / people / agents. |
+| UC-14 | Screen readers hear a thread as a labelled region (author kind, side, lines, state); every action is a named button; the keyboard reaches all of it. |
+| UC-15 | At 320 px threads stay inside the viewport in wrap and scroll modes; actions are ≥ 44 px under `pointer: coarse`. |
+| UC-16 | A 20,000-line diff with 500 threads stays inside the viewer's performance budget. |
+| UC-18 | `threadLayout="rail"` shows threads beside the code with a numbered marker in each anchored line; threads line up with their lines and push down rather than overlap. Below `autoInlineBelow` the rail renders inline. |
+| UC-19 | Accept is an outline button with a green accent; Decline is a plain outline button (D13). |
+| UC-17 | Simple mode is inputs and outputs only. Custom mode projects a `<ui-diff-thread>` template to render a thread the app's own way, with the same actions in its context. |
 
 ### 1.4 Out of scope
 
-- Storing, syncing or posting comments anywhere (D2). No backend, no GitHub API calls.
-- The multi-file review container (D8) — next spec.
-- Real-time co-editing of a comment, @mentions with user search, reactions, attachments.
-- Running an agent. The viewer renders what an agent wrote; it does not call a model.
-- Conflict resolution between two suggestions on overlapping lines beyond "the second one becomes outdated once the first is applied" (D6).
+- Storing, syncing or posting anywhere (D2): no backend calls, no GitHub/GitLab API calls. The converters only translate JSON.
+- Running an agent. The viewer asks the app to; the app calls the model and streams the reply back through `[threads]`.
+- The multi-file container (D8) — next spec.
+- Reactions, attachments, @mention search, editing someone else's message.
+- Gitea/Forgejo and SARIF converters (0.4) — follow-ups.
 
 ---
 
 ## 2. QA section — tests are written FIRST
 
-Lowest layer that can see the behaviour; real-shaped inputs (a real review of
-`cart.service.ts` with a human thread, an agent thread with a suggestion, and
-a resolved thread).
+Lowest layer that can see the behaviour; a real-shaped review of
+`cart.service.ts`: a person-to-person conversation, an agent thread with a
+suggestion and a back-and-forth, a resolved thread, and a thread whose code
+changed.
 
 | ID | Layer | Behaviour |
 |---|---|---|
-| T-1 | unit (`lib/diff-review.ts`) | `anchorComment()` keeps, moves (exact unique match) or outdates a comment; input classes: unchanged text, lines inserted above, text moved, text edited, text duplicated (→ outdated, never a guess). |
-| T-2 | unit | `applySuggestion(newText, comment)` replaces exactly the anchored range; line endings (LF/CRLF), a final newline and a multi-line range are preserved. `fromX(toX(x))` round trip with the anchor. |
-| T-3 | unit | `fromGitHubReviewComments()` maps `line`/`start_line`/`side`/```` ```suggestion ```` blocks; a malformed entry is skipped with a reason, never thrown. |
-| T-4 | component | Threads render under the right row in split and unified, on the right side, including on a virtualized body. |
-| T-5 | component | Create (gutter "+"), reply, resolve/reopen, edit and delete emit the right events with the right anchors; nothing changes without the app's next `[comments]` (controlled). |
-| T-6 | browser | Text selection → "Comment" button → anchor columns match the selected text, across two lines and inside RTL prose. |
-| T-7 | component | Accept/Decline emit; Accept carries `applySuggestion()`'s text; "accept all from author" emits one event per open suggestion, in document order. |
-| T-8 | component | Agent badge, severity, author filter. |
-| T-9 | browser | 320 px: no viewport overflow in wrap and scroll modes; actions ≥ 44 px under `pointer: coarse`; long-press selection opens the comment button. |
-| T-10 | component | Thread navigation and its live-region announcement. |
-| T-11 | browser | 20k lines + 500 comments within the §3.2 budget. |
+| T-1 | unit (`lib/diff-review.ts`) | `anchorThread()` keeps, moves (exact unique match) or marks addressed; input classes: unchanged, lines inserted above, text moved, text edited, text duplicated (→ addressed, never a guess). |
+| T-2 | unit | `applySuggestion(newText, thread)` replaces exactly the anchored range; LF/CRLF, a final newline, a multi-line range and a column range are preserved; the newest open suggestion wins. |
+| T-3 | unit | GitHub converters both ways: single line, range, both sides, suggestion block; `fromGitHub(toGitHub(t))` keeps the anchor and body. A malformed entry is skipped with a reason. |
+| T-4 | unit | GitLab converters both ways, including ```` ```suggestion:-N+M ```` and `line_range`. |
+| T-5 | component | Threads render by the right row in split, unified and virtualized bodies. |
+| T-6 | component | `threadCreate`, `messageCreate` (with `replyTo` and the thread's agents), `threadResolve`, edit/delete of one's own message emit the right payloads; nothing changes until the app's next `[threads]` (controlled). |
+| T-7 | component | A person's reply emits one `agentReplyRequest` per agent in the thread (none in a people-only thread, none for an agent's own message); a `streaming` message renders its partial body and the replying indicator. |
+| T-14 | browser | Rail: threads beside their lines (rendered geometry), close threads stacked without overlap, markers in the lines; below `autoInlineBelow` the inline layout renders. |
+| T-8 | component | Author kind and agent identity; severity colours (computed style, real browser) and header counts. |
+| T-9 | component | Accept/Decline and a revised suggestion. |
+| T-10 | browser | Selection → "Comment" → the anchor's columns match the selected text, across two lines and in RTL prose; long-press on touch. |
+| T-11 | browser | 320 px: no overflow in wrap and scroll; ≥ 44 px targets under `pointer: coarse`. |
+| T-12 | component | Thread navigation, the filter and the announcements. |
+| T-13 | browser | 20k lines + 500 threads inside the budget (§3.2). |
 
 Mutation check per task, as in the house rules.
 
@@ -122,73 +192,96 @@ Mutation check per task, as in the house rules.
 
 ## 3. Architecture section
 
-### 3.1 Public API (against the recommendations)
+### 3.1 Public API
 
 ```ts
-interface DiffCommentAnchor {
+type DiffSeverity = 'error' | 'warning' | 'info';
+type DiffThreadState = 'open' | 'resolved' | 'addressed';
+
+interface DiffAnchor {
   side: 'old' | 'new';
-  startLine: number;          // 1-based, on that side
-  endLine: number;
-  startColumn?: number;       // UTF-16 offsets inside startLine/endLine (D1)
+  startLine: number;          // 1-based, on that side (GitHub: start_line)
+  endLine: number;            // GitHub: line
+  startColumn?: number;       // UTF-16 offsets for a text selection (D1)
   endColumn?: number;
   text: string;               // the anchored text when written (D6)
 }
 
-interface DiffCommentAuthor { id: string; name: string; kind: 'human' | 'agent'; avatarUrl?: string }
-
-interface DiffComment {
+interface DiffAuthor {
   id: string;
-  threadId: string;           // the first comment's id for a thread root
-  anchor: DiffCommentAnchor;  // the root's anchor; replies inherit it
-  author: DiffCommentAuthor;
+  name: string;
+  kind: 'person' | 'agent';   // D5: same fields for both, kind says which
+  agent?: { product: string; model?: string }; // "Claude Code", "Opus 5.5"
+  avatarUrl?: string;
+}
+
+interface DiffMessage {
+  id: string;                 // D12: every message has its own id
+  author: DiffAuthor;
   body: string;               // markdown (D9)
   createdAt: string;          // ISO 8601
+  replyTo?: string;           // the message this answers
   suggestion?: { text: string; state: 'open' | 'accepted' | 'declined' };
-  severity?: 'info' | 'warning' | 'error';
-  resolved?: boolean;         // on the root
-  pending?: boolean;          // a draft (D10)
-  meta?: Record<string, unknown>; // the app's own data, passed through untouched
+  status?: 'sent' | 'pending' | 'streaming'; // pending = draft (D10); streaming = agent still writing
+  meta?: Record<string, unknown>; // the app's own data, untouched
+}
+
+interface DiffThread {
+  id: string;                 // D12: the conversation id
+  anchor: DiffAnchor;
+  severity?: DiffSeverity;    // D5: anyone may set it
+  state: DiffThreadState;
+  messages: readonly DiffMessage[];
 }
 ```
 
 ```html
 <ui-diff-viewer [oldText]="a" [newText]="b"
-  [comments]="comments()" commentable [currentUser]="me"
-  (commentCreate)="..." (commentReply)="..." (commentEdit)="..." (commentDelete)="..."
-  (threadResolve)="..." (suggestionAccept)="..." (suggestionDecline)="..." />
+  [threads]="threads()" commentable [currentUser]="me"
+  threadLayout="inline"  <!-- or "rail"; a rail narrower than [autoInlineBelow] renders inline -->
+  (threadCreate)="…" (messageCreate)="…" (messageEdit)="…" (messageDelete)="…"
+  (threadResolve)="…" (agentReplyRequest)="runAgent($event)"
+  (suggestionAccept)="…" (suggestionDecline)="…" />
 ```
 
-Pure functions in `lib/diff-review.ts`: `anchorComment`, `applySuggestion`,
-`threadsOf`, `fromGitHubReviewComments`.
+`(agentReplyRequest)` carries `{ thread, message, agent }`: emitted once per
+agent in the thread whenever a person posts a message there (D12). The app runs
+the agent and adds its reply to `[threads]`, as `status: 'streaming'` while it
+is written.
+
+Pure functions in `lib/diff-review.ts`: `anchorThread`, `applySuggestion`,
+`threadAgents`. Converters in `lib/diff-review-github.ts` and
+`lib/diff-review-gitlab.ts`.
 
 ### 3.2 Budgets
 
-Anchoring 500 comments against a 20k-line diff < 20 ms (a line-text index, not
-a scan per comment). Rendering adds only the visible threads; a folded thread
-is one row.
+Anchoring 500 threads against a 20k-line diff < 20 ms (an index of line texts,
+not a scan per thread). Only visible threads render; a folded thread is one row.
 
-### 3.3 Implementation options
+### 3.3 Layouts (both ship, D3)
 
-| Option | Pros | Cons |
+| Layout | How | Hard part |
 |---|---|---|
-| **A. Threads as extra view lines** (a `type: 'thread'` entry in `viewLines`) | Virtualization, navigation and ordering come free; works in both layouts. | `viewLines` grows a fourth kind. |
-| B. Overlay layer positioned over rows | Rows untouched. | Fights virtualization and wrap heights; breaks at 320 px. |
-| C. Side rail | Familiar from Docs. | Needs width; no story for phones. |
+| **inline** (default) | Threads are extra view lines (`type: 'thread'` in `viewLines`): virtualization, navigation and ordering come free. | None new; code moves down as threads open. |
+| **rail** | A second grid column beside the body. Each thread's top is its anchored row's offset; a thread that would overlap the one above is pushed down (a single pass in document order). Rows are measured, so wrap and density are honoured. | A virtualized body renders only a window of rows: the rail places only the threads whose rows are rendered, from the same window. A thread whose row is scrolled away leaves the rail with it. |
 
-**Recommendation: A.**
+The thread component is the same in both; only its placement differs.
+`autoInlineBelow` (default 900 px host width) decides when a rail falls back.
 
 ### 3.4 Files
 
-- `packages/components/lib/diff-review.ts` (+ spec): types, anchoring, suggestion application, GitHub converter.
-- `ui/diff-viewer/sub/diff-comment-thread.component.ts/.html`, `diff-comment-composer.component.ts`, `diff-comment.component.ts` (projection, UC-13).
+- `lib/diff-review.ts` (+ spec): types, anchoring, suggestions.
+- `lib/diff-review-github.ts`, `lib/diff-review-gitlab.ts` (+ specs).
+- `ui/diff-viewer/sub/diff-thread.component.*`, `diff-message.component.*`, `diff-composer.component.*`, and the projection `diff-thread-template.directive.ts`.
 - `diff-viewer.utils.ts`: thread lines in `viewLines`.
-- Locales en/he/ar (and the open issue to bring the viewer to 10 languages).
+- Locales en/he/ar, plus the open issue to bring the viewer to the library's 10 languages.
 
 ### 3.5 Risks
 
-- Selection anchoring across syntax-highlight `<span>`s and `dir="auto"` prose: compute columns from the line's text offsets, never from DOM ranges alone (T-6).
-- Markdown from agents is untrusted input: only the existing sanitizer may turn it into HTML (D9).
-- A suggestion applied while other comments point below it shifts their lines: re-anchor after every apply (T-1, T-2).
+- Selection anchoring across syntax-highlight spans and `dir="auto"` prose: compute columns from the line's text offsets, never from DOM ranges alone (T-10).
+- Agent markdown is untrusted: only the existing sanitizer turns it into HTML (D9).
+- An applied suggestion shifts the lines of threads below it: re-anchor after every apply (T-1, T-2).
+- A streaming message re-renders often: render it as text until it completes, then as markdown.
 
 ---
 
@@ -196,17 +289,19 @@ is one row.
 
 | # | Task | Depends on |
 |---|---|---|
-| 1 | `lib/diff-review.ts` types + `anchorComment` (T-1) | — |
+| 1 | `lib/diff-review.ts` types + `anchorThread` (T-1) | — |
 | 2 | `applySuggestion` (T-2) | 1 |
-| 3 | Thread lines in `viewLines`; read-only thread rendering (T-4) | 1 |
-| 4 | Resolve/reopen, reply, edit, delete; controlled events (T-5) | 3 |
-| 5 | Gutter "+" and the composer; `commentable` (T-5) | 4 |
-| 6 | Selection → comment, incl. long-press (T-6, T-9) | 5 |
-| 7 | Suggestions: mini diff, accept/decline, accept-all-by-author (T-7) | 2, 3 |
-| 8 | Agent badge, severity, author filter; thread navigation (T-8, T-10) | 3 |
-| 9 | `fromGitHubReviewComments` (T-3) | 1 |
-| 10 | Projection `<ui-diff-comment>` (UC-13); stories; demo with an agent review; e2e | 3–8 |
-| 11 | Performance (T-11), 320 px pass (T-9), mutation check, Sonar gate | all |
+| 3 | Thread lines in `viewLines`; read-only conversation rendering, author kinds, severity colours (T-5, T-8) | 1, D3 |
+| 4 | Replies, resolve/reopen, edit/delete own message; controlled events (T-6) | 3 |
+| 5 | Agent replies: `agentReplyRequest` on a person's reply, streaming messages (T-7) | 4 |
+| 5b | Rail layout, markers, stacking, `autoInlineBelow` fallback (T-14) | 3 |
+| 6 | Gutter "+", the composer, selection → comment, long-press (T-6, T-10, T-11) | 4, D3 |
+| 7 | Suggestions: mini diff, accept/decline, revised suggestions (T-9) | 2, 3 |
+| 8 | Thread navigation and filter (T-12) | 3 |
+| 9 | GitHub converters (T-3) — verify the suggestion syntax against the current docs first | 1 |
+| 10 | GitLab converters (T-4) | 1 |
+| 11 | Projection `<ui-diff-thread>`; stories; demo with an agent review and a conversation; e2e | 3–8 |
+| 12 | Performance (T-13), 320 px pass, mutation check, Sonar gate | all |
 
 ---
 
@@ -214,4 +309,18 @@ is one row.
 
 ### 2026-12-11 — draft (lead)
 
-Written after the owner's request; not started. Waiting on §0.
+First draft with D1–D11 and recommendations.
+
+### 2026-12-11 — owner's decisions (lead)
+
+D1, D2, D4, D8–D11 as recommended. D5 widened: the same fields for people and
+agents, the agent's product and model shown, severity colouring. D6 answered as
+"done" (check, greyed); the reading is in 0.3, to confirm. D7: no standard
+exists (0.4); GitHub- and GitLab-compatible converters. D12 added:
+conversations with thread and message ids, and agents asked to reply.
+
+### 2026-12-11 — owner on the wireframes (lead)
+
+D3: both layouts behind `threadLayout`; a narrow rail renders inline. D13:
+Accept is not the black primary button. D12 simplified: no "Ask agent" button;
+a person's reply in a thread with an agent asks it to answer.

@@ -88,7 +88,7 @@ waiting idle.
 
 | Spec | Prerequisites | Scope |
 |---|---|---|
-| `diff-viewer-review-spec.md` *(draft 2026-12-11)* | `diff-viewer-spec.md` on master | Review comments on selected text or lines, suggested changes with accept/decline, agent-written reviews (D1–D11 open) |
+| `diff-viewer-review-spec.md` *(draft 2026-12-11)* | `diff-viewer-spec.md` on master | Review conversations on lines or selected text, suggestions with accept/decline, agent reviews and agent replies; GitHub/GitLab converters (inline or rail layout) |
 
 ## Conflict map
 
