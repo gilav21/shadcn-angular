@@ -344,8 +344,9 @@ export class EmojiPickerComponent {
 
     /**
      * Opens the panel. Calling it from a click handler outside the picker's own DOM is
-     * fine — the document listener runs on the same click and would close it again, so
-     * stop propagation there.
+     * fine: the dismissal listener runs in the capture phase, before that handler. For the
+     * same reason an outside button that *toggles* the picker reopens what the click just
+     * closed; use a dedicated {@link show} or {@link hide} button (or the picker's own trigger) there.
      */
     show(): void {
         this.open.set(true);

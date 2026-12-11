@@ -22,6 +22,9 @@ export function isOutsideClick(event: Event, ...inside: readonly (Node | null | 
  * Listens for document clicks in the capture phase until `destroyRef` is destroyed. A popup has to
  * see every click, including one whose target stops propagation (a trigger, a table cell): in the
  * bubble phase that click never reaches the document and the popup stays open.
+ *
+ * The listener therefore runs before the target's own handlers: a button outside the popup that
+ * toggles it reopens what this click just closed, so an outside control should be a dedicated open or close button.
  */
 export function listenForDocumentClicks(doc: Document, destroyRef: DestroyRef, listener: (event: MouseEvent) => void): void {
     doc.addEventListener('click', listener, true);

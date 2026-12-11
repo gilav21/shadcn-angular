@@ -45,8 +45,9 @@ export class EmojiPickerTriggerComponent {
     }
 
     /**
-     * Toggles the parent picker and stops propagation, so the picker's own
-     * document-click dismissal does not immediately undo the open.
+     * Toggles the parent picker and stops propagation, so an ancestor's click
+     * handler does not also run. The popups' outside-click listeners run in the
+     * capture phase, so they still see this click.
      */
     onClick(event: Event): void {
         event.stopPropagation();
