@@ -624,7 +624,10 @@ describe('ui-query-builder — custom mode (T-14)', () => {
         await click(fixture, button(fixture, 'Add condition'));
         expect(control.value.rules).toHaveLength(2);
         expect(changes).toEqual([control.value]);
-        root.querySelector<HTMLElement>('button')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        const [first, second] = Array.from(root.querySelectorAll<HTMLElement>('button'));
+        first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: second }));
+        expect([control.dirty, control.touched]).toEqual([true, false]);
+        first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
         expect([control.dirty, control.touched]).toEqual([true, true]);
 
         control.setValue(group('or', [cond('age', 'gt', 30), cond('age', 'lt', 60), cond('name', 'isEmpty')]));

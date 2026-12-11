@@ -118,6 +118,7 @@ import {
   readAdvancedFilter,
   queryFieldFromColumn,
   checkboxCellValue,
+  CODE_ONLY_ISSUES,
   droppedFilterWarnings,
   finishedQuery,
   asEditableDate,
@@ -1267,7 +1268,7 @@ export class DataTableComponent<T>
    */
   protected readonly warnDroppedFilterConditions = effect(() => {
     if (!(globalThis as { ngDevMode?: unknown }).ngDevMode) return;
-    for (const warning of droppedFilterWarnings(this.advancedFilter(), this.queryFields(), this.enableAdvancedFilter())) {
+    for (const warning of droppedFilterWarnings(this.advancedFilter(), this.queryFields(), this.enableAdvancedFilter() ? CODE_ONLY_ISSUES : undefined)) {
       if (this.warnedFilterIssues.has(warning)) continue;
       this.warnedFilterIssues.add(warning);
       console.error(warning);
@@ -1370,7 +1371,9 @@ export class DataTableComponent<T>
     const group = this.activeAdvancedFilter();
     if (!group) return data;
     const fields = this.queryFields();
-    const booleans = new Set(fields.filter((field) => field.type === "boolean").map((field) => field.name));
+    // Only a checkbox editor reads a value as truthy; a plain boolean column keeps its raw cell, as a server would.
+    const checkboxes = new Set(this.columns().filter((col) => col.editType === "checkbox").map((col) => col.accessorKey));
+    const booleans = new Set(fields.filter((field) => field.type === "boolean" && checkboxes.has(field.name)).map((field) => field.name));
     // Every field here is a declared column (finishedQuery drops the rest), visible or hidden: getCellValue resolves it by key.
     const getValue = (row: T, field: string): unknown => {
       const value = this.getCellValue(row, field);

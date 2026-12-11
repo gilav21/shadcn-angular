@@ -855,10 +855,11 @@ export function finishedQuery(query: QueryGroup | null, fields: readonly QueryFi
 }
 
 /**
- * A boolean column's cell as its checkbox shows it: any truthy value is checked
+ * A checkbox column's cell as its checkbox shows it: any truthy value is checked
  * (`1`, `'true'`, `'yes'`), any other given value unchecked, and a missing one
  * stays missing for `isEmpty`. So a `1`/`0` column from a SQL store filters as
- * it renders, and as a server's `col = TRUE` reads it.
+ * it renders. Only for a column with a checkbox editor: a plain boolean column
+ * filters its raw cell, the way a server's query would.
  */
 export function checkboxCellValue(value: unknown): unknown {
     return value === null || value === undefined ? value : Boolean(value);
@@ -869,18 +870,19 @@ export function checkboxCellValue(value: unknown): unknown {
  * marks without saying why in the console. An unknown field is left out: the
  * builder logs that one itself.
  */
-const CODE_ONLY_ISSUES: ReadonlySet<QueryIssue['code']> = new Set(['unknownOperator', 'operatorNotAllowed']);
+export const CODE_ONLY_ISSUES: ReadonlySet<QueryIssue['code']> = new Set(['unknownOperator', 'operatorNotAllowed']);
 
 /**
  * The dev-mode warnings for conditions {@link finishedQuery} drops, one per
- * issue. With the builder shown it marks every issue itself, so only the ones
- * code caused are warned about (a person in the middle of typing a value is
- * not an error); without it nothing on screen would tell anyone.
+ * issue, or only for the issue codes in `only`. With the builder shown it marks
+ * every issue itself, so the table passes {@link CODE_ONLY_ISSUES} (a person in
+ * the middle of typing a value is not an error); without it nothing on screen
+ * would tell anyone, so it passes nothing.
  */
-export function droppedFilterWarnings(query: QueryGroup | null, fields: readonly QueryField[], builderShown: boolean): string[] {
+export function droppedFilterWarnings(query: QueryGroup | null, fields: readonly QueryField[], only?: ReadonlySet<QueryIssue['code']>): string[] {
     if (!query) return [];
     return validateQuery(query, fields)
-        .filter((issue) => !builderShown || CODE_ONLY_ISSUES.has(issue.code))
+        .filter((issue) => !only || only.has(issue.code))
         .map((issue) => `[ui-data-table] advancedFilter: ${issue.message}. That condition filters nothing.`);
 }
 

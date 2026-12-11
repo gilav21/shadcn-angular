@@ -78,7 +78,7 @@ let nextBuilderId = 0;
         'data-slot': 'query-builder',
         '[attr.inert]': 'isDisabled() ? "" : null',
         '[attr.aria-disabled]': 'isDisabled() || null',
-        '(focusout)': 'onTouched()',
+        '(focusout)': 'onFocusOut($event)',
     },
 })
 export class QueryBuilderComponent implements QueryBuilderContext, ControlValueAccessor {
@@ -110,6 +110,13 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
     private onChange: (value: QueryGroup) => void = () => undefined;
     protected onTouched: () => void = () => undefined;
+
+    /** Leaving the builder touches the control; moving between its own controls is still editing. */
+    protected onFocusOut(event: FocusEvent): void {
+        const next = event.relatedTarget;
+        if (next instanceof Node && this.host.nativeElement.contains(next)) return;
+        this.onTouched();
+    }
 
     private readonly i18n = createLocaleBindings(this.locale, QUERY_BUILDER_LOCALES);
     readonly t = this.i18n.t;

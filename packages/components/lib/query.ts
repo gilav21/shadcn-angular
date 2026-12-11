@@ -135,9 +135,9 @@ export function operatorsFor(type: QueryFieldType): readonly QueryOperator[] {
     return Object.hasOwn(OPERATORS_BY_TYPE, type) ? OPERATORS_BY_TYPE[type] : CUSTOM_TYPE_OPERATORS;
 }
 
-/** The operators offered for one field: its own `operators`, else its type's. */
+/** The operators offered for one field: its own `operators`, else (absent or empty, which no condition could use) its type's. */
 export function fieldOperators(field: QueryField): readonly QueryOperator[] {
-    return field.operators ?? operatorsFor(field.type);
+    return field.operators?.length ? field.operators : operatorsFor(field.type);
 }
 
 /** The value shape `operator` takes. */
@@ -437,9 +437,17 @@ const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Ma
  * cannot apply matches everything, as `toJsonLogic` converts it.
  */
 function matcherFor(type: QueryFieldType | undefined, operator: QueryOperator): Matcher | undefined {
-    if (type === undefined) return TEXT_MATCHERS[operator];
+    if (type === undefined) return ownEntry(TEXT_MATCHERS, operator);
     const own = Object.hasOwn(MATCHERS_BY_TYPE, type) ? MATCHERS_BY_TYPE[type] : SELECT_MATCHERS;
-    return own[operator] ?? TEXT_MATCHERS[operator] ?? BOOLEAN_MATCHERS[operator] ?? MULTISELECT_MATCHERS[operator];
+    return [own, TEXT_MATCHERS, BOOLEAN_MATCHERS, MULTISELECT_MATCHERS].map((table) => ownEntry(table, operator)).find(Boolean);
+}
+
+/**
+ * An operator's entry in a table, read with `hasOwn`: an unvalidated operator
+ * named `toString` or `constructor` must not run an `Object.prototype` method.
+ */
+function ownEntry<V>(table: Partial<Record<QueryOperator, V>>, operator: QueryOperator): V | undefined {
+    return Object.hasOwn(table, operator) ? table[operator] : undefined;
 }
 
 // ── Evaluation ──

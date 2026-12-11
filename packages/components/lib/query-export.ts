@@ -666,11 +666,16 @@ const LOGIC_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperato
 
 const LOGIC_NEGATION: Partial<Record<QueryOperator, QueryOperator>> = { ...NEGATION, isNotEmpty: 'isEmpty' };
 
+/** A table entry read with `hasOwn`, so an unvalidated `toString` operator is not an `Object.prototype` method. */
+function ownEntry<V>(table: Partial<Record<QueryOperator, V>>, operator: QueryOperator): V | undefined {
+    return Object.hasOwn(table, operator) ? table[operator] : undefined;
+}
+
 function conditionLogic(condition: QueryCondition, field: QueryField | undefined): JsonLogic {
     const { operator } = condition;
-    const positive = LOGIC_NEGATION[operator] ?? operator;
+    const positive = ownEntry(LOGIC_NEGATION, operator) ?? operator;
     const kind = field ? exportKind(field, positive) : 'text';
-    const compare = LOGIC_COMPARISONS[kind][positive];
+    const compare = ownEntry(LOGIC_COMPARISONS[kind], positive);
     if (!compare) {
         // An undeclared field keeps the evaluator's rule: an operator it cannot apply matches everything.
         if (!field) return matchAll();

@@ -10,7 +10,7 @@ import { QUERY_BUILDER_LOCALES } from '../query-builder';
 import { DataTableComponent } from './data-table.component';
 import { DATA_TABLE_LOCALE_EN, type DataTableLocale } from './data-table.locales';
 import { ColumnDef } from './data-table.types';
-import { droppedFilterWarnings } from './data-table.utils';
+import { CODE_ONLY_ISSUES, droppedFilterWarnings } from './data-table.utils';
 
 let originalResizeObserver: typeof ResizeObserver | undefined;
 
@@ -41,13 +41,15 @@ interface Invoice {
   status: 'draft' | 'sent' | 'overdue';
   region: string;
   reviewed: boolean;
+  // A JSON API's string flag: without a checkbox editor nothing reads 'false' as truthy.
+  archived: boolean | string;
   note: string;
 }
 
 const INVOICES: Invoice[] = [
-  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: 1, status: 'sent', region: 'emea', reviewed: true, note: '' },
-  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: 0, status: 'overdue', region: 'amer', reviewed: false, note: 'call back' },
-  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, note: '' },
+  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: 1, status: 'sent', region: 'emea', reviewed: true, archived: 'false', note: '' },
+  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: 0, status: 'overdue', region: 'amer', reviewed: false, archived: true, note: 'call back' },
+  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, archived: false, note: '' },
 ];
 
 /** Every way a column can describe its filter type: explicit, through its editor, or not at all. */
@@ -73,6 +75,7 @@ const COLUMNS: ColumnDef<Invoice>[] = [
     filterOptions: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
   },
   { accessorKey: 'reviewed', header: 'Reviewed', editType: 'select', editOptions: [{ label: 'Yes', value: true }, { label: 'No', value: false }] },
+  { accessorKey: 'archived', header: 'Archived', filterType: 'boolean' },
   // A list type with nothing to pick from could never be completed: it filters as text.
   { accessorKey: 'note', header: 'Note', filterType: 'multiselect' },
 ];
@@ -116,6 +119,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
         options: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
       },
       { name: 'reviewed', label: 'Reviewed', type: 'select', options: [{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }] },
+      { name: 'archived', label: 'Archived', type: 'boolean' },
       { name: 'note', label: 'Note', type: 'text' },
     ]);
   });
@@ -133,6 +137,9 @@ describe('DataTableComponent advanced filter (T-15)', () => {
       { type: 'condition', field: 'status', operator: 'in', value: ['overdue'] },
     ]));
     expect(ids()).toEqual(['INV-1', 'INV-2']);
+
+    component.advancedFilter.set(group('and', [{ type: 'condition', field: 'archived', operator: 'isTrue' }]));
+    expect(ids()).toEqual(['INV-2']);
 
     component.advancedFilter.set(group('and', [
       { type: 'condition', field: 'customer', operator: 'startsWith', value: 'glo' },
@@ -324,14 +331,14 @@ describe('droppedFilterWarnings', () => {
 
   it('warns about a rule only code can bring in while the builder is shown, and about every dropped condition without it', () => {
     // The builder names an unknown field itself, so the table does not repeat it.
-    expect(droppedFilterWarnings(filter, fields, true)).toEqual([
+    expect(droppedFilterWarnings(filter, fields, CODE_ONLY_ISSUES)).toEqual([
       '[ui-data-table] advancedFilter: "Invoice" does not support "gt". That condition filters nothing.',
     ]);
-    expect(droppedFilterWarnings(filter, fields, false)).toEqual([
+    expect(droppedFilterWarnings(filter, fields)).toEqual([
       '[ui-data-table] advancedFilter: "Invoice" does not support "gt". That condition filters nothing.',
       expect.stringContaining('ghost'),
       '[ui-data-table] advancedFilter: "Amount" needs a value. That condition filters nothing.',
     ]);
-    expect(droppedFilterWarnings(null, fields, false)).toEqual([]);
+    expect(droppedFilterWarnings(null, fields)).toEqual([]);
   });
 });

@@ -103,8 +103,11 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         expect(match('  ', 'isNotEmpty', undefined)).toBe(false);
     });
 
-    it('matches everything for an unknown operator', () => {
-        expect(match('anything', 'bogus' as QueryOperator, 'x')).toBe(true);
+    it('matches everything for an unknown operator, Object.prototype names included, typed or not', () => {
+        for (const operator of ['bogus', 'toString', 'hasOwnProperty'].map((name) => name as QueryOperator)) {
+            expect(match('anything', operator, 'x'), operator).toBe(true);
+            expect(evaluateQuery(group('and', [cond('v', operator, 'x')]), { v: 7 }, [{ name: 'v', label: 'V', type: 'number' }]), operator).toBe(true);
+        }
     });
 
     describe('groups', () => {
@@ -291,6 +294,8 @@ describe('operatorsFor and field / operator changes', () => {
         expect(createCondition(FIELDS[1])).toMatchObject({ type: 'condition', field: 'age', operator: 'equals', value: null });
         expect(createCondition(FIELDS[5])).toMatchObject({ field: 'tags', operator: 'containsAny', value: [] });
         expect(createCondition()).toMatchObject({ field: '', operator: 'equals' });
+        // An empty `operators` list offers nothing to pick: the field's type's operators stand in.
+        expect(createCondition({ name: 'tag', label: 'Tag', type: 'text', operators: [] })).toMatchObject({ field: 'tag', operator: 'contains' });
         expect(createGroup()).toMatchObject({ type: 'group', combinator: 'and', rules: [] });
         const ids = new Set(Array.from({ length: 50 }, () => createCondition(FIELDS[0]).id));
         expect(ids.size).toBe(50);

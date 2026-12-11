@@ -497,6 +497,8 @@ describe('toJsonLogic', () => {
         const untyped: QueryGroup[] = [
             group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
             group('and', [cond('score', 'lte', '8.5')]),
+            // An unvalidated operator named after an Object.prototype method is unknown: it matches everything.
+            group('and', [cond('score', 'gt', '30'), cond('score', 'hasOwnProperty' as QueryOperator, 'x')]),
         ];
         const runs = [...queries.map((query) => [query, fields] as const), ...untyped.map((query) => [query, []] as const)];
         for (const [query, declared] of runs) {
