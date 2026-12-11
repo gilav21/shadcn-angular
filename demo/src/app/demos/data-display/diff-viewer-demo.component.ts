@@ -9,7 +9,7 @@ import {
   type DiffChangeFocus,
   type DiffViewerMode,
 } from '../../../../../packages/components/ui';
-import { UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
+import { interpolate, UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
 import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
 
 @Component({
@@ -70,6 +70,24 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
         <ui-diff-viewer [oldText]="notesBefore" [newText]="notesAfter" locale="he" oldLabel="2.4" newLabel="2.5" />
       </div>
       <ui-code-block [code]="snippets.prose" language="html" />
+
+      <h3 class="mt-4 font-semibold">{{ t().labelFiles }}</h3>
+      <p class="text-sm text-muted-foreground" aria-live="polite">{{ viewedText() }}</p>
+      <div class="flex flex-col gap-3">
+        @for (file of prFiles; track file.name) {
+          <ui-diff-viewer
+            [oldText]="file.before"
+            [newText]="file.after"
+            [language]="file.language"
+            [oldLabel]="file.name"
+            [newLabel]="file.name"
+            reviewable
+            [reviewed]="viewed().has(file.name)"
+            (reviewedChange)="setViewed(file.name, $event)"
+          />
+        }
+      </div>
+      <ui-code-block [code]="snippets.files" language="html" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelCustomHeader }}</h3>
       <ui-diff-viewer [oldText]="configBefore" [newText]="configAfter" language="json">
@@ -221,8 +239,33 @@ order by name;
 תודה לכל התורמים!
 `;
 
+  /** The files of a small pull request, each with its own Viewed checkbox. */
+  protected readonly prFiles = [
+    { name: 'cart.service.ts', before: this.serviceBefore, after: this.serviceAfter, language: 'typescript' },
+    { name: 'config.json', before: this.configBefore, after: this.configAfter, language: 'json' },
+    { name: 'customers.sql', before: this.sqlBefore, after: this.sqlAfter, language: 'sql' },
+  ];
+  protected readonly viewed = signal<ReadonlySet<string>>(new Set());
+  protected readonly viewedText = computed(() =>
+    interpolate(this.t().filesViewed, { viewed: this.viewed().size, total: this.prFiles.length }),
+  );
+
+  protected setViewed(name: string, viewed: boolean): void {
+    const next = new Set(this.viewed());
+    if (viewed) next.add(name);
+    else next.delete(name);
+    this.viewed.set(next);
+  }
+
   /** Copy-paste markup for each example above, in the order shown. */
   protected readonly snippets = {
+    files: `<!-- In the component: readonly viewed = signal(new Set<string>()); -->
+<p>{{ viewed().size }} of {{ files.length }} files viewed</p>
+@for (file of files; track file.name) {
+  <ui-diff-viewer [oldText]="file.before" [newText]="file.after" [language]="file.language"
+    [oldLabel]="file.name" [newLabel]="file.name" reviewable
+    [reviewed]="viewed().has(file.name)" (reviewedChange)="setViewed(file.name, $event)" />
+}`,
     code: `<ui-diff-viewer [oldText]="before" [newText]="after" language="typescript"
   oldLabel="cart.service.ts" newLabel="cart.service.ts" [(mode)]="mode" />`,
     json: `<ui-diff-viewer [oldText]="before" [newText]="after" language="json" mode="unified"

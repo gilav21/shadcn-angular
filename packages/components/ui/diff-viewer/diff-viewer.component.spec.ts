@@ -210,6 +210,60 @@ describe('DiffViewerComponent', () => {
         expect(emitted).toEqual(['unified', 'split']);
     });
 
+    it('the wrap toggle flips wrapping, says so with aria-pressed, emits wrapChange, and yields to a new [wrap]', () => {
+        const fixture = create({ oldText: TS_OLD, newText: TS_NEW });
+        const emitted: boolean[] = [];
+        fixture.componentInstance.wrapChange.subscribe((wrap) => emitted.push(wrap));
+        const root = fixture.nativeElement as HTMLElement;
+        const toggle = () => root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-wrap"] button')!;
+        const lineWraps = () => getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace === 'pre-wrap';
+
+        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
+        toggle().click();
+        fixture.detectChanges();
+        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['true', true]);
+        toggle().click();
+        fixture.detectChanges();
+        expect(emitted).toEqual([true, false]);
+
+        // The consumer's binding stays the source of truth: as [(wrap)] does, it echoes the press,
+        // and a later value it sets wins over the last press.
+        toggle().click();
+        fixture.componentRef.setInput('wrap', true);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('wrap', false);
+        fixture.detectChanges();
+        expect([toggle().getAttribute('aria-pressed'), lineWraps()]).toEqual(['false', false]);
+    });
+
+    it('a reviewable file has a Viewed checkbox that folds the body, writes [(reviewed)] and pauses navigation', () => {
+        const plain = create({ oldText: TS_OLD, newText: TS_NEW });
+        expect((plain.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-reviewed"]')).toBeNull();
+
+        const fixture = create({ oldText: TS_OLD, newText: TS_NEW, reviewable: true });
+        const root = fixture.nativeElement as HTMLElement;
+        const viewed = () => root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-reviewed"] input[type="checkbox"]')!;
+        const next = () => root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!;
+        expect(root.querySelector('[data-slot="diff-viewer-reviewed"]')!.textContent).toContain('Viewed');
+
+        viewed().click();
+        fixture.detectChanges();
+        expect(fixture.componentInstance.reviewed()).toBe(true);
+        expect(viewed().checked).toBe(true);
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
+        expect(next().disabled).toBe(true);
+        fixture.componentInstance.nextChange();
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('');
+
+        // Bound from outside too: a page that restores its review state reopens the file.
+        fixture.componentRef.setInput('reviewed', false);
+        fixture.detectChanges();
+        expect(viewed().checked).toBe(false);
+        expect(rowsIn(root).length).toBeGreaterThan(0);
+        expect(next().disabled).toBe(false);
+    });
+
     /** T-12 */
     it('collapse bar shows the localized count; expand-all and expand-20 reveal the right lines', () => {
         const before = Array.from({ length: 80 }, (...[, i]) => `line ${i + 1}`);
@@ -516,11 +570,22 @@ describe('DiffViewerComponent', () => {
     template: `
         <ui-diff-viewer [oldText]="oldText()" [newText]="newText()" [autoUnifiedBelow]="0">
             <ui-diff-viewer-header class="custom-header">
-                <ng-template let-summary let-mode="mode" let-next="nextChange" let-previous="previousChange">
+                <ng-template
+                    let-summary
+                    let-mode="mode"
+                    let-next="nextChange"
+                    let-previous="previousChange"
+                    let-wrap="wrap"
+                    let-toggleWrap="toggleWrap"
+                    let-reviewed="reviewed"
+                    let-setReviewed="setReviewed"
+                >
                     <span data-testid="file">orders.service.ts</span>
                     <span data-testid="counts">{{ summary.added }}/{{ summary.removed }}/{{ summary.changes }} {{ mode }}</span>
                     <button type="button" data-testid="accept" (click)="next()">Accept</button>
                     <button type="button" data-testid="back" (click)="previous()">Back</button>
+                    <button type="button" data-testid="wrap" (click)="toggleWrap()">{{ wrap ? 'wrapped' : 'scrolling' }}</button>
+                    <button type="button" data-testid="viewed" (click)="setReviewed(!reviewed)">{{ reviewed ? 'viewed' : 'to review' }}</button>
                 </ng-template>
             </ui-diff-viewer-header>
         </ui-diff-viewer>
@@ -568,7 +633,7 @@ describe('DiffViewerComponent custom header', () => {
         const root = fixture.nativeElement as HTMLElement;
 
         // Nothing of the default header renders beside the custom one.
-        const defaults = ['mode', 'label', 'summary', 'previous', 'next', 'copy-old', 'copy-new'];
+        const defaults = ['mode', 'label', 'summary', 'previous', 'next', 'copy-old', 'copy-new', 'wrap', 'reviewed'];
         expect(defaults.filter((slot) => root.querySelector(`[data-slot="diff-viewer-${slot}"]`))).toEqual([]);
         expect(root.querySelector('[data-testid="file"]')!.textContent).toBe('orders.service.ts');
         expect(root.querySelector('[data-testid="counts"]')!.textContent).toBe('1/1/1 split');
@@ -595,5 +660,18 @@ describe('DiffViewerComponent custom header', () => {
         root.querySelector<HTMLButtonElement>('[data-testid="accept"]')!.click();
         fixture.detectChanges();
         expect(status()).toBe('Change 1 of 1');
+
+        // A custom header drives wrapping and the viewed state as the default one does.
+        const press = (id: string) => {
+            root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click();
+            fixture.detectChanges();
+            return root.querySelector(`[data-testid="${id}"]`)!.textContent;
+        };
+        expect(press('wrap')).toBe('wrapped');
+        expect(getComputedStyle(root.querySelector('[data-slot="diff-viewer-line"]')!).whiteSpace).toBe('pre-wrap');
+        expect(press('viewed')).toBe('viewed');
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
+        expect(press('viewed')).toBe('to review');
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')).not.toBeNull();
     });
 });

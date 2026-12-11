@@ -10,6 +10,8 @@ export interface DiffViewerDemoLocale extends LocaleMeta {
   labelIgnore: string;
   labelProse: string;
   labelCustomHeader: string;
+  labelFiles: string;
+  filesViewed: string;
   labelUsage: string;
   accept: string;
   accepted: string;
@@ -31,6 +33,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'Ignoring whitespace and case',
     labelProse: 'Prose (Hebrew release notes)',
     labelCustomHeader: 'Custom header with actions',
+    labelFiles: 'A pull request: wrap toggle and Viewed checkboxes',
+    filesViewed: '{viewed} of {total} files viewed',
     labelUsage: 'Usage',
     accept: 'Accept',
     accepted: 'Accepted',
@@ -51,6 +55,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'בהתעלמות מרווחים ומאותיות גדולות',
     labelProse: 'טקסט חופשי (הערות גרסה)',
     labelCustomHeader: 'כותרת מותאמת עם פעולות',
+    labelFiles: 'בקשת מיזוג: מתג גלישת שורות ותיבות סימון "נצפה"',
+    filesViewed: '{viewed} מתוך {total} קבצים נצפו',
     labelUsage: 'שימוש',
     accept: 'אשר',
     accepted: 'אושר',
@@ -71,6 +77,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'مع تجاهل المسافات وحالة الأحرف',
     labelProse: 'نص نثري (ملاحظات إصدار بالعبرية)',
     labelCustomHeader: 'ترويسة مخصصة مع إجراءات',
+    labelFiles: 'طلب دمج: مفتاح التفاف الأسطر ومربعات "تمت المشاهدة"',
+    filesViewed: 'تمت مشاهدة {viewed} من {total} ملفات',
     labelUsage: 'الاستخدام',
     accept: 'قبول',
     accepted: 'تم القبول',
@@ -90,6 +98,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'Leerraum und Groß-/Kleinschreibung ignoriert',
     labelProse: 'Fließtext (hebräische Versionshinweise)',
     labelCustomHeader: 'Eigene Kopfzeile mit Aktionen',
+    labelFiles: 'Ein Pull Request: Zeilenumbruch-Schalter und „Angesehen“-Kästchen',
+    filesViewed: '{viewed} von {total} Dateien angesehen',
     labelUsage: 'Verwendung',
     accept: 'Annehmen',
     accepted: 'Angenommen',
@@ -109,6 +119,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'En ignorant les espaces et la casse',
     labelProse: 'Texte suivi (notes de version en hébreu)',
     labelCustomHeader: 'En-tête personnalisé avec actions',
+    labelFiles: 'Une pull request : bascule de retour à la ligne et cases « Vu »',
+    filesViewed: '{viewed} fichiers vus sur {total}',
     labelUsage: 'Utilisation',
     accept: 'Accepter',
     accepted: 'Accepté',
@@ -128,6 +140,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'Ignorando espacios y mayúsculas',
     labelProse: 'Prosa (notas de versión en hebreo)',
     labelCustomHeader: 'Encabezado personalizado con acciones',
+    labelFiles: 'Una pull request: ajuste de líneas y casillas «Visto»',
+    filesViewed: '{viewed} de {total} archivos vistos',
     labelUsage: 'Uso',
     accept: 'Aceptar',
     accepted: 'Aceptado',
@@ -147,6 +161,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: '空白と大文字小文字を無視',
     labelProse: '文章（ヘブライ語のリリースノート）',
     labelCustomHeader: 'アクション付きのカスタムヘッダー',
+    labelFiles: 'プルリクエスト: 折り返しの切り替えと「確認済み」チェック',
+    filesViewed: '{total} ファイル中 {viewed} 件を確認済み',
     labelUsage: '使い方',
     accept: '承認',
     accepted: '承認済み',
@@ -166,6 +182,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: '忽略空白和大小写',
     labelProse: '散文（希伯来语版本说明）',
     labelCustomHeader: '带操作的自定义标题',
+    labelFiles: '拉取请求：自动换行开关和“已查看”复选框',
+    filesViewed: '已查看 {viewed}/{total} 个文件',
     labelUsage: '用法',
     accept: '接受',
     accepted: '已接受',
@@ -185,6 +203,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'Без учёта пробелов и регистра',
     labelProse: 'Текст (примечания к выпуску на иврите)',
     labelCustomHeader: 'Свой заголовок с действиями',
+    labelFiles: 'Пул-реквест: переключатель переноса строк и флажки «Просмотрено»',
+    filesViewed: 'Просмотрено файлов: {viewed} из {total}',
     labelUsage: 'Использование',
     accept: 'Принять',
     accepted: 'Принято',
@@ -204,6 +224,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelIgnore: 'Ignorando espaços e maiúsculas',
     labelProse: 'Prosa (notas de versão em hebraico)',
     labelCustomHeader: 'Cabeçalho personalizado com ações',
+    labelFiles: 'Um pull request: alternância de quebra de linha e caixas "Visto"',
+    filesViewed: '{viewed} de {total} arquivos vistos',
     labelUsage: 'Uso',
     accept: 'Aceitar',
     accepted: 'Aceito',
