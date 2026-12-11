@@ -32,6 +32,7 @@ export { NativeSelectDemoComponent } from './inputs/native-select-demo.component
 export { LabelDemoComponent } from './inputs/label-demo.component';
 export { AutocompleteDemoComponent } from './inputs/autocomplete-demo.component';
 export { TreeSelectDemoComponent } from './inputs/tree-select-demo.component';
+export { QueryBuilderDemoComponent } from './inputs/query-builder-demo.component';
 export { FormDemoComponent } from './inputs/form-demo.component';
 export { EmojiPickerDemoComponent } from './inputs/emoji-picker-demo.component';
 export { RichTextEditorDemoComponent } from './inputs/rich-text-editor-demo.component';
@@ -115,3 +116,4 @@ export { KanbanDemoComponent } from './patterns/kanban-demo.component';
 export { TourDemoComponent } from './patterns/tour-demo.component';
 export { PageBuilderDemoComponent } from './patterns/page-builder-demo.component';
 export { PageRendererDemoComponent } from './patterns/page-renderer-demo.component';
+export { DiffViewerDemoComponent } from './data-display/diff-viewer-demo.component';

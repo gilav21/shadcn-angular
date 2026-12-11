@@ -4,10 +4,8 @@ import { DataTableComponent } from './data-table.component';
 import type {
   CellStyleColumn,
   ColumnDef,
-  FilterGroup,
 } from './data-table.types';
 import type { DataTableLocale } from './data-table.locales';
-import { DEFAULT_FILTER_BUILDER_LABELS } from './sub/data-table-filter-builder.component';
 
 // jest's jsdom does not expose structuredClone (vitest's does); polyfill only
 // when absent so the component's deep-clone helpers work under both runners.
@@ -207,7 +205,6 @@ describe('DataTableComponent branch coverage', () => {
       });
 
       expect(component.nlFilterPlaceholder()).toBe('Ask in plain English…');
-      expect(component.filterBuilderLabels()).toEqual(DEFAULT_FILTER_BUILDER_LABELS);
       const labels = component.rangeLabels();
       expect(labels).toEqual({
         count: 'Count',
@@ -252,20 +249,6 @@ describe('DataTableComponent branch coverage', () => {
       });
       const internals = component as unknown as Internals;
       expect(internals.groupAggregateLabel('ghost')).toBe('ghost');
-    });
-  });
-
-  describe('advanced filter with an unknown column', () => {
-    it('treats a condition on a non-existent column as an empty cell', async () => {
-      const { component, fixture } = await makeFixture(FLAT_DATA, FLAT_COLUMNS);
-      const group: FilterGroup = {
-        type: 'group',
-        combinator: 'and',
-        rules: [{ type: 'condition', column: 'ghost', operator: 'isNotEmpty' }],
-      };
-      component.advancedFilter.set(group);
-      fixture.detectChanges();
-      expect(component.filteredData()).toEqual([]);
     });
   });
 

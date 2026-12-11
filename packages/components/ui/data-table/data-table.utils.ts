@@ -1,10 +1,9 @@
+import { MAX_QUERY_DEPTH, isMissing, isQueryShape, queryShapeProblem, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryOperator, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
+    ColumnDef,
     DataTableDisplayRow,
-    FilterGroup,
-    FilterOperator,
-    FilterRule,
 } from './data-table.types';
 
 export interface RowRange {
@@ -761,7 +760,7 @@ export function renumberDataRows<T>(rows: readonly DataTableDisplayRow<T>[]): Da
     });
 }
 
-// ── Advanced filter evaluation (A5) ──
+// ── Cell text and the advanced filter ──
 /**
  * A cell as text for matching. `stringifyValue` would JSON-quote a Date
  * (`"2024-03-05T..."`), so `startsWith` and `equals` could never match one.
@@ -771,58 +770,179 @@ export function cellText(value: unknown): string {
     return stringifyValue(value);
 }
 
-/** An empty cell is no number, so it never satisfies a numeric comparison (only `isEmpty` selects blanks). */
-function compareNumbers(cell: unknown, value: unknown, test: (a: number, b: number) => boolean): boolean {
-    const a = toAggregatableNumber(cell);
-    const b = toAggregatableNumber(value);
-    return a !== null && b !== null && test(a, b);
-}
-
-function looseEquals(cell: unknown, value: unknown): boolean {
-    const a = toAggregatableNumber(cell);
-    const b = toAggregatableNumber(value);
-    if (a !== null && b !== null) return a === b;
-    return cellText(cell).toLowerCase() === cellText(value).toLowerCase();
-}
-
-const FILTER_OPS: Record<FilterOperator, (cell: unknown, value: unknown) => boolean> = {
-    isEmpty: (cell) => cellText(cell).trim() === '',
-    isNotEmpty: (cell) => cellText(cell).trim() !== '',
-    equals: (cell, value) => looseEquals(cell, value),
-    notEquals: (cell, value) => !looseEquals(cell, value),
-    contains: (cell, value) => cellText(cell).toLowerCase().includes(cellText(value).toLowerCase()),
-    notContains: (cell, value) => !cellText(cell).toLowerCase().includes(cellText(value).toLowerCase()),
-    startsWith: (cell, value) => cellText(cell).toLowerCase().startsWith(cellText(value).toLowerCase()),
-    endsWith: (cell, value) => cellText(cell).toLowerCase().endsWith(cellText(value).toLowerCase()),
-    gt: (cell, value) => compareNumbers(cell, value, (a, b) => a > b),
-    gte: (cell, value) => compareNumbers(cell, value, (a, b) => a >= b),
-    lt: (cell, value) => compareNumbers(cell, value, (a, b) => a < b),
-    lte: (cell, value) => compareNumbers(cell, value, (a, b) => a <= b),
+const EDIT_TYPE_TO_FILTER_TYPE: Readonly<Record<NonNullable<ColumnDef<unknown>['editType']>, QueryFieldType>> = {
+    text: 'text',
+    number: 'number',
+    date: 'date',
+    checkbox: 'boolean',
+    select: 'select',
 };
 
-/** Test a single cell value against an advanced-filter operator. */
-export function matchesCondition(cell: unknown, operator: FilterOperator, value: unknown): boolean {
-    return (FILTER_OPS[operator] ?? (() => true))(cell, value);
+/** An edit option as a query option: a value that is not text or a number is compared by its text. */
+function toQueryOption(option: { label: string; value: unknown }): QueryFieldOption {
+    const { label, value } = option;
+    return { label, value: typeof value === 'number' || typeof value === 'string' ? value : stringifyValue(value) };
 }
 
-function evaluateRule(rule: FilterRule, getValue: (column: string) => unknown): boolean {
-    if (rule.type === 'group') {
-        return evaluateAdvancedFilter(rule, getValue);
-    }
-    return matchesCondition(getValue(rule.column), rule.operator, rule.value);
+/** An editor's options as filter options. A blank option is left out: it could never complete a condition, and isEmpty covers it. */
+function editFilterOptions<T>(column: ColumnDef<T>): QueryFieldOption[] | undefined {
+    if (column.editType !== 'select' || !column.editOptions) return undefined;
+    return column.editOptions.map(toQueryOption).filter((option) => !isMissing(option.value));
+}
+
+/** Types whose values are typed in, not chosen: a column's options do not apply to them. */
+const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'number', 'date', 'boolean']);
+
+/**
+ * The query-builder field a column offers: its accessor key and header, the
+ * column's `filterType`, else the type its `editType` implies, else `text`.
+ * An untyped column offers only what every exporter can translate, so it has no
+ * `gt` / `between`: give a numeric column `filterType: 'number'`.
+ * Options, for a type chosen from a list (`select`, `multiselect`, custom),
+ * come from `filterOptions`, else — for a `select` editor — from `editOptions`.
+ * A list type keeps its type with no options yet: options that load later must
+ * not turn it into text meanwhile and drop a restored `containsAny` condition.
+ */
+export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
+    const field: QueryField = { name: String(column.accessorKey), label: column.header, type: 'text' };
+    const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : undefined);
+    if (type === undefined) return field;
+    if (SCALAR_FILTER_TYPES.has(type)) return { ...field, type };
+    const options = column.filterOptions ?? editFilterOptions(column);
+    return options ? { ...field, type, options } : { ...field, type };
 }
 
 /**
- * Evaluate an advanced-filter group tree against a row. An empty group matches
- * everything; `and` requires every rule, `or` requires any. Nested groups recurse.
+ * The group without the conditions in `dropped` and without nested groups that
+ * hold nothing, whether emptied here or empty from the start: an empty group
+ * matches everything, so it would widen an OR around it. The same object when
+ * nothing goes, so an unchanged filter keeps its identity.
  */
-export function evaluateAdvancedFilter(
-    group: FilterGroup,
-    getValue: (column: string) => unknown,
-): boolean {
-    if (group.rules.length === 0) return true;
-    const results = group.rules.map((rule) => evaluateRule(rule, getValue));
-    return group.combinator === 'and' ? results.every(Boolean) : results.some(Boolean);
+function pruneGroup(group: QueryGroup, path: readonly number[], dropped: ReadonlySet<string>): QueryGroup {
+    const rules: QueryRule[] = [];
+    group.rules.forEach((rule, i) => {
+        const here = [...path, i];
+        // A rule is a group only by its type, as the evaluator reads it: a served condition may carry none.
+        if (rule.type === 'group') {
+            const kept = pruneGroup(rule, here, dropped);
+            if (kept.rules.length > 0) rules.push(kept);
+            return;
+        }
+        if (!dropped.has(here.join('.'))) rules.push(rule);
+    });
+    const unchanged = rules.length === group.rules.length && rules.every((rule, i) => rule === group.rules[i]);
+    return unchanged ? group : { ...group, rules };
+}
+
+/**
+ * The query the table filters by and sends: `query` with only the conditions
+ * `validateQuery` accepts, or `null` when nothing is left to filter by. A
+ * condition the builder marks — still being built (no field, no value, one
+ * bound), or wrong (a reversed range, a value of the wrong type, an operator or
+ * field the table no longer offers) — filters nothing, so the table never
+ * hides every row while the user types, and a server can pass what it receives
+ * straight to `toSql` / `toMongo`, which refuse any invalid query. The view
+ * state keeps the whole tree, so the builder still shows those conditions.
+ */
+export function finishedQuery(query: QueryGroup | null, fields: readonly QueryField[]): QueryGroup | null {
+    // A bound tree that is no query filters nothing rather than throwing from the evaluator.
+    if (!query || queryShapeProblem(query) !== null) return null;
+    const dropped = new Set(validateQuery(query, fields).map((issue) => issue.path.join('.')));
+    const kept = pruneGroup(query, [], dropped);
+    return kept.rules.length > 0 ? kept : null;
+}
+
+/**
+ * A checkbox column's cell as its checkbox shows it: any truthy value is checked
+ * (`1`, `'true'`, `'yes'`), any other given value unchecked, and a missing one
+ * stays missing for `isEmpty`. So a `1`/`0` column from a SQL store filters as
+ * it renders. Only for a column with a checkbox editor: a plain boolean column
+ * filters its raw cell, the way a server's query would.
+ */
+export function checkboxCellValue(value: unknown): unknown {
+    return value === null || value === undefined ? value : Boolean(value);
+}
+
+/**
+ * Issues only code can cause (a bound filter, a restored view), which the builder
+ * marks without saying why in the console. An unknown field is left out: the
+ * builder logs that one itself.
+ */
+export const CODE_ONLY_ISSUES: ReadonlySet<QueryIssue['code']> = new Set(['unknownOperator', 'operatorNotAllowed']);
+
+/**
+ * The dev-mode warnings for conditions {@link finishedQuery} drops, one per
+ * issue, or only for the issue codes in `only`. With the builder shown it marks
+ * every issue itself, so the table passes {@link CODE_ONLY_ISSUES} (a person in
+ * the middle of typing a value is not an error); without it nothing on screen
+ * would tell anyone, so it passes nothing.
+ */
+export function droppedFilterWarnings(query: QueryGroup | null, fields: readonly QueryField[], only?: ReadonlySet<QueryIssue['code']>): string[] {
+    if (!query) return [];
+    const problem = queryShapeProblem(query);
+    const messages = problem === null
+        ? validateQuery(query, fields).filter((issue) => !only || only.has(issue.code)).map((issue) => `${issue.message}. That condition filters nothing`)
+        : [`${problem}. The filter filters nothing`];
+    return messages.map((message) => `[ui-data-table] advancedFilter: ${message}.`);
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+
+/** The operators a version-1 build could write (its `FilterOperator`); every one keeps its name. */
+const LEGACY_OPERATORS: ReadonlySet<string> = new Set<QueryOperator>([
+    'equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte', 'isEmpty', 'isNotEmpty',
+]);
+
+const isLegacyOperator = (operator: unknown): operator is QueryOperator => typeof operator === 'string' && LEGACY_OPERATORS.has(operator);
+
+/** A version-1 rule as a query rule, or `undefined` when it is not one a version-1 build could have written. */
+function migrateLegacyRule(rule: unknown, depth: number): QueryRule | undefined {
+    if (!isRecord(rule)) return undefined;
+    if (rule['type'] === 'group') return migrateLegacyGroup(rule, depth + 1);
+    const { column, operator } = rule;
+    if (rule['type'] !== 'condition' || typeof column !== 'string' || !isLegacyOperator(operator)) return undefined;
+    return 'value' in rule
+        ? { type: 'condition', field: column, operator, value: rule['value'] }
+        : { type: 'condition', field: column, operator };
+}
+
+function migrateLegacyGroup(group: Record<string, unknown>, depth: number): QueryGroup | undefined {
+    const { combinator, rules } = group;
+    // Deeper than any reader takes is no filter a build wrote: refused before the walk can exhaust the stack.
+    if ((combinator !== 'and' && combinator !== 'or') || !Array.isArray(rules) || depth > MAX_QUERY_DEPTH) return undefined;
+    const migrated: QueryRule[] = [];
+    for (const rule of rules) {
+        const next = migrateLegacyRule(rule, depth);
+        if (!next) return undefined;
+        migrated.push(next);
+    }
+    return { type: 'group', combinator, rules: migrated };
+}
+
+/**
+ * A version-1 token's advanced filter (a `DataTableLegacyFilterGroup`, or
+ * `null`) as a `QueryGroup`: every condition's
+ * `column` becomes `field`, at every depth; the operators keep their names.
+ * `null`, or a missing key, is `null` (no filter was saved). Anything a version-1 build could
+ * not have written — a missing `rules`, an unknown operator — gives
+ * `undefined`, so the caller refuses the token instead of half-applying it.
+ */
+export function migrateLegacyAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
+    if (filter == null) return null;
+    return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter, 1) : undefined;
+}
+
+/**
+ * A version-2 token's advanced filter, checked as a version-1 one is: `null`
+ * (or a missing key) is no filter, a query tree is itself, and anything else
+ * is `undefined`, which refuses the token. Validating it against the columns is
+ * not this check's job: a tree on fields the table no longer has is still a
+ * tree, and the builder marks those conditions.
+ */
+export function readAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
+    if (filter == null) return null;
+    // The one shape the table filters by: a tree it accepts from a binding must come back from its own token.
+    return isQueryShape(filter) ? filter : undefined;
 }
 
 /**
@@ -869,7 +989,7 @@ function localDay(ymd: Ymd): Date | null {
 export function toLocalDateString(date: Date): string {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
-    return `${date.getFullYear()}-${month}-${day}`;
+    return `${String(date.getFullYear()).padStart(4, '0')}-${month}-${day}`;
 }
 
 /**

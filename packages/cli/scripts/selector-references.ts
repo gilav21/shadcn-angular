@@ -60,6 +60,7 @@ export const SELECTOR_REFERENCE_ALLOWLIST: readonly AllowEntry[] = [
     { file: `${UI}/sidebar/sidebar.service.ts`, token: 'ui-sidebar', occurrences: 1, reason: PERSISTED_KEY },
     { file: `${UI}/tour/tour.utils.ts`, token: 'ui-tour', occurrences: 1, reason: PERSISTED_KEY },
     { file: `${UI}/data-table/data-table.component.ts`, token: 'ui-data-table', occurrences: 14, reason: LOG_LABEL },
+    { file: `${UI}/data-table/data-table.utils.ts`, token: 'ui-data-table', occurrences: 1, reason: LOG_LABEL },
     { file: `${UI}/slider/slider.component.ts`, token: 'ui-slider', occurrences: 1, reason: LOG_LABEL },
     { file: `${UI}/tour/tour.component.ts`, token: 'ui-tour', occurrences: 3, reason: LOG_LABEL },
     {

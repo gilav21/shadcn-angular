@@ -41,6 +41,7 @@ export const DEMO_ROUTES: Routes = [
   { path: 'label', loadComponent: () => import('./demos/inputs/label-demo.component').then(m => m.LabelDemoComponent) },
   { path: 'autocomplete', loadComponent: () => import('./demos/inputs/autocomplete-demo.component').then(m => m.AutocompleteDemoComponent) },
   { path: 'tree-select', loadComponent: () => import('./demos/inputs/tree-select-demo.component').then(m => m.TreeSelectDemoComponent) },
+  { path: 'query-builder', loadComponent: () => import('./demos/inputs/query-builder-demo.component').then(m => m.QueryBuilderDemoComponent) },
   { path: 'duration-input', loadComponent: () => import('./demos/inputs/duration-input-demo.component').then(m => m.DurationInputDemoComponent) },
   { path: 'currency-input', loadComponent: () => import('./demos/inputs/currency-input-demo.component').then(m => m.CurrencyInputDemoComponent) },
   { path: 'time-picker', loadComponent: () => import('./demos/inputs/time-picker-demo.component').then(m => m.TimePickerDemoComponent) },
@@ -179,6 +180,8 @@ export const DEMO_ROUTES: Routes = [
     path: 'docs/:name',
     loadComponent: () => import('./docs/docs-page.component').then(m => m.DocsPageComponent),
   },
+
+  { path: 'diff-viewer', loadComponent: () => import('./demos/data-display/diff-viewer-demo.component').then(m => m.DiffViewerDemoComponent) },
 
   // Wildcard
   { path: '**', redirectTo: '' },

@@ -1,0 +1,404 @@
+import { Component, signal } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cdp, page } from 'vitest/browser';
+import { computeTextDiff, type TextDiff } from '../../lib/text-diff';
+import { DiffViewerComponent } from './diff-viewer.component';
+import type { DiffViewerMode } from './diff-viewer.types';
+
+const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await nextFrame();
+    await nextFrame();
+    fixture.detectChanges();
+}
+
+/**
+ * Switches Chromium's touch emulation, which is what flips `(pointer: coarse)`
+ * — `Emulation.setEmulatedMedia` silently ignores the `pointer` feature.
+ */
+async function emulateTouch(enabled: boolean): Promise<void> {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled, maxTouchPoints: 1 });
+}
+
+/** An 80-line module with an edit at each end: the second change sits far below the fold. */
+const LONG_OLD = Array.from({ length: 80 }, (...[, i]) => `export const setting${i} = ${i};`);
+const LONG_NEW = LONG_OLD.map((line, i) => (i === 1 || i === 78 ? line.replace(';', ' * 2;') : line));
+
+/** Real Hebrew release notes: prose, so each line takes its own direction. */
+const NOTES_OLD = 'גרסה 2.4 כוללת שיפורי ביצועים.\nהתמיכה בדפדפנים ישנים הוסרה.\nתודה לכל התורמים!\n';
+const NOTES_NEW = 'גרסה 2.5 כוללת שיפורי ביצועים ותיקוני באגים.\nהתמיכה בדפדפנים ישנים הוסרה.\nתודה לכל התורמים!\n';
+
+@Component({
+    imports: [DiffViewerComponent],
+    template: `
+        <div [attr.dir]="dir()" [style.width.px]="width()">
+            <ui-diff-viewer
+                [oldText]="oldText()"
+                [newText]="newText()"
+                [diff]="diff()"
+                [language]="language()"
+                [collapseUnchanged]="collapseUnchanged()"
+                [(mode)]="mode"
+                (changeFocus)="focusEvents.push($event)"
+            />
+        </div>
+    `,
+})
+class Host {
+    readonly dir = signal<'ltr' | 'rtl'>('ltr');
+    readonly width = signal<number | null>(null);
+    readonly oldText = signal(LONG_OLD.join('\n'));
+    readonly newText = signal(LONG_NEW.join('\n'));
+    readonly diff = signal<TextDiff | undefined>(undefined);
+    readonly language = signal<string | undefined>('typescript');
+    readonly collapseUnchanged = signal(false);
+    readonly mode = signal<DiffViewerMode>('split');
+    readonly focusEvents: { index: number; total: number }[] = [];
+}
+
+/**
+ * The body scrolls sideways and carries every row with it: all rows are one width, at least as
+ * wide as their text, and no line is a scroller of its own.
+ */
+function expectOneSidewaysScroll(viewer: HTMLElement): void {
+    // A virtualized body scrolls inside its virtual-scroll, which sits within the body section.
+    const body = viewer.querySelector<HTMLElement>('[data-slot="virtual-scroll"]') ?? viewer.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+    // scrollWidth counts clipped overflow too: the reader can only reach it if the body scrolls.
+    expect(body.scrollWidth).toBeGreaterThan(body.clientWidth);
+    expect(getComputedStyle(body).overflowX).toBe('auto');
+    const lines = Array.from(viewer.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]'));
+    expect(lines.filter((line) => line.scrollWidth > line.clientWidth + 1 || getComputedStyle(line).overflowX !== 'visible')).toEqual([]);
+    const widths = Array.from(viewer.querySelectorAll('[data-slot="diff-viewer-row"]'), (row) => Math.round(row.getBoundingClientRect().width));
+    expect(new Set(widths).size).toBe(1);
+}
+
+async function render(setup: (host: Host) => void = () => undefined) {
+    const fixture = TestBed.createComponent(Host);
+    setup(fixture.componentInstance);
+    await settle(fixture);
+    const root = fixture.nativeElement as HTMLElement;
+    return { fixture, host: fixture.componentInstance, root, viewer: root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')! };
+}
+
+describe('DiffViewerComponent (browser)', () => {
+    let initialViewport: readonly [number, number] = [0, 0];
+
+    // A desktop viewport by default: the runner's iframe is narrower than the 640px split breakpoint.
+    beforeEach(async () => {
+        initialViewport = [innerWidth, innerHeight];
+        await page.viewport(1024, 768);
+    });
+
+    afterEach(async () => {
+        await emulateTouch(false);
+        document.documentElement.classList.remove('dark');
+        await page.viewport(initialViewport[0], initialViewport[1]);
+    });
+
+    /** T-15 */
+    it('next/previous change moves focus, scrolls into view, and updates the live region', async () => {
+        const { fixture, host, root, viewer } = await render();
+        const status = () => root.querySelector('[data-slot="diff-viewer-status"]')!;
+        const focusedChange = () => (document.activeElement as HTMLElement | null)?.dataset['change'];
+
+        expect(status().getAttribute('aria-live')).toBe('polite');
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.click();
+        await settle(fixture);
+        expect(focusedChange()).toBe('0');
+        expect(status().textContent!.trim()).toBe('Change 1 of 2');
+        // Where it landed stays marked without focus: a tap on a touch screen draws no focus ring.
+        const outline = (change: string) => getComputedStyle(root.querySelector(`[data-change="${change}"]`)!).outlineStyle;
+        (document.activeElement as HTMLElement).blur();
+        expect([outline('0'), outline('1')]).toEqual(['solid', 'none']);
+
+        // Without Alt, or with another arrow, the keys stay the page's.
+        viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+        viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }));
+        await settle(fixture);
+        expect(status().textContent!.trim()).toBe('Change 1 of 2');
+
+        viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+        await settle(fixture);
+        expect(focusedChange()).toBe('1');
+        expect(status().textContent!.trim()).toBe('Change 2 of 2');
+        expect([outline('0'), outline('1')]).toEqual(['none', 'solid']);
+        const rect =(document.activeElement as HTMLElement).getBoundingClientRect();
+        expect(rect.top).toBeGreaterThanOrEqual(0);
+        expect(rect.bottom).toBeLessThanOrEqual(innerHeight);
+
+        // At the last change "next" stays put.
+        viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+        await settle(fixture);
+        expect(focusedChange()).toBe('1');
+
+        viewer.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }));
+        await settle(fixture);
+        expect(focusedChange()).toBe('0');
+
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-previous"] button')!.click();
+        await settle(fixture);
+        expect(focusedChange()).toBe('0');
+        expect(host.focusEvents).toEqual([
+            { index: 0, total: 2 },
+            { index: 1, total: 2 },
+            { index: 1, total: 2 },
+            { index: 0, total: 2 },
+            { index: 0, total: 2 },
+        ]);
+
+        // The body is a tab stop, so the keys work even when the header has no control to focus.
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+        body.focus();
+        expect(document.activeElement).toBe(body);
+        body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+        await settle(fixture);
+        expect(focusedChange()).toBe('1');
+    });
+
+    /** T-17 */
+    it('20k-line diff: computes < 150 ms p95 (3 passes, best p95) and renders ≤ 300 row elements', async () => {
+        const before = Array.from({ length: 20_000 }, (...[, i]) => `    const value${i} = compute(${i}, options.scale * ${i % 97});`);
+        const after = before.map((line, i) => (i % 100 === 37 ? line.replace('compute', 'computeFast') : line));
+        const oldText = before.join('\n');
+        const newText = after.join('\n');
+
+        const passes: number[] = [];
+        let diff = computeTextDiff(oldText, newText);
+        for (let pass = 0; pass < 3; pass++) {
+            const times: number[] = [];
+            for (let run = 0; run < 10; run++) {
+                const started = performance.now();
+                diff = computeTextDiff(oldText, newText);
+                times.push(performance.now() - started);
+            }
+            times.sort((a, b) => a - b);
+            passes.push(times[Math.ceil(times.length * 0.95) - 1]);
+        }
+        expect(diff.summary).toEqual({ added: 200, removed: 200, changes: 200 });
+        expect(Math.min(...passes), `p95 per pass: ${passes.join(', ')}`).toBeLessThan(150);
+
+        const { fixture, host, root } = await render((h) => {
+            h.oldText.set('');
+            h.newText.set('');
+            h.diff.set(diff);
+            h.collapseUnchanged.set(false);
+        });
+        const rowCount = () => root.querySelectorAll('[data-slot="diff-viewer-row"]').length;
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')!.hasAttribute('data-virtual')).toBe(true);
+        expect(rowCount()).toBeGreaterThan(0);
+        expect(rowCount()).toBeLessThanOrEqual(300);
+
+        const body = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]')!;
+        body.scrollTop = body.scrollHeight / 2;
+        body.dispatchEvent(new Event('scroll'));
+        await settle(fixture);
+        const numbers = Array.from(
+            root.querySelectorAll('[data-slot="diff-viewer-line-number"][data-side="old"]'),
+            (cell) => Number(cell.textContent),
+        );
+        expect(rowCount()).toBeLessThanOrEqual(300);
+        expect(Math.max(...numbers)).toBeGreaterThan(5_000);
+
+        // The first change is far above the rendered window: navigation scrolls it in, then focuses it.
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.click();
+        await settle(fixture);
+        expect((document.activeElement as HTMLElement).dataset['change']).toBe('0');
+
+        // A change thousands of rows below anything rendered (only estimated heights in between)
+        // is still reached, focused and shown.
+        const deep = computeTextDiff(oldText, before.map((line, i) => (i === 15_000 || i === 19_990 ? `${line} // moved` : line)).join('\n'));
+        host.diff.set(deep);
+        await settle(fixture);
+        root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]')!.scrollTop = 0;
+        await settle(fixture);
+        for (const change of ['0', '1']) {
+            root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!.click();
+            await settle(fixture);
+            await settle(fixture);
+            const focused = document.activeElement as HTMLElement;
+            expect(focused.dataset['change']).toBe(change);
+            expect(focused.textContent).toContain('// moved');
+            const scroller = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]')!.getBoundingClientRect();
+            const rect = focused.getBoundingClientRect();
+            expect(rect.top).toBeGreaterThanOrEqual(scroller.top - 1);
+            expect(rect.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
+            // Centred, not just brought to an edge, so the change lands where the eye is. The
+            // second change sits 10 lines from the end, where no scroll can centre it.
+            if (change === '0') {
+                expect(Math.abs(rect.top + rect.height / 2 - (scroller.top + scroller.height / 2))).toBeLessThanOrEqual(rect.height);
+            }
+        }
+
+        // Two quick presses from the top: the first navigation's pending retry must not take
+        // scroll and focus back from the second one.
+        host.diff.set(computeTextDiff(oldText, before.map((line, i) => (i === 15_000 || i === 19_990 ? `${line} // moved` : line)).join('\n')));
+        await settle(fixture);
+        root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]')!.scrollTop = 0;
+        await settle(fixture);
+        const next = root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')!;
+        next.click();
+        next.click();
+        for (let frame = 0; frame < 4; frame++) await settle(fixture);
+        expect((document.activeElement as HTMLElement).dataset['change']).toBe('1');
+        expect(root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('Change 2 of 2');
+    });
+
+    /** T-17, the threshold: up to 1,000 rendered lines are a plain list, past it the body is virtualized. */
+    it('virtualizes only above 1,000 rendered lines', async () => {
+        const module = (count: number) => Array.from({ length: count }, (...[, i]) => `export const flag${i} = ${i % 2 === 0};`);
+        const edit = (lines: string[]) => lines.map((line, i) => (i === 500 ? line.replace('flag', 'option') : line)).join('\n');
+        const { fixture, host, root } = await render((h) => {
+            h.oldText.set(module(1000).join('\n'));
+            h.newText.set(edit(module(1000)));
+        });
+        const virtualized = () => root.querySelector('[data-slot="virtual-scroll"]') !== null;
+        expect(root.querySelectorAll('[data-slot="diff-viewer-row"]')).toHaveLength(1000);
+        expect(virtualized()).toBe(false);
+
+        // The last line is wider than the viewer and far outside the rendered window: the rows
+        // that are rendered still take its width, so the shared sideways scroll reaches it.
+        const table = `export const TABLE = [${Array.from({ length: 200 }, (...[, i]) => i * 7).join(', ')}];`;
+        host.oldText.set(`${module(1001).join('\n')}\n${table}`);
+        host.newText.set(`${edit(module(1001))}\n${table}`);
+        await settle(fixture);
+        expect(virtualized()).toBe(true);
+        expect(root.querySelectorAll('[data-slot="diff-viewer-row"]').length).toBeLessThanOrEqual(300);
+        expect(root.textContent).not.toContain('export const TABLE');
+        expectOneSidewaysScroll(root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')!);
+
+        // A wide (CJK) line in the window is wider than its character count: every row still takes it.
+        const note = `// ${'漢字かな'.repeat(150)}`;
+        host.oldText.set(`${note}\n${module(1001).join('\n')}`);
+        host.newText.set(`${note}\n${edit(module(1001))}`);
+        await settle(fixture);
+        expect(root.textContent).toContain('漢字かな');
+        expectOneSidewaysScroll(root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')!);
+    });
+
+    /** T-19 */
+    it('RTL: prose lines get dir=auto, code rows dir=ltr, gutter on the inline-start side', async () => {
+        const { fixture, host, root } = await render((h) => {
+            h.dir.set('rtl');
+            h.oldText.set(NOTES_OLD);
+            h.newText.set(NOTES_NEW);
+            h.language.set(undefined);
+        });
+        const lines = () => Array.from(root.querySelectorAll('[data-slot="diff-viewer-line"]'));
+        expect(lines().length).toBeGreaterThan(0);
+        expect(lines().every((line) => line.getAttribute('dir') === 'auto')).toBe(true);
+
+        // Under rtl the old side's number sits to the right of its text.
+        const row = root.querySelector('[data-slot="diff-viewer-row"]')!;
+        const gutter = row.querySelector('[data-slot="diff-viewer-line-number"][data-side="old"]')!.getBoundingClientRect();
+        const code = row.querySelector('[data-side="old"] [data-slot="diff-viewer-line"]')!.getBoundingClientRect();
+        expect(gutter.left).toBeGreaterThanOrEqual(code.right - 1);
+        // …and the old side itself is the inline-start (right) half.
+        const newCode = row.querySelector('[data-side="new"] [data-slot="diff-viewer-line"]')!.getBoundingClientRect();
+        expect(code.left).toBeGreaterThan(newCode.left);
+
+        host.oldText.set(LONG_OLD.join('\n'));
+        host.newText.set(LONG_NEW.join('\n'));
+        host.language.set('typescript');
+        await settle(fixture);
+        expect(lines().length).toBeGreaterThan(0);
+        expect(lines().every((line) => line.getAttribute('dir') === 'ltr')).toBe(true);
+    });
+
+    /** T-20 */
+    it('below 640px split renders as unified and the host does not overflow the viewport', async () => {
+        await page.viewport(320, 700);
+        // The first synchronous render already knows the width: a phone never paints a split frame.
+        const first = TestBed.createComponent(Host);
+        first.detectChanges();
+        expect((first.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-slot="diff-viewer"]')!.dataset['mode']).toBe('unified');
+        first.destroy();
+
+        // A minified line far wider than the phone: the body scrolls every row sideways as one;
+        // no line scrolls on its own.
+        const route = (i: number): string => `{path:"p${i}",load:()=>import("./p${i}")}`;
+        const minified = 'export const routes=[' + Array.from({ length: 60 }, (...[, i]) => route(i)).join(',') + '];';
+        const { fixture, host, viewer } = await render((h) => {
+            h.oldText.set(`${LONG_OLD.join('\n')}\n${minified}`);
+            h.newText.set(`${LONG_NEW.join('\n')}\n${minified.replace('p59', 'p60')}`);
+        });
+        expectOneSidewaysScroll(viewer);
+
+        expect(host.mode()).toBe('split');
+        expect(viewer.dataset['mode']).toBe('unified');
+        // Only unified can render, so the toggle is hidden whatever the binding.
+        expect(viewer.querySelector('[data-slot="diff-viewer-mode"]')).toBeNull();
+        expect(viewer.getBoundingClientRect().right).toBeLessThanOrEqual(320);
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+
+        // Bound to unified on a phone, the toggle stays hidden too: there is no other layout to pick.
+        host.mode.set('unified');
+        await settle(fixture);
+        expect(viewer.querySelector('[data-slot="diff-viewer-mode"]')).toBeNull();
+        host.mode.set('split');
+
+        await page.viewport(1024, 768);
+        await settle(fixture);
+        expect(viewer.dataset['mode']).toBe('split');
+        // Side by side, the minified line is still wider than its half, and the halves meet at
+        // the same x on every row.
+        expectOneSidewaysScroll(viewer);
+        const dividers = Array.from(viewer.querySelectorAll('[data-slot="diff-viewer-cell"][data-side="new"]'), (cell) =>
+            Math.round(cell.getBoundingClientRect().left),
+        );
+        expect(new Set(dividers).size).toBe(1);
+    });
+
+    /** T-21 */
+    it('interactive controls are ≥ 44×44 px under pointer: coarse', async () => {
+        await emulateTouch(true);
+        const { root } = await render((host) => host.collapseUnchanged.set(true));
+        const controls = Array.from(
+            root.querySelectorAll<HTMLElement>(
+                '[data-slot="diff-viewer"] button',
+            ),
+        );
+        expect(controls.length).toBeGreaterThanOrEqual(9);
+        const small = controls
+            .map((control) => ({ slot: control.closest('[data-slot]:not([data-slot="button"])')?.getAttribute('data-slot'), rect: control.getBoundingClientRect() }))
+            .filter(({ rect }) => rect.width < 44 || rect.height < 44);
+        expect(small).toEqual([]);
+    });
+
+    /** T-22 */
+    it('added/removed backgrounds resolve from --diff-* variables in light and dark', async () => {
+        // A replaced word on each side, so both word tints are painted.
+        const { fixture, root } = await render((h) => {
+            h.oldText.set('const retries = 3;\nconst timeoutMs = 1000;');
+            h.newText.set('const retries = 3;\nconst timeoutMs = 2500;');
+        });
+        const painted = {
+            add: () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="add"]')!,
+            remove: () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="remove"]')!,
+            'add-word': () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="add"] [data-changed]')!,
+            'remove-word': () => root.querySelector<HTMLElement>('[data-slot="diff-viewer-cell"][data-kind="remove"] [data-changed]')!,
+        };
+        const kinds = Object.keys(painted) as (keyof typeof painted)[];
+        const background = (kind: keyof typeof painted) => getComputedStyle(painted[kind]()).backgroundColor;
+
+        const defaults: Record<string, string[]> = {};
+        for (const theme of ['light', 'dark']) {
+            document.documentElement.classList.toggle('dark', theme === 'dark');
+            await settle(fixture);
+            defaults[theme] = kinds.map(background);
+            expect(defaults[theme], theme).not.toContain('rgba(0, 0, 0, 0)');
+            // An override set on an ancestor, as a theme would, reaches every tint in both themes:
+            // a theme-only palette class would win over it here.
+            kinds.forEach((kind, i) => root.style.setProperty(`--diff-${kind}-bg`, `rgb(${i + 1}, 2, 3)`));
+            expect(kinds.map(background), theme).toEqual(kinds.map((...[, i]) => `rgb(${i + 1}, 2, 3)`));
+            kinds.forEach((kind) => root.style.removeProperty(`--diff-${kind}-bg`));
+        }
+        // The defaults follow the theme tokens: --destructive differs per theme, so the removed tints do.
+        // (This theme defines no --success, so the added tints use the same fallback in both.)
+        expect(defaults['dark'][1]).not.toBe(defaults['light'][1]);
+        expect(defaults['dark'][3]).not.toBe(defaults['light'][3]);
+    });
+});

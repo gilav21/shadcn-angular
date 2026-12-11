@@ -1,0 +1,69 @@
+/*
+ * The diff palette. Each colour reads a public --diff-* variable a consumer may
+ * set on the element or any ancestor, falling back to a default derived from
+ * the theme tokens. The rows read the private --_* copies: declaring --diff-*
+ * on :host itself would shadow an ancestor override.
+ */
+:host {
+    --_d: var(--density-diff-viewer, var(--density, 1));
+    --_added: var(--success, oklch(0.62 0.17 150));
+    --_add-bg: var(--diff-add-bg, color-mix(in oklab, var(--_added) 14%, transparent));
+    --_add-word-bg: var(--diff-add-word-bg, color-mix(in oklab, var(--_added) 30%, transparent));
+    --_remove-bg: var(--diff-remove-bg, color-mix(in oklab, var(--destructive) 14%, transparent));
+    /* Lighter than the added tint: the theme destructive is darker than success, and the
+       word tint stacks on the row tint, so 30% would drop token text below AA contrast. */
+    --_remove-word-bg: var(--diff-remove-word-bg, color-mix(in oklab, var(--destructive) 18%, transparent));
+    --_empty-bg: var(--diff-empty-bg, color-mix(in oklab, var(--muted) 60%, transparent));
+    --_gutter-fg: var(--diff-gutter-fg, var(--muted-foreground));
+    --_collapsed-bg: var(--diff-collapsed-bg, var(--muted));
+    --_token-keyword: var(--diff-token-keyword, oklch(0.42 0.2 330));
+    --_token-string: var(--diff-token-string, oklch(0.4 0.12 150));
+    --_token-comment: var(--diff-token-comment, var(--muted-foreground));
+    --_token-number: var(--diff-token-number, oklch(0.44 0.13 50));
+    --_token-function: var(--diff-token-function, oklch(0.42 0.17 260));
+    --_token-property: var(--diff-token-property, oklch(0.42 0.11 220));
+}
+
+:host-context(.dark) {
+    --_token-keyword: var(--diff-token-keyword, oklch(0.75 0.15 330));
+    --_token-string: var(--diff-token-string, oklch(0.78 0.13 150));
+    --_token-number: var(--diff-token-number, oklch(0.8 0.12 60));
+    --_token-function: var(--diff-token-function, oklch(0.78 0.12 260));
+    --_token-property: var(--diff-token-property, oklch(0.8 0.1 220));
+}
+
+/* A long diff scrolls inside the viewer: virtualization needs a bounded viewport. */
+.diff-viewer-body[data-virtual] {
+    height: var(--diff-viewer-height, min(70vh, 640px));
+}
+
+.diff-collapsed {
+    background: var(--_collapsed-bg);
+}
+
+/* Mixed toward the text colour so the count passes AA contrast in light and dark alike. */
+.diff-badge-add {
+    color: color-mix(in oklab, var(--_added) 60%, var(--foreground));
+}
+
+.diff-badge-remove {
+    color: color-mix(in oklab, var(--destructive) 60%, var(--foreground));
+}
+
+@layer components {
+    .diff-collapsed {
+        padding-inline: calc(0.25rem * var(--_d));
+        padding-block: calc(0.125rem * var(--_d));
+    }
+    .diff-viewer-empty {
+        padding: calc(0.75rem * var(--_d));
+    }
+    @media (min-width: 640px) {
+        .diff-collapsed {
+            padding-inline: calc(0.5rem * var(--_d));
+        }
+        .diff-viewer-empty {
+            padding: calc(1rem * var(--_d));
+        }
+    }
+}

@@ -339,6 +339,11 @@ export class AutocompleteComponent<T = unknown> implements ControlValueAccessor 
         }
     }
 
+    /** The accessible name of a selected item's remove button: "Delete Germany", in the locale's words. */
+    protected removeLabel(item: T): string {
+        return `${this.t().delete} ${this.getDisplayValue(item)}`;
+    }
+
     /**
      * Label for an option, via {@link displayWith}. Falls back to `String(option)`
      * when a non-function was bound, so a mis-typed `displayWith` degrades to

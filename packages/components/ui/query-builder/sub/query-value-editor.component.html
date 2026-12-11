@@ -1,0 +1,78 @@
+@switch (kind()) {
+  @case ('none') {}
+  @case ('custom') {
+    @if (custom(); as editor) {
+      <div data-slot="query-value" data-editor="custom" [uiQueryControlIssue]="issueId()">
+        <ng-container *ngTemplateOutlet="editor.template; context: editor.context" />
+      </div>
+    }
+  }
+  @case ('text') {
+    <div data-slot="query-value" data-editor="text" [uiQueryControlIssue]="issueId()">
+      <ui-input [ariaLabel]="label()" [placeholder]="t().valuePlaceholder" [value]="textValue()" (valueChange)="setValue($event)" />
+    </div>
+  }
+  @case ('text-range') {
+    <div data-slot="query-value" data-editor="text-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
+      <ui-input [ariaLabel]="fromLabel()" [value]="textOf(pairValue()[0])" (valueChange)="setBound(0, $event)" />
+      <ui-input [ariaLabel]="toLabel()" [value]="textOf(pairValue()[1])" (valueChange)="setBound(1, $event)" />
+    </div>
+  }
+  @case ('chips') {
+    <div data-slot="query-value" data-editor="chips" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
+      <ui-chip-list [placeholder]="t().valuePlaceholder" [ngModel]="chips()" (ngModelChange)="setValue($event)" />
+    </div>
+  }
+  @case ('number') {
+    <div data-slot="query-value" data-editor="number" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
+      <ui-number-input [placeholder]="t().valuePlaceholder" [value]="numberValue()" (valueChange)="setValue($event)" />
+    </div>
+  }
+  @case ('number-range') {
+    <div data-slot="query-value" data-editor="number-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
+      <ui-number-input [uiQueryControlName]="fromLabel()" [value]="numberOf(pairValue()[0])" (valueChange)="setBound(0, $event)" />
+      <ui-number-input [uiQueryControlName]="toLabel()" [value]="numberOf(pairValue()[1])" (valueChange)="setBound(1, $event)" />
+    </div>
+  }
+  @case ('date') {
+    <div data-slot="query-value" data-editor="date" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
+      <ui-date-picker [date]="dateOf(value())" (dateChange)="setDate($event)" />
+    </div>
+  }
+  @case ('date-range') {
+    <div data-slot="query-value" data-editor="date-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
+      <ui-date-picker [uiQueryControlName]="fromLabel()" [date]="dateOf(pairValue()[0])" (dateChange)="setDateBound(0, $event)" />
+      <ui-date-picker [uiQueryControlName]="toLabel()" [date]="dateOf(pairValue()[1])" (dateChange)="setDateBound(1, $event)" />
+    </div>
+  }
+  @case ('select') {
+    <div data-slot="query-value" data-editor="select" [uiQueryControlIssue]="issueId()">
+      <ui-select class="w-full" [disabled]="options().length === 0" [value]="selectedKey()" (valueChange)="setOption($event)">
+        <ui-select-trigger class="w-full pointer-coarse:min-h-11" [ariaLabel]="label()">
+          <ui-select-value
+            [placeholder]="options().length === 0 ? t().noOptions : t().valuePlaceholder"
+            [displayValue]="selectedOption()?.label"
+          />
+        </ui-select-trigger>
+        <ui-select-content>
+          @for (option of options(); track optionKey(option)) {
+            <ui-select-item [value]="optionKey(option)">{{ option.label }}</ui-select-item>
+          }
+        </ui-select-content>
+      </ui-select>
+    </div>
+  }
+  @case ('options') {
+    <div data-slot="query-value" data-editor="options" [uiQueryControlIssue]="issueId()" [uiQueryControlName]="label()">
+      <ui-autocomplete
+        [multiple]="true"
+        [options]="options()"
+        [displayWith]="optionLabel"
+        [valueAttribute]="'value'"
+        [placeholder]="options().length === 0 ? t().noOptions : t().valuePlaceholder"
+        [value]="selectedOptions()"
+        (valueChange)="setOptions($event)"
+      />
+    </div>
+  }
+}

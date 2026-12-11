@@ -14,7 +14,8 @@ import {
     toEditedDateValue,
     toLocalDateString,
 } from './data-table.utils';
-import type { CellEditEvent, ColumnDef, DataTableViewState, FilterGroup } from './data-table.types';
+import { MAX_QUERY_DEPTH, validateQuery, type QueryGroup } from '../../lib/query';
+import type { CellEditEvent, ColumnDef, DataTableViewState, DataTableViewStateV1 } from './data-table.types';
 
 interface Row {
     id: number;
@@ -131,16 +132,28 @@ describe('saved views', () => {
      * which is worse than not restoring at all.
      */
     describe('a token it cannot read', () => {
-        it('changes nothing at all when it refuses', async () => {
+        const legacyGroup = (rules: unknown[]) => ({ type: 'group', combinator: 'and', rules });
+        const legacyNested = (levels: number): unknown => legacyGroup(levels === 1 ? [] : [legacyNested(levels - 1)]);
+        it.each([
+            { token: 'from an unknown version', changes: { version: 99 } },
+            // Version 1 is read, but this filter is nothing a version-1 build wrote: its group has no rules.
+            { token: 'at version 1 whose filter it cannot read', changes: { version: 1, advancedFilter: { type: 'group', combinator: 'and' } } },
+            // Nor an operator only the query builder has, nor groups nested deeper than any reader takes.
+            { token: 'at version 1 with an operator it never had', changes: { version: 1, advancedFilter: legacyGroup([{ type: 'condition', column: 'tags', operator: 'containsAll', value: ['a'] }]) } },
+            { token: 'at version 1 nested too deep', changes: { version: 1, advancedFilter: legacyNested(MAX_QUERY_DEPTH + 1) } },
+            // Version 2 is checked the same way: a group with no rules, or a rule that is not one, is no query tree.
+            { token: 'at version 2 whose filter is no query tree', changes: { advancedFilter: { type: 'group', combinator: 'and' } } },
+            { token: 'at version 2 with a rule that is not one', changes: { advancedFilter: { type: 'group', combinator: 'and', rules: ['amount > 5'] } } },
+        ])('changes nothing at all when it refuses a token $token', async ({ changes }) => {
             await arrangeAView();
             const before = JSON.stringify(table().getViewState());
 
             const refused = table().applyViewState({
                 ...table().getViewState(),
-                version: 99,
+                ...changes,
                 globalFilter: 'zzz',
                 sort: { column: 'id', direction: 'asc' },
-            });
+            } as unknown as DataTableViewState);
             await settle();
 
             expect(refused).toBe(false);
@@ -155,10 +168,11 @@ describe('saved views', () => {
     });
 
     it('carries an advanced filter tree through the round trip', async () => {
-        const tree: FilterGroup = {
+        const tree: QueryGroup = {
             type: 'group',
             combinator: 'and',
-            rules: [{ type: 'condition', column: 'name', operator: 'equals', value: 'Bob' }],
+            not: true,
+            rules: [{ type: 'condition', id: 'c1', field: 'due', operator: 'between', value: ['2026-03-01', '2026-03-31'] }],
         };
         table().advancedFilter.set(tree);
         await settle();
@@ -169,6 +183,76 @@ describe('saved views', () => {
 
         expect(table().applyViewState(saved)).toBe(true);
         expect(table().advancedFilter()).toEqual(tree);
+    });
+
+    /*
+     * T-16. A version-1 token predates the query builder: its conditions name
+     * a `column`, not a `field`. Tokens live in consumers' databases, so they
+     * are migrated, never refused. Two classes: a saved filter (nested, with
+     * a numeric comparison on a column that declares no type), and none at
+     * all, which is what most saved views hold.
+     */
+    describe('a version-1 token', () => {
+        const v1 = (advancedFilter: DataTableViewStateV1['advancedFilter']): DataTableViewStateV1 => ({
+            version: 1,
+            columns: [],
+            sort: { column: 'name', direction: 'desc' },
+            sortStates: [],
+            columnFilters: {},
+            globalFilter: '',
+            pagination: { pageIndex: 0, pageSize: 10 },
+            advancedFilter,
+        });
+
+        it('is applied with every nested condition column renamed to field, and the builder accepts what it held', async () => {
+            const applied = table().applyViewState(v1({
+                type: 'group',
+                combinator: 'or',
+                rules: [
+                    { type: 'condition', column: 'name', operator: 'contains', value: 'Person 1' },
+                    { type: 'group', combinator: 'and', rules: [{ type: 'condition', column: 'id', operator: 'gt', value: 38 }] },
+                ],
+            }));
+            await settle();
+
+            expect(applied).toBe(true);
+            expect(table().advancedFilter()).toEqual({
+                type: 'group',
+                combinator: 'or',
+                rules: [
+                    { type: 'condition', field: 'name', operator: 'contains', value: 'Person 1' },
+                    { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'id', operator: 'gt', value: 38 }] },
+                ],
+            });
+            expect(table().sortState()).toEqual({ column: 'name', direction: 'desc' });
+            // `id` declares no type, so it is a text column: the builder marks `gt` on it, and that rule
+            // filters nothing until the user changes it. "Person 1", "Person 10" … "Person 19" by name.
+            expect(table().filteredData().map((row) => row.id)).toEqual([1, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+            expect(validateQuery(table().advancedFilter()!, table().queryFields()).map((issue) => [issue.path, issue.code]))
+                .toEqual([[[1, 0], 'operatorNotAllowed']]);
+            expect(table().getViewState().version).toBe(2);
+        });
+
+        /** The same token with its `advancedFilter` key dropped, as a store that omits null fields saves it. */
+        const withoutFilterKey = <S extends { advancedFilter: unknown }>(state: S): Omit<S, 'advancedFilter'> => {
+            const { advancedFilter, ...rest } = state;
+            expect(advancedFilter).toBeNull();
+            return rest;
+        };
+
+        it.each([
+            { token: 'saved as null', state: () => v1(null) },
+            { token: 'saved without the key', state: () => withoutFilterKey(v1(null)) },
+            { token: 'saved without the key at version 2', state: () => withoutFilterKey({ ...v1(null), version: 2 }) },
+        ])('with no filter $token is applied with none', async ({ state }) => {
+            table().advancedFilter.set({ type: 'group', combinator: 'and', rules: [] });
+
+            expect(table().applyViewState(state() as DataTableViewStateV1)).toBe(true);
+            await settle();
+
+            expect(table().advancedFilter()).toBeNull();
+            expect(table().sortState()).toEqual({ column: 'name', direction: 'desc' });
+        });
     });
 });
 
