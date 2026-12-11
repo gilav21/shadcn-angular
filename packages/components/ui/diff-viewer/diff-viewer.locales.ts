@@ -37,6 +37,10 @@ export interface DiffViewerLocale extends LocaleMeta {
     changePosition: string;
     noChanges: string;
     degraded: string;
+    /** The header toggle that wraps long lines instead of scrolling them sideways. */
+    wrapLines: string;
+    /** Label of the optional checkbox that marks the file viewed and folds its body away. */
+    viewed: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -67,6 +71,8 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         changePosition: 'Change {index} of {total}',
         noChanges: 'No changes',
         degraded: 'Too many differences to align line by line: shown as one replacement.',
+        wrapLines: 'Wrap long lines',
+        viewed: 'Viewed',
     },
     he: {
         code: 'he',
@@ -96,6 +102,8 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         changePosition: 'שינוי {index} מתוך {total}',
         noChanges: 'אין שינויים',
         degraded: 'יש יותר מדי הבדלים להתאמה שורה מול שורה: מוצג כהחלפה אחת.',
+        wrapLines: 'גלישת שורות ארוכות',
+        viewed: 'נצפה',
     },
     ar: {
         code: 'ar',
@@ -125,5 +133,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         changePosition: 'التغيير {index} من {total}',
         noChanges: 'لا توجد تغييرات',
         degraded: 'الاختلافات كثيرة جدًا لمطابقتها سطرًا بسطر: معروضة كاستبدال واحد.',
+        wrapLines: 'التفاف الأسطر الطويلة',
+        viewed: 'تمت المشاهدة',
     },
 };

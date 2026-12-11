@@ -26,6 +26,7 @@ import { computeTextDiff, DEFAULT_MAX_COST, wholeCount, type TextDiff } from '..
 import { cn } from '../../lib/utils';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
+import { CheckboxComponent } from '../checkbox';
 import { IconComponent } from '../icon';
 import { ToggleGroupComponent, ToggleGroupItemComponent } from '../toggle-group';
 import { TooltipDirective } from '../tooltip';
@@ -82,6 +83,7 @@ const COPIED_MS = 2000;
         NgTemplateOutlet,
         BadgeComponent,
         ButtonComponent,
+        CheckboxComponent,
         IconComponent,
         ToggleGroupComponent,
         ToggleGroupItemComponent,
@@ -123,8 +125,20 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly ignoreCase = input(false, { transform: booleanAttribute });
     /** Show the line-number gutters. */
     readonly lineNumbers = input(true, { transform: booleanAttribute });
-    /** Wrap long lines instead of scrolling each line sideways. */
+    /**
+     * Wrap long lines instead of scrolling the body sideways. The header's toggle flips it and
+     * emits {@link wrapChange}, so `[(wrap)]` keeps the reader's choice.
+     */
     readonly wrap = input(false, { transform: booleanAttribute });
+    /** Emitted when the reader flips the header's wrap toggle. */
+    readonly wrapChange = output<boolean>();
+    /**
+     * Show a "Viewed" checkbox in the header, for a page of several files (a pull request): a
+     * checked file folds its body away until unchecked. Bind {@link reviewed} to count them.
+     */
+    readonly reviewable = input(false, { transform: booleanAttribute });
+    /** The file is marked viewed: its body is folded away. Two-way bindable; the header checkbox writes it. */
+    readonly reviewed = model(false);
     /** Name shown for the original side; defaults to the localized "Original". */
     readonly oldLabel = input<string>();
     /** Name shown for the changed side; defaults to the localized "Modified". */
@@ -209,6 +223,10 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly expandStep = EXPAND_STEP;
 
     protected readonly changeTotal = computed(() => this.starts().size);
+    /** Lines wrap: follows {@link wrap}, and the header toggle overrides it until the input changes. */
+    protected readonly wrapped = linkedSignal(() => this.wrap());
+    /** A viewed file's body is folded away, so there is no change on screen to go to. */
+    protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.reviewed());
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
     protected readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
@@ -238,7 +256,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      * a window of them), so no row could learn the widest line from the layout.
      */
     protected readonly lineChars = computed(() => {
-        if (this.wrap()) return null;
+        if (this.wrapped()) return null;
         let widest = 0;
         for (const row of this.result().rows) widest = Math.max(widest, columns(row.oldLine), columns(row.newLine));
         return widest;
@@ -248,7 +266,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly bodyClasses = computed(() =>
         cn(
             'diff-viewer-body min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            !this.virtual() && !this.wrap() && 'overflow-x-auto',
+            !this.virtual() && !this.wrapped() && 'overflow-x-auto',
         ),
     );
 
@@ -265,6 +283,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         changeIndex: this.changeIndex(),
         nextChange: () => this.nextChange(),
         previousChange: () => this.previousChange(),
+        wrap: this.wrapped(),
+        toggleWrap: () => this.toggleWrap(),
+        reviewed: this.reviewed(),
+        setReviewed: (reviewed) => this.reviewed.set(reviewed),
     }));
 
     private warnedBoth = false;
@@ -315,6 +337,13 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Focus and scroll to the previous change; stays on the first one. */
     previousChange(): void {
         this.goToChange(Math.max(this.changeIndex() - 1, 0));
+    }
+
+    /** Switch between wrapping long lines and scrolling them sideways, and emit {@link wrapChange}. */
+    toggleWrap(): void {
+        const wrap = !this.wrapped();
+        this.wrapped.set(wrap);
+        this.wrapChange.emit(wrap);
     }
 
     /** Open every collapsed run. */
@@ -416,7 +445,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     private goToChange(index: number): void {
         const total = this.changeTotal();
-        if (total === 0) return;
+        if (!this.navigable()) return;
         this.changeIndex.set(index);
         this.status.set(interpolate(this.t().changePosition, { index: index + 1, total }));
         this.changeFocus.emit({ index, total });

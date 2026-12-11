@@ -119,7 +119,10 @@ const meta: Meta<DiffViewerStoryProps> = {
         ignoreWhitespace: { control: 'boolean', description: 'Whitespace-only differences compare equal.' },
         ignoreCase: { control: 'boolean', description: 'Case-only differences compare equal.' },
         lineNumbers: { control: 'boolean', description: 'Show the line-number gutters.' },
-        wrap: { control: 'boolean', description: 'Wrap long lines.' },
+        wrap: { control: 'boolean', description: 'Wrap long lines instead of scrolling the body sideways; the header toggle flips it ([(wrap)]).' },
+        wrapChange: { action: 'wrapChange', description: 'Emits when the reader flips the wrap toggle.' },
+        reviewable: { control: 'boolean', description: 'Show a "Viewed" checkbox that folds the body away when checked.' },
+        reviewed: { control: 'boolean', description: 'The file is marked viewed (two-way: [(reviewed)]).' },
         oldLabel: { control: 'text', description: 'Name of the original side.' },
         newLabel: { control: 'text', description: 'Name of the changed side.' },
         autoUnifiedBelow: { control: 'number', description: 'Host width (px) below which split renders unified.' },
@@ -143,6 +146,8 @@ const meta: Meta<DiffViewerStoryProps> = {
         ignoreCase: false,
         lineNumbers: true,
         wrap: false,
+        reviewable: true,
+        reviewed: false,
         oldLabel: 'cart.service.ts',
         newLabel: 'cart.service.ts',
         autoUnifiedBelow: 640,
@@ -157,7 +162,7 @@ const template = `
   <ui-diff-viewer
     [oldText]="oldText" [newText]="newText" [mode]="mode" [language]="language" [context]="context"
     [collapseUnchanged]="collapseUnchanged" [wordDiff]="wordDiff" [ignoreWhitespace]="ignoreWhitespace"
-    [ignoreCase]="ignoreCase" [lineNumbers]="lineNumbers" [wrap]="wrap" [oldLabel]="oldLabel"
+    [ignoreCase]="ignoreCase" [lineNumbers]="lineNumbers" [wrap]="wrap" (wrapChange)="wrapChange($event)" [reviewable]="reviewable" [(reviewed)]="reviewed" [oldLabel]="oldLabel"
     [newLabel]="newLabel" [autoUnifiedBelow]="autoUnifiedBelow" [locale]="locale" [maxCost]="maxCost" [class]="class"
     (changeFocus)="changeFocus($event)" />
 `;

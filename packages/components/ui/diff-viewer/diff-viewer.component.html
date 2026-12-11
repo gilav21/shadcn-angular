@@ -32,6 +32,17 @@
             </ui-toggle-group>
           </fieldset>
         }
+        <span class="inline-flex" [uiTooltip]="t().wrapLines">
+          <ui-button
+            data-slot="diff-viewer-wrap"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11 aria-pressed:bg-muted aria-pressed:text-foreground"
+            [ariaLabel]="t().wrapLines"
+            [aria-pressed]="wrapped()"
+            (click)="toggleWrap()"
+          ><ui-icon name="wrap-text" size="sm" /></ui-button>
+        </span>
         <span class="inline-flex" [uiTooltip]="t().previousChange">
           <ui-button
             data-slot="diff-viewer-previous"
@@ -39,7 +50,7 @@
             size="icon-sm"
             class="pointer-coarse:size-11"
             [ariaLabel]="t().previousChange"
-            [disabled]="changeTotal() === 0"
+            [disabled]="!navigable()"
             (click)="previousChange()"
           ><ui-icon name="chevron-up" size="sm" /></ui-button>
         </span>
@@ -50,7 +61,7 @@
             size="icon-sm"
             class="pointer-coarse:size-11"
             [ariaLabel]="t().nextChange"
-            [disabled]="changeTotal() === 0"
+            [disabled]="!navigable()"
             (click)="nextChange()"
           ><ui-icon name="chevron-down" size="sm" /></ui-button>
         </span>
@@ -74,31 +85,38 @@
             (click)="copyNew()"
           ><ui-icon [name]="copied() === 'new' ? 'check' : 'copy'" size="sm" /></ui-button>
         </span>
+        @if (reviewable()) {
+          <span data-slot="diff-viewer-reviewed" class="diff-reviewed inline-flex items-center rounded-md border border-border pointer-coarse:min-h-11">
+            <ui-checkbox [label]="t().viewed" [checked]="reviewed()" (checkedChange)="reviewed.set($event)" />
+          </span>
+        }
       </div>
     </ui-diff-viewer-header>
   }
 
-  <section
-    data-slot="diff-viewer-body"
-    [class]="bodyClasses()"
-    [attr.tabindex]="virtual() ? null : 0"
-    [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
-    @if (virtual()) {
-      <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrap() ? 'h-full' : 'h-full overflow-x-auto'">
-        <ng-template uiVirtualItem let-line>
-          <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
-        </ng-template>
-      </ui-virtual-scroll>
-    } @else {
-      <div data-slot="diff-viewer-lines" [class]="wrap() ? 'grid' : 'grid w-max min-w-full'">
-        @for (line of lines(); track line.id) {
-          <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
-        } @empty {
-          <p data-slot="diff-viewer-empty" class="diff-viewer-empty text-sm text-muted-foreground">{{ t().noChanges }}</p>
-        }
-      </div>
-    }
-  </section>
+  @if (!reviewed()) {
+    <section
+      data-slot="diff-viewer-body"
+      [class]="bodyClasses()"
+      [attr.tabindex]="virtual() ? null : 0"
+      [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
+      @if (virtual()) {
+        <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full' : 'h-full overflow-x-auto'">
+          <ng-template uiVirtualItem let-line>
+            <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
+          </ng-template>
+        </ui-virtual-scroll>
+      } @else {
+        <div data-slot="diff-viewer-lines" [class]="wrapped() ? 'grid' : 'grid w-max min-w-full'">
+          @for (line of lines(); track line.id) {
+            <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
+          } @empty {
+            <p data-slot="diff-viewer-empty" class="diff-viewer-empty text-sm text-muted-foreground">{{ t().noChanges }}</p>
+          }
+        </div>
+      }
+    </section>
+  }
 
   <div data-slot="diff-viewer-status" class="sr-only" aria-live="polite" aria-atomic="true">{{ status() }}</div>
 </div>
@@ -147,7 +165,7 @@
       [prose]="prose()"
       [wordDiff]="wordDiff()"
       [lineNumbers]="lineNumbers()"
-      [wrap]="wrap()"
+      [wrap]="wrapped()"
       [current]="line.change !== undefined && line.change === changeIndex()"
       [t]="t()"
     />

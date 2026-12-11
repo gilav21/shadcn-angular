@@ -71,6 +71,14 @@ export interface DiffViewerHeaderContext {
     readonly changeIndex: number;
     readonly nextChange: () => void;
     readonly previousChange: () => void;
+    /** Long lines wrap (`true`) or the body scrolls them sideways (`false`). */
+    readonly wrap: boolean;
+    /** Switch between wrapping and sideways scrolling, as the default header's toggle does. */
+    readonly toggleWrap: () => void;
+    /** The file is marked viewed, and its body is folded away. */
+    readonly reviewed: boolean;
+    /** Mark the file viewed or not, as the default header's checkbox does. */
+    readonly setReviewed: (reviewed: boolean) => void;
 }
 
 /** What a projected header reads from its viewer. */
