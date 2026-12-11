@@ -16,11 +16,13 @@ const meta: Meta = {
         },
         slotChar: { control: 'text', description: 'Placeholder character shown for unfilled slots when `showMaskTyped` is true.' },
         showMaskTyped: { control: 'boolean', description: 'Pre-fills unfilled mask slots with `slotChar` instead of leaving them empty.' },
+        requireComplete: { control: 'boolean', description: 'Makes the form control invalid (`maskIncomplete`) while a non-empty value leaves a required slot empty.' },
     },
     args: {
         mask: '(000) 000-0000',
         slotChar: '_',
         showMaskTyped: false,
+        requireComplete: false,
     },
 };
 
@@ -97,4 +99,21 @@ export const ZipCode: Story = {
 export const ShowMaskTyped: Story = {
     args: { showMaskTyped: true },
     render,
+};
+
+/** `#m="uiInputMask"` exposes `unmaskedValue()` and `complete()`; `(unmaskedChange)` emits the data without literals, and a `?` ends the required part of the mask. */
+export const UnmaskedValue: Story = {
+    render: () => ({
+        template: `
+            <div class="space-y-2 w-full max-w-[calc(100vw-2rem)] sm:max-w-[300px]">
+                <label class="text-sm font-medium">Phone, extension optional</label>
+                <input
+                    uiInputMask="(999) 999-9999? x999"
+                    #m="uiInputMask"
+                    class="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                />
+                <p class="text-sm text-muted-foreground">Data: {{ m.unmaskedValue() }} · {{ m.complete() ? 'complete' : 'incomplete' }}</p>
+            </div>
+        `,
+    }),
 };
