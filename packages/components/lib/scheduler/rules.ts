@@ -134,6 +134,8 @@ export interface RuleContext<T> {
      * other key, since what it reports for them is dropped.
      */
     readonly comparedKeys: ReadonlySet<string> | undefined;
+    /** The rule's `during` windows over its range, merged; undefined without `during`. Items are already cut to them. */
+    readonly during: readonly Interval[] | undefined;
     /** The record of a key (the options' `keyData`). */
     keyData(dimension: string, key: string): unknown;
     /**
@@ -371,7 +373,8 @@ function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>): Sch
     };
 }
 
-function createContext<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], range: Interval, env: Env<T>, affected?: ReadonlySet<string>): RuleContext<T> {
+function createContext<T>(rule: SchedulerRule<T>, selection: Selection<T>, env: Env<T>, affected?: ReadonlySet<string>): RuleContext<T> {
+    const { occurrences, range, during } = selection;
     const groups = new Map<string, [string, Occurrence<T>[]][]>();
     let markings: MarkingOccurrence[] | undefined;
     return {
@@ -397,6 +400,7 @@ function createContext<T>(rule: SchedulerRule<T>, occurrences: readonly Occurren
         dimensionKeys: (item, dimension) => env.adapter.dimensionKeys(item, dimension),
         keys: dimension => env.keys?.(dimension, range),
         comparedKeys: affected,
+        during,
         keyData: (dimension, key) => env.keyData?.(dimension, key),
         measure: options => measurePerPeriod(occurrences, { ...options, zone: env.zone, weekStartsOn: env.weekStartsOn }),
         violation: input => makeViolation(rule, input),
@@ -427,15 +431,23 @@ interface PreviewScope<T> {
     readonly affected: ReadonlySet<string>;
 }
 
+/** What a rule reads: its occurrences (cut to its windows), its range and its windows. */
+interface Selection<T> {
+    readonly occurrences: readonly Occurrence<T>[];
+    readonly range: Interval;
+    readonly during: readonly Interval[] | undefined;
+}
+
 function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, scope?: PreviewScope<T>): SchedulerViolation[] {
     const range = ruleRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
     // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
     const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true));
     // Windows reach as far as the items do, so the parts of an item outside the view count as they would inside it.
-    const selected = (rule.during ? clipToWindows(inRange, expandWindows(rule.during, extent(range, inRange), env.zone)) : inRange).sort(byStartThenKey);
+    const during = rule.during && expandWindows(rule.during, extent(range, inRange), env.zone);
+    const selected = (during ? clipToWindows(inRange, during) : inRange).sort(byStartThenKey);
     let violations: readonly SchedulerViolation[];
     try {
-        violations = rule.check(createContext(rule, selected, range, env, scope?.affected));
+        violations = rule.check(createContext(rule, { occurrences: selected, range, during }, env, scope?.affected));
     } catch (error) {
         return [ruleFailure(rule, error, env)];
     }
@@ -443,8 +455,8 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
         devWarn(`Rule "${rule.id}" groups by "${rule.groupBy}" but returned a violation without a key; previewChange cannot see it.`);
     }
     const byKey = new Map(selected.map(occurrence => [occurrence.key, occurrence]));
-    const shown = violations.filter(violation => inView(violation, byKey, env.visible));
-    return rule.during ? mergeParts(shown) : shown;
+    // Parts merge before the view filters them, so an item's span does not depend on the view.
+    return (during ? mergeParts(violations) : violations).filter(violation => inView(violation, byKey, env.visible));
 }
 
 /** `range` widened to every occurrence's whole span. */

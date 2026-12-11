@@ -433,12 +433,16 @@ describe('combine and during (T-33)', () => {
         const night = { start: jerusalem(5, 22), end: jerusalem(6, 2) };
         const staffed = clinic([coverage<Appt>({ dimension: 'doctor', min: 2, during: [night, ...twoAfternoons] })], [through]);
         expect(staffed.map(v => [v.value, span(v.range)])).toEqual([[0, [iso(jerusalem(6, 0)), iso(jerusalem(6, 2))]], [1, [at(15, 0), at(15, 30)]], [1, [at(15, 45), at(16, 0)]]]);
+        // The windows are the rule's own, however it got them.
+        expect(clinic([{ ...coverage<Appt>({ dimension: 'doctor', min: 2 }), during: [night, ...twoAfternoons] }], [through])).toEqual(staffed);
         // An item from before the view is cut by the windows it crossed there too: the verdict does not depend on the view.
         const workday = [{ start: jerusalem(6, 9), end: jerusalem(6, 17), rrule: 'FREQ=DAILY', timeZone: CLINIC_ZONE }];
         const overnight: Appt = { ...through, apptId: 'overnight', start: jerusalem(6, 10), end: jerusalem(7, 12) };
         const monday = { start: jerusalem(7, 0), end: jerusalem(8, 0) };
         const long = evaluate([overnight], [duration<Appt>({ max: 8 * 60, during: workday })], { adapter: apptAdapter, zone: CLINIC_ZONE, range: monday });
         expect(long.map(v => v.value)).toEqual([7 * 60 + 3 * 60]);
+        const unassigned = evaluate([overnight], [requireDimension<Appt>({ dimension: 'room', during: workday })], { adapter: apptAdapter, zone: CLINIC_ZONE, range: monday });
+        expect(unassigned.map(v => span(v.range))).toEqual([[iso(jerusalem(6, 10)), iso(jerusalem(7, 12))]]);
     });
 });
 

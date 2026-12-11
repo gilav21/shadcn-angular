@@ -114,6 +114,24 @@ describe('rule actions (T-32)', () => {
         const blocking = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'error', actions: ['mark', 'block'] }] });
         const blocked = await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { ...options, rules: [blocking] });
         expect([blocked.allowed, announced]).toEqual([false, [expect.stringMatching(/^dr-a: 3 of max 2 at once, /)]]);
+        // Three already stored at once (data from before the rule): a fourth joining them is refused too, though the level already applies.
+        const fourthJoins = await applyWithRules([...CLINIC_APPOINTMENTS, x3], createChange(x4), { ...options, rules: [blocking] });
+        expect([fourthJoins.allowed, fourthJoins.refusedBy.map(v => v.occurrenceKeys.length)]).toEqual([false, [4]]);
+        // Joining at the front moves the instance, and is refused as well; a change elsewhere is not judged by it.
+        const atFront = await applyWithRules([...CLINIC_APPOINTMENTS, x3], createChange(visit('x0', 'dr-a', 9, 12)), { ...options, rules: [blocking] });
+        const elsewhere = await applyWithRules([...CLINIC_APPOINTMENTS, x3], createChange(visit('y1', 'dr-b', 14, 0)), { ...options, rules: [blocking] });
+        expect([atFront.allowed, elsewhere.allowed]).toEqual([false, true]);
+        // An instance reported twice (from each of its items) asks once.
+        const questions: string[] = [];
+        const doctorDay: SchedulerRule<Appt> = {
+            id: 'dr-c-day', check: ctx => {
+                const visits = ctx.occurrences.filter(o => o.item.doctor === 'dr-c');
+                return visits.map(() => ctx.violation({ occurrences: visits, instanceId: 'dr-c-day', actions: ['confirm'], message: 'dr-c is busy' }));
+            },
+        };
+        const askOnce = { ...options, rules: [doctorDay], confirm: (message: string) => Promise.resolve(questions.push(message) > 0) };
+        await applyWithRules([visit('c1', 'dr-c', 9, 0)], createChange(visit('c2', 'dr-c', 11, 0)), askOnce);
+        expect(questions).toEqual(['dr-c is busy']);
         const asked: string[] = [];
         const confirming = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'warning', actions: ['confirm'] }] });
         const confirm = (message: string): Promise<boolean> => Promise.resolve(asked.push(message) > 1);
@@ -170,6 +188,19 @@ describe('rule actions (T-32)', () => {
         const twins = defineRuleActions<Appt>({ twins: async ctx => { await Promise.all([ctx.apply(createChange(visit('t1', 'dr-b', 10, 0))), ctx.apply(createChange(visit('t2', 'dr-b', 11, 0)))]); } });
         const both = await applyWithRules([], createChange(visit('solo', 'dr-b', 9, 0)), { adapter: apptAdapter, rules: [twin], actions: twins, range: WEEK, timeZone: CLINIC_ZONE });
         expect([both.items.map(item => item.apptId), both.change && applySchedulerChange(both.items, invertSchedulerChange(both.change), apptAdapter)]).toEqual([['solo', 't1', 't2'], []]);
+        // An apply the hook does not await still lands before the call returns; one made after it returned is not applied.
+        error.mockClear();
+        const applies: Promise<boolean>[] = [];
+        const careless = defineRuleActions<Appt>({
+            twins: ctx => {
+                applies.push(ctx.apply(createChange(visit('t1', 'dr-b', 10, 0))));
+                setTimeout(() => applies.push(ctx.apply(createChange(visit('t9', 'dr-b', 12, 0)))), 0);
+            },
+        });
+        const loose = await applyWithRules([], createChange(visit('solo', 'dr-b', 9, 0)), { adapter: apptAdapter, rules: [twin], actions: careless, range: WEEK, timeZone: CLINIC_ZONE });
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect([loose.items.map(item => item.apptId), loose.change?.changes.length, await Promise.all(applies)]).toEqual([['solo', 't1'], 2, [true, false]]);
+        expect(error).toHaveBeenCalledWith(expect.stringMatching(/"twins" applied a change after applyWithRules returned/));
         // In production an unknown action does nothing.
         vi.stubGlobal('ngDevMode', false);
         expect((await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { adapter: apptAdapter, rules: [unknown], range: WEEK, timeZone: CLINIC_ZONE })).allowed).toBe(true);
@@ -186,8 +217,8 @@ describe('ruleTransitions', () => {
 
     it('an instance whose start moved over the same items (or a gap that shrank) moves; anything else leaves and enters', async () => {
         const moved = ruleTransitions(
-            [reported('a@10', 0, 10, 20, ['a', 'b']), gap('g@0', 0, 30), reported('c@40', 0, 40, 50, ['c', 'd']), reported('e@60', 0, 60, 70, ['e', 'f']), reported('h@80', 0, 80, 90, ['h', 'i'])],
-            [reported('a@5', 0, 5, 20, ['a', 'b', 'x']), gap('g@10', 10, 30), reported('c@40|1', 1, 40, 50, ['c', 'd']), reported('e@65', 0, 65, 70, ['y', 'z']), reported('h@95', 0, 95, 99, ['h', 'i'])],
+            [reported('a@10', 0, 10, 20, ['a', 'b']), gap('g@0', 0, 30), reported('c@40', 0, 40, 50, ['c', 'd']), reported('e@60', 0, 60, 70, ['e', 'f']), reported('h@80', 0, 80, 90, ['h', 'i']), reported('h@80', 0, 80, 90, ['h', 'i'])],
+            [reported('a@5', 0, 5, 20, ['a', 'b', 'x']), gap('g@10', 10, 30), reported('c@40|1', 1, 40, 50, ['c', 'd']), reported('e@65', 0, 65, 70, ['y', 'z']), reported('h@95', 0, 95, 99, ['h', 'i']), reported('h@95', 0, 95, 99, ['h', 'i'])],
         );
         expect([moved.move.map(({ from, to }) => [from.instanceId, to.instanceId]), moved.leave.map(v => v.instanceId), moved.enter.map(v => v.instanceId)])
             .toEqual([[['a@10', 'a@5'], ['g@0', 'g@10']], ['c@40', 'e@60', 'h@80'], ['c@40|1', 'e@65', 'h@95']]);
@@ -195,6 +226,14 @@ describe('ruleTransitions', () => {
         const seen: string[] = [];
         await runRuleActions(moved, createChange(x3), { actions: defineRuleActions<Appt>({ track: { move: ctx => { seen.push(`${ctx.previous?.instanceId} ${ctx.violation.instanceId}`); } } }) });
         expect(seen).toEqual(['a@10 a@5', 'g@0 g@10']);
+        // A handler without a move hook leaves the old instance and enters the new one, so its enter and leave stay paired by id.
+        const paired: string[] = [];
+        const enterLeave = defineRuleActions<Appt>({ track: { enter: ctx => { paired.push(`enter ${ctx.violation.instanceId}`); }, leave: ctx => { paired.push(`leave ${ctx.violation.instanceId}`); } } });
+        await runRuleActions(moved, createChange(x3), { actions: enterLeave });
+        expect(paired).toEqual([
+            'leave c@40', 'leave e@60', 'leave h@80', 'leave a@10', 'leave g@0',
+            'enter a@5', 'enter g@10', 'enter c@40|1', 'enter e@65', 'enter h@95',
+        ]);
         // In dev mode a move's action is checked as well.
         vi.stubGlobal('ngDevMode', true);
         await expect(runRuleActions({ enter: [], leave: [], move: moved.move }, createChange(x3), {})).rejects.toThrow(/unknown rule action "track"/);

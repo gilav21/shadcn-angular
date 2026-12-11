@@ -838,7 +838,7 @@ export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
             const checked = compared === undefined ? keys : keys.filter(key => compared.has(key));
             const hours = wholeHours(ctx.range, ctx.zone);
             // With `during`, only the time inside the windows is scanned.
-            const scanned = options.during ? insideRange(expandWindows(options.during, ctx.range, ctx.zone), ctx.range) : [ctx.range];
+            const scanned = ctx.during ? insideRange(ctx.during, ctx.range) : [ctx.range];
             return checked.flatMap(key => scanned.flatMap(range => keyGaps(ctx, key, lists.get(key) ?? [], hours, range)));
         },
     };

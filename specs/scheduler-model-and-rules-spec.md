@@ -1077,3 +1077,25 @@ this branch out of a spec other agents edit.
   representatives (disjoint spans with the same items, a move-only server
   run, a move from a hook's change, two same-instant custom flags, a window
   across the view's edge).
+- *Review round 2 (84).* Fixed, each with one more representative in an
+  existing test:
+  - A `ctx.apply` the hook did not await was left out of `items` but kept in
+    the undo batch: every job now waits for the applies it started, and an
+    `apply` after `applyWithRules` returned is not applied (dev warning).
+  - A handler without a `move` hook got `enter(old id)` and later
+    `leave(new id)`: without `move`, a move runs `leave` for the old instance
+    and `enter` for the new one, so enter and leave stay paired by id.
+  - *Gates (spec clarification, UC-28/UC-29):* a gate judges every instance a
+    change makes worse, not only those it starts: the ones it starts or moves
+    and the ones it adds an item to. Three stored at once (data from before
+    the rule) and a fourth joining them is refused, at the front or in the
+    middle; a change elsewhere is not judged by them; an instance reported
+    twice asks once.
+  - Parts merge before the view filters them, so a per-item span under
+    `during` no longer depends on the view.
+  - `coverage` reads its windows from `ctx.during` (the rule's own `during`,
+    expanded), so a rule given `during` directly scans the right windows.
+  - Duplicate instance ids are pinned on both sides of `ruleTransitions`.
+  Mutation check: 14 mutants of the fixes, all killed after adding three
+  representatives (a front join on a block level, a change elsewhere, an
+  instance reported twice).

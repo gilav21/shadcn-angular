@@ -50,6 +50,8 @@ export interface RuleActionHandler<T> {
      * The level still applies to the same items, but its span start moved (an
      * item joined or left at the front), so its `instanceId` changed: state kept
      * per instance moves from `ctx.previous.instanceId` to `ctx.violation.instanceId`.
+     * Without it, a move runs `leave` for the old instance and `enter` for the
+     * new one, so `enter` and `leave` stay paired by id.
      */
     move?(ctx: RuleActionContext<T>): void | Promise<void>;
     gate?(ctx: RuleActionContext<T>): RuleGateResult | Promise<RuleGateResult>;
@@ -68,7 +70,11 @@ export type RuleActionRegistry<T> = Readonly<Record<string, RuleActionHandler<T>
  *
  * @example
  * const actions = defineRuleActions<Booking>({
- *   createHappyHour: { enter: ctx => ctx.apply(createChange(happyHourFor(ctx.violation))), leave: ctx => api.cancelHappyHour(ctx.violation.instanceId) },
+ *   createHappyHour: {
+ *     enter: ctx => api.startHappyHour(ctx.violation.instanceId),
+ *     move: ctx => api.renameHappyHour(ctx.previous!.instanceId, ctx.violation.instanceId),
+ *     leave: ctx => api.cancelHappyHour(ctx.violation.instanceId),
+ *   },
  *   approval: { gate: ctx => api.approve(ctx.violation).then(ok => (ok ? 'allow' : 'block')) },
  * });
  */
@@ -178,17 +184,41 @@ function checkActions<T>(violations: readonly SchedulerViolation[], registry: Ru
     throw new Error(`[scheduler] unknown rule action "${action}" in rule "${ruleId}": register it with defineRuleActions`);
 }
 
-/** Leaves first, so what a level undoes is gone before the next level starts; one job per action with a hook. */
+type JobKind = Pick<HookJob<unknown>, 'phase' | 'action' | 'violation' | 'previous'>;
+
+/**
+ * Leaves first, so what a level undoes is gone before the next level starts;
+ * then moves, then enters; one job per action with a hook. An action with no
+ * `move` hook leaves the old instance and enters the new one.
+ */
 function hookJobs<T>(transitions: RuleTransitions, change: SchedulerChange<T>, depth: number, registry: RuleActionRegistry<T>): HookJob<T>[] {
-    const moves = transitions.move.map(({ from, to }) => ({ phase: 'move' as const, violation: to, previous: from }));
-    const all = [
-        ...transitions.leave.map(violation => ({ phase: 'leave' as const, violation })),
-        ...moves,
-        ...transitions.enter.map(violation => ({ phase: 'enter' as const, violation })),
-    ];
-    return all.flatMap(job => job.violation.actions
-        .filter(action => registry[action]?.[job.phase] !== undefined)
-        .map(action => ({ ...job, action, change, depth })));
+    const each = (violation: SchedulerViolation, phase: JobKind['phase']): JobKind[] => violation.actions.map(action => ({ phase, action, violation }));
+    const leaves = transitions.leave.flatMap(violation => each(violation, 'leave'));
+    const moves: JobKind[] = [];
+    const enters: JobKind[] = [];
+    for (const { from, to } of transitions.move) {
+        for (const action of to.actions) {
+            if (registry[action]?.move) {
+                moves.push({ phase: 'move', action, violation: to, previous: from });
+            } else {
+                leaves.push({ phase: 'leave', action, violation: from });
+                enters.push({ phase: 'enter', action, violation: to });
+            }
+        }
+    }
+    enters.push(...transitions.enter.flatMap(violation => each(violation, 'enter')));
+    return [...leaves, ...moves, ...enters].filter(job => registry[job.action]?.[job.phase] !== undefined).map(job => ({ ...job, change, depth }));
+}
+
+/**
+ * The instances a change makes worse, whose gates decide it (UC-28: the
+ * fourth booking is refused): those it starts or moves, and those it adds an
+ * item to.
+ */
+function gated(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[], transitions: RuleTransitions): SchedulerViolation[] {
+    const itemsBefore = new Map(before.map(violation => [violation.instanceId, violation.occurrenceKeys]));
+    const grown = after.filter(violation => violation.occurrenceKeys.some(key => itemsBefore.get(violation.instanceId)?.includes(key) === false));
+    return [...transitions.enter, ...transitions.move.map(({ to }) => to), ...eachInstanceOnce(grown)];
 }
 
 /** Every instance a set of transitions reaches, for `checkActions`. */
@@ -268,7 +298,7 @@ export interface RuleActionResult<T> {
      * is in both `enter` and `leave`.
      */
     transitions: RuleTransitions;
-    /** The level instance whose gate refused the change, if one did (at most one). */
+    /** The level instance whose gate refused the change: empty when allowed, else that one instance. */
     refusedBy: SchedulerViolation[];
 }
 
@@ -292,12 +322,16 @@ interface Session<T> {
     queue: HookJob<T>[];
     /** Settles when the last `apply` has: applies run one at a time. */
     pending: Promise<unknown>;
+    /** Set when `applyWithRules` has returned: a later `apply` is not applied. */
+    closed: boolean;
 }
 
 /**
  * Applies a change the way the scheduler does (UC-32, UC-33): the gates of the
- * levels it would start run first and may refuse it; then the `leave` and
- * `enter` hooks of the levels it ends and starts run. A change a hook applies
+ * levels it would start, move or add an item to run first and may refuse it;
+ * then the `leave`, `move` and `enter` hooks of the levels it ends, moves
+ * and starts run. A hook's `apply` it did not await still lands before the
+ * call returns; one made after it returned is not applied (a dev warning). A change a hook applies
  * goes through the same steps, its hooks run after the current one, and
  * everything applied is one undo step. Hooks run at most three changes deep:
  * a deeper chain is applied but its hooks do not run, with a dev-mode warning naming the action. A hook
@@ -315,17 +349,21 @@ export async function applyWithRules<T>(items: readonly T[], change: SchedulerCh
         const violations = validateSchedule(after, options).violations;
         checkActions(violations, registry);
         const transitions = ruleTransitions(before, violations);
-        return { items: after, violations, transitions, refusedBy: await refusal(transitions.enter, next, registry, calls) };
+        return { items: after, violations, transitions, refusedBy: await refusal(gated(before, violations, transitions), next, registry, calls) };
     };
     const start = validateSchedule(items, options).violations;
     checkActions(start, registry);
     const first = await step(items, start, change);
     if (first.refusedBy) return { allowed: false, items, transitions: { enter: [], leave: [], move: [] }, refusedBy: [first.refusedBy] };
-    const session: Session<T> = { ...first, applied: [change], queue: hookJobs(first.transitions, change, 1, registry), pending: Promise.resolve() };
+    const session: Session<T> = { ...first, applied: [change], queue: hookJobs(first.transitions, change, 1, registry), pending: Promise.resolve(), closed: false };
     for (let job = session.queue.shift(); job; job = session.queue.shift()) {
         const parent = job;
         // Each apply starts from the items the last one left, so two at once (Promise.all) both land.
         const apply = (next: SchedulerChange<T>): Promise<boolean> => {
+            if (session.closed) {
+                devWarn(`Rule action "${parent.action}" applied a change after applyWithRules returned, so it was not applied: await ctx.apply in the hook.`);
+                return Promise.resolve(false);
+            }
             const run = session.pending.then(async () => {
                 const result = await step(session.items, session.violations, next);
                 if (result.refusedBy) return false;
@@ -336,7 +374,10 @@ export async function applyWithRules<T>(items: readonly T[], change: SchedulerCh
             return run;
         };
         await runHook(registry, job, calls, apply);
+        // An apply the hook did not await lands here, and its hooks are queued, before the next job.
+        await session.pending;
     }
+    session.closed = true;
     return { allowed: true, items: session.items, change: { kind: 'batch', changes: session.applied }, transitions: session.transitions, refusedBy: [] };
 }
 
