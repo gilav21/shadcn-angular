@@ -1130,3 +1130,55 @@ this branch out of a spec other agents edit.
     (failure policy, task 8g);
   - a window is a fixed length from its wall-clock start across DST
     (`expandWindows`, task 3); confirm this is intended for `during`.
+
+**Task 8d decisions and spec bugs:**
+- *One message for a double booking.* Before the refactor, `noDoubleBooking`
+  said "double-booked" and `concurrency` with a level at 2 said "2 of max 1
+  at once", although they are the same rule. Items counted (not weighed)
+  against a limit of one at once are now "double-booked" whichever rule
+  reports them. This change went in before the T-34 snapshot was taken, so the
+  snapshot holds only the refactor itself.
+- *`defineRule` covers the measures that had presets:* `concurrent` (count or
+  `weight`), `total` (`minutes` | `count`) over `{ period }`, `gap` and
+  `duration`, with `groupBy` a dimension name. The other measures and
+  windows, `groupBy` as a function or omitted, and the `keys` warning are
+  task 8e (UC-38…UC-40). `withinWindows`, `requireDimension` and
+  `respectBlocks` stay plain rules: they have no levels to measure against
+  (pair and eligibility rules are task 8f).
+- *Spec gap: levels per key.* The `overlap` shorthand's thresholds may be
+  functions of the key that yield a different number of levels per key, which a
+  bound function cannot express. `levels` may therefore be
+  `(key) => RuleLevel[]` as well as a list.
+- *Spec gap: a gap's minimum per pair.* `minGap` takes a function of the two
+  items (travel time between sites), which a bound `(key, at)` cannot see.
+  The gap measure takes `levelsFor: (previous, next) => RuleLevel[]`, which
+  replaces `levels` for each pair (the preset passes `levels: []`).
+- *Absence is a level, not a rule.* `coverage` is a `concurrent` rule with
+  the level `{ below: min }`. A concurrent level with an upper edge and no
+  lower edge flags too few items at once. It is scanned over the range (or
+  the `during` windows), empty time included, for the key universe and every
+  key with items. Every other level is reported on the items' stretches as
+  before. Each absence level reached has its own runs, so `combine: 'all'`
+  reports a deeper shortfall inside a shallower one. Coverage violations now
+  carry `level: { index: 0 }`, so their default `instanceId` gains the level
+  index (`coverage:ward|0|ward-a|…`). T-34 compares no ids, and no stored id
+  depends on it before release. A weighed absence sums the weights.
+- *`minGap`'s `lookaround` option is removed* (UC-39: derived, never set
+  by hand). It is the largest fixed bound, else a day: no bound, a bound that
+  is not fixed, levels per key or per pair.
+- *Built rules carry no rule-wide `severity`.* Every preset violation takes
+  its level's severity. A preset's `severity` option sets the severity of its
+  default levels, as before.
+- *Snapshot spaces.* Node formats a date range with thin spaces around the
+  en dash, and Chromium with plain ones. The T-34 report therefore folds every
+  space in a message to a plain one, so the Node-made snapshot compares equal
+  in the browser leg.
+- *Mutation check (implementation).* 24 mutants taken from the contract:
+  - 17 killed at once.
+  - 5 killed after one more representative each: a level with no edge on a
+    concurrent rule, levels per key and per pair on the gap lookaround, a
+    duration rule's own id in its instance ids, and `coverage`'s `severity`.
+  - 2 are equivalent:
+    - the compared-keys filter: a preview drops what other keys report;
+    - an unknown pair minimum read as 0 rather than NaN: a gap between
+      items that do not overlap is never negative.

@@ -8,7 +8,7 @@ import type { Interval, MarkingOccurrence, SchedulerWindow } from './markings';
 import type { Occurrence } from './occurrences';
 import { MINUTE, keysIn, periodRange, periodTotals, segments } from './rule-measures';
 import type { PeriodMeasure, PeriodTotal, RulePeriod, Segment } from './rule-measures';
-import { boundValue, compareLevels, formatDays, formatMinutes, formatSpan, formatValue, levelEdge, reachedLevels, resolveLevels } from './rules';
+import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, levelEdge, reachedLevels, resolveLevels } from './rules';
 import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleCombine, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
 import { addDays, startOfDay, zonedParts } from './zoned';
@@ -67,7 +67,10 @@ interface Reached<T> {
     instanceId?: string;
 }
 
-function levelViolation<T>(ctx: RuleContext<T>, options: BuiltinRuleOptions<T>, reached: Reached<T>): SchedulerViolation {
+/** What a levelled violation falls back to when its level gives no actions or message. */
+type RuleDefaults = Pick<BuiltinRuleOptions<unknown>, 'actions' | 'message'>;
+
+function levelViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, reached: Reached<T>): SchedulerViolation {
     const { level } = reached;
     const violation = ctx.violation({
         message: reached.message,
@@ -83,6 +86,128 @@ function levelViolation<T>(ctx: RuleContext<T>, options: BuiltinRuleOptions<T>, 
         instanceId: reached.instanceId,
     });
     return withMessage(violation, level.level.message, options.message);
+}
+
+// ── defineRule ──
+
+/** Which items a rule sees (UC-37). */
+export interface RuleSelect<T> {
+    /** Only items of these types count. */
+    types?: readonly string[];
+    /** Only items this accepts count. */
+    when?: (item: T) => boolean;
+    /** Counts only inside these windows: items are cut to them (UC-36). */
+    during?: readonly SchedulerWindow[];
+}
+
+/** A rule's levels, or each key's own (the `overlap` shorthand's per-key thresholds). */
+export type RuleLevels = readonly RuleLevel[] | ((key: string) => readonly RuleLevel[]);
+
+/** What every rule shape takes, whatever it measures. */
+export interface RuleDefinitionBase<T> {
+    id: string;
+    label?: string;
+    select?: RuleSelect<T>;
+    /** What each level means; each value reports the levels it reaches. */
+    levels: RuleLevels;
+    /** Which reached levels apply: the highest (default) or all (UC-35). */
+    combine?: RuleCombine;
+    /** The actions of a level that names none. Default `['mark']`. */
+    actions?: readonly RuleAction[];
+    /** Replaces the default message of a level that has no message of its own. */
+    message?: string | ((violation: SchedulerViolation) => string);
+}
+
+/** How many items of a key overlap at each instant, or the sum of their `weight` (students in a room). */
+export interface ConcurrentShape<T> {
+    measure: { concurrent: 'count' | { weight: (item: T) => number } };
+    groupBy: string;
+    window?: 'instant';
+}
+
+/** The minutes (split at period boundaries) or items (by their start) of a key in each period. */
+export interface TotalShape {
+    measure: { total: PeriodMeasure };
+    groupBy: string;
+    /** A day, week or month of the display zone (weeks start on `weekStartsOn`). */
+    window: { period: RulePeriod };
+}
+
+/** The minutes between consecutive items of a key. */
+export interface GapShape<T> {
+    measure: {
+        gap: 'minutes';
+        /** Each pair's own levels (travel time between two sites), in place of `levels`. */
+        levelsFor?: (previous: T, next: T) => readonly RuleLevel[];
+    };
+    groupBy: string;
+    window?: undefined;
+}
+
+/** Each item's own length in minutes. */
+export interface DurationShape {
+    measure: { duration: 'minutes' };
+    groupBy?: undefined;
+    window?: undefined;
+}
+
+/** What a rule measures, per what, and over which window. */
+export type RuleMeasureShape<T> = ConcurrentShape<T> | TotalShape | GapShape<T> | DurationShape;
+
+/** One rule: the items it selects, grouped and measured over a window, against its levels (UC-37). */
+export type RuleDefinition<T> = RuleDefinitionBase<T> & RuleMeasureShape<T>;
+
+/** Each measure's shape, by the name of its measure. */
+interface ShapeOf<T> {
+    concurrent: ConcurrentShape<T>;
+    total: TotalShape;
+    gap: GapShape<T>;
+    duration: DurationShape;
+}
+
+type Defined<T, S> = RuleDefinitionBase<T> & S;
+
+function measures<T, K extends keyof ShapeOf<T>>(definition: RuleDefinition<T>, name: K): definition is RuleDefinition<T> & ShapeOf<T>[K] {
+    return name in definition.measure;
+}
+
+/** Each key's levels, whether the rule gives one list or one per key. */
+function levelsOf(levels: RuleLevels): (key: string) => readonly RuleLevel[] {
+    return typeof levels === 'function' ? levels : () => levels;
+}
+
+function ruleBase<T>(definition: RuleDefinitionBase<T>): Omit<SchedulerRule<T>, 'check'> {
+    const { select = {} } = definition;
+    return { id: definition.id, label: definition.label, actions: definition.actions, types: select.types, when: select.when, during: select.during };
+}
+
+/**
+ * Builds a rule from its shape: the items it selects, the dimension it groups
+ * them by, what it measures (items at once, a total per period, the gap
+ * between items, an item's length) and the levels that value reaches. Every
+ * built-in factory with levels is a preset of this.
+ *
+ * @example
+ * defineRule<Shift>({ id: 'weekly-hours', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' },
+ *     levels: [{ atLeast: 44 * 60, severity: 'warning' }, { above: 48 * 60, severity: 'error', actions: ['block'] }] })
+ */
+export function defineRule<T>(definition: RuleDefinition<T>): SchedulerRule<T> {
+    if (measures(definition, 'concurrent')) return concurrentRule(definition);
+    if (measures(definition, 'total')) return totalRule(definition);
+    if (measures(definition, 'gap')) return gapRule(definition);
+    return durationRule(definition);
+}
+
+/** A preset's definition fields from the built-in options every factory takes. */
+function presetBase<T>(options: BuiltinRuleOptions<T>, id: string): Omit<RuleDefinitionBase<T>, 'levels'> {
+    return {
+        id: options.id ?? id,
+        label: options.label,
+        select: { types: options.types, when: options.when, during: options.during },
+        combine: options.combine,
+        actions: options.actions,
+        message: options.message,
+    };
 }
 
 // ── Concurrency ──
@@ -172,14 +297,6 @@ function limitWording(level: ResolvedLevel, unit: RuleUnit): { kind: 'max' | 'at
     return { kind: 'atLimit', bound: level.atLeast };
 }
 
-/** What a concurrency rule counts against: per key, its levels and the wording of a whole-count limit. */
-interface ConcurrencySource<T> extends BuiltinRuleOptions<T> {
-    dimension: string;
-    weight?: (item: T) => number;
-    levelsOf: (key: string) => readonly RuleLevel[];
-    kind: (level: ResolvedLevel) => MessageKind;
-}
-
 /**
  * The stretches the reports are built from: with `'highest'` one set, each
  * stretch at its highest level; with `'all'` one set per level, holding
@@ -198,30 +315,71 @@ function stretchSets<T>(measured: readonly Measured<T>[], combine: RuleCombine |
     return [...sets.values()];
 }
 
-function concurrencyRule<T>(source: ConcurrencySource<T>, id: string): SchedulerRule<T> {
-    const { dimension, weight, levelsOf, kind, combine } = source;
-    const valueOf = (stretch: Segment<T>): number => (weight ? stretch.active.reduce((sum, occurrence) => sum + weight(occurrence.item), 0) : stretch.active.length);
-    const keyViolations = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] => {
-        const levels = levelsOf(key);
+/** How a concurrency report is worded: items counted (not weighed) against a limit of one at once are double-booked, whichever rule says so. */
+function concurrentKind<T>(wording: { kind: 'max' | 'atLimit' | 'belowMin'; bound: number }, weight: ((item: T) => number) | undefined): MessageKind {
+    if (wording.kind !== 'max') return wording.kind;
+    return wording.bound === 1 && weight === undefined ? 'doubleBooked' : 'concurrent';
+}
+
+/**
+ * A level that flags too few at once: an upper edge and no lower one. It is
+ * reached over empty time too, so it is scanned over the range rather than
+ * over the items' stretches.
+ */
+const isAbsence = (level: RuleLevel): boolean => level.atLeast === undefined && level.above === undefined && (level.atMost !== undefined || level.below !== undefined);
+
+/** One run of time a level holds: a conflict of items, or a gap with none. */
+interface ConcurrentReport<T> {
+    level: ResolvedLevel;
+    range: Interval;
+    value: number;
+    occurrences: readonly Occurrence<T>[];
+}
+
+function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): SchedulerRule<T> {
+    const { groupBy: dimension, combine } = definition;
+    const { concurrent } = definition.measure;
+    const weight = concurrent === 'count' ? undefined : concurrent.weight;
+    const levels = levelsOf(definition.levels);
+    const weigh = (occurrence: Occurrence<T>): number => (weight ? weight(occurrence.item) : 1);
+    const presence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): ConcurrentReport<T>[] => {
+        const keyLevels = levels(key);
         const reached = (stretch: Measured<T>): ResolvedLevel[] =>
-            reachedLevels(resolveLevels(levels, key, stretch.start, ctx.keyData(dimension, key)), stretch.value, combine);
-        const measured = segments(list).map(segment => ({ ...segment, value: valueOf(segment) }));
-        const reports = stretchSets(measured, combine, reached)
+            reachedLevels(resolveLevels(keyLevels, key, stretch.start, ctx.keyData(dimension, key)).filter(level => !isAbsence(level.level)), stretch.value, combine);
+        const measured = segments(list).map(segment => ({ ...segment, value: segment.active.reduce((sum, occurrence) => sum + weigh(occurrence), 0) }));
+        return stretchSets(measured, combine, reached)
             .flatMap(set => conflicts(set).flatMap(levelReports))
-            .sort((a, b) => a.start - b.start || compareLevels(a.level, b.level));
-        return reports.map(report => {
-            const range = { start: report.start, end: report.end };
-            const wording = limitWording(report.level, 'count');
-            const message = text(ctx, wording.kind === 'max' ? kind(report.level) : wording.kind, {
-                key, value: formatValue(report.value, 'count', ctx.messages), bound: formatValue(wording.bound, 'count', ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale),
-            });
-            return levelViolation(ctx, source, { level: report.level, key, value: report.value, range, occurrences: report.occurrences, unit: 'count', message });
+            .map(report => ({ level: report.level, range: { start: report.start, end: report.end }, value: report.value, occurrences: report.occurrences }));
+    };
+    const absence = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
+        const keyLevels = levels(key);
+        if (!keyLevels.some(isAbsence)) return [];
+        const reached = (at: number, value: number): ResolvedLevel[] =>
+            reachedLevels(resolveLevels(keyLevels, key, at, ctx.keyData(dimension, key)).filter(level => isAbsence(level.level)), value, combine);
+        const { ranges, hours } = scan();
+        return ranges.flatMap(range => absenceGaps(list, weigh, range, hours, reached)).map(gap => ({ ...gap, occurrences: [] }));
+    };
+    const report = (ctx: RuleContext<T>, key: string, found: ConcurrentReport<T>): SchedulerViolation => {
+        const wording = limitWording(found.level, 'count');
+        const message = text(ctx, concurrentKind(wording, weight), {
+            key, value: formatValue(found.value, 'count', ctx.messages), bound: formatValue(wording.bound, 'count', ctx.messages), when: formatSpan(found.range, ctx.zone, ctx.locale),
         });
+        return levelViolation(ctx, definition, { ...found, key, unit: 'count', message });
     };
     return {
-        ...base(source, id),
+        ...ruleBase(definition),
         groupBy: dimension,
-        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => keyViolations(ctx, key, list)),
+        check: ctx => {
+            const lists = new Map(ctx.byKey(dimension));
+            let scanned: AbsenceScan | undefined;
+            const scan = (): AbsenceScan => (scanned ??= absenceScan(ctx));
+            return groupKeys(ctx, dimension, lists).flatMap(key => {
+                const list = lists.get(key) ?? [];
+                const found = [...(list.length > 0 ? presence(ctx, key, list) : []), ...absence(ctx, key, list, scan)];
+                found.sort((a, b) => a.range.start - b.range.start || compareLevels(a.level, b.level));
+                return found.map(each => report(ctx, key, each));
+            });
+        },
     };
 }
 
@@ -238,7 +396,8 @@ function concurrencyRule<T>(source: ConcurrencySource<T>, id: string): Scheduler
  * concurrency({ dimension: 'room', weight: l => groupSize[l.groupId], levels: [{ atLeast: room => seats[room] + 1, severity: 'error' }] })
  */
 export function concurrency<T>(options: ConcurrencyOptions<T>): SchedulerRule<T> {
-    return concurrencyRule({ ...options, levelsOf: () => options.levels, kind: () => 'concurrent' }, `concurrency:${options.dimension}`);
+    const { dimension, weight, levels } = options;
+    return defineRule<T>({ ...presetBase(options, `concurrency:${dimension}`), groupBy: dimension, measure: { concurrent: weight ? { weight } : 'count' }, levels });
 }
 
 /** Options of `noDoubleBooking`. */
@@ -253,8 +412,9 @@ export interface NoDoubleBookingOptions<T> extends BuiltinRuleOptions<T> {
  * @example noDoubleBooking({ dimension: 'worker', severity: 'error' })
  */
 export function noDoubleBooking<T>(options: NoDoubleBookingOptions<T>): SchedulerRule<T> {
-    const level: RuleLevel = { atLeast: 2, severity: options.severity ?? 'warning', actions: options.actions };
-    return concurrencyRule({ ...options, levelsOf: () => [level], kind: () => 'doubleBooked' }, `noDoubleBooking:${options.dimension}`);
+    const { dimension } = options;
+    const levels: RuleLevel[] = [{ atLeast: 2, severity: options.severity ?? 'warning' }];
+    return defineRule<T>({ ...presetBase(options, `noDoubleBooking:${dimension}`), groupBy: dimension, measure: { concurrent: 'count' }, levels });
 }
 
 // ── The overlap shorthand ──
@@ -370,12 +530,7 @@ export function overlapRules<T>(config: OverlapConfig): SchedulerRule<T>[] {
     return Object.entries(config).flatMap(([dimension, setting]) => {
         const thresholds = thresholdsOf(dimension, setting);
         if (Object.values(thresholds).every(threshold => threshold === undefined)) return [];
-        return [concurrencyRule<T>({
-            dimension,
-            levelsOf: key => cumulativeLevels(thresholds, key),
-            // 'block' and { blockAt: 2 } mean the same, so they say the same.
-            kind: level => (level.atLeast === 2 ? 'doubleBooked' : 'concurrent'),
-        }, `overlap:${dimension}`)];
+        return [defineRule<T>({ id: `overlap:${dimension}`, groupBy: dimension, measure: { concurrent: 'count' }, levels: key => cumulativeLevels(thresholds, key) })];
     });
 }
 
@@ -384,8 +539,6 @@ export function overlapRules<T>(config: OverlapConfig): SchedulerRule<T>[] {
 /** What every `minGap` takes, whichever of its limit or levels is given. */
 export interface MinGapBase<T> extends BuiltinRuleOptions<T> {
     dimension: string;
-    /** How far to look for the previous item. Default `minutes` either side, or one day for a pair function. */
-    lookaround?: Duration;
 }
 
 /** Options of `minGap`: `minutes`, or `levels` in its place (one of the two). */
@@ -413,11 +566,44 @@ function consecutivePairs<T>(list: readonly Occurrence<T>[]): [Occurrence<T>, Oc
     return pairs;
 }
 
-/** Far enough back to find the previous item of any gap a level can flag: the largest fixed bound, else (no bound, or one that is not fixed) a day. */
-function gapLookaround<T>(options: MinGapOptions<T>): Duration {
-    const bounds = options.levels?.flatMap(level => [level.atLeast, level.atMost, level.above, level.below]) ?? [options.minutes];
-    const fixed = bounds.filter(bound => bound !== undefined);
+/**
+ * Far enough back to find the previous item of any gap a level can flag
+ * (UC-39: derived, never set): the largest fixed bound, else (no bound, one
+ * that is not fixed, levels per key or per pair) a day.
+ */
+function gapLookaround<T>(definition: Defined<T, GapShape<T>>): Duration {
+    const { levels } = definition;
+    if (definition.measure.levelsFor !== undefined || typeof levels === 'function') return { days: 1 };
+    const fixed = levels.flatMap(level => [level.atLeast, level.atMost, level.above, level.below]).filter(bound => bound !== undefined);
     return fixed.length > 0 && fixed.every(bound => typeof bound === 'number') ? { minutes: Math.max(...fixed) } : { days: 1 };
+}
+
+function gapRule<T>(definition: Defined<T, GapShape<T>>): SchedulerRule<T> {
+    const { groupBy: dimension, combine } = definition;
+    const { levelsFor } = definition.measure;
+    const levels = levelsOf(definition.levels);
+    const pairViolations = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
+        const gap = (next.start - previous.end) / MINUTE;
+        const pairLevels = levelsFor ? levelsFor(previous.item, next.item) : levels(key);
+        return reachedLevels(resolveLevels(pairLevels, key, previous.end, ctx.keyData(dimension, key)), gap, combine)
+            .map(level => pairViolation(ctx, key, [previous, next], gap, level));
+    };
+    const pairViolation = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>], gap: number, level: ResolvedLevel): SchedulerViolation => {
+        const range = { start: previous.end, end: next.start };
+        // A gap is too short below a level's upper edge; a band (8 h to 11 h) names that edge, not its floor.
+        const needed = level.below ?? level.atMost ?? levelEdge(level);
+        const message = text(ctx, 'gap', { key, value: formatMinutes(gap, ctx.messages), bound: formatMinutes(needed, ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale) });
+        return levelViolation(ctx, definition, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message, bound: needed });
+    };
+    return {
+        ...ruleBase(definition),
+        groupBy: dimension,
+        lookaround: gapLookaround(definition),
+        // Two parts of one item (cut by `during`) have no gap between them that the item could rest in.
+        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => consecutivePairs(list)
+            .filter(([previous, next]) => previous.key !== next.key)
+            .flatMap(pair => pairViolations(ctx, key, pair))),
+    };
 }
 
 /**
@@ -428,37 +614,18 @@ function gapLookaround<T>(options: MinGapOptions<T>): Duration {
  * @example minGap({ dimension: 'worker', minutes: 11 * 60 })
  */
 export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
-    const { dimension } = options;
-    const levelsFor = (previous: Occurrence<T>, next: Occurrence<T>): readonly RuleLevel[] => {
-        if (options.levels !== undefined) return options.levels;
-        const { minutes } = options;
-        const severity = options.severity ?? 'warning';
-        if (typeof minutes === 'number') return [{ below: minutes, severity }];
-        // A pair the lookup does not know is no limit, as a bound that finds nothing.
-        const needed: unknown = minutes(previous.item, next.item);
-        return [{ below: typeof needed === 'number' ? needed : Number.NaN, severity }];
-    };
-    const pairViolations = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
-        const gap = (next.start - previous.end) / MINUTE;
-        const levels = reachedLevels(resolveLevels(levelsFor(previous, next), key, previous.end, ctx.keyData(dimension, key)), gap, options.combine);
-        return levels.map(level => pairViolation(ctx, key, [previous, next], gap, level));
-    };
-    const pairViolation = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>], gap: number, level: ResolvedLevel): SchedulerViolation => {
-        const range = { start: previous.end, end: next.start };
-        // A gap is too short below a level's upper edge; a band (8 h to 11 h) names that edge, not its floor.
-        const needed = level.below ?? level.atMost ?? levelEdge(level);
-        const message = text(ctx, 'gap', { key, value: formatMinutes(gap, ctx.messages), bound: formatMinutes(needed, ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale) });
-        return levelViolation(ctx, options, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message, bound: needed });
-    };
-    return {
-        ...base(options, `minGap:${dimension}`),
-        groupBy: dimension,
-        lookaround: options.lookaround ?? gapLookaround(options),
-        // Two parts of one item (cut by `during`) have no gap between them that the item could rest in.
-        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => consecutivePairs(list)
-            .filter(([previous, next]) => previous.key !== next.key)
-            .flatMap(pair => pairViolations(ctx, key, pair))),
-    };
+    const { dimension, minutes } = options;
+    const severity = options.severity ?? 'warning';
+    const id = `minGap:${dimension}`;
+    if (typeof minutes === 'function') {
+        const levelsFor = (previous: T, next: T): RuleLevel[] => {
+            // A pair the lookup does not know is no limit, as a bound that finds nothing.
+            const needed: unknown = minutes(previous, next);
+            return [{ below: typeof needed === 'number' ? needed : Number.NaN, severity }];
+        };
+        return defineRule<T>({ ...presetBase(options, id), groupBy: dimension, measure: { gap: 'minutes', levelsFor }, levels: [] });
+    }
+    return defineRule<T>({ ...presetBase(options, id), groupBy: dimension, measure: { gap: 'minutes' }, levels: options.levels ?? [{ below: minutes, severity }] });
 }
 
 // ── Totals per period ──
@@ -499,24 +666,35 @@ export type MaxPerPeriodOptions<T> = PerPeriodBase<T> & PerPeriodLimit & {
  */
 export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<T> {
     const { dimension, period } = options;
-    const measure: PeriodMeasure = options.measure === 'count' ? 'count' : 'minutes';
-    const unit: RuleUnit = measure;
-    const levels = options.levels ?? [{ above: options.max, severity: options.severity ?? 'warning' }];
+    return defineRule<T>({
+        ...presetBase(options, `maxPerPeriod:${dimension}:${period}`),
+        groupBy: dimension,
+        measure: { total: options.measure === 'count' ? 'count' : 'minutes' },
+        window: { period },
+        levels: options.levels ?? [{ above: options.max, severity: options.severity ?? 'warning' }],
+    });
+}
+
+function totalRule<T>(definition: Defined<T, TotalShape>): SchedulerRule<T> {
+    const { groupBy: dimension, combine } = definition;
+    const { period } = definition.window;
+    const unit: PeriodMeasure = definition.measure.total;
+    const levels = levelsOf(definition.levels);
     const totalViolations = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>): SchedulerViolation[] =>
-        reachedLevels(resolveLevels(levels, key, total.period.start, ctx.keyData(dimension, key)), total.value, options.combine).map(level => totalViolation(ctx, key, total, level));
+        reachedLevels(resolveLevels(levels(key), key, total.period.start, ctx.keyData(dimension, key)), total.value, combine).map(level => totalViolation(ctx, key, total, level));
     const totalViolation = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>, level: ResolvedLevel): SchedulerViolation => {
         const wording = limitWording(level, unit);
         const message = text(ctx, wording.kind === 'max' ? 'perPeriod' : wording.kind, {
             key, value: formatValue(total.value, unit, ctx.messages), bound: formatValue(wording.bound, unit, ctx.messages), when: formatDays(total.period, ctx.zone, ctx.locale),
         });
-        return levelViolation(ctx, options, { level, key, value: total.value, range: total.period, occurrences: total.occurrences, unit, message });
+        return levelViolation(ctx, definition, { level, key, value: total.value, range: total.period, occurrences: total.occurrences, unit, message });
     };
     return {
-        ...base(options, `maxPerPeriod:${dimension}:${period}`),
+        ...ruleBase(definition),
         groupBy: dimension,
         lookaround: (range, clock) => periodRange(range, period, clock),
         check: ctx => ctx.byKey(dimension).flatMap(([key, list]) =>
-            periodTotals(list, period, measure, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn }).flatMap(total => totalViolations(ctx, key, total))),
+            periodTotals(list, period, unit, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn }).flatMap(total => totalViolations(ctx, key, total))),
     };
 }
 
@@ -601,16 +779,22 @@ export function duration<T>(options: DurationOptions<T>): SchedulerRule<T> {
     const limits: RuleLevel[] = [];
     if (options.min !== undefined) limits.push({ below: options.min, severity, label: 'tooShort' });
     if (options.max !== undefined) limits.push({ above: options.max, severity, label: 'tooLong' });
-    const levels = options.levels ?? limits;
+    return defineRule<T>({ ...presetBase(options, 'duration'), measure: { duration: 'minutes' }, levels: options.levels ?? limits });
+}
+
+function durationRule<T>(definition: Defined<T, DurationShape>): SchedulerRule<T> {
+    const { id, combine } = definition;
+    // Not grouped, so the levels are the one list for no key.
+    const levels = levelsOf(definition.levels)('');
     return {
-        ...base(options, 'duration'),
+        ...ruleBase(definition),
         perItem: true,
         check: ctx => itemLengths(ctx.occurrences).flatMap(({ occurrence, range, minutes }) =>
-            reachedLevels(resolveLevels(levels, '', range.start, undefined), minutes, options.combine).map(level => {
+            reachedLevels(resolveLevels(levels, '', range.start, undefined), minutes, combine).map(level => {
                 const wording = lengthWording(level, minutes);
                 const message = text(ctx, wording.kind, { value: formatMinutes(minutes, ctx.messages), bound: formatMinutes(wording.bound, ctx.messages) });
-                const instanceId = `${options.id ?? 'duration'}|${level.index}|${occurrence.key}`;
-                return levelViolation(ctx, options, { level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', message, instanceId, bound: wording.bound });
+                const instanceId = `${id}|${level.index}|${occurrence.key}`;
+                return levelViolation(ctx, definition, { level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', message, instanceId, bound: wording.bound });
             })),
     };
 }
@@ -758,38 +942,64 @@ function coverageEdges<T>(list: readonly Occurrence<T>[], range: Interval, hours
     return [...edges].sort((a, b) => a - b);
 }
 
+/** Where an absence level is scanned: the range, or with `during` the windows in it, and the whole hours a bound may change on. */
+interface AbsenceScan {
+    ranges: readonly Interval[];
+    hours: readonly number[];
+}
+
+function absenceScan<T>(ctx: RuleContext<T>): AbsenceScan {
+    // With `during`, only the time inside the windows is scanned.
+    return { ranges: ctx.during ? insideRange(ctx.during, ctx.range) : [ctx.range], hours: wholeHours(ctx.range, ctx.zone) };
+}
+
+/**
+ * The keys a grouped rule reports: the key universe (the options' `keys`) and
+ * every key with items, each once, so a key with no items at all is measured
+ * too; in a preview, only the compared ones.
+ */
+function groupKeys<T>(ctx: RuleContext<T>, dimension: string, lists: ReadonlyMap<string, unknown>): string[] {
+    const keys = [...new Set([...(ctx.keys(dimension) ?? []), ...lists.keys()])];
+    const compared = ctx.comparedKeys;
+    return compared === undefined ? keys : keys.filter(key => compared.has(key));
+}
+
+/** A run of time one absence level holds: the fewest at once in it, and its one bound. */
 interface Gap {
+    level: ResolvedLevel;
     range: Interval;
-    /** The fewest items in the run, and its one minimum. */
     value: number;
     bound: number;
 }
 
-/** The runs of time in `range` where fewer of `list` overlap than the minimum; a zero-length item covers no time. */
-function coverageGaps<T>(list: readonly Occurrence<T>[], range: Interval, need: (at: number) => number, hours: readonly number[]): Gap[] {
-    // A zero-length item starts and ends at the same edge, so it never adds to a count.
-    const starts = list.map(occurrence => occurrence.start).sort((a, b) => a - b);
-    const ends = list.map(occurrence => occurrence.end).sort((a, b) => a - b);
-    const gaps: Gap[] = [];
-    let started = 0;
-    let ended = 0;
+/**
+ * The runs of time in `range` where the value at once (items counted, or
+ * weighed) reaches an absence level; a zero-length item covers no time. Each
+ * level reached has its own runs, so with `combine: 'all'` a deeper shortfall
+ * is reported inside a shallower one.
+ */
+function absenceGaps<T>(list: readonly Occurrence<T>[], weigh: (occurrence: Occurrence<T>) => number, range: Interval, hours: readonly number[], reached: (at: number, value: number) => ResolvedLevel[]): Gap[] {
+    // A zero-length item starts and ends at the same edge, so it never adds to the value.
+    const steps = list.flatMap(occurrence => [{ at: occurrence.start, by: weigh(occurrence) }, { at: occurrence.end, by: -weigh(occurrence) }]).sort((a, b) => a.at - b.at);
+    const runs = new Map<number, Gap[]>();
+    let taken = 0;
+    let value = 0;
     const edges = coverageEdges(list, range, hours);
     for (const [index, at] of edges.slice(0, -1).entries()) {
-        while (started < starts.length && starts[started] <= at) started++;
-        while (ended < ends.length && ends[ended] <= at) ended++;
-        const count = started - ended;
-        const min = need(at);
-        // An unknown minimum (a `fromKey` bound with no such number) is NaN: not a gap.
-        if (Number.isNaN(min) || count >= min) continue;
-        addToGaps(gaps, { range: { start: at, end: edges[index + 1] }, value: count, bound: min });
+        for (; taken < steps.length && steps[taken].at <= at; taken++) value += steps[taken].by;
+        for (const level of reached(at, value)) {
+            const gaps = runs.get(level.index) ?? [];
+            runs.set(level.index, gaps);
+            addToGaps(gaps, { level, range: { start: at, end: edges[index + 1] }, value, bound: levelEdge(level) });
+        }
     }
-    return gaps;
+    return [...runs.values()].flat();
 }
 
-/** Extends the last run with a slice that continues it under the same minimum, keeping its fewest items; else starts a run. */
+/** Extends the last run with a slice that continues it under the same bound, keeping its fewest; else starts a run. */
 function addToGaps(gaps: Gap[], slice: Gap): void {
     const last = gaps.at(-1);
-    // A run spans one minimum: where it changes, the shortfall changes, so a new run starts.
+    // A run spans one bound: where it changes, the shortfall changes, so a new run starts.
     if (last?.range.end === slice.range.start && last.bound === slice.bound) {
         last.range = { start: last.range.start, end: slice.range.end };
         last.value = Math.min(last.value, slice.value);
@@ -820,26 +1030,5 @@ function insideRange(windows: readonly Interval[], range: Interval): Interval[] 
  */
 export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
     const { dimension, min } = options;
-    const keyGaps = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], hours: readonly number[], range: Interval): SchedulerViolation[] =>
-        // A bound that gives no number is NaN, which `coverageGaps` reads as unknown.
-        coverageGaps(list, range, at => Number(boundValue(min, key, at, ctx.keyData(dimension, key))), hours).map(gap => {
-            const message = text(ctx, 'belowMin', {
-                key, value: formatValue(gap.value, 'count', ctx.messages), bound: formatValue(gap.bound, 'count', ctx.messages), when: formatSpan(gap.range, ctx.zone, ctx.locale),
-            });
-            return withMessage(ctx.violation({ message, key, range: gap.range, value: gap.value, bound: gap.bound, unit: 'count' }), options.message);
-        });
-    return {
-        ...base(options, `coverage:${dimension}`),
-        groupBy: dimension,
-        check: ctx => {
-            const lists = new Map(ctx.byKey(dimension));
-            const keys = [...new Set([...(ctx.keys(dimension) ?? []), ...lists.keys()])];
-            const compared = ctx.comparedKeys;
-            const checked = compared === undefined ? keys : keys.filter(key => compared.has(key));
-            const hours = wholeHours(ctx.range, ctx.zone);
-            // With `during`, only the time inside the windows is scanned.
-            const scanned = ctx.during ? insideRange(ctx.during, ctx.range) : [ctx.range];
-            return checked.flatMap(key => scanned.flatMap(range => keyGaps(ctx, key, lists.get(key) ?? [], hours, range)));
-        },
-    };
+    return defineRule<T>({ ...presetBase(options, `coverage:${dimension}`), groupBy: dimension, measure: { concurrent: 'count' }, levels: [{ below: min, severity: options.severity ?? 'warning' }] });
 }

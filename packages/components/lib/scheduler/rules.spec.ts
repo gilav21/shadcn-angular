@@ -4,7 +4,7 @@ import type { Occurrence } from './occurrences';
 import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
 import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
 import { expandWindows } from './markings';
-import { concurrency, coverage, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
+import { concurrency, coverage, defineRule, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { RULE_MESSAGE_LOCALES, ruleMessages } from './rules.locales';
 import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
@@ -371,6 +371,11 @@ describe('minGap lookaround', () => {
         expect(ruleRange(perWorker, { range, zone: ROSTER_ZONE }).start).toBe(Date.parse(berlin(22, 0)));
         const everyGap = minGap<Shift>({ dimension: 'worker', levels: [{ severity: 'info' }] });
         expect(ruleRange(everyGap, { range, zone: ROSTER_ZONE }).start).toBe(Date.parse(berlin(22, 0)));
+        // Levels per key or per pair may need any gap, so they look back a day too.
+        const hour = [{ below: 60, severity: 'warning' as const }];
+        const perKey = defineRule<Shift>({ id: 'per-key', groupBy: 'worker', measure: { gap: 'minutes' }, levels: () => hour });
+        const perPair = defineRule<Shift>({ id: 'per-pair', groupBy: 'worker', measure: { gap: 'minutes', levelsFor: () => hour }, levels: hour });
+        expect([perKey, perPair].map(rule => ruleRange(rule, { range, zone: ROSTER_ZONE }).start)).toEqual([Date.parse(berlin(22, 0)), Date.parse(berlin(22, 0))]);
     });
 });
 

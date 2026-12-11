@@ -7,7 +7,7 @@ import { evaluateRules, previewChange, validateSchedule } from './rules';
 import type { RuleLevel, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
 import type { OverlapConfig } from './rules-builtin';
 import { measurePerPeriod, periodRange } from './rule-measures';
-import { concurrency, coverage, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, overlapRules, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
+import { concurrency, coverage, defineRule, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, overlapRules, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
 import { apptAdapter, lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_HOURS, CLINIC_LUNCH, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
 import type { Appt } from './__fixtures__/clinic-appointments';
@@ -15,6 +15,8 @@ import { ROSTER_SHIFTS, ROSTER_VACATION, ROSTER_ZONE, WARDS, berlin } from './__
 import type { Shift } from './__fixtures__/hospital-roster';
 import { GROUP_SIZE, ROOM_SEATS, TIMETABLE_LECTURES, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
 import type { Lecture } from './__fixtures__/university-timetable';
+import { presetReport } from './__fixtures__/preset-report';
+import { PRESET_REPORT } from './__fixtures__/preset-report.snapshot';
 import type { SchedulerEvent } from './types';
 import { zonedParts } from './zoned';
 
@@ -143,6 +145,8 @@ describe('built-in rules', () => {
         expect(lengths.map(v => v.message)).toEqual(['20 min, shorter than 25 min', '1 h, longer than 45 min', '20 min, shorter than 25 min']);
         expect(clinic([duration<Appt>({ min: 25 })]).map(v => v.occurrenceKeys[0])).toEqual(['appt-03', 'appt-11']);
         expect(clinic([duration<Appt>({ max: 45 })]).map(v => v.occurrenceKeys[0])).toEqual(['appt-08']);
+        // Each duration rule has its own instances: two of them never share an id.
+        expect(clinic([duration<Appt>({ id: 'visit-length', max: 45 })]).map(v => v.instanceId.split('|').slice(0, 2))).toEqual([['visit-length', '0']]);
         // Levels in place of min and max: a follow-up under 25 min notifies, a visit over 45 min is refused.
         const tiers = duration<Appt>({ levels: [{ below: 25, severity: 'info', label: 'brief', actions: ['notify'] }, { above: 45, severity: 'error', label: 'overlong', actions: ['block'] }] });
         expect(clinic([tiers]).map(v => [v.occurrenceKeys[0], v.severity, v.actions, v.bound, v.message])).toEqual([
@@ -443,6 +447,57 @@ describe('combine and during (T-33)', () => {
         expect(long.map(v => v.value)).toEqual([7 * 60 + 3 * 60]);
         const unassigned = evaluate([overnight], [requireDimension<Appt>({ dimension: 'room', during: workday })], { adapter: apptAdapter, zone: CLINIC_ZONE, range: monday });
         expect(unassigned.map(v => span(v.range))).toEqual([[iso(jerusalem(6, 10)), iso(jerusalem(7, 12))]]);
+    });
+});
+
+describe('defineRule (T-34)', () => {
+    it('the presets report what they reported before they became defineRule presets', () => {
+        expect(presetReport()).toEqual(PRESET_REPORT);
+    });
+
+    it('each preset equals its defineRule spelling', () => {
+        const pairs: [SchedulerRule<Shift>, SchedulerRule<Shift>][] = [
+            [noDoubleBooking<Shift>({ dimension: 'worker', severity: 'error' }),
+                defineRule<Shift>({ id: 'noDoubleBooking:worker', groupBy: 'worker', measure: { concurrent: 'count' }, levels: [{ atLeast: 2, severity: 'error' }] })],
+            [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 }),
+                defineRule<Shift>({ id: 'minGap:worker', groupBy: 'worker', measure: { gap: 'minutes' }, levels: [{ below: 11 * 60, severity: 'warning' }] })],
+            [maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', max: 40 * 60 }),
+                defineRule<Shift>({ id: 'maxMinutesPerPeriod:worker:week', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' }, levels: [{ above: 40 * 60, severity: 'warning' }] })],
+            [coverage<Shift>({ dimension: 'ward', min: 2, severity: 'error' }),
+                defineRule<Shift>({ id: 'coverage:ward', groupBy: 'ward', measure: { concurrent: 'count' }, levels: [{ below: 2, severity: 'error' }] })],
+            [duration<Shift>({ min: 5 * 60, max: 8 * 60 }),
+                defineRule<Shift>({ id: 'duration', measure: { duration: 'minutes' }, levels: [{ below: 5 * 60, severity: 'warning', label: 'tooShort' }, { above: 8 * 60, severity: 'warning', label: 'tooLong' }] })],
+        ];
+        for (const [preset, spelled] of pairs) expect(roster([spelled])).toEqual(roster([preset]));
+        const seats = { atLeast: (room: string) => ROOM_SEATS[room] + 1, severity: 'error' as const };
+        const timetable = (rule: SchedulerRule<Lecture>): SchedulerViolation[] =>
+            evaluate(TIMETABLE_LECTURES, [rule], { adapter: lectureAdapter, zone: TIMETABLE_ZONE, range: { start: Date.parse('2026-03-01T23:00:00Z'), end: Date.parse('2026-03-08T23:00:00Z') } });
+        expect(timetable(defineRule<Lecture>({ id: 'concurrency:room', groupBy: 'room', measure: { concurrent: { weight: lecture => GROUP_SIZE[lecture.groupId] } }, levels: [seats] })))
+            .toEqual(timetable(concurrency<Lecture>({ dimension: 'room', weight: lecture => GROUP_SIZE[lecture.groupId], levels: [seats] })));
+    });
+
+    it('a concurrent level with only an upper edge flags too few at once, empty time too; each level reached has its own runs', () => {
+        // Ward A, 06:00-14:00: one nurse, then three, then two, then none.
+        const shifts = [nurse('a', 'w01', berlin(17, 6), berlin(17, 10)), nurse('b', 'w02', berlin(17, 8), berlin(17, 12)), nurse('c', 'w03', berlin(17, 8), berlin(17, 12))];
+        const range = { start: Date.parse(berlin(17, 6)), end: Date.parse(berlin(17, 14)) };
+        const at = (hour: number): string => iso(Date.parse(berlin(17, hour)));
+        const runs = (rule: SchedulerRule<Shift>) => roster([rule], shifts, range).map(v => [v.level?.label, ...span(v.range), v.value, v.bound, v.occurrenceKeys.length]);
+        const staffing = defineRule<Shift>({
+            id: 'staffing', groupBy: 'ward', measure: { concurrent: 'count' }, combine: 'all',
+            levels: [{ below: 2, severity: 'warning', label: 'thin' }, { below: 1, severity: 'error', label: 'empty' }, { atLeast: 3, severity: 'info', label: 'crowded' }],
+        });
+        expect(runs(staffing)).toEqual([
+            ['thin', at(6), at(8), 1, 2, 0],
+            ['crowded', at(8), at(10), 3, 3, 3],
+            ['empty', at(12), at(14), 0, 1, 0],
+            ['thin', at(12), at(14), 0, 2, 0],
+        ]);
+        // Weighed, W01 counts twice: below 3 from 10:00 on is one run, reporting its least.
+        const weighed = defineRule<Shift>({ id: 'weighed', groupBy: 'ward', measure: { concurrent: { weight: shift => (shift.workerId === 'w01' ? 2 : 1) } }, levels: [{ below: 3, severity: 'warning' }] });
+        expect(runs(weighed)).toEqual([[undefined, at(6), at(8), 2, 3, 0], [undefined, at(10), at(14), 0, 3, 0]]);
+        // A level with no edge at all flags every stretch of items, not the empty time.
+        const any = defineRule<Shift>({ id: 'any', groupBy: 'ward', measure: { concurrent: 'count' }, levels: [{ severity: 'info' }] });
+        expect(runs(any)).toEqual([[undefined, at(6), at(12), 3, 0, 3]]);
     });
 });
 
