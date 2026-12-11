@@ -7695,21 +7695,77 @@
       "bytes": 33670,
       "lines": 765
     },
+    "scheduler/__fixtures__/adapters.ts": {
+      "bytes": 3450,
+      "lines": 89
+    },
+    "scheduler/__fixtures__/clinic-appointments.ts": {
+      "bytes": 3298,
+      "lines": 65
+    },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,
       "lines": 2
+    },
+    "scheduler/__fixtures__/hospital-roster.ts": {
+      "bytes": 5661,
+      "lines": 126
     },
     "scheduler/__fixtures__/outlook-ics.ts": {
       "bytes": 3583,
       "lines": 2
     },
+    "scheduler/__fixtures__/plant-and-theatre.ts": {
+      "bytes": 2613,
+      "lines": 54
+    },
+    "scheduler/__fixtures__/preset-report.snapshot.ts": {
+      "bytes": 20955,
+      "lines": 115
+    },
+    "scheduler/__fixtures__/preset-report.ts": {
+      "bytes": 5692,
+      "lines": 83
+    },
     "scheduler/__fixtures__/rfc5545-examples.ts": {
       "bytes": 10997,
       "lines": 186
     },
+    "scheduler/__fixtures__/university-timetable.ts": {
+      "bytes": 4996,
+      "lines": 88
+    },
+    "scheduler/adapter.spec.ts": {
+      "bytes": 23820,
+      "lines": 306
+    },
+    "scheduler/adapter.ts": {
+      "bytes": 31781,
+      "lines": 686
+    },
+    "scheduler/changes.spec.ts": {
+      "bytes": 36171,
+      "lines": 376
+    },
+    "scheduler/changes.ts": {
+      "bytes": 30652,
+      "lines": 558
+    },
     "scheduler/civil.ts": {
       "bytes": 750,
       "lines": 14
+    },
+    "scheduler/dev.ts": {
+      "bytes": 806,
+      "lines": 21
+    },
+    "scheduler/free-slots.spec.ts": {
+      "bytes": 7709,
+      "lines": 94
+    },
+    "scheduler/free-slots.ts": {
+      "bytes": 9886,
+      "lines": 205
     },
     "scheduler/ics.spec.ts": {
       "bytes": 26898,
@@ -7720,12 +7776,44 @@
       "lines": 774
     },
     "scheduler/index.ts": {
-      "bytes": 337,
-      "lines": 9
+      "bytes": 895,
+      "lines": 25
+    },
+    "scheduler/item-types.spec.ts": {
+      "bytes": 8171,
+      "lines": 132
+    },
+    "scheduler/item-types.ts": {
+      "bytes": 7534,
+      "lines": 157
+    },
+    "scheduler/layout.spec.ts": {
+      "bytes": 13479,
+      "lines": 187
+    },
+    "scheduler/layout.ts": {
+      "bytes": 10434,
+      "lines": 220
+    },
+    "scheduler/markings.spec.ts": {
+      "bytes": 8410,
+      "lines": 100
+    },
+    "scheduler/markings.ts": {
+      "bytes": 6537,
+      "lines": 144
     },
     "scheduler/node-only.spec.ts": {
-      "bytes": 2596,
-      "lines": 45
+      "bytes": 2897,
+      "lines": 48
+    },
+    "scheduler/occurrences.spec.ts": {
+      "bytes": 13202,
+      "lines": 162
+    },
+    "scheduler/occurrences.ts": {
+      "bytes": 9283,
+      "lines": 192
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 29272,
@@ -7754,6 +7842,82 @@
     "scheduler/rrule.ts": {
       "bytes": 8441,
       "lines": 165
+    },
+    "scheduler/rule-actions.spec.ts": {
+      "bytes": 48216,
+      "lines": 520
+    },
+    "scheduler/rule-actions.ts": {
+      "bytes": 48723,
+      "lines": 942
+    },
+    "scheduler/rule-changes.spec.ts": {
+      "bytes": 20111,
+      "lines": 189
+    },
+    "scheduler/rule-changes.ts": {
+      "bytes": 5454,
+      "lines": 112
+    },
+    "scheduler/rule-config.spec.ts": {
+      "bytes": 22250,
+      "lines": 263
+    },
+    "scheduler/rule-config.ts": {
+      "bytes": 24840,
+      "lines": 420
+    },
+    "scheduler/rule-kit.ts": {
+      "bytes": 7486,
+      "lines": 155
+    },
+    "scheduler/rule-measures.ts": {
+      "bytes": 14991,
+      "lines": 331
+    },
+    "scheduler/rule-pairs.spec.ts": {
+      "bytes": 14104,
+      "lines": 142
+    },
+    "scheduler/rule-pairs.ts": {
+      "bytes": 19098,
+      "lines": 373
+    },
+    "scheduler/rule-suggest.spec.ts": {
+      "bytes": 13312,
+      "lines": 122
+    },
+    "scheduler/rule-suggest.ts": {
+      "bytes": 6442,
+      "lines": 114
+    },
+    "scheduler/rules-builtin.spec.ts": {
+      "bytes": 62569,
+      "lines": 689
+    },
+    "scheduler/rules-builtin.ts": {
+      "bytes": 80681,
+      "lines": 1578
+    },
+    "scheduler/rules-define.spec.ts": {
+      "bytes": 33773,
+      "lines": 361
+    },
+    "scheduler/rules.locales.ts": {
+      "bytes": 17292,
+      "lines": 305
+    },
+    "scheduler/rules.spec.ts": {
+      "bytes": 39213,
+      "lines": 537
+    },
+    "scheduler/rules.ts": {
+      "bytes": 52929,
+      "lines": 1077
+    },
+    "scheduler/rules.workload.spec.ts": {
+      "bytes": 12266,
+      "lines": 194
     },
     "scheduler/types.ts": {
       "bytes": 8753,

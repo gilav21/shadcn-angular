@@ -1,0 +1,558 @@
+/**
+ * Changes to the developer's own items, as plain data. A change names what it
+ * removes (`before`) and what it puts in its place (`after`), so the same
+ * object is applied in the browser, sent to a server, applied there with the
+ * same code, and inverted for undo. The builders turn a user's edit of one
+ * occurrence (this one, this and following, or all) into such a change, using
+ * the time library for overrides, EXDATEs and series splits. A batch (a copied
+ * week, an import, a bulk assign) is one change of several, undone as one step.
+ */
+import { newItemId } from './adapter';
+import type { ItemRecurrence, SchedulerAdapter, SchedulerWrite } from './adapter';
+import type { Interval } from './markings';
+import { recurs } from './occurrences';
+import type { Occurrence } from './occurrences';
+import { expandRecurrence, splitSeries } from './recurrence';
+import { formatRRule, parseRRule } from './rrule';
+import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
+import { addDays, fromZoned, zonedParts } from './zoned';
+
+/** Which occurrences of a recurring item an edit applies to. */
+export type SchedulerScope = 'this' | 'following' | 'all';
+
+/** What the user asked for. */
+export type SchedulerChangeKind = 'create' | 'update' | 'delete';
+
+/** A rule level a change was let past although it refused it (UC-46): who, why, and which instance. */
+export interface RuleOverride {
+    /** The level instance overridden (`SchedulerViolation.instanceId`). */
+    readonly instanceId: string;
+    /** The rule's id. */
+    readonly rule: string;
+    /** What the user gave as the reason; none when `canOverride` allowed it outright. */
+    readonly reason?: string;
+    /** Who overrode it: the `user` the change is checked as (a server's own), else the one the override carried. */
+    readonly user?: unknown;
+}
+
+/** What travels with a change for audit and for the server. */
+export interface SchedulerChangeMeta {
+    /** The rule levels overridden to let the change through, for the server to accept or refuse (`validateChange`). */
+    readonly overrides?: readonly RuleOverride[];
+}
+
+/**
+ * A change of some items, as data. Applying it replaces the items of `before`
+ * with the items of `after` that share their id, removes the others and adds
+ * the new ones; the inverse swaps the two lists.
+ */
+export interface SchedulerItemChange<T> {
+    readonly kind: SchedulerChangeKind;
+    /** For an edit of a recurring item: which occurrences it applies to. */
+    readonly scope?: SchedulerScope;
+    /** The occurrence the user acted on (`Occurrence.key`). */
+    readonly occurrenceKey?: string;
+    /** The stored items as they were. */
+    readonly before: readonly T[];
+    /** The stored items as they become. */
+    readonly after: readonly T[];
+    readonly meta?: SchedulerChangeMeta;
+}
+
+/** Several changes as one step: applied in order, undone in reverse order. */
+export interface SchedulerBatchChange<T> {
+    readonly kind: 'batch';
+    readonly changes: readonly SchedulerChange<T>[];
+    readonly meta?: SchedulerChangeMeta;
+}
+
+/** A change as data: of some items, or a batch of changes. */
+export type SchedulerChange<T> = SchedulerItemChange<T> | SchedulerBatchChange<T>;
+
+/** An edit of one occurrence: `changes.start`/`end` are where that occurrence goes. */
+export interface OccurrenceEdit<T> {
+    occurrence: Occurrence<T>;
+    /** Default: `this` for a recurring occurrence; ignored for a single item. */
+    scope?: SchedulerScope;
+    changes: SchedulerWrite<T>;
+}
+
+/** A delete of one occurrence. */
+export interface OccurrenceDelete<T> {
+    occurrence: Occurrence<T>;
+    /** Default: `this` for a recurring occurrence; ignored for a single item. */
+    scope?: SchedulerScope;
+}
+
+/**
+ * Applies `change` to `items` without mutating them: an item whose id is in
+ * `after` is replaced in place, one only in `before` is removed, and the
+ * rest of `after` is added at the end. `before` is not compared with the
+ * stored items: a server that may hold newer versions checks that itself
+ * before applying.
+ *
+ * @example
+ * this.items.update(items => applySchedulerChange(items, change, shiftAdapter));
+ */
+export function applySchedulerChange<T>(items: readonly T[], change: SchedulerChange<T>, adapter: SchedulerAdapter<T>): T[] {
+    if (change.kind === 'batch') return change.changes.reduce<T[]>((current, part) => applySchedulerChange(current, part, adapter), [...items]);
+    const removed = new Set(change.before.map(item => adapter.id(item)));
+    const replacements = new Map(change.after.map(item => [adapter.id(item), item]));
+    const result: T[] = [];
+    for (const item of items) {
+        const id = adapter.id(item);
+        const replacement = replacements.get(id);
+        if (replacement !== undefined) {
+            result.push(replacement);
+            replacements.delete(id);
+        } else if (!removed.has(id)) {
+            result.push(item);
+        }
+    }
+    result.push(...replacements.values());
+    return result;
+}
+
+const INVERSE_KIND: Readonly<Record<SchedulerChangeKind, SchedulerChangeKind>> = { create: 'delete', update: 'update', delete: 'create' };
+
+/**
+ * The change that undoes `change`. Applying a change and then its inverse
+ * gives back the same items; an item the change removed comes back at the
+ * end of the array, since a change carries no positions. A batch is undone
+ * part by part, last part first.
+ *
+ * @example
+ * const undo = invertSchedulerChange(change);
+ * this.shifts.update(items => applySchedulerChange(items, undo, shiftAdapter));
+ */
+export function invertSchedulerChange<T>(change: SchedulerItemChange<T>): SchedulerItemChange<T>;
+export function invertSchedulerChange<T>(change: SchedulerChange<T>): SchedulerChange<T>;
+export function invertSchedulerChange<T>(change: SchedulerChange<T>): SchedulerChange<T> {
+    if (change.kind === 'batch') return { kind: 'batch', changes: change.changes.map(part => invertSchedulerChange(part)).reverse() };
+    // An undo is a change of its own: the overrides that let the change through do not carry over.
+    const { scope, occurrenceKey } = change;
+    return { kind: INVERSE_KIND[change.kind], scope, occurrenceKey, before: change.after, after: change.before };
+}
+
+/** A change that adds a new item (from `adapter.create`, `createItem`, a copy…). */
+export function createChange<T>(item: T): SchedulerItemChange<T> {
+    return { kind: 'create', before: [], after: [item] };
+}
+
+// ── Series lookup ──
+
+/** A series source whose EXDATE and RDATE lists are always there. */
+type SeriesSource = RecurrenceSource & SeriesDates;
+
+interface Series<T> {
+    item: T;
+    source: SeriesSource;
+    /** Its override items, each with the start it replaces. */
+    overrides: { item: T; recurrenceId: number }[];
+    /** The start the rule generated for the occurrence acted on. */
+    at: number;
+}
+
+/**
+ * Splits a series; `splitSeries` filters each list it is given, so both halves
+ * keep their lists. A series of RDATEs alone has no rule to cut: its dates are
+ * divided at `at`, which starts the following half.
+ */
+function splitAt(source: SeriesSource, at: number, seriesId: string): { original: SeriesSource; following: SeriesSource } {
+    if (!source.rrule) {
+        const [before, from] = [(date: number): boolean => date < at, (date: number): boolean => date > at];
+        const rdates = source.rdates.filter(before);
+        // A half left with only its start stays a series (a one-occurrence rule), so an override of that start still replaces it.
+        const rrule = rdates.length > 0 ? undefined : 'FREQ=DAILY;COUNT=1';
+        return {
+            original: { ...source, rrule, exdates: source.exdates.filter(before), rdates },
+            following: { ...source, seriesId, start: at, end: at + source.end - source.start, exdates: source.exdates.filter(from), rdates: source.rdates.filter(from) },
+        };
+    }
+    const { original, following } = splitSeries(source, at, seriesId);
+    return { original: original as SeriesSource, following: following as SeriesSource };
+}
+
+/** Whether `item` is the recurring item of series `seriesId` (its series id is its own id unless it names one). */
+function isMasterOf<T>(seriesId: string, item: T, recurrence: ItemRecurrence | undefined, adapter: SchedulerAdapter<T>): recurrence is ItemRecurrence {
+    return recurrence !== undefined && recurs(recurrence) && (recurrence.seriesId ?? adapter.id(item)) === seriesId;
+}
+
+/**
+ * The series an occurrence belongs to, with its overrides, read from
+ * `items`; undefined for a single item.
+ */
+function findSeries<T>(items: readonly T[], adapter: SchedulerAdapter<T>, occurrence: Occurrence<T>, zone: string): Series<T> | undefined {
+    const { seriesId, originalStart } = occurrence;
+    if (seriesId === undefined || originalStart === undefined) return undefined;
+    let found: { item: T; recurrence: ItemRecurrence } | undefined;
+    const overrides: Series<T>['overrides'] = [];
+    for (const item of items) {
+        const recurrence = adapter.recurrence(item, zone);
+        if (recurrence?.recurrenceId !== undefined && recurrence.seriesId === seriesId) overrides.push({ item, recurrenceId: recurrence.recurrenceId });
+        else if (isMasterOf(seriesId, item, recurrence, adapter)) found ??= { item, recurrence };
+    }
+    // An override whose series is gone is shown on its own (task 3), so it is edited as a single item.
+    if (found === undefined && occurrence.isOverride) return undefined;
+    if (found === undefined) throw new RangeError(`The series "${seriesId}" of occurrence "${occurrence.key}" is not among the items`);
+    const { item, recurrence } = found;
+    const source: SeriesSource = {
+        seriesId, start: adapter.start(item, zone), end: adapter.end(item, zone), allDay: false,
+        timeZone: adapter.timeZone(item) ?? zone, rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates,
+    };
+    return { item, source, overrides, at: originalStart };
+}
+
+/** The scope an edit really has: a single item has none; "following" from the first occurrence is "all". */
+function effectiveScope<T>(scope: SchedulerScope | undefined, series: Series<T> | undefined): SchedulerScope | undefined {
+    if (series === undefined) return undefined;
+    const asked = scope ?? 'this';
+    return asked === 'following' && series.at <= series.source.start ? 'all' : asked;
+}
+
+const SERIES_FIELDS = new Set(['rrule', 'exdates', 'rdates', 'seriesId', 'recurrenceId']);
+
+/** An edit without the series fields: an override never recurs, and the following half of a split keeps the split's rule. */
+function withoutSeriesFields<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
+    return Object.fromEntries(Object.entries(changes).filter(([field]) => !SERIES_FIELDS.has(field))) as SchedulerWrite<T>;
+}
+
+interface SeriesDates {
+    exdates: number[];
+    rdates: number[];
+}
+
+/** A series' EXDATEs and RDATEs as a write, each list only when the adapter stores it. */
+function datesWrite<T>(adapter: SchedulerAdapter<T>, dates: SeriesDates): SchedulerWrite<T> {
+    const mapped = adapter.config.recurrence;
+    return {
+        ...(mapped?.exdates ? { exdates: dates.exdates } : {}),
+        ...(mapped?.rdates ? { rdates: dates.rdates } : {}),
+    };
+}
+
+/** A series' rule and dates as a write. */
+function seriesWrite<T>(adapter: SchedulerAdapter<T>, series: Pick<RecurrenceSource, 'rrule'> & SeriesDates): SchedulerWrite<T> {
+    return { rrule: series.rrule ?? null, ...datesWrite(adapter, series) };
+}
+
+const DAY = 86_400_000;
+
+/** `instant`'s wall-clock reading in `zone`, as if that reading were UTC: differences are calendar days and time of day. */
+function wallClock(instant: number, zone: string): number {
+    const { year, month, day, hour, minute, second, millisecond } = zonedParts(instant, zone);
+    return Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
+}
+
+function fromWallClock(wall: number, zone: string): number {
+    const date = new Date(wall);
+    return fromZoned({
+        year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),
+        hour: date.getUTCHours(), minute: date.getUTCMinutes(), second: date.getUTCSeconds(), millisecond: date.getUTCMilliseconds(),
+    }, zone);
+}
+
+/** How far an occurrence moved on the series' wall clock: the whole move, and the calendar days in it. */
+interface WallMove {
+    zone: string;
+    wall: number;
+    days: number;
+}
+
+function wallMove(from: number, to: number, zone: string): WallMove {
+    const before = wallClock(from, zone);
+    const after = wallClock(to, zone);
+    const midnight = (wall: number): number => wall - (((wall % DAY) + DAY) % DAY);
+    return { zone, wall: after - before, days: Math.round((midnight(after) - midnight(before)) / DAY) };
+}
+
+/** A stored date moved the same way: same days later, same change of time of day, across a DST change too. */
+const moveDate = (move: WallMove, date: number): number => fromWallClock(wallClock(date, move.zone) + move.wall, move.zone);
+
+function movedUntil(until: RRuleUntil, move: WallMove): RRuleUntil {
+    switch (until.kind) {
+        case 'utc': return { kind: 'utc', epoch: moveDate(move, until.epoch) };
+        case 'date': {
+            const date = new Date(Date.UTC(until.year, until.month - 1, until.day + move.days));
+            return { kind: 'date', year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+        }
+        default: {
+            const date = new Date(Date.UTC(until.year, until.month - 1, until.day, until.hour, until.minute, until.second) + move.wall);
+            return {
+                kind: 'local', year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),
+                hour: date.getUTCHours(), minute: date.getUTCMinutes(), second: date.getUTCSeconds(),
+            };
+        }
+    }
+}
+
+const MOVE_REFUSED = 'Moving this series to another day would change which dates its rule falls on (a month day, a "second Monday", a 29 February…); edit its rule instead';
+
+/** The rule's days moved by `days`: weekdays turn (an ordinal stays) and month days shift. */
+function movedDays(rule: RRule, days: number): Pick<RRule, 'byDay' | 'byMonthDay'> {
+    if (days === 0) return {};
+    if (rule.byMonthDay?.some(day => day < 1 || day + days < 1 || day + days > 31)) throw new RangeError(MOVE_REFUSED);
+    const turn = (weekday: Weekday): Weekday => (((weekday + days) % 7) + 7) % 7 as Weekday;
+    return {
+        ...(rule.byDay ? { byDay: rule.byDay.map(entry => ({ ...entry, weekday: turn(entry.weekday) })) } : {}),
+        ...(rule.byMonthDay ? { byMonthDay: rule.byMonthDay.map(day => day + days) } : {}),
+    };
+}
+
+/**
+ * The same edit moved onto a series (or its following half). The rule's
+ * occurrences move as the acted-on occurrence moved on the series' wall clock:
+ * the start, every EXDATE and RDATE (so a cancelled class stays cancelled),
+ * UNTIL and the rule's days, so a class dragged from Saturday 09:00 to Sunday
+ * 09:00 recurs on Sundays at 09:00, across a DST change too. The series'
+ * length changes by as much as the occurrence's did, so an override's own
+ * length never spreads to the series. Dates the edit writes itself win.
+ */
+function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWrite<T>, occurrence: Occurrence<T>, series: SeriesSource): SchedulerWrite<T> {
+    const newStart = changes.start ?? occurrence.start;
+    const newEnd = changes.end ?? occurrence.end;
+    const length = series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
+    const move = wallMove(occurrence.start, newStart, series.timeZone);
+    const start = moveDate(move, series.start);
+    if (move.wall === 0) return { ...changes, start, end: start + length };
+    const moved = {
+        // The following half of a split may be a single occurrence plus RDATEs, with no rule left.
+        // A rule the edit writes itself replaces the series' rule, so there is nothing to move.
+        ...(series.rrule && changes.rrule === undefined ? { rrule: movedRule(series, series.rrule, move) } : {}),
+        ...datesWrite(adapter, { exdates: series.exdates.map(date => moveDate(move, date)), rdates: series.rdates.map(date => moveDate(move, date)) }),
+    };
+    return { ...moved, ...changes, start, end: start + length };
+}
+
+/**
+ * The rule moved with its series. Turning weekdays and shifting month days is
+ * only a translation when every date moves by the same days: "the second
+ * Monday" plus a day is not always "the second Tuesday", and a 30 January start
+ * plus a day skips the short months. So a move to another day must generate
+ * the original dates moved, checked over the first occurrences, or it is refused.
+ */
+function movedRule(series: SeriesSource, text: string, move: WallMove): string {
+    const rule = parseRRule(text);
+    const moved = formatRRule({ ...rule, ...movedDays(rule, move.days), ...(rule.until ? { until: movedUntil(rule.until, move) } : {}) });
+    if (move.days === 0) return moved;
+    const start = moveDate(move, series.start);
+    const expected = ruleStarts(series).map(date => moveDate(move, date));
+    const actual = ruleStarts({ ...series, start, end: start + series.end - series.start, rrule: moved });
+    if (actual.length !== expected.length || actual.some((date, index) => date !== expected[index])) throw new RangeError(MOVE_REFUSED);
+    return moved;
+}
+
+/** Enough occurrences to cover a leap-year cycle of a yearly rule and every month pattern of a monthly one. */
+const CHECKED_OCCURRENCES = 100;
+const LATEST_INSTANT = 8.64e15;
+
+/** The first occurrences the rule itself generates. */
+function ruleStarts(source: SeriesSource): number[] {
+    const range = { start: source.start, end: LATEST_INSTANT };
+    return expandRecurrence([{ ...source, exdates: [], rdates: [] }], [], range, { maxOccurrences: CHECKED_OCCURRENCES }).occurrences.map(occurrence => occurrence.start);
+}
+
+/** Whether an edit changes which occurrences exist or when: the overrides of the old ones no longer match. */
+const reshapes = <T>({ changes, occurrence }: OccurrenceEdit<T>): boolean =>
+    (changes.start !== undefined && changes.start !== occurrence.start)
+    || (changes.end !== undefined && changes.end !== occurrence.end)
+    || changes.rrule !== undefined;
+
+/** An edit without the item's identity: a series half keeps its own id and series id, but takes a new rule. */
+function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
+    const { id, seriesId, recurrenceId, ...rest } = changes;
+    return rest;
+}
+
+/** A start without an end is a move: the occurrence keeps its length. */
+function asMove<T>(edit: OccurrenceEdit<T>): OccurrenceEdit<T> {
+    const { changes, occurrence } = edit;
+    if (changes.start === undefined || changes.end !== undefined) return edit;
+    return { ...edit, changes: { ...changes, end: occurrence.end + (changes.start - occurrence.start) } };
+}
+
+// ── Update ──
+
+/**
+ * The change for an edit of one occurrence. A new `start` without an `end`
+ * is a move that keeps the occurrence's length, in every scope. A series moves
+ * by as much as the occurrence moved from where it was shown, so dragging an
+ * override moves the series from the override's place, not from its slot.
+ * - A single item, or an override with scope `this`: the item is rewritten.
+ * - `this` on a generated occurrence: a new override item replaces it (the
+ *   adapter must map `recurrence.seriesId` and `recurrence.recurrenceId`).
+ * - `following`: the series is split there (UNTIL or COUNT) and the
+ *   following half gets the edit; its overrides move to it, or are dropped
+ *   when the time changes, since they no longer match its occurrences.
+ * - `all`: the series gets the edit, shifted by as much as this occurrence
+ *   moved; a time change drops the overrides, as calendar apps do.
+ *
+ * @example
+ * const change = updateChange(lectures, lectureAdapter, { occurrence, scope: 'following', changes: { start, end } }, 'Europe/Berlin');
+ */
+export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string): SchedulerItemChange<T> {
+    const edit = asMove(request);
+    const { occurrence } = edit;
+    const series = findSeries(items, adapter, occurrence, zone);
+    const scope = effectiveScope(edit.scope, series);
+    const base = { kind: 'update' as const, scope, occurrenceKey: occurrence.key };
+    if (series === undefined || (scope === 'this' && occurrence.isOverride)) {
+        const changes = series === undefined ? edit.changes : withoutSeriesFields(edit.changes);
+        return { ...base, before: [occurrence.item], after: [adapter.write(occurrence.item, changes, zone)] };
+    }
+    if (scope === 'this') return { ...base, before: [], after: [newOverride(series, occurrence, edit.changes, adapter, zone)] };
+    if (scope === 'all') return { ...base, ...updateAll(series, edit, adapter, zone) };
+    return { ...base, ...updateFollowing(series, edit, adapter, zone) };
+}
+
+function newOverride<T>(series: Series<T>, occurrence: Occurrence<T>, changes: SchedulerWrite<T>, adapter: SchedulerAdapter<T>, zone: string): T {
+    const recurrence = adapter.config.recurrence;
+    if (!recurrence?.seriesId || !recurrence.recurrenceId) {
+        throw new RangeError('Editing one occurrence of a series needs `recurrence.seriesId` and `recurrence.recurrenceId` in the adapter, to store the moved occurrence');
+    }
+    return adapter.write(series.item, {
+        start: occurrence.start, end: occurrence.end,
+        ...withoutSeriesFields(changes),
+        ...seriesWrite(adapter, { exdates: [], rdates: [] }),
+        id: newItemId(), seriesId: series.source.seriesId, recurrenceId: occurrence.originalStart,
+    }, zone);
+}
+
+type Sides<T> = Pick<SchedulerItemChange<T>, 'before' | 'after'>;
+
+function updateAll<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: SchedulerAdapter<T>, zone: string): Sides<T> {
+    const rewritten = adapter.write(series.item, shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, series.source), zone);
+    if (reshapes(edit)) return { before: [series.item, ...series.overrides.map(override => override.item)], after: [rewritten] };
+    // A value edit started from an override shows on that override too; the other overrides keep their own values.
+    const acted = edit.occurrence.isOverride ? [edit.occurrence.item] : [];
+    return { before: [series.item, ...acted], after: [rewritten, ...acted.map(item => adapter.write(item, withoutSeriesFields(edit.changes), zone))] };
+}
+
+function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: SchedulerAdapter<T>, zone: string): Sides<T> {
+    const { at } = series;
+    const followingId = newItemId();
+    const { original, following } = splitAt(series.source, at, followingId);
+    const kept = adapter.write(series.item, seriesWrite(adapter, original), zone);
+    // The new half is its own series: a master that names itself as its series (an ICS UID) must not hand that name on.
+    const ownSeries = adapter.config.recurrence?.seriesId ? { seriesId: followingId } : {};
+    const split = adapter.write(series.item, { ...seriesWrite(adapter, following), ...ownSeries, id: followingId, start: following.start, end: following.end }, zone);
+    const moved = adapter.write(split, shiftedForSeries(adapter, withoutIdentity(edit.changes), edit.occurrence, following), zone);
+    const later = series.overrides.filter(override => override.recurrenceId >= at);
+    const acted = (item: T): SchedulerWrite<T> => (edit.occurrence.isOverride && adapter.id(item) === edit.occurrence.id ? withoutSeriesFields(edit.changes) : {});
+    const repointed = reshapes(edit) ? [] : later.map(({ item }) => adapter.write(item, { ...acted(item), ...ownSeries }, zone));
+    return { before: [series.item, ...later.map(override => override.item)], after: [kept, moved, ...repointed] };
+}
+
+// ── Delete ──
+
+/**
+ * The change for deleting one occurrence.
+ * - A single item: it is removed.
+ * - `this`: the occurrence's start becomes an EXDATE of the series (and an
+ *   override of it is removed).
+ * - `following`: the series ends just before it; later overrides are removed.
+ * - `all`: the series and its overrides are removed.
+ *
+ * @example
+ * const change = deleteChange(lectures, lectureAdapter, { occurrence, scope: 'this' }, 'Europe/Berlin');
+ */
+export function deleteChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceDelete<T>, zone: string): SchedulerItemChange<T> {
+    const { occurrence } = request;
+    const series = findSeries(items, adapter, occurrence, zone);
+    const scope = effectiveScope(request.scope, series);
+    const base = { kind: 'delete' as const, scope, occurrenceKey: occurrence.key };
+    if (series === undefined) return { ...base, before: [occurrence.item], after: [] };
+    const { at } = series;
+    const overridesFrom = (from: number): T[] => series.overrides.filter(override => override.recurrenceId >= from).map(override => override.item);
+    if (scope === 'all') return { ...base, before: [series.item, ...overridesFrom(-Infinity)], after: [] };
+    if (scope === 'following') {
+        const { original } = splitAt(series.source, at, newItemId());
+        const ended = adapter.write(series.item, seriesWrite(adapter, original), zone);
+        return { ...base, before: [series.item, ...overridesFrom(at)], after: [ended] };
+    }
+    if (!adapter.config.recurrence?.exdates) throw new RangeError('Deleting one occurrence of a series needs `recurrence.exdates` in the adapter, to store the cancelled date');
+    const excluded = adapter.write(series.item, { exdates: [...series.source.exdates, at] }, zone);
+    const override = series.overrides.filter(candidate => candidate.recurrenceId === at).map(candidate => candidate.item);
+    return { ...base, before: [series.item, ...override], after: [excluded] };
+}
+
+// ── Copying a range ──
+
+/** Options of `copyRange`. */
+export interface CopyRangeOptions<T> {
+    /** The display zone: copies move by whole days on its wall clock. */
+    zone: string;
+    /** Copies only the items this accepts. */
+    filter?: (item: T) => boolean;
+    /** New keys for the copies, per dimension: `{ worker: { w01: 'w13' } }`. A key not listed stays. */
+    dimensionRemap?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}
+
+/** Whole local days from the day of `from` to the day of `to`. */
+function daysBetween(from: number, to: number, zone: string): number {
+    const dayOf = (at: number): number => {
+        const { year, month, day } = zonedParts(at, zone);
+        return Date.UTC(year, month - 1, day);
+    };
+    // Both are UTC midnights, so the difference is a whole number of days; rounding only absorbs float error.
+    return Math.round((dayOf(to) - dayOf(from)) / DAY);
+}
+
+/**
+ * The dimensions whose keys `dimensionRemap` changes on `item`, each key
+ * once: a dimension it leaves as it is is not written, so a remap never
+ * touches a field it does not change.
+ */
+function remappedKeys<T>(item: T, adapter: SchedulerAdapter<T>, dimensionRemap: Readonly<Record<string, Readonly<Record<string, string>>>>): Record<string, string[]> {
+    const changed: Record<string, string[]> = {};
+    for (const [dimension, remap] of Object.entries(dimensionRemap)) {
+        const keys = adapter.dimensionKeys(item, dimension);
+        const mapped = [...new Set(keys.map(key => (Object.hasOwn(remap, key) ? remap[key] : key)))].filter(key => key !== '');
+        if (mapped.length !== keys.length || mapped.some((key, index) => key !== keys[index])) changed[dimension] = mapped;
+    }
+    return changed;
+}
+
+/** Whether `item` belongs to a series: it recurs, or it overrides one occurrence of a series. */
+function inSeries<T>(item: T, adapter: SchedulerAdapter<T>, zone: string): boolean {
+    const recurrence = adapter.recurrence(item, zone);
+    return recurrence !== undefined && (recurs(recurrence) || recurrence.recurrenceId !== undefined);
+}
+
+/**
+ * The batch that copies the single items starting in `from` to the range
+ * starting on the day of `to` (days counted in the display zone): each copy
+ * gets a new id and its start moves by that whole number of days on the wall
+ * clock of its own zone (else the display zone), so a 07:00 shift stays at
+ * 07:00 across a DST change; it keeps its length, as a repeat of it would:
+ * an all-day item its whole days (a 23-hour day stays one day), a timed item
+ * its hours. Only single items are copied: a recurring item and
+ * its overrides never are, even where the series does not reach the target
+ * (an every-other-week rule, a COUNT that ends); copy those occurrences as
+ * new items when the target should have them. The copies are created in one
+ * step.
+ *
+ * @example
+ * const change = copyRange(shifts, shiftAdapter, thisWeek, nextMonday, { zone: 'Europe/Berlin' });
+ * this.shifts.update(items => applySchedulerChange(items, change, shiftAdapter));
+ */
+export function copyRange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, from: Interval, to: number, options: CopyRangeOptions<T>): SchedulerBatchChange<T> {
+    const { zone, filter, dimensionRemap = {} } = options;
+    const unmapped = Object.keys(dimensionRemap).filter(dimension => !adapter.dimensions.includes(dimension));
+    if (unmapped.length > 0) throw new RangeError(`copyRange: the adapter maps no dimension ${unmapped.join(', ')} to remap`);
+    const days = daysBetween(from.start, to, zone);
+    const move = (item: T, at: number): number => addDays(at, days, adapter.timeZone(item) ?? zone);
+    const copies = items
+        .filter(item => {
+            const start = adapter.start(item, zone);
+            return start >= from.start && start < from.end && !inSeries(item, adapter, zone) && (filter?.(item) ?? true);
+        })
+        .map(item => {
+            const start = move(item, adapter.start(item, zone));
+            // A local day lasts 23 to 25 hours, so whole days move like the start; a timed length stays in hours,
+            // which keeps a copy into a skipped hour from ending before it starts.
+            const end = adapter.allDay(item) ? move(item, adapter.end(item, zone)) : start + adapter.end(item, zone) - adapter.start(item, zone);
+            return adapter.write(item, { id: newItemId(), start, end, dimensions: remappedKeys(item, adapter, dimensionRemap) }, zone);
+        });
+    return { kind: 'batch', changes: copies.length === 0 ? [] : [{ kind: 'create', before: [], after: copies }] };
+}
