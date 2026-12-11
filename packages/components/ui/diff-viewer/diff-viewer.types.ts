@@ -75,10 +75,14 @@ export interface DiffViewerHeaderContext {
     readonly wrap: boolean;
     /** Switch between wrapping and sideways scrolling, as the default header's toggle does. */
     readonly toggleWrap: () => void;
-    /** The file is marked viewed, and its body is folded away. */
+    /** The file is marked viewed. */
     readonly reviewed: boolean;
-    /** Mark the file viewed or not, as the default header's checkbox does. */
+    /** Mark the file viewed (which folds it) or not (which unfolds it), as the default header's checkbox does. */
     readonly setReviewed: (reviewed: boolean) => void;
+    /** The body is folded away. */
+    readonly collapsed: boolean;
+    /** Fold or unfold the body, as the default header's chevron does; "Viewed" is left as it is. */
+    readonly toggleCollapsed: () => void;
 }
 
 /** What a projected header reads from its viewer. */

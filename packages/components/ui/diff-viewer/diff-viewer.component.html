@@ -11,6 +11,15 @@
   } @else {
     <ui-diff-viewer-header>
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <ui-button
+          data-slot="diff-viewer-collapse"
+          variant="ghost"
+          size="icon-sm"
+          class="pointer-coarse:size-11"
+          [ariaLabel]="t().fileContents"
+          [aria-expanded]="!folded()"
+          (click)="toggleCollapsed()"
+        ><ui-icon [name]="folded() ? 'chevron-right' : 'chevron-down'" size="sm" class="rtl:-scale-x-100" /></ui-button>
         <span data-slot="diff-viewer-label" dir="auto" class="max-w-[120px] truncate font-medium sm:max-w-[240px]">{{ oldLabel() ?? t().oldLabel }}</span>
         <ui-icon name="arrow-right" size="sm" class="shrink-0 text-muted-foreground rtl:-scale-x-100" aria-hidden="true" />
         <span data-slot="diff-viewer-label" dir="auto" class="max-w-[120px] truncate font-medium sm:max-w-[240px]">{{ newLabel() ?? t().newLabel }}</span>
@@ -86,7 +95,7 @@
           ><ui-icon [name]="copied() === 'new' ? 'check' : 'copy'" size="sm" /></ui-button>
         </span>
         @if (reviewable()) {
-          <span data-slot="diff-viewer-reviewed" class="diff-reviewed inline-flex items-center rounded-md border border-border pointer-coarse:min-h-11">
+          <span data-slot="diff-viewer-reviewed" class="inline-flex items-center pointer-coarse:min-h-11">
             <ui-checkbox [label]="t().viewed" [checked]="reviewed()" (checkedChange)="reviewed.set($event)" />
           </span>
         }
@@ -94,7 +103,7 @@
     </ui-diff-viewer-header>
   }
 
-  @if (!reviewed()) {
+  @if (!folded()) {
     <section
       data-slot="diff-viewer-body"
       [class]="bodyClasses()"

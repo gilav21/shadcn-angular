@@ -41,6 +41,8 @@ export interface DiffViewerLocale extends LocaleMeta {
     wrapLines: string;
     /** Label of the optional checkbox that marks the file viewed and folds its body away. */
     viewed: string;
+    /** Name of the chevron that folds and unfolds the file (its state is `aria-expanded`). */
+    fileContents: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -73,6 +75,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         degraded: 'Too many differences to align line by line: shown as one replacement.',
         wrapLines: 'Wrap long lines',
         viewed: 'Viewed',
+        fileContents: 'File contents',
     },
     he: {
         code: 'he',
@@ -104,6 +107,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         degraded: 'יש יותר מדי הבדלים להתאמה שורה מול שורה: מוצג כהחלפה אחת.',
         wrapLines: 'גלישת שורות ארוכות',
         viewed: 'נצפה',
+        fileContents: 'תוכן הקובץ',
     },
     ar: {
         code: 'ar',
@@ -135,5 +139,6 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         degraded: 'الاختلافات كثيرة جدًا لمطابقتها سطرًا بسطر: معروضة كاستبدال واحد.',
         wrapLines: 'التفاف الأسطر الطويلة',
         viewed: 'تمت المشاهدة',
+        fileContents: 'محتوى الملف',
     },
 };

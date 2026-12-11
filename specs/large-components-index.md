@@ -84,6 +84,12 @@ waiting idle.
 | `scheduler-starter-kits-spec.md` *(rev 2, new; ⚠️ moved from wave 5 in rev 6)* | all scheduler specs + renderer + preferences | Blocks: `team-calendar`, `shift-roster`, `class-timetable`, `booking-calendar` (+ `rule-settings`) |
 | `scheduler-addons-autofill-and-hours-spec.md` *(rev 6, new)* | model, editing, grouped, preferences | Add-ons `scheduler-autofill` (greedy + local search, proposals as undoable batch) and `scheduler-hours-report` (classified hours, CSV/XLSX); demand-curve recipe |
 
+## Proposed — waiting for the owner's decisions
+
+| Spec | Prerequisites | Scope |
+|---|---|---|
+| `diff-viewer-review-spec.md` *(draft 2026-12-11)* | `diff-viewer-spec.md` on master | Review comments on selected text or lines, suggested changes with accept/decline, agent-written reviews (D1–D11 open) |
+
 ## Conflict map
 
 | Contested surface | Specs | Rule |
