@@ -685,15 +685,16 @@ function conditionIssue(condition: QueryCondition, fields: readonly QueryField[]
 const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
 
 /**
- * The deepest nesting any reader accepts. Every walk of a tree recurses once per level, so a body nested
- * past the stack would throw a RangeError instead of the typed refusal; no query a person builds comes near it.
+ * The most levels of groups, the root included, that any reader accepts; deeper is not a query. Every walk
+ * of a tree recurses once per level, so a body nested past the stack would throw a RangeError instead of the
+ * typed refusal. Producers keep to it too: `parseQuery`, the data table's token migration, `maxDepth`.
  */
-const MAX_QUERY_DEPTH = 100;
+export const MAX_QUERY_DEPTH = 100;
 
 function collectIssues(group: QueryGroup, path: readonly number[], fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>, out: QueryIssue[]): void {
     // A tree that is no query ({@link queryShapeProblem}) is still walked as far as it goes, so its
     // other conditions keep their marks: a rule list that is no list, or a rule that is no object, has none.
-    if (!isObject(group) || !Array.isArray(group.rules) || path.length > MAX_QUERY_DEPTH) return;
+    if (!isObject(group) || !Array.isArray(group.rules) || path.length >= MAX_QUERY_DEPTH) return;
     group.rules.forEach((rule, i) => {
         if (!isObject(rule)) return;
         const here = [...path, i];
@@ -736,13 +737,13 @@ export class QueryShapeError extends Error {
  * would read as AND here and as a JSON Logic operator there).
  */
 export function queryShapeProblem(group: QueryGroup): string | null {
-    return groupShapeProblem(group, 0);
+    return groupShapeProblem(group, 1);
 }
 
 function groupShapeProblem(group: QueryGroup, depth: number): string | null {
     // A posted body is typed as a query and shaped as anything: a missing one is refused, not destructured.
     if (!isObject(group)) return `Not a query: the query is ${describeValue(group)}`;
-    if (depth > MAX_QUERY_DEPTH) return `Not a query: groups nest more than ${MAX_QUERY_DEPTH} deep`;
+    if (depth > MAX_QUERY_DEPTH) return `Not a query: groups nest more than ${MAX_QUERY_DEPTH} levels deep`;
     const { type, combinator, not, rules }: { type: unknown; combinator: unknown; not?: unknown; rules: unknown } = group;
     // A group is told from a condition by its type alone, the root included: one rule for every reader of a tree.
     if (type !== 'group') return `Not a query: a group's type is ${describeValue(type)}, not "group"`;
@@ -871,7 +872,11 @@ export function parseQuery(text: string): QueryParseResult {
     }
     try {
         if (!Array.isArray(compact) || typeof compact[0] === 'string') throw new ShapeError('the root must be a group');
-        return { ok: true, query: expandGroup(compact) };
+        const query = expandGroup(compact);
+        // Well-formed means every reader takes it: a link nested past MAX_QUERY_DEPTH is refused here, typed.
+        const problem = queryShapeProblem(query);
+        if (problem !== null) throw new ShapeError(problem.replace(/^Not a query: /, ''));
+        return { ok: true, query };
     } catch (error) {
         return failure('shape', `The query is not a query tree: ${(error as Error).message}.`);
     }

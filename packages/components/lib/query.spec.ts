@@ -8,6 +8,7 @@ import {
     createGroup,
     emptyQuery,
     evaluateQuery,
+    MAX_QUERY_DEPTH,
     operatorsFor,
     parseQuery,
     serializeQuery,
@@ -474,6 +475,8 @@ describe('serializeQuery / parseQuery', () => {
 
     it('returns a typed error for malformed input instead of throwing', () => {
         const encode = (value: unknown) => btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+        // Groups `levels` deep in the compact form, the root included.
+        const nested = (levels: number): unknown[] => (levels === 1 ? [0] : [0, nested(levels - 1)]);
         const cases: [string, string][] = [
             ['', 'encoding'],
             ['not base64!', 'encoding'],
@@ -486,7 +489,10 @@ describe('serializeQuery / parseQuery', () => {
             [encode([0, ['age']]), 'shape'],
             [encode([0, 'age']), 'shape'],
             [encode([1, [0, [2, ['x', 'isEmpty', 1, 2]]]]), 'shape'],
+            // Nested past the depth every reader takes: refused here, not handed on as well-formed.
+            [encode(nested(MAX_QUERY_DEPTH + 1)), 'shape'],
         ];
+        expect(parseQuery(encode(nested(MAX_QUERY_DEPTH)))).toMatchObject({ ok: true });
         for (const [text, code] of cases) {
             const result = parseQuery(text);
             expect(result, text).toMatchObject({ ok: false, error: { code } });

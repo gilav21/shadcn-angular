@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { interpolate } from '../../../lib/i18n';
-import type { QueryCombinator, QueryGroup } from '../../../lib/query';
+import { MAX_QUERY_DEPTH, type QueryCombinator, type QueryGroup } from '../../../lib/query';
 import { cn } from '../../../lib/utils';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
@@ -41,7 +41,7 @@ export class QueryGroupComponent {
     });
     /** Offered, or shown on a group that is already negated, so a negation from a URL or server can be undone. */
     protected readonly showNot = computed(() => this.builder.allowNot() || !!this.group().not);
-    protected readonly canAddGroup = computed(() => this.builder.allowGroups() && this.depth() < this.builder.maxDepth());
+    protected readonly canAddGroup = computed(() => this.builder.allowGroups() && this.depth() < Math.min(this.builder.maxDepth(), MAX_QUERY_DEPTH));
 
     protected combinatorLabel(combinator: QueryCombinator): string {
         return combinator === 'or' ? this.t().or : this.t().and;

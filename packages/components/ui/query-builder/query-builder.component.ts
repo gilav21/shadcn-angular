@@ -94,7 +94,7 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
      * path keep their identity — and gives each rule an `id` if it had none.
      */
     readonly query = model<QueryGroup>(emptyQuery());
-    /** The most levels of groups, the root included: at the limit "Add group" disappears. */
+    /** The most levels of groups, the root included: at the limit "Add group" disappears. Capped at `MAX_QUERY_DEPTH`. */
     readonly maxDepth = input(3);
     /** Offers the NOT toggle on each group. */
     readonly allowNot = input(true, { transform: booleanAttribute });

@@ -14,7 +14,7 @@ import {
     toEditedDateValue,
     toLocalDateString,
 } from './data-table.utils';
-import { validateQuery, type QueryGroup } from '../../lib/query';
+import { MAX_QUERY_DEPTH, validateQuery, type QueryGroup } from '../../lib/query';
 import type { CellEditEvent, ColumnDef, DataTableViewState, DataTableViewStateV1 } from './data-table.types';
 
 interface Row {
@@ -132,10 +132,15 @@ describe('saved views', () => {
      * which is worse than not restoring at all.
      */
     describe('a token it cannot read', () => {
+        const legacyGroup = (rules: unknown[]) => ({ type: 'group', combinator: 'and', rules });
+        const legacyNested = (levels: number): unknown => legacyGroup(levels === 1 ? [] : [legacyNested(levels - 1)]);
         it.each([
             { token: 'from an unknown version', changes: { version: 99 } },
             // Version 1 is read, but this filter is nothing a version-1 build wrote: its group has no rules.
             { token: 'at version 1 whose filter it cannot read', changes: { version: 1, advancedFilter: { type: 'group', combinator: 'and' } } },
+            // Nor an operator only the query builder has, nor groups nested deeper than any reader takes.
+            { token: 'at version 1 with an operator it never had', changes: { version: 1, advancedFilter: legacyGroup([{ type: 'condition', column: 'tags', operator: 'containsAll', value: ['a'] }]) } },
+            { token: 'at version 1 nested too deep', changes: { version: 1, advancedFilter: legacyNested(MAX_QUERY_DEPTH + 1) } },
             // Version 2 is checked the same way: a group with no rules, or a rule that is not one, is no query tree.
             { token: 'at version 2 whose filter is no query tree', changes: { advancedFilter: { type: 'group', combinator: 'and' } } },
             { token: 'at version 2 with a rule that is not one', changes: { advancedFilter: { type: 'group', combinator: 'and', rules: ['amount > 5'] } } },

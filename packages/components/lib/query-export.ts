@@ -8,6 +8,7 @@
  */
 import {
     queryShapeProblem,
+    valueKind,
     toQueryDay,
     toQueryNumber,
     utcDate,
@@ -692,7 +693,10 @@ function conditionLogic(condition: QueryCondition, field: QueryField | undefined
         if (!field) return matchAll();
         throw untranslatable(field, operator, 'JSON Logic');
     }
-    const rule = compare({ var: condition.field }, kind === 'text' ? blankAsText(condition.value) : condition.value);
+    const value = kind === 'text' ? blankAsText(condition.value) : condition.value;
+    // An undeclared field's value is never validated: a single value that is no scalar is refused, not turned into text.
+    if (valueKind(positive) === 'single') scalar(value);
+    const rule = compare({ var: condition.field }, value);
     return positive === operator ? rule : negate(rule);
 }
 

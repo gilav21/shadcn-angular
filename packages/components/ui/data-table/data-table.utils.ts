@@ -1,4 +1,4 @@
-import { isMissing, isQueryOperator, isQueryShape, queryShapeProblem, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryRule } from '../../lib/query';
+import { MAX_QUERY_DEPTH, isMissing, isQueryShape, queryShapeProblem, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryOperator, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -888,23 +888,31 @@ export function droppedFilterWarnings(query: QueryGroup | null, fields: readonly
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+/** The operators a version-1 build could write (its `FilterOperator`); every one keeps its name. */
+const LEGACY_OPERATORS: ReadonlySet<string> = new Set<QueryOperator>([
+    'equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte', 'isEmpty', 'isNotEmpty',
+]);
+
+const isLegacyOperator = (operator: unknown): operator is QueryOperator => typeof operator === 'string' && LEGACY_OPERATORS.has(operator);
+
 /** A version-1 rule as a query rule, or `undefined` when it is not one a version-1 build could have written. */
-function migrateLegacyRule(rule: unknown): QueryRule | undefined {
+function migrateLegacyRule(rule: unknown, depth: number): QueryRule | undefined {
     if (!isRecord(rule)) return undefined;
-    if (rule['type'] === 'group') return migrateLegacyGroup(rule);
+    if (rule['type'] === 'group') return migrateLegacyGroup(rule, depth + 1);
     const { column, operator } = rule;
-    if (rule['type'] !== 'condition' || typeof column !== 'string' || typeof operator !== 'string' || !isQueryOperator(operator)) return undefined;
+    if (rule['type'] !== 'condition' || typeof column !== 'string' || !isLegacyOperator(operator)) return undefined;
     return 'value' in rule
         ? { type: 'condition', field: column, operator, value: rule['value'] }
         : { type: 'condition', field: column, operator };
 }
 
-function migrateLegacyGroup(group: Record<string, unknown>): QueryGroup | undefined {
+function migrateLegacyGroup(group: Record<string, unknown>, depth: number): QueryGroup | undefined {
     const { combinator, rules } = group;
-    if ((combinator !== 'and' && combinator !== 'or') || !Array.isArray(rules)) return undefined;
+    // Deeper than any reader takes is no filter a build wrote: refused before the walk can exhaust the stack.
+    if ((combinator !== 'and' && combinator !== 'or') || !Array.isArray(rules) || depth > MAX_QUERY_DEPTH) return undefined;
     const migrated: QueryRule[] = [];
     for (const rule of rules) {
-        const next = migrateLegacyRule(rule);
+        const next = migrateLegacyRule(rule, depth);
         if (!next) return undefined;
         migrated.push(next);
     }
@@ -921,7 +929,7 @@ function migrateLegacyGroup(group: Record<string, unknown>): QueryGroup | undefi
  */
 export function migrateLegacyAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
     if (filter == null) return null;
-    return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter) : undefined;
+    return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter, 1) : undefined;
 }
 
 /**

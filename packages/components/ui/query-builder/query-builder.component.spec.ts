@@ -3,7 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emptyQuery, type QueryCondition, type QueryField, type QueryGroup, type QueryOperator, type QueryRule } from '../../lib/query';
+import { emptyQuery, MAX_QUERY_DEPTH, type QueryCondition, type QueryField, type QueryGroup, type QueryOperator, type QueryRule } from '../../lib/query';
 import { AutocompleteComponent } from '../autocomplete';
 import { ChipListComponent } from '../chip-list';
 import { DatePickerComponent } from '../date-picker';
@@ -437,6 +437,16 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         host.maxDepth.set(1);
         await settle(fixture);
         expect(addGroupIn(all(fixture, '[data-slot="query-group"]')[0])).toEqual(['Add condition']);
+
+        // However high maxDepth is set, groups stop at the depth every reader takes.
+        host.maxDepth.set(Infinity);
+        let deepest = group('and', []);
+        for (let level = 1; level < MAX_QUERY_DEPTH; level++) deepest = group('and', [deepest]);
+        host.query.set(deepest);
+        await settle(fixture);
+        const levels = all(fixture, '[data-slot="query-group"]');
+        expect([levels.length, addGroupIn(levels.at(-2)!), addGroupIn(levels.at(-1)!)]).toEqual([MAX_QUERY_DEPTH, ['Add condition', 'Add group'], ['Add condition']]);
+        host.query.set(group('and', [group('or', [])]));
 
         host.maxDepth.set(3);
         host.allowGroups.set(false);

@@ -13576,7 +13576,7 @@
             {
               "name": "maxDepth",
               "type": "number",
-              "description": "The most levels of groups, the root included: at the limit \"Add group\" disappears.",
+              "description": "The most levels of groups, the root included: at the limit \"Add group\" disappears. Capped at `MAX_QUERY_DEPTH`.",
               "default": "3"
             },
             {

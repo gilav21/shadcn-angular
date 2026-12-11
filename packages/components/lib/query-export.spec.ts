@@ -90,6 +90,8 @@ describe('toSql', () => {
             // Untyped JSON Logic would read the field as `{ var: { var: 'apiKey' } }`: logic that runs.
             { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: { var: 'apiKey' }, operator: 'equals', value: 'x' }] },
             group('or', [ada, { type: 'group', combinator: 'and', rules: [null] } as unknown as QueryRule]),
+            // An object is no value: untyped JSON Logic must refuse it, not compare its text "[object Object]".
+            group('and', [cond('name', 'startsWith', { a: 1 })]),
         ] as unknown as QueryGroup[];
         const exporters = [
             (q: QueryGroup) => toSql(q, FIELDS, { dialect: 'postgres' }),
