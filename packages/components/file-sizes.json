@@ -5494,12 +5494,12 @@
       "lines": 28
     },
     "select/select.component.spec.ts": {
-      "bytes": 43551,
-      "lines": 1098
+      "bytes": 54434,
+      "lines": 1342
     },
     "select/select.component.ts": {
-      "bytes": 26509,
-      "lines": 649
+      "bytes": 32021,
+      "lines": 763
     },
     "select/select.coverage.spec.ts": {
       "bytes": 13240,
@@ -5510,12 +5510,12 @@
       "lines": 26
     },
     "select/select.stories.ts": {
-      "bytes": 11408,
-      "lines": 334
+      "bytes": 12484,
+      "lines": 361
     },
     "select/sub/select-content.component.ts": {
-      "bytes": 9810,
-      "lines": 250
+      "bytes": 11018,
+      "lines": 270
     },
     "select/sub/select-group.component.ts": {
       "bytes": 386,
@@ -5526,8 +5526,8 @@
       "lines": 16
     },
     "select/sub/select-item.component.ts": {
-      "bytes": 3372,
-      "lines": 95
+      "bytes": 3624,
+      "lines": 99
     },
     "select/sub/select-label.component.ts": {
       "bytes": 654,
@@ -5542,12 +5542,12 @@
       "lines": 11
     },
     "select/sub/select-trigger.component.ts": {
-      "bytes": 5040,
+      "bytes": 5151,
       "lines": 134
     },
     "select/sub/select-value.component.ts": {
-      "bytes": 2213,
-      "lines": 65
+      "bytes": 2409,
+      "lines": 67
     },
     "separator/index.ts": {
       "bytes": 39,
@@ -7586,6 +7586,14 @@
     "touch.ts": {
       "bytes": 27776,
       "lines": 670
+    },
+    "typeahead.spec.ts": {
+      "bytes": 6915,
+      "lines": 177
+    },
+    "typeahead.ts": {
+      "bytes": 5399,
+      "lines": 116
     },
     "utils.ts": {
       "bytes": 3776,
