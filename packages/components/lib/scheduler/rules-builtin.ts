@@ -265,17 +265,30 @@ const SEVERITY_RANK: Readonly<Record<SchedulerSeverity, number>> = { info: 0, wa
 
 const isOverlapAction = (name: string): boolean => OVERLAP_ACTIONS.some(spec => spec.action === name);
 
-/** A setting's thresholds; a name it does not know throws, since config read from JSON is not type-checked. */
-function thresholdsOf(setting: OverlapAction | OverlapThresholds): OverlapThresholds {
+/** An overlap is two items at once or more; a per-key function may say anything (a room with one seat). */
+const isThreshold = (threshold: unknown): boolean =>
+    threshold === undefined || typeof threshold === 'function' || (typeof threshold === 'number' && threshold >= 2);
+
+/** Config read from JSON is not type-checked, so a setting the shorthand cannot read throws when the rules are built. */
+function checkSetting(dimension: string, setting: unknown): void {
     if (typeof setting === 'string') {
         if (!isOverlapAction(setting)) throw new RangeError(`overlapRules: unknown action '${setting}'`);
-        const twoAtOnce: OverlapThresholds = {};
-        twoAtOnce[`${setting}At`] = 2;
-        return twoAtOnce;
+        return;
     }
-    const unknown = Object.keys(setting).filter(name => !name.endsWith('At') || !isOverlapAction(name.slice(0, -2)));
+    if (typeof setting !== 'object' || setting === null) throw new RangeError(`overlapRules: ${dimension} needs an action or thresholds`);
+    const entries = Object.entries(setting);
+    const unknown = entries.filter(([name]) => !name.endsWith('At') || !isOverlapAction(name.slice(0, -2))).map(([name]) => name);
     if (unknown.length > 0) throw new RangeError(`overlapRules: unknown thresholds ${unknown.join(', ')}`);
-    return setting;
+    const invalid = entries.filter(([, threshold]) => !isThreshold(threshold)).map(([name]) => name);
+    if (invalid.length > 0) throw new RangeError(`overlapRules: ${invalid.join(', ')} must be a count of at least 2 or a function of the key`);
+}
+
+function thresholdsOf(dimension: string, setting: OverlapAction | OverlapThresholds): OverlapThresholds {
+    checkSetting(dimension, setting);
+    if (typeof setting !== 'string') return setting;
+    const twoAtOnce: OverlapThresholds = {};
+    twoAtOnce[`${setting}At`] = 2;
+    return twoAtOnce;
 }
 
 /**
@@ -288,7 +301,9 @@ function cumulativeLevels(thresholds: OverlapThresholds, key: string): RuleLevel
     const reaches = OVERLAP_ACTIONS.flatMap(spec => {
         const threshold = thresholds[`${spec.action}At`];
         if (threshold === undefined) return [];
-        return [{ ...spec, count: typeof threshold === 'number' ? threshold : threshold(key) }];
+        // A per-key lookup that finds nothing is no threshold for that key.
+        const count: unknown = typeof threshold === 'number' ? threshold : threshold(key);
+        return [{ ...spec, count: typeof count === 'number' ? count : Number.NaN }];
     });
     const counts = [...new Set(reaches.map(reach => reach.count))].sort((a, b) => a - b);
     return counts.map(count => {
@@ -318,7 +333,7 @@ function cumulativeLevels(thresholds: OverlapThresholds, key: string): RuleLevel
  */
 export function overlapRules<T>(config: OverlapConfig): SchedulerRule<T>[] {
     return Object.entries(config).flatMap(([dimension, setting]) => {
-        const thresholds = thresholdsOf(setting);
+        const thresholds = thresholdsOf(dimension, setting);
         if (Object.values(thresholds).every(threshold => threshold === undefined)) return [];
         return [concurrencyRule<T>({
             dimension,
@@ -380,7 +395,7 @@ function gapLookaround<T>(options: MinGapOptions<T>): Duration {
 export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
     const { dimension } = options;
     const levelsFor = (previous: Occurrence<T>, next: Occurrence<T>): readonly RuleLevel[] => {
-        if (options.minutes === undefined) return options.levels;
+        if (options.levels !== undefined) return options.levels;
         const { minutes } = options;
         return [{ below: typeof minutes === 'number' ? minutes : minutes(previous.item, next.item), severity: options.severity ?? 'warning' }];
     };
@@ -495,11 +510,13 @@ export type DurationOptions<T> = BuiltinRuleOptions<T> & (
 /**
  * A true statement about a length that reached a level: shorter than its
  * upper edge when below it, else longer than its lower edge when above it,
- * else at an inclusive edge (a band names its upper edge).
+ * else at an inclusive edge (a band names its upper edge; a level with no
+ * edge is "longer than 0").
  */
 function lengthWording(level: ResolvedLevel, minutes: number): { kind: 'tooShort' | 'tooLong' | 'lengthAtLimit'; bound: number } {
     const upper = Math.min(level.below ?? Infinity, level.atMost ?? Infinity);
-    const lower = Math.max(level.above ?? -Infinity, level.atLeast ?? -Infinity);
+    // A length is never negative, so a level with no upper edge starts at 0 at the latest.
+    const lower = Math.max(level.above ?? -Infinity, level.atLeast ?? -Infinity, Number.isFinite(upper) ? -Infinity : 0);
     if (minutes < upper && Number.isFinite(upper)) return { kind: 'tooShort', bound: upper };
     if (minutes > lower && Number.isFinite(lower)) return { kind: 'tooLong', bound: lower };
     return { kind: 'lengthAtLimit', bound: levelEdge(level) };

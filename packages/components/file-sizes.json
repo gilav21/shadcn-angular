@@ -7828,12 +7828,12 @@
       "lines": 204
     },
     "scheduler/rules-builtin.spec.ts": {
-      "bytes": 41236,
-      "lines": 485
+      "bytes": 42700,
+      "lines": 497
     },
     "scheduler/rules-builtin.ts": {
-      "bytes": 37362,
-      "lines": 757
+      "bytes": 38600,
+      "lines": 774
     },
     "scheduler/rules.locales.ts": {
       "bytes": 13248,
@@ -7844,8 +7844,8 @@
       "lines": 427
     },
     "scheduler/rules.ts": {
-      "bytes": 31681,
-      "lines": 696
+      "bytes": 31929,
+      "lines": 700
     },
     "scheduler/types.ts": {
       "bytes": 8753,

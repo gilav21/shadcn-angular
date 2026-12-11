@@ -969,3 +969,16 @@ this branch out of a spec other agents edit.
 - T-31's "the component's rules ≡ `overlapRules`" is, in the lib, that
   `validateSchedule` with `overlapRules` reports what evaluating the placed
   occurrences reports; the component part is for the component spec.
+- Any level at two is worded as a double booking, whatever the count it
+  reports (as `noDoubleBooking`): `{ markAt: 2, blockAt: 4 }` at three reads
+  "double-booked".
+- *Bounds that find nothing:* a function bound or per-key threshold that
+  returns no number (`seats[room]` of an unknown room) is NaN, no limit for
+  that key, as a missing `fromKey` already was (this fixes `concurrency`
+  levels from task 4 too). A shorthand threshold must be a count of at least
+  2 or a function of the key; a setting or threshold it cannot read throws
+  when the rules are built, names first, then values.
+- A `duration` level with no edge flags every item as "longer than 0".
+- `minGap` reads `levels` before `minutes`, as the others do; the types
+  allow only one, so the order only matters for an untyped caller (no test:
+  the mutant is equivalent for typed calls).

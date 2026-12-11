@@ -157,6 +157,9 @@ describe('built-in rules', () => {
         expect(said({ atLeast: 60, severity: 'info' })).toEqual(['appt-08 1 h, limit of 1 h reached (60)']);
         expect(said({ above: 45, below: 90, severity: 'info' })).toEqual(['appt-08 1 h, shorter than 1 h 30 min (90)']);
         expect(said({ atLeast: 15, below: 25, severity: 'info' })).toEqual(['appt-03 20 min, shorter than 25 min (25)', 'appt-11 20 min, shorter than 25 min (25)']);
+        // A level with no edge flags every visit, each longer than nothing.
+        const everyVisit = said({ severity: 'info' });
+        expect([everyVisit.length, everyVisit.filter(line => line.endsWith(', longer than 0 min (0)')).length]).toEqual([CLINIC_APPOINTMENTS.length, CLINIC_APPOINTMENTS.length]);
     });
 
     it('T-9: respectBlocks flags items in a block that applies to them; shade never does', () => {
@@ -320,6 +323,10 @@ describe('overlap levels and the overlap shorthand (T-30, T-31)', () => {
         const perDoctor = overlapRules<Appt>({ doctor: { markAt: doctor => (doctor === 'dr-a' ? 3 : 2), blockAt: 4 } });
         expect(clinic(perDoctor)).toEqual([]);
         expect(clinic(perDoctor, three).map(v => [v.key, v.severity, v.value])).toEqual([['dr-a', 'warning', 3]]);
+        // A per-key lookup that finds nothing is no limit for that key, in the shorthand and in an explicit level alike.
+        const seats: Record<string, number> = { 'dr-b': 2 };
+        expect(clinic(overlapRules<Appt>({ doctor: { blockAt: doctor => seats[doctor] } }), four)).toEqual([]);
+        expect(clinic([concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: doctor => seats[doctor], severity: 'error' }] })], four)).toEqual([]);
     });
 
     it('T-31: a string acts at two at once, worded as a double booking; every dimension gets its rule; the server gets the same violations', () => {
@@ -333,9 +340,14 @@ describe('overlap levels and the overlap shorthand (T-30, T-31)', () => {
         // T-31's own shape: two dimensions, two rules.
         expect([...new Set(roster(overlapRules<Shift>({ worker: 'block', ward: { notifyAt: 3 } })).map(v => v.ruleId))]).toEqual(['overlap:worker', 'overlap:ward']);
         // No dimension configured, or one with no threshold, is no rule at all; a name the shorthand does not know (from JSON) throws.
-        expect([overlapRules({}), overlapRules({ doctor: {} })]).toEqual([[], []]);
+        expect([overlapRules({}), overlapRules({ doctor: {} }), overlapRules({ doctor: { markAt: undefined } })]).toEqual([[], [], []]);
         expect(() => overlapRules(JSON.parse('{ "doctor": "warn" }') as OverlapConfig)).toThrow(/unknown action 'warn'/);
         expect(() => overlapRules(JSON.parse('{ "doctor": { "blokAt": 3, "markup": 2, "At": 2 } }') as OverlapConfig)).toThrow(/unknown thresholds blokAt, markup, At$/);
+        // So does a value it cannot read: a setting that is neither, a threshold that is not a count of two or more (or a function).
+        const built = (setting: string) => (): unknown => overlapRules(JSON.parse(`{ "doctor": ${setting} }`) as OverlapConfig);
+        expect(built('3')).toThrow(/^overlapRules: doctor needs an action or thresholds$/);
+        expect(built('null')).toThrow(/^overlapRules: doctor needs an action or thresholds$/);
+        expect(built('{ "blockAt": null, "markAt": "2", "notifyAt": 1, "confirmAt": 2 }')).toThrow(/^overlapRules: blockAt, markAt, notifyAt must be a count of at least 2 or a function of the key$/);
         // validateSchedule on stored items, as a server runs it, reports what the scheduler shows for the same rules.
         const rules = overlapRules<Appt>({ doctor: { notifyAt: 3, blockAt: 4 } });
         const options = { adapter: apptAdapter, range: CLINIC_WEEK, timeZone: CLINIC_ZONE, markings: CLINIC_LUNCH };

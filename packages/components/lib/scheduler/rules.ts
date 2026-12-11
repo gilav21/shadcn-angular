@@ -591,12 +591,16 @@ export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>
 
 /**
  * A bound's value for one key at one instant. A `{ fromKey }` bound whose
- * record has no such number is NaN, so its level never matches: an unknown
- * limit is not a broken one.
+ * record has no such number, or a function that returns no number, is NaN, so
+ * its level never matches: an unknown limit is not a broken one.
  */
 export function boundValue(bound: RuleBound | undefined, key: string, at: number, record: unknown): number | undefined {
     if (bound === undefined || typeof bound === 'number') return bound;
-    if (typeof bound === 'function') return bound(key, at);
+    if (typeof bound === 'function') {
+        // A lookup that finds nothing (`seats[room]` of an unknown room) is no limit, as a missing `fromKey` is.
+        const value: unknown = bound(key, at);
+        return typeof value === 'number' ? value : Number.NaN;
+    }
     const field = (record as Record<string, unknown> | undefined)?.[bound.fromKey];
     return typeof field === 'number' ? field + (bound.plus ?? 0) : Number.NaN;
 }
