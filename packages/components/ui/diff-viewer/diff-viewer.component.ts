@@ -346,11 +346,12 @@ export class DiffViewerComponent implements DiffViewerHost {
     constructor() {
         const destroyRef = inject(DestroyRef);
         destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
-        // afterNextRender never runs on the server, so ResizeObserver exists here.
         afterNextRender(() => {
             // Measured now, not on the first observer callback, so a narrow host never paints a split frame.
             // Both reads are the untransformed border box, so the first frame and the observer agree.
             this.hostWidth.set(this.element.nativeElement.offsetWidth);
+            // Render hooks run in jsdom too, which has no ResizeObserver: the first measurement then stands.
+            if (typeof ResizeObserver !== 'function') return;
             const observer = new ResizeObserver(([entry]) => this.hostWidth.set(entry.borderBoxSize[0].inlineSize));
             observer.observe(this.element.nativeElement);
             destroyRef.onDestroy(() => observer.disconnect());

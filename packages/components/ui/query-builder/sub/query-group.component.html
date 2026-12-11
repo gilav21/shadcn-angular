@@ -1,7 +1,6 @@
 <fieldset
   data-slot="query-group"
   [attr.aria-label]="label()"
-  [attr.data-group-key]="groupKey() ?? 'root'"
   [attr.data-rule-id]="groupKey()"
   [attr.data-negated]="group().not ? '' : null"
   class="flex min-w-0 flex-col rounded-md border bg-background data-[negated]:border-dashed"

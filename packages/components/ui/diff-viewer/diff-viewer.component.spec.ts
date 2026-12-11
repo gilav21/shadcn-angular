@@ -138,6 +138,17 @@ describe('DiffViewerComponent', () => {
         expect(body(fromDiff)).toBe(body(fromTexts));
     });
 
+    it('renders where there is no ResizeObserver, as in a consumer\'s jsdom tests', () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const fixture = create({ oldText: CONFIG_V1, newText: CONFIG_V2 });
+            expect([rowsIn(fixture.nativeElement).length > 0, errors.mock.calls]).toEqual([true, []]);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     /** UC-12 DX: both inputs set → one dev-mode warning; the diff wins. */
     it('warns once when both [diff] and the texts are given, and renders the diff', () => {
         const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);

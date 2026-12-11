@@ -1982,8 +1982,8 @@
       "lines": 63
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 22264,
-      "lines": 405
+      "bytes": 22165,
+      "lines": 404
     },
     "diff-viewer/diff-viewer.component.css": {
       "bytes": 2976,
@@ -1994,12 +1994,12 @@
       "lines": 182
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
-      "bytes": 40364,
-      "lines": 754
+      "bytes": 40866,
+      "lines": 765
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 26280,
-      "lines": 570
+      "bytes": 26368,
+      "lines": 571
     },
     "diff-viewer/diff-viewer.locales.ts": {
       "bytes": 5997,
@@ -4410,12 +4410,12 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 43360,
-      "lines": 740
+      "bytes": 43823,
+      "lines": 746
     },
     "query-builder/query-builder.component.ts": {
-      "bytes": 13359,
-      "lines": 307
+      "bytes": 13892,
+      "lines": 316
     },
     "query-builder/query-builder.context.ts": {
       "bytes": 2158,
@@ -4466,8 +4466,8 @@
       "lines": 15
     },
     "query-builder/sub/query-group.component.html": {
-      "bytes": 3076,
-      "lines": 77
+      "bytes": 3029,
+      "lines": 76
     },
     "query-builder/sub/query-group.component.ts": {
       "bytes": 2629,
@@ -7692,8 +7692,8 @@
       "lines": 502
     },
     "query.ts": {
-      "bytes": 40638,
-      "lines": 883
+      "bytes": 40654,
+      "lines": 881
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

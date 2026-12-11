@@ -177,7 +177,6 @@ describe('DiffViewerComponent (browser)', () => {
             }
             times.sort((a, b) => a - b);
             passes.push(times[Math.ceil(times.length * 0.95) - 1]);
-            console.info(`[diff-viewer perf] pass ${pass + 1} p95 ${passes[pass].toFixed(1)} ms`);
         }
         expect(diff.summary).toEqual({ added: 200, removed: 200, changes: 200 });
         expect(Math.min(...passes), `p95 per pass: ${passes.join(', ')}`).toBeLessThan(150);

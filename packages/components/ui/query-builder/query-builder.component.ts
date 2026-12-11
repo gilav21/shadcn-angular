@@ -194,15 +194,24 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     protected readonly applyFocus = afterRenderEffect(() => {
         const target = this.pendingFocus();
         if (!target) return;
-        // A rule is a condition row or a nested group: both carry `data-rule-id`.
-        const selector = 'ruleId' in target
-            ? `[data-rule-id="${CSS.escape(target.ruleId)}"]`
-            : `[data-group-key="${CSS.escape(target.groupKey ?? 'root')}"] > [data-slot="query-group-actions"]`;
-        const scope = this.host.nativeElement.querySelector(selector);
+        const scope = 'ruleId' in target
+            ? this.ruleElement(target.ruleId)
+            : this.ruleElement(target.groupKey)?.querySelector(':scope > [data-slot="query-group-actions"]');
         const control = scope?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])');
         control?.focus();
         this.pendingFocus.set(null);
     });
+
+    /**
+     * The rendered rule with `id` (a condition row or a nested group: both carry `data-rule-id`), or the root
+     * group for `null`. Matched by value, not by a selector: an id is free text, and `CSS.escape` is missing
+     * where a consumer's tests run (jsdom). The root is the first group, so no rule id can stand for it.
+     */
+    private ruleElement(id: string | null): HTMLElement | undefined {
+        const host: HTMLElement = this.host.nativeElement;
+        if (id === null) return host.querySelector<HTMLElement>('[data-slot="query-group"]') ?? undefined;
+        return Array.from(host.querySelectorAll<HTMLElement>('[data-rule-id]')).find((el) => el.dataset['ruleId'] === id);
+    }
 
     // ── QueryBuilderContext ──
 

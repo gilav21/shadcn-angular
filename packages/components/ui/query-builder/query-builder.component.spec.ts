@@ -578,6 +578,12 @@ describe('ui-query-builder — accessibility (T-11)', () => {
 
         await click(fixture, button(fixture, 'Remove group 2'));
         expect(focusedLabel()).toBe('Add condition');
+
+        // A nested group's id is free text, `root` included: focus returns to that group, not to the root.
+        fixture.componentInstance.query.set(group('and', [cond('name', 'contains', 'a'), { ...group('or', [cond('age', 'gt', 1)]), id: 'root' }]));
+        await settle(fixture);
+        await click(fixture, button(fixture, 'Remove condition 2'));
+        expect(all(fixture, '[data-slot="query-group"]')[1].contains(document.activeElement)).toBe(true);
         fixture.nativeElement.remove();
     });
 

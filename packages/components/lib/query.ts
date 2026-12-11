@@ -819,12 +819,14 @@ export type QueryParseResult = { readonly ok: true; readonly query: QueryGroup }
 
 class ShapeError extends Error {}
 
-function expandGroup(compact: CompactRule): QueryGroup {
+function expandGroup(compact: CompactRule, depth: number): QueryGroup {
+    // Refused before recursing on: a link nested past every reader's limit gets this message, not the stack's.
+    if (depth > MAX_QUERY_DEPTH) throw new ShapeError(`groups nest more than ${MAX_QUERY_DEPTH} levels deep`);
     const [code, ...rules] = compact;
     const flags = typeof code === 'number' ? GROUP_CODES[code] : undefined;
     if (!flags) throw new ShapeError(`unknown group code ${JSON.stringify(code)}`);
     const [combinator, not] = flags;
-    return { type: 'group', combinator, ...(not ? { not } : {}), rules: rules.map(expandRule) };
+    return { type: 'group', combinator, ...(not ? { not } : {}), rules: rules.map((rule) => expandRule(rule, depth)) };
 }
 
 function expandCondition(compact: CompactRule): QueryCondition {
@@ -835,9 +837,9 @@ function expandCondition(compact: CompactRule): QueryCondition {
     return compact.length === 3 ? { type: 'condition', field: field as string, operator, value: rest[0] } : { type: 'condition', field: field as string, operator };
 }
 
-function expandRule(compact: unknown): QueryRule {
+function expandRule(compact: unknown, depth: number): QueryRule {
     if (!Array.isArray(compact)) throw new ShapeError(`expected a rule, got ${JSON.stringify(compact)}`);
-    return typeof compact[0] === 'string' ? expandCondition(compact) : expandGroup(compact);
+    return typeof compact[0] === 'string' ? expandCondition(compact) : expandGroup(compact, depth + 1);
 }
 
 function fromBase64Url(text: string): string {
@@ -872,11 +874,7 @@ export function parseQuery(text: string): QueryParseResult {
     }
     try {
         if (!Array.isArray(compact) || typeof compact[0] === 'string') throw new ShapeError('the root must be a group');
-        const query = expandGroup(compact);
-        // Well-formed means every reader takes it: a link nested past MAX_QUERY_DEPTH is refused here, typed.
-        const problem = queryShapeProblem(query);
-        if (problem !== null) throw new ShapeError(problem.replace(/^Not a query: /, ''));
-        return { ok: true, query };
+        return { ok: true, query: expandGroup(compact, 1) };
     } catch (error) {
         return failure('shape', `The query is not a query tree: ${(error as Error).message}.`);
     }
