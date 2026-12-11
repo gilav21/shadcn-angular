@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, type TemplateRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { toQueryDay, toQueryNumber, valueKind, type QueryCondition, type QueryField, type QueryFieldOption, type QueryValueKind } from '../../../lib/query';
+import { conditionDay, toQueryDay, toQueryNumber, valueKind, type QueryCondition, type QueryField, type QueryFieldOption, type QueryValueKind } from '../../../lib/query';
 import { cn } from '../../../lib/utils';
 import { AutocompleteComponent } from '../../autocomplete';
 import { ChipListComponent } from '../../chip-list';
@@ -24,11 +24,11 @@ function toQueryDate(date: Date | null): string | null {
 
 /**
  * The day a value names, as local midnight for the date picker — read as the
- * evaluator reads it, so `2027-03-14T22:41Z` shows the 14th; anything else
- * as no date.
+ * evaluator reads it ({@link conditionDay}), so `2027-03-14T22:41Z` shows the
+ * 14th; anything else, an epoch number included, as no date.
  */
 function fromQueryDate(value: unknown): Date | null {
-    const day = toQueryDay(value);
+    const day = conditionDay(value);
     if (day === null) return null;
     const [y, m, d] = day.split('-').map(Number);
     // Year, month and day in one call: `new Date(0, m - 1, d)` is in 1900, where 29 February rolls over to 1 March.

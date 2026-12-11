@@ -4410,8 +4410,8 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 42333,
-      "lines": 726
+      "bytes": 42728,
+      "lines": 730
     },
     "query-builder/query-builder.component.ts": {
       "bytes": 13330,
@@ -4478,7 +4478,7 @@
       "lines": 78
     },
     "query-builder/sub/query-value-editor.component.ts": {
-      "bytes": 9182,
+      "bytes": 9248,
       "lines": 203
     },
     "radar-chart/index.ts": {
@@ -7688,12 +7688,12 @@
       "lines": 727
     },
     "query.spec.ts": {
-      "bytes": 33491,
-      "lines": 490
+      "bytes": 33956,
+      "lines": 496
     },
     "query.ts": {
-      "bytes": 39546,
-      "lines": 866
+      "bytes": 40246,
+      "lines": 878
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

@@ -125,6 +125,11 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         const missing = null as unknown as QueryGroup;
         expect(validateQuery(missing, FIELDS)).toEqual([]);
         expect(() => evaluateQuery(missing, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
+        // A body nested past any real query is refused, not walked until the stack runs out.
+        let deep: QueryGroup = group('and', [unfinished]);
+        for (let level = 0; level < 20_000; level++) deep = group('and', [deep]);
+        expect(validateQuery(deep, FIELDS)).toEqual([]);
+        expect(() => evaluateQuery(deep, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
     });
 
     it('matches everything for an unknown operator, Object.prototype names included, typed or not', () => {
@@ -185,7 +190,8 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T00:30:00+05:00' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: GRACE.signupDate.getTime() }, day)).toBe(true);
         // A condition's value is a day as text: an epoch number is an instant, a different day on a server in another zone.
-        for (const epoch of [cond('d', 'equals', GRACE.signupDate.getTime()), cond('d', 'between', [0, GRACE.signupDate.getTime()])]) {
+        // Unreadable, it never matches, negated or not.
+        for (const epoch of [cond('d', 'equals', GRACE.signupDate.getTime()), cond('d', 'notEquals', 0), cond('d', 'between', [0, GRACE.signupDate.getTime()])]) {
             const query = group('and', [epoch]);
             expect([evaluateQuery(query, { d: GRACE.signupDate.getTime() }, day), validateQuery(query, day).map((issue) => issue.code)]).toEqual([false, ['invalidValue']]);
         }

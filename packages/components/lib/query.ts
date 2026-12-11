@@ -335,7 +335,8 @@ function comparisons(read: Reader, readValue: Reader = read): Partial<Record<Que
     const equals = ordered(read, (a, b) => a === b, readValue);
     return {
         equals,
-        notEquals: (cell, value) => !equals(cell, value),
+        // A value it cannot read never matches, negated or not: `!equals` alone would keep every record.
+        notEquals: (cell, value) => readValue(value) !== null && !equals(cell, value),
         gt: ordered(read, (a, b) => a > b, readValue),
         gte: ordered(read, (a, b) => a >= b, readValue),
         lt: ordered(read, (a, b) => a < b, readValue),
@@ -434,7 +435,7 @@ const BOOLEAN_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
 const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Matcher>>>> = {
     text: TEXT_MATCHERS,
     number: { ...EMPTINESS, ...comparisons(toQueryNumber) },
-    date: { ...EMPTINESS, ...comparisons(toQueryDay, valueDay) },
+    date: { ...EMPTINESS, ...comparisons(toQueryDay, conditionDay) },
     boolean: BOOLEAN_MATCHERS,
     select: SELECT_MATCHERS,
     multiselect: MULTISELECT_MATCHERS,
@@ -598,12 +599,12 @@ function isScalar(value: unknown): boolean {
  * instant, whose day depends on the reader's zone, so a browser and a server would filter different days.
  * A cell may still be an instant: it is read where the data lives.
  */
-function valueDay(value: unknown): string | null {
+export function conditionDay(value: unknown): string | null {
     return typeof value === 'string' ? toQueryDay(value) : null;
 }
 
 function rangeKey(type: QueryFieldType, value: unknown): Comparable | null {
-    return type === 'date' ? valueDay(value) : toQueryNumber(value);
+    return type === 'date' ? conditionDay(value) : toQueryNumber(value);
 }
 
 type IssueBody = Pick<QueryIssue, 'code' | 'message'>;
@@ -683,10 +684,16 @@ function conditionIssue(condition: QueryCondition, fields: readonly QueryField[]
 /** A posted rule may be anything at runtime, whatever its type says. */
 const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
 
+/**
+ * The deepest nesting any reader accepts. Every walk of a tree recurses once per level, so a body nested
+ * past the stack would throw a RangeError instead of the typed refusal; no query a person builds comes near it.
+ */
+const MAX_QUERY_DEPTH = 100;
+
 function collectIssues(group: QueryGroup, path: readonly number[], fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>, out: QueryIssue[]): void {
     // A tree that is no query ({@link queryShapeProblem}) is still walked as far as it goes, so its
     // other conditions keep their marks: a rule list that is no list, or a rule that is no object, has none.
-    if (!isObject(group) || !Array.isArray(group.rules)) return;
+    if (!isObject(group) || !Array.isArray(group.rules) || path.length > MAX_QUERY_DEPTH) return;
     group.rules.forEach((rule, i) => {
         if (!isObject(rule)) return;
         const here = [...path, i];
@@ -729,8 +736,13 @@ export class QueryShapeError extends Error {
  * would read as AND here and as a JSON Logic operator there).
  */
 export function queryShapeProblem(group: QueryGroup): string | null {
+    return groupShapeProblem(group, 0);
+}
+
+function groupShapeProblem(group: QueryGroup, depth: number): string | null {
     // A posted body is typed as a query and shaped as anything: a missing one is refused, not destructured.
     if (!isObject(group)) return `Not a query: the query is ${describeValue(group)}`;
+    if (depth > MAX_QUERY_DEPTH) return `Not a query: groups nest more than ${MAX_QUERY_DEPTH} deep`;
     const { type, combinator, not, rules }: { type: unknown; combinator: unknown; not?: unknown; rules: unknown } = group;
     // A group is told from a condition by its type alone, the root included: one rule for every reader of a tree.
     if (type !== 'group') return `Not a query: a group's type is ${describeValue(type)}, not "group"`;
@@ -738,7 +750,7 @@ export function queryShapeProblem(group: QueryGroup): string | null {
     if (not !== undefined && typeof not !== 'boolean') return `Not a query: "not" is ${describeValue(not)}, not true or false`;
     if (!Array.isArray(rules)) return 'Not a query: a group needs a list of rules';
     for (const rule of rules) {
-        const problem = ruleShapeProblem(rule);
+        const problem = ruleShapeProblem(rule, depth);
         if (problem !== null) return problem;
     }
     return null;
@@ -755,10 +767,10 @@ export function isQueryShape(value: unknown): value is QueryGroup {
     return isObject(value) && queryShapeProblem(value as QueryGroup) === null;
 }
 
-function ruleShapeProblem(rule: unknown): string | null {
+function ruleShapeProblem(rule: unknown, depth: number): string | null {
     if (typeof rule !== 'object' || rule === null) return `Not a query: a rule is ${describeValue(rule)}`;
     const { type, field, operator } = rule as Partial<Record<'type' | 'field' | 'operator', unknown>>;
-    if (type === 'group') return queryShapeProblem(rule as QueryGroup);
+    if (type === 'group') return groupShapeProblem(rule as QueryGroup, depth + 1);
     // A field read as JSON Logic's `{ var: field }` must be a name, not logic that runs.
     if (typeof field !== 'string') return `Not a query: a condition's field is ${describeValue(field)}, not text`;
     if (typeof operator !== 'string') return `Not a query: a condition's operator is ${describeValue(operator)}, not text`;

@@ -324,6 +324,10 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
         expect(trigger(fixture, 'Value for condition 3').textContent?.trim()).toBe('P2');
         expect((fixture.debugElement.query(By.directive(AutocompleteComponent)).componentInstance as AutocompleteComponent<unknown>).value())
             .toEqual([{ value: 'vip', label: 'vip' }]);
+        // An epoch number is no day the evaluator reads: the picker is empty, not showing a date the row calls invalid.
+        host.query.set(group('and', [cond('signupDate', 'equals', new Date(2027, 2, 14).getTime())]));
+        await settle(fixture);
+        expect((fixture.debugElement.query(By.directive(DatePickerComponent)).componentInstance as DatePickerComponent).date()).toBeNull();
 
         // A field's own `operators` can give any type a list or a range: the editor follows the value's shape.
         host.fields.set([
