@@ -36,11 +36,12 @@ one-time sticky note."
 | D10 | Draft reviews | **No pending state inside the viewer**: every action emits at once and the app batches if it wants; a message may carry `pending` to render as a draft. |
 | D11 | Authoring | **Full authoring**, each part behind its own flag (`commentable` for new threads and replies). |
 | D12 | One comment or a conversation? | **A conversation.** A thread has an id; each message in it has its own id. People and agents reply to each other in the same thread. **Replying in a thread that has an agent asks that agent to answer** — no separate "Ask agent" button (owner: "isn't it just triggered by writing a comment?"). The viewer emits `(agentReplyRequest)` for each agent in the thread along with `(messageCreate)`; the app runs the agent and streams its answer back. |
+| D14 | Avatars | **The app passes each author's picture** (`avatarUrl`, for people and agents alike); a person without one shows initials. **An agent always looks like an agent:** rounded square instead of a circle, and without `avatarUrl` a default agent avatar (the library's bot icon); with one (say the app's logo for that agent) a small agent badge is added in the corner, so a face can never pass for a person. A picture that fails to load falls back the same way. `<ng-template uiDiffAvatar let-author>` renders every avatar the app's own way. (Owner, 2026-12-11.) |
 | D13 | Accept button style | **Not the black primary button.** Accept is an outline button with a green (success) accent; Decline a plain outline button. (Owner, on the wireframes.) |
 
 ### 0.2 Still open
 
-- **D6 reading** — see 0.3.
+- **D6 reading** — see 0.3, now with how GitHub does it.
 - **Agent replies to every reply?** As decided (D12), every reply in a thread
   with an agent asks it to answer, including a person's "thanks" or a remark
   meant for a colleague. The app sees each request and may skip some (its own
@@ -63,6 +64,23 @@ distinct in the data because they mean different things:
 | `open` | default | coloured by severity |
 
 The labels are locale strings, so a team can call them "Done" / "Reviewed".
+
+**How GitHub does it (checked 2026-12-11).** When the exact line a review
+comment points at changes in a later push, GitHub marks the conversation
+**Outdated**. Outdated is *not* resolved: the conversation stays unresolved
+until someone presses **Resolve conversation**, which collapses it. The
+"Conversations" menu filters unresolved / resolved / outdated threads. The
+search found nothing saying an outdated thread is ever resolved automatically.
+GitLab behaves alike (a thread on an older version of the diff stays open until
+resolved) — from general knowledge, not checked.
+
+So the reading above goes one step further than GitHub: it treats changed code
+as done. The GitHub-like alternative is: changed code → **Outdated** (label,
+folded, shown against the text it was written on, *not* greyed and *no* check);
+only Resolve gives the check. A team that wants the GitHub feel would not see
+an outdated question vanish as done before anyone answered it. Converting back
+to GitHub (task 9) has no "addressed" to write in either case; it maps to
+"unresolved" there.
 A thread whose anchored text only **moved** (it appears exactly once,
 unchanged, elsewhere) follows it and stays open — never a fuzzy guess.
 
@@ -138,7 +156,7 @@ custom widgets (multi-MB, no theme), or building it by hand.
 | UC-4 | A conversation: a reviewer asks, the author answers, the reviewer answers again — all in one thread. Each reply emits `(messageCreate)` with the thread id and, when replying to a specific message, its id. |
 | UC-5 | A person replies in a thread with an agent in it; the viewer emits `(messageCreate)` and one `(agentReplyRequest)` per agent in the thread, with the thread and the new message, so the app can run the agent. No button is needed. |
 | UC-6 | An agent's reply that is still being written renders as it arrives (a message with `status: 'streaming'`; the app updates its body), with "<agent> is replying…" until it is complete. |
-| UC-7 | Every author shows as a person or an agent; an agent shows its product and model. |
+| UC-7 | Every author shows as a person or an agent; an agent shows its product and model. Avatars per D14: the app's `avatarUrl` for anyone; initials for a person without one; an agent is a rounded square with the default agent avatar, or with its picture plus the agent badge; a broken picture falls back; `uiDiffAvatar` replaces them all. |
 | UC-8 | Severity colours the thread edge, the anchored line and the header's count of open threads by severity; no severity is a neutral thread. |
 | UC-9 | A message with a suggestion shows the proposed lines as a mini diff. **Accept** emits `(suggestionAccept)` with the patched full text from `applySuggestion()`; **Decline** emits `(suggestionDecline)`. A later suggestion in the same thread replaces the earlier one as the actionable one. |
 | UC-10 | **Resolve** / **Reopen** emit `(threadResolve)`; a resolved thread shows ✓, greyed and folded to one line, and opens on "Show". |
@@ -179,7 +197,7 @@ changed.
 | T-6 | component | `threadCreate`, `messageCreate` (with `replyTo` and the thread's agents), `threadResolve`, edit/delete of one's own message emit the right payloads; nothing changes until the app's next `[threads]` (controlled). |
 | T-7 | component | A person's reply emits one `agentReplyRequest` per agent in the thread (none in a people-only thread, none for an agent's own message); a `streaming` message renders its partial body and the replying indicator. |
 | T-14 | browser | Rail: threads beside their lines (rendered geometry), close threads stacked without overlap, markers in the lines; below `autoInlineBelow` the inline layout renders. |
-| T-8 | component | Author kind and agent identity; severity colours (computed style, real browser) and header counts. |
+| T-8 | component | Author kind and agent identity; avatars in the four D14 classes (person with/without picture, agent with/without picture) plus a picture that errors, and a projected `uiDiffAvatar`; severity colours (computed style, real browser) and header counts. |
 | T-9 | component | Accept/Decline and a revised suggestion. |
 | T-10 | browser | Selection → "Comment" → the anchor's columns match the selected text, across two lines and in RTL prose; long-press on touch. |
 | T-11 | browser | 320 px: no overflow in wrap and scroll; ≥ 44 px targets under `pointer: coarse`. |
@@ -212,7 +230,7 @@ interface DiffAuthor {
   name: string;
   kind: 'person' | 'agent';   // D5: same fields for both, kind says which
   agent?: { product: string; model?: string }; // "Claude Code", "Opus 5.5"
-  avatarUrl?: string;
+  avatarUrl?: string;         // D14: anyone; an agent's gets the agent badge
 }
 
 interface DiffMessage {
@@ -272,7 +290,7 @@ The thread component is the same in both; only its placement differs.
 
 - `lib/diff-review.ts` (+ spec): types, anchoring, suggestions.
 - `lib/diff-review-github.ts`, `lib/diff-review-gitlab.ts` (+ specs).
-- `ui/diff-viewer/sub/diff-thread.component.*`, `diff-message.component.*`, `diff-composer.component.*`, and the projection `diff-thread-template.directive.ts`.
+- `ui/diff-viewer/sub/diff-thread.component.*`, `diff-message.component.*`, `diff-composer.component.*`, `diff-author-avatar.component.*` (built on `ui-avatar`), and the projection directives `diff-thread-template.directive.ts`, `diff-avatar-template.directive.ts`.
 - `diff-viewer.utils.ts`: thread lines in `viewLines`.
 - Locales en/he/ar, plus the open issue to bring the viewer to the library's 10 languages.
 
@@ -291,7 +309,7 @@ The thread component is the same in both; only its placement differs.
 |---|---|---|
 | 1 | `lib/diff-review.ts` types + `anchorThread` (T-1) | — |
 | 2 | `applySuggestion` (T-2) | 1 |
-| 3 | Thread lines in `viewLines`; read-only conversation rendering, author kinds, severity colours (T-5, T-8) | 1, D3 |
+| 3 | Thread lines in `viewLines`; read-only conversation rendering, author kinds and avatars (D14), severity colours (T-5, T-8) | 1, D3 |
 | 4 | Replies, resolve/reopen, edit/delete own message; controlled events (T-6) | 3 |
 | 5 | Agent replies: `agentReplyRequest` on a person's reply, streaming messages (T-7) | 4 |
 | 5b | Rail layout, markers, stacking, `autoInlineBelow` fallback (T-14) | 3 |
@@ -324,3 +342,11 @@ conversations with thread and message ids, and agents asked to reply.
 D3: both layouts behind `threadLayout`; a narrow rail renders inline. D13:
 Accept is not the black primary button. D12 simplified: no "Ask agent" button;
 a person's reply in a thread with an agent asks it to answer.
+
+### 2026-12-11 — avatars, and D6 against GitHub (lead)
+
+D14 added from the owner: the app passes avatars for anyone; agents always
+look like agents (default agent avatar, or the picture plus a badge);
+`uiDiffAvatar` for full control. Owner asked how GitHub handles D6: it marks
+the thread Outdated but leaves it unresolved (0.3); the D6 reading awaits the
+owner's choice between "done" and the GitHub-like "outdated".
