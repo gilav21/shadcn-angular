@@ -210,7 +210,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     protected readonly changeTotal = computed(() => this.starts().size);
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
-    private readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
+    protected readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
     protected readonly status = linkedSignal<TextDiff, string>({ source: this.result, computation: () => '' });
     protected readonly copied = signal<'old' | 'new' | null>(null);
@@ -230,6 +230,27 @@ export class DiffViewerComponent implements DiffViewerHost {
             removed: removed === 1 ? t.removedOne : interpolate(t.removedMany, { count: removed }),
         });
     });
+
+    /**
+     * The longest line in columns (tabs to 8-column stops) when lines do not wrap. Every row's text
+     * column is at least this wide, so all rows scroll sideways as one and a split row's divider
+     * sits in the same place on every row. Rows are separate grids (a virtualized body renders only
+     * a window of them), so no row could learn the widest line from the layout.
+     */
+    protected readonly lineChars = computed(() => {
+        if (this.wrap()) return null;
+        let widest = 0;
+        for (const row of this.result().rows) widest = Math.max(widest, columns(row.oldLine), columns(row.newLine));
+        return widest;
+    });
+
+    /** Unwrapped lines scroll sideways together with the body, never one row on its own. */
+    protected readonly bodyClasses = computed(() =>
+        cn(
+            'diff-viewer-body min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            !this.virtual() && !this.wrap() && 'overflow-x-auto',
+        ),
+    );
 
     protected readonly classes = computed(() =>
         cn('diff-viewer flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border bg-background', this.class()),
@@ -419,9 +440,18 @@ export class DiffViewerComponent implements DiffViewerHost {
     private focusChange(index: number): boolean {
         const target = this.element.nativeElement.querySelector<HTMLElement>(`[data-change="${index}"]`);
         target?.focus({ preventScroll: true });
-        target?.scrollIntoView({ block: 'nearest' });
+        // Centred and back at the line start: a change already on screen still moves to where the
+        // eye lands, so every press visibly goes somewhere.
+        target?.scrollIntoView({ block: 'center', inline: 'start' });
         return target !== null;
     }
+}
+
+/** The monospace columns a line spans unwrapped: a tab advances to the next 8-column stop, as CSS `tab-size` does. */
+function columns(line: string | undefined): number {
+    let width = 0;
+    for (const char of line ?? '') width = char === '\t' ? width + 8 - (width % 8) : width + 1;
+    return width;
 }
 
 /** A text field, select or editable element, which handles its own Alt+arrow keys. */

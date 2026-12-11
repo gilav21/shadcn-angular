@@ -41,6 +41,7 @@ interface RowCell {
         '[attr.data-side]': 'unifiedSide()',
         '[attr.data-change]': 'line().change ?? null',
         '[attr.tabindex]': 'line().change === undefined ? null : -1',
+        '[attr.data-current]': 'current() ? "" : null',
     },
 })
 export class DiffViewerRowComponent {
@@ -56,6 +57,11 @@ export class DiffViewerRowComponent {
     readonly lineNumbers = input(true);
     /** Wrap long lines instead of scrolling them sideways. */
     readonly wrap = input(false);
+    /**
+     * The first line of the change navigation last went to. Marked whatever has focus: a tap on a
+     * touch screen moves focus without a focus ring, and the reader still needs to see where it landed.
+     */
+    readonly current = input(false);
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** Extra classes merged onto the row. */
@@ -77,12 +83,13 @@ export class DiffViewerRowComponent {
             'grid font-mono text-xs leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
             this.line().type === 'unified' ? 'diff-row-unified' : 'diff-row-split',
             !this.lineNumbers() && 'diff-row-bare',
+            !this.wrap() && 'diff-row-unwrapped',
             this.class(),
         ),
     );
 
     protected readonly lineClasses = computed(() =>
-        cn('diff-line block min-w-0', this.wrap() ? 'whitespace-pre-wrap break-all' : 'whitespace-pre overflow-x-auto'),
+        cn('diff-line block min-w-0', this.wrap() ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'),
     );
 
     protected readonly direction = computed(() => (this.prose() ? 'auto' : 'ltr'));
