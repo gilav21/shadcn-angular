@@ -101,6 +101,7 @@ export class QueryValueEditorComponent {
 
     protected readonly builder = inject(QUERY_BUILDER);
 
+    /** The condition whose value this editor shows and edits. */
     readonly condition = input.required<QueryCondition>();
     /** `undefined` when the condition's field is not declared: edited as text. */
     readonly field = input<QueryField>();

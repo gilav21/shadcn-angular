@@ -204,6 +204,12 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: 'soon' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: '2027-02-30' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14junk' }, day)).toBe(false);
+        // A time that does not exist names no day, as a value or as a cell (ISO's 24:00 is the next day's midnight).
+        for (const impossible of ['2027-03-14T24:00', '2027-03-14T23:60Z', '2027-03-14 09:00:60']) {
+            expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: impossible }, day), impossible).toBe(false);
+            expect(validateQuery(group('and', [cond('d', 'equals', impossible)]), day).map((issue) => issue.code), impossible).toEqual(['invalidValue']);
+        }
+        expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T23:59:59Z' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2028-02-29')]), { d: '2028-02-29 08:00' }, day)).toBe(true);
         // A year below 1000 orders as a year: days compare as text, so the year is written with four digits.
         const year999 = new Date(2027, 0, 1);

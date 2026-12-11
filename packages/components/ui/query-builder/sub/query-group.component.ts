@@ -26,6 +26,7 @@ export class QueryGroupComponent {
 
     protected readonly builder = inject(QUERY_BUILDER);
 
+    /** The group this fieldset shows and edits. */
     readonly group = input.required<QueryGroup>();
     /** The group's id, or `null` for the root (whose id, if any, is the consumer's). */
     readonly groupKey = input.required<string | null>();

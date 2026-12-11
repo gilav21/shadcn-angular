@@ -15,5 +15,6 @@ import type { QueryField } from '../../lib/query';
     selector: 'ng-template[uiQueryFieldLabel]',
 })
 export class QueryFieldLabelDirective {
+    /** The projected template that renders a field's name. */
     readonly template = inject<TemplateRef<{ $implicit: QueryField }>>(TemplateRef);
 }

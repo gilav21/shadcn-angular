@@ -12289,7 +12289,7 @@
         {
           "name": "condition",
           "type": "QueryCondition",
-          "description": "",
+          "description": "The condition this row shows and edits.",
           "required": true
         }
       ],
@@ -12362,7 +12362,7 @@
         {
           "name": "group",
           "type": "QueryGroup",
-          "description": "",
+          "description": "The group this fieldset shows and edits.",
           "required": true
         },
         {
@@ -12392,7 +12392,7 @@
         {
           "name": "condition",
           "type": "QueryCondition",
-          "description": "",
+          "description": "The condition whose value this editor shows and edits.",
           "required": true
         },
         {

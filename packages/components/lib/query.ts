@@ -246,7 +246,12 @@ function isPrimitiveText(value: unknown): value is string | number | boolean | b
 }
 
 /** A day, alone or followed by a time: `2027-03-14`, `2027-03-14T22:41Z`, `2027-03-14 22:41`. */
-const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ]\d{2}:\d{2})/;
+const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ](\d{2}):(\d{2})(?::(\d{2}))?)/;
+
+/** Whether a time read after a day exists: no hour 24 (ISO's end of day is the next day's 00:00), no minute or second 60. */
+function isClockTime([hour, minute, second = '00']: readonly (string | undefined)[]): boolean {
+    return hour === undefined || (Number(hour) <= 23 && Number(minute) <= 59 && Number(second) <= 59);
+}
 
 /**
  * UTC midnight of a proleptic-Gregorian day, overflow rolling into the next
@@ -279,7 +284,7 @@ function pad(n: number): string {
 export function toQueryDay(value: unknown): string | null {
     if (typeof value === 'string') {
         const m = DAY_PREFIX.exec(value.trim());
-        return m && isCalendarDay(Number(m[1]), Number(m[2]), Number(m[3])) ? `${m[1]}-${m[2]}-${m[3]}` : null;
+        return m && isCalendarDay(Number(m[1]), Number(m[2]), Number(m[3])) && isClockTime(m.slice(4)) ? `${m[1]}-${m[2]}-${m[3]}` : null;
     }
     let date: Date | null = null;
     if (value instanceof Date) date = value;

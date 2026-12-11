@@ -49,6 +49,7 @@ export class QueryConditionComponent {
 
     protected readonly builder = inject(QUERY_BUILDER);
 
+    /** The condition this row shows and edits. */
     readonly condition = input.required<QueryCondition>();
     /** The user asked to remove this condition. */
     readonly removed = output();
