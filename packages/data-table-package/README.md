@@ -133,7 +133,13 @@ import { toSql, type QueryGroup } from '@gilav21/shadcn-angular-data-table/query
 
 Pass the fields the server allows: each exporter refuses a condition on any
 other field (`QueryFieldError`), so a posted filter cannot read a column you
-did not declare.
+did not declare. An empty list allows no field; only `toJsonLogic` called
+without a list reads every field as untyped text.
+
+`evaluateQuery` reads `record[field]` by default, while the table reads a
+column's dot path (`customer.name`) and its `accessorFn`. On the server, pass a
+`getValue` that resolves the same paths; a column filtered through an
+`accessorFn` has no field a server can read by name.
 
 ## Locale, RTL and density
 

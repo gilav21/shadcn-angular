@@ -729,11 +729,11 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * `YYYY-MM-DD` shape, not for a real day. A value must be text, a number or a boolean (an object
  * would run as logic: {@link QueryExportError}). Given `fields`, they are the allow-list, as for
  * {@link toSql} and {@link toMongo}: a condition on any other field throws {@link QueryFieldError},
- * so a posted rule cannot read a column the server did not declare. With no `fields` at all, every
- * field is untyped (text). An empty group is `true`.
+ * so a posted rule cannot read a column the server did not declare; an empty list allows no field.
+ * With `fields` left out, every field is untyped (text). An empty group is `true`.
  */
-export function toJsonLogic(query: QueryGroup, fields: readonly QueryField[] = []): JsonLogic {
-    // Untyped only when the caller declared nothing: a declared list is a server's allow-list.
-    const index = fields.length > 0 ? exportableFields(query, fields) : exportableUntypedFields(query, fields);
+export function toJsonLogic(query: QueryGroup, fields?: readonly QueryField[]): JsonLogic {
+    // Untyped only when the caller passed no list: any list, an empty one too, is a server's allow-list.
+    const index = fields ? exportableFields(query, fields) : exportableUntypedFields(query, []);
     return groupLogic(query, index);
 }

@@ -337,7 +337,7 @@ _(append-only; never delete entries)_
   - *Dates:* an ISO string's day is read as written; a `Date` or epoch is read in the local calendar.
 - **Deviations from the spec text:**
   - One directive per file (`query-value-editor.directive.ts`, `query-field-label.directive.ts`) instead of a shared `query-builder.directives.ts` — the project's one-class-per-file rule.
-  - `toJsonLogic(query, fields = [])` takes optional fields: without them every field is untyped.
+  - `toJsonLogic(query, fields = [])` takes optional fields: without them every field is untyped. (Review round 7: only a left-out `fields` is untyped; a given `[]` is an allow-list that allows nothing.)
   - T-6 round-trips the query *shape*: serialization drops rule `id`s and `not: false`, which the builder re-assigns (`ensureRuleIds`), so a builder query deep-equals its round trip only after ids are stripped.
   - No `ngTemplateContextGuard` on the template directives: it would need an `eslint.config.mjs` exemption (the `_ctx` naming rule), outside this spec's scope.
   - Registry `testFiles` left out: only components listed in `portable-tests.json` keep them.

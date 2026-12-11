@@ -7680,11 +7680,11 @@
       "lines": 51
     },
     "query-export.spec.ts": {
-      "bytes": 40017,
-      "lines": 573
+      "bytes": 40273,
+      "lines": 575
     },
     "query-export.ts": {
-      "bytes": 35252,
+      "bytes": 35273,
       "lines": 739
     },
     "query.spec.ts": {

@@ -528,10 +528,10 @@ describe('toJsonLogic', () => {
             // An unvalidated operator named after an Object.prototype method is unknown: it matches everything.
             group('and', [cond('score', 'gt', '30'), cond('score', 'hasOwnProperty' as QueryOperator, 'x')]),
         ];
-        const runs = [...queries.map((query) => [query, fields] as const), ...untyped.map((query) => [query, []] as const)];
+        const runs = [...queries.map((query) => [query, fields] as const), ...untyped.map((query) => [query, undefined] as const)];
         for (const [query, declared] of runs) {
             const logic = toJsonLogic(query, declared);
-            const expected = records.map((r) => evaluateQuery(query, r, declared));
+            const expected = records.map((r) => evaluateQuery(query, r, declared ?? []));
             expect(records.map((r) => truthy(applyLogic(logic, r))), JSON.stringify(query)).toEqual(expected);
             expect(expected.some(Boolean) && !expected.every(Boolean), `discriminating: ${JSON.stringify(query)}`).toBe(true);
         }
@@ -543,6 +543,8 @@ describe('toJsonLogic', () => {
         for (const hidden of ['passwordHash', 'profile.ssn']) {
             expect(() => toJsonLogic(group('and', [cond('name', 'equals', 'Ada'), cond(hidden, 'startsWith', 'a')]), FIELDS)).toThrow(QueryFieldError);
         }
+        // An allow-list that came out empty (a misconfigured server) allows nothing; only leaving fields out is untyped.
+        expect(() => toJsonLogic(group('and', [cond('passwordHash', 'startsWith', 'a')]), [])).toThrow(QueryFieldError);
         expect(toJsonLogic(group('or', [], true))).toBe(true);
         const v = { var: 'v' };
         const numeric = (rule: JsonLogic) => ({ and: [{ '!=': [v, null] }, { and: [{ '!==': [v, ''] }, rule] }] });
