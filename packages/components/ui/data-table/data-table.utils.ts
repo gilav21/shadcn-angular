@@ -790,9 +790,6 @@ function editFilterOptions<T>(column: ColumnDef<T>): QueryFieldOption[] | undefi
     return column.editOptions.map(toQueryOption).filter((option) => !isMissing(option.value));
 }
 
-/** Types whose values are chosen from a list: without options the value editor has nothing to offer. */
-const LIST_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['select', 'multiselect']);
-
 /** Types whose values are typed in, not chosen: a column's options do not apply to them. */
 const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'number', 'date', 'boolean']);
 
@@ -802,8 +799,9 @@ const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'numbe
  * An untyped column offers only what every exporter can translate, so it has no
  * `gt` / `between`: give a numeric column `filterType: 'number'`.
  * Options, for a type chosen from a list (`select`, `multiselect`, custom),
- * come from `filterOptions`, else — for a `select` editor — from `editOptions`;
- * a `select` or `multiselect` left with no options filters as text.
+ * come from `filterOptions`, else — for a `select` editor — from `editOptions`.
+ * A list type keeps its type with no options yet: options that load later must
+ * not turn it into text meanwhile and drop a restored `containsAny` condition.
  */
 export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
     const field: QueryField = { name: String(column.accessorKey), label: column.header, type: 'text' };
@@ -811,8 +809,6 @@ export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
     if (type === undefined) return field;
     if (SCALAR_FILTER_TYPES.has(type)) return { ...field, type };
     const options = column.filterOptions ?? editFilterOptions(column);
-    // A list with nothing to pick could never complete a condition: the column filters as text instead.
-    if (LIST_FILTER_TYPES.has(type) && !options?.length) return field;
     return options ? { ...field, type, options } : { ...field, type };
 }
 

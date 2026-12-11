@@ -44,12 +44,13 @@ interface Invoice {
   // A JSON API's string flag: without a checkbox editor nothing reads 'false' as truthy.
   archived: boolean | string;
   note: string;
+  labels: string[];
 }
 
 const INVOICES: Invoice[] = [
-  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: 1, status: 'sent', region: 'emea', reviewed: true, archived: 'false', note: '' },
-  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: 0, status: 'overdue', region: 'amer', reviewed: false, archived: true, note: 'call back' },
-  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, archived: false, note: '' },
+  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: 1, status: 'sent', region: 'emea', reviewed: true, archived: 'false', note: '', labels: ['urgent'] },
+  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: 0, status: 'overdue', region: 'amer', reviewed: false, archived: true, note: 'call back', labels: [] },
+  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, archived: false, note: '', labels: ['urgent', 'vip'] },
 ];
 
 /** Every way a column can describe its filter type: explicit, through its editor, or not at all. */
@@ -76,8 +77,9 @@ const COLUMNS: ColumnDef<Invoice>[] = [
   },
   { accessorKey: 'reviewed', header: 'Reviewed', editType: 'select', editOptions: [{ label: 'Yes', value: true }, { label: 'No', value: false }] },
   { accessorKey: 'archived', header: 'Archived', filterType: 'boolean' },
-  // A list type with nothing to pick from could never be completed: it filters as text.
-  { accessorKey: 'note', header: 'Note', filterType: 'multiselect' },
+  { accessorKey: 'note', header: 'Note' },
+  // Options still loading: the list type stays, so a restored condition on it keeps filtering.
+  { accessorKey: 'labels', header: 'Labels', filterType: 'multiselect', filterOptions: [] },
 ];
 
 const group = (combinator: 'and' | 'or', rules: QueryGroup['rules'], not = false): QueryGroup =>
@@ -99,7 +101,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
   const ids = (): string[] => component.filteredData().map((r) => r.id);
 
-  it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions without the blank one (isEmpty covers it); a list type without options is text', () => {
+  it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions without the blank one (isEmpty covers it); a list type without options yet keeps its type', () => {
     expect(component.queryFields()).toEqual([
       { name: 'id', label: 'Invoice', type: 'text' },
       { name: 'customer', label: 'Customer', type: 'text' },
@@ -121,6 +123,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
       { name: 'reviewed', label: 'Reviewed', type: 'select', options: [{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }] },
       { name: 'archived', label: 'Archived', type: 'boolean' },
       { name: 'note', label: 'Note', type: 'text' },
+      { name: 'labels', label: 'Labels', type: 'multiselect', options: [] },
     ]);
   });
 
@@ -140,6 +143,9 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
     component.advancedFilter.set(group('and', [{ type: 'condition', field: 'archived', operator: 'isTrue' }]));
     expect(ids()).toEqual(['INV-2']);
+
+    component.advancedFilter.set(group('and', [{ type: 'condition', field: 'labels', operator: 'containsAny', value: ['vip'] }]));
+    expect(ids()).toEqual(['INV-3']);
 
     component.advancedFilter.set(group('and', [
       { type: 'condition', field: 'customer', operator: 'startsWith', value: 'glo' },

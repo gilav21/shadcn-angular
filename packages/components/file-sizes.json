@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 19602,
-      "lines": 354
+      "bytes": 20012,
+      "lines": 360
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1794,8 +1794,8 @@
       "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 38017,
-      "lines": 1011
+      "bytes": 37735,
+      "lines": 1007
     },
     "data-table/index.ts": {
       "bytes": 616,
