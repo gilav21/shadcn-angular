@@ -13,7 +13,7 @@ export const INSURANCE_CLAIM: FormSchema = {
             title: 'Policy',
             description: 'Find the policy number on your certificate.',
             nodes: [
-                { kind: 'field', key: 'policyNumber', type: 'text', label: 'Policy number', placeholder: 'HM-123456', validators: [{ kind: 'required' }, { kind: 'pattern', value: '[a-z]{2}-\\d{6}', flags: 'i', message: 'Use the format AB-123456' }] },
+                { kind: 'field', key: 'policyNumber', type: 'text', label: 'Policy number', placeholder: 'HM-123456', validators: [{ kind: 'required' }, { kind: 'pattern', value: String.raw`[a-z]{2}-\d{6}`, flags: 'i', message: 'Use the format AB-123456' }] },
                 {
                     kind: 'field', key: 'claimType', type: 'radio', label: 'What happened?', defaultValue: 'home',
                     options: [{ value: 'home', label: 'Home damage' }, { value: 'car', label: 'Car accident' }, { value: 'theft', label: 'Theft' }],

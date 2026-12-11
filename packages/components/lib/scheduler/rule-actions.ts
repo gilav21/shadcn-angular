@@ -692,11 +692,11 @@ function names<T>(violation: SchedulerViolation, piece: Piece<T>, id: (item: T) 
 
 /** For a refusal that names no occurrence (a gap): whether the piece's items, as stored or as written, take time in its key and span. */
 function touches<T>(violation: SchedulerViolation, piece: Piece<T>, options: RuleActionOptions<T>): boolean {
-    const { dimension, range } = violation;
-    if (dimension === undefined || range === undefined) return false;
+    const { dimension, range, key } = violation;
+    if (dimension === undefined || range === undefined || key === undefined) return false;
     // Only occurrences that take time inside the span come back.
     return toOccurrences(itemsOf(piece), options.adapter, range, options.timeZone).occurrences
-        .some(occurrence => keysIn(occurrence, dimension).some(key => key === violation.key));
+        .some(occurrence => keysIn(occurrence, dimension).includes(key));
 }
 
 /** A piece to leave out, and the refusing instances that name (or touch) it. */

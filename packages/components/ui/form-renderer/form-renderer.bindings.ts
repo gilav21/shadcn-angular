@@ -80,7 +80,7 @@ export function dateToIsoDay(date: Date | null): string | null {
 }
 
 /** The control-side key of an option: the radio and toggle groups hold strings. */
-export const optionKey = (value: unknown): string => String(value);
+export const optionKey: (value: unknown) => string = String;
 
 /** The option whose control-side key is `key`, so a numeric option value round-trips as a number. */
 export function optionFromKey(field: FormFieldNode, key: unknown): FormFieldOption | undefined {

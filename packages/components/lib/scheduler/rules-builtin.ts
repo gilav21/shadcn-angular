@@ -156,31 +156,31 @@ export interface StreakShape<T> {
         };
     }>;
     groupBy?: RuleGroupBy<T>;
-    window?: undefined;
+    window?: never;
     levels: RuleLevels;
 }
 
 /** The minutes between consecutive items of a key, against `levels` or each pair's own. */
 export type GapShape<T> = {
     groupBy: RuleGroupBy<T>;
-    window?: undefined;
+    window?: never;
 } & (
-    | { measure: Only<'gap', { gap: 'minutes'; levelsFor?: undefined }>; levels: RuleLevels }
+    | { measure: Only<'gap', { gap: 'minutes'; levelsFor?: never }>; levels: RuleLevels }
     | {
         measure: Only<'gap', {
             gap: 'minutes';
             /** Each pair's own levels (travel time between two sites), in place of `levels`. */
             levelsFor: (previous: T, next: T) => readonly RuleLevel[];
         }>;
-        levels?: undefined;
+        levels?: never;
     }
 );
 
 /** Each item's own length in minutes. */
 export interface DurationShape {
     measure: Only<'duration', { duration: 'minutes' }>;
-    groupBy?: undefined;
-    window?: undefined;
+    groupBy?: never;
+    window?: never;
     /** Not grouped, so one list for every item. */
     levels: readonly RuleLevel[];
 }
@@ -188,8 +188,8 @@ export interface DurationShape {
 /** Minutes from now to each item's start (book at least a day ahead); negative for one that has started. */
 export interface LeadTimeShape {
     measure: Only<'leadTime', { leadTime: 'minutes' }>;
-    groupBy?: undefined;
-    window?: undefined;
+    groupBy?: never;
+    window?: never;
     levels: readonly RuleLevel[];
 }
 
@@ -657,10 +657,10 @@ export type MinGapOptions<T> = MinGapBase<T> & (
     | {
         /** The rest needed between consecutive items of a key, or a function of the pair (travel time). */
         minutes: number | ((previous: T, next: T) => number);
-        levels?: undefined;
+        levels?: never;
     }
     | {
-        minutes?: undefined;
+        minutes?: never;
         /** Levels on the gap in minutes (e.g. `below: 660` notify, `below: 480` block). */
         levels: readonly RuleLevel[];
     }
@@ -752,10 +752,10 @@ export type PerPeriodLimit =
     | {
         /** More than this is a violation. */
         max: number;
-        levels?: undefined;
+        levels?: never;
     }
     | {
-        max?: undefined;
+        max?: never;
         /** Levels on the total. */
         levels: readonly RuleLevel[];
     };
@@ -1215,11 +1215,11 @@ export type DurationOptions<T> = BuiltinRuleOptions<T> & (
         min?: number;
         /** Longer than this many minutes is a violation. */
         max?: number;
-        levels?: undefined;
+        levels?: never;
     }
     | {
-        min?: undefined;
-        max?: undefined;
+        min?: never;
+        max?: never;
         /** Levels on the length in minutes. */
         levels: readonly RuleLevel[];
     }

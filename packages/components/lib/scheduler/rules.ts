@@ -159,7 +159,7 @@ export interface RuleContext<T> {
  * change creates) and as it becomes (`after`, none for one it deletes): at
  * least one of them. What a change rule judges (UC-42).
  */
-export type Touched<T> = { readonly before: Occurrence<T>; readonly after?: Occurrence<T> } | { readonly before?: undefined; readonly after: Occurrence<T> };
+export type Touched<T> = { readonly before: Occurrence<T>; readonly after?: Occurrence<T> } | { readonly before?: never; readonly after: Occurrence<T> };
 
 /** The occurrence a touched pair is about: as it becomes, or as it was for one the change deletes. */
 export function touchedOccurrence<T>(touched: Touched<T>): Occurrence<T> {
