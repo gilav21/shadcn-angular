@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { shiftAdapter } from './__fixtures__/adapters';
+import { lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { ROSTER_SHIFTS, ROSTER_ZONE, berlin } from './__fixtures__/hospital-roster';
 import type { Shift } from './__fixtures__/hospital-roster';
-import type { SchedulerItemChange } from './changes';
+import { deleteChange, updateChange } from './changes';
+import type { SchedulerChange, SchedulerItemChange } from './changes';
+import { TIMETABLE_LECTURES, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
+import type { Lecture } from './__fixtures__/university-timetable';
 import { toOccurrences } from './occurrences';
 import { applyWithRules, validateChange } from './rule-actions';
 import { defineChangeRule, freezeBefore, lockPast, onlyWhen } from './rule-changes';
@@ -47,6 +50,44 @@ describe('change rules (T-38)', () => {
         const created = (day: number): SchedulerItemChange<Shift> => ({ kind: 'create', before: [], after: [{ ...wednesday, id: `new-${day}`, startsAt: berlin(day, 8), endsAt: berlin(day, 16) }] });
         expect(await Promise.all([verdicts(moveLater(monday)), verdicts({ kind: 'delete', before: [monday], after: [] }), verdicts(intoThePast), verdicts(created(16)), verdicts(moveLater(wednesday)), verdicts(created(19))]))
             .toEqual([false, false, false, false, true, true]);
+        // Outside the range checked too: a server's range cannot let a change past.
+        expect(await Promise.all([verdicts(created(10)), verdicts(created(26))])).toEqual([false, true]);
+        const nextWeek = byId('w11-24-day');
+        const reassigned = await validateChange(ROSTER_SHIFTS, { kind: 'update', before: [nextWeek], after: [{ ...nextWeek, workerId: 'w12' }] }, options([freezeBefore<Shift>({ hours: 48 })], Date.parse(berlin(23, 12))));
+        expect(reassigned.refusedBy.map(v => v.occurrenceKeys)).toEqual([['w11-24-day']]);
+    });
+
+    it('an edit of one class of a series touches that class alone; an edit of all of it touches every class', async () => {
+        // CS101 meets on Mondays; the 4 May class is past, the 11 May one is not.
+        const now = berlinDate('2026-05-06', '12:00').getTime();
+        const range = { start: berlinDate('2026-05-04', '00:00').getTime(), end: berlinDate('2026-05-18', '00:00').getTime() };
+        const lectureOptions = { adapter: lectureAdapter, rules: [lockPast<Lecture>()], range, timeZone: TIMETABLE_ZONE, weekStartsOn: 1 as const, now };
+        const { occurrences } = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, range, TIMETABLE_ZONE);
+        const occurrence = occurrences.find(each => each.id === 'CS101' && each.start > now) ?? occurrences[0];
+        const renamed = { values: { title: 'Programming I' } };
+        const changes: SchedulerChange<Lecture>[] = [
+            deleteChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'this' }, TIMETABLE_ZONE),
+            deleteChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'following' }, TIMETABLE_ZONE),
+            updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'following', changes: renamed }, TIMETABLE_ZONE),
+            updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'this', changes: renamed }, TIMETABLE_ZONE),
+            updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence, scope: 'all', changes: renamed }, TIMETABLE_ZONE),
+        ];
+        const verdicts = await Promise.all(changes.map(change => validateChange(TIMETABLE_LECTURES, change, lectureOptions)));
+        expect(verdicts.map(verdict => verdict.refusedBy.flatMap(v => v.occurrenceKeys))).toEqual([[], [], [], [], [`CS101@${berlinDate('2026-05-04', '09:00').getTime()}`]]);
+        // A rule that reports every class it judges as it was sees the one the user acted on, and only it, from any range.
+        const judged = defineChangeRule<Lecture>({ id: 'seen', check: ({ before }) => before !== undefined, actions: ['mark'] });
+        const seen = async (change: SchedulerChange<Lecture>, start: string, end: string): Promise<string[]> => {
+            const verdict = await validateChange(TIMETABLE_LECTURES, change, { ...lectureOptions, range: { start: berlinDate(start, '00:00').getTime(), end: berlinDate(end, '00:00').getTime() }, rules: [judged] });
+            return verdict.violationsAdded.flatMap(v => v.occurrenceKeys);
+        };
+        expect([await seen(changes[0], '2026-06-01', '2026-06-08'), await seen(changes[3], '2026-06-01', '2026-06-08')]).toEqual([[occurrence.key], [occurrence.key]]);
+        // Renaming the series renames every class but the moved 16 March one, which keeps its own title.
+        const renamedAll = await seen(changes[4], '2026-03-16', '2026-03-23');
+        const classOn = (day: string, time: string): string => `CS101@${berlinDate(day, time).getTime()}`;
+        expect([renamedAll.includes(classOn('2026-03-16', '09:00')), renamedAll.includes(classOn('2026-03-23', '09:00'))]).toEqual([false, true]);
+        // Editing the moved class itself is a change of it, though it stays where it is.
+        const moved = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, { start: berlinDate('2026-03-16', '00:00').getTime(), end: berlinDate('2026-03-17', '00:00').getTime() }, TIMETABLE_ZONE).occurrences.find(each => each.isOverride) ?? occurrence;
+        expect(await seen(updateChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: moved, scope: 'this', changes: renamed }, TIMETABLE_ZONE), '2026-06-01', '2026-06-08')).toEqual([classOn('2026-03-16', '09:00')]);
     });
 
     it('change rules judge only the change: never reported on load, and only the touched items in a preview', () => {
@@ -84,11 +125,21 @@ describe('change rules (T-38)', () => {
 
         const server = (canOverride: (override: unknown) => boolean) => validateChange(ROSTER_SHIFTS, change, { ...options([freeze], now), canOverride: ctx => canOverride(ctx.override) });
         const refused = await server(() => false);
-        expect([refused.allowed, refused.gates.map(gate => [gate.action, gate.decision])]).toEqual([false, [['override', 'block']]]);
+        expect([refused.allowed, refused.gates.map(gate => [gate.action, gate.decision]), refused.overrides]).toEqual([false, [['override', 'block']], []]);
+        // An override given before another rule refuses the change is not kept: the change did not happen.
+        const blockedLater = await validateChange(ROSTER_SHIFTS, change, { ...options([freeze, onlyWhen<Shift>(() => false)], now), canOverride: () => true });
+        expect([blockedLater.allowed, blockedLater.gates.map(gate => [gate.action, gate.decision]), blockedLater.overrides]).toEqual([false, [['override', 'allow'], ['block', 'block']], []]);
         const accepted = await server(override => typeof override === 'object' && override !== null && 'user' in override && override.user === 'manager-7');
         expect([accepted.allowed, accepted.overrides]).toEqual([true, change.meta?.overrides]);
         // A server that stored the overrides apart from the change passes them in.
-        const apart = await validateChange(ROSTER_SHIFTS, moveLater(wednesday), { ...options([freeze], now), overrides: change.meta?.overrides, canOverride: ctx => ctx.override !== undefined });
-        expect(apart.allowed).toBe(true);
+        const apart = (overrides: SchedulerChange<Shift>['meta']) => validateChange(ROSTER_SHIFTS, moveLater(wednesday), { ...options([freeze], now), overrides: overrides?.overrides, canOverride: ctx => ctx.override !== undefined });
+        const renamedRule = change.meta?.overrides?.map(override => ({ ...override, rule: 'lockPast' }));
+        expect([(await apart(change.meta)).allowed, (await apart({ overrides: renamedRule })).allowed]).toEqual([true, false]);
+        // The server records who it checked the change as, not who the change claims overrode it.
+        const asServer = await validateChange(ROSTER_SHIFTS, change, { ...options([freeze], now), user: 'manager-3', canOverride: () => true });
+        expect(asServer.overrides.map(override => override.user)).toEqual(['manager-3']);
+        // Redoing the change on the client asks again rather than refusing the override it carries.
+        const redone = await applyWithRules(ROSTER_SHIFTS, change, { ...options([freeze], now), user: 'manager-7', prompt: () => 'Still covering' });
+        expect([redone.allowed, redone.change?.meta?.overrides?.map(override => override.reason)]).toEqual([true, ['Still covering']]);
     });
 });

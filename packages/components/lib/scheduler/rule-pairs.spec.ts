@@ -40,6 +40,12 @@ describe('pair rules (T-37)', () => {
             ['M2', iso(plantTime(16, 10, 30)), iso(plantTime(16, 11)), 1, ['job-3', 'service-4']],
         ]);
         expect([found[0].severity, found[0].message]).toEqual(['error', `overlapPairs:resource, ${formatSpan(found[0].range ?? plantWeek, PLANT_ZONE, 'en')}`]);
+        // A conflict that starts as another ends is a run of its own.
+        const backToBack: Booking = { id: 'service-5', resource: 'M2', kind: 'maintenance', start: plantTime(16, 11), end: plantTime(16, 11, 30) };
+        expect(rows(check([...PLANT_BOOKINGS, backToBack], bookingAdapter, [exclusive], plantWeek, PLANT_ZONE)).slice(2)).toEqual([
+            ['M2', iso(plantTime(16, 10, 30)), iso(plantTime(16, 11)), 1, ['job-3', 'service-4']],
+            ['M2', iso(plantTime(16, 11)), iso(plantTime(16, 11, 30)), 1, ['job-3', 'service-5']],
+        ]);
     });
 
     it('an exam clashes with a lecture of its own group only', () => {
@@ -96,7 +102,16 @@ describe('pair rules (T-37)', () => {
         expect(found.map(v => [v.key, v.dimension, v.severity, v.occurrenceKeys])).toEqual([16, 17, 18, 19, 20].map(day => ['w05', 'worker', 'error', [`w05-${day}-early`]]));
         expect(found[0].message).toBe(`w05 is not eligible, ${formatSpan({ start: Date.parse(berlin(16, 6)), end: Date.parse(berlin(16, 14)) }, ROSTER_ZONE, 'en')}`);
         const icuShift = ROSTER_SHIFTS.find(shift => shift.id === 'w05-16-early') ?? ROSTER_SHIFTS[0];
-        expect(eligibleKeys(icu, icuShift, WORKERS, worker => CONTRACTS[worker])).toEqual(WORKERS.filter(worker => worker !== 'w05'));
+        const record = (worker: string): unknown => CONTRACTS[worker];
+        expect(eligibleKeys(icu, icuShift, WORKERS, { record })).toEqual(WORKERS.filter(worker => worker !== 'w05'));
+        // The picker selects as the rule does: a rule for the ICU ward alone, or for another item type, lets anyone on other shifts.
+        const onIcu = { ...icu, allowed: (...[, , record]: [Shift, string, unknown]) => trained(record), when: (shift: Shift) => shift.wardId === 'ward-b' };
+        const wardA = ROSTER_SHIFTS.find(shift => shift.wardId === 'ward-a') ?? ROSTER_SHIFTS[0];
+        expect([eligibleKeys(onIcu, wardA, WORKERS, { record }), eligibleKeys(onIcu, icuShift, WORKERS, { record }).length]).toEqual([[...WORKERS], 11]);
+        const forVisits = { ...onIcu, types: ['visit'] };
+        expect([eligibleKeys(forVisits, icuShift, WORKERS, { record, type: 'shift' }), eligibleKeys(forVisits, icuShift, WORKERS, { record }), eligibleKeys({ ...onIcu, types: ['shift'] }, icuShift, WORKERS, { record, type: 'shift' }).length])
+            .toEqual([[...WORKERS], [...WORKERS], 11]);
+        expect(check(ROSTER_SHIFTS, shiftAdapter, [eligible<Shift>(forVisits)], week, ROSTER_ZONE, { keyData: (...[, worker]) => CONTRACTS[worker] })).toEqual([]);
     });
 
     it('a surgery is covered by an anaesthetist for all of it, or flagged', () => {
@@ -114,6 +129,9 @@ describe('pair rules (T-37)', () => {
         const withOnCall = [...THEATRE_BOOKINGS, onCall];
         expect(check(withOnCall, bookingAdapter, [anaesthetised], plantWeek, PLANT_ZONE).map(v => v.occurrenceKeys[0])).toEqual(['surgery-2', 'surgery-3']);
         expect(check(withOnCall, bookingAdapter, [pooled], plantWeek, PLANT_ZONE).map(v => [v.ruleId, v.key, v.occurrenceKeys[0]])).toEqual([['coveredBy', undefined, 'surgery-2']]);
+        // An item both covered and covering does not cover itself.
+        const byAnyone = coveredBy<Booking>({ groupBy: 'resource', items: booking => booking.kind === 'surgery', by: booking => booking.kind !== 'production' });
+        expect(rows(check(THEATRE_BOOKINGS, bookingAdapter, [byAnyone], plantWeek, PLANT_ZONE)).map(row => row[0])).toEqual(['T1', 'T2']);
         // A view from 11:45 still sees surgery 2's anaesthetist, who left before it.
         const lateView = { start: plantTime(16, 11, 45), end: plantWeek.end };
         expect(rows(check(THEATRE_BOOKINGS, bookingAdapter, [anaesthetised], lateView, PLANT_ZONE))[0]).toEqual(['T1', iso(plantTime(16, 10, 30)), iso(plantTime(16, 12)), 0, ['anaesthesia-2', 'surgery-2']]);

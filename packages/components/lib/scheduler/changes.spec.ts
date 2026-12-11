@@ -192,7 +192,9 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         expect(classes(roundTrip(deleteChange(TIMETABLE_LECTURES, lectureAdapter, { occurrence: exam }, TIMETABLE_ZONE)), 'EX-CS101', july)).toEqual([]);
         const resit = lectureAdapter.create({ start: berlinDate('2026-07-09', '09:00').getTime(), end: berlinDate('2026-07-09', '11:00').getTime(), values: { code: 'EX-CS101-R', title: 'Resit EX-CS101', kind: 'exam' } }, TIMETABLE_ZONE);
         const created = createChange(resit);
-        expect(invertSchedulerChange(created).kind).toBe('delete');
+        // An undo carries no overrides: they were given for the change, not for its reversal.
+        const override = { instanceId: 'lockPast|0|EX-CS101-R', rule: 'lockPast', reason: 'resit agreed' };
+        expect(invertSchedulerChange({ ...created, meta: { overrides: [override] } })).toStrictEqual({ kind: 'delete', scope: undefined, occurrenceKey: undefined, before: [resit], after: [] });
         expect(classes(roundTrip(created), 'Resit', july)).toEqual(['07-09 09:00 ']);
     });
 

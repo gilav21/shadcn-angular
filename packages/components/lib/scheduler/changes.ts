@@ -31,7 +31,7 @@ export interface RuleOverride {
     readonly rule: string;
     /** What the user gave as the reason; none when `canOverride` allowed it outright. */
     readonly reason?: string;
-    /** Who overrode it: the `user` the change was made as. */
+    /** Who overrode it: the `user` the change is checked as (a server's own), else the one the override carried. */
     readonly user?: unknown;
 }
 

@@ -101,20 +101,15 @@ function refuse<T>(ctx: RuleActionContext<T>): RuleGateResult {
 }
 
 /**
- * The built-in `override` gate (UC-46). An override the change carries (a
- * server reading `change.meta.overrides`) passes only when `canOverride`
- * agrees. Otherwise `canOverride` lets the change through outright, or the
- * user's reason does; either is recorded for the server and for audit.
+ * The built-in `override` gate (UC-46). When `canOverride` agrees, the change
+ * passes, recording the override it carries (a server reading
+ * `change.meta.overrides`) or a new one. Otherwise the user's reason lets it
+ * through: a client redoing a change that carries an override is asked again,
+ * a server (no `prompt`) refuses.
  */
 async function overrideGate<T>(ctx: RuleGateContext<T>, host: RuleActionHost<T>): Promise<RuleGateResult> {
-    const allowed = (await host.canOverride?.(ctx)) ?? false;
-    if (ctx.override !== undefined) {
-        if (!allowed) return refuse(ctx);
+    if ((await host.canOverride?.(ctx)) ?? false) {
         ctx.recordOverride(ctx.override);
-        return 'allow';
-    }
-    if (allowed) {
-        ctx.recordOverride();
         return 'allow';
     }
     const reason = (await ctx.prompt(ctx.violation.message))?.trim();
@@ -338,7 +333,7 @@ async function runGates<T>(entering: readonly SchedulerViolation[], change: Sche
     const noApply = (): Promise<boolean> => Promise.resolve(false);
     for (const violation of entering) {
         const record = (override?: Pick<RuleOverride, 'reason' | 'user'>): void => {
-            verdict.overrides.push({ instanceId: violation.instanceId, rule: violation.ruleId, reason: override?.reason, user: override?.user ?? keeper.calls.user });
+            verdict.overrides.push({ instanceId: violation.instanceId, rule: violation.ruleId, reason: override?.reason, user: keeper.calls.user ?? override?.user });
         };
         const ctx: RuleGateContext<T> = { ...keeper.calls, violation, change, phase: 'gate', apply: noApply, override: overrideFor(keeper.given, violation), recordOverride: record };
         for (const action of violation.actions) {

@@ -205,7 +205,9 @@ function breaksLink<T>(options: LinkedOptions<T>, other: Occurrence<T>, occurren
  * An item linked to another (`link` gives its id) must keep `gap` from it,
  * and with `order: 'after'` start after it ends: a follow-up a week after the
  * first visit, a course after its prerequisite. The rule reads as far as the
- * gap's bounds reach; a linked item it cannot find there is not judged.
+ * gap's bounds reach; a linked item it cannot find there is not judged, so
+ * `atMost` holds within that reach: a server checks linked items over a
+ * range that holds both ends of each link.
  *
  * @example linked({ link: appt => appt.parentId, gap: { atLeast: { days: 7 } }, order: 'after' })
  */
@@ -266,14 +268,26 @@ function ineligible<T>(ctx: RuleContext<T>, setup: PairSetup<T>, { dimension, al
         }));
 }
 
+/** What `eligibleKeys` knows of the item and its keys beyond the item itself. */
+export interface EligibleKeysContext {
+    /** The item's type id (the adapter's `type`), for a rule limited by `types`. */
+    type?: string;
+    /** A key's record (the options' `keyData`). */
+    record?: (key: string) => unknown;
+}
+
 /**
  * The keys of `keys` that `eligible` with the same options accepts on `item`:
- * what an availability-aware picker offers.
+ * what an availability-aware picker offers. An item the rule does not select
+ * (`types`, `when`) may have any key.
  *
- * @example eligibleKeys(icuRule, shift, workers, worker => workerById[worker])
+ * @example eligibleKeys(icuRule, shift, workers, { type: adapter.type(shift), record: worker => workerById[worker] })
  */
-export function eligibleKeys<T>(options: Pick<EligibleOptions<T>, 'allowed'>, item: T, keys: readonly string[], record?: (key: string) => unknown): string[] {
-    return keys.filter(key => options.allowed(item, key, record?.(key)));
+export function eligibleKeys<T>(options: Pick<EligibleOptions<T>, 'allowed' | 'types' | 'when'>, item: T, keys: readonly string[], context: EligibleKeysContext = {}): string[] {
+    const { types, when } = options;
+    const { type, record } = context;
+    const selected = (types === undefined || (type !== undefined && types.includes(type))) && (when?.(item) ?? true);
+    return selected ? keys.filter(key => options.allowed(item, key, record?.(key))) : [...keys];
 }
 
 // ── coveredBy ──

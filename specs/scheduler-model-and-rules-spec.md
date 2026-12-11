@@ -1626,3 +1626,57 @@ Implementation notes:
 
   The 11th (pairing an item with itself) went with `during`. All 29
   remaining mutants are now killed.
+
+**Review round 1 (score 72).** Six findings, all fixed.
+
+1. **Siblings of a series counted as touched.** Deleting one class of a
+   series (an EXDATE) or splitting it (an UNTIL) rewrites the series item
+   under every sibling. `touchedBy` read the new item reference as an edit
+   of each sibling, so `lockPast` refused a delete of a future class
+   because a past one "changed".
+   - Invariant: a change touches an occurrence when the occurrence moved,
+     appeared or vanished, or its own item changed.
+   - A generated occurrence that keeps its key and times counts only when
+     the change edits its whole series (scope `all`). An override counts
+     whenever its item changes.
+   - Preview and `validateChange` share the rule.
+2. **Change rules were judged only inside `options.range`.** A server's
+   range, or an edit off the view, let a change past.
+   - `judgeChange` now places only the items the change writes, their
+     series and those series' overrides.
+   - It places them over the range widened to every single item, every
+     override and the occurrence the user acted on.
+   - An edit of a whole series is judged in that widened range. This also
+     removes the second full expansion of every item per step.
+3. **A client redoing a change refused it.** A redo of a change that
+   carries an override was refused outright. Now, when `canOverride` does
+   not accept the override, the user is asked for a reason again. A server
+   (no `prompt`) still refuses.
+4. **The audit record took the client's word for who overrode.** The
+   override now records the user the change is checked as (the server's
+   own), and falls back to the user it carried. This reverses the round-0
+   decision.
+5. **`eligibleKeys` ignored `types` and `when`.** It now selects as the
+   rule does, taking `{ type?, record? }` as its fourth argument. An item
+   the rule does not select may have any key.
+6. **`linked` `atMost` holds only within its lookaround.** I kept this
+   decision and made the JSDoc say so: a server checks links over a range
+   that holds both ends.
+
+Also fixed:
+- `judgeTouched` checks for `judge` before filtering.
+- New test rows:
+  - pair runs that touch end to start;
+  - an item both covered and covering;
+  - an override matched by rule as well as instance;
+  - no overrides kept on a refused change;
+  - undo dropping `meta`.
+
+**Mutation check of the round-1 fixes:** 28 mutants.
+- 26 were killed (four only after test rows were added).
+- One line that the series ids already covered was deleted as redundant.
+- Two are equivalent and survive:
+  - `at > 0` → `at >= 0` differs only for an occurrence key that starts
+    with `@`;
+  - `type !== undefined && types.includes(type)` → `types.includes(type ?? '')`
+    differs only for a type id `''`.
