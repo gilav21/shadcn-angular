@@ -526,7 +526,7 @@ packages/components/lib/scheduler/
 | 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⚠️ Done, review < 91 | 2026-12-11 05:14 | 87 (best of 3 rounds: 78, 84, 87) | Every round found the new empty-time path one input class short: inferred from a level shape, then fractional weights and hour-changing bounds, then bounds before the range and zero-length items. Stating up front that "stretches and gaps read the same instants and count the same items" would have found all three. |
 | 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⚠️ Done, review < 91 | 2026-12-11 06:58 | 84 (best of 3 rounds: 72, 74, 84) | Every round found a measure × window pair where a value peaks somewhere the code never looked: rolling counts before an item's end, then span and idle time in a window holding one instant of an item. Brute-forcing every window against the anchored ones per measure, from the start, would have found both in round 1. |
 | 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⚠️ Done, review < 91 | 2026-12-11 08:03 | 80 (best of 3 rounds: 72, 78, 80) | The pair rules held from the start. Each round instead found another input class in what a change "touches": siblings rewritten by an EXDATE, mislabelled scopes, then raw-field comparison of items. Comparing through the adapter with a structural deep-equal, and deciding one gate per rule and level per change, should have been the design from round 0. |
-| 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⬜ Not started | — | — | — |
+| 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⚠️ Done, review < 91 | 2026-12-11 09:17 | 80 (best of 3 rounds: 80, 68, 74) | Hook timing, `update`, remote/authority, the gate clock, rollback and penalties held from round 1. Every round instead found another class in `partial` (series edits cut in two, count classes, gaps, then re-asking and failing gates): batch dropping needed its own design up front. Open findings are in the build log. |
 | 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⬜ Not started | — | — | — |
 | 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⬜ Not started | — | — | — |
 
@@ -2019,3 +2019,57 @@ Nits fixed:
 Coverage added one more class: a create of several items (an import), of
 which only the item that does not fit is left out. Its mutant (drop the
 whole create) is killed. Every changed lib file is at 100%.
+
+**Review round 3 (score 74): ⚠️ closed below 91 after three rounds.** I
+fixed none of these. They are open, together with 8f's round-3 findings, for
+the next pass on rule actions.
+
+1. **Under `partial`, a declined gate is asked again every round.** `passed`
+   remembers only instances that passed. A group that still refuses (the
+   same instances, less the dropped piece) runs its gate again: 25 confirm
+   dialogs, `block` announcements or override prompts for the 50-copy
+   fixture. The test name "asks nothing twice" asserts only the accepting
+   case.
+   - Fix: remember refusals by `instanceId`, and refuse those groups again
+     without running the gate. Add a declining-confirm row that asserts one
+     question.
+2. **Per-instance `canOverride` and the audit record use the first member's
+   carried override.** `ctx.override` is `carried[0]`, so dr-1's record gets
+   dr-0's reason and user.
+   - Fix: pass each member its own carried override in `mayOverride`, and
+     record each member's own.
+   - Test with two different reasons, and with `violations` holding only the
+     member (that mutant survives).
+3. **A failing gate under `partial` is retried every round and drops items
+   as if they were refused.** A gate that hangs costs rounds × `gateTimeout`.
+   - Fix: a group whose gate failed refuses the whole change (UC-48), with no
+     retry.
+4. **`partial` costs grow quadratically with the refused items**, because
+   each round is a full `checkStep`. 400 copies with 200 refused took
+   1.15 s, against 13 ms under `whole`.
+   - Fix: document it, or drop every "new item joined" piece at once and keep
+     one-per-round only for count-sensitive levels. Add a workload spec.
+5. **`suggestFixes` offers fixes that another blocking level refuses.** It
+   checks only the refusing rule's level: a "no visits before 09:00" block
+   still refuses 08:30.
+   - Fix: a fix is refused when its preview adds any violation with a gate
+     action.
+6. **Under `partial`, the written change loses `meta.overrides`.**
+   - Fix: carry the overrides of the deciding step onto the rebuilt batch.
+7. **For an occurrence with several keys of the dimension, the key fixes
+   replace all of them.**
+   - Fix: swap only `violation.key`.
+8. **The timing tests have 10–20 ms margins on real timers.**
+   - Fix: move them to `vi.useFakeTimers()` with `advanceTimersByTimeAsync`.
+9. **The T-39 `it`s each hold many behaviours.** They should be split one
+   behaviour per test.
+10. **Notes.** §3.5 does list `suggest`, under `rule-actions.ts`, so the
+    "spec bug" above is wrong: the deviation is only that `suggestFixes` has
+    its own file. Also, the JSDoc block of `overrideGate` sits above
+    `mayOverride`.
+
+Still open from round 2: an edit that makes an existing instance worse
+without adding an item is not gated (`worse()`, 8f).
+
+The reviewer's own mutation check: 30 mutants, 29 killed. The survivor is
+"`canOverride`'s `violations` holds the whole group" (finding 2's test gap).
