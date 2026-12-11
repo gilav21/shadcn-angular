@@ -260,6 +260,9 @@ describe('totals per period', () => {
         // w11 works a 6 h Saturday on top of week 1; w12 splits Wednesday 18 March into two shifts.
         expect(measurePerPeriod(occurrences, { dimension: 'worker', period: 'week', zone: ROSTER_ZONE }).get('w11')).toEqual([{ periodStart: mondays[0], value: 46 * 60 }, { periodStart: mondays[1], value: 40 * 60 }]);
         expect(measurePerPeriod(occurrences, { dimension: 'worker', period: 'week', measure: 'count', zone: ROSTER_ZONE }).get('w12')).toEqual([{ periodStart: mondays[0], value: 6 }, { periodStart: mondays[1], value: 5 }]);
+        // A night is counted on the day it starts, not on both.
+        const night = toOccurrences([nurse('night', 'w01', '2026-03-16T22:00:00+01:00', '2026-03-17T06:00:00+01:00')], shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences;
+        expect(measurePerPeriod(night, { dimension: 'worker', period: 'day', measure: 'count', zone: ROSTER_ZONE }).get('w01')).toEqual([{ periodStart: mondays[0], value: 1 }]);
         const shortWeeks: SchedulerRule<Shift> = {
             id: 'short-weeks',
             lookaround: (range, clock) => periodRange(range, 'week', clock),

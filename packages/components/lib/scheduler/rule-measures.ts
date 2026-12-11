@@ -48,7 +48,7 @@ export function segments<T>(occurrences: readonly Occurrence<T>[]): Segment<T>[]
 }
 
 /** A calendar period of the display zone. */
-export type RulePeriod = 'day' | 'week' | 'month';
+export type RulePeriod = 'day' | 'week' | 'month' | 'year';
 
 /** Where the time library counts days, weeks and months. */
 export interface PeriodClock {
@@ -65,12 +65,12 @@ export function periodStart(instant: number, period: RulePeriod, clock: PeriodCl
     if (period === 'day') return startOfDay(instant, clock.zone);
     if (period === 'week') return startOfWeek(instant, clock.weekStartsOn, clock.zone);
     const { year, month } = zonedParts(instant, clock.zone);
-    return fromZoned({ year, month, day: 1 }, clock.zone);
+    return fromZoned({ year, month: period === 'year' ? 1 : month, day: 1 }, clock.zone);
 }
 
 /** The start of the period after the one starting at `start`: 23, 24 or 25 hours on for a day across DST. */
 export function nextPeriod(start: number, period: RulePeriod, zone: string): number {
-    if (period === 'month') return addMonths(start, 1, zone);
+    if (period === 'month' || period === 'year') return addMonths(start, period === 'year' ? 12 : 1, zone);
     return addDays(start, period === 'week' ? 7 : 1, zone);
 }
 
@@ -85,71 +85,117 @@ export function periodRange(range: Interval, period: RulePeriod, clock: PeriodCl
     return { start: periodStart(range.start, period, clock), end: nextPeriod(last, period, clock.zone) };
 }
 
-/** One period's share of an interval. */
-export interface PeriodShare {
-    period: Interval;
-    minutes: number;
+/** Every period of the clock that `range` touches, in order. */
+export function periodsIn(range: Interval, period: RulePeriod, clock: PeriodClock): Interval[] {
+    const { start, end } = periodRange(range, period, clock);
+    const periods: Interval[] = [];
+    for (let at = start; at < end; at = nextPeriod(at, period, clock.zone)) periods.push({ start: at, end: nextPeriod(at, period, clock.zone) });
+    return periods;
 }
 
+/** Which window an item counts in: its share of each (split), or all of it where it starts or ends. */
+export type RuleAttribution = 'split' | 'start' | 'end';
+
 /**
- * Splits `interval` at the period boundaries of the clock's zone: a night
- * 22:00–06:00 gives 2 h to one day and 6 h to the next (5 h on a spring-forward
- * night). A zero-length interval belongs to the period of its instant.
- *
- * @example splitByPeriod({ start: saturday22h, end: sunday06h }, 'day', clock) // [{ minutes: 120 }, { minutes: 360 }] (300 on a spring-forward night)
+ * The parts of `list` a window holds. Split cuts each item to the window (a
+ * zero-length item is in the window of its instant); start and end take the
+ * whole item into the window holding its start, or its last instant.
  */
-export function splitByPeriod(interval: Interval, period: RulePeriod, clock: PeriodClock): PeriodShare[] {
-    const shares: PeriodShare[] = [];
-    let start = periodStart(interval.start, period, clock);
-    do {
-        const end = nextPeriod(start, period, clock.zone);
-        const overlap = Math.min(end, interval.end) - Math.max(start, interval.start);
-        shares.push({ period: { start, end }, minutes: Math.max(0, overlap) / MINUTE });
-        start = end;
-    } while (start < interval.end);
-    return shares;
+export function partsIn<T>(list: readonly Occurrence<T>[], range: Interval, attribute: RuleAttribution): Occurrence<T>[] {
+    if (attribute === 'split') {
+        return list
+            .filter(occurrence => (occurrence.start === occurrence.end ? occurrence.start >= range.start : occurrence.end > range.start) && occurrence.start < range.end)
+            .map(occurrence => ({ ...occurrence, start: Math.max(occurrence.start, range.start), end: Math.min(occurrence.end, range.end) }));
+    }
+    const instant = (occurrence: Occurrence<T>): number => (attribute === 'start' ? occurrence.start : Math.max(occurrence.start, occurrence.end - 1));
+    return list.filter(occurrence => instant(occurrence) >= range.start && instant(occurrence) < range.end);
+}
+
+/** A measured value and the items it counted. */
+export interface WindowValue<T> {
+    value: number;
+    counted: readonly Occurrence<T>[];
+}
+
+/** Each item once, by its first part: a rule's `during` windows can cut one item into parts. */
+export function firstParts<T>(parts: readonly Occurrence<T>[]): Occurrence<T>[] {
+    const firsts = new Map<string, Occurrence<T>>();
+    for (const part of parts) {
+        if (!firsts.has(part.key)) firsts.set(part.key, part);
+    }
+    return [...firsts.values()];
+}
+
+/** The unit a total is in. */
+export function totalUnit<T>(of: TotalOf<T>): 'minutes' | 'count' {
+    return of === 'minutes' ? 'minutes' : 'count';
+}
+
+/** What a total adds up: minutes, items, or a weight per item. */
+export type TotalOf<T> = PeriodMeasure | { weight: (item: T) => number };
+
+/** Minutes inside the window (an item with none is not counted), or each item once by its count or weight. */
+export function totalOf<T>(parts: readonly Occurrence<T>[], of: TotalOf<T>): WindowValue<T> {
+    if (of === 'minutes') {
+        const counted = parts.filter(part => part.end > part.start);
+        return { value: counted.reduce((sum, part) => sum + (part.end - part.start) / MINUTE, 0), counted };
+    }
+    const counted = firstParts(parts);
+    const weigh = of === 'count' ? (): number => 1 : (part: Occurrence<T>): number => of.weight(part.item);
+    return { value: counted.reduce((sum, part) => sum + weigh(part), 0), counted };
+}
+
+/** The number of distinct values `read` gives the items; an item without one adds none. */
+export function distinctOf<T>(parts: readonly Occurrence<T>[], read: (item: T) => unknown): WindowValue<T> {
+    const values = new Set(parts.map(part => read(part.item)).filter(value => value !== undefined && value !== null));
+    return { value: values.size, counted: parts };
+}
+
+/** The number of days of the zone the parts touch; a zero-length part touches the day of its instant. */
+export function daysOf<T>(parts: readonly Occurrence<T>[], zone: string): WindowValue<T> {
+    const days = new Set<number>();
+    for (const part of parts) {
+        const last = Math.max(part.start, part.end - 1);
+        for (let day = startOfDay(part.start, zone); day <= last; day = addDays(day, 1, zone)) days.add(day);
+    }
+    return { value: days.size, counted: parts };
+}
+
+/** Minutes from the first start to the last end; none without parts. */
+export function spanOf<T>(parts: readonly Occurrence<T>[]): WindowValue<T> {
+    if (parts.length === 0) return { value: 0, counted: parts };
+    const start = Math.min(...parts.map(part => part.start));
+    const end = Math.max(...parts.map(part => part.end));
+    return { value: (end - start) / MINUTE, counted: parts };
+}
+
+/** Minutes between consecutive items with none in between (idle time in a split day); overlapping items leave none. */
+export function idleOf<T>(parts: readonly Occurrence<T>[]): WindowValue<T> {
+    const sorted = [...parts].sort((a, b) => a.start - b.start);
+    let idle = 0;
+    let reached = sorted[0]?.end ?? 0;
+    for (const part of sorted.slice(1)) {
+        idle += Math.max(0, part.start - reached);
+        reached = Math.max(reached, part.end);
+    }
+    return { value: idle / MINUTE, counted: parts };
 }
 
 /** What a total per period adds up: minutes (split at period boundaries) or items (by the period they start in). */
 export type PeriodMeasure = 'minutes' | 'count';
 
-/** One period's total of a key, with the items that make it. */
-export interface PeriodTotal<T> {
-    period: Interval;
-    value: number;
-    occurrences: Occurrence<T>[];
-}
-
-function addTo<T>(totals: Map<number, PeriodTotal<T>>, period: Interval, value: number, occurrence: Occurrence<T>): void {
-    const total = totals.get(period.start) ?? { period, value: 0, occurrences: [] };
-    total.value += value;
-    total.occurrences.push(occurrence);
-    totals.set(period.start, total);
-}
-
 /**
- * The totals of `list` in each period it touches, by period start. A minutes
- * total counts only the time inside the period, so a zero-length item adds
- * nothing and is not listed; a count adds each item once, to the period it
- * starts in.
+ * The totals of `list` in each period it touches, only the periods where it
+ * has some: minutes split at period boundaries (a zero-length item adds none),
+ * items counted once, in the period they start in.
  */
-export function periodTotals<T>(list: readonly Occurrence<T>[], period: RulePeriod, measure: PeriodMeasure, clock: PeriodClock): PeriodTotal<T>[] {
-    const totals = new Map<number, PeriodTotal<T>>();
-    // A rule's windows can cut one item into parts: it is still one item, counted where its first part starts.
-    const counted = new Set<string>();
-    for (const occurrence of list) {
-        if (measure === 'count') {
-            if (counted.has(occurrence.key)) continue;
-            counted.add(occurrence.key);
-            const start = periodStart(occurrence.start, period, clock);
-            addTo(totals, periodRange({ start, end: start + 1 }, period, clock), 1, occurrence);
-            continue;
-        }
-        for (const share of splitByPeriod(occurrence, period, clock)) {
-            if (share.minutes > 0) addTo(totals, share.period, share.minutes, occurrence);
-        }
-    }
-    return [...totals.values()].sort((a, b) => a.period.start - b.period.start);
+function periodValues<T>(list: readonly Occurrence<T>[], period: RulePeriod, measure: PeriodMeasure, clock: PeriodClock): PeriodValue[] {
+    // One past the last end, so an instant at the very end still has its period.
+    const span = { start: Math.min(...list.map(each => each.start)), end: Math.max(...list.map(each => each.end)) + 1 };
+    return periodsIn(span, period, clock)
+        .map(range => ({ periodStart: range.start, ...totalOf(partsIn(list, range, measure === 'count' ? 'start' : 'split'), measure) }))
+        .filter(total => total.counted.length > 0)
+        .map(({ periodStart, value }) => ({ periodStart, value }));
 }
 
 /** Options of `measurePerPeriod`. */
@@ -203,6 +249,6 @@ export function measurePerPeriod<T>(occurrences: readonly Occurrence<T>[], optio
     }
     return new Map([...byKey].map(([key, list]) => [
         key,
-        periodTotals(list, period, measure, { zone, weekStartsOn }).map(total => ({ periodStart: total.period.start, value: total.value })),
+        periodValues(list, period, measure, { zone, weekStartsOn }),
     ]));
 }

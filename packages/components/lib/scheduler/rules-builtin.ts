@@ -8,10 +8,11 @@
 import { expandWindows, markingsOn } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerWindow } from './markings';
 import type { Occurrence } from './occurrences';
-import { MINUTE, keysIn, periodRange, periodTotals, segments } from './rule-measures';
-import type { PeriodMeasure, PeriodTotal, RulePeriod, Segment } from './rule-measures';
-import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, levelEdge, reachedLevels, resolveLevels } from './rules';
-import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleCombine, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
+import { MINUTE, daysOf, distinctOf, firstParts, idleOf, keysIn, nextPeriod, partsIn, periodRange, periodStart, periodsIn, segments, spanOf, totalOf, totalUnit } from './rule-measures';
+import type { PeriodClock, PeriodMeasure, RuleAttribution, RulePeriod, Segment, TotalOf, WindowValue } from './rule-measures';
+import { devWarn } from './dev';
+import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, levelEdge, reachedLevels, resolveLevels, widenBy } from './rules';
+import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleCombine, RuleContext, RuleLevel, RuleLookaround, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
 import { addDays, startOfDay, zonedParts } from './zoned';
 
@@ -90,6 +91,17 @@ function levelViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, reached: 
     return withMessage(violation, level.level.message, options.message);
 }
 
+/** A measured value at a level, worded against the level's bound: "4 of max 3", "below the minimum of 16 h". */
+function measuredViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, found: Omit<Reached<T>, 'message' | 'unit'> & { unit: RuleUnit; when: string }): SchedulerViolation {
+    const { when, ...reached } = found;
+    const { unit, value } = reached;
+    const wording = limitWording(reached.level, unit);
+    const message = text(ctx, wording.kind === 'max' ? 'perPeriod' : wording.kind, {
+        key: reached.key ?? '', value: formatValue(value, unit, ctx.messages), bound: formatValue(wording.bound, unit, ctx.messages), when,
+    });
+    return levelViolation(ctx, options, { ...reached, message });
+}
+
 // ── defineRule ──
 
 /** Which items a rule sees (UC-37). */
@@ -118,7 +130,39 @@ export interface RuleDefinitionBase<T> {
     message?: string | ((violation: SchedulerViolation) => string);
 }
 
-type MeasureName = 'concurrent' | 'total' | 'gap' | 'duration';
+/**
+ * What a rule groups items by (UC-37): a dimension's keys, a key (or keys)
+ * computed from the item (`${ward}/${role}`), or, omitted, the whole schedule
+ * as one group (licences, a budget). Only a dimension has a key universe and
+ * key records.
+ */
+export type RuleGroupBy<T> = string | ((item: T) => string | readonly string[]);
+
+/** Calendar periods of a zone: the display zone's, or each key's own (a worker's). */
+export interface PeriodWindow {
+    period: RulePeriod;
+    /** Default the display zone. */
+    zone?: 'display' | ((key: string) => string);
+    /**
+     * Where an item counts: its share of each period (`'split'`, the default
+     * for time), or all of it in the period it starts (the default for counts
+     * and weights) or ends in.
+     */
+    attribute?: RuleAttribution;
+    /** Averages each period with the ones before it over this reference time (EU: 17 weeks). */
+    average?: Duration;
+}
+
+/** Every window of this length ("any 7 days"): a level reached in any of them is reported once per run of items. */
+export interface RollingWindow {
+    rolling: Duration;
+    attribute?: RuleAttribution;
+}
+
+/** A window a measure is read over. */
+export type RuleWindow = PeriodWindow | RollingWindow;
+
+type MeasureName = 'concurrent' | 'total' | 'distinct' | 'days' | 'span' | 'idleGap' | 'custom' | 'balance' | 'streak' | 'gap' | 'duration' | 'leadTime' | 'ratio';
 
 /** A measure that names `K` and none of the others, so a definition cannot carry two. */
 type Only<K extends MeasureName, M> = M & { [N in Exclude<MeasureName, K>]?: never };
@@ -136,24 +180,58 @@ export interface ConcurrentShape<T> {
          */
         includeEmpty?: boolean;
     }>;
-    groupBy: string;
+    groupBy?: RuleGroupBy<T>;
     window?: 'instant';
     /** What each level means; each value reports the levels it reaches. */
     levels: RuleLevels;
 }
 
-/** The minutes (split at period boundaries) or items (by their start) of a key in each period. */
-export interface TotalShape {
-    measure: Only<'total', { total: PeriodMeasure }>;
-    groupBy: string;
-    /** A day, week or month of the display zone (weeks start on `weekStartsOn`). */
-    window: { period: RulePeriod };
+/** What a rule measures in each window of a key (UC-38). */
+export type WindowMeasure<T> =
+    /** Minutes, items, or a weight per item. */
+    | Only<'total', { total: TotalOf<T> }>
+    /** Distinct values of a field (buildings a day). */
+    | Only<'distinct', { distinct: string }>
+    /** Days with items, in the window's zone. */
+    | Only<'days', { days: 'withItems' }>
+    /** Minutes from the first start to the last end. */
+    | Only<'span', { span: 'minutes' }>
+    /** Minutes between items, with none in between. */
+    | Only<'idleGap', { idleGap: 'minutes' }>
+    /** Anything: the value of a key (none without `groupBy`) in a window. */
+    | Only<'custom', { custom: (ctx: RuleContext<T>, key: string | undefined, window: Interval) => number }>;
+
+/**
+ * A value per key and window. With a key universe (the options' `keys`),
+ * every key in it and every period of the view is measured, so a key or
+ * period with no items reads 0 (UC-40); without one, only windows with items.
+ */
+export interface WindowedShape<T> {
+    measure: WindowMeasure<T>;
+    groupBy?: RuleGroupBy<T>;
+    window: RuleWindow;
+    levels: RuleLevels;
+}
+
+/** How far each key's total in a period is from the median of all keys' (fairness, G1): a level flags the outliers. */
+export interface BalanceShape<T> {
+    measure: Only<'balance', { balance: { of: TotalOf<T> } }>;
+    groupBy: RuleGroupBy<T>;
+    window: PeriodWindow;
+    levels: RuleLevels;
+}
+
+/** The length of each run of consecutive working days, or of consecutive items that `when` accepts (nights in a row). */
+export interface StreakShape<T> {
+    measure: Only<'streak', { streak: { unit: 'day' | 'item'; when?: (item: T) => boolean } }>;
+    groupBy?: RuleGroupBy<T>;
+    window?: undefined;
     levels: RuleLevels;
 }
 
 /** The minutes between consecutive items of a key, against `levels` or each pair's own. */
 export type GapShape<T> = {
-    groupBy: string;
+    groupBy: RuleGroupBy<T>;
     window?: undefined;
 } & (
     | { measure: Only<'gap', { gap: 'minutes'; levelsFor?: undefined }>; levels: RuleLevels }
@@ -176,8 +254,24 @@ export interface DurationShape {
     levels: readonly RuleLevel[];
 }
 
+/** Minutes from now to each item's start (book at least a day ahead); negative for one that has started. */
+export interface LeadTimeShape {
+    measure: Only<'leadTime', { leadTime: 'minutes' }>;
+    groupBy?: undefined;
+    window?: undefined;
+    levels: readonly RuleLevel[];
+}
+
+/** At each instant, the items `numerator` accepts per item `denominator` accepts (1 senior per 4 juniors); none with no denominator. */
+export interface RatioShape<T> {
+    measure: Only<'ratio', { ratio: { numerator: (item: T) => boolean; denominator: (item: T) => boolean } }>;
+    groupBy?: RuleGroupBy<T>;
+    window?: 'instant';
+    levels: RuleLevels;
+}
+
 /** What a rule measures, per what, and over which window. */
-export type RuleMeasureShape<T> = ConcurrentShape<T> | TotalShape | GapShape<T> | DurationShape;
+export type RuleMeasureShape<T> = ConcurrentShape<T> | WindowedShape<T> | BalanceShape<T> | StreakShape<T> | GapShape<T> | DurationShape | LeadTimeShape | RatioShape<T>;
 
 /** One rule: the items it selects, grouped and measured over a window, against its levels (UC-37). */
 export type RuleDefinition<T> = RuleDefinitionBase<T> & RuleMeasureShape<T>;
@@ -185,9 +279,12 @@ export type RuleDefinition<T> = RuleDefinitionBase<T> & RuleMeasureShape<T>;
 /** Each measure's shape, by the name of its measure. */
 interface ShapeOf<T> {
     concurrent: ConcurrentShape<T>;
-    total: TotalShape;
+    balance: BalanceShape<T>;
+    streak: StreakShape<T>;
     gap: GapShape<T>;
     duration: DurationShape;
+    leadTime: LeadTimeShape;
+    ratio: RatioShape<T>;
 }
 
 type Defined<T, S> = RuleDefinitionBase<T> & S;
@@ -207,11 +304,69 @@ function ruleBase<T>(definition: RuleDefinitionBase<T>): Omit<SchedulerRule<T>, 
     return { id: definition.id, label: definition.label, actions: definition.actions, types: select.types, when: select.when, during: select.during };
 }
 
+/** One group of a rule: its key (`''` for the whole schedule) and its items, by start. */
+type Group<T> = readonly [string, readonly Occurrence<T>[]];
+
+/** The groups of a rule: a dimension's keys, the keys a function gives each item (each once), or the whole schedule, even empty. */
+function groupsOf<T>(ctx: RuleContext<T>, groupBy: RuleGroupBy<T> | undefined): Group<T>[] {
+    if (groupBy === undefined) return [['', ctx.occurrences]];
+    if (typeof groupBy === 'string') return [...ctx.byKey(groupBy)];
+    const groups = new Map<string, Occurrence<T>[]>();
+    for (const occurrence of ctx.occurrences) {
+        const keys = groupBy(occurrence.item);
+        for (const key of new Set(typeof keys === 'string' ? [keys] : keys)) {
+            const list = groups.get(key) ?? [];
+            list.push(occurrence);
+            groups.set(key, list);
+        }
+    }
+    return [...groups];
+}
+
+/** The record of a group's key: only a dimension's keys have one. */
+function recordOf<T>(ctx: RuleContext<T>, groupBy: RuleGroupBy<T> | undefined, key: string): unknown {
+    return typeof groupBy === 'string' ? ctx.keyData(groupBy, key) : undefined;
+}
+
+/** The dimension a preview re-runs the rule by, key by key: only a dimension's; any other grouping is re-run whole. */
+function dimensionOf<T>(groupBy: RuleGroupBy<T> | undefined): string | undefined {
+    return typeof groupBy === 'string' ? groupBy : undefined;
+}
+
+/** A violation's key: none for the whole schedule. */
+function keyOf<T>(groupBy: RuleGroupBy<T> | undefined, key: string): string | undefined {
+    return groupBy === undefined ? undefined : key;
+}
+
+/** A lower edge that lets 0 through, so the level is reached by nothing at all. */
+function allowsZero(bound: RuleBound | undefined, inclusive: boolean): boolean {
+    if (bound === undefined) return true;
+    return typeof bound === 'number' && (inclusive ? bound <= 0 : bound < 0);
+}
+
+/** Rules already told they measure keys with no items without a key universe. */
+const warnedWithoutKeys = new WeakSet<object>();
+
 /**
- * Builds a rule from its shape: the items it selects, the dimension it groups
- * them by, what it measures (items at once, a total per period, the gap
- * between items, an item's length) and the levels that value reaches. Every
- * built-in factory with levels is a preset of this.
+ * A level reached by nothing (an empty week, a ward nobody covers) can only
+ * see the keys it is told about (UC-40): without the options' `keys` for its
+ * dimension, keys with no items are not measured, so dev mode names the rule,
+ * once.
+ */
+function warnWithoutKeys<T>(ctx: RuleContext<T>, rule: RuleDefinitionBase<T> & { levels?: RuleLevels }, groupBy: RuleGroupBy<T> | undefined): void {
+    const { levels } = rule;
+    if (typeof groupBy !== 'string' || ctx.keys(groupBy) !== undefined || warnedWithoutKeys.has(rule)) return;
+    if (levels === undefined || typeof levels === 'function' || !levels.some(level => allowsZero(level.atLeast, true) && allowsZero(level.above, false))) return;
+    warnedWithoutKeys.add(rule);
+    devWarn(`Rule "${rule.id}" has a level that a key with no items reaches, but no \`keys\` are given for "${groupBy}": keys with no items are not measured.`);
+}
+
+/**
+ * Builds a rule from its shape: the items it selects, what it groups them by,
+ * what it measures (items at once, a total, distinct values, days, a span,
+ * idle time, a balance, a streak, the gap between items, an item's length,
+ * the lead time, a ratio, or anything), over which window, and the levels
+ * that value reaches. Every built-in factory with levels is a preset of this.
  *
  * @example
  * defineRule<Shift>({ id: 'weekly-hours', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' },
@@ -219,9 +374,13 @@ function ruleBase<T>(definition: RuleDefinitionBase<T>): Omit<SchedulerRule<T>, 
  */
 export function defineRule<T>(definition: RuleDefinition<T>): SchedulerRule<T> {
     if (measures(definition, 'concurrent')) return concurrentRule(definition);
-    if (measures(definition, 'total')) return totalRule(definition);
     if (measures(definition, 'gap')) return gapRule(definition);
-    return durationRule(definition);
+    if (measures(definition, 'duration')) return durationRule(definition);
+    if (measures(definition, 'balance')) return balanceRule(definition);
+    if (measures(definition, 'streak')) return streakRule(definition);
+    if (measures(definition, 'leadTime')) return leadTimeRule(definition);
+    if (measures(definition, 'ratio')) return ratioRule(definition);
+    return windowedRule(definition);
 }
 
 /** A preset's definition fields from the built-in options every factory takes. */
@@ -359,7 +518,7 @@ interface ConcurrentReport<T> {
 }
 
 function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): SchedulerRule<T> {
-    const { groupBy: dimension, combine } = definition;
+    const { groupBy, combine } = definition;
     const { concurrent, includeEmpty = false } = definition.measure;
     const weight = concurrent === 'count' ? undefined : concurrent.weight;
     const levels = levelsOf(definition.levels);
@@ -368,7 +527,7 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
     const asGap = (level: ResolvedLevel): boolean => includeEmpty && isAbsence(level.level);
     // The levels a value reaches are chosen from all of them before they are routed, so `'highest'` reports one level per value.
     const reachedAt = (ctx: RuleContext<T>, key: string, keyLevels: readonly RuleLevel[], at: number, value: number): ResolvedLevel[] =>
-        reachedLevels(resolveLevels(keyLevels, key, at, ctx.keyData(dimension, key)), value, combine);
+        reachedLevels(resolveLevels(keyLevels, key, at, recordOf(ctx, groupBy, key)), value, combine);
     const presence = (ctx: RuleContext<T>, key: string, keyLevels: readonly RuleLevel[], list: readonly Occurrence<T>[], scan: () => AbsenceScan): ConcurrentReport<T>[] => {
         // Only too-few levels (`coverage`): no stretch can report, so none is measured.
         if (includeEmpty && keyLevels.every(isAbsence)) return [];
@@ -390,17 +549,18 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
         const message = text(ctx, concurrentKind(wording, weight), {
             key, value: formatValue(found.value, 'count', ctx.messages), bound: formatValue(wording.bound, 'count', ctx.messages), when: formatSpan(found.range, ctx.zone, ctx.locale),
         });
-        return levelViolation(ctx, definition, { ...found, key, unit: 'count', message });
+        return levelViolation(ctx, definition, { ...found, key: keyOf(groupBy, key), unit: 'count', message });
     };
     return {
         ...ruleBase(definition),
-        groupBy: dimension,
+        groupBy: dimensionOf(groupBy),
         check: ctx => {
-            const lists = new Map(ctx.byKey(dimension));
+            const lists = new Map(groupsOf(ctx, groupBy));
             let scanned: AbsenceScan | undefined;
             const scan = (): AbsenceScan => (scanned ??= absenceScan(ctx));
-            // Only a rule that measures empty time reports keys with no items.
-            const keys = includeEmpty ? groupKeys(ctx, dimension, lists) : [...lists.keys()];
+            if (includeEmpty) warnWithoutKeys(ctx, definition, groupBy);
+            // Only a rule that measures empty time reports a dimension's keys with no items.
+            const keys = includeEmpty && typeof groupBy === 'string' ? groupKeys(ctx, groupBy, lists) : [...lists.keys()];
             return keys.flatMap(key => {
                 const list = lists.get(key) ?? [];
                 const keyLevels = levels(key);
@@ -600,22 +760,27 @@ function consecutivePairs<T>(list: readonly Occurrence<T>[]): [Occurrence<T>, Oc
  * (UC-39: derived, never set): the largest fixed bound, else (no bound, one
  * that is not fixed, levels per key or per pair) a day.
  */
+/** The bounds of fixed levels, when every one is a number: none for per-key or per-pair levels, or a bound read from a record. */
+function fixedBounds(levels: RuleLevels = []): number[] {
+    if (typeof levels === 'function') return [];
+    const bounds = levels.flatMap(level => [level.atLeast, level.atMost, level.above, level.below]).filter(bound => bound !== undefined);
+    return bounds.every((bound): bound is number => typeof bound === 'number') ? bounds : [];
+}
+
 function gapLookaround<T>(definition: Defined<T, GapShape<T>>): Duration {
     // Per-pair levels leave `levels` unset: no fixed bound, so a day.
-    const { levels = [] } = definition;
-    if (typeof levels === 'function') return { days: 1 };
-    const fixed = levels.flatMap(level => [level.atLeast, level.atMost, level.above, level.below]).filter(bound => bound !== undefined);
-    return fixed.length > 0 && fixed.every(bound => typeof bound === 'number') ? { minutes: Math.max(...fixed) } : { days: 1 };
+    const bounds = fixedBounds(definition.levels);
+    return bounds.length > 0 ? { minutes: Math.max(...bounds) } : { days: 1 };
 }
 
 function gapRule<T>(definition: Defined<T, GapShape<T>>): SchedulerRule<T> {
-    const { groupBy: dimension, combine } = definition;
+    const { groupBy, combine } = definition;
     const { levelsFor } = definition.measure;
     const levels = levelsOf(definition.levels ?? []);
     const pairViolations = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
         const gap = (next.start - previous.end) / MINUTE;
         const pairLevels = levelsFor ? levelsFor(previous.item, next.item) : levels(key);
-        return reachedLevels(resolveLevels(pairLevels, key, previous.end, ctx.keyData(dimension, key)), gap, combine)
+        return reachedLevels(resolveLevels(pairLevels, key, previous.end, recordOf(ctx, groupBy, key)), gap, combine)
             .map(level => pairViolation(ctx, key, [previous, next], gap, level));
     };
     const pairViolation = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>], gap: number, level: ResolvedLevel): SchedulerViolation => {
@@ -627,10 +792,10 @@ function gapRule<T>(definition: Defined<T, GapShape<T>>): SchedulerRule<T> {
     };
     return {
         ...ruleBase(definition),
-        groupBy: dimension,
+        groupBy: dimensionOf(groupBy),
         lookaround: gapLookaround(definition),
         // Two parts of one item (cut by `during`) have no gap between them that the item could rest in.
-        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => consecutivePairs(list)
+        check: ctx => groupsOf(ctx, groupBy).flatMap(([key, list]) => consecutivePairs(list)
             .filter(([previous, next]) => previous.key !== next.key)
             .flatMap(pair => pairViolations(ctx, key, pair))),
     };
@@ -705,26 +870,325 @@ export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<
     });
 }
 
-function totalRule<T>(definition: Defined<T, TotalShape>): SchedulerRule<T> {
-    const { groupBy: dimension, combine } = definition;
-    const { period } = definition.window;
-    const unit: PeriodMeasure = definition.measure.total;
+/** A measured window of a group: the value, what it counted, and where its bounds are read. */
+interface Reading<T> extends WindowValue<T> {
+    range: Interval;
+}
+
+/** One level reached in one window, or in a run of rolling windows. */
+interface WindowReport<T> {
+    level: ResolvedLevel;
+    range: Interval;
+    value: number;
+    counted: readonly Occurrence<T>[];
+}
+
+const DAY = 24 * 60 * MINUTE;
+
+/** The unit a windowed value is in. */
+function windowUnit<T>(measure: WindowMeasure<T>): RuleUnit {
+    if (measure.total !== undefined) return totalUnit(measure.total);
+    if (measure.days !== undefined) return 'days';
+    if (measure.custom !== undefined) return 'value';
+    return measure.distinct === undefined ? 'minutes' : 'count';
+}
+
+/** Where a window counts an item unless told: time is shared out; counts and weights go where the item starts. */
+function attributionOf<T>(total: TotalOf<T> | undefined, frame: RuleWindow): RuleAttribution {
+    if (frame.attribute !== undefined) return frame.attribute;
+    return total === undefined || total === 'minutes' ? 'split' : 'start';
+}
+
+/** The periods a rule reports: each period of the view, alone or averaged with the ones before it. */
+function periodReadings<T>(frame: PeriodWindow, clock: PeriodClock, visible: Interval, read: (range: Interval) => WindowValue<T>): Reading<T>[] {
+    const { period, average } = frame;
+    return periodsIn(visible, period, clock).map(range => {
+        if (average === undefined) return { range, ...read(range) };
+        const from = widenBy({ start: range.end, end: range.end }, average, clock.zone).start;
+        const references: Interval[] = [];
+        for (let start = range.start; start >= from; start = periodStart(start - 1, period, clock)) references.unshift({ start, end: nextPeriod(start, period, clock.zone) });
+        const values = references.map(read);
+        return {
+            range: { start: references[0].start, end: range.end },
+            value: values.reduce((sum, each) => sum + each.value, 0) / references.length,
+            counted: values.flatMap(each => each.counted),
+        };
+    });
+}
+
+/** Every rolling window an item starts, or ends, a window at. */
+function rollingReadings<T>(list: readonly Occurrence<T>[], rolling: Duration, zone: string, read: (range: Interval) => WindowValue<T>): Reading<T>[] {
+    const ranges = list.flatMap(occurrence => [
+        { start: occurrence.start, end: widenBy({ start: occurrence.start, end: occurrence.start }, rolling, zone).end },
+        { start: widenBy({ start: occurrence.end, end: occurrence.end }, rolling, zone).start, end: occurrence.end },
+    ]);
+    return ranges.map(range => ({ range, ...read(range) }));
+}
+
+/** The span of what a reading counted: where a run of rolling windows is reported. */
+function countedSpan<T>(counted: readonly Occurrence<T>[]): Interval {
+    return { start: Math.min(...counted.map(part => part.start)), end: Math.max(...counted.map(part => part.end)) };
+}
+
+/** Rolling windows at one level whose counted items overlap are one run: its items, its span, its highest value. */
+function mergeRuns<T>(reports: readonly WindowReport<T>[]): WindowReport<T>[] {
+    const runs: WindowReport<T>[] = [];
+    const sorted = reports.filter(report => report.counted.length > 0).map(report => ({ ...report, range: countedSpan(report.counted) }))
+        .sort((a, b) => a.level.index - b.level.index || a.range.start - b.range.start);
+    for (const report of sorted) {
+        const last = runs.at(-1);
+        if (last?.level.index === report.level.index && report.range.start < last.range.end) {
+            const keys = new Set(last.counted.map(part => part.key));
+            last.counted = [...last.counted, ...report.counted.filter(part => !keys.has(part.key))];
+            last.range = { start: last.range.start, end: Math.max(last.range.end, report.range.end) };
+            last.value = Math.max(last.value, report.value);
+        } else {
+            runs.push({ ...report });
+        }
+    }
+    return runs.sort((a, b) => a.range.start - b.range.start || compareLevels(a.level, b.level));
+}
+
+/** Whether a rule measures a dimension's keys with no items: only when the options' `keys` say which they are. */
+function hasUniverse<T>(ctx: RuleContext<T>, groupBy: RuleGroupBy<T> | undefined): groupBy is string {
+    return typeof groupBy === 'string' && ctx.keys(groupBy) !== undefined;
+}
+
+/** The keys a windowed rule measures: with a key universe, its keys and then any other with items; else the keys with items. */
+function windowKeys<T>(ctx: RuleContext<T>, groupBy: RuleGroupBy<T> | undefined, lists: ReadonlyMap<string, unknown>): string[] {
+    return hasUniverse(ctx, groupBy) ? groupKeys(ctx, groupBy, lists) : [...lists.keys()];
+}
+
+function windowedRule<T>(definition: Defined<T, WindowedShape<T>>): SchedulerRule<T> {
+    const { groupBy, combine, measure, window: frame } = definition;
     const levels = levelsOf(definition.levels);
-    const totalViolations = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>): SchedulerViolation[] =>
-        reachedLevels(resolveLevels(levels(key), key, total.period.start, ctx.keyData(dimension, key)), total.value, combine).map(level => totalViolation(ctx, key, total, level));
-    const totalViolation = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>, level: ResolvedLevel): SchedulerViolation => {
-        const wording = limitWording(level, unit);
-        const message = text(ctx, wording.kind === 'max' ? 'perPeriod' : wording.kind, {
-            key, value: formatValue(total.value, unit, ctx.messages), bound: formatValue(wording.bound, unit, ctx.messages), when: formatDays(total.period, ctx.zone, ctx.locale),
-        });
-        return levelViolation(ctx, definition, { level, key, value: total.value, range: total.period, occurrences: total.occurrences, unit, message });
+    const unit = windowUnit(measure);
+    const attribute = attributionOf(measure.total, frame);
+    const zoneOf = (ctx: RuleContext<T>, key: string): string => ('period' in frame && typeof frame.zone === 'function' ? frame.zone(key) : ctx.zone);
+    const valueOf = (ctx: RuleContext<T>, key: string, parts: readonly Occurrence<T>[], range: Interval, zone: string): WindowValue<T> => {
+        if (measure.total !== undefined) return totalOf(parts, measure.total);
+        if (measure.distinct !== undefined) {
+            const field = measure.distinct;
+            return distinctOf(parts, item => ctx.get(item, field));
+        }
+        if (measure.days !== undefined) return daysOf(parts, zone);
+        if (measure.span !== undefined) return spanOf(parts);
+        if (measure.idleGap !== undefined) return idleOf(parts);
+        return { value: measure.custom(ctx, keyOf(groupBy, key), range), counted: parts };
+    };
+    const readings = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], measureEmpty: boolean): Reading<T>[] => {
+        const zone = zoneOf(ctx, key);
+        const read = (range: Interval): WindowValue<T> => valueOf(ctx, key, partsIn(list, range, attribute), range, zone);
+        if ('rolling' in frame) return rollingReadings(list, frame.rolling, zone, read);
+        const found = periodReadings(frame, { zone, weekStartsOn: ctx.weekStartsOn }, ctx.visible, read);
+        // Without a key universe, a window with nothing in it is not measured: it reads 0 only where keys say who is absent.
+        return measureEmpty ? found : found.filter(reading => reading.counted.length > 0);
+    };
+    const reportsOf = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], measureEmpty: boolean): WindowReport<T>[] => {
+        const reports = readings(ctx, key, list, measureEmpty).flatMap(reading =>
+            reachedLevels(resolveLevels(levels(key), key, reading.range.start, recordOf(ctx, groupBy, key)), reading.value, combine).map(level => ({ level, ...reading })));
+        return 'rolling' in frame ? mergeRuns(reports) : reports;
+    };
+    const report = (ctx: RuleContext<T>, key: string, found: WindowReport<T>): SchedulerViolation => {
+        const when = 'rolling' in frame ? formatSpan(found.range, ctx.zone, ctx.locale) : formatDays(found.range, ctx.zone, ctx.locale);
+        return measuredViolation(ctx, definition, { level: found.level, key: keyOf(groupBy, key), value: found.value, range: found.range, occurrences: found.counted, unit, when });
     };
     return {
         ...ruleBase(definition),
-        groupBy: dimension,
-        lookaround: (range, clock) => periodRange(range, period, clock),
-        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) =>
-            periodTotals(list, period, unit, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn }).flatMap(total => totalViolations(ctx, key, total))),
+        groupBy: dimensionOf(groupBy),
+        lookaround: windowLookaround(frame),
+        check: ctx => {
+            warnWithoutKeys(ctx, definition, groupBy);
+            const lists = new Map(groupsOf(ctx, groupBy));
+            // The whole schedule is always one group; a dimension's keys with no items are measured with a key universe.
+            const measureEmpty = groupBy === undefined || hasUniverse(ctx, groupBy);
+            return windowKeys(ctx, groupBy, lists).flatMap(key => reportsOf(ctx, key, lists.get(key) ?? [], measureEmpty).map(found => report(ctx, key, found)));
+        },
+    };
+}
+
+/**
+ * How far a windowed rule reads beyond the view (UC-39: derived): a rolling
+ * window's length either side; the whole periods the view touches, back to
+ * the first period an average reads; a day more either side for a key's own
+ * zone, whose periods start up to a day from the display zone's.
+ */
+function windowLookaround(frame: RuleWindow): RuleLookaround {
+    if ('rolling' in frame) {
+        const { rolling } = frame;
+        return (range, clock) => widenBy(range, rolling, clock.zone);
+    }
+    const { period, average, zone } = frame;
+    return (range, clock) => {
+        const whole = periodRange(range, period, clock);
+        const start = average === undefined ? whole.start : periodStart(widenBy(whole, average, clock.zone).start, period, clock);
+        const slack = typeof zone === 'function' ? DAY : 0;
+        return { start: start - slack, end: whole.end + slack };
+    };
+}
+
+// ── Balance, streaks, lead time, ratios ──
+
+/** The middle value (the mean of the two middle ones for an even count). */
+function median(values: readonly number[]): number {
+    const sorted = [...values].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function balanceRule<T>(definition: Defined<T, BalanceShape<T>>): SchedulerRule<T> {
+    const { groupBy, combine, window: frame } = definition;
+    const { of } = definition.measure.balance;
+    const levels = levelsOf(definition.levels);
+    const unit = totalUnit(of);
+    const attribute = attributionOf(of, frame);
+    const periodReports = (ctx: RuleContext<T>, keys: readonly string[], lists: ReadonlyMap<string, readonly Occurrence<T>[]>, period: Interval): SchedulerViolation[] => {
+        const totals = keys.map(key => totalOf(partsIn(lists.get(key) ?? [], period, attribute), of));
+        const middle = median(totals.map(total => total.value));
+        return keys.flatMap((key, index) => {
+            const { value: total, counted } = totals[index];
+            const value = Math.abs(total - middle);
+            const when = formatDays(period, ctx.zone, ctx.locale);
+            return reachedLevels(resolveLevels(levels(key), key, period.start, recordOf(ctx, groupBy, key)), value, combine)
+                .map(level => measuredViolation(ctx, definition, { level, key, value, range: period, occurrences: counted, unit, when }));
+        });
+    };
+    return {
+        ...ruleBase(definition),
+        groupBy: dimensionOf(groupBy),
+        lookaround: (range, clock) => periodRange(range, frame.period, clock),
+        // Keys are compared period by period in the display zone: each key's total against the median of all of them.
+        check: ctx => {
+            const lists = new Map(groupsOf(ctx, groupBy));
+            const keys = windowKeys(ctx, groupBy, lists);
+            const periods = periodsIn(ctx.visible, frame.period, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn });
+            const found = periods.flatMap(period => periodReports(ctx, keys, lists, period));
+            // Reported key by key, period by period, as the other windowed rules are.
+            return keys.flatMap(key => found.filter(violation => violation.key === key));
+        },
+    };
+}
+
+/** Runs of consecutive items `accepts` takes; an item it refuses ends a run. */
+function itemRuns<T>(items: readonly Occurrence<T>[], accepts: (item: T) => boolean): Occurrence<T>[][] {
+    let run: Occurrence<T>[] = [];
+    const runs = [run];
+    for (const occurrence of items) {
+        if (accepts(occurrence.item)) {
+            run.push(occurrence);
+        } else {
+            run = [];
+            runs.push(run);
+        }
+    }
+    return runs.filter(run => run.length > 0);
+}
+
+/** Runs of consecutive days of the zone on which an item starts (`items` by start), each with its days and items. */
+function dayRuns<T>(items: readonly Occurrence<T>[], zone: string): { days: Set<number>; items: Occurrence<T>[] }[] {
+    const runs: { days: Set<number>; last: number; items: Occurrence<T>[] }[] = [];
+    for (const occurrence of items) {
+        const day = startOfDay(occurrence.start, zone);
+        const run = runs.at(-1);
+        // The same day or the next one continues the run.
+        if (run !== undefined && day <= addDays(run.last, 1, zone)) {
+            run.days.add(day);
+            run.last = day;
+            run.items.push(occurrence);
+        } else {
+            runs.push({ days: new Set([day]), last: day, items: [occurrence] });
+        }
+    }
+    return runs;
+}
+
+/** Far enough either side to read a whole run a level can flag: a month, or a day more than the largest fixed bound. */
+function streakLookaround(levels: RuleLevels): Duration {
+    return { days: Math.max(30, ...fixedBounds(levels)) + 1 };
+}
+
+function streakRule<T>(definition: Defined<T, StreakShape<T>>): SchedulerRule<T> {
+    const { groupBy, combine } = definition;
+    const { unit: step, when = () => true } = definition.measure.streak;
+    const levels = levelsOf(definition.levels);
+    const unit: RuleUnit = step === 'day' ? 'days' : 'count';
+    const runsOf = (ctx: RuleContext<T>, list: readonly Occurrence<T>[]): { value: number; items: Occurrence<T>[] }[] => {
+        const items = firstParts(list);
+        if (step === 'item') return itemRuns(items, when).map(run => ({ value: run.length, items: run }));
+        return dayRuns(items.filter(occurrence => when(occurrence.item)), ctx.zone).map(run => ({ value: run.days.size, items: run.items }));
+    };
+    const keyStreaks = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] => runsOf(ctx, list).flatMap(({ value, items }) => {
+        const range = countedSpan(items);
+        const when = formatSpan(range, ctx.zone, ctx.locale);
+        return reachedLevels(resolveLevels(levels(key), key, range.start, recordOf(ctx, groupBy, key)), value, combine)
+            .map(level => measuredViolation(ctx, definition, { level, key: keyOf(groupBy, key), value, range, occurrences: items, unit, when }));
+    });
+    return {
+        ...ruleBase(definition),
+        groupBy: dimensionOf(groupBy),
+        lookaround: streakLookaround(definition.levels),
+        check: ctx => groupsOf(ctx, groupBy).flatMap(([key, list]) => keyStreaks(ctx, key, list)),
+    };
+}
+
+function leadTimeRule<T>(definition: Defined<T, LeadTimeShape>): SchedulerRule<T> {
+    const { id, combine, levels } = definition;
+    return {
+        ...ruleBase(definition),
+        perItem: true,
+        check: ctx => itemLengths(ctx.occurrences).flatMap(({ occurrence, range }) => {
+            const minutes = (range.start - ctx.now) / MINUTE;
+            const when = formatSpan(range, ctx.zone, ctx.locale);
+            // The lead time changes with `now`; the item and level do not, so the instance stays the same one.
+            return reachedLevels(resolveLevels(levels, '', range.start, undefined), minutes, combine).map(level => measuredViolation(ctx, definition, {
+                level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', when, instanceId: `${id}|${level.index}|${occurrence.key}`,
+            }));
+        }),
+    };
+}
+
+/** The latest report at a level, the one a run at that level continues. */
+function latestAt<T>(reports: readonly WindowReport<T>[], index: number): WindowReport<T> | undefined {
+    for (let at = reports.length - 1; at >= 0; at--) {
+        if (reports[at].level.index === index) return reports[at];
+    }
+    return undefined;
+}
+
+function ratioRule<T>(definition: Defined<T, RatioShape<T>>): SchedulerRule<T> {
+    const { groupBy, combine } = definition;
+    const { numerator, denominator } = definition.measure.ratio;
+    const levels = levelsOf(definition.levels);
+    const ratioOf = (active: readonly Occurrence<T>[]): number | undefined => {
+        const items = firstParts(active);
+        const below = items.filter(occurrence => denominator(occurrence.item)).length;
+        return below === 0 ? undefined : items.filter(occurrence => numerator(occurrence.item)).length / below;
+    };
+    const keyReports = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): WindowReport<T>[] => {
+        const reports: WindowReport<T>[] = [];
+        // An instant (a zero-length item) holds no time to staff.
+        for (const stretch of segments(list).filter(each => each.end > each.start)) {
+            const value = ratioOf(stretch.active);
+            if (value === undefined) continue;
+            for (const level of reachedLevels(resolveLevels(levels(key), key, stretch.start, recordOf(ctx, groupBy, key)), value, combine)) {
+                const last = latestAt(reports, level.index);
+                // A run continues while the ratio holds: the next stretch at the same level and value.
+                if (last?.range.end === stretch.start && last.value === value) {
+                    last.range = { start: last.range.start, end: stretch.end };
+                    last.counted = firstParts([...last.counted, ...stretch.active]);
+                } else {
+                    reports.push({ level, range: { start: stretch.start, end: stretch.end }, value, counted: firstParts(stretch.active) });
+                }
+            }
+        }
+        return reports;
+    };
+    return {
+        ...ruleBase(definition),
+        groupBy: dimensionOf(groupBy),
+        check: ctx => groupsOf(ctx, groupBy).flatMap(([key, list]) => keyReports(ctx, key, list).map(found => measuredViolation(ctx, definition, {
+            level: found.level, key: keyOf(groupBy, key), value: found.value, range: found.range, occurrences: found.counted, unit: 'ratio', when: formatSpan(found.range, ctx.zone, ctx.locale),
+        }))),
     };
 }
 

@@ -1264,3 +1264,74 @@ this branch out of a spec other agents edit.
   - `splitAt` is O(stretches × hours): about 320 ms for a mixed-level
     `includeEmpty` rule over a year (the reviewer's measurement). The presets
     are not affected (`coverage` measures no stretches).
+
+#### Task 8e — measures, windows, keys and `groupBy`
+
+Decisions (spec gaps filled with the smallest reasonable behaviour):
+
+- *Zero needs a key universe.* A windowed rule measures a dimension's key
+  with no items, or a window with nothing in it, only when the options'
+  `keys` list that dimension. Without `keys` it measures only windows that
+  hold items. Without `groupBy`, the whole schedule is one group, and it is
+  always measured, empty windows included.
+- *Warning when there is no universe.* Dev mode warns once per rule object
+  when a dimension-grouped rule has a level that 0 reaches and no `keys` are
+  given. A level reaches 0 when it has no lower edge, or a numeric lower
+  bound ≤ 0 (`above` < 0). Concurrent rules warn only with `includeEmpty`.
+- *Key order* with a universe is the universe's order, then keys that have
+  items. This is the same `groupKeys` the concurrent rule uses. In a preview
+  it is filtered to the compared keys.
+- *Attribution* defaults to `start` for counts and weights, and to `split`
+  for everything else.
+- *Rolling windows.* The candidate windows are [item start, +D) and
+  [item end − D, item end). Per level, windows whose counted items overlap
+  merge into one run. A run's range is its counted span and its value is the
+  largest it reaches. The lookaround is D on each side.
+- *Averages.* Each visible period is averaged with the reference periods that
+  end with it, an empty period counting as 0. The violation's range is the
+  whole reference span. The lookaround reaches back to the first reference
+  period.
+- *Balance* compares each period of the display zone against the median over
+  the keys. With `keys`, a key with nothing counts as 0.
+- *Streaks.*
+  - `day`: consecutive days of the display zone on which a matching item
+    starts.
+  - `item`: consecutive matching items; a non-matching item ends the run.
+  - Items cut by `during` count once.
+  - The lookaround is a month, or a day more than the largest fixed bound.
+- *Lead time* is (first part start − `now`) in minutes. It is checked per
+  item, with instanceId `id|level|item`, so the violation stays the same
+  instance as `now` moves on.
+- *Ratio.*
+  - It is read on instant stretches. A stretch with a zero denominator has no
+    ratio and is skipped.
+  - Contiguous stretches at the same level and value form one run, so a
+    hand-over inside the run does not split it.
+  - Period-window ratios are deferred: the API types `window` as `'instant'`
+    only.
+- *Key zone.* `window.zone` as a function moves a key's period boundaries.
+  The lookaround widens by a day on each side, so a key's period that reaches
+  into the view is read whole.
+- *`rule.groupBy`* is set only for a string `groupBy`. A function or no
+  grouping makes a preview re-run the rule whole.
+- *Units:* `minutes`, `count`, `days`, `ratio`, and `value` for `custom`.
+  Messages use the window's days for periods and the exact span otherwise.
+  A rule without `groupBy` uses an empty key in the message.
+- *Folded duplication.* `totalRule` and `periodTotals` are replaced by the
+  windowed core: `maxPerPeriod` is a preset over it, and `measurePerPeriod`
+  reads `partsIn` and `totalOf`. `widenBy` in `rules.ts` is the one Duration
+  widening that `ruleRange` and the windows share.
+
+Spec bugs:
+
+- `RulePeriod` gains `'year'` (UC-38 lists yearly limits, §3.1 did not).
+- The fixture helper `berlin(day, hour)` has a fixed +01:00 offset. Rows
+  after 29 March (CEST) spell the offset out instead.
+
+Mutation check: 26 mutants, 25 killed. The survivor is equivalent: dropping
+`rule.groupBy` from a windowed rule only changes how a preview splits the
+re-run (whole instead of per key). The diff is the same, because the
+universe-only keys appear on both sides. The first pass had 7 more survivors:
+empty windows without keys, warn-once, a lower bound of 0, key-zone slack,
+the message key, measurePerPeriod count attribution, and idle overlap. Each
+became a row in an existing test.

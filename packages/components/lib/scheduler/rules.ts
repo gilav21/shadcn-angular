@@ -301,8 +301,18 @@ export function ruleRange<T>(rule: Pick<SchedulerRule<T>, 'lookaround'>, options
     const { range, zone } = options;
     if (lookaround === undefined) return range;
     if (typeof lookaround === 'function') return lookaround(range, { zone, weekStartsOn: weekStartOf(options) });
-    const days = (lookaround.weeks ?? 0) * 7 + (lookaround.days ?? 0);
-    const extra = ((lookaround.hours ?? 0) * 60 + (lookaround.minutes ?? 0)) * MINUTE;
+    return widenBy(range, lookaround, zone);
+}
+
+/**
+ * `range` widened by a duration either side: weeks and days as calendar
+ * days of the zone (a DST day is still a day), then hours and minutes.
+ *
+ * @example widenBy(range, { days: 7 }, 'Europe/Berlin') // a week before and after
+ */
+export function widenBy(range: Interval, duration: Duration, zone: string): Interval {
+    const days = (duration.weeks ?? 0) * 7 + (duration.days ?? 0);
+    const extra = ((duration.hours ?? 0) * 60 + (duration.minutes ?? 0)) * MINUTE;
     return { start: addDays(range.start, -days, zone) - extra, end: addDays(range.end, days, zone) + extra };
 }
 
