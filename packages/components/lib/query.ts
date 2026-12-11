@@ -729,6 +729,11 @@ function describeValue(value: unknown): string {
     return value === null ? 'null' : `a ${typeof value}`;
 }
 
+/** Whether a value read from storage or a request is a query tree: a group {@link queryShapeProblem} finds nothing wrong with. */
+export function isQueryShape(value: unknown): value is QueryGroup {
+    return isObject(value) && (value as { type?: unknown }).type === 'group' && queryShapeProblem(value as QueryGroup) === null;
+}
+
 function ruleShapeProblem(rule: unknown): string | null {
     if (typeof rule !== 'object' || rule === null) return `Not a query: a rule is ${describeValue(rule)}`;
     const { type, field, operator } = rule as Partial<Record<'type' | 'field' | 'operator', unknown>>;

@@ -233,6 +233,16 @@ describe('ui-query-builder — editing (T-8)', () => {
         await settle(fixture);
         expect(fixture.componentInstance.query()).toEqual(expect.objectContaining({ type: 'group', id: 'root', rules: [expect.objectContaining({ value: 'Grace' })] }));
 
+        // A served condition may carry no type: it renders and edits as a condition, never walked as a group.
+        const untyped = { field: 'name', operator: 'contains', value: 'ada' } as unknown as QueryCondition;
+        fixture.componentInstance.query.set(group('and', [untyped, cond('name', 'contains', 'lin')]));
+        await settle(fixture);
+        const edited = all(fixture, '[data-slot="query-value"] input')[1] as HTMLInputElement;
+        edited.value = 'Linus';
+        edited.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        expect(fixture.componentInstance.query().rules.map((rule) => (rule.type === 'group' ? null : rule.value))).toEqual(['ada', 'Linus']);
+
         // A query bound back without ids after every edit (a `?q=` URL round trip drops them) keeps its rows:
         // re-reading the same tree gives the same ids, so the text box is not re-created and keeps focus.
         const withoutIds = (query: QueryGroup): QueryGroup =>

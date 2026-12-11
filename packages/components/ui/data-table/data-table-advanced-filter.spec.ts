@@ -261,6 +261,19 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.advancedFilterGroup().rules).toEqual([]);
     expect(warned).toHaveBeenCalledWith('[ui-data-table] advancedFilter: Not a query: a group needs a list of rules. The filter filters nothing.');
     warned.mockRestore();
+    // Such a tree is not saved, so the rest of the view still restores.
+    expect(component.getViewState().advancedFilter).toBeNull();
+    expect(component.applyViewState(component.getViewState())).toBe(true);
+
+    // A tree the table filters by comes back from its own token: a server's, with numeric ids and no rule types.
+    const served = { type: 'group', combinator: 'and', rules: [{ id: 7, field: 'amount', operator: 'gt', value: 1000 }] } as unknown as QueryGroup;
+    component.advancedFilter.set(served);
+    fixture.detectChanges();
+    expect(ids()).toEqual(['INV-1', 'INV-3']);
+    const token = component.getViewState();
+    component.advancedFilter.set(null);
+    expect(component.applyViewState(token)).toBe(true);
+    expect(component.advancedFilter()).toEqual(served);
   });
 
   it('the toolbar popover holds a ui-query-builder over the derived fields, and what the user builds there filters the table', async () => {

@@ -38,12 +38,8 @@
   }
 
   @for (rule of group().rules; track rule.id) {
-    @if (rule.type === 'condition') {
-      <ui-query-condition
-        [condition]="rule"
-        (removed)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
-      />
-    } @else {
+    <!-- A rule is a group only by its type, as the evaluator reads it: a served condition may carry none. -->
+    @if (rule.type === 'group') {
       <ui-query-group
         class="ms-2 @sm:ms-4"
         [group]="rule"
@@ -59,6 +55,11 @@
           (clicked)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
         ><ui-icon name="x" size="xs" /></ui-button>
       </ui-query-group>
+    } @else {
+      <ui-query-condition
+        [condition]="rule"
+        (removed)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
+      />
     }
   }
 

@@ -26,7 +26,7 @@ import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "..
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
-import { compileQuery, countConditions, emptyQuery, queryShapeProblem, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
+import { compileQuery, countConditions, emptyQuery, isQueryShape, queryShapeProblem, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
@@ -4011,7 +4011,8 @@ export class DataTableComponent<T>
       sort: this.sortState(),
       sortStates: this.multiSortState(),
       columnFilters: this.columnFilters(),
-      advancedFilter: this.advancedFilter(),
+      // Only a tree its own reader accepts: one that is no query would make applyViewState refuse the whole token.
+      advancedFilter: isQueryShape(this.advancedFilter()) ? this.advancedFilter() : null,
       globalFilter: this.globalFilter(),
       pagination: this.paginationState(),
     };

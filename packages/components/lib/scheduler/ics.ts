@@ -102,14 +102,23 @@ function exactDuration(milliseconds: number): string {
     return `${milliseconds < 0 ? '-' : ''}PT${Math.abs(Math.round(milliseconds / SECOND))}S`;
 }
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(.+))?$/;
-const ISO_TIME = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+// The spellings toEpoch reads too: `t` / `z` in either case, an offset with or without its colon.
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T(.+))?$/i;
+const ISO_TIME = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(\D.*)?$/;
+const ISO_ZONE = /^(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+/** The date and, when given, time halves of an ISO date or date-time; a RangeError for anything else. */
+function isoParts(iso: string): [RegExpExecArray, RegExpExecArray | undefined] {
+    const date = ISO_DATE.exec(iso);
+    const time = date?.[4] === undefined ? undefined : (ISO_TIME.exec(date[4]) ?? null);
+    const zoneRead = time?.[4] === undefined || ISO_ZONE.test(time[4]);
+    if (!date || time === null || !zoneRead) throw new RangeError(`"${iso}" is not an ISO 8601 date or date-time`);
+    return [date, time];
+}
 
 /** Reads one of `SchedulerEvent`'s date forms; an instant is shown in `zone` when the event names one. */
 function stampOfIso(iso: string, zone: string | undefined, allDay: boolean): Stamp {
-    const date = ISO_DATE.exec(iso);
-    const time = date?.[4] === undefined ? undefined : ISO_TIME.exec(date[4]);
-    if (!date || (date[4] !== undefined && !time)) throw new RangeError(`"${iso}" is not an ISO 8601 date or date-time`);
+    const [date, time] = isoParts(iso);
     const fields = [date[1], date[2], date[3], time?.[1], time?.[2], time?.[3]].filter(field => field !== undefined).map(Number);
     const wall = wallEpoch(fields, iso);
     if (allDay || !time) return { kind: 'date', epoch: Math.floor(wall / DAY) * DAY };
@@ -124,7 +133,7 @@ function stampOfIso(iso: string, zone: string | undefined, allDay: boolean): Sta
  * DTSTART carries the TZID. Without a zone the instant is written in UTC.
  */
 function instantStamp(wall: number, offset: string, zone: string | undefined): Stamp {
-    const minutesEast = offset === 'Z' ? 0 : Number(`${offset[0]}1`) * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6)));
+    const minutesEast = offset.length === 1 ? 0 : Number(`${offset[0]}1`) * (Number(offset.slice(1, 3)) * 60 + Number(offset.slice(-2)));
     const instant = wall - minutesEast * MINUTE;
     return zone === undefined ? { kind: 'utc', epoch: instant } : { kind: 'zoned', epoch: instant, zone };
 }

@@ -28,7 +28,8 @@ function withUniqueIds(rule: QueryRule, seen: Set<string>, path: string): QueryR
     const id = rule.id !== undefined && !seen.has(rule.id) ? rule.id : positionalId(path, seen);
     const keep = id === rule.id;
     seen.add(id);
-    if (rule.type === 'condition') return keep ? rule : { ...rule, id };
+    // A rule is a group only by its type, as the evaluator reads it: a served condition may carry none.
+    if (rule.type !== 'group') return keep ? rule : { ...rule, id };
     const rules = rule.rules.map((r, i) => withUniqueIds(r, seen, `${path}.${i}`));
     return keep && rules.every((r, i) => r === rule.rules[i]) ? rule : { ...rule, id, rules };
 }
@@ -72,7 +73,7 @@ export function removeRule(root: QueryGroup, id: string): QueryGroup {
 
 function mapRule(rule: QueryRule, id: string, edit: (rule: QueryRule) => QueryRule): QueryRule {
     if (rule.id === id) return edit(rule);
-    if (rule.type === 'condition') return rule;
+    if (rule.type !== 'group') return rule;
     const rules = rule.rules.map((r) => mapRule(r, id, edit));
     return rules.every((r, i) => r === rule.rules[i]) ? rule : { ...rule, rules };
 }

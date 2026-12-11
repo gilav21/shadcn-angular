@@ -1,4 +1,4 @@
-import { isMissing, isQueryOperator, queryShapeProblem, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryRule } from '../../lib/query';
+import { isMissing, isQueryOperator, isQueryShape, queryShapeProblem, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -822,12 +822,13 @@ function pruneGroup(group: QueryGroup, path: readonly number[], dropped: Readonl
     const rules: QueryRule[] = [];
     group.rules.forEach((rule, i) => {
         const here = [...path, i];
-        if (rule.type === 'condition') {
-            if (!dropped.has(here.join('.'))) rules.push(rule);
+        // A rule is a group only by its type, as the evaluator reads it: a served condition may carry none.
+        if (rule.type === 'group') {
+            const kept = pruneGroup(rule, here, dropped);
+            if (kept.rules.length > 0) rules.push(kept);
             return;
         }
-        const kept = pruneGroup(rule, here, dropped);
-        if (kept.rules.length > 0) rules.push(kept);
+        if (!dropped.has(here.join('.'))) rules.push(rule);
     });
     const unchanged = rules.length === group.rules.length && rules.every((rule, i) => rule === group.rules[i]);
     return unchanged ? group : { ...group, rules };
@@ -923,21 +924,6 @@ export function migrateLegacyAdvancedFilter(filter: unknown): QueryGroup | null 
     return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter) : undefined;
 }
 
-const optionalOf = (value: unknown, type: 'string' | 'boolean'): boolean => value === undefined || typeof value === type;
-
-/** A rule in the shape `validateQuery` and the builder walk: a condition with a field and operator, or a group. */
-function isQueryRuleShape(rule: unknown): rule is QueryRule {
-    if (!isRecord(rule) || !optionalOf(rule['id'], 'string')) return false;
-    if (rule['type'] === 'group') return isQueryGroupShape(rule);
-    return rule['type'] === 'condition' && typeof rule['field'] === 'string' && typeof rule['operator'] === 'string';
-}
-
-function isQueryGroupShape(group: unknown): group is QueryGroup {
-    if (!isRecord(group) || group['type'] !== 'group' || !optionalOf(group['not'], 'boolean')) return false;
-    const { combinator, rules } = group;
-    return (combinator === 'and' || combinator === 'or') && Array.isArray(rules) && rules.every(isQueryRuleShape);
-}
-
 /**
  * A version-2 token's advanced filter, checked as a version-1 one is: `null`
  * (or a missing key) is no filter, a query tree is itself, and anything else
@@ -947,7 +933,8 @@ function isQueryGroupShape(group: unknown): group is QueryGroup {
  */
 export function readAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
     if (filter == null) return null;
-    return isQueryGroupShape(filter) ? filter : undefined;
+    // The one shape the table filters by: a tree it accepts from a binding must come back from its own token.
+    return isQueryShape(filter) ? filter : undefined;
 }
 
 /**

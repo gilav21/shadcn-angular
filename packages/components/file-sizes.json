@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 21085,
-      "lines": 373
+      "bytes": 21874,
+      "lines": 386
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 263149,
-      "lines": 6962
+      "bytes": 263324,
+      "lines": 6963
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19358,
@@ -1794,8 +1794,8 @@
       "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 38055,
-      "lines": 1010
+      "bytes": 37386,
+      "lines": 997
     },
     "data-table/index.ts": {
       "bytes": 616,
@@ -4410,8 +4410,8 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 39763,
-      "lines": 689
+      "bytes": 40467,
+      "lines": 699
     },
     "query-builder/query-builder.component.ts": {
       "bytes": 12756,
@@ -4434,8 +4434,8 @@
       "lines": 265
     },
     "query-builder/query-builder.tree.ts": {
-      "bytes": 5167,
-      "lines": 111
+      "bytes": 5264,
+      "lines": 112
     },
     "query-builder/query-field-label.directive.ts": {
       "bytes": 582,
@@ -4466,8 +4466,8 @@
       "lines": 15
     },
     "query-builder/sub/query-group.component.html": {
-      "bytes": 2969,
-      "lines": 76
+      "bytes": 3076,
+      "lines": 77
     },
     "query-builder/sub/query-group.component.ts": {
       "bytes": 2580,
@@ -7692,8 +7692,8 @@
       "lines": 480
     },
     "query.ts": {
-      "bytes": 37828,
-      "lines": 840
+      "bytes": 38159,
+      "lines": 845
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,
@@ -7712,12 +7712,12 @@
       "lines": 14
     },
     "scheduler/ics.spec.ts": {
-      "bytes": 27418,
-      "lines": 435
+      "bytes": 27523,
+      "lines": 436
     },
     "scheduler/ics.ts": {
-      "bytes": 39429,
-      "lines": 785
+      "bytes": 39896,
+      "lines": 794
     },
     "scheduler/index.ts": {
       "bytes": 337,
