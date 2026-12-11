@@ -13,6 +13,7 @@ import {
     output,
     Renderer2,
     signal,
+    untracked,
 } from '@angular/core';
 import { AbstractControl, NG_VALIDATORS, NgControl, ValidationErrors, Validator } from '@angular/forms';
 import { InputComponent } from './input';
@@ -86,6 +87,9 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
     /** What the field held when the last user edit was settled: the control echoing it back is not a write to format. */
     private userText: string | null = null;
     private validatorChanged: () => void = () => { };
+    private wasEnforced = false;
+    /** False until the first format is done: `unmaskedChange` must not fire from inside the view's first check. */
+    private ready = false;
     private readonly destroyValues: (() => void)[] = [];
 
     // Map of mask definitions
@@ -100,8 +104,12 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
         // Only a mask that is enforced can change what is valid; refreshing otherwise would re-run every
         // subscriber of the control for nothing each time a country switches the mask.
         effect(() => {
-            if (this.requireComplete()) this.layout();
-            this.validatorChanged();
+            const enforced = this.requireComplete();
+            if (enforced) this.layout();
+            untracked(() => {
+                if (enforced || this.wasEnforced) this.validatorChanged();
+                this.wasEnforced = enforced;
+            });
         });
     }
 
@@ -116,6 +124,7 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
 
         this.setupListeners();
         this.formatInitialValue();
+        this.ready = true;
     }
 
     ngOnDestroy(): void {
@@ -165,7 +174,14 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
 
     private formatModelValue(): void {
         const current: unknown = this.ngControl?.value;
-        if (typeof current !== 'string' || current === '' || current === this.userText) return;
+        if (this.userText !== null && current === this.userText) return;
+        // Any other write is the form's: an echo is only the one that follows a user edit.
+        this.userText = null;
+        if (current === '' || current === null || current === undefined) {
+            this.record(this.fill('', false));
+            return;
+        }
+        if (typeof current !== 'string') return;
         const rendered = this.render(this.fill(current, false));
         this.record(rendered.slots);
         if (rendered.text === current) return;
@@ -219,7 +235,7 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
         const before = this.unmaskedValue();
         this.slots.set(slots);
         const after = this.unmaskedValue();
-        if (after !== before) this.unmaskedChange.emit(after);
+        if (this.ready && after !== before) this.unmaskedChange.emit(after);
     }
 
     private isComplete(slots: readonly string[]): boolean {
