@@ -42,6 +42,14 @@ export interface RuleMessages {
     unassigned: Message;
     /** Touches a block marking (`label` is the marking). */
     blocked: Message;
+    /** A pair rule broken (`label` is the rule). */
+    paired: Message;
+    /** A key not allowed on an item (`key` is the key). */
+    notEligible: Message;
+    /** Too few items covering one (`value` the fewest at once, `bound` the minimum). */
+    uncovered: Message;
+    /** A change rule refuses a change (`label` is the rule). */
+    changeRefused: Message;
     /** A rule threw (`label` is the rule, `value` the error). */
     ruleFailed: Message;
     /** Unit words for durations: `8 h 30 min`. */
@@ -62,6 +70,10 @@ const EN: RuleMessages = {
     outsideWindows: p => `${p.key}: outside the available hours, ${p.when}`,
     unassigned: p => `No ${p.label} assigned, ${p.when}`,
     blocked: p => `Blocked by ${p.label}, ${p.when}`,
+    paired: p => `${p.label}, ${p.when}`,
+    notEligible: p => `${p.key} is not eligible, ${p.when}`,
+    uncovered: p => `${p.value} of at least ${p.bound} covering, ${p.when}`,
+    changeRefused: p => `${p.label}: change not allowed, ${p.when}`,
     ruleFailed: p => `Rule ${p.label} failed: ${p.value}`,
     hours: 'h',
     minutes: 'min',
@@ -80,6 +92,10 @@ const HE: RuleMessages = {
     outsideWindows: p => `${p.key}: מחוץ לשעות הזמינות, ${p.when}`,
     unassigned: p => `לא שובץ ${p.label}, ${p.when}`,
     blocked: p => `חסום על ידי ${p.label}, ${p.when}`,
+    paired: p => `${p.label}, ${p.when}`,
+    notEligible: p => `${p.key} אינו מתאים, ${p.when}`,
+    uncovered: p => `${p.value} מתוך ${p.bound} לפחות בכיסוי, ${p.when}`,
+    changeRefused: p => `${p.label}: השינוי אינו מותר, ${p.when}`,
     ruleFailed: p => `הכלל ${p.label} נכשל: ${p.value}`,
     hours: 'ש׳',
     minutes: 'דק׳',
@@ -98,6 +114,10 @@ const AR: RuleMessages = {
     outsideWindows: p => `${p.key}: خارج ساعات التوفر، ${p.when}`,
     unassigned: p => `لم يُعيَّن ${p.label}، ${p.when}`,
     blocked: p => `محظور بسبب ${p.label}، ${p.when}`,
+    paired: p => `${p.label}، ${p.when}`,
+    notEligible: p => `${p.key} غير مؤهل، ${p.when}`,
+    uncovered: p => `${p.value} من ${p.bound} على الأقل للتغطية، ${p.when}`,
+    changeRefused: p => `${p.label}: التغيير غير مسموح، ${p.when}`,
     ruleFailed: p => `فشلت القاعدة ${p.label}: ${p.value}`,
     hours: 'س',
     minutes: 'د',
@@ -116,6 +136,10 @@ const DE: RuleMessages = {
     outsideWindows: p => `${p.key}: außerhalb der verfügbaren Zeiten, ${p.when}`,
     unassigned: p => `Kein ${p.label} zugewiesen, ${p.when}`,
     blocked: p => `Blockiert durch ${p.label}, ${p.when}`,
+    paired: p => `${p.label}, ${p.when}`,
+    notEligible: p => `${p.key} ist nicht geeignet, ${p.when}`,
+    uncovered: p => `${p.value} von mindestens ${p.bound} zur Abdeckung, ${p.when}`,
+    changeRefused: p => `${p.label}: Änderung nicht erlaubt, ${p.when}`,
     ruleFailed: p => `Regel ${p.label} fehlgeschlagen: ${p.value}`,
     hours: 'Std.',
     minutes: 'Min.',
@@ -134,6 +158,10 @@ const FR: RuleMessages = {
     outsideWindows: p => `${p.key} : en dehors des heures disponibles, ${p.when}`,
     unassigned: p => `Aucun ${p.label} attribué, ${p.when}`,
     blocked: p => `Bloqué par ${p.label}, ${p.when}`,
+    paired: p => `${p.label}, ${p.when}`,
+    notEligible: p => `${p.key} n'est pas éligible, ${p.when}`,
+    uncovered: p => `${p.value} sur au moins ${p.bound} pour la couverture, ${p.when}`,
+    changeRefused: p => `${p.label} : modification non autorisée, ${p.when}`,
     ruleFailed: p => `La règle ${p.label} a échoué : ${p.value}`,
     hours: 'h',
     minutes: 'min',
@@ -152,6 +180,10 @@ const ES: RuleMessages = {
     outsideWindows: p => `${p.key}: fuera del horario disponible, ${p.when}`,
     unassigned: p => `Sin ${p.label} asignado, ${p.when}`,
     blocked: p => `Bloqueado por ${p.label}, ${p.when}`,
+    paired: p => `${p.label}, ${p.when}`,
+    notEligible: p => `${p.key} no es apto, ${p.when}`,
+    uncovered: p => `${p.value} de al menos ${p.bound} de cobertura, ${p.when}`,
+    changeRefused: p => `${p.label}: cambio no permitido, ${p.when}`,
     ruleFailed: p => `La regla ${p.label} falló: ${p.value}`,
     hours: 'h',
     minutes: 'min',
@@ -170,6 +202,10 @@ const JA: RuleMessages = {
     outsideWindows: p => `${p.key}: 対応時間外です（${p.when}）`,
     unassigned: p => `${p.label} が割り当てられていません（${p.when}）`,
     blocked: p => `${p.label} によりブロックされています（${p.when}）`,
+    paired: p => `${p.label}（${p.when}）`,
+    notEligible: p => `${p.key} は対象外です（${p.when}）`,
+    uncovered: p => `カバー ${p.value}（最低 ${p.bound}）（${p.when}）`,
+    changeRefused: p => `${p.label}: この変更は許可されていません（${p.when}）`,
     ruleFailed: p => `ルール ${p.label} が失敗しました: ${p.value}`,
     hours: '時間',
     minutes: '分',
@@ -188,6 +224,10 @@ const ZH: RuleMessages = {
     outsideWindows: p => `${p.key}：不在可用时间内，${p.when}`,
     unassigned: p => `未分配${p.label}，${p.when}`,
     blocked: p => `被 ${p.label} 阻止，${p.when}`,
+    paired: p => `${p.label}，${p.when}`,
+    notEligible: p => `${p.key} 不符合条件，${p.when}`,
+    uncovered: p => `覆盖 ${p.value}（至少 ${p.bound}），${p.when}`,
+    changeRefused: p => `${p.label}：不允许此更改，${p.when}`,
     ruleFailed: p => `规则 ${p.label} 失败：${p.value}`,
     hours: '小时',
     minutes: '分钟',
@@ -206,6 +246,10 @@ const RU: RuleMessages = {
     outsideWindows: p => `${p.key}: вне доступного времени, ${p.when}`,
     unassigned: p => `Не назначено: ${p.label}, ${p.when}`,
     blocked: p => `Заблокировано: ${p.label}, ${p.when}`,
+    paired: p => `${p.label}, ${p.when}`,
+    notEligible: p => `${p.key} не подходит, ${p.when}`,
+    uncovered: p => `${p.value} из минимум ${p.bound} для покрытия, ${p.when}`,
+    changeRefused: p => `${p.label}: изменение не разрешено, ${p.when}`,
     ruleFailed: p => `Правило ${p.label} не выполнено: ${p.value}`,
     hours: 'ч',
     minutes: 'мин',
@@ -224,6 +268,10 @@ const PT: RuleMessages = {
     outsideWindows: p => `${p.key}: fora do horário disponível, ${p.when}`,
     unassigned: p => `Nenhum ${p.label} atribuído, ${p.when}`,
     blocked: p => `Bloqueado por ${p.label}, ${p.when}`,
+    paired: p => `${p.label}, ${p.when}`,
+    notEligible: p => `${p.key} não é elegível, ${p.when}`,
+    uncovered: p => `${p.value} de pelo menos ${p.bound} de cobertura, ${p.when}`,
+    changeRefused: p => `${p.label}: alteração não permitida, ${p.when}`,
     ruleFailed: p => `A regra ${p.label} falhou: ${p.value}`,
     hours: 'h',
     minutes: 'min',

@@ -8,11 +8,11 @@
  * refuses, both as gates. Framework-free, so a server runs the same hooks.
  */
 import { applySchedulerChange } from './changes';
-import type { SchedulerBatchChange, SchedulerChange } from './changes';
+import type { RuleOverride, SchedulerBatchChange, SchedulerChange } from './changes';
 import { devWarn, schedulerDevMode } from './dev';
 import { intersects } from './markings';
 import type { Interval } from './markings';
-import { validateSchedule } from './rules';
+import { diffViolations, judgeChange, validateSchedule } from './rules';
 import type { SchedulerViolation, ValidateScheduleOptions } from './rules';
 
 /** When a hook runs: `gate` before the change commits, `enter`/`leave`/`move` after. */
@@ -41,6 +41,18 @@ export interface RuleActionContext<T> {
     announce(message: string): void;
     /** Asks the user; resolves to their answer. */
     confirm(message: string): Promise<boolean>;
+    /** Asks the user for a reason (an override's); resolves to what they wrote, or undefined when they gave none. */
+    prompt(message: string): Promise<string | undefined>;
+    /** Who makes the change: the host's `user`. */
+    readonly user?: unknown;
+}
+
+/** What a gate gets: a hook's context, and the change's override of this instance. */
+export interface RuleGateContext<T> extends RuleActionContext<T> {
+    /** The override the change carries for this instance (`change.meta.overrides`, or the options' `overrides`). */
+    readonly override?: RuleOverride;
+    /** Records that this instance was overridden (with the user's reason, or the carried override), for `change.meta.overrides`. */
+    recordOverride(override?: Pick<RuleOverride, 'reason' | 'user'>): void;
 }
 
 /** An action's hooks; each is optional. */
@@ -55,7 +67,7 @@ export interface RuleActionHandler<T> {
      * new one, so `enter` and `leave` stay paired by id.
      */
     move?(ctx: RuleActionContext<T>): void | Promise<void>;
-    gate?(ctx: RuleActionContext<T>): RuleGateResult | Promise<RuleGateResult>;
+    gate?(ctx: RuleGateContext<T>): RuleGateResult | Promise<RuleGateResult>;
 }
 
 /** A plain function is shorthand for `{ enter }`. */
@@ -83,17 +95,41 @@ export function defineRuleActions<T>(actions: Readonly<Record<string, RuleAction
     return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, typeof action === 'function' ? { enter: action } : action]));
 }
 
-function builtinActions<T>(): RuleActionRegistry<T> {
+function refuse<T>(ctx: RuleActionContext<T>): RuleGateResult {
+    ctx.announce(ctx.violation.message);
+    return 'block';
+}
+
+/**
+ * The built-in `override` gate (UC-46). An override the change carries (a
+ * server reading `change.meta.overrides`) passes only when `canOverride`
+ * agrees. Otherwise `canOverride` lets the change through outright, or the
+ * user's reason does; either is recorded for the server and for audit.
+ */
+async function overrideGate<T>(ctx: RuleGateContext<T>, host: RuleActionHost<T>): Promise<RuleGateResult> {
+    const allowed = (await host.canOverride?.(ctx)) ?? false;
+    if (ctx.override !== undefined) {
+        if (!allowed) return refuse(ctx);
+        ctx.recordOverride(ctx.override);
+        return 'allow';
+    }
+    if (allowed) {
+        ctx.recordOverride();
+        return 'allow';
+    }
+    const reason = (await ctx.prompt(ctx.violation.message))?.trim();
+    if (!reason) return refuse(ctx);
+    ctx.recordOverride({ reason });
+    return 'allow';
+}
+
+function builtinActions<T>(host: RuleActionHost<T>): RuleActionRegistry<T> {
     return {
         mark: {},
         notify: { enter: ctx => ctx.toast(ctx.violation.message) },
         confirm: { gate: async ctx => ((await ctx.confirm(ctx.violation.message)) ? 'allow' : 'block') },
-        block: {
-            gate: ctx => {
-                ctx.announce(ctx.violation.message);
-                return 'block';
-            },
-        },
+        block: { gate: refuse },
+        override: { gate: ctx => overrideGate(ctx, host) },
     };
 }
 
@@ -163,6 +199,12 @@ export interface RuleActionHost<T> {
     announce?(message: string): void;
     /** Asks the user. Without it (a server) `confirm` lets the change through: the client asked already. */
     confirm?(message: string): boolean | Promise<boolean>;
+    /** Asks the user for a reason. Without it (a server) no reason is given, so `override` refuses unless `canOverride` allows. */
+    prompt?(message: string): string | undefined | Promise<string | undefined>;
+    /** Whether this user may override this level instance outright; on a server, whether it accepts the override the change carries. */
+    canOverride?(ctx: RuleGateContext<T>): boolean | Promise<boolean>;
+    /** Who makes the change, for change rules and overrides. */
+    user?: unknown;
 }
 
 /** One hook to run: an action of a level instance in a phase. */
@@ -247,6 +289,8 @@ interface HostCalls {
     toast(message: string): void;
     announce(message: string): void;
     confirm(message: string): Promise<boolean>;
+    prompt(message: string): Promise<string | undefined>;
+    readonly user?: unknown;
 }
 
 function hostCalls<T>(host: RuleActionHost<T>): HostCalls {
@@ -254,6 +298,8 @@ function hostCalls<T>(host: RuleActionHost<T>): HostCalls {
         toast: message => host.toast?.(message),
         announce: message => host.announce?.(message),
         confirm: async message => (host.confirm ? host.confirm(message) : true),
+        prompt: async message => host.prompt?.(message),
+        user: host.user,
     };
 }
 
@@ -262,16 +308,55 @@ async function runHook<T>(registry: RuleActionRegistry<T>, job: HookJob<T>, call
     await registry[job.action][phase]?.({ ...calls, violation, previous, change, phase, apply });
 }
 
-/** The first entering level a gate refuses, if any: gates run in order and stop at the first `block`. */
-async function refusal<T>(entering: readonly SchedulerViolation[], change: SchedulerChange<T>, registry: RuleActionRegistry<T>, calls: HostCalls): Promise<SchedulerViolation | undefined> {
-    const refuse = (): Promise<boolean> => Promise.resolve(false);
+/** One gate that ran on a change: the level instance, the action and what it decided. */
+export interface RuleGateRecord {
+    violation: SchedulerViolation;
+    action: string;
+    decision: RuleGateResult;
+}
+
+/** What the gates of a change decided: the gates that ran, the instance that refused it, and the overrides that let it through. */
+interface Verdict {
+    gates: RuleGateRecord[];
+    refusedBy?: SchedulerViolation;
+    overrides: RuleOverride[];
+}
+
+/** What gates a change: the handlers, the host's calls and the overrides the change carries. */
+interface Gatekeeper<T> {
+    registry: RuleActionRegistry<T>;
+    calls: HostCalls;
+    given: readonly RuleOverride[];
+}
+
+const overrideFor = (given: readonly RuleOverride[], violation: SchedulerViolation): RuleOverride | undefined =>
+    given.find(override => override.instanceId === violation.instanceId && override.rule === violation.ruleId);
+
+/** Runs the gates of the levels a change reaches, in order, stopping at the first `block`. */
+async function runGates<T>(entering: readonly SchedulerViolation[], change: SchedulerChange<T>, keeper: Gatekeeper<T>): Promise<Verdict> {
+    const verdict: Verdict = { gates: [], overrides: [] };
+    const noApply = (): Promise<boolean> => Promise.resolve(false);
     for (const violation of entering) {
+        const record = (override?: Pick<RuleOverride, 'reason' | 'user'>): void => {
+            verdict.overrides.push({ instanceId: violation.instanceId, rule: violation.ruleId, reason: override?.reason, user: override?.user ?? keeper.calls.user });
+        };
+        const ctx: RuleGateContext<T> = { ...keeper.calls, violation, change, phase: 'gate', apply: noApply, override: overrideFor(keeper.given, violation), recordOverride: record };
         for (const action of violation.actions) {
-            const decision = await registry[action]?.gate?.({ ...calls, violation, change, phase: 'gate', apply: refuse });
-            if (decision === 'block') return violation;
+            const gate = keeper.registry[action]?.gate;
+            if (gate === undefined) continue;
+            const decision = await gate(ctx);
+            verdict.gates.push({ violation, action, decision });
+            if (decision === 'block') return { ...verdict, refusedBy: violation, overrides: [] };
         }
     }
-    return undefined;
+    return verdict;
+}
+
+/** The overrides a change carries: `applyWithRules` puts them on the change it returns. */
+const overridesOf = <T>(change: SchedulerChange<T>): readonly RuleOverride[] => change.meta?.overrides ?? [];
+
+function gatekeeper<T>(host: RuleActionHost<T>, given: readonly RuleOverride[]): Gatekeeper<T> {
+    return { registry: { ...builtinActions<T>(host), ...host.actions }, calls: hostCalls(host), given };
 }
 
 /**
@@ -292,7 +377,7 @@ export async function runRuleActions<T>(
     change: SchedulerChange<T>,
     options: RuleActionHost<T> & { apply?(change: SchedulerChange<T>): boolean | Promise<boolean> },
 ): Promise<void> {
-    const registry: RuleActionRegistry<T> = { ...builtinActions<T>(), ...options.actions };
+    const registry: RuleActionRegistry<T> = { ...builtinActions<T>(options), ...options.actions };
     checkActions(touched(transitions), registry);
     const calls = hostCalls(options);
     const apply = async (next: SchedulerChange<T>): Promise<boolean> => (options.apply ? options.apply(next) : false);
@@ -323,12 +408,26 @@ export interface RuleActionResult<T> {
 /** How deep a chain of changes made by actions may run hooks (UC-33). */
 const MAX_DEPTH = 3;
 
-/** A change checked against the rules: what it starts and ends, and whether a gate refused it. */
-interface Step<T> {
+/** A change checked against the rules: what it starts and ends, what its change rules say, and what its gates decided. */
+interface Step<T> extends Verdict {
     items: readonly T[];
     violations: readonly SchedulerViolation[];
+    /** What the change rules report about this change: they gate it but are never stored. */
+    judged: readonly SchedulerViolation[];
     transitions: RuleTransitions;
-    refusedBy?: SchedulerViolation;
+}
+
+/**
+ * Applies `next` to `from` and checks it: the stored levels it starts or
+ * makes worse, and every change-rule level it reaches, run their gates.
+ */
+async function checkStep<T>(from: readonly T[], before: readonly SchedulerViolation[], next: SchedulerChange<T>, options: RuleActionOptions<T>, keeper: Gatekeeper<T>): Promise<Step<T>> {
+    const after = applySchedulerChange(from, next, options.adapter);
+    const violations = validateSchedule(after, options).violations;
+    const judged = judgeChange(from, after, next, options);
+    checkActions([...violations, ...judged], keeper.registry);
+    const verdict = await runGates([...gated(before, violations), ...judged], next, keeper);
+    return { items: after, violations, judged, transitions: ruleTransitions(before, violations), ...verdict };
 }
 
 /** The running state of one `applyWithRules` call. */
@@ -342,6 +441,8 @@ interface Session<T> {
     pending: Promise<unknown>;
     /** Set when `applyWithRules` has returned: a later `apply` is not applied. */
     closed: boolean;
+    /** The overrides that let the changes through. */
+    overrides: RuleOverride[];
 }
 
 /**
@@ -360,15 +461,9 @@ interface Session<T> {
  * if (result.allowed && result.change) { bookings.set([...result.items]); undoStack.push(result.change); }
  */
 export async function applyWithRules<T>(items: readonly T[], change: SchedulerChange<T>, options: RuleActionOptions<T>): Promise<RuleActionResult<T>> {
-    const registry: RuleActionRegistry<T> = { ...builtinActions<T>(), ...options.actions };
-    const calls = hostCalls(options);
-    const step = async (from: readonly T[], before: readonly SchedulerViolation[], next: SchedulerChange<T>): Promise<Step<T>> => {
-        const after = applySchedulerChange(from, next, options.adapter);
-        const violations = validateSchedule(after, options).violations;
-        checkActions(violations, registry);
-        const transitions = ruleTransitions(before, violations);
-        return { items: after, violations, transitions, refusedBy: await refusal(gated(before, violations), next, registry, calls) };
-    };
+    const keeper = gatekeeper(options, overridesOf(change));
+    const { registry, calls } = keeper;
+    const step = (from: readonly T[], before: readonly SchedulerViolation[], next: SchedulerChange<T>): Promise<Step<T>> => checkStep(from, before, next, options, keeper);
     const start = validateSchedule(items, options).violations;
     checkActions(start, registry);
     const first = await step(items, start, change);
@@ -401,7 +496,8 @@ export async function applyWithRules<T>(items: readonly T[], change: SchedulerCh
         } while (settled !== session.pending);
     }
     session.closed = true;
-    return { allowed: true, items: session.items, change: { kind: 'batch', changes: session.applied }, transitions: session.transitions, refusedBy: [] };
+    const meta = session.overrides.length > 0 ? { meta: { overrides: session.overrides } } : {};
+    return { allowed: true, items: session.items, change: { kind: 'batch', changes: session.applied, ...meta }, transitions: session.transitions, refusedBy: [] };
 }
 
 /** Records a change a hook applied, and queues its hooks unless the chain is already too deep. */
@@ -409,6 +505,7 @@ function commit<T>(session: Session<T>, result: Step<T>, change: SchedulerChange
     session.items = result.items;
     session.violations = result.violations;
     session.applied.push(change);
+    session.overrides.push(...result.overrides);
     session.transitions = {
         enter: [...session.transitions.enter, ...result.transitions.enter],
         leave: [...session.transitions.leave, ...result.transitions.leave],
@@ -420,4 +517,48 @@ function commit<T>(session: Session<T>, result: Step<T>, change: SchedulerChange
     } else if (jobs.length > 0) {
         devWarn(`Rule action "${parent.action}" applied a change whose actions did not run: the chain of changes is deeper than ${MAX_DEPTH} (does it re-trigger itself?).`);
     }
+}
+
+/** Options of `validateChange`: the rules' options, the host (no `confirm` or `prompt` on a server) and the overrides to judge. */
+export interface ValidateChangeOptions<T> extends RuleActionOptions<T> {
+    /** Overrides to judge; default the ones the change carries in `meta.overrides`. */
+    overrides?: readonly RuleOverride[];
+}
+
+/** What `validateChange` decided. */
+export interface ChangeValidation {
+    /** False when a gate refused the change. */
+    allowed: boolean;
+    /** The violations the change adds, its change rules' included. */
+    violationsAdded: SchedulerViolation[];
+    violationsRemoved: SchedulerViolation[];
+    /** Every gate that ran, in order, up to the one that refused. */
+    gates: RuleGateRecord[];
+    /** The level instances the change starts, ends and moves: what `runRuleActions` runs after the write. */
+    transitions: RuleTransitions;
+    /** The instance whose gate refused the change: empty when allowed. */
+    refusedBy: SchedulerViolation[];
+    /** The overrides that let the change through, to store with it. */
+    overrides: RuleOverride[];
+}
+
+/**
+ * Checks a change the way the scheduler does, on a server, before writing it
+ * (UC-51): the same violations, the same gates (a carried override passes
+ * only when the server's own `canOverride` agrees) and the same transitions.
+ * It runs no `enter`, `leave` or `move` hook: write the change, then pass
+ * `transitions` to `runRuleActions`.
+ *
+ * @example
+ * const verdict = await validateChange(stored, change, { adapter, rules, range, timeZone, user, canOverride: ctx => isManager(user) });
+ * if (!verdict.allowed) throw new SchedulerRuleRejection(verdict.refusedBy);
+ */
+export async function validateChange<T>(items: readonly T[], change: SchedulerChange<T>, options: ValidateChangeOptions<T>): Promise<ChangeValidation> {
+    const keeper = gatekeeper(options, options.overrides ?? overridesOf(change));
+    const before = validateSchedule(items, options).violations;
+    checkActions(before, keeper.registry);
+    const step = await checkStep(items, before, change, options, keeper);
+    const { added, removed } = diffViolations(before, step.violations);
+    const refusedBy = step.refusedBy === undefined ? [] : [step.refusedBy];
+    return { allowed: refusedBy.length === 0, violationsAdded: [...added, ...step.judged], violationsRemoved: removed, gates: step.gates, transitions: step.transitions, refusedBy, overrides: step.overrides };
 }

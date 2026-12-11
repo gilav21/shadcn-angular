@@ -11,88 +11,13 @@ import type { Occurrence } from './occurrences';
 import { MINUTE, daysOf, distinctOf, firstParts, idleOf, keysIn, nextPeriod, partsReader, periodRange, periodStart, periodsIn, segments, spanOf, totalOf, totalUnit } from './rule-measures';
 import type { PeriodClock, PartsReader, PeriodMeasure, RuleAttribution, RulePeriod, Segment, TotalOf, WindowValue } from './rule-measures';
 import { devWarn } from './dev';
+import { base, consecutivePairs, dimensionOf, groupsOf, keyOf, levelViolation, recordOf, text, withMessage } from './rule-kit';
+import type { BuiltinRuleOptions, MessageKind, Reached, RuleDefaults, RuleGroupBy } from './rule-kit';
 import { compareLevels, formatDays, formatMinutes, formatSpan, formatValue, levelEdge, reachedLevels, resolveLevels, widenBy } from './rules';
 import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleCombine, RuleContext, RuleLevel, RuleLookaround, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
-import type { RuleMessageParams, RuleMessages } from './rules.locales';
 import { addDays, startOfDay, zonedParts } from './zoned';
 
-/** Options every built-in rule takes. */
-export interface BuiltinRuleOptions<T> {
-    /** Default: the factory name and its dimension, e.g. `noDoubleBooking:worker`. */
-    id?: string;
-    label?: string;
-    /** Default `'warning'` (`'error'` for `respectBlocks`). */
-    severity?: SchedulerSeverity;
-    /** Default `['mark']`. */
-    actions?: readonly RuleAction[];
-    /** Replaces the default message. */
-    message?: string | ((violation: SchedulerViolation) => string);
-    /** Only items of these types count. */
-    types?: readonly string[];
-    /** Only items this accepts count. */
-    when?: (item: T) => boolean;
-    /** Counts only inside these windows: items are cut to them (UC-36). */
-    during?: readonly SchedulerWindow[];
-    /** Which reached levels apply: the highest (default) or all (UC-35). */
-    combine?: RuleCombine;
-}
-
-type MessageKind = Exclude<keyof RuleMessages, 'hours' | 'minutes'>;
-type Override = RuleLevel['message'];
-
-/** The rule fields every factory fills the same way. */
-function base<T>(options: BuiltinRuleOptions<T>, id: string): Omit<SchedulerRule<T>, 'check'> {
-    return { id: options.id ?? id, label: options.label, severity: options.severity, actions: options.actions, types: options.types, when: options.when, during: options.during };
-}
-
-function text<T>(ctx: RuleContext<T>, kind: MessageKind, params: Partial<RuleMessageParams>): string {
-    return ctx.messages[kind]({ key: '', value: '', bound: '', when: '', label: '', ...params });
-}
-
-/** The first given override (a level's, then the rule's) replaces the default message. */
-function withMessage(violation: SchedulerViolation, ...overrides: Override[]): SchedulerViolation {
-    const override = overrides.find(candidate => candidate !== undefined);
-    if (override === undefined) return violation;
-    return { ...violation, message: typeof override === 'string' ? override : override(violation) };
-}
-
-/** A value that reached a level: what a levelled violation is built from. */
-interface Reached<T> {
-    level: ResolvedLevel;
-    key: string | undefined;
-    value: number;
-    range: Interval;
-    occurrences: readonly Occurrence<T>[];
-    unit: RuleUnit;
-    message: string;
-    /** The dimension of `key`, when the rule's own `groupBy` does not name it. */
-    dimension?: string;
-    /** The bound named in the violation; default: the level's edge. */
-    bound?: number;
-    instanceId?: string;
-}
-
-/** What a levelled violation falls back to when its level gives no message (its actions fall back to the rule's). */
-type RuleDefaults = Pick<BuiltinRuleOptions<unknown>, 'message'>;
-
-function levelViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, reached: Reached<T>): SchedulerViolation {
-    const { level } = reached;
-    const violation = ctx.violation({
-        message: reached.message,
-        occurrences: reached.occurrences,
-        key: reached.key,
-        range: reached.range,
-        value: reached.value,
-        bound: reached.bound ?? levelEdge(level),
-        unit: reached.unit,
-        severity: level.level.severity,
-        actions: level.level.actions,
-        level: { index: level.index, label: level.level.label },
-        instanceId: reached.instanceId,
-        dimension: reached.dimension,
-    });
-    return withMessage(violation, level.level.message, options.message);
-}
+export type { BuiltinRuleOptions, RuleGroupBy } from './rule-kit';
 
 /** A measured value at a level, worded against the level's bound: "4 of max 3", "below the minimum of 16 h". */
 function measuredViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, found: Omit<Reached<T>, 'message' | 'unit'> & { unit: RuleUnit; when: string }): SchedulerViolation {
@@ -132,14 +57,6 @@ export interface RuleDefinitionBase<T> {
     /** Replaces the default message of a level that has no message of its own. */
     message?: string | ((violation: SchedulerViolation) => string);
 }
-
-/**
- * What a rule groups items by (UC-37): a dimension's keys, a key (or keys)
- * computed from the item (`${ward}/${role}`), or, omitted, the whole schedule
- * as one group (licences, a budget). Only a dimension has a key universe and
- * key records.
- */
-export type RuleGroupBy<T> = string | ((item: T) => string | readonly string[]);
 
 /** Calendar periods of a zone: the display zone's, or each key's own (a worker's). */
 export interface PeriodWindow {
@@ -316,40 +233,6 @@ function levelsOf(levels: RuleLevels): (key: string) => readonly RuleLevel[] {
 function ruleBase<T>(definition: RuleDefinitionBase<T>): Omit<SchedulerRule<T>, 'check'> {
     const { select = {} } = definition;
     return { id: definition.id, label: definition.label, actions: definition.actions, types: select.types, when: select.when, during: select.during };
-}
-
-/** One group of a rule: its key (`''` for the whole schedule) and its items, by start. */
-type Group<T> = readonly [string, readonly Occurrence<T>[]];
-
-/** The groups of a rule: a dimension's keys, the keys a function gives each item (each once), or the whole schedule, even empty. */
-function groupsOf<T>(ctx: RuleContext<T>, groupBy: RuleGroupBy<T> | undefined): Group<T>[] {
-    if (groupBy === undefined) return [['', ctx.occurrences]];
-    if (typeof groupBy === 'string') return [...ctx.byKey(groupBy)];
-    const groups = new Map<string, Occurrence<T>[]>();
-    for (const occurrence of ctx.occurrences) {
-        const keys = groupBy(occurrence.item);
-        for (const key of new Set(typeof keys === 'string' ? [keys] : keys)) {
-            const list = groups.get(key) ?? [];
-            list.push(occurrence);
-            groups.set(key, list);
-        }
-    }
-    return [...groups];
-}
-
-/** The record of a group's key: only a dimension's keys have one. */
-function recordOf<T>(ctx: RuleContext<T>, groupBy: RuleGroupBy<T> | undefined, key: string): unknown {
-    return typeof groupBy === 'string' ? ctx.keyData(groupBy, key) : undefined;
-}
-
-/** The dimension a preview re-runs the rule by, key by key: only a dimension's; any other grouping is re-run whole. */
-function dimensionOf<T>(groupBy: RuleGroupBy<T> | undefined): string | undefined {
-    return typeof groupBy === 'string' ? groupBy : undefined;
-}
-
-/** A violation's key: none for the whole schedule. */
-function keyOf<T>(groupBy: RuleGroupBy<T> | undefined, key: string): string | undefined {
-    return groupBy === undefined ? undefined : key;
 }
 
 const zeroPasses = {
@@ -770,17 +653,6 @@ export type MinGapOptions<T> = MinGapBase<T> & (
         levels: readonly RuleLevel[];
     }
 );
-
-/** Each item with the item before it, when they do not overlap (an overlap is a double booking, not a gap). */
-function consecutivePairs<T>(list: readonly Occurrence<T>[]): [Occurrence<T>, Occurrence<T>][] {
-    const pairs: [Occurrence<T>, Occurrence<T>][] = [];
-    let previous: Occurrence<T> | undefined;
-    for (const occurrence of list) {
-        if (previous && occurrence.start >= previous.end) pairs.push([previous, occurrence]);
-        if (!previous || occurrence.end > previous.end) previous = occurrence;
-    }
-    return pairs;
-}
 
 /** The bounds of fixed levels, when every one is a number: none for per-key or per-pair levels, or a bound read from a record. */
 function fixedBounds(levels: RuleLevels = []): number[] {

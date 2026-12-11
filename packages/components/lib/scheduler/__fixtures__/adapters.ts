@@ -6,6 +6,7 @@
 import { defineSchedulerAdapter } from '../adapter';
 import type { SchedulerPatch } from '../adapter';
 import type { Appt } from './clinic-appointments';
+import type { Booking } from './plant-and-theatre';
 import type { Shift } from './hospital-roster';
 import type { Lecture } from './university-timetable';
 
@@ -74,5 +75,15 @@ export const apptAdapter = defineSchedulerAdapter<Appt>({
     title: 'patientName',
     type: 'kind',
     dimensions: { doctor: 'doctor' },
+    timeShape: 'epoch',
+});
+
+export const bookingAdapter = defineSchedulerAdapter<Booking>({
+    id: 'id',
+    start: 'start',
+    end: 'end',
+    title: 'kind',
+    type: 'kind',
+    dimensions: { resource: 'resource' },
     timeShape: 'epoch',
 });

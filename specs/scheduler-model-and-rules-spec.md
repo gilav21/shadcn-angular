@@ -1493,3 +1493,136 @@ became a row in an existing test.
   - **Benchmark after round 3** (median, §3.2 shape): day count 7.8 ms, week
     minutes 11.9 ms, whole-schedule rolling 13.9 ms, worker rolling 7-day
     11.1 ms, daily 17-week average 40.6 ms.
+
+#### Task 8f — pair rules, change rules, `override`, `validateChange`
+
+Decisions (spec gaps filled with the smallest reasonable behaviour):
+
+- *Files.* The pair rules are in `rule-pairs.ts` and the change rules in
+  `rule-changes.ts`. `validateChange` lives in `rule-actions.ts` beside
+  `applyWithRules`, because both run one shared step: apply, evaluate, judge,
+  gate. §3.5 put it in `rule-changes.ts`. The helpers the factories share
+  (grouping, levelled violations, messages, consecutive pairs) moved from
+  `rules-builtin.ts` into `rule-kit.ts`. The barrel does not export it;
+  `rules-builtin.ts` re-exports `BuiltinRuleOptions` and `RuleGroupBy`.
+- *Pair levels.* A pair rule's value is the number of broken pairs in a
+  **run**: the broken pairs of one group whose broken time overlaps. That is
+  the overlap of the two items for `overlapPairs`, and both items' span for
+  `consecutive`. The default level is `atLeast: 1` at the rule's severity.
+  `linked` and `eligible` report one pair per violation (value 1).
+  `coveredBy`'s value is the fewest covering items at once during the item,
+  so its default level is `below: min`, like `coverage`.
+- *`overlapPairs`* calls `conflict(a, b)` once per overlapping pair, `a`
+  starting no later than `b`. Pairs are found inside the per-key active set
+  (the §3.2 sweep), so there is no n² pair list. Parts of one item (cut by
+  `during`) are counted once per item pair.
+- *`consecutive`* uses the gap rule's definition of "next": the next item
+  that starts after the latest end so far, overlaps excluded. The spec gave
+  no reach, so `within` (default one day) bounds it: a late on Friday and an
+  early on Monday do not follow each other. `within` is also the lookaround.
+- *`linked`.*
+  - `gap` is required (spec signature).
+  - The distance is measured from the earlier item's end to the later item's
+    start, as calendar durations in the display zone.
+  - `order: 'after'` also requires the item to start after the linked one
+    ends.
+  - The lookaround is the sum of the two bounds. A linked item the rule
+    cannot find within it is not judged: an unknown link is not a broken
+    one.
+  - A recurring linked item is judged against its occurrence nearest the
+    item.
+- *`eligible`* is per item, grouped by its dimension. `eligibleKeys(options,
+  item, keys, record)` is the picker's check: the same `allowed` function, so
+  the two cannot disagree.
+- *`coveredBy`.* A cover counts only while it overlaps the item. The
+  lookaround is a day, so a cover that starts before the view is still seen.
+  Without `groupBy`, any cover in the schedule counts (a pool).
+- *Change rules are `SchedulerRule`s with a `judge` hook and a `check` that
+  returns nothing.* One rules list serves load, preview and server. On load
+  nothing runs (UC-42). `judge` runs:
+  - in `previewChange`, from the delta's removed and added occurrences paired
+    by key;
+  - in `applyWithRules` and `validateChange`, from the items placed before
+    and after, through `judgeChange`.
+
+  It sees each occurrence whose time or item changed, created ones and
+  deleted ones included.
+- *Change-rule input.* §3.1's example reads `before.start` and `onlyWhen`
+  reads `before.status`, so `before` and `after` cannot both be the item `T`.
+  `ChangeRuleInput` gives the touched occurrences (`Occurrence<T>`, with
+  `start` and `item`), typed so at least one is present. `onlyWhen`'s
+  predicate gets the item.
+- *Change-rule defaults.* Severity is `error` and actions are `['block']`.
+  `actions: ['override']` makes the rule overridable. `instanceId` is
+  `rule|level|occurrence key`, the same on the client and the server.
+- *Presets.*
+  - `freezeBefore` judges the stored start (`before`), so a new item is not
+    frozen.
+  - `lockPast` refuses changing an item that has started, and creating or
+    moving one to start in the past.
+  - `onlyWhen` judges the stored item; a new item is always allowed.
+- *`override`* is a built-in gate, and gates get a `RuleGateContext`: the
+  override the change carries for this instance, and `recordOverride`. The
+  host gains `prompt`, `canOverride` and `user`. The gate:
+  - When the change carries an override, it passes only if the host's
+    `canOverride` agrees. This is the server's check.
+  - Otherwise `canOverride` lets the change through outright, or a
+    non-blank reason from `prompt` does.
+  - Every pass is recorded as `{ instanceId, rule, reason, user }`.
+
+  `applyWithRules` puts the records on the batch it returns
+  (`change.meta.overrides`). `validateChange` reads them from
+  `change.meta.overrides`, or from `options.overrides` when given.
+  `SchedulerChange` gains `meta`. Inverting a change drops `meta`, because an
+  undo is a change of its own.
+- *`validateChange`* returns `{ allowed, violationsAdded, violationsRemoved,
+  gates, transitions, refusedBy, overrides }`. Its transitions are the
+  existing `enter`, `leave` and `move`. UC-51's `update` is task 8g
+  (instances with `update`). `diffViolations`, the preview's identity rule,
+  is exported for it.
+
+Spec bugs:
+
+- `validateChange` is in `rule-actions.ts`, not `rule-changes.ts` (see Files).
+- UC-41's `linked` signature has a required `gap`, but its description
+  allows order-only prerequisites. Kept required: an order-only link would
+  have no lookaround to find its linked item.
+- T-37's "maintenance overlaps nothing while production jobs stack" and "a
+  surgery without an anaesthetist" had no fixture. They are
+  `__fixtures__/plant-and-theatre.ts`, with `bookingAdapter`.
+- *Pair rules take no `during`.* A pair is of whole items. With parts, an
+  item could pair with itself (a night cut in two follows itself).
+- *Carried overrides* are read from the change's own `meta`, where
+  `applyWithRules` puts them. The parts of a nested batch are not searched.
+
+Implementation notes:
+
+- T-37 has 8 tests (`rule-pairs.spec.ts`) and T-38 has 4
+  (`rule-changes.spec.ts`). All 262 scheduler tests pass. Every changed lib
+  file has 100% coverage, `rule-kit.ts` included.
+- Coverage gaps were closed with input classes, not by testing code paths:
+  - an anaesthetist pool without `groupBy`;
+  - a lab against a weekly lecture, so the nearest class counts, on either
+    side;
+  - a manager's outright override;
+  - a change rule that throws;
+  - creating an item in the past.
+
+  Code that only an impossible input could reach was removed instead:
+  gate-only fields moved to `RuleGateContext`, and runs became time-merged.
+- **Mutation check:** 30 mutants. 19 were killed on the first run. The 11
+  survivors each named an untested class, now a row:
+  - touching items do not overlap;
+  - two separate conflicts in one job are two runs;
+  - a follow-up starting during the visit breaks `order: 'after'`;
+  - a cover that left before the view still counts;
+  - reassigning a frozen shift without moving it;
+  - a change rule limited by `when`;
+  - `onlyWhen` reads the stored item;
+  - a blank override reason;
+  - `violationsAdded` holds the change rules' violations;
+  - overrides passed apart from the change;
+  - the recorded user of a carried override.
+
+  The 11th (pairing an item with itself) went with `during`. All 29
+  remaining mutants are now killed.

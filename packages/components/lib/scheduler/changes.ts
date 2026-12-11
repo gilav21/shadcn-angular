@@ -23,6 +23,24 @@ export type SchedulerScope = 'this' | 'following' | 'all';
 /** What the user asked for. */
 export type SchedulerChangeKind = 'create' | 'update' | 'delete';
 
+/** A rule level a change was let past although it refused it (UC-46): who, why, and which instance. */
+export interface RuleOverride {
+    /** The level instance overridden (`SchedulerViolation.instanceId`). */
+    readonly instanceId: string;
+    /** The rule's id. */
+    readonly rule: string;
+    /** What the user gave as the reason; none when `canOverride` allowed it outright. */
+    readonly reason?: string;
+    /** Who overrode it: the `user` the change was made as. */
+    readonly user?: unknown;
+}
+
+/** What travels with a change for audit and for the server. */
+export interface SchedulerChangeMeta {
+    /** The rule levels overridden to let the change through, for the server to accept or refuse (`validateChange`). */
+    readonly overrides?: readonly RuleOverride[];
+}
+
 /**
  * A change of some items, as data. Applying it replaces the items of `before`
  * with the items of `after` that share their id, removes the others and adds
@@ -38,12 +56,14 @@ export interface SchedulerItemChange<T> {
     readonly before: readonly T[];
     /** The stored items as they become. */
     readonly after: readonly T[];
+    readonly meta?: SchedulerChangeMeta;
 }
 
 /** Several changes as one step: applied in order, undone in reverse order. */
 export interface SchedulerBatchChange<T> {
     readonly kind: 'batch';
     readonly changes: readonly SchedulerChange<T>[];
+    readonly meta?: SchedulerChangeMeta;
 }
 
 /** A change as data: of some items, or a batch of changes. */
@@ -105,7 +125,9 @@ export function invertSchedulerChange<T>(change: SchedulerItemChange<T>): Schedu
 export function invertSchedulerChange<T>(change: SchedulerChange<T>): SchedulerChange<T>;
 export function invertSchedulerChange<T>(change: SchedulerChange<T>): SchedulerChange<T> {
     if (change.kind === 'batch') return { kind: 'batch', changes: change.changes.map(part => invertSchedulerChange(part)).reverse() };
-    return { ...change, kind: INVERSE_KIND[change.kind], before: change.after, after: change.before };
+    // An undo is a change of its own: the overrides that let the change through do not carry over.
+    const { scope, occurrenceKey } = change;
+    return { kind: INVERSE_KIND[change.kind], scope, occurrenceKey, before: change.after, after: change.before };
 }
 
 /** A change that adds a new item (from `adapter.create`, `createItem`, a copy…). */

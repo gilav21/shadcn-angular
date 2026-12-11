@@ -6,6 +6,7 @@
  * drag frame.
  */
 import type { SchedulerAdapter } from './adapter';
+import type { SchedulerChange } from './changes';
 import { devWarn } from './dev';
 import type { SchedulerItemType } from './item-types';
 import { expandMarkings, expandWindows, intersects } from './markings';
@@ -148,6 +149,29 @@ export interface RuleContext<T> {
     violation(input: ViolationInput<T>): SchedulerViolation;
 }
 
+/**
+ * One occurrence a change touches, as it was (`before`, none for one the
+ * change creates) and as it becomes (`after`, none for one it deletes): at
+ * least one of them. What a change rule judges (UC-42).
+ */
+export type Touched<T> = { readonly before: Occurrence<T>; readonly after?: Occurrence<T> } | { readonly before?: undefined; readonly after: Occurrence<T> };
+
+/** The occurrence a touched pair is about: as it becomes, or as it was for one the change deletes. */
+export function touchedOccurrence<T>(touched: Touched<T>): Occurrence<T> {
+    return touched.before === undefined ? touched.after : (touched.after ?? touched.before);
+}
+
+/** What a change rule reads besides the occurrence. */
+export interface ChangeAbout<T> {
+    /** The change, when the caller has one; a preview of a drag has only occurrences. */
+    readonly change?: SchedulerChange<T>;
+    /** Who makes the change: the host's `user`. */
+    readonly user?: unknown;
+}
+
+/** What a change rule judges: one touched occurrence, the change, when and by whom. */
+export type ChangeRuleInput<T> = Touched<T> & ChangeAbout<T> & { readonly now: number };
+
 /** How far a rule looks beyond the visible range: a duration either side, or a function of the range. */
 export type RuleLookaround = Duration | ((range: Interval, clock: { zone: string; weekStartsOn: Weekday }) => Interval);
 
@@ -182,6 +206,13 @@ export interface SchedulerRule<T> {
      */
     perItem?: boolean;
     check(ctx: RuleContext<T>): readonly SchedulerViolation[];
+    /**
+     * Judges a proposed change (UC-42), once for each occurrence it touches
+     * that the rule selects. It runs in `previewChange`, `applyWithRules` and
+     * `validateChange`, never in an evaluation of stored items, so what it
+     * reports gates or marks the change and is gone once the change is done.
+     */
+    judge?(input: ChangeRuleInput<T>, ctx: RuleContext<T>): readonly SchedulerViolation[];
 }
 
 /** Options of the rules engine. */
@@ -578,6 +609,10 @@ export interface RulesState<T> {
 export interface OccurrenceDelta<T> {
     remove?: readonly string[];
     add?: readonly Occurrence<T>[];
+    /** The change itself, for change rules that read it. */
+    change?: SchedulerChange<T>;
+    /** Who makes the change, for change rules. */
+    user?: unknown;
 }
 
 /** What a change would do to the violations. */
@@ -591,7 +626,14 @@ function signature(violation: SchedulerViolation): string {
     return JSON.stringify([ruleId, instanceId, severity, key, range?.start, range?.end, value, bound, message, [...violation.occurrenceKeys].sort(compareText)]);
 }
 
-function difference(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[]): ViolationDiff {
+/**
+ * The violations of `after` that `before` does not have, and the other way
+ * round: a violation is the same when its rule, instance, key, range, value,
+ * bound, message and set of occurrences are.
+ *
+ * @example const { added, removed } = diffViolations(validateSchedule(stored, options).violations, validateSchedule(next, options).violations);
+ */
+export function diffViolations(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[]): ViolationDiff {
     const was = new Set(before.map(signature));
     const is = new Set(after.map(signature));
     return { added: after.filter(violation => !was.has(signature(violation))), removed: before.filter(violation => !is.has(signature(violation))) };
@@ -605,9 +647,9 @@ interface PreviewSides<T> {
 }
 
 function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env<T>): ViolationDiff {
-    if (rule.perItem) return difference(runRule(rule, sides.removed, env), runRule(rule, sides.added, env));
+    if (rule.perItem) return diffViolations(runRule(rule, sides.removed, env), runRule(rule, sides.added, env));
     const { groupBy } = rule;
-    if (groupBy === undefined) return difference(runRule(rule, sides.before, env), runRule(rule, sides.after, env));
+    if (groupBy === undefined) return diffViolations(runRule(rule, sides.before, env), runRule(rule, sides.after, env));
     const affected = new Set([...sides.removed, ...sides.added].flatMap(occurrence => keysIn(occurrence, groupBy)));
     if (affected.size === 0) return { added: [], removed: [] };
     const touches = (occurrence: Occurrence<T>): boolean => keysIn(occurrence, groupBy).some(key => affected.has(key));
@@ -616,7 +658,7 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env
     const failed = failureId(rule);
     const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : affected.has(violation.key));
     const scope: PreviewScope<T> = { touches, affected };
-    return difference(runRule(rule, sides.before, env, scope).filter(ofAffected), runRule(rule, sides.after, env, scope).filter(ofAffected));
+    return diffViolations(runRule(rule, sides.before, env, scope).filter(ofAffected), runRule(rule, sides.after, env, scope).filter(ofAffected));
 }
 
 /**
@@ -642,7 +684,49 @@ export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>
         added,
     };
     const diffs = state.rules.map(rule => previewRule(rule, sides, env));
-    return { added: diffs.flatMap(diff => diff.added), removed: diffs.flatMap(diff => diff.removed) };
+    const judged = judgeTouched(state.rules, touchedBy(sides.removed, added), env, delta);
+    return { added: [...diffs.flatMap(diff => diff.added), ...judged], removed: diffs.flatMap(diff => diff.removed) };
+}
+
+// ── Change rules ──
+
+/** The occurrences that differ between two placements, by key: moved, edited, gone or new. */
+function touchedBy<T>(before: readonly Occurrence<T>[], after: readonly Occurrence<T>[]): Touched<T>[] {
+    const was = new Set(before.map(occurrence => occurrence.key));
+    const is = new Map(after.map(occurrence => [occurrence.key, occurrence]));
+    const kept: Touched<T>[] = before.map(occurrence => ({ before: occurrence, after: is.get(occurrence.key) }));
+    const created: Touched<T>[] = after.filter(occurrence => !was.has(occurrence.key)).map(occurrence => ({ after: occurrence }));
+    return [...kept, ...created].filter(({ before: from, after: to }) => from?.start !== to?.start || from?.end !== to?.end || from?.item !== to?.item);
+}
+
+function judgeTouched<T>(rules: readonly SchedulerRule<T>[], touched: readonly Touched<T>[], env: Env<T>, about: ChangeAbout<T>): SchedulerViolation[] {
+    return rules.flatMap(rule => {
+        const { judge } = rule;
+        const judged = touched.filter(({ before, after }) => [before, after].some(occurrence => occurrence !== undefined && selects(rule, occurrence, env)));
+        if (judge === undefined || judged.length === 0) return [];
+        const ctx = createContext(rule, { occurrences: judged.map(touchedOccurrence), range: env.visible, during: undefined }, env);
+        try {
+            return judged.flatMap(each => judge.call(rule, { ...about, ...each, now: env.now }, ctx));
+        } catch (error) {
+            return [ruleFailure(rule, error, env)];
+        }
+    });
+}
+
+/**
+ * What the change rules of `options.rules` report about a change from the
+ * items `before` to the items `after`: each occurrence the change touches
+ * in the visible range, judged by every change rule that selects it.
+ *
+ * @example const refused = judgeChange(stored, applySchedulerChange(stored, change, adapter), change, { ...options, user });
+ */
+export function judgeChange<T>(before: readonly T[], after: readonly T[], change: SchedulerChange<T>, options: ValidateScheduleOptions<T> & { user?: unknown }): SchedulerViolation[] {
+    const judges = options.rules.filter(rule => rule.judge !== undefined);
+    if (judges.length === 0) return [];
+    const rulesOptions: RulesOptions<T> = { ...options, zone: options.timeZone };
+    const range = evaluationRange(judges, rulesOptions);
+    const place = (items: readonly T[]): Occurrence<T>[] => toOccurrences(items, options.adapter, range, options.timeZone, options.markings).occurrences;
+    return judgeTouched(judges, touchedBy(place(before), place(after)), environment(rulesOptions), { change, user: options.user });
 }
 
 // ── Levels ──

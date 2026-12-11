@@ -19,3 +19,5 @@ export * from './changes';
 export * from './layout';
 export * from './free-slots';
 export * from './rule-actions';
+export * from './rule-pairs';
+export * from './rule-changes';

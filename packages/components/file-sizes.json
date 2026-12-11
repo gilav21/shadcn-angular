@@ -7692,8 +7692,8 @@
       "lines": 713
     },
     "scheduler/__fixtures__/adapters.ts": {
-      "bytes": 3176,
-      "lines": 78
+      "bytes": 3450,
+      "lines": 89
     },
     "scheduler/__fixtures__/clinic-appointments.ts": {
       "bytes": 3298,
@@ -7710,6 +7710,10 @@
     "scheduler/__fixtures__/outlook-ics.ts": {
       "bytes": 3583,
       "lines": 2
+    },
+    "scheduler/__fixtures__/plant-and-theatre.ts": {
+      "bytes": 2613,
+      "lines": 54
     },
     "scheduler/__fixtures__/preset-report.snapshot.ts": {
       "bytes": 20955,
@@ -7740,8 +7744,8 @@
       "lines": 374
     },
     "scheduler/changes.ts": {
-      "bytes": 29428,
-      "lines": 532
+      "bytes": 30455,
+      "lines": 554
     },
     "scheduler/dev.ts": {
       "bytes": 806,
@@ -7764,8 +7768,8 @@
       "lines": 730
     },
     "scheduler/index.ts": {
-      "bytes": 770,
-      "lines": 21
+      "bytes": 832,
+      "lines": 23
     },
     "scheduler/item-types.spec.ts": {
       "bytes": 8171,
@@ -7836,36 +7840,56 @@
       "lines": 309
     },
     "scheduler/rule-actions.ts": {
-      "bytes": 21423,
-      "lines": 423
+      "bytes": 29043,
+      "lines": 564
+    },
+    "scheduler/rule-changes.spec.ts": {
+      "bytes": 8595,
+      "lines": 94
+    },
+    "scheduler/rule-changes.ts": {
+      "bytes": 4484,
+      "lines": 93
+    },
+    "scheduler/rule-kit.ts": {
+      "bytes": 6616,
+      "lines": 144
     },
     "scheduler/rule-measures.ts": {
       "bytes": 14991,
       "lines": 331
+    },
+    "scheduler/rule-pairs.spec.ts": {
+      "bytes": 11675,
+      "lines": 121
+    },
+    "scheduler/rule-pairs.ts": {
+      "bytes": 17237,
+      "lines": 334
     },
     "scheduler/rules-builtin.spec.ts": {
       "bytes": 62569,
       "lines": 689
     },
     "scheduler/rules-builtin.ts": {
-      "bytes": 84527,
-      "lines": 1662
+      "bytes": 78900,
+      "lines": 1534
     },
     "scheduler/rules-define.spec.ts": {
       "bytes": 33773,
       "lines": 361
     },
     "scheduler/rules.locales.ts": {
-      "bytes": 13248,
-      "lines": 245
+      "bytes": 16324,
+      "lines": 293
     },
     "scheduler/rules.spec.ts": {
       "bytes": 32200,
       "lines": 435
     },
     "scheduler/rules.ts": {
-      "bytes": 35628,
-      "lines": 767
+      "bytes": 40534,
+      "lines": 851
     },
     "scheduler/types.ts": {
       "bytes": 8753,
