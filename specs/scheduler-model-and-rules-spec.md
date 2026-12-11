@@ -522,7 +522,7 @@ packages/components/lib/scheduler/
 | 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⚠️ Done, review < 91 | 2026-12-11 01:27 | 80 (best of 3 rounds: 80, 80, 80) | Every round found a copy or slot wrong for another kind of day: the repeated and skipped hour on the grid, then a copy into the skipped hour, then all-day items on a 23- or 25-hour day. Writing the code before the tests cost the red phase that would have named "a local day is not 24 hours" as one input class up front. |
 | 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ✅ Done | 2026-12-11 01:36 | 93 (rounds: 89, 93) | Row 8b replaces the shorthand, so 8a is T-28 alone: `validateSchedule` with no rules places no item. The first test asserted calls that could not fail; counting adapter reads is what made it able to. |
 | 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⚠️ Done, review < 91 | 2026-12-11 02:12 | 86 (best of 3 rounds: 80, 84, 86) | Most of 8b had landed in task 4, so the work was the shorthand; read literally, "highest level wins" dropped the actions of lower thresholds. Every later round found the same class, a lookup that finds nothing, in one more place (per-key threshold, function bound, pair function). Naming that class at the start would have closed it in one round. |
-| 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⬜ Not started | — | — | — |
+| 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⚠️ Done, review < 91 | 2026-12-11 03:54 | 84 (best of 3 rounds: 74, 84, 78) | Each round found the hook contract one input class short (front edits, unawaited applies, gates on improving changes); the third class was a round-2 regression. Stating "a gate judges what a change makes worse" as a rule up front, with deletes as one representative, would have avoided it. |
 | 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⬜ Not started | — | — | — |
 | 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⬜ Not started | — | — | — |
 | 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⬜ Not started | — | — | — |
@@ -1099,3 +1099,34 @@ this branch out of a spec other agents edit.
   Mutation check: 14 mutants of the fixes, all killed after adding three
   representatives (a front join on a block level, a change elsewhere, an
   instance reported twice).
+- *Review round 3 (⚠️ 78; best 84 after 3 rounds: 74, 84, 78).* Fixed after
+  round 3 (both were round-2 regressions):
+  - Gates refused changes that only improve things (deleting from a conflict
+    moved its start, and every move was gated; a conflict falling to a lower
+    level entered it). A gate now judges an instance only when the change
+    makes it worse: it holds an item no instance of its rule and key held
+    before, or, without items, it reaches time no earlier gap of its rule and
+    key covered (and an instance with neither items nor a span only when it
+    starts). Rows: deletes from the front and middle of four, three falling
+    to a double, an item reassigned into another key's conflict, a shortened
+    and a lengthened shift under `coverage`, a budget rule.
+  - A chain of applies the hook did not await could add to the undo batch
+    after the call returned: the call now waits until no apply is pending.
+  Mutation check: 10 mutants, all killed after one more row (the reassigned
+  item); two were equivalent and their code removed (a defensive copy of the
+  batch, and a filter of empty coverage windows the view filter already
+  hides). Open:
+  - gates and enter hooks are evaluated over `options.range` (the view): a
+    change landing outside it is not judged against the rules there, so a
+    block rule can be bypassed from a view that does not show the target
+    day; widen the evaluated range to the changed items' before and after
+    spans (with the component's view wiring or task 8g's validation);
+  - a custom per-item rule under `during` that relies on default instance
+    ids (they carry the part's start) still reports one violation per part;
+    built-ins set ids per item;
+  - `combine` is accepted and ignored by the unlevelled built-ins
+    (`coverage`, `requireDimension`, `respectBlocks`, `withinWindows`);
+  - a fire-and-forget `apply` whose step throws is an unhandled rejection
+    (failure policy, task 8g);
+  - a window is a fixed length from its wall-clock start across DST
+    (`expandWindows`, task 3); confirm this is intended for `during`.

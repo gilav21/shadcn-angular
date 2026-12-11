@@ -11,6 +11,7 @@ import { applySchedulerChange } from './changes';
 import type { SchedulerBatchChange, SchedulerChange } from './changes';
 import { devWarn, schedulerDevMode } from './dev';
 import { intersects } from './markings';
+import type { Interval } from './markings';
 import { validateSchedule } from './rules';
 import type { SchedulerViolation, ValidateScheduleOptions } from './rules';
 
@@ -212,14 +213,31 @@ function hookJobs<T>(transitions: RuleTransitions, change: SchedulerChange<T>, d
 
 /**
  * The instances a change makes worse, whose gates decide it (UC-28: the
- * fourth booking is refused): those it starts or moves, and those it adds an
- * item to.
+ * fourth booking is refused): one holding an item that no instance of its
+ * rule and key held before, or one without items (a gap) reaching time that
+ * no gap of its rule and key covered. Taking an item out of a conflict, or a
+ * conflict falling to a lower level, makes nothing worse, so it is never refused.
  */
-function gated(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[], transitions: RuleTransitions): SchedulerViolation[] {
-    const itemsBefore = new Map(before.map(violation => [violation.instanceId, violation.occurrenceKeys]));
-    const grown = after.filter(violation => violation.occurrenceKeys.some(key => itemsBefore.get(violation.instanceId)?.includes(key) === false));
-    return [...transitions.enter, ...transitions.move.map(({ to }) => to), ...eachInstanceOnce(grown)];
+function gated(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[]): SchedulerViolation[] {
+    const earlier = new Map<string, SchedulerViolation[]>();
+    for (const violation of before) {
+        const list = earlier.get(groupOf(violation)) ?? [];
+        list.push(violation);
+        earlier.set(groupOf(violation), list);
+    }
+    return eachInstanceOnce(after.filter(violation => worse(violation, earlier.get(groupOf(violation)) ?? [])));
 }
+
+const groupOf = (violation: SchedulerViolation): string => JSON.stringify([violation.ruleId, violation.key]);
+
+function worse(violation: SchedulerViolation, earlier: readonly SchedulerViolation[]): boolean {
+    if (violation.occurrenceKeys.length > 0) return violation.occurrenceKeys.some(key => !earlier.some(held => held.occurrenceKeys.includes(key)));
+    // Without items or a span, only a new instance is worse.
+    return !earlier.some(held => held.occurrenceKeys.length === 0 && (within(held.range, violation.range) || held.instanceId === violation.instanceId));
+}
+
+const within = (outer: Interval | undefined, inner: Interval | undefined): boolean =>
+    outer !== undefined && inner !== undefined && outer.start <= inner.start && inner.end <= outer.end;
 
 /** Every instance a set of transitions reaches, for `checkActions`. */
 const touched = (transitions: RuleTransitions): SchedulerViolation[] => [...transitions.leave, ...transitions.enter, ...transitions.move.map(({ to }) => to)];
@@ -349,7 +367,7 @@ export async function applyWithRules<T>(items: readonly T[], change: SchedulerCh
         const violations = validateSchedule(after, options).violations;
         checkActions(violations, registry);
         const transitions = ruleTransitions(before, violations);
-        return { items: after, violations, transitions, refusedBy: await refusal(gated(before, violations, transitions), next, registry, calls) };
+        return { items: after, violations, transitions, refusedBy: await refusal(gated(before, violations), next, registry, calls) };
     };
     const start = validateSchedule(items, options).violations;
     checkActions(start, registry);
@@ -374,8 +392,13 @@ export async function applyWithRules<T>(items: readonly T[], change: SchedulerCh
             return run;
         };
         await runHook(registry, job, calls, apply);
-        // An apply the hook did not await lands here, and its hooks are queued, before the next job.
-        await session.pending;
+        // An apply the hook did not await lands here, and its hooks are queued, before the next job;
+        // one started after another settled (a chain the hook did not await) too.
+        let settled: Promise<unknown>;
+        do {
+            settled = session.pending;
+            await settled;
+        } while (settled !== session.pending);
     }
     session.closed = true;
     return { allowed: true, items: session.items, change: { kind: 'batch', changes: session.applied }, transitions: session.transitions, refusedBy: [] };

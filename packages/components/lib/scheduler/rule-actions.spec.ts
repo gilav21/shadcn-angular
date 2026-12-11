@@ -5,7 +5,7 @@ import { applyWithRules, defineRuleActions, ruleTransitions, runRuleActions } fr
 import type { RuleActionContext, RuleActionOptions } from './rule-actions';
 import { validateSchedule } from './rules';
 import type { SchedulerRule, SchedulerViolation } from './rules';
-import { concurrency } from './rules-builtin';
+import { concurrency, coverage } from './rules-builtin';
 import { apptAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
 import type { Appt } from './__fixtures__/clinic-appointments';
@@ -132,6 +132,32 @@ describe('rule actions (T-32)', () => {
         const askOnce = { ...options, rules: [doctorDay], confirm: (message: string) => Promise.resolve(questions.push(message) > 0) };
         await applyWithRules([visit('c1', 'dr-c', 9, 0)], createChange(visit('c2', 'dr-c', 11, 0)), askOnce);
         expect(questions).toEqual(['dr-c is busy']);
+        // Taking items out of a conflict makes nothing worse: deleting from the front or the middle of four is allowed.
+        const four = [...CLINIC_APPOINTMENTS, x3, x4];
+        const [front] = four;
+        const fewer = await Promise.all([front, x3].map(item => applyWithRules(four, { kind: 'delete', before: [item], after: [] }, { ...options, rules: [blocking] })));
+        expect(fewer.map(result => result.allowed)).toEqual([true, true]);
+        // An item moved from one doctor's conflict into another's (three stored there already) is new there: refused.
+        const drB = visit('y1', 'dr-b', 9, 15);
+        const reassigned = await applyWithRules([...four, drB, visit('y2', 'dr-b', 9, 20), visit('y3', 'dr-b', 9, 25)], { kind: 'update', before: [x3], after: [{ ...x3, doctor: 'dr-b' }] }, { ...options, rules: [blocking] });
+        expect(reassigned.refusedBy.map(v => [v.key, v.occurrenceKeys])).toEqual([['dr-b', ['x3', 'y1', 'y2', 'y3']]]);
+        // Falling from three at once to a double booking asks nothing, though the double level starts.
+        questions.length = 0;
+        const doubleOrMore = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 2, severity: 'warning', actions: ['confirm'] }, { atLeast: 3, severity: 'error', actions: ['mark'] }] });
+        const fell = await applyWithRules([...CLINIC_APPOINTMENTS, x3], { kind: 'delete', before: [x3], after: [] }, { ...askOnce, rules: [doubleOrMore] });
+        expect([fell.allowed, fell.transitions.enter.map(v => v.level?.index), questions]).toEqual([true, [0], []]);
+        // A gap (no items) is worse when it reaches new time: shortening the only visit is refused, lengthening it is not.
+        const staffed = coverage<Appt>({ dimension: 'doctor', min: 1, actions: ['block'] });
+        const shift = visit('s1', 'dr-b', 9, 0, 60);
+        const edit = (minutes: number): SchedulerChange<Appt> => ({ kind: 'update', before: [shift], after: [{ ...shift, end: shift.start + minutes * MINUTE }] });
+        const gaps = await Promise.all([30, 120].map(minutes => applyWithRules([shift], edit(minutes), { ...options, rules: [staffed] })));
+        expect(gaps.map(result => result.allowed)).toEqual([false, true]);
+        // An instance with neither items nor a span is worse only when it starts.
+        const budget: SchedulerRule<Appt> = { id: 'budget', check: ctx => (ctx.occurrences.length > 4 ? [ctx.violation({ actions: ['block'], instanceId: 'budget' })] : []) };
+        const visits = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].map((id, index) => visit(id, 'dr-c', 8 + index, 0));
+        const fifth = await applyWithRules(visits.slice(0, 4), createChange(visits[4]), { ...options, rules: [budget] });
+        const sixth = await applyWithRules(visits.slice(0, 5), createChange(visits[5]), { ...options, rules: [budget] });
+        expect([fifth.allowed, sixth.allowed]).toEqual([false, true]);
         const asked: string[] = [];
         const confirming = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'warning', actions: ['confirm'] }] });
         const confirm = (message: string): Promise<boolean> => Promise.resolve(asked.push(message) > 1);
@@ -201,6 +227,16 @@ describe('rule actions (T-32)', () => {
         await new Promise(resolve => setTimeout(resolve, 10));
         expect([loose.items.map(item => item.apptId), loose.change?.changes.length, await Promise.all(applies)]).toEqual([['solo', 't1'], 2, [true, false]]);
         expect(error).toHaveBeenCalledWith(expect.stringMatching(/"twins" applied a change after applyWithRules returned/));
+        // A chain of applies the hook did not await lands whole before the call returns, and the batch it returned does not change.
+        const chained = defineRuleActions<Appt>({
+            twins: ctx => {
+                applies.push(ctx.apply(createChange(visit('t1', 'dr-b', 10, 0))).then(() => ctx.apply(createChange(visit('t2', 'dr-b', 11, 0)))));
+            },
+        });
+        const whole = await applyWithRules([], createChange(visit('solo', 'dr-b', 9, 0)), { adapter: apptAdapter, rules: [twin], actions: chained, range: WEEK, timeZone: CLINIC_ZONE });
+        const returned = [whole.items.map(item => item.apptId), whole.change?.changes.length];
+        await new Promise(resolve => setTimeout(resolve, 10));
+        expect([returned, whole.change?.changes.length]).toEqual([[['solo', 't1', 't2'], 3], 3]);
         // In production an unknown action does nothing.
         vi.stubGlobal('ngDevMode', false);
         expect((await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { adapter: apptAdapter, rules: [unknown], range: WEEK, timeZone: CLINIC_ZONE })).allowed).toBe(true);
