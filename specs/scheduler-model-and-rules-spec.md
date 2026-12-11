@@ -527,7 +527,7 @@ packages/components/lib/scheduler/
 | 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⚠️ Done, review < 91 | 2026-12-11 06:58 | 84 (best of 3 rounds: 72, 74, 84) | Every round found a measure × window pair where a value peaks somewhere the code never looked: rolling counts before an item's end, then span and idle time in a window holding one instant of an item. Brute-forcing every window against the anchored ones per measure, from the start, would have found both in round 1. |
 | 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⚠️ Done, review < 91 | 2026-12-11 08:03 | 80 (best of 3 rounds: 72, 78, 80) | The pair rules held from the start. Each round instead found another input class in what a change "touches": siblings rewritten by an EXDATE, mislabelled scopes, then raw-field comparison of items. Comparing through the adapter with a structural deep-equal, and deciding one gate per rule and level per change, should have been the design from round 0. |
 | 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⚠️ Done, review < 91 | 2026-12-11 09:17 | 80 (best of 3 rounds: 80, 68, 74) | Hook timing, `update`, remote/authority, the gate clock, rollback and penalties held from round 1. Every round instead found another class in `partial` (series edits cut in two, count classes, gaps, then re-asking and failing gates): batch dropping needed its own design up front. Open findings are in the build log. |
-| 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⬜ Not started | — | — | — |
+| 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⚠️ Done, review < 91 | 2026-12-11 10:27 | 76 (best of 3 rounds: 68, 74, 76) | Presets now record their source and configs compile through a per-preset schema; each round found another input class that compiled and then misbehaved or threw (defineRule shapes, either-or options, windows, ranges, untyped queries). The schema should have mirrored each factory's option union from the start. Open findings are in the build log. |
 | 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⬜ Not started | — | — | — |
 
 ## Definition of Done (per task)
@@ -2329,3 +2329,64 @@ survivors, plus:
 
 `range unchecked` and `runRule range outside try` first survived, until
 the test sampled the hours class.
+
+Review round 3: **76**. Task 8h closes at its best score, 76 (rounds: 68,
+74, 76), with these findings open.
+
+The round-2 engine changes held. The compiled rules, run through every entry
+point the invariant names, threw nowhere. Those entry points are:
+
+- `validateSchedule`, `previewChange`, `scoreChange`;
+- `judgeChange`, `validateChange`, `applyWithRules`;
+- `suggestFixes`, and `findFreeSlots` with a score.
+
+Open findings:
+
+1. **Unknown top-level keys of a row are ignored.**
+   - Examples: `{ preset, option: {…} }` (a misspelt `options`), or a row
+     with `enabled: false`, compile with no issue.
+   - Fix: read the row itself with `record({ preset, options, version })`
+     and report `unknown-field`.
+2. **Without `fields`, a query accepts the builder's unfinished
+   conditions.**
+   - The forms: `equals null`, `equals ''`, `in []`,
+     `between [null, null]`.
+   - With `fields`, `validateQuery` reports them as "needs a value".
+   - Fix: apply `query.ts`'s missing-value rule in the untyped path too.
+3. **`ruleToConfig` throws on an invalid `Date`** (`new Date('nope')`) in
+   the options.
+   - Fix: write `NaN`, or leave the value in place, and let `compileRules`
+     report it.
+   - Cyclic options overflow the stack in `snapshot` and `asData`. That
+     input is exotic.
+4. **A row that can never run is accepted.**
+   - Examples: a fixed streak bound of 1e12, or `freezeBefore` with
+     `hours: 1e15`.
+   - These fail alone at every evaluation, as the hand-written rule does,
+     but they are not reported at compile time.
+   - Fix: cap them as spans are capped, or document them.
+5. **Test gaps that the reviewer's mutants survived.** Each needs a row
+   in test 4 or test 2:
+   - a negative span over the cap;
+   - a top-level condition (not a group) as `when`, which would reach
+     `compileGroup` and throw;
+   - the `version` that `ruleToConfig` writes;
+   - a nested edit after building (nested objects and lists in the
+     snapshot);
+   - a non-time window value (`{ start: {} }`);
+   - `judgeChange` when every `judgesAhead` is dropped.
+
+   Note also that a negative `judgesAhead` now widens to `now`, not to
+   `now − d`.
+6. **Nits.**
+   - `version: "1"` as a string reports "version 1 is not one this library
+     reads".
+   - Pre-existing, hand-written rules only: a `check` returning `undefined`
+     throws after `runRule`'s `try`, and `ruleFailure`'s `String(error)` on
+     a null-prototype throw.
+   - Pre-existing: a 1000-year lookaround spreads `evaluationRange`, and so
+     the shared recurrence cap, over 2000 years.
+
+The reviewer's mutation check: 10 probes, 1 killed. The 9 survivors are the
+items under point 5; two of them are equivalent or unspecified (the start
+check of a symmetric range, and the cap's exact size).
