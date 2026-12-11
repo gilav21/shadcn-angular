@@ -602,10 +602,21 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(builder.issues()).toEqual([]);
         expect(all(fixture, '[aria-invalid]')).toEqual([]);
 
-        // A complete tree that is no query (a posted body's unknown combinator) is not valid either.
-        fixture.componentInstance.query.set({ ...group('and', [cond('name', 'contains', 'ada')]), combinator: 'none' } as unknown as QueryGroup);
+        // A served id may be any value, 0 included: its row still carries its issue.
+        fixture.componentInstance.query.set(group('and', [{ id: 0, type: 'condition', field: 'country', operator: 'in', value: [] } as unknown as QueryCondition]));
         await settle(fixture);
-        expect([builder.valid(), builder.issues()]).toEqual([false, []]);
+        expect(valueControls(1).map(message)).toEqual(['Enter a value']);
+
+        // A tree that is no query (a posted body's unknown combinator, a null rule, no rules) renders empty and is not valid.
+        for (const body of [
+            { ...group('and', [cond('name', 'contains', 'ada')]), combinator: 'none' },
+            { type: 'group', combinator: 'and', rules: [null] },
+            { type: 'group', combinator: 'and' },
+        ]) {
+            fixture.componentInstance.query.set(body as unknown as QueryGroup);
+            await settle(fixture);
+            expect([builder.valid(), builder.issues(), all(fixture, '[data-slot="query-condition"]').length]).toEqual([false, [], 0]);
+        }
     });
 });
 

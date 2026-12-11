@@ -142,9 +142,14 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
      */
     private readonly current = linkedSignal(() => this.query());
 
+    /** Why the query on screen is not a query tree ({@link queryShapeProblem}), or null. */
+    private readonly shapeProblem = computed(() => queryShapeProblem(this.current()));
+
     /** The query with an id on every rule: what is rendered and edited. */
     readonly tree = computed(() => {
         const query = this.current();
+        // A served body that is no query cannot be walked: it renders empty, as in the data table, and `valid` stays false.
+        if (this.shapeProblem() !== null) return emptyQuery();
         // A plain field, not a signal: it only changes together with `query`, in `edit`.
         const emitted = this.lastEmitted;
         // Only an id-less query is taken for it: ids a parent sets are its own, and are kept.
@@ -154,8 +159,8 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     readonly numbers = computed(() => numberRules(this.tree()));
     /** Every incomplete or invalid condition, in tree order. */
     readonly issues = computed<QueryIssue[]>(() => validateQuery(this.tree(), this.fields()));
-    /** True when every condition is complete (empty groups are) and the tree is a query ({@link queryShapeProblem}). */
-    readonly valid = computed(() => this.issues().length === 0 && queryShapeProblem(this.tree()) === null);
+    /** True when every condition is complete (empty groups are) and the bound tree is a query ({@link queryShapeProblem}); one that is not renders empty. */
+    readonly valid = computed(() => this.issues().length === 0 && this.shapeProblem() === null);
     readonly issueById = computed(() => new Map(this.issues().map((issue) => [issue.id ?? '', issue])));
     readonly fieldLabelTemplate = computed<TemplateRef<{ $implicit: QueryField }> | undefined>(() => this.fieldLabel()?.template);
 

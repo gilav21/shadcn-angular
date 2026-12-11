@@ -678,7 +678,7 @@ function collectIssues(group: QueryGroup, path: readonly number[], fields: reado
             return;
         }
         const issue = conditionIssue(rule, fields, index);
-        if (issue) out.push({ path: here, ...(rule.id ? { id: rule.id } : {}), ...issue });
+        if (issue) out.push({ path: here, ...(rule.id === undefined ? {} : { id: rule.id }), ...issue });
     });
 }
 
@@ -729,9 +729,12 @@ function describeValue(value: unknown): string {
     return value === null ? 'null' : `a ${typeof value}`;
 }
 
-/** Whether a value read from storage or a request is a query tree: a group {@link queryShapeProblem} finds nothing wrong with. */
+/**
+ * Whether a value read from storage or a request is a query tree: an object {@link queryShapeProblem}
+ * finds nothing wrong with. The root is a group by position, so, as for the evaluator, its `type` is not required.
+ */
 export function isQueryShape(value: unknown): value is QueryGroup {
-    return isObject(value) && (value as { type?: unknown }).type === 'group' && queryShapeProblem(value as QueryGroup) === null;
+    return isObject(value) && queryShapeProblem(value as QueryGroup) === null;
 }
 
 function ruleShapeProblem(rule: unknown): string | null {

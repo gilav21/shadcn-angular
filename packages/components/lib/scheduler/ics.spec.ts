@@ -337,7 +337,7 @@ describe('toICS', () => {
     it('toICS writes an instant without a zone in UTC, drops people without an email, and rejects dates in no known form and line breaks outside text', () => {
         const loose: SchedulerEvent = {
             // ISO's other spellings, as toEpoch reads them: lower-case `t`, an offset without its colon.
-            id: 'loose', title: 'Loose', start: '2026-06-01T09:00+02:00', end: '2026-06-01t09:30:15.250+0200',
+            id: 'loose', title: 'Loose', start: '2026-06-01t09:00+02:00', end: '2026-06-01t09:30:15.250+0200',
             description: 'Mac\rline ends', categories: [],
             organizer: { name: 'Nobody' }, attendees: [{ name: 'No mail' }, { email: 'a@example.com' }],
         };

@@ -116,6 +116,11 @@ function isoParts(iso: string): [RegExpExecArray, RegExpExecArray | undefined] {
     return [date, time];
 }
 
+/** Whether an event is written as dates: as it says, else when its start has no time part (in any spelling isoParts reads). */
+function isAllDay(event: SchedulerEvent): boolean {
+    return event.allDay ?? ISO_DATE.exec(event.start)?.[4] === undefined;
+}
+
 /** Reads one of `SchedulerEvent`'s date forms; an instant is shown in `zone` when the event names one. */
 function stampOfIso(iso: string, zone: string | undefined, allDay: boolean): Stamp {
     const [date, time] = isoParts(iso);
@@ -569,7 +574,7 @@ function wallOfUntil(until: Exclude<RRuleUntil, { kind: 'utc' }>): [number, numb
 
 /** The VEVENT lines of one event. */
 function eventLines(event: SchedulerEvent, stamp: string): string[] {
-    const allDay = event.allDay ?? !event.start.includes('T');
+    const allDay = isAllDay(event);
     const zone = allDay ? undefined : event.timeZone;
     const date = (iso: string): Stamp => stampOfIso(iso, zone, allDay);
     const text = (name: string, value: string | undefined): string | undefined => (value ? `${name}:${escapeText(value)}` : undefined);
@@ -733,7 +738,7 @@ function vtimezone(zone: string, fromYear: number, toYear: number): string[] {
 function zonesOf(events: readonly SchedulerEvent[]): Map<string, { from: number; to: number }> {
     const zones = new Map<string, { from: number; to: number }>();
     for (const event of events) {
-        if (!event.timeZone || (event.allDay ?? !event.start.includes('T'))) continue;
+        if (!event.timeZone || isAllDay(event)) continue;
         const dates = [event.start, event.end, event.recurrenceId, ...(event.exdates ?? []), ...(event.rdates ?? [])];
         const years = dates.filter(iso => iso !== undefined).map(iso => Number(iso.slice(0, 4)));
         const known = zones.get(event.timeZone);

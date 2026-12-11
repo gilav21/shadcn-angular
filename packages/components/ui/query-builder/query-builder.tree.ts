@@ -108,5 +108,5 @@ export type FocusTarget = { readonly ruleId: string } | { readonly groupKey: str
 export function focusAfterRemoval(group: QueryGroup, groupKey: string | null, id: string): FocusTarget {
     const index = group.rules.findIndex((r) => r.id === id);
     const neighbour = group.rules[index + 1] ?? group.rules[index - 1];
-    return neighbour?.id ? { ruleId: neighbour.id } : { groupKey };
+    return neighbour?.id === undefined ? { groupKey } : { ruleId: neighbour.id };
 }

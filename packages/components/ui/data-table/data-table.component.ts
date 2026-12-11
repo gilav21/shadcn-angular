@@ -1284,7 +1284,7 @@ export class DataTableComponent<T>
    */
   readonly advancedFilterCount = computed(() => countConditions(this.activeAdvancedFilter()));
   /** Whether the builder holds any rule, finished or not: what "Clear all filters" would remove. */
-  protected readonly hasAdvancedFilterRules = computed(() => (this.advancedFilter()?.rules.length ?? 0) > 0);
+  protected readonly hasAdvancedFilterRules = computed(() => this.advancedFilterGroup().rules.length > 0);
 
   /**
    * Stores a tree edited in the builder popover and, when the filter that

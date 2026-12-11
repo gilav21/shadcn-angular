@@ -255,7 +255,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
     // A bound tree that is no query filters nothing, and the builder gets an empty query, not the tree it would throw on.
     const warned = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    component.advancedFilter.set({ type: 'group', combinator: 'and', rules: 'x' } as unknown as QueryGroup);
+    component.advancedFilter.set({ type: 'group', combinator: 'and' } as unknown as QueryGroup);
     fixture.detectChanges();
     expect(ids()).toEqual(['INV-1', 'INV-2', 'INV-3']);
     expect(component.advancedFilterGroup().rules).toEqual([]);
@@ -265,8 +265,8 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.getViewState().advancedFilter).toBeNull();
     expect(component.applyViewState(component.getViewState())).toBe(true);
 
-    // A tree the table filters by comes back from its own token: a server's, with numeric ids and no rule types.
-    const served = { type: 'group', combinator: 'and', rules: [{ id: 7, field: 'amount', operator: 'gt', value: 1000 }] } as unknown as QueryGroup;
+    // A tree the table filters by comes back from its own token: a server's, with numeric ids and no types, the root's included.
+    const served = { combinator: 'and', rules: [{ id: 7, field: 'amount', operator: 'gt', value: 1000 }] } as unknown as QueryGroup;
     component.advancedFilter.set(served);
     fixture.detectChanges();
     expect(ids()).toEqual(['INV-1', 'INV-3']);
