@@ -32,7 +32,7 @@ export interface FindFreeSlotsOptions<T> {
     /** Minutes between slot starts on the wall clock, counted from local midnight. Default 30. */
     step?: number;
     mode: FreeSlotMode;
-    /** Ranks the slots, lowest first (a `scoreChange` of booking each, UC-43); equal scores keep time order. Default: time order. */
+    /** Ranks the slots, lowest first (a `scoreChange` of booking each, UC-43); equal scores keep time order. Default: time order. Scores must be finite numbers. */
     score?: (slot: FreeSlot) => number;
 }
 
@@ -120,7 +120,10 @@ interface Calendar {
     windows: Interval[] | undefined;
 }
 
-function calendarsOf<T>(options: FindFreeSlotsOptions<T>, keys: readonly string[], blocks: readonly MarkingOccurrence[]): Calendar[] {
+/** What a key's calendar is read from. */
+type CalendarSource<T> = Pick<FindFreeSlotsOptions<T>, 'occurrences' | 'dimension' | 'range' | 'windows'>;
+
+function calendarsOf<T>(options: CalendarSource<T>, keys: readonly string[], blocks: readonly MarkingOccurrence[]): Calendar[] {
     const { dimension, range } = options;
     const wanted = new Set(keys);
     const booked = new Map<string, Interval[]>();
@@ -153,6 +156,25 @@ function isFree(slot: Interval, busy: readonly Interval[], windows: readonly Int
     return opening !== undefined && opening.start <= slot.start && opening.end >= slot.end;
 }
 
+const blocksIn = (markings: readonly SchedulerMarking[] | undefined, range: Interval, zone: string): MarkingOccurrence[] =>
+    expandMarkings(markings ?? [], range, zone).filter(block => block.marking.effect === 'block');
+
+/** Options of `keysFreeAt`: those of `findFreeSlots` that say who is busy when. */
+export type KeysFreeOptions<T> = Pick<FindFreeSlotsOptions<T>, 'occurrences' | 'dimension' | 'keys' | 'zone' | 'windows' | 'markings'>;
+
+/**
+ * The keys free for all of `slot`, by the rule `findFreeSlots` uses: nothing
+ * of theirs overlaps it, it is inside their windows and outside every block
+ * that applies to them. In the order given.
+ *
+ * @example
+ * keysFreeAt({ occurrences, dimension: 'doctor', keys: ['dr-a', 'dr-b'], zone }, { start, end })
+ */
+export function keysFreeAt<T>(options: KeysFreeOptions<T>, slot: Interval): string[] {
+    const calendars = calendarsOf({ ...options, range: slot }, [...new Set(options.keys)], blocksIn(options.markings, slot, options.zone));
+    return calendars.filter(calendar => isFree(slot, calendar.busy, calendar.windows)).map(calendar => calendar.key);
+}
+
 /**
  * The slots of `duration` minutes inside `range` where all (or any) of the
  * keys are free: nothing of theirs overlaps (touching is free), each is
@@ -166,8 +188,7 @@ export function findFreeSlots<T>(options: FindFreeSlotsOptions<T>): FreeSlot[] {
     const { range, zone, mode, step = DEFAULT_STEP } = options;
     checkLengths(step, options.duration);
     const length = options.duration * MINUTE;
-    const blocks = expandMarkings(options.markings ?? [], range, zone).filter(block => block.marking.effect === 'block');
-    const calendars = calendarsOf(options, [...new Set(options.keys)], blocks);
+    const calendars = calendarsOf(options, [...new Set(options.keys)], blocksIn(options.markings, range, zone));
     const slots: FreeSlot[] = [];
     for (const start of slotStarts(range, zone, step)) {
         const slot = { start, end: start + length };

@@ -86,6 +86,11 @@ describe('change rules (T-38)', () => {
         // A new series that started in the past is refused too, and a rename of all of it is frozen up to the class 21 h away.
         const backdated = { kind: 'create' as const, before: [], after: [{ ...master, code: 'CS102', series: undefined }] };
         expect((await validateChange(TIMETABLE_LECTURES, backdated, { ...lectureOptions, range: june })).allowed).toBe(false);
+        // Under `partial` the backdated series is dropped by its classes and a new exam beside it is kept.
+        const exam: Lecture = { ...master, code: 'EX1', kind: 'exam', rule: '', slot: { begin: berlinDate('2026-06-02', '09:00'), minutes: 120 } };
+        const both: SchedulerChange<Lecture> = { kind: 'batch', changes: [backdated, { kind: 'create', before: [], after: [exam] }] };
+        const kept = await validateChange(TIMETABLE_LECTURES, both, { ...lectureOptions, range: june, batchPolicy: 'partial' });
+        expect([kept.allowed, kept.dropped.map(lecture => lecture.code)]).toEqual([true, ['CS102']]);
         const sunday = berlinDate('2026-05-10', '12:00').getTime();
         // Renamed from its first class and checked over March alone, the series is still frozen up to Monday's class.
         const first = toOccurrences(TIMETABLE_LECTURES, lectureAdapter, { start: 0, end: sunday }, TIMETABLE_ZONE).occurrences.find(each => each.id === 'CS101') ?? occurrence;

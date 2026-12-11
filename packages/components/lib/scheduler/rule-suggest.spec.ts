@@ -84,6 +84,10 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         // A visit that ends as the move starts leaves its doctor free.
         const touching = clinicState([blocking, notMornings], [...CLINIC_APPOINTMENTS, visit('c1', 'dr-c', 7, 8, 35)], { keys: doctors });
         expect(suggestFixes({ state: touching, occurrence, violation: refused.refusedBy[0], range: day }).keys).toEqual(['dr-c', 'dr-b']);
+        // A doctor off duty, or on a blocked afternoon, is not free: the same windows and blocks as the free times.
+        const offDuty = (key: string) => (key === 'dr-c' ? [] : [WEEK]);
+        const away = [{ id: 'away', start: jerusalem(7, 8), end: jerusalem(7, 12), effect: 'block' as const, dimension: 'doctor', keys: ['dr-b'] }];
+        expect([suggestFixes({ state, occurrence, violation: refused.refusedBy[0], range: day, windows: offDuty }).keys, suggestFixes({ state, occurrence, violation: refused.refusedBy[0], range: day, markings: away }).keys]).toEqual([['dr-b'], ['dr-c']]);
         // Without a range the state's is searched; keys that cost the same come in key order.
         const plain = clinicState([blocking]);
         expect(suggestFixes({ state: plain, occurrence, violation: refused.refusedBy[0], keys: ['dr-c', 'dr-e', 'dr-d'] })).toEqual({ times, keys: ['dr-c', 'dr-d', 'dr-e'] });
@@ -93,6 +97,10 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         const nearest = (rules: readonly SchedulerRule<Appt>[]) => suggestFixes({ state: clinicState(rules), occurrence: quarterPast, violation: refused.refusedBy[0], n: 2, range: day }).times.map(slot => slot.start);
         // dr-a is free at 11:15 but is the move's own doctor: never offered.
         expect(suggestFixes({ state, occurrence: quarterPast, violation: refused.refusedBy[0], range: day }).keys).toEqual(['dr-c', 'dr-b']);
+        // A morning with room for one visit gives one time.
+        expect(suggestFixes({ state, occurrence, violation: refused.refusedBy[0], range: { start: jerusalem(7, 8), end: jerusalem(7, 8, 30) } }).times.map(slot => slot.start)).toEqual([jerusalem(7, 8)]);
+        // Asked for one, a tie at that distance still gives one.
+        expect(suggestFixes({ state: clinicState([blocking]), occurrence: quarterPast, violation: refused.refusedBy[0], n: 1, range: day }).times.map(slot => slot.start)).toEqual([jerusalem(7, 11)]);
         expect([nearest([blocking]), nearest([blocking, elevenOClock])]).toEqual([[jerusalem(7, 11), jerusalem(7, 11, 30)], [jerusalem(7, 11, 30), jerusalem(7, 11)]]);
         // A level with no dimension has nothing to search; an item with no key of the dimension gets free keys only; no keys known, none offered.
         expect(suggestFixes({ state, occurrence, violation: { ...refused.refusedBy[0], dimension: undefined } })).toEqual({ times: [], keys: [] });

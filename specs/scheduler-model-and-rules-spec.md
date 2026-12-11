@@ -1790,7 +1790,7 @@ Decisions (spec gaps filled with the smallest reasonable behaviour):
   keeps its `instanceId` and whose span start, span end or value changed.
   Handlers gain an `update` hook (`ctx.previous` is the old instance). Hooks
   run in the order leave, move, update, enter.
-- *Load, remote and authority (UC-43, UC-44).*
+- *Load, remote and authority (UC-45, UC-52).*
   - Loading runs nothing: no transition is computed without a change.
   - `RuleActionOptions.origin: 'remote'` marks a change made elsewhere. It is
     applied and its transitions returned, but no gate or hook runs.
@@ -1822,7 +1822,7 @@ Decisions (spec gaps filled with the smallest reasonable behaviour):
   - The result gains `dropped`. `ChangeValidation` gains `change` (what to
     write) and `dropped`, and is now generic.
   - The default is `whole`.
-- *Penalties and `scoreChange` (UC-52).*
+- *Penalties and `scoreChange` (UC-43).*
   - `RuleLevel.penalty` is carried onto the violation.
   - `scoreChange(state, delta)` is the penalties the change adds minus those
     it removes, through `previewChange`.
@@ -1865,3 +1865,69 @@ Implementation notes:
   - the move's own doctor free at the new time (never offered).
 
   All 30 are now killed.
+
+**Review round 1 (score 80).** Every finding is fixed, apart from one
+documented decision (5).
+
+1. **The gate timeout also timed the user.** A user who read a confirm
+   dialog for more than 10 s, or typed an override reason, had the change
+   refused while the dialog stayed open.
+   - Invariant: the limit is the gate's own work (a custom check,
+     `canOverride`, a server call).
+   - The clock now stops while `ctx.confirm` or `ctx.prompt` is open. A gate
+     that hangs after asking still times out.
+2. **`suggestFixes` offered keys the calendar would reject:** an off-duty
+   doctor, a blocked room, a doctor whose only item is zero-length.
+   - Invariant: a key is free for the occurrence by the same rule as a free
+     slot.
+   - `free-slots.ts` exports `keysFreeAt`, which shares `calendarsOf` and
+     `isFree` with `findFreeSlots`.
+3. **Under `partial`, `validateChange` kept only the last round's gates.**
+   The record now holds every round's gates.
+4. **A failed hook's rollback, and a retry's carried overrides, were
+   untested.** The existing rows now cover them:
+   - the failing hook's apply updates an instance and passes an override
+     gate, and neither survives;
+   - the `partial` row's passed group carries its override into the change.
+5. **`ruleAuthority: 'server'` suppresses the `notify` toast too.** This is
+   a decision, now documented on the option: no hook runs on the client, and
+   the host toasts from `transitions`.
+6. **`partial` dropping every item allowed an empty change.** A change with
+   nothing left to write is now refused. A cancellation that is all that
+   remains is still written.
+7. **A `remote` result returned a `change`,** so the documented host pattern
+   let a user undo another user's change. Remote results carry none.
+8. The `suggestFixes` JSDoc now says a level with no dimension gets no
+   fixes.
+9. **Hook order is now tested:** one change grows dr-a's instance and starts
+   dr-c's, and the update runs first.
+10. **`partial` with series is now tested:** a backdated new series is
+    dropped by its classes, and a new exam beside it is kept.
+11. **`nearestTimes` scored every free slot.** It now scores only the slots
+    as near as the `n`th, since cost only breaks ties.
+
+Also:
+- A user taking longer than the timeout to answer `confirm` and `prompt`
+  passes the gate.
+- A level whose instance changes with the drop is asked again. The JSDoc now
+  says so: "asks nothing twice" holds per instance.
+- `findFreeSlots`' `score` must be finite (documented).
+- `compareKeys` says why it uses code-unit order.
+- Build-log labels: load, remote and authority are UC-45 and UC-52, and
+  penalties are UC-43.
+
+**Mutation check of round 1:** 21 mutants. All are killed: 18 at once, and
+3 after rows for their classes:
+- a retry gate whose instance changed;
+- a `partial` that leaves only a delete;
+- a tie at the `n`th distance.
+
+Coverage brought three more classes, each now a row:
+- fewer free slots than `n`;
+- a gate that fails while its question is still open;
+- a gate with two questions open at once that then does its own work.
+
+The last kills both "pause or run on every question" mutants. One
+equivalent mutant survives: dropping `if (stopped) return`. It only leaves a
+timer pending after the gate has already decided, which no public result
+shows.

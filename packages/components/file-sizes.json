@@ -7756,8 +7756,8 @@
       "lines": 94
     },
     "scheduler/free-slots.ts": {
-      "bytes": 8685,
-      "lines": 184
+      "bytes": 9886,
+      "lines": 205
     },
     "scheduler/ics.spec.ts": {
       "bytes": 24117,
@@ -7836,16 +7836,16 @@
       "lines": 164
     },
     "scheduler/rule-actions.spec.ts": {
-      "bytes": 38259,
-      "lines": 426
+      "bytes": 43010,
+      "lines": 471
     },
     "scheduler/rule-actions.ts": {
-      "bytes": 41727,
-      "lines": 793
+      "bytes": 43934,
+      "lines": 855
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 17925,
-      "lines": 172
+      "bytes": 18547,
+      "lines": 177
     },
     "scheduler/rule-changes.ts": {
       "bytes": 4742,
@@ -7868,12 +7868,12 @@
       "lines": 353
     },
     "scheduler/rule-suggest.spec.ts": {
-      "bytes": 10425,
-      "lines": 103
+      "bytes": 11551,
+      "lines": 111
     },
     "scheduler/rule-suggest.ts": {
-      "bytes": 5102,
-      "lines": 90
+      "bytes": 5609,
+      "lines": 96
     },
     "scheduler/rules-builtin.spec.ts": {
       "bytes": 62569,

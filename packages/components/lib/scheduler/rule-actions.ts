@@ -232,7 +232,7 @@ export interface RuleActionHost<T> {
     canOverride?(ctx: RuleGateContext<T>): boolean | Promise<boolean>;
     /** Who makes the change, for change rules and overrides. */
     user?: unknown;
-    /** How long a gate may take, in ms, before it refuses the change (UC-48). Default 10 000. */
+    /** How long a gate's own work may take, in ms, before it refuses the change (UC-48); time the user spends answering `confirm` or `prompt` does not count. Default 10 000. */
     gateTimeout?: number;
     /** A hook that failed (UC-48): the change it ran for is kept, the changes it applied are not. Without it, a dev-mode warning. */
     onActionError?(event: RuleActionError): void;
@@ -395,21 +395,68 @@ function gateGroups(entering: readonly SchedulerViolation[]): SchedulerViolation
 
 const DEFAULT_GATE_TIMEOUT = 10_000;
 
-/** `work`, or a rejection when it has not settled within `ms`. */
-function withTimeout<R>(work: Promise<R>, ms: number): Promise<R> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((...[, reject]: [(value: never) => void, (reason: unknown) => void]) => {
-        timer = setTimeout(() => reject(new Error(`no answer within ${ms} ms`)), ms);
-    });
-    return Promise.race([work, late]).finally(() => clearTimeout(timer));
+/**
+ * A gate's time limit. It stops while the user is being asked, so a user who
+ * reads a dialog for a minute is not refused: only the gate's own work (a
+ * custom check, `canOverride`, a server call) counts (UC-48).
+ */
+interface GateClock {
+    /** Rejects when the gate's own time has run out. */
+    readonly expired: Promise<never>;
+    /** Runs a question to the user with the clock stopped. */
+    asking<R>(question: () => Promise<R>): Promise<R>;
+    stop(): void;
 }
 
-/** A gate's decision; one that throws, rejects or times out blocks (UC-48). */
-async function decide(gate: () => RuleGateResult | Promise<RuleGateResult>, timeout: number): Promise<{ decision: RuleGateResult; failure?: { error: unknown } }> {
+function gateClock(ms: number): GateClock {
+    let left = ms;
+    let since = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let open = 0;
+    let stopped = false;
+    // Set by the executor below, which runs at once.
+    let expire!: (reason: unknown) => void;
+    const expired = new Promise<never>((...[, reject]: [(value: never) => void, (reason: unknown) => void]) => {
+        expire = reject;
+    });
+    const run = (): void => {
+        if (stopped) return;
+        since = Date.now();
+        timer = setTimeout(() => expire(new Error(`no answer within ${ms} ms`)), left);
+    };
+    const pause = (): void => {
+        clearTimeout(timer);
+        left -= Date.now() - since;
+    };
+    run();
+    return {
+        expired,
+        async asking(question) {
+            if (open === 0) pause();
+            open += 1;
+            try {
+                return await question();
+            } finally {
+                open -= 1;
+                if (open === 0) run();
+            }
+        },
+        stop: () => {
+            stopped = true;
+            clearTimeout(timer);
+        },
+    };
+}
+
+/** A gate's decision; one that throws, rejects or runs out of time blocks (UC-48). */
+async function decide(gate: (clock: GateClock) => RuleGateResult | Promise<RuleGateResult>, timeout: number): Promise<{ decision: RuleGateResult; failure?: { error: unknown } }> {
+    const clock = gateClock(timeout);
     try {
-        return { decision: await withTimeout(Promise.resolve().then(gate), timeout) };
+        return { decision: await Promise.race([Promise.resolve(clock).then(gate), clock.expired]) };
     } catch (error) {
         return { decision: 'block', failure: { error } };
+    } finally {
+        clock.stop();
     }
 }
 
@@ -434,7 +481,11 @@ async function gateGroup<T>(group: readonly SchedulerViolation[], change: Schedu
     for (const action of violation.actions) {
         const gate = keeper.registry[action]?.gate;
         if (gate === undefined) continue;
-        const { decision, failure } = await decide(() => gate(ctx), keeper.timeout);
+        const { decision, failure } = await decide(clock => gate({
+            ...ctx,
+            confirm: message => clock.asking(() => ctx.confirm(message)),
+            prompt: message => clock.asking(() => ctx.prompt(message)),
+        }), keeper.timeout);
         if (failure) ctx.announce(keeper.messages.actionFailed({ key: '', value: String(failure.error), bound: '', when: '', label: action }));
         verdict.gates.push({ violation, violations: group, action, decision, ...(failure ? { error: failure.error } : {}) });
         if (decision === 'block') return true;
@@ -509,7 +560,9 @@ export interface RuleActionOptions<T> extends ValidateScheduleOptions<T>, RuleAc
     /**
      * `server`: the server runs `enter`/`update`/`leave` (`runRuleActions`),
      * so the client only gates and marks, and two open browsers never both act
-     * (UC-52). Default `client`.
+     * (UC-52). No hook runs on the client, the built-in `notify` toast
+     * included: the host toasts from the returned `transitions`. Default
+     * `client`.
      */
     ruleAuthority?: 'client' | 'server';
     /**
@@ -526,7 +579,7 @@ export interface RuleActionResult<T> {
     allowed: boolean;
     /** The items after everything was applied (unchanged when refused). */
     items: readonly T[];
-    /** The user's change and every change the actions applied, as one step to undo. */
+    /** The user's change and every change the actions applied, as one step to undo. Absent when refused, and for a `remote` change: another user's change is not this user's to undo. */
     change?: SchedulerBatchChange<T>;
     /**
      * Every level that started, stopped or moved along the way, change by
@@ -568,10 +621,16 @@ async function checkStep<T>(from: readonly T[], before: readonly SchedulerViolat
 /** A change decided under the batch policy: the step that decided it, the change as decided, and what was dropped and why. */
 interface Decided<T> {
     step: Step<T>;
+    /** Every gate that ran, over every retry. */
+    gates: RuleGateRecord[];
     change: SchedulerChange<T>;
     dropped: T[];
     droppedBy: SchedulerViolation[];
 }
+
+/** Whether a change still writes any item. */
+const writesAny = <T>(change: SchedulerChange<T>): boolean =>
+    change.kind === 'batch' ? change.changes.some(writesAny) : change.before.length + change.after.length > 0;
 
 /** Whether an item is one of the occurrences `keys` names: its own key, or one of its series' occurrences. */
 const namedBy = (keys: readonly string[], id: string): boolean => keys.some(key => key === id || key.startsWith(`${id}@`));
@@ -589,20 +648,23 @@ function withoutItems<T>(change: SchedulerChange<T>, drop: (item: T) => boolean)
 /**
  * Checks a change, and under `batchPolicy: 'partial'` retries it without the
  * items of the instances that refused it until the rest passes or nothing of
- * the change is left to drop. A gate that let some instances through is not
- * asked again on a retry.
+ * the change is left to drop. A change with every item dropped is refused.
+ * A gate that let instances through is not asked again on a retry for those
+ * instances; one whose instances changed with the drop is.
  */
 async function decideChange<T>(items: readonly T[], before: readonly SchedulerViolation[], change: SchedulerChange<T>, options: RuleActionOptions<T>, keeper: Gatekeeper<T>): Promise<Decided<T>> {
     const passed: Passed = new Map();
-    const decided: Decided<T> = { step: await checkStep(items, before, change, options, keeper, passed), change, dropped: [], droppedBy: [] };
+    const first = await checkStep(items, before, change, options, keeper, passed);
+    const decided: Decided<T> = { step: first, gates: [...first.gates], change, dropped: [], droppedBy: [] };
     while (decided.step.refusedBy && options.batchPolicy === 'partial') {
         const keys = decided.step.refusedBy.flatMap(violation => violation.occurrenceKeys);
         const [rest, taken] = withoutItems(decided.change, item => namedBy(keys, options.adapter.id(item)));
-        if (taken.length === 0) break;
+        if (taken.length === 0 || !writesAny(rest)) break;
         decided.dropped.push(...taken);
         decided.droppedBy.push(...decided.step.refusedBy);
         decided.change = rest;
         decided.step = await checkStep(items, before, rest, options, keeper, passed);
+        decided.gates.push(...decided.step.gates);
     }
     return decided;
 }
@@ -642,7 +704,7 @@ const noTransitions = (): RuleTransitions => ({ enter: [], leave: [], move: [], 
 function applyRemote<T>(items: readonly T[], change: SchedulerChange<T>, options: RuleActionOptions<T>): RuleActionResult<T> {
     const after = applySchedulerChange(items, change, options.adapter);
     const transitions = ruleTransitions(validateSchedule(items, options).violations, validateSchedule(after, options).violations);
-    return { allowed: true, items: after, change: { kind: 'batch', changes: [change] }, transitions, refusedBy: [], dropped: [] };
+    return { allowed: true, items: after, transitions, refusedBy: [], dropped: [] };
 }
 
 /**
@@ -783,11 +845,11 @@ export async function validateChange<T>(items: readonly T[], change: SchedulerCh
     const keeper = gatekeeper(options, options.overrides ?? overridesOf(change));
     const before = validateSchedule(items, options).violations;
     checkActions(before, keeper.registry);
-    const { step, change: decided, dropped, droppedBy } = await decideChange(items, before, change, options, keeper);
+    const { step, gates, change: decided, dropped, droppedBy } = await decideChange(items, before, change, options, keeper);
     const { added, removed } = diffViolations(before, step.violations);
     const refusedBy = step.refusedBy === undefined ? droppedBy : [...step.refusedBy];
     return {
-        allowed: step.refusedBy === undefined, violationsAdded: [...added, ...step.judged], violationsRemoved: removed, gates: step.gates,
+        allowed: step.refusedBy === undefined, violationsAdded: [...added, ...step.judged], violationsRemoved: removed, gates,
         transitions: step.transitions, refusedBy, overrides: step.overrides, change: decided, dropped,
     };
 }
