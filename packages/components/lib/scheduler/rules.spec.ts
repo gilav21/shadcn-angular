@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
-import { evaluateRules, evaluationRange, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
+import { evaluateRules, evaluationRange, formatDays, formatSpan, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
 import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation } from './rules';
 import { expandWindows } from './markings';
 import { concurrency, coverage, defineRule, duration, maxMinutesPerPeriod, maxPerPeriod, minGap, noDoubleBooking, requireDimension, respectBlocks, withinWindows } from './rules-builtin';
@@ -253,7 +253,7 @@ describe('previewChange', () => {
         }
     });
 
-    it('a grouped rule that fails only on the changed data shows its failure in the preview', () => {
+    it('a grouped rule is previewed on the touched keys alone: it fails there only on their data', () => {
         vi.stubGlobal('ngDevMode', false);
         const fragile: SchedulerRule<Shift> = {
             id: 'fragile', groupBy: 'worker',
@@ -266,6 +266,17 @@ describe('previewChange', () => {
         const diff = previewChange({ ...state, rules: [fragile] }, { remove: [late.key], add: [{ ...late, end: late.end + 8 * HOUR }] });
         expect(diff.added.map(v => [v.ruleId, v.severity, v.message])).toEqual([['fragile', 'error', 'Rule fragile failed: RangeError: shift too long to rate']]);
         expect(diff.removed).toEqual([]);
+        // Only the touched keys are read: a `when` that throws on another worker's shift fails the full evaluation, not the preview.
+        const picky = minGap<Shift>({
+            dimension: 'worker', minutes: 11 * 60,
+            when: shift => {
+                if (shift.workerId === 'w01') throw new TypeError('no contract for w01');
+                return true;
+            },
+        });
+        expect(evaluateRules(ROSTER_OCCURRENCES, [picky], ROSTER_OPTIONS).violations.map(v => v.message)).toEqual([expect.stringMatching(/failed: TypeError: no contract for w01$/)]);
+        const rested = previewChange({ ...state, rules: [picky] }, { remove: [late.key], add: [moved(late, 4)] });
+        expect([rested.added, rested.removed.map(v => [v.ruleId, v.key])]).toEqual([[], [['minGap:worker', 'w06']]]);
     });
 
     it('a change to an item with no key in a grouped rule\'s dimension does not re-run that rule', () => {
@@ -420,6 +431,24 @@ describe('messages', () => {
             return evaluateRules(occurrences, [minGap<Shift>({ dimension: 'worker', minutes: 11 * 60 })], ROSTER_OPTIONS).violations[0].message.split(' between')[0];
         };
         expect([at(45), at(60), at(150)]).toEqual(['w01: 45 min', 'w01: 1 h', 'w01: 2 h 30 min']);
+    });
+
+    it('name a range by its shape, zone and locale, however many other ranges were named in between', () => {
+        const shift = { start: Date.parse(berlin(18, 10)), end: Date.parse(berlin(18, 12)) };
+        const week = { start: Date.parse(berlin(16, 0)), end: Date.parse(berlin(23, 0)) };
+        const named = (): string[] => [formatSpan(shift, ROSTER_ZONE, 'en'), formatDays(week, ROSTER_ZONE, 'en'), formatSpan(shift, 'America/New_York', 'en'), formatSpan(shift, ROSTER_ZONE, 'de'), formatSpan({ start: shift.start, end: shift.start }, ROSTER_ZONE, 'en'), formatDays(shift, ROSTER_ZONE, 'en')];
+        const first = named();
+        expect(first).toEqual([
+            expect.stringMatching(/^Wed, Mar 18, 10:00\s–\s12:00$/),
+            expect.stringMatching(/^Mar 16\s–\s22$/),
+            expect.stringMatching(/^Wed, Mar 18, 05:00\s–\s07:00$/),
+            expect.stringMatching(/^Mi\., 18\. März, 10:00\s?–\s?12:00/),
+            'Wed, Mar 18, 10:00',
+            'Mar 18',
+        ]);
+        // A long session names thousands of ranges; the texts it keeps stay bounded and the old ones come back the same.
+        for (let minute = 0; minute < 6000; minute++) formatSpan({ start: shift.start + minute * 60_000, end: shift.end }, ROSTER_ZONE, 'en');
+        expect(named()).toEqual(first);
     });
 });
 

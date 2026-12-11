@@ -670,6 +670,8 @@ export function dimensionKeys<T>(item: T, dimension: string, adapter: SchedulerA
 /**
  * The adapter for the default `SchedulerEvent` shape (simple mode), so a
  * plain `SchedulerEvent[]` needs no adapter. `calendarId` is the `calendar` dimension.
+ *
+ * @example const { occurrences } = toOccurrences(events, SCHEDULER_EVENT_ADAPTER, week, 'Europe/Berlin');
  */
 export const SCHEDULER_EVENT_ADAPTER: SchedulerAdapter<SchedulerEvent> = defineSchedulerAdapter<SchedulerEvent>({
     id: 'id',

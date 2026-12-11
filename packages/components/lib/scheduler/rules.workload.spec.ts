@@ -42,10 +42,11 @@ function workerShifts(worker: number): Shift[] {
 
 /**
  * 200 workers on three rotating shifts, six days in seven, over four weeks: about
- * 4,800 shifts. Real violations ride along: every tenth worker is double-booked
- * on day 10, every seventh turns a late into an early (8 h rest), the six-day
- * weeks run 48 h against a 40 h cap, and 20 shifts are unassigned, half of
- * them 12 h long.
+ * 4,850 shifts. Real violations ride along: every tenth worker takes an extra
+ * shift on day 10, a double booking for the 18 of them who work that day; the
+ * late-shift workers numbered 3 mod 7 add an early on day 12, two hours before
+ * their late; the six-day weeks run 48 h against a 40 h cap; and 20 shifts are
+ * unassigned, half of them 12 h long.
  */
 function roster(): Shift[] {
     const shifts = Array.from({ length: 200 }, (...[, worker]: [unknown, number]) => workerShifts(worker)).flat();
@@ -102,14 +103,18 @@ function p95(work: () => unknown, runs: number): number {
     return times[Math.ceil(runs * 0.95) - 1];
 }
 
-/** Times `work` once cold, then as the best p95 of 3 passes, logging every pass to stderr (no-console allows only `error`). */
-function measure(label: string, work: () => unknown, runs: number): number {
+/**
+ * Times the first call to `work` (cold) apart from the best p95 of 3 warm passes, logging
+ * every pass to stderr (no-console allows only `error`). Returns the first call's result,
+ * so the test checks the very output it timed.
+ */
+function measure<R>(label: (result: R) => string, work: () => R, runs: number): { result: R; best: number } {
     const coldStart = performance.now();
-    work();
+    const result = work();
     const cold = performance.now() - coldStart;
     const passes = [1, 2, 3].map(() => p95(work, runs));
-    console.error(`[workload] ${label}: cold ${cold.toFixed(2)} ms, warm p95 per pass ${passes.map(ms => ms.toFixed(2)).join(' ms, ')} ms`);
-    return Math.min(...passes);
+    console.error(`[workload] ${label(result)}: cold ${cold.toFixed(2)} ms, warm p95 per pass ${passes.map(ms => ms.toFixed(2)).join(' ms, ')} ms`);
+    return { result, best: Math.min(...passes) };
 }
 
 const shiftOccurrences = (): Occurrence<Shift>[] => toOccurrences(roster(), shiftAdapter, MONTH, ZONE).occurrences;
@@ -117,19 +122,19 @@ const shiftOccurrences = (): Occurrence<Shift>[] => toOccurrences(roster(), shif
 describe('scheduler rules workload (T-21, §3.2)', () => {
     it('expands 2,000 items (300 recurring) over a month within 40 ms p95', () => {
         const events = calendar();
-        const { occurrences } = toOccurrences(events, SCHEDULER_EVENT_ADAPTER, MONTH, ZONE);
-        expect(occurrences.length).toBeGreaterThan(3500);
-        const best = measure(`toOccurrences 2,000 items / 1 month (${occurrences.length} occurrences)`, () => toOccurrences(events, SCHEDULER_EVENT_ADAPTER, MONTH, ZONE), 20);
+        const { result, best } = measure(({ occurrences }) => `toOccurrences 2,000 items / 1 month (${occurrences.length} occurrences)`, () => toOccurrences(events, SCHEDULER_EVENT_ADAPTER, MONTH, ZONE), 20);
+        // The series are expanded, not copied: the daily series e0 has one occurrence per day of its four weeks.
+        expect(result.occurrences.length).toBeGreaterThan(3500);
+        expect(result.occurrences.filter(o => o.id === 'e0')).toHaveLength(27);
         expect(best).toBeLessThan(40);
     });
 
     it('evaluates 6 built-in rules over ~5,000 occurrences and 200 keys, violations included, within 30 ms p95', () => {
         const occurrences = shiftOccurrences();
-        const { violations } = evaluateRules(occurrences, ROSTER_RULES, OPTIONS);
+        const { result, best } = measure(({ violations }) => `evaluateRules 6 rules / ${occurrences.length} occurrences (${violations.length} violations)`, () => evaluateRules(occurrences, ROSTER_RULES, OPTIONS), 20);
         // The workload is real: every rule finds something to report.
         expect(occurrences.length).toBeGreaterThan(4800);
-        expect(new Set(violations.map(v => v.ruleId)).size).toBe(ROSTER_RULES.length);
-        const best = measure(`evaluateRules 6 rules / ${occurrences.length} occurrences (${violations.length} violations)`, () => evaluateRules(occurrences, ROSTER_RULES, OPTIONS), 20);
+        expect(new Set(result.violations.map(v => v.ruleId)).size).toBe(ROSTER_RULES.length);
         expect(best).toBeLessThan(30);
     });
 
@@ -141,29 +146,38 @@ describe('scheduler rules workload (T-21, §3.2)', () => {
         const day = 86_400_000;
         // w010's extra shift dragged onto the next day, w010's day off: the double booking goes away.
         const delta = { remove: [moved.key], add: [{ ...moved, start: moved.start + day, end: moved.end + day }] };
-        const diff = previewChange(state, delta);
-        expect(diff.removed.filter(v => v.key === 'w010').map(v => v.ruleId)).toContain('noDoubleBooking:worker');
-        const best = measure('previewChange one moved shift', () => previewChange(state, delta), 200);
+        const { result, best } = measure(() => 'previewChange one moved shift', () => previewChange(state, delta), 200);
+        expect(result.removed.filter(v => v.key === 'w010').map(v => v.ruleId)).toContain('noDoubleBooking:worker');
         expect(best).toBeLessThan(2);
     });
 
     it('reads a rolling 7-day window over ~5,000 occurrences and 200 keys within 30 ms p95', () => {
         const occurrences = shiftOccurrences();
         const rolling = defineRule<Shift>({ id: 'rolling-48h', groupBy: 'worker', measure: { total: 'minutes' }, window: { rolling: { days: 7 } }, levels: [{ above: 48 * 60, severity: 'error' }] });
-        const { violations } = evaluateRules(occurrences, [rolling], OPTIONS);
-        expect(violations.length).toBeGreaterThan(0);
-        const best = measure(`rolling 7 days / ${occurrences.length} occurrences (${violations.length} violations)`, () => evaluateRules(occurrences, [rolling], OPTIONS), 20);
+        const { result, best } = measure(({ violations }) => `rolling 7 days / ${occurrences.length} occurrences (${violations.length} violations)`, () => evaluateRules(occurrences, [rolling], OPTIONS), 20);
+        // The windows roll: w000's run over 48 h spans Wednesday to the Tuesday two weeks on, across two calendar weeks.
+        const w000 = result.violations.find(v => v.key === 'w000');
+        expect(w000?.range).toEqual({ start: Date.parse('2026-02-04T05:00:00Z'), end: Date.parse('2026-02-17T13:00:00Z') });
         expect(best).toBeLessThan(30);
     });
 
     it('finds free slots for 50 workers over a week, blocks included, within 20 ms p95', () => {
         const week: Interval = { start: Date.parse('2026-02-08T23:00:00+00:00'), end: Date.parse('2026-02-15T23:00:00+00:00') };
-        const keys = Array.from({ length: 50 }, (...[, index]: [unknown, number]) => `w${String(index).padStart(3, '0')}`);
+        // The early-shift workers (06–14), so all 50 share free evenings; every ninth is on vacation Feb 11–12.
+        const keys = Array.from({ length: 50 }, (...[, index]: [unknown, number]) => `w${String(index * 3).padStart(3, '0')}`);
         const { occurrences } = toOccurrences(roster(), shiftAdapter, week, ZONE);
         const vacations: SchedulerMarking[] = keys.filter((...[, index]) => index % 9 === 0).map(key => ({ id: `vacation-${key}`, start: cet(11, 0), end: cet(13, 0), effect: 'block', dimension: 'worker', keys: [key] }));
-        const run = (mode: 'all' | 'any') => findFreeSlots({ occurrences, dimension: 'worker', keys, duration: 60, range: week, zone: ZONE, markings: vacations, mode });
-        expect(run('any').length).toBeGreaterThan(0);
-        const best = Math.max(measure('findFreeSlots 50 keys / 1 week, all', () => run('all'), 40), measure('findFreeSlots 50 keys / 1 week, any', () => run('any'), 40));
-        expect(best).toBeLessThan(20);
+        const vacation: Interval = { start: Date.parse(cet(11, 0)), end: Date.parse(cet(13, 0)) };
+        const inVacation = (slot: Interval): boolean => slot.start < vacation.end && vacation.start < slot.end;
+        const run = (mode: 'all' | 'any') => () => findFreeSlots({ occurrences, dimension: 'worker', keys, duration: 60, range: week, zone: ZONE, markings: vacations, mode });
+        const all = measure(slots => `findFreeSlots 50 keys / 1 week, all (${slots.length} slots)`, run('all'), 40);
+        const any = measure(slots => `findFreeSlots 50 keys / 1 week, any (${slots.length} slots)`, run('any'), 40);
+        // All 50 are free together only outside the early shift and the vacation, and w000 is free in no vacation slot.
+        const cetHour = (at: number): number => new Date(at + 3_600_000).getUTCHours();
+        expect(all.result.length).toBeGreaterThan(0);
+        expect(all.result.filter(slot => inVacation(slot) || (cetHour(slot.start) >= 6 && cetHour(slot.start) < 14))).toEqual([]);
+        expect(any.result.filter(slot => inVacation(slot) && slot.keys.includes('w000'))).toEqual([]);
+        expect(any.result.some(slot => slot.keys.includes('w000'))).toBe(true);
+        expect(Math.max(all.best, any.best)).toBeLessThan(20);
     });
 });

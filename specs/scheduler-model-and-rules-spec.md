@@ -2456,3 +2456,90 @@ examples are left as they are, since their one-line JSDoc is enough:
 - `intersects`, `keysIn`, `recurs`, `readTime`, `newItemId`.
 
 Spec decision: "JSDoc examples" is read as the §3.1 public API.
+
+**Review round 1: 70.**
+
+The must-fix: `previewChange` failed its budget on the reviewer's first run
+(p95 passes 2.20, 2.00 and 2.00 ms). Chromium's `performance.now()` ticks in
+0.1 ms here, so a 2 ms budget came down to one tick. `evaluateRules` had a
+29.9 ms pass. Both were fixed in the code, not in the budget:
+
+- *Preview slices.* `previewChange` now finds each dimension's touched
+  occurrences once per preview (`touchedSlices`), and every rule grouped by
+  that dimension shares them. Before, every grouped rule scanned both sides.
+  - In Node, with all 6 rules, the median went from 2.09 to 0.95 ms and the
+    p95 from 2.50 to 1.38 ms.
+  - In Chromium, the p95 is now 0.7–0.9 ms.
+  - One behaviour changed, as the task 9 log foresaw. A grouped rule's `when`
+    is now asked only about the touched keys' items. So a `when` that throws
+    on another key's item fails the full evaluation but not the preview.
+  - This is documented on `previewChange`, and the preview-failure test in
+    `rules.spec.ts` gained that class.
+  - Spec decision: a preview that still judges the touched keys is more use
+    than one that mirrors a failure elsewhere, and `evaluateRules` still
+    reports that failure.
+- *Text cache.* A CPU profile showed `Intl.DateTimeFormat.formatRange` at
+  about 15 µs a call. It was the larger part of the 6-rule evaluation: 800
+  weekly violations name only 4 weeks. `formatSpan` and `formatDays` now keep
+  each text by shape, locale, zone and range, bounded at 5,000 entries
+  (cleared when full).
+  - In Node, the 6-rule median went from 27.4 to 15.0 ms.
+  - The weekly-minutes rule went from 15.7 to 4.5 ms.
+  - The new `messages` test checks every part of the key: the same range as
+    a span and as days, two zones, two locales, a zero-length span. It also
+    checks the texts after 6,000 other ranges.
+
+The other findings:
+
+- *Content checks.*
+  - `toOccurrences`: the daily series has 27 occurrences.
+  - `findFreeSlots`: 50 early-shift workers, so `all` has real slots (149).
+    No `all` slot falls inside the early shift or the vacation, w000 is in no
+    `any` slot during the vacation, and w000 is free elsewhere.
+  - Rolling: w000's run is exactly Feb 4 05:00Z to Feb 17 13:00Z, across two
+    calendar weeks, which a calendar `week` window cannot report.
+- *Cold timing.* `measure` now times the first call and returns its result,
+  and the assertions check that result. "Cold" is the first call of each
+  test. Shared zone caches are warmed by the tests before it, as in
+  `recurrence.workload.spec.ts`.
+- *Roster comments* now say what the data holds:
+  - 18 of the 20 tenth workers work day 10;
+  - the 3-mod-7 late workers' early comes 2 h before their late.
+- *JSDoc.* `SCHEDULER_EVENT_ADAPTER`, also a §3.1 name, now has an `@example` too.
+  Also left without examples: `createChange`, `itemFormValue`, `markingApplies`.
+- *§2.4 mutants, as search → replace:*
+  - `wholeHours(ctx.range, ctx.zone)` → `'UTC'`. The coverage scan's whole
+    hours are its only day arithmetic, so "UTC days" became UTC hours.
+  - `weigh` → `1`.
+  - `copyRange`'s `addDays(...)` → `at + days * 86_400_000`.
+  - `blocksOf(key)` dropped from `busy`.
+  - `intersects` with `<=` on both sides.
+  - `keysIn` → `keys.slice(0, 1)`.
+  - `ruleRange` returning `range`.
+  - Singles filtered by skip markings.
+  - `!occurrence.isOverride &&` dropped.
+  - `removed: []`.
+  - `offsetText(minutes, true)`.
+  - `const minutes = 0`.
+  - `resolveItemType` returning `undefined` for an unknown id.
+
+My mutation check of the round 1 code: 10 probes, 8 killed.
+- The cache key without shape, zone, locale or end: all four killed.
+- One slice for every dimension: killed.
+- Unsliced lists: killed.
+- `after` read from `before`: killed.
+- Never clearing the cache, and no caching once full: both survived. They
+  are equivalent: memory only, with the same texts.
+
+Chromium after round 1, best warm p95:
+
+| Workload | Best p95 | Budget |
+|---|---|---|
+| `toOccurrences` | 8.6 ms | 40 ms |
+| `evaluateRules`, 6 rules | 16.8 ms | 30 ms |
+| `previewChange` | 0.5 ms | 2 ms |
+| rolling 7 days | 14.1 ms | 30 ms |
+| `findFreeSlots`, `all` and `any` | 0.5 ms and 0.6 ms | 20 ms |
+
+The gate is green: lint has 0 errors, typecheck 0, the CLI leg 2,246 tests,
+the scheduler 274 tests, and the coverage of all 16 model files is full.

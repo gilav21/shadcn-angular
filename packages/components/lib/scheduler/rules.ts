@@ -705,19 +705,42 @@ interface PreviewSides<T> {
     added: readonly Occurrence<T>[];
 }
 
-function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env<T>): ViolationDiff {
+/** One dimension's side of a preview: the keys the change touches and, on each side, the occurrences that carry one. */
+interface TouchedSlice<T> {
+    scope: PreviewScope<T>;
+    before: readonly Occurrence<T>[];
+    after: readonly Occurrence<T>[];
+}
+
+/**
+ * The touched occurrences of each dimension, found once per preview and shared by
+ * every rule grouped by it: a drag frame then scans the schedule once per
+ * dimension, not once per rule.
+ */
+function touchedSlices<T>(sides: PreviewSides<T>): (dimension: string) => TouchedSlice<T> {
+    const slices = new Map<string, TouchedSlice<T>>();
+    return dimension => {
+        const known = slices.get(dimension);
+        if (known) return known;
+        const affected = new Set([...sides.removed, ...sides.added].flatMap(occurrence => keysIn(occurrence, dimension)));
+        const touches = (occurrence: Occurrence<T>): boolean => keysIn(occurrence, dimension).some(key => affected.has(key));
+        const slice = { scope: { touches, affected }, before: sides.before.filter(touches), after: sides.after.filter(touches) };
+        slices.set(dimension, slice);
+        return slice;
+    };
+}
+
+function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, sliceOf: (dimension: string) => TouchedSlice<T>, env: Env<T>): ViolationDiff {
     if (rule.perItem) return diffViolations(runRule(rule, sides.removed, env), runRule(rule, sides.added, env));
     const { groupBy } = rule;
     if (groupBy === undefined) return diffViolations(runRule(rule, sides.before, env), runRule(rule, sides.after, env));
-    const affected = new Set([...sides.removed, ...sides.added].flatMap(occurrence => keysIn(occurrence, groupBy)));
-    if (affected.size === 0) return { added: [], removed: [] };
-    const touches = (occurrence: Occurrence<T>): boolean => keysIn(occurrence, groupBy).some(key => affected.has(key));
+    const { scope, before, after } = sliceOf(groupBy);
+    if (scope.affected.size === 0) return { added: [], removed: [] };
     // Another key's list is partial here, so only the affected keys' violations are compared
     // (a grouped rule's violations carry their key: see `groupBy`), plus the rule's own failure.
     const failed = failureId(rule);
-    const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : affected.has(violation.key));
-    const scope: PreviewScope<T> = { touches, affected };
-    return diffViolations(runRule(rule, sides.before, env, scope).filter(ofAffected), runRule(rule, sides.after, env, scope).filter(ofAffected));
+    const ofAffected = (violation: SchedulerViolation): boolean => (violation.key === undefined ? violation.instanceId === failed : scope.affected.has(violation.key));
+    return diffViolations(runRule(rule, before, env, scope).filter(ofAffected), runRule(rule, after, env, scope).filter(ofAffected));
 }
 
 /**
@@ -726,7 +749,9 @@ function previewRule<T>(rule: SchedulerRule<T>, sides: PreviewSides<T>, env: Env
  * only for the keys the change touches, a per-item rule only for the changed
  * occurrences. The result equals the difference of two full evaluations,
  * where a violation is the same when its rule, instance, key, range, value,
- * bound, message and set of occurrences are.
+ * bound, message and set of occurrences are. One difference: a grouped rule
+ * reads only the touched keys' occurrences, so a `when` that throws on
+ * another key's item fails the full evaluation but not the preview.
  *
  * @example
  * const { added, removed } = previewChange(state, { remove: [dragged.key], add: [{ ...dragged, start, end }] });
@@ -742,7 +767,8 @@ export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>
         removed: state.occurrences.filter(occurrence => taken.has(occurrence.key)),
         added,
     };
-    const diffs = state.rules.map(rule => previewRule(rule, sides, env));
+    const sliceOf = touchedSlices(sides);
+    const diffs = state.rules.map(rule => previewRule(rule, sides, sliceOf, env));
     const judged = judgeTouched(state.rules, touchedBy(sides.removed, added, env.adapter), env, { change: delta.change, user: delta.user });
     return { added: [...diffs.flatMap(diff => diff.added), ...judged], removed: diffs.flatMap(diff => diff.removed) };
 }
@@ -993,15 +1019,30 @@ function dateFormat(shape: 'span' | 'days', locale: string, zone: string): Intl.
     return format;
 }
 
+// `formatRange` costs about 15 µs, and a period rule reports every key over the same few
+// periods (800 weekly violations name 4 weeks): keep each text, bounded so a long session cannot grow it.
+const texts = new Map<string, string>();
+const MAX_TEXTS = 5000;
+
+function rangeText(shape: 'span' | 'days', range: Interval, zone: string, locale: string): string {
+    const id = `${shape}|${locale}|${zone}|${range.start}|${range.end}`;
+    let text = texts.get(id);
+    if (text === undefined) {
+        const format = dateFormat(shape, locale, zone);
+        if (shape === 'days') text = format.formatRange(range.start, Math.max(range.start, range.end - 1));
+        else text = range.end > range.start ? format.formatRange(range.start, range.end) : format.format(range.start);
+        if (texts.size >= MAX_TEXTS) texts.clear();
+        texts.set(id, text);
+    }
+    return text;
+}
+
 /** A time range in the display zone and locale: `Wed, Mar 18, 10:00 – 12:00`. */
 export function formatSpan(range: Interval, zone: string, locale: string): string {
-    const format = dateFormat('span', locale, zone);
-    return range.end > range.start ? format.formatRange(range.start, range.end) : format.format(range.start);
+    return rangeText('span', range, zone, locale);
 }
 
 /** The days of a period in the display zone and locale: `Mar 16 – 22`. */
 export function formatDays(range: Interval, zone: string, locale: string): string {
-    const format = dateFormat('days', locale, zone);
-    const lastDay = Math.max(range.start, range.end - 1);
-    return format.formatRange(range.start, lastDay);
+    return rangeText('days', range, zone, locale);
 }
