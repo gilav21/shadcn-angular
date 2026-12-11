@@ -75,9 +75,10 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
 
     private readonly layout = computed(() => {
         const mask = this.mask();
-        const marker = mask.indexOf(OPTIONAL_MARK);
-        const chars = [...mask.replace(OPTIONAL_MARK, '')];
-        const required = marker < 0 ? Infinity : [...mask.slice(0, marker)].filter(char => char in this.definitions).length;
+        const written = [...mask];
+        const marker = written.indexOf(OPTIONAL_MARK);
+        const chars = marker < 0 ? written : written.slice(0, marker).concat(written.slice(marker + 1));
+        const required = marker < 0 ? Infinity : written.slice(0, marker).filter(char => char in this.definitions).length;
         return { chars, required, matchers: chars.flatMap(char => this.definitions[char] ?? []) };
     });
 
@@ -141,8 +142,10 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
             this.userText = this.inputElement.value;
         };
         this.inputElement.addEventListener('input', onInput, { capture: true });
-        this.destroyValues.push(() => this.inputElement.removeEventListener('input', onInput, { capture: true }));
-        this.destroyValues.push(this.renderer.listen(this.inputElement, 'blur', () => this.updateTouched()));
+        this.destroyValues.push(
+            () => this.inputElement.removeEventListener('input', onInput, { capture: true }),
+            this.renderer.listen(this.inputElement, 'blur', () => this.updateTouched()),
+        );
 
         // A value a form writes in (ngModel's first write lands a microtask after the view
         // init, `FormControl.setValue`) never raises an `input` event, so it would stay raw.
