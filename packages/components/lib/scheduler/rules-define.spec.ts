@@ -73,6 +73,10 @@ describe('measures × windows (T-35)', () => {
         const handover = [shiftOf('h1', 'w01', berlin(17, 8), berlin(17, 9)), shiftOf('h2', 'w02', berlin(17, 9, 40), berlin(17, 11, 20))];
         const twoAnHour = defineRule<Shift>({ id: 'two-an-hour', groupBy: 'ward', measure: { total: 'count' }, window: { rolling: { hours: 1 }, attribute: 'split' }, levels: [{ atLeast: 2, severity: 'info' }] });
         expect(rows(run(handover, [twoAnHour], week1))).toEqual([['ward-a', iso(Date.parse(berlin(17, 9)) - 1), iso(Date.parse(berlin(17, 10)) - 1), 2, 2]]);
+        // Idle time grows with how far apart the items lie: it peaks in the window that keeps only the first item's last instant.
+        const apart = [shiftOf('i1', 'w01', berlin(17, 0), berlin(17, 1)), shiftOf('i2', 'w01', berlin(17, 5), berlin(17, 6))];
+        const idle = defineRule<Shift>({ id: 'idle-5h', groupBy: 'worker', measure: { idleGap: 'minutes' }, window: { rolling: { hours: 5 } }, levels: [{ above: 120, severity: 'info' }] });
+        expect(rows(run(apart, [idle], week1))).toEqual([['w01', iso(Date.parse(berlin(17, 1)) - 1), iso(Date.parse(berlin(17, 6)) - 1), 240, 2]]);
     });
 
     it('a 17-week average over 48 h is flagged in the week that pushes it over, reading the weeks before the view', () => {
@@ -164,6 +168,8 @@ describe('measures × windows (T-35)', () => {
         // An hour later it is the same violation, 22 h ahead.
         const at10 = run(items.slice(0, 1), [ahead], week1, { now: Date.parse(berlin(16, 10)) });
         expect(at10.map(v => [v.instanceId, v.value])).toEqual([[at9[1].instanceId, 22 * 60]]);
+        // `now` falls between whole minutes: half a minute short of a day ahead is still short of it.
+        expect(run(items, [ahead], week1, { now: Date.parse(berlin(16, 8)) + 30_000 }).map(v => v.value)).toEqual([59.5, 24 * 60 - 0.5]);
     });
 
     it('a ratio at each instant: one senior to five juniors from 01:00 to 03:00 is under 1:4, a hand-over inside it included', () => {
@@ -241,7 +247,10 @@ describe('measures × windows (T-35)', () => {
         expect(rows(run(shifts, [fair], twoWeeks))).toEqual([['w04', ...march, 3, 5]]);
         // With keys, a worker with no weekends at all is compared too.
         const workers = (): readonly string[] => ['w01', 'w02', 'w03', 'w04', 'w05'];
-        expect(rows(run(shifts, [fair], twoWeeks, { keys: workers }))).toEqual([['w04', ...march, 3, 5], ['w05', ...march, 2, 0]]);
+        const compared = run(shifts, [fair], twoWeeks, { keys: workers });
+        expect(rows(compared)).toEqual([['w04', ...march, 3, 5], ['w05', ...march, 2, 0]]);
+        // Named by dimension, so w05's row is marked though no shift of theirs is.
+        expect(compared.map(v => v.dimension)).toEqual(['worker', 'worker']);
         // Without keys, a week compares only the workers with shifts in it: w03, who worked only week 1, is not 1 below in week 2.
         const weeks = [day('p1', 'w01', 17, 8), day('p2', 'w01', 24, 8), day('q1', 'w02', 17, 8), day('q2', 'w02', 24, 8), day('r1', 'w03', 18, 8)];
         const fairWeeks = defineRule<Shift>({ id: 'fair-weeks', groupBy: 'worker', measure: { balance: { of: 'count' } }, window: { period: 'week' }, levels: [{ atLeast: 1, severity: 'warning' }] });

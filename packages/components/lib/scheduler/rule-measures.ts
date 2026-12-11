@@ -114,8 +114,6 @@ interface PartIndex {
     last: Instants;
 }
 
-const partIndexes = new WeakMap<readonly object[], PartIndex>();
-
 /** The first position in sorted `values` holding `value` or more. */
 function lowerBound(values: readonly number[], value: number): number {
     let low = 0;
@@ -134,8 +132,6 @@ function instantsOf(byItem: ReadonlyMap<string, { at: number; positions: number[
 }
 
 function indexOf<T>(list: readonly Occurrence<T>[]): PartIndex {
-    const known = partIndexes.get(list);
-    if (known) return known;
     const order = list.map((...[, position]) => position).sort((a, b) => list[a].start - list[b].start);
     const first = new Map<string, { at: number; positions: number[] }>();
     const last = new Map<string, { at: number; positions: number[] }>();
@@ -151,25 +147,34 @@ function indexOf<T>(list: readonly Occurrence<T>[]): PartIndex {
         lastItem.positions.push(position);
         last.set(key, lastItem);
     }
-    const index = {
+    return {
         order,
         starts: order.map(position => list[position].start),
         longest: list.reduce((longest, part) => Math.max(longest, part.end - part.start), 0),
         first: instantsOf(first),
         last: instantsOf(last),
     };
-    partIndexes.set(list, index);
-    return index;
 }
 
 /**
- * The parts of `list` a window holds, by start. Split cuts each item to the
- * window (a zero-length item is in the window of its instant); start and end
- * take the whole item into the window holding its start, or its last instant.
- * A list is indexed on its first read, so it must not change afterwards.
+ * Reads the parts of one list a window holds, by start. Split cuts each item
+ * to the window (a zero-length item is in the window of its instant); start
+ * and end take the whole item into the window holding its start, or its last
+ * instant.
  */
-export function partsIn<T>(list: readonly Occurrence<T>[], range: Interval, attribute: RuleAttribution): Occurrence<T>[] {
-    const index = indexOf(list);
+export type PartsReader<T> = (range: Interval, attribute: RuleAttribution) => Occurrence<T>[];
+
+/**
+ * A reader of the windows of `list`: the list is indexed once, here, so each
+ * window is a binary search. It reads the list as it was when it was made.
+ */
+export function partsReader<T>(list: readonly Occurrence<T>[]): PartsReader<T> {
+    const snapshot = [...list];
+    const index = indexOf(snapshot);
+    return (range, attribute) => readParts(snapshot, index, range, attribute);
+}
+
+function readParts<T>(list: readonly Occurrence<T>[], index: PartIndex, range: Interval, attribute: RuleAttribution): Occurrence<T>[] {
     if (attribute === 'split') {
         return index.order.slice(lowerBound(index.starts, range.start - index.longest), lowerBound(index.starts, range.end))
             .map(position => list[position])
@@ -263,8 +268,9 @@ export type PeriodMeasure = 'minutes' | 'count';
 function periodValues<T>(list: readonly Occurrence<T>[], period: RulePeriod, measure: PeriodMeasure, clock: PeriodClock): PeriodValue[] {
     // One past the last end, so an instant at the very end still has its period.
     const span = { start: Math.min(...list.map(each => each.start)), end: Math.max(...list.map(each => each.end)) + 1 };
+    const read = partsReader(list);
     return periodsIn(span, period, clock)
-        .map(range => ({ periodStart: range.start, ...totalOf(partsIn(list, range, measure === 'count' ? 'start' : 'split'), measure) }))
+        .map(range => ({ periodStart: range.start, ...totalOf(read(range, measure === 'count' ? 'start' : 'split'), measure) }))
         .filter(total => total.counted.length > 0)
         .map(({ periodStart, value }) => ({ periodStart, value }));
 }

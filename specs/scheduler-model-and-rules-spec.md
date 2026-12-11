@@ -524,7 +524,7 @@ packages/components/lib/scheduler/
 | 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⚠️ Done, review < 91 | 2026-12-11 02:12 | 86 (best of 3 rounds: 80, 84, 86) | Most of 8b had landed in task 4, so the work was the shorthand; read literally, "highest level wins" dropped the actions of lower thresholds. Every later round found the same class, a lookup that finds nothing, in one more place (per-key threshold, function bound, pair function). Naming that class at the start would have closed it in one round. |
 | 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⚠️ Done, review < 91 | 2026-12-11 03:54 | 84 (best of 3 rounds: 74, 84, 78) | Each round found the hook contract one input class short (front edits, unawaited applies, gates on improving changes); the third class was a round-2 regression. Stating "a gate judges what a change makes worse" as a rule up front, with deletes as one representative, would have avoided it. |
 | 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⚠️ Done, review < 91 | 2026-12-11 05:14 | 87 (best of 3 rounds: 78, 84, 87) | Every round found the new empty-time path one input class short: inferred from a level shape, then fractional weights and hour-changing bounds, then bounds before the range and zero-length items. Stating up front that "stretches and gaps read the same instants and count the same items" would have found all three. |
-| 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⬜ Not started | — | — | — |
+| 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⚠️ Done, review < 91 | 2026-12-11 06:58 | 84 (best of 3 rounds: 72, 74, 84) | Every round found a measure × window pair where a value peaks somewhere the code never looked: rolling counts before an item's end, then span and idle time in a window holding one instant of an item. Brute-forcing every window against the anchored ones per measure, from the start, would have found both in round 1. |
 | 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⬜ Not started | — | — | — |
 | 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⬜ Not started | — | — | — |
 | 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⬜ Not started | — | — | — |
@@ -1319,7 +1319,7 @@ Decisions (spec gaps filled with the smallest reasonable behaviour):
   A rule without `groupBy` uses an empty key in the message.
 - *Folded duplication.* `totalRule` and `periodTotals` are replaced by the
   windowed core: `maxPerPeriod` is a preset over it, and `measurePerPeriod`
-  reads `partsIn` and `totalOf`. `widenBy` in `rules.ts` is the one Duration
+  reads `partsReader` and `totalOf`. `widenBy` in `rules.ts` is the one Duration
   widening that `ruleRange` and the windows share.
 
 Spec bugs:
@@ -1392,14 +1392,15 @@ became a row in an existing test.
     - *Rolling windows and overlap counts.* With split attribution, overlap
       counts (count, weight, distinct, days) peak just before an item ends,
       so those measures also read a window starting at each item's last
-      instant. Time measures (minutes, span, idle) keep the edge windows
-      only: there, a last-instant window holds 1 ms.
+      instant. Minutes keep the edge windows only: there, a last-instant
+      window holds 1 ms. (Round 3 corrected this: span and idle time read
+      the last-instant windows too.)
     - *`combine: 'highest'` on rolling runs.* A run whose items all lie in
       runs of higher levels is dropped (UC-35).
     - *Balance without `keys`.* A period compares only the keys with items
       in it. Before, the result for a period depended on how wide the view
       was.
-    - *Performance.* `partsIn` indexes a list once: positions by start, the
+    - *Performance.* `partsIn` (now `partsReader`) indexes a list once: positions by start, the
       longest part, and each item's first and last instants. Each window is
       then a binary search, not a scan. Distinct rolling windows are read
       once, runs keep a Set, and averages read each reference period once
@@ -1444,3 +1445,51 @@ became a row in an existing test.
   - **Left as a nit:** `rows()` in `rules-define.spec.ts` asserts how many
     occurrences a violation has, not which. Most rows hold an item whose
     absence would also change the value or range.
+- *Review round 3 (84), the last allowed.*
+  - **Fixed, each with a row in an existing test:**
+    - *Rolling span and idle time.* Both grow with how far apart the first
+      and last items lie, so they peak in a window holding only an item's
+      last instant, like the overlap counts. Only minutes keep the edge
+      windows. The reviewer's brute force (60 random trials, every window)
+      found 21 idle misses before the fix and none after.
+    - *Balance violations name their dimension.* The rule has no `groupBy`
+      (so a preview re-runs it whole), so its violations now carry
+      `dimension` themselves. A key with no items is then indexed under
+      `byKey` and its row is marked (UC-40).
+    - *Lead time between whole minutes.* A `now` with seconds is measured
+      exactly (a surviving `Math.round` mutant).
+  - **Changed without a test:**
+    - The index of a list's parts is no longer a hidden WeakMap cache on the
+      list. `partsReader(list)` indexes a copy of the list and returns a
+      reader, so a list changed after a read cannot give stale parts.
+      `partsIn` is removed, since nothing but the rules read it.
+    - A balance rule asks `keys` once per evaluation, not once per key and
+      period.
+    - Two stacked JSDoc blocks are untangled.
+  - **Recorded, not changed (open findings):**
+    - *A balance preview costs a full evaluation:* 33 ms per drag frame on
+      the §3.2 shape (week balance, 200 workers), against the < 2 ms preview
+      budget. Each key is measured against the median of all of them, so a
+      key-by-key re-run would be wrong. Scoping the re-run to the periods a
+      change touches needs `previewChange` to re-run a rule by period, which
+      is an engine change left for a later task.
+    - *A split rolling window over a list with one very long item* scans
+      from the window start minus that item's length, so each read is
+      O(n). Not measured; the §3.2 shapes have no such item.
+    - *A streak alone costs about 25 ms per evaluation* (zoned day
+      arithmetic per item), close to the 30 ms budget for six rules.
+    - *A rolling count's run starts at an item's last instant* (09:00 − 1
+      ms), which shows in messages. Decided and tested in round 2.
+  - **Mutation check:** 25 mutants, 20 killed. Four survivors are equivalent:
+    - the `+1` on the split lower bound drops only an item that ends at
+      the window start, which the filter drops anyway;
+    - `lastItem` without `max`: parts are read in start order;
+    - removing the reference-period memo, which only changes speed;
+    - deduping by part identity instead of key, which `occurrenceKeys`
+      dedupes anyway.
+
+    The fifth is the near-equivalent survivor of round 2, the
+    reference-period cache keyed without the zone.
+  - **Benchmark after round 3** (median, §3.2 shape): day count 7.8 ms, week
+    minutes 11.9 ms, whole-schedule rolling 13.9 ms, worker rolling 7-day
+    11.1 ms, daily 17-week average 40.6 ms.
