@@ -484,6 +484,14 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         host.query.set(group('and', []));
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-combinator"] button').map((b) => [b.textContent?.trim(), b.getAttribute('aria-pressed')])).toEqual([['OR', 'false']]);
+        // A root the builder makes itself, unbound or after a form reset, follows the combinators too.
+        const unbound = TestBed.createComponent(QueryBuilderComponent);
+        unbound.componentRef.setInput('fields', FIELDS);
+        unbound.componentRef.setInput('combinators', ['or']);
+        await settle(unbound);
+        await click(unbound, button(unbound, 'Add condition'));
+        unbound.componentInstance.writeValue(null);
+        expect([unbound.componentInstance.query().combinator, unbound.componentInstance.tree().combinator]).toEqual(['or', 'or']);
         // No combinators at all: no empty toggle group.
         host.combinators.set([]);
         await settle(fixture);

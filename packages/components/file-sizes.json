@@ -1998,8 +1998,8 @@
       "lines": 774
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 26665,
-      "lines": 575
+      "bytes": 26578,
+      "lines": 574
     },
     "diff-viewer/diff-viewer.locales.ts": {
       "bytes": 5997,
@@ -4410,12 +4410,12 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 43823,
-      "lines": 746
+      "bytes": 44396,
+      "lines": 754
     },
     "query-builder/query-builder.component.ts": {
-      "bytes": 13892,
-      "lines": 316
+      "bytes": 14290,
+      "lines": 323
     },
     "query-builder/query-builder.context.ts": {
       "bytes": 2158,
@@ -7772,12 +7772,12 @@
       "lines": 155
     },
     "scheduler/zoned.spec.ts": {
-      "bytes": 9339,
-      "lines": 153
+      "bytes": 9802,
+      "lines": 159
     },
     "scheduler/zoned.ts": {
-      "bytes": 12733,
-      "lines": 296
+      "bytes": 13320,
+      "lines": 306
     },
     "shortcut-binding.service.spec.ts": {
       "bytes": 22725,

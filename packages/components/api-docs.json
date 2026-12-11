@@ -12229,7 +12229,7 @@
           "name": "query",
           "type": "QueryGroup",
           "description": "The query, two-way. Every edit emits a new tree — rules off the edited path keep their identity — and gives each rule an `id` if it had none.",
-          "default": "emptyQuery()"
+          "default": "this.unbound"
         }
       ],
       "outputs": [
@@ -12237,7 +12237,7 @@
           "name": "query",
           "type": "QueryGroup",
           "description": "The query, two-way. Every edit emits a new tree — rules off the edited path keep their identity — and gives each rule an `id` if it had none.",
-          "default": "emptyQuery()"
+          "default": "this.unbound"
         }
       ],
       "methods": []

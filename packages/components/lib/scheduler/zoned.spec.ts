@@ -9,6 +9,7 @@ import {
     isoWeek,
     startOfDay,
     startOfWeek,
+    toEpoch,
     zonedParts,
     zoneOffset,
 } from './zoned';
@@ -64,6 +65,11 @@ describe('zonedParts / fromZoned', () => {
         // ISO's other spellings (PHP's DATE_ISO8601, lower-case RFC 3339) read as the same instant.
         expect(zonedParts('2026-12-04T16:05:07.250+0200', 'Asia/Kolkata')).toEqual(expected);
         expect(zonedParts('2026-12-04t14:05:07.250z', 'Asia/Kolkata')).toEqual(expected);
+        // A moment that does not exist is refused, not rolled over the way one engine would (30 April into 1 May).
+        for (const impossible of ['2026-04-31T09:00:00Z', '2026-02-29T09:00:00Z', '2026-12-04T24:00:00Z', '2026-12-04T09:60:00Z', '2026-12-04T09:00:00+24:00']) {
+            expect(() => toEpoch(impossible), impossible).toThrow(RangeError);
+        }
+        expect(toEpoch('2028-02-29T09:00:00Z')).toBe(utc('2028-02-29T09:00:00Z'));
         expect(fromZoned(expected, 'Asia/Kolkata')).toBe(utc('2026-12-04T14:05:07.250Z'));
         // Years before AD 1 use ISO numbering (year 0 = 1 BC), not Intl's era-relative count.
         expect(zonedParts('-000001-06-15T12:00:00Z', 'UTC')).toMatchObject({ year: -1, month: 6, day: 15, hour: 12 });

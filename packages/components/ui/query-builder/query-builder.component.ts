@@ -90,10 +90,15 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     /** The fields a condition can test. A condition on a field missing here renders as invalid, never dropped. */
     readonly fields = input.required<readonly QueryField[]>();
     /**
+     * The root shown before a query is bound or written, and after a form reset: the builder creates it, so it
+     * starts with a combinator the builder offers ({@link firstCombinator}), not a fixed AND.
+     */
+    private readonly unbound = emptyQuery();
+    /**
      * The query, two-way. Every edit emits a new tree — rules off the edited
      * path keep their identity — and gives each rule an `id` if it had none.
      */
-    readonly query = model<QueryGroup>(emptyQuery());
+    readonly query = model<QueryGroup>(this.unbound);
     /** The most levels of groups, the root included: at the limit "Add group" disappears. Capped at `MAX_QUERY_DEPTH`. */
     readonly maxDepth = input(3);
     /** Offers the NOT toggle on each group. */
@@ -146,11 +151,14 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     /** Why the query on screen is not a query tree ({@link queryShapeProblem}), or null. */
     private readonly shapeProblem = computed(() => queryShapeProblem(this.current()));
 
+    /** The combinator a group the builder creates starts with: with `['or']` it must never be AND. */
+    private readonly firstCombinator = computed(() => this.combinators()[0] ?? 'and');
+
     /** The query with an id on every rule: what is rendered and edited. */
     readonly tree = computed(() => {
         const query = this.current();
         // A served body that is no query cannot be walked: it renders empty, as in the data table, and `valid` stays false.
-        if (this.shapeProblem() !== null) return emptyQuery();
+        if (this.shapeProblem() !== null || query === this.unbound) return emptyQuery(this.firstCombinator());
         // A plain field, not a signal: it only changes together with `query`, in `edit`.
         const emitted = this.lastEmitted;
         // Only an id-less query is taken for it: ids a parent sets are its own, and are kept.
@@ -256,8 +264,7 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     }
 
     addGroup(groupKey: string | null): void {
-        // A new group starts with the first allowed combinator: with `['or']` it must never be AND.
-        const group = createGroup(this.combinators()[0] ?? 'and');
+        const group = createGroup(this.firstCombinator());
         this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, rules: [...g.rules, group] })));
         this.notify(this.t().groupAdded, { groupKey: group.id ?? null });
     }
@@ -294,7 +301,7 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
 
     /** A form writes the query; a null value (a reset) is the empty query. */
     writeValue(value: QueryGroup | null): void {
-        this.current.set(value ?? emptyQuery());
+        this.current.set(value ?? this.unbound);
     }
 
     registerOnChange(fn: (value: QueryGroup) => void): void {

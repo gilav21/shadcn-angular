@@ -566,7 +566,6 @@ function columns(line: string | undefined): number {
     return width;
 }
 
-/** A text field, select or editable element, which handles its own Alt+arrow keys. */
 /** Controls that use Alt+arrows themselves: text fields, native selects, and ARIA comboboxes and listboxes (a `ui-select`). */
 const OWNS_ARROW_KEYS = 'input, select, textarea, [role="combobox"], [role="listbox"], [role="option"]';
 
