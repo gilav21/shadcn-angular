@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 18805,
-      "lines": 344
+      "bytes": 19602,
+      "lines": 354
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1762,7 +1762,7 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 262890,
+      "bytes": 262898,
       "lines": 6958
     },
     "data-table/data-table.coverage.spec.ts": {
@@ -7680,12 +7680,12 @@
       "lines": 51
     },
     "query-export.spec.ts": {
-      "bytes": 39939,
-      "lines": 572
+      "bytes": 40017,
+      "lines": 573
     },
     "query-export.ts": {
-      "bytes": 34991,
-      "lines": 736
+      "bytes": 35252,
+      "lines": 739
     },
     "query.spec.ts": {
       "bytes": 31347,

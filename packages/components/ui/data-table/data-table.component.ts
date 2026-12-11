@@ -1372,7 +1372,7 @@ export class DataTableComponent<T>
     if (!group) return data;
     const fields = this.queryFields();
     // Only a checkbox editor reads a value as truthy; a plain boolean column keeps its raw cell, as a server would.
-    const checkboxes = new Set(this.columns().filter((col) => col.editType === "checkbox").map((col) => col.accessorKey));
+    const checkboxes = new Set(this.columns().filter((col) => col.editType === "checkbox").map((col) => String(col.accessorKey)));
     const booleans = new Set(fields.filter((field) => field.type === "boolean" && checkboxes.has(field.name)).map((field) => field.name));
     // Every field here is a declared column (finishedQuery drops the rest), visible or hidden: getCellValue resolves it by key.
     const getValue = (row: T, field: string): unknown => {

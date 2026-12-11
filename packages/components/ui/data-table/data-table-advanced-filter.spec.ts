@@ -153,6 +153,16 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     // A select over boolean edit options: the option the builder offers matches the boolean cells.
     component.advancedFilter.set(group('and', [{ type: 'condition', field: 'reviewed', operator: 'equals', value: 'false' }]));
     expect(ids()).toEqual(['INV-2']);
+
+    // Tuple rows: a numeric accessorKey names its field '2', and its checkbox still reads 1 as checked.
+    type Tuple = [string, string, number];
+    const tuples = TestBed.createComponent(DataTableComponent<Tuple>);
+    tuples.componentRef.setInput('data', [['T-1', 'Acme', 1], ['T-2', 'Globex', 0]] satisfies Tuple[]);
+    tuples.componentRef.setInput('columns', [{ accessorKey: 0, header: 'Id' }, { accessorKey: 2, header: 'Active', editType: 'checkbox' }] satisfies ColumnDef<Tuple>[]);
+    tuples.componentRef.setInput('enableAdvancedFilter', true);
+    tuples.componentInstance.advancedFilter.set(group('and', [{ type: 'condition', field: '2', operator: 'isTrue' }]));
+    tuples.detectChanges();
+    expect(tuples.componentInstance.filteredData().map((row) => row[0])).toEqual(['T-1']);
   });
 
   it('advancedFilterCount counts the conditions it filters by across nested groups, not one still being built; clearAdvancedFilter resets it', () => {

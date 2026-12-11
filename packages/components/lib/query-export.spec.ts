@@ -84,6 +84,7 @@ describe('toSql', () => {
         const bodies = [
             { type: 'group', combinator: 'none', rules: [ada] },
             { type: 'group', combinator: 'and', rules: { 0: ada } },
+            { type: 'group', combinator: 'and', not: 'false', rules: [ada] },
             group('or', [ada, { type: 'group', combinator: 'and', rules: [null] } as unknown as QueryRule]),
         ] as unknown as QueryGroup[];
         const exporters = [
