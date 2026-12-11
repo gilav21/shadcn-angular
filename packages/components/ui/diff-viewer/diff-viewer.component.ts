@@ -420,7 +420,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected onKeydown(event: KeyboardEvent): void {
         // Alt+↑/↓ belongs to a form control in a projected header (a native select opens on it).
         // Only the bare Alt chord: Ctrl/Shift/Meta+Alt+arrows belong to the OS and assistive tech.
-        if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || isFormControl(event.target)) return;
+        if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || ownsArrowKeys(event.target)) return;
         if (event.key === 'ArrowDown') this.nextChange();
         else if (event.key === 'ArrowUp') this.previousChange();
         else return;
@@ -507,7 +507,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         target?.focus({ preventScroll: true });
         // Centred and back at the line start: a change already on screen still moves to where the
         // eye lands, so every press visibly goes somewhere.
-        target?.scrollIntoView({ block: 'center', inline: 'start' });
+        // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
+        target?.scrollIntoView?.({ block: 'center', inline: 'start' });
         return target !== null;
     }
 }
@@ -566,6 +567,9 @@ function columns(line: string | undefined): number {
 }
 
 /** A text field, select or editable element, which handles its own Alt+arrow keys. */
-function isFormControl(target: EventTarget | null): boolean {
-    return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName));
+/** Controls that use Alt+arrows themselves: text fields, native selects, and ARIA comboboxes and listboxes (a `ui-select`). */
+const OWNS_ARROW_KEYS = 'input, select, textarea, [role="combobox"], [role="listbox"], [role="option"]';
+
+function ownsArrowKeys(target: EventTarget | null): boolean {
+    return target instanceof HTMLElement && (target.isContentEditable || target.matches(OWNS_ARROW_KEYS));
 }

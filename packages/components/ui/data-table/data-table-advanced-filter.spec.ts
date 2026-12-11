@@ -245,6 +245,15 @@ describe('DataTableComponent advanced filter (T-15)', () => {
       expect.stringMatching(/^\[ui-data-table\] advancedFilter: "Status" needs one of its options/),
       expect.stringMatching(/^\[ui-data-table\] advancedFilter: Unknown field "vendor"/),
     ]);
+    // A hidden toolbar hides the builder too: the table names every dropped condition itself.
+    const hidden = TestBed.createComponent(DataTableComponent<Invoice>);
+    for (const [name, value] of [['data', INVOICES], ['columns', COLUMNS], ['enableAdvancedFilter', true], ['showToolbar', false]] as const) {
+      hidden.componentRef.setInput(name, value);
+    }
+    hidden.componentInstance.advancedFilter.set(component.advancedFilter());
+    hidden.detectChanges();
+    const fromTable = (messages: string[]) => messages.filter((m) => m.startsWith('[ui-data-table] advancedFilter:')).sort((a, b) => a.localeCompare(b));
+    expect(fromTable(logged().slice(8))).toEqual(fromTable(logged().slice(0, 8)));
     errors.mockRestore();
     fixture.componentRef.setInput('enableAdvancedFilter', true);
     fixture.detectChanges();

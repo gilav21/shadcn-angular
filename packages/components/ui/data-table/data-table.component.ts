@@ -1265,6 +1265,8 @@ export class DataTableComponent<T>
    */
   readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()), { equal: sameFilter });
   private readonly warnedFilterIssues = new Set<string>();
+  /** Whether the toolbar's query builder is rendered, so it reports the issues it marks (the template's conditions). */
+  private readonly builderShown = computed(() => this.enableAdvancedFilter() && this.showToolbar() && !this.skeleton());
   /**
    * A dev-mode error, once each, for a condition the table drops without
    * anyone seeing why: a bound filter, or a restored view whose rule a column's
@@ -1272,7 +1274,7 @@ export class DataTableComponent<T>
    */
   protected readonly warnDroppedFilterConditions = effect(() => {
     if (!(globalThis as { ngDevMode?: unknown }).ngDevMode) return;
-    for (const warning of droppedFilterWarnings(this.advancedFilter(), this.queryFields(), this.enableAdvancedFilter() ? CODE_ONLY_ISSUES : undefined)) {
+    for (const warning of droppedFilterWarnings(this.advancedFilter(), this.queryFields(), this.builderShown() ? CODE_ONLY_ISSUES : undefined)) {
       if (this.warnedFilterIssues.has(warning)) continue;
       this.warnedFilterIssues.add(warning);
       console.error(warning);

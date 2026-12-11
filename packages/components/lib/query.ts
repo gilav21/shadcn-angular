@@ -210,7 +210,8 @@ export function changeConditionField(condition: QueryCondition, field: QueryFiel
 /** A field with options can only hold values among them: `country = 'US'` does not survive a move to a field without `'US'`. */
 function offersValue(field: QueryField, value: unknown): boolean {
     const { options } = field;
-    if (!options || value == null) return true;
+    // No options yet (still loading) checks nothing, as validation's notAnOption does.
+    if (!options?.length || value == null) return true;
     const values = Array.isArray(value) ? value : [value];
     // Numeric-first, as the evaluator and the editor identify options: `'2'` is option 2.
     return values.every((v) => options.some((o) => sameOption(o.value, v)));

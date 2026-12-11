@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 21862,
-      "lines": 386
+      "bytes": 22570,
+      "lines": 395
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 263321,
-      "lines": 6963
+      "bytes": 263555,
+      "lines": 6965
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19358,
@@ -1994,12 +1994,12 @@
       "lines": 182
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
-      "bytes": 40866,
-      "lines": 765
+      "bytes": 41635,
+      "lines": 774
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 26368,
-      "lines": 571
+      "bytes": 26665,
+      "lines": 575
     },
     "diff-viewer/diff-viewer.locales.ts": {
       "bytes": 5997,
@@ -7688,12 +7688,12 @@
       "lines": 731
     },
     "query.spec.ts": {
-      "bytes": 34401,
-      "lines": 502
+      "bytes": 34510,
+      "lines": 503
     },
     "query.ts": {
-      "bytes": 40654,
-      "lines": 881
+      "bytes": 40750,
+      "lines": 882
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

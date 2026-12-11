@@ -138,13 +138,19 @@ describe('DiffViewerComponent', () => {
         expect(body(fromDiff)).toBe(body(fromTexts));
     });
 
-    it('renders where there is no ResizeObserver, as in a consumer\'s jsdom tests', () => {
+    it('renders and walks its changes without ResizeObserver or scrollIntoView, as in a consumer\'s jsdom tests', () => {
         vi.stubGlobal('ResizeObserver', undefined);
+        const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')!;
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
         const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         try {
             const fixture = create({ oldText: CONFIG_V1, newText: CONFIG_V2 });
-            expect([rowsIn(fixture.nativeElement).length > 0, errors.mock.calls]).toEqual([true, []]);
+            fixture.componentInstance.nextChange();
+            fixture.detectChanges();
+            const status = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
+            expect([rowsIn(fixture.nativeElement).length > 0, status.startsWith('Change 1 of'), errors.mock.calls]).toEqual([true, true, []]);
         } finally {
+            Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView);
             vi.unstubAllGlobals();
         }
     });
@@ -617,11 +623,14 @@ describe('DiffViewerComponent', () => {
         }
         expect(status()).toBe('Change 1 of 2');
 
-        // A text field in the header keeps Alt+arrows: no navigation, nothing prevented.
-        const field = document.createElement('input');
-        root.querySelector('[data-slot="diff-viewer-header"]')!.append(field);
-        expect(press(field, 'ArrowDown').defaultPrevented).toBe(false);
-        expect(status()).toBe('Change 1 of 2');
+        // A text field or a combobox (a ui-select trigger) in the header keeps Alt+arrows: no navigation, nothing prevented.
+        const combobox = document.createElement('button');
+        combobox.setAttribute('role', 'combobox');
+        for (const control of [document.createElement('input'), combobox]) {
+            root.querySelector('[data-slot="diff-viewer-header"]')!.append(control);
+            expect(press(control, 'ArrowDown').defaultPrevented, control.outerHTML).toBe(false);
+            expect(status()).toBe('Change 1 of 2');
+        }
 
         // More context reshapes the hunks, not the changes: the reader keeps their place.
         fixture.componentRef.setInput('context', 5);
