@@ -71,6 +71,18 @@ function kindOf(type: QueryFieldType): ExportKind {
     return OWN_KINDS.has(type) ? (type as ExportKind) : 'select';
 }
 
+const ORDERED: ReadonlySet<QueryOperator> = new Set(['gt', 'gte', 'lt', 'lte', 'between']);
+
+/**
+ * The kind `operator` on `field` converts as. A select or custom field given an
+ * ordered operator through `operators` (a rating's `gte`) compares as numbers,
+ * as the evaluator reads it and as validation already requires of its value.
+ */
+function exportKind(field: QueryField, operator: QueryOperator): ExportKind {
+    const kind = kindOf(field.type);
+    return kind === 'select' && ORDERED.has(operator) ? 'number' : kind;
+}
+
 /** The negative operators are the negation of a positive one; an empty cell satisfies them, as in the evaluator. */
 const NEGATION: Partial<Record<QueryOperator, QueryOperator>> = { notEquals: 'equals', notContains: 'contains', notIn: 'in' };
 
@@ -329,8 +341,8 @@ function sqlEmptyParts(kind: ExportKind, col: string, rules: SqlDialectRules): s
  */
 function conditionSql(condition: QueryCondition, field: QueryField, ctx: SqlContext): string {
     const col = ctx.rules.quote(field.name);
-    const kind = kindOf(field.type);
     const { operator } = condition;
+    const kind = exportKind(field, operator);
     if (operator === 'isEmpty' || operator === 'isNotEmpty') {
         const parts = sqlEmptyParts(kind, col, ctx.rules);
         if (operator === 'isNotEmpty') return `NOT (${parts.join(' OR ')})`;
@@ -491,8 +503,8 @@ function mongoEmpty(kind: ExportKind, name: string): MongoFilter {
 }
 
 function conditionMongo(condition: QueryCondition, field: QueryField): MongoFilter {
-    const kind = kindOf(field.type);
     const { operator, value } = condition;
+    const kind = exportKind(field, operator);
     if (operator === 'isEmpty') return mongoEmpty(kind, field.name);
     if (operator === 'isNotEmpty') return { $nor: [mongoEmpty(kind, field.name)] };
     // A day is a range, and a range has no single-operator negation that keeps empty cells.
@@ -657,7 +669,7 @@ const LOGIC_NEGATION: Partial<Record<QueryOperator, QueryOperator>> = { ...NEGAT
 function conditionLogic(condition: QueryCondition, field: QueryField | undefined): JsonLogic {
     const { operator } = condition;
     const positive = LOGIC_NEGATION[operator] ?? operator;
-    const kind = field ? kindOf(field.type) : 'text';
+    const kind = field ? exportKind(field, positive) : 'text';
     const compare = LOGIC_COMPARISONS[kind][positive];
     if (!compare) {
         // An undeclared field keeps the evaluator's rule: an operator it cannot apply matches everything.

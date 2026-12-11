@@ -171,12 +171,22 @@ describe('toSql', () => {
         expect(toSql(group('and', [cond('flag', 'equals', false)]), flag, { dialect: 'mysql' }).params).toEqual([false]);
         const rating: QueryField[] = [{ name: 'stars', label: 'Stars', type: 'rating' }];
         expect(toSql(group('and', [cond('stars', 'equals', 4)]), rating, { dialect: 'postgres' })).toEqual({ sql: `(("stars" IS NOT NULL AND "stars" = $1))`, params: [4] });
-        // A custom type may opt into an operator its comparison kind cannot translate: refused, never guessed.
-        const graded: QueryField[] = [{ name: 'grade', label: 'Grade', type: 'grade', operators: ['between'] }];
+        // A custom type given ordered operators compares as numbers, as the evaluator reads it; one with no
+        // numeric meaning is still refused, never guessed.
+        const graded: QueryField[] = [{ name: 'grade', label: 'Grade', type: 'grade', operators: ['between', 'gte', 'contains'] }];
         const range = group('and', [cond('grade', 'between', [1, 3])]);
-        expect(() => toSql(range, graded, { dialect: 'postgres' })).toThrow('"Grade": SQL has no translation for "between" on a grade field');
-        expect(() => toMongo(range, graded)).toThrow(QueryExportError);
-        expect(() => toJsonLogic(range, graded)).toThrow(QueryExportError);
+        const atLeast = group('and', [cond('grade', 'gte', 2)]);
+        expect(toSql(range, graded, { dialect: 'postgres' })).toEqual({ sql: `(("grade" IS NOT NULL AND "grade" BETWEEN $1 AND $2))`, params: [1, 3] });
+        expect(toMongo(atLeast, graded)).toEqual({ $and: [{ grade: { $gte: 2 } }] });
+        for (const grade of [1, 2, 3, '2', null]) {
+            for (const query of [range, atLeast]) {
+                expect(truthy(applyLogic(toJsonLogic(query, graded), { grade })), `${JSON.stringify(query.rules[0])} on ${grade}`).toBe(evaluateQuery(query, { grade }, graded));
+            }
+        }
+        const text = group('and', [cond('grade', 'contains', 'A')]);
+        expect(() => toSql(text, graded, { dialect: 'postgres' })).toThrow('"Grade": SQL has no translation for "contains" on a grade field');
+        expect(() => toMongo(text, graded)).toThrow(QueryExportError);
+        expect(() => toJsonLogic(text, graded)).toThrow(QueryExportError);
     });
 
     it('an empty group is true, negated or not; NOT wraps the whole group', () => {
