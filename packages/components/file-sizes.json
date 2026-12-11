@@ -1886,8 +1886,8 @@
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 15927,
-      "lines": 407
+      "bytes": 15984,
+      "lines": 408
     },
     "date-picker/date-picker.coverage.spec.ts": {
       "bytes": 30344,
@@ -1914,8 +1914,8 @@
       "lines": 50
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 13546,
-      "lines": 340
+      "bytes": 13606,
+      "lines": 341
     },
     "dialog/dialog.component.browser.spec.ts": {
       "bytes": 3776,
@@ -2114,8 +2114,8 @@
       "lines": 868
     },
     "dropdown-menu/dropdown-menu.component.ts": {
-      "bytes": 7944,
-      "lines": 214
+      "bytes": 8001,
+      "lines": 215
     },
     "dropdown-menu/dropdown-menu.separator.browser.spec.ts": {
       "bytes": 1390,
@@ -2162,8 +2162,8 @@
       "lines": 80
     },
     "dropdown-menu/sub/dropdown-menu-trigger.component.ts": {
-      "bytes": 2656,
-      "lines": 84
+      "bytes": 2617,
+      "lines": 83
     },
     "duration-input/duration-input.component.browser.spec.ts": {
       "bytes": 5234,
@@ -2218,7 +2218,7 @@
       "lines": 485
     },
     "emoji-picker/emoji-picker.component.ts": {
-      "bytes": 22596,
+      "bytes": 22601,
       "lines": 380
     },
     "emoji-picker/emoji-picker.stories.ts": {
@@ -2234,8 +2234,8 @@
       "lines": 443
     },
     "emoji-picker/sub/emoji-picker-trigger.component.ts": {
-      "bytes": 2198,
-      "lines": 67
+      "bytes": 2166,
+      "lines": 66
     },
     "empty/empty.component.browser.spec.ts": {
       "bytes": 2139,
@@ -4278,8 +4278,8 @@
       "lines": 535
     },
     "popover/popover.component.ts": {
-      "bytes": 6047,
-      "lines": 162
+      "bytes": 6012,
+      "lines": 160
     },
     "popover/popover.coverage.spec.ts": {
       "bytes": 22174,
@@ -4306,8 +4306,12 @@
       "lines": 507
     },
     "popover/sub/popover-trigger.component.ts": {
-      "bytes": 2263,
-      "lines": 69
+      "bytes": 2200,
+      "lines": 68
+    },
+    "popup-dismissal.browser.spec.ts": {
+      "bytes": 7510,
+      "lines": 139
     },
     "progress/index.ts": {
       "bytes": 38,
@@ -5498,8 +5502,8 @@
       "lines": 1342
     },
     "select/select.component.ts": {
-      "bytes": 32021,
-      "lines": 763
+      "bytes": 32078,
+      "lines": 764
     },
     "select/select.coverage.spec.ts": {
       "bytes": 13240,
@@ -5542,8 +5546,8 @@
       "lines": 11
     },
     "select/sub/select-trigger.component.ts": {
-      "bytes": 5151,
-      "lines": 134
+      "bytes": 5103,
+      "lines": 133
     },
     "select/sub/select-value.component.ts": {
       "bytes": 2409,
@@ -5982,8 +5986,8 @@
       "lines": 106
     },
     "speed-dial/speed-dial.component.ts": {
-      "bytes": 10023,
-      "lines": 254
+      "bytes": 10080,
+      "lines": 255
     },
     "speed-dial/speed-dial.coverage.spec.ts": {
       "bytes": 17112,
@@ -6018,8 +6022,8 @@
       "lines": 144
     },
     "speed-dial/sub/speed-dial-trigger.component.ts": {
-      "bytes": 3942,
-      "lines": 103
+      "bytes": 3894,
+      "lines": 102
     },
     "spinner/index.ts": {
       "bytes": 118,
@@ -6070,8 +6074,8 @@
       "lines": 244
     },
     "split-button/split-button.component.ts": {
-      "bytes": 14501,
-      "lines": 381
+      "bytes": 14491,
+      "lines": 380
     },
     "split-button/split-button.coverage.spec.ts": {
       "bytes": 8293,
@@ -7218,6 +7222,10 @@
     "observers.ts": {
       "bytes": 1561,
       "lines": 32
+    },
+    "outside-click.ts": {
+      "bytes": 876,
+      "lines": 15
     },
     "overlay-stack.service.spec.ts": {
       "bytes": 9154,
