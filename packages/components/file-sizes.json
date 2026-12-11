@@ -1666,7 +1666,7 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 21863,
+      "bytes": 21862,
       "lines": 386
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
@@ -7688,12 +7688,12 @@
       "lines": 727
     },
     "query.spec.ts": {
-      "bytes": 32682,
-      "lines": 480
+      "bytes": 32738,
+      "lines": 481
     },
     "query.ts": {
-      "bytes": 38219,
-      "lines": 848
+      "bytes": 38364,
+      "lines": 847
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,

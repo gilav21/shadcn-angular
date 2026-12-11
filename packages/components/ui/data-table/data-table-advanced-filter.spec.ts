@@ -265,8 +265,8 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.getViewState().advancedFilter).toBeNull();
     expect(component.applyViewState(component.getViewState())).toBe(true);
 
-    // A tree the table filters by comes back from its own token: a server's, with numeric ids and no types, the root's included.
-    const served = { combinator: 'and', rules: [{ id: 7, field: 'amount', operator: 'gt', value: 1000 }] } as unknown as QueryGroup;
+    // A tree the table filters by comes back from its own token: a server's, with numeric ids and no rule types.
+    const served = { type: 'group', combinator: 'and', rules: [{ id: 7, field: 'amount', operator: 'gt', value: 1000 }] } as unknown as QueryGroup;
     component.advancedFilter.set(served);
     fixture.detectChanges();
     expect(ids()).toEqual(['INV-1', 'INV-3']);

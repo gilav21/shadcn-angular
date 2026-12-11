@@ -712,7 +712,9 @@ export class QueryShapeError extends Error {
  * would read as AND here and as a JSON Logic operator there).
  */
 export function queryShapeProblem(group: QueryGroup): string | null {
-    const { combinator, not, rules }: { combinator: unknown; not?: unknown; rules: unknown } = group;
+    const { type, combinator, not, rules }: { type: unknown; combinator: unknown; not?: unknown; rules: unknown } = group;
+    // A group is told from a condition by its type alone, the root included: one rule for every reader of a tree.
+    if (type !== 'group') return `Not a query: a group's type is ${describeValue(type)}, not "group"`;
     if (combinator !== 'and' && combinator !== 'or') return `Not a query: unknown combinator ${describeValue(combinator)}`;
     if (not !== undefined && typeof not !== 'boolean') return `Not a query: "not" is ${describeValue(not)}, not true or false`;
     if (!Array.isArray(rules)) return 'Not a query: a group needs a list of rules';
@@ -729,10 +731,7 @@ function describeValue(value: unknown): string {
     return value === null ? 'null' : `a ${typeof value}`;
 }
 
-/**
- * Whether a value read from storage or a request is a query tree: an object {@link queryShapeProblem}
- * finds nothing wrong with. The root is a group by position, so, as for the evaluator, its `type` is not required.
- */
+/** Whether a value read from storage or a request is a query tree: an object {@link queryShapeProblem} finds nothing wrong with. */
 export function isQueryShape(value: unknown): value is QueryGroup {
     return isObject(value) && queryShapeProblem(value as QueryGroup) === null;
 }

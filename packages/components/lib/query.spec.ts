@@ -109,6 +109,7 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         // A posted JSON body: typed as a query, shaped as anything. A BigInt must not break the message.
         const bodies = [
             { type: 'group', combinator: 'none', rules: [unfinished] },
+            { combinator: 'and', rules: [unfinished] },
             { type: 'group', combinator: 'and', not: 'false', rules: [unfinished] },
             group('or', [unfinished, { type: 'condition', field: 5, operator: 'equals', value: 10n } as unknown as QueryRule]),
         ] as unknown as QueryGroup[];
