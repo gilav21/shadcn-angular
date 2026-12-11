@@ -10,12 +10,12 @@ import {
     InjectionToken,
     forwardRef,
     booleanAttribute,
-    OnDestroy,
     viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { SPLIT_BUTTON_LOCALES, type SplitButtonLocale } from './split-button.locales';
 import { ButtonVariant, ButtonSize, ButtonComponent } from '../button';
@@ -136,7 +136,7 @@ export interface SplitButtonItem {
         class: 'contents',
     },
 })
-export class SplitButtonComponent implements OnDestroy {
+export class SplitButtonComponent {
     private readonly el = inject(ElementRef);
     private readonly document = inject(DOCUMENT);
     /** The group box; the host is `display: contents`, so its own rect is all zeros and cannot be measured. */
@@ -213,14 +213,8 @@ export class SplitButtonComponent implements OnDestroy {
 
     isOpen = signal(false);
 
-    private readonly clickListener = (event: MouseEvent): void => {
-        if (!this.el.nativeElement.contains(event.target)) {
-            this.isOpen.set(false);
-        }
-    };
-
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
+        listenForDocumentClicks(this.document, event => this.isOpen() && isOutsideClick(event, this.el.nativeElement), () => this.isOpen.set(false));
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.isOpen(), {
             modal: false,
@@ -229,10 +223,6 @@ export class SplitButtonComponent implements OnDestroy {
                 this.isOpen.set(false);
             },
         });
-    }
-
-    ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
     }
 
     containerClasses = computed(() => cn(
@@ -294,9 +284,9 @@ export class SplitButtonComponent implements OnDestroy {
      * Click handler of the dropdown half: toggles the menu open/closed. On the
      * way open it measures the button group's viewport rect and flips the menu above
      * the button when fewer than 150px remain below, so the popup direction is
-     * decided once per open, not tracked while scrolling. Stops propagation so
-     * the document listener that closes on outside clicks does not immediately
-     * undo the open.
+     * decided once per open, not tracked while scrolling. The click does not bubble past
+     * the button, so an ancestor's click handler (a clickable row) does not also run;
+     * the capture-phase outside-click listener still sees it.
      */
     toggleMenu(event: MouseEvent): void {
         event.stopPropagation();

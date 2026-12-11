@@ -6,7 +6,6 @@ import {
     ElementRef,
     InjectionToken,
     forwardRef,
-    OnDestroy,
     effect,
     model,
     DestroyRef,
@@ -15,6 +14,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 export type PopoverSide = 'top' | 'right' | 'bottom' | 'left';
 export type PopoverAlign = 'start' | 'center' | 'end';
 
@@ -28,7 +28,7 @@ export const POPOVER = new InjectionToken<PopoverComponent>('POPOVER');
     // Static, not bound: a template `data-slot` (tree-select sets its own on this host) must win.
     host: { '[class]': 'classes()', 'data-slot': 'popover' },
 })
-export class PopoverComponent implements OnDestroy {
+export class PopoverComponent {
     /** Extra classes merged onto the element this component renders, after its built-in styling. */
     readonly class = input('');
     readonly classes = computed(() => cn('relative inline-block', this.class()));
@@ -63,17 +63,10 @@ export class PopoverComponent implements OnDestroy {
         this.portalEl = el;
     }
 
-    private readonly clickListener = (event: MouseEvent): void => {
-        const target = event.target as Node;
-        if (this.el.nativeElement.contains(target)) return;
-        if (this.portalEl?.contains(target)) return;
-        this.hide();
-    };
-
     private scrollCleanup: (() => void) | null = null;
 
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement, this.portalEl), () => this.hide());
 
         // Non-modal layer: the stack gives Escape to the innermost open layer, whose dismiss is hide().
         bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });
@@ -107,11 +100,6 @@ export class PopoverComponent implements OnDestroy {
             this.scrollCleanup();
             this.scrollCleanup = null;
         }
-    }
-
-    ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
-        this.removeScrollListener();
     }
 
     /** Flips the open state. This is what the trigger calls, and the usual entry point for a custom trigger of your own. */

@@ -78,9 +78,9 @@ export class SpeedDialTriggerComponent {
     }
 
     /**
-     * Toggles the speed dial open/closed. Stops propagation so the parent's
-     * document-level outside-click listener does not immediately close what this
-     * click just opened. Does nothing extra when the speed dial is `disabled` —
+     * Toggles the speed dial open/closed. Stops propagation so an ancestor's click
+     * handler does not also run; the popups' outside-click listeners run in the capture
+     * phase, so they still see this click. Does nothing extra when the speed dial is `disabled` —
      * the parent's `toggle()` guards that.
      */
     onClick(event: Event): void {

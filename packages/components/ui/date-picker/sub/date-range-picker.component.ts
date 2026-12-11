@@ -13,9 +13,11 @@ import {
   ViewChild,
   OnDestroy,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { bindOverlayLayer } from '../../../lib/overlay-stack.service';
 import { cn } from '../../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../../lib/outside-click';
 import { UI_LOCALE_ID, createLocaleSelector } from '../../../lib/i18n';
 import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES } from '../../../lib/i18n/calendar.locales';
 import type { TopLayerHandle } from '../../../lib/top-layer';
@@ -53,7 +55,6 @@ import { DEFAULT_POPUP_POSITION, calculatePopupPosition, computePopupClasses, co
   styleUrl: './date-range-picker.component.css',
   host: {
     class: 'contents',
-    '(document:click)': 'onDocumentClick($event)',
   },
 })
 export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy {
@@ -115,6 +116,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private onTouched: () => void = () => { };
 
   private readonly el = inject(ElementRef);
+  private readonly document = inject(DOCUMENT);
 
   @ViewChild('popupEl') popupEl?: ElementRef<HTMLElement>;
   @ViewChild('triggerEl') triggerEl?: ElementRef<HTMLElement>;
@@ -124,6 +126,9 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private topLayer: TopLayerHandle | null = null;
 
   constructor() {
+    // Any click outside this picker's own element closes the popup (a click inside another picker included);
+    // closing this way does not touch the selected value.
+    listenForDocumentClicks(this.document, event => this.isOpen() && isOutsideClick(event, this.el.nativeElement), () => this.isOpen.set(false));
     effect(() => {
       const timeInput = this.time();
       const isInitialRun = this.isFirstTimeInput;
@@ -278,19 +283,6 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
   private applyTime(time: CalendarTime): void {
     this.timeValue.set(time);
     this.rangeValue.set(this.withTimes(this.rangeValue(), time));
-  }
-
-  /**
-   * Document-level click-outside dismissal, bound on the host. Any click whose
-   * target is not inside `[data-slot="date-range-picker"]` closes the popup;
-   * clicks within the calendar stop propagating first. A half-picked range
-   * survives the close and can be finished on reopen.
-   */
-  onDocumentClick(event: MouseEvent): void {
-    // This picker's own wrapper, not any picker's: a click inside another picker is outside this one.
-    if (!this.el.nativeElement.contains(event.target)) {
-      this.isOpen.set(false);
-    }
   }
 
   /**

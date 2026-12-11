@@ -318,18 +318,16 @@ describe('DatePickerComponent', () => {
     expect(component.internalValue()).toBeNull();
   });
 
-  it('stays open for clicks on its own trigger and closes for a click on another date picker', () => {
+  it('stays open for clicks inside itself and closes for a click on another date picker', () => {
     const other = TestBed.createComponent(DatePickerComponent);
     other.detectChanges();
     component.toggleOpen();
     fixture.detectChanges();
 
-    const ownTrigger: HTMLElement = fixture.nativeElement.querySelector('button');
-    component.onDocumentClick({ target: ownTrigger } as unknown as MouseEvent);
+    fixture.nativeElement.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(component.isOpen()).toBe(true);
 
-    const otherTrigger: HTMLElement = other.nativeElement.querySelector('button');
-    component.onDocumentClick({ target: otherTrigger } as unknown as MouseEvent);
+    other.nativeElement.querySelector('button').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(component.isOpen()).toBe(false);
   });
 
@@ -697,18 +695,16 @@ describe('DateRangePickerComponent', () => {
     });
   });
 
-  it('stays open for clicks on its own trigger and closes for a click on another range picker', () => {
+  it('stays open for clicks inside itself and closes for a click on another range picker', () => {
     const other = TestBed.createComponent(DateRangePickerComponent);
     other.detectChanges();
     component.toggleOpen();
     fixture.detectChanges();
 
-    const ownTrigger: HTMLElement = fixture.nativeElement.querySelector('button');
-    component.onDocumentClick({ target: ownTrigger } as unknown as MouseEvent);
+    fixture.nativeElement.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(component.isOpen()).toBe(true);
 
-    const otherTrigger: HTMLElement = other.nativeElement.querySelector('button');
-    component.onDocumentClick({ target: otherTrigger } as unknown as MouseEvent);
+    other.nativeElement.querySelector('button').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(component.isOpen()).toBe(false);
   });
 
