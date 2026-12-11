@@ -525,7 +525,7 @@ packages/components/lib/scheduler/
 | 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⚠️ Done, review < 91 | 2026-12-11 03:54 | 84 (best of 3 rounds: 74, 84, 78) | Each round found the hook contract one input class short (front edits, unawaited applies, gates on improving changes); the third class was a round-2 regression. Stating "a gate judges what a change makes worse" as a rule up front, with deletes as one representative, would have avoided it. |
 | 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⚠️ Done, review < 91 | 2026-12-11 05:14 | 87 (best of 3 rounds: 78, 84, 87) | Every round found the new empty-time path one input class short: inferred from a level shape, then fractional weights and hour-changing bounds, then bounds before the range and zero-length items. Stating up front that "stretches and gaps read the same instants and count the same items" would have found all three. |
 | 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⚠️ Done, review < 91 | 2026-12-11 06:58 | 84 (best of 3 rounds: 72, 74, 84) | Every round found a measure × window pair where a value peaks somewhere the code never looked: rolling counts before an item's end, then span and idle time in a window holding one instant of an item. Brute-forcing every window against the anchored ones per measure, from the start, would have found both in round 1. |
-| 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⬜ Not started | — | — | — |
+| 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⚠️ Done, review < 91 | 2026-12-11 08:03 | 80 (best of 3 rounds: 72, 78, 80) | The pair rules held from the start. Each round instead found another input class in what a change "touches": siblings rewritten by an EXDATE, mislabelled scopes, then raw-field comparison of items. Comparing through the adapter with a structural deep-equal, and deciding one gate per rule and level per change, should have been the design from round 0. |
 | 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⬜ Not started | — | — | — |
 | 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⬜ Not started | — | — | — |
 | 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⬜ Not started | — | — | — |
@@ -1733,3 +1733,51 @@ Left as they are:
 - 18 were killed (four after the freeze row was reworked).
 - One is equivalent: dropping `recurrenceId === undefined` from the
   series test. An override item never recurs in any fixture.
+
+**Review round 3 (score 80): ⚠️ closed below 91 after three rounds.** I
+fixed none of these findings; they are open for the next pass on change
+rules (8g reads the same path).
+
+1. **The edit test compares raw fields** (`rules.ts` `sameValue`,
+   `editedBeyond`, `shapeFields`). It uses `JSON.stringify` per field, so
+   the result depends on key order. An adapter whose
+   `rrule`/`exdates`/`rdates` accessors are functions has no shape fields,
+   and every sibling counts as edited. Either input class falsely refuses a
+   delete or edit of one future occurrence under `lockPast`.
+   - Fix: copy `from`'s series fields onto `to` through
+     `adapter.write(to, { rrule, exdates, rdates }, zone)`, then compare
+     with a structural deep-equal.
+   - Add both input classes to the "one class of a series" test.
+2. **`sameValue` throws on BigInt and cyclic fields** and reads a changed
+   `Set`/`Map` as equal. `touchedBy` runs outside the judge try/catch, so
+   `validateChange`, `previewChange` and `applyWithRules` throw. The
+   deep-equal from 1 fixes this.
+3. **A custom change rule without `judgesAhead` still depends on the range
+   for a series** (a future holiday freeze). `judgeChange`'s JSDoc
+   overclaims: the verdict is range-free only for a rule whose reach
+   `judgesAhead` states.
+   - Fix: default `defineChangeRule`'s reach to the series' end, up to the
+     recurrence cap, or make it required.
+4. **A whole-series edit gates once per touched occurrence.** A two-year
+   daily series renamed under `lockPast({ actions: ['override'] })`
+   prompts 731 times and records 731 overrides.
+   - Fix: gate change-rule violations once per rule and level per change,
+     with one override naming the touched keys.
+5. **`judgeChange` ignores `truncated`.** A very long daily series can drop
+   the occurrences near `now`, which fails open.
+   - Fix: fail closed on truncation, or start each series at
+     `min(first, now - lookback)`.
+
+Nits, also open:
+- The `overlapPairs` JSDoc says "pairs that share an item are one
+  violation"; runs actually merge by broken time.
+- In `overlapPairs`, the guard `held.start < occurrence.end` is redundant.
+- Test gaps (surviving mutants):
+  - the acted-occurrence span alone;
+  - the `consecutive` `within` boundary;
+  - `defineChangeRule`'s default severity `error`.
+- `meta` fields have no JSDoc, and the `RuleGateRecord`/`ChangeValidation`
+  fields are not `readonly`.
+
+The reviewer's own mutation check: 21 mutants. 15 were killed, 2 are
+equivalent, 3 are the test gaps above, and 1 needed no test.
