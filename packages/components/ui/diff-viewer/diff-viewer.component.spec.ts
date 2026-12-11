@@ -611,6 +611,13 @@ describe('DiffViewerComponent', () => {
         root.querySelector('[data-slot="diff-viewer-header"]')!.append(field);
         expect(press(field, 'ArrowDown').defaultPrevented).toBe(false);
         expect(status()).toBe('Change 1 of 2');
+
+        // More context reshapes the hunks, not the changes: the reader keeps their place.
+        fixture.componentRef.setInput('context', 5);
+        fixture.detectChanges();
+        expect(status()).toBe('Change 1 of 2');
+        press(body, 'ArrowDown');
+        expect(focused()).toEqual(['1', 'old', 'line 61']);
     });
 
     /** UC-7, the degenerate class: nothing to navigate. */

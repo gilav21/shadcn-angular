@@ -509,8 +509,16 @@ describe('toJsonLogic', () => {
             group('or', [cond('ref', 'equals', 0)]),
             group('and', [cond('ref', 'isNotEmpty'), cond('ref', 'notContains', 'b')]),
             group('or', [cond('ref', 'startsWith', 4), cond('ref', 'endsWith', 0)]),
+            group('or', [cond('active', 'isEmpty')]),
+            group('and', [cond('active', 'isNotEmpty')]),
         ];
-        const fields: QueryField[] = [...FIELDS, { name: 'stars', label: 'Stars', type: 'rating' }, { name: 'ref', label: 'Ref', type: 'text' }];
+        // A nullable flag offers emptiness through its `operators`.
+        const nullableActive: QueryField = { name: 'active', label: 'Active', type: 'boolean', operators: ['isTrue', 'isFalse', 'isEmpty', 'isNotEmpty'] };
+        const fields: QueryField[] = [
+            ...FIELDS.map((field) => (field.name === 'active' ? nullableActive : field)),
+            { name: 'stars', label: 'Stars', type: 'rating' },
+            { name: 'ref', label: 'Ref', type: 'text' },
+        ];
         const records = crmRecords(100);
         // An untyped field (no field list): ordered comparisons on the numeric score column.
         const untyped: QueryGroup[] = [

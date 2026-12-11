@@ -87,6 +87,15 @@ class FormHost {
     readonly changes: QueryGroup[] = [];
 }
 
+@Component({
+    imports: [QueryBuilderComponent],
+    template: `<ui-query-builder [fields]="fields" [query]="query" disabled allowNot="false" />`,
+})
+class AttributeHost {
+    readonly fields = FIELDS;
+    readonly query = group('and', [cond('name', 'contains', 'ada'), group('or', [cond('age', 'gt', 30)])]);
+}
+
 afterEach(() => {
     vi.restoreAllMocks();
 });
@@ -645,6 +654,13 @@ describe('ui-query-builder — custom mode (T-14)', () => {
         control.enable();
         await settle(fixture);
         expect(root.inert).toBe(false);
+    });
+
+    it('takes its flags as plain attributes, as a native control does', async () => {
+        const fixture = await render(AttributeHost);
+        const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
+        expect(root.inert).toBe(true);
+        expect(all(fixture, '[data-slot="query-not"] button')).toHaveLength(0);
     });
 
     it('renders on the server, where there is no MutationObserver', async () => {

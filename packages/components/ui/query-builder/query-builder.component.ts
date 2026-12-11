@@ -3,6 +3,7 @@ import {
     Component,
     ElementRef,
     afterRenderEffect,
+    booleanAttribute,
     computed,
     contentChild,
     contentChildren,
@@ -94,15 +95,15 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     /** The most levels of groups, the root included: at the limit "Add group" disappears. */
     readonly maxDepth = input(3);
     /** Offers the NOT toggle on each group. */
-    readonly allowNot = input(true);
+    readonly allowNot = input(true, { transform: booleanAttribute });
     /** Offers "Add group". */
-    readonly allowGroups = input(true);
+    readonly allowGroups = input(true, { transform: booleanAttribute });
     /** The combinators offered; with one, the AND / OR toggle is hidden. */
     readonly combinators = input<readonly QueryCombinator[]>(['and', 'or']);
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<QueryBuilderLocale>>();
     /** Disables every control: the builder is `inert`. A disabled form control does the same. */
-    readonly disabled = input(false);
+    readonly disabled = input(false, { transform: booleanAttribute });
     /** Extra classes for the host. */
     readonly class = input('');
 

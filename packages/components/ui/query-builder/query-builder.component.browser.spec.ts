@@ -137,6 +137,16 @@ describe('ui-query-builder — small screens and touch (T-13)', () => {
         }
 
         const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
+        // A range's two bounds stack too: side by side, two steppers or two date pickers are crushed.
+        const ranges = Array.from(root.querySelectorAll<HTMLElement>('[data-editor$="-range"]'));
+        expect(ranges.map((range) => range.dataset['editor'])).toEqual(['number-range', 'date-range']);
+        // Both editors' hosts are `display: contents`: measure the box each one renders.
+        const box = (el: Element): DOMRect => (el.getClientRects().length > 0 || !el.firstElementChild ? el.getBoundingClientRect() : box(el.firstElementChild));
+        for (const range of ranges) {
+            const [from, to] = Array.from(range.children, box);
+            expect(from.height, range.dataset['editor']).toBeGreaterThan(0);
+            expect(to.top, range.dataset['editor']).toBeGreaterThanOrEqual(from.bottom);
+        }
         expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
         const overflowing = Array.from(root.querySelectorAll<HTMLElement>('button, input, [role="combobox"]'))
             .filter((el) => el.getBoundingClientRect().right > globalThis.innerWidth + 0.5 || el.getBoundingClientRect().left < -0.5);

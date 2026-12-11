@@ -634,16 +634,16 @@ function valueIssue(condition: QueryCondition, field: QueryField): IssueBody | n
     return unreadable(field, condition.operator, values);
 }
 
-/**
- * A select picks from its options, so a value none holds (an option removed
- * since the view was saved) would filter every record away while the picker
- * shows nothing. A text field's options are suggestions and are not checked.
- */
 /** Whether a field's value must be one of its options. A text field's options are suggestions: any text is valid there. */
 function picksOption(field: QueryField): boolean {
     return field.type === 'select' || field.type === 'multiselect';
 }
 
+/**
+ * A select picks from its options, so a value none holds (an option removed
+ * since the view was saved) would filter every record away while the picker
+ * shows nothing. A text field's options are suggestions and are not checked.
+ */
 function notAnOption(field: QueryField, values: readonly unknown[]): boolean {
     return picksOption(field) && (field.options?.length ?? 0) > 0 && !offersValue(field, values);
 }

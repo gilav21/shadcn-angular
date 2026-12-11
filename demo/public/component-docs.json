@@ -13522,15 +13522,15 @@
           "inputs": [
             {
               "name": "allowGroups",
-              "type": "boolean",
+              "type": "unknown",
               "description": "Offers \"Add group\".",
-              "default": "true"
+              "default": "true, { transform: booleanAttribute }"
             },
             {
               "name": "allowNot",
-              "type": "boolean",
+              "type": "unknown",
               "description": "Offers the NOT toggle on each group.",
-              "default": "true"
+              "default": "true, { transform: booleanAttribute }"
             },
             {
               "name": "class",
@@ -13546,9 +13546,9 @@
             },
             {
               "name": "disabled",
-              "type": "boolean",
+              "type": "unknown",
               "description": "Disables every control: the builder is `inert`. A disabled form control does the same.",
-              "default": "false"
+              "default": "false, { transform: booleanAttribute }"
             },
             {
               "name": "fields",

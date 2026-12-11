@@ -22,7 +22,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
-import { computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type TextDiff } from '../../lib/text-diff';
+import { computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type DiffRow, type TextDiff } from '../../lib/text-diff';
 import { cn } from '../../lib/utils';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
@@ -251,10 +251,12 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
+    /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
+    private readonly rows = computed(() => this.result().rows);
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
-    protected readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
+    protected readonly changeIndex = linkedSignal<readonly DiffRow[], number>({ source: this.rows, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
-    protected readonly status = linkedSignal<TextDiff, string>({ source: this.result, computation: () => '' });
+    protected readonly status = linkedSignal<readonly DiffRow[], string>({ source: this.rows, computation: () => '' });
     protected readonly copied = signal<'old' | 'new' | null>(null);
 
     /** Wide enough for the longest line number, so every row's gutter lines up. */

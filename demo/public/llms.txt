@@ -2092,7 +2092,7 @@ Nested AND/OR/NOT query editor over typed fields, with an evaluator and safe SQL
 - Category: form
 - Depends on: `autocomplete`, `button`, `chip-list`, `date-picker`, `icon`, `input`, `number-input`, `select`
 - npm dependencies: none
-- Inputs: `allowGroups: boolean = true`, `allowNot: boolean = true`, `class: string = ''`, `combinators: readonly QueryCombinator[] = ['and', 'or']`, `disabled: boolean = false`, `fields: readonly QueryField[]` (required), `locale: LocaleInput<QueryBuilderLocale>`, `maxDepth: number = 3`, `query: QueryGroup = emptyQuery()`
+- Inputs: `allowGroups: unknown = true, { transform: booleanAttribute }`, `allowNot: unknown = true, { transform: booleanAttribute }`, `class: string = ''`, `combinators: readonly QueryCombinator[] = ['and', 'or']`, `disabled: unknown = false, { transform: booleanAttribute }`, `fields: readonly QueryField[]` (required), `locale: LocaleInput<QueryBuilderLocale>`, `maxDepth: number = 3`, `query: QueryGroup = emptyQuery()`
 - Outputs: `query: QueryGroup`
 
 ```html

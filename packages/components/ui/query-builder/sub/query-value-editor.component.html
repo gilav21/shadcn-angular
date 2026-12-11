@@ -29,7 +29,7 @@
     </div>
   }
   @case ('number-range') {
-    <div data-slot="query-value" data-editor="number-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-2 gap-2">
+    <div data-slot="query-value" data-editor="number-range" [uiQueryControlIssue]="issueId()" class="grid grid-cols-1 gap-2 @sm:grid-cols-2">
       <ui-number-input [uiQueryControlName]="fromLabel()" [value]="numberOf(pairValue()[0])" (valueChange)="setBound(0, $event)" />
       <ui-number-input [uiQueryControlName]="toLabel()" [value]="numberOf(pairValue()[1])" (valueChange)="setBound(1, $event)" />
     </div>

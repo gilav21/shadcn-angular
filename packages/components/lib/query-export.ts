@@ -672,6 +672,8 @@ const LOGIC_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperato
     boolean: {
         isTrue: (cell) => ({ '===': [cell, true] }),
         isFalse: (cell) => ({ '===': [cell, false] }),
+        // Offered through a field's `operators` on a nullable flag; toSql and toMongo handle emptiness for every type.
+        isEmpty: blankText,
     },
     select: { equals: looseEquals, in: inList, isEmpty: blankText },
     multiselect: {

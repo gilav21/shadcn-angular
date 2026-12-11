@@ -1994,12 +1994,12 @@
       "lines": 182
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
-      "bytes": 40044,
-      "lines": 747
+      "bytes": 40364,
+      "lines": 754
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 26001,
-      "lines": 568
+      "bytes": 26199,
+      "lines": 570
     },
     "diff-viewer/diff-viewer.locales.ts": {
       "bytes": 5997,
@@ -4398,8 +4398,8 @@
       "lines": 5
     },
     "query-builder/query-builder.component.browser.spec.ts": {
-      "bytes": 9086,
-      "lines": 172
+      "bytes": 9921,
+      "lines": 182
     },
     "query-builder/query-builder.component.css": {
       "bytes": 69,
@@ -4410,12 +4410,12 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 38718,
-      "lines": 668
+      "bytes": 39409,
+      "lines": 684
     },
     "query-builder/query-builder.component.ts": {
-      "bytes": 12517,
-      "lines": 297
+      "bytes": 12638,
+      "lines": 298
     },
     "query-builder/query-builder.context.ts": {
       "bytes": 2158,
@@ -4474,7 +4474,7 @@
       "lines": 53
     },
     "query-builder/sub/query-value-editor.component.html": {
-      "bytes": 3881,
+      "bytes": 3897,
       "lines": 78
     },
     "query-builder/sub/query-value-editor.component.ts": {
@@ -7680,12 +7680,12 @@
       "lines": 51
     },
     "query-export.spec.ts": {
-      "bytes": 39488,
-      "lines": 564
+      "bytes": 39939,
+      "lines": 572
     },
     "query-export.ts": {
-      "bytes": 34843,
-      "lines": 734
+      "bytes": 34991,
+      "lines": 736
     },
     "query.spec.ts": {
       "bytes": 31347,
