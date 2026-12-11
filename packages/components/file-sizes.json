@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 20447,
-      "lines": 364
+      "bytes": 21085,
+      "lines": 373
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 262898,
-      "lines": 6958
+      "bytes": 263149,
+      "lines": 6962
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19358,
@@ -4410,12 +4410,12 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 39409,
-      "lines": 684
+      "bytes": 39763,
+      "lines": 689
     },
     "query-builder/query-builder.component.ts": {
-      "bytes": 12638,
-      "lines": 298
+      "bytes": 12756,
+      "lines": 299
     },
     "query-builder/query-builder.context.ts": {
       "bytes": 2158,
@@ -7688,12 +7688,12 @@
       "lines": 727
     },
     "query.spec.ts": {
-      "bytes": 32253,
-      "lines": 477
+      "bytes": 32682,
+      "lines": 480
     },
     "query.ts": {
-      "bytes": 36982,
-      "lines": 825
+      "bytes": 37828,
+      "lines": 840
     },
     "scheduler/__fixtures__/google-ics.ts": {
       "bytes": 2540,
@@ -7772,12 +7772,12 @@
       "lines": 155
     },
     "scheduler/zoned.spec.ts": {
-      "bytes": 9325,
-      "lines": 154
+      "bytes": 9339,
+      "lines": 153
     },
     "scheduler/zoned.ts": {
-      "bytes": 12582,
-      "lines": 292
+      "bytes": 12733,
+      "lines": 296
     },
     "shortcut-binding.service.spec.ts": {
       "bytes": 22725,

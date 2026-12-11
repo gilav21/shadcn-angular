@@ -25,6 +25,7 @@ import {
     createGroup,
     emptyQuery,
     sameQuery,
+    queryShapeProblem,
     validateQuery,
     type QueryCombinator,
     type QueryCondition,
@@ -153,8 +154,8 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     readonly numbers = computed(() => numberRules(this.tree()));
     /** Every incomplete or invalid condition, in tree order. */
     readonly issues = computed<QueryIssue[]>(() => validateQuery(this.tree(), this.fields()));
-    /** True when every condition is complete (empty groups are). */
-    readonly valid = computed(() => this.issues().length === 0);
+    /** True when every condition is complete (empty groups are) and the tree is a query ({@link queryShapeProblem}). */
+    readonly valid = computed(() => this.issues().length === 0 && queryShapeProblem(this.tree()) === null);
     readonly issueById = computed(() => new Map(this.issues().map((issue) => [issue.id ?? '', issue])));
     readonly fieldLabelTemplate = computed<TemplateRef<{ $implicit: QueryField }> | undefined>(() => this.fieldLabel()?.template);
 

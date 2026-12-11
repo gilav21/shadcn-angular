@@ -106,26 +106,30 @@ const offsets: ZoneOffsetProvider = {
 };
 
 /**
- * An instant in ECMAScript's date-time string format, the one form `Date.parse` reads alike in every
- * engine: a 4-digit or signed 6-digit year, upper-case `T` and `Z`, an offset with a colon (Safari
- * refuses `+0200`). Read in two halves: through the minutes, then the seconds with any fraction and the zone.
+ * An ISO 8601 instant, read in two halves: through the minutes, then the seconds with any fraction
+ * and the zone. `t` / `z` in either case and an offset with or without its colon (`+0200`) are ISO.
  */
-const ISO_MINUTES = /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}/;
-const ISO_SECONDS_AND_ZONE = /^(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})$/;
+const ISO_MINUTES = /^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}/i;
+const ISO_SECONDS_AND_ZONE = /^(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})$/i;
 
-/** The epoch of an ISO instant, or NaN. A fraction of any length is cut to the milliseconds the format defines. */
+/**
+ * The epoch of an ISO instant, or NaN. It is rewritten into ECMAScript's date-time format first, the
+ * one form `Date.parse` reads alike in every engine (Safari refuses `+0200`): upper-case `T` and `Z`,
+ * a colon in the offset, the fraction cut to the milliseconds the format defines.
+ */
 function parseIsoInstant(text: string): number {
     const minutes = ISO_MINUTES.exec(text)?.[0];
     const rest = minutes === undefined ? null : ISO_SECONDS_AND_ZONE.exec(text.slice(minutes.length));
     if (!minutes || !rest) return Number.NaN;
     const [, seconds = '00', fraction = '', zone] = rest;
-    return Date.parse(`${minutes}:${seconds}.${fraction.slice(0, 3).padEnd(3, '0')}${zone}`);
+    const offset = zone.length === 1 ? 'Z' : `${zone.slice(0, 3)}:${zone.slice(-2)}`;
+    return Date.parse(`${minutes.toUpperCase()}:${seconds}.${fraction.slice(0, 3).padEnd(3, '0')}${offset}`);
 }
 
 /**
  * Converts an instant to epoch milliseconds. A string must be ISO 8601 with
- * `Z` or an offset, in ECMAScript's form: without one it is a wall time, and
- * `Date.parse` would silently read it in the machine's zone.
+ * `Z` or an offset: without one it is a wall time, and `Date.parse` would
+ * silently read it in the machine's zone.
  *
  * @example toEpoch('2026-12-04T09:00:00+02:00') // 1796367600000
  * @throws RangeError for a string that is not an ISO instant, or an invalid number/Date.

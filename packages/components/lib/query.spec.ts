@@ -104,19 +104,22 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         expect(match('  ', 'isNotEmpty', undefined)).toBe(false);
     });
 
-    it('refuses a tree that is no query, as the exporters do, and validation has nothing to say about it', () => {
-        const age = cond('age', 'gt', 30);
-        // A posted JSON body: typed as a query, shaped as anything.
+    it('refuses a tree that is no query, as the exporters do, while validation still marks its conditions', () => {
+        const unfinished = cond('age', 'gt', null);
+        // A posted JSON body: typed as a query, shaped as anything. A BigInt must not break the message.
         const bodies = [
-            { type: 'group', combinator: 'none', rules: [age] },
-            { type: 'group', combinator: 'and', not: 'false', rules: [age] },
-            { type: 'group', combinator: 'and', rules: { 0: age } },
-            group('or', [age, { type: 'condition', field: { var: 'apiKey' }, operator: 'equals', value: 'x' } as unknown as QueryRule]),
+            { type: 'group', combinator: 'none', rules: [unfinished] },
+            { type: 'group', combinator: 'and', not: 'false', rules: [unfinished] },
+            group('or', [unfinished, { type: 'condition', field: 5, operator: 'equals', value: 10n } as unknown as QueryRule]),
         ] as unknown as QueryGroup[];
         for (const body of bodies) {
-            expect(() => evaluateQuery(body, { age: 40 }, []), JSON.stringify(body)).toThrow(QueryShapeError);
-            expect(validateQuery(body, []), JSON.stringify(body)).toEqual([]);
+            expect(() => evaluateQuery(body, { age: 40 }, FIELDS), String(body.combinator)).toThrow(QueryShapeError);
+            expect(validateQuery(body, FIELDS).map((issue) => [issue.path, issue.code]), String(body.combinator)).toContainEqual([[0], 'missingValue']);
         }
+        // A rule list that is no list has no conditions to mark, and validation does not throw on it.
+        const noList = { type: 'group', combinator: 'and', rules: { 0: unfinished } } as unknown as QueryGroup;
+        expect(validateQuery(noList, FIELDS)).toEqual([]);
+        expect(() => evaluateQuery(noList, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
     });
 
     it('matches everything for an unknown operator, Object.prototype names included, typed or not', () => {

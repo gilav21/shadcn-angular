@@ -591,6 +591,11 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(builder.valid()).toBe(true);
         expect(builder.issues()).toEqual([]);
         expect(all(fixture, '[aria-invalid]')).toEqual([]);
+
+        // A complete tree that is no query (a posted body's unknown combinator) is not valid either.
+        fixture.componentInstance.query.set({ ...group('and', [cond('name', 'contains', 'ada')]), combinator: 'none' } as unknown as QueryGroup);
+        await settle(fixture);
+        expect([builder.valid(), builder.issues()]).toEqual([false, []]);
     });
 });
 

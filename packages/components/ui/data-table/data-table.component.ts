@@ -26,7 +26,7 @@ import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "..
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
-import { compileQuery, countConditions, emptyQuery, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
+import { compileQuery, countConditions, emptyQuery, queryShapeProblem, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
@@ -1234,7 +1234,11 @@ export class DataTableComponent<T>
   /** Show the advanced-filter button, which opens a `ui-query-builder` over the columns, in the toolbar. */
   readonly enableAdvancedFilter = input(false);
   /** What the builder edits: the advanced filter, or an empty AND group while there is none. */
-  readonly advancedFilterGroup = computed<QueryGroup>(() => this.advancedFilter() ?? emptyQuery());
+  // A bound tree that is no query filters nothing (finishedQuery, with a dev warning): the builder starts empty rather than throwing on it.
+  readonly advancedFilterGroup = computed<QueryGroup>(() => {
+    const filter = this.advancedFilter();
+    return filter && queryShapeProblem(filter) === null ? filter : emptyQuery();
+  });
   /** One query field per column, typed by `filterType`, else `editType`, else text. */
   readonly queryFields = computed(() => this.columns().map(queryFieldFromColumn));
   private readonly queryBuilderRegistryLocale = localeForChild(this.t, QUERY_BUILDER_LOCALES);

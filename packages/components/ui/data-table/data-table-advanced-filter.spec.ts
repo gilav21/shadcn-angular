@@ -252,6 +252,15 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.queryState().advancedFilter).toEqual(group('or', [amountOver1000]));
     expect(component.currentQuery().advancedFilter).toEqual(group('or', [amountOver1000]));
     expect(component.getViewState().advancedFilter?.rules).toHaveLength(4);
+
+    // A bound tree that is no query filters nothing, and the builder gets an empty query, not the tree it would throw on.
+    const warned = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    component.advancedFilter.set({ type: 'group', combinator: 'and', rules: 'x' } as unknown as QueryGroup);
+    fixture.detectChanges();
+    expect(ids()).toEqual(['INV-1', 'INV-2', 'INV-3']);
+    expect(component.advancedFilterGroup().rules).toEqual([]);
+    expect(warned).toHaveBeenCalledWith('[ui-data-table] advancedFilter: Not a query: a group needs a list of rules. The filter filters nothing.');
+    warned.mockRestore();
   });
 
   it('the toolbar popover holds a ui-query-builder over the derived fields, and what the user builds there filters the table', async () => {

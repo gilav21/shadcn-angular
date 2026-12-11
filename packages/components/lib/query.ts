@@ -663,8 +663,15 @@ function conditionIssue(condition: QueryCondition, fields: readonly QueryField[]
     return valueIssue(condition, field);
 }
 
+/** A posted rule may be anything at runtime, whatever its type says. */
+const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
+
 function collectIssues(group: QueryGroup, path: readonly number[], fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>, out: QueryIssue[]): void {
+    // A tree that is no query ({@link queryShapeProblem}) is still walked as far as it goes, so its
+    // other conditions keep their marks: a rule list that is no list, or a rule that is no object, has none.
+    if (!Array.isArray(group.rules)) return;
     group.rules.forEach((rule, i) => {
+        if (!isObject(rule)) return;
         const here = [...path, i];
         if (rule.type === 'group') {
             collectIssues(rule, here, fields, index, out);
@@ -677,13 +684,14 @@ function collectIssues(group: QueryGroup, path: readonly number[], fields: reado
 
 /**
  * Every incomplete or invalid condition, at most one per condition, in tree
- * order. Empty groups are valid: they match everything. A tree that is no query
- * at all ({@link queryShapeProblem}) has no conditions to report on: the
- * evaluator and the exporters refuse it instead.
+ * order. Empty groups are valid: they match everything. A condition naming its
+ * field or operator with something other than text is an unknown field or
+ * operator here; the group-level faults of a tree that is no query are
+ * {@link queryShapeProblem}'s to report.
  */
 export function validateQuery(query: QueryGroup, fields: readonly QueryField[]): QueryIssue[] {
     const out: QueryIssue[] = [];
-    if (queryShapeProblem(query) === null) collectIssues(query, [], fields, new Map(fields.map((f) => [f.name, f])), out);
+    collectIssues(query, [], fields, new Map(fields.map((f) => [f.name, f])), out);
     return out;
 }
 
@@ -705,8 +713,8 @@ export class QueryShapeError extends Error {
  */
 export function queryShapeProblem(group: QueryGroup): string | null {
     const { combinator, not, rules }: { combinator: unknown; not?: unknown; rules: unknown } = group;
-    if (combinator !== 'and' && combinator !== 'or') return `Not a query: unknown combinator ${JSON.stringify(combinator)}`;
-    if (not !== undefined && typeof not !== 'boolean') return `Not a query: "not" is ${JSON.stringify(not)}, not true or false`;
+    if (combinator !== 'and' && combinator !== 'or') return `Not a query: unknown combinator ${describeValue(combinator)}`;
+    if (not !== undefined && typeof not !== 'boolean') return `Not a query: "not" is ${describeValue(not)}, not true or false`;
     if (!Array.isArray(rules)) return 'Not a query: a group needs a list of rules';
     for (const rule of rules) {
         const problem = ruleShapeProblem(rule);
@@ -715,12 +723,19 @@ export function queryShapeProblem(group: QueryGroup): string | null {
     return null;
 }
 
+/** A value for a message: text quoted, anything else by its type, so no value (a BigInt, a cycle) can make the message throw. */
+function describeValue(value: unknown): string {
+    if (typeof value === 'string') return `"${value}"`;
+    return value === null ? 'null' : `a ${typeof value}`;
+}
+
 function ruleShapeProblem(rule: unknown): string | null {
-    if (typeof rule !== 'object' || rule === null) return `Not a query: ${JSON.stringify(rule)} is no rule`;
+    if (typeof rule !== 'object' || rule === null) return `Not a query: a rule is ${describeValue(rule)}`;
     const { type, field, operator } = rule as Partial<Record<'type' | 'field' | 'operator', unknown>>;
     if (type === 'group') return queryShapeProblem(rule as QueryGroup);
     // A field read as JSON Logic's `{ var: field }` must be a name, not logic that runs.
-    if (typeof field !== 'string' || typeof operator !== 'string') return `Not a query: a condition names its field and operator as text, not ${JSON.stringify(rule)}`;
+    if (typeof field !== 'string') return `Not a query: a condition's field is ${describeValue(field)}, not text`;
+    if (typeof operator !== 'string') return `Not a query: a condition's operator is ${describeValue(operator)}, not text`;
     return null;
 }
 
