@@ -1886,7 +1886,7 @@
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 16188,
+      "bytes": 16209,
       "lines": 411
     },
     "date-picker/date-picker.coverage.spec.ts": {
@@ -1914,7 +1914,7 @@
       "lines": 50
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 13821,
+      "bytes": 13842,
       "lines": 344
     },
     "dialog/dialog.component.browser.spec.ts": {
@@ -2114,7 +2114,7 @@
       "lines": 868
     },
     "dropdown-menu/dropdown-menu.component.ts": {
-      "bytes": 7920,
+      "bytes": 7939,
       "lines": 211
     },
     "dropdown-menu/dropdown-menu.separator.browser.spec.ts": {
@@ -2218,8 +2218,8 @@
       "lines": 485
     },
     "emoji-picker/emoji-picker.component.ts": {
-      "bytes": 22966,
-      "lines": 383
+      "bytes": 22791,
+      "lines": 381
     },
     "emoji-picker/emoji-picker.stories.ts": {
       "bytes": 7235,
@@ -4278,8 +4278,8 @@
       "lines": 535
     },
     "popover/popover.component.ts": {
-      "bytes": 5981,
-      "lines": 159
+      "bytes": 5894,
+      "lines": 154
     },
     "popover/popover.coverage.spec.ts": {
       "bytes": 22174,
@@ -4310,8 +4310,8 @@
       "lines": 69
     },
     "popup-dismissal.browser.spec.ts": {
-      "bytes": 10886,
-      "lines": 184
+      "bytes": 13462,
+      "lines": 233
     },
     "progress/index.ts": {
       "bytes": 38,
@@ -5502,7 +5502,7 @@
       "lines": 1342
     },
     "select/select.component.ts": {
-      "bytes": 32007,
+      "bytes": 32026,
       "lines": 760
     },
     "select/select.coverage.spec.ts": {
@@ -5986,7 +5986,7 @@
       "lines": 106
     },
     "speed-dial/speed-dial.component.ts": {
-      "bytes": 9999,
+      "bytes": 10018,
       "lines": 251
     },
     "speed-dial/speed-dial.coverage.spec.ts": {
@@ -6074,7 +6074,7 @@
       "lines": 244
     },
     "split-button/split-button.component.ts": {
-      "bytes": 14535,
+      "bytes": 14556,
       "lines": 378
     },
     "split-button/split-button.coverage.spec.ts": {
@@ -7224,8 +7224,8 @@
       "lines": 32
     },
     "outside-click.ts": {
-      "bytes": 1851,
-      "lines": 32
+      "bytes": 2787,
+      "lines": 58
     },
     "overlay-stack.service.spec.ts": {
       "bytes": 9154,
