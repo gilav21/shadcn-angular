@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applySchedulerChange, createChange, invertSchedulerChange } from './changes';
 import type { SchedulerChange } from './changes';
-import { applyWithRules, defineRuleActions, ruleTransitions, runRuleActions } from './rule-actions';
-import type { RuleActionContext, RuleActionOptions } from './rule-actions';
+import { applyWithRules, defineRuleActions, ruleTransitions, runRuleActions, validateChange } from './rule-actions';
+import type { RuleActionContext, RuleActionError, RuleActionOptions, RuleGateContext } from './rule-actions';
 import { validateSchedule } from './rules';
 import type { SchedulerRule, SchedulerViolation } from './rules';
+import { lockPast } from './rule-changes';
 import { concurrency, coverage } from './rules-builtin';
 import { apptAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
@@ -92,7 +93,7 @@ describe('rule actions (T-32)', () => {
         expect(joined.transitions.move.map(({ from, to }) => [from.instanceId, to.instanceId])).toEqual([[instance(x3.start), instance(x0.start)]]);
         // A fourth stays in the range: nothing new runs.
         const fourth = await applyWithRules(third.items, createChange(x4), options);
-        expect([happyHours(fourth.items), log.length, fourth.transitions]).toEqual([['happy-1'], 1, { enter: [], leave: [], move: [] }]);
+        expect([happyHours(fourth.items), log.length, fourth.transitions.enter, fourth.transitions.leave, fourth.transitions.move]).toEqual([['happy-1'], 1, [], [], []]);
         // A fifth leaves the range (the happy hour goes) and enters the busy level.
         const fifth = await applyWithRules(fourth.items, createChange(x5), options);
         expect([happyHours(fifth.items), log.at(-1)]).toEqual([[], `leave ${instance(x3.start)}`]);
@@ -272,7 +273,7 @@ describe('ruleTransitions', () => {
         ]);
         // In dev mode a move's action is checked as well.
         vi.stubGlobal('ngDevMode', true);
-        await expect(runRuleActions({ enter: [], leave: [], move: moved.move }, createChange(x3), {})).rejects.toThrow(/unknown rule action "track"/);
+        await expect(runRuleActions({ enter: [], leave: [], move: moved.move, update: [] }, createChange(x3), {})).rejects.toThrow(/unknown rule action "track"/);
     });
 });
 
@@ -305,5 +306,121 @@ describe('rule actions on a server (T-33)', () => {
         await runRuleActions(entered, createChange(x3), { actions: applying });
         await runRuleActions(entered, createChange(x3), { actions: applying, apply: () => Promise.resolve(true) });
         expect(applied).toEqual([false, true]);
+    });
+});
+
+describe('hook timing (T-39)', () => {
+    /** Three or more at once: each hook phase is logged with the instance and its count. */
+    const crowd = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'info', actions: ['track'] }] });
+    const tracking = (log: string[]) => defineRuleActions<Appt>({
+        track: {
+            enter: ctx => { log.push(`enter ${ctx.violation.instanceId} ${ctx.violation.value}`); },
+            update: ctx => { log.push(`update ${ctx.previous?.value}→${ctx.violation.value} ${ctx.previous?.instanceId === ctx.violation.instanceId}`); },
+            leave: ctx => { log.push(`leave ${ctx.violation.instanceId}`); },
+        },
+    });
+    const base = { adapter: apptAdapter, rules: [crowd], range: WEEK, timeZone: CLINIC_ZONE };
+
+    it('hooks run for local changes only: not on load, not for a remote delta, not on the client under server authority; a growing instance updates', async () => {
+        const log: string[] = [];
+        const options: RuleActionOptions<Appt> = { ...base, actions: tracking(log) };
+        // Three at once already stored: a change elsewhere runs nothing for them.
+        await applyWithRules([...CLINIC_APPOINTMENTS, x3], createChange(visit('y1', 'dr-b', 15, 0)), options);
+        // Another user's change makes the third: it is marked (the transitions say so) but no hook runs.
+        const remote = await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { ...options, origin: 'remote' });
+        const authority = await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { ...options, ruleAuthority: 'server' });
+        expect([log, remote.items.length, remote.transitions.enter.length, authority.allowed, authority.transitions.enter.length]).toEqual([[], CLINIC_APPOINTMENTS.length + 1, 1, true, 1]);
+        // Locally the third enters once, and a fourth joining it updates the same instance.
+        await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), options);
+        await applyWithRules([...CLINIC_APPOINTMENTS, x3], createChange(x4), options);
+        expect(log).toEqual([`enter ${instance(x3.start)} 3`, 'update 3→4 true']);
+        // The server runs the same update for the same change.
+        const server: string[] = [];
+        const before = validateSchedule([...CLINIC_APPOINTMENTS, x3], base).violations;
+        const after = validateSchedule([...CLINIC_APPOINTMENTS, x3, x4], base).violations;
+        await runRuleActions(ruleTransitions(before, after), createChange(x4), { actions: tracking(server) });
+        expect(server).toEqual(['update 3→4 true']);
+        // A span that grows at the same count, or a count that grows over the same span, updates as well; an unchanged one does not.
+        const three = before.find(violation => violation.instanceId === instance(x3.start)) ?? before[0];
+        const span = three.range ?? WEEK;
+        const updates = (to: SchedulerViolation) => ruleTransitions([three], [to]).update.length;
+        expect([updates({ ...three, range: { ...span, end: span.end + MINUTE } }), updates({ ...three, value: 4 }), updates(three)]).toEqual([1, 1, 0]);
+    });
+
+    it('a gate that throws, rejects or does not answer blocks and names the action; a hook that fails keeps the change and drops what it applied', async () => {
+        const announced: string[] = [];
+        const gated = (gate: () => Promise<'allow' | 'block'>, gateTimeout?: number) => applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), {
+            ...base, gateTimeout, announce: message => announced.push(message),
+            rules: [concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'warning', actions: ['approval'] }] })],
+            actions: defineRuleActions<Appt>({ approval: { gate } }),
+        });
+        const throwing = await gated(() => { throw new Error('approvals down'); });
+        const rejecting = await gated(() => Promise.reject(new Error('approvals down')));
+        const silent = await gated(() => new Promise(() => undefined), 20);
+        expect([throwing.allowed, rejecting.allowed, silent.allowed, throwing.items]).toEqual([false, false, false, CLINIC_APPOINTMENTS]);
+        expect(announced).toEqual(['Rule action approval failed: Error: approvals down', 'Rule action approval failed: Error: approvals down', 'Rule action approval failed: Error: no answer within 20 ms']);
+        const refused = await validateChange(CLINIC_APPOINTMENTS, createChange(x3), { ...base, rules: [concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'warning', actions: ['approval'] }] })], actions: defineRuleActions<Appt>({ approval: { gate: () => { throw new TypeError('no'); } } }) });
+        expect(refused.gates.map(gate => [gate.action, gate.decision, String(gate.error)])).toEqual([['approval', 'block', 'TypeError: no']]);
+        // An enter hook that creates the happy hour and then throws: the visit stays, the happy hour does not, and the error is reported.
+        const errors: RuleActionError[] = [];
+        const lounge: Appt = { ...x3, apptId: 'happy', doctor: 'lounge' };
+        const failing = defineRuleActions<Appt>({ track: { enter: async ctx => { await ctx.apply(createChange(lounge)); throw new Error('lounge closed'); } } });
+        const kept = await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { ...base, actions: failing, onActionError: event => errors.push(event) });
+        expect([kept.allowed, kept.items.map(item => item.apptId).slice(-1), kept.change?.changes.length]).toEqual([true, ['x3'], 1]);
+        expect(errors.map(event => [event.action, event.phase, event.instanceId, String(event.error)])).toEqual([['track', 'enter', instance(x3.start), 'Error: lounge closed']]);
+        // Without a handler it is a dev-mode warning; on a server the other hooks still run.
+        vi.stubGlobal('ngDevMode', true);
+        const warned = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        expect((await applyWithRules(CLINIC_APPOINTMENTS, createChange(x3), { ...base, actions: failing })).allowed).toBe(true);
+        expect(warned).toHaveBeenCalledWith(expect.stringMatching(/"track" failed in enter .*lounge closed/));
+        const ran: string[] = [];
+        const both = defineRuleActions<Appt>({ track: { leave: () => { throw new Error('gone'); }, enter: ctx => { ran.push(ctx.violation.instanceId); } } });
+        const swapped = ruleTransitions(validateSchedule([...CLINIC_APPOINTMENTS, x3], base).violations, validateSchedule([...CLINIC_APPOINTMENTS, visit('x6', 'dr-a', 11, 0), visit('x7', 'dr-a', 11, 0), visit('x8', 'dr-a', 11, 0)], base).violations);
+        await runRuleActions(swapped, createChange(x3), { actions: both, onActionError: event => errors.push(event) });
+        expect([ran.length, errors.at(-1)?.phase]).toEqual([1, 'leave']);
+    });
+
+    it('a batch is gated once per rule and level; partial drops only the refused items and asks nothing twice', async () => {
+        const doctors = Array.from({ length: 50 }, (...[, index]) => `dr-${index}`);
+        const pairs = doctors.flatMap(doctor => [visit(`${doctor}-1`, doctor, 9, 0), visit(`${doctor}-2`, doctor, 9, 10)]);
+        const copies = doctors.map(doctor => visit(`copy-${doctor}`, doctor, 9, 20));
+        const batch: SchedulerChange<Appt> = { kind: 'batch', changes: copies.map(copy => createChange(copy)) };
+        const asked: string[] = [];
+        const confirming = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'warning', actions: ['confirm'] }] });
+        const confirmed = await applyWithRules(pairs, batch, { ...base, rules: [confirming], confirm: message => asked.push(message) > 0 });
+        expect([confirmed.allowed, asked.length, asked[0].split('\n').length, confirmed.items.length]).toEqual([true, 1, 50, 150]);
+        // Each level is its own gate: one change making three at once for dr-a and four for dr-c asks twice.
+        asked.length = 0;
+        const twoLevels = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'warning', actions: ['confirm'] }, { atLeast: 4, severity: 'warning', actions: ['confirm'] }] });
+        const both = await applyWithRules(CLINIC_APPOINTMENTS, { kind: 'batch', changes: [x3, ...['c1', 'c2', 'c3', 'c4'].map(id => visit(id, 'dr-c', 11, 0))].map(item => createChange(item)) }, { ...base, rules: [twoLevels], confirm: message => asked.push(message) > 0 });
+        expect([both.allowed, asked.length]).toEqual([true, 2]);
+        // An override carried for some of a group's instances does not pass the group.
+        const overriding = { ...base, rules: [concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'warning', actions: ['override'] }] })], canOverride: (ctx: RuleGateContext<Appt>) => ctx.override !== undefined };
+        const unexplained = await validateChange(pairs, batch, overriding);
+        const carried = unexplained.refusedBy.map(violation => ({ instanceId: violation.instanceId, rule: violation.ruleId, reason: 'flu season' }));
+        const [some, every] = await Promise.all([carried.slice(0, 1), carried].map(overrides => validateChange(pairs, batch, { ...overriding, overrides })));
+        expect([unexplained.allowed, carried.length, some.allowed, every.allowed]).toEqual([false, 50, false, true]);
+        // Only the first 25 doctors have two visits stored: their copies make three and are refused.
+        const half = pairs.slice(0, 50);
+        const blocking = concurrency<Appt>({ dimension: 'doctor', levels: [{ atLeast: 3, severity: 'error', actions: ['block'] }] });
+        const mondays: SchedulerRule<Appt> = { id: 'monday-copies', perItem: true, when: appt => appt.apptId.startsWith('copy'), check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o], actions: ['confirm'] })) };
+        asked.length = 0;
+        const partial = { ...base, rules: [mondays, blocking], confirm: (message: string) => asked.push(message) > 0, batchPolicy: 'partial' as const };
+        const kept = await applyWithRules(half, batch, partial);
+        expect([kept.allowed, kept.dropped.map(appt => appt.apptId), kept.items.length, asked.length, kept.refusedBy.length]).toEqual([true, copies.slice(0, 25).map(copy => copy.apptId), 75, 1, 25]);
+        const whole = await applyWithRules(half, batch, { ...partial, batchPolicy: 'whole' });
+        expect([whole.allowed, whole.items, whole.dropped]).toEqual([false, half, []]);
+        // The server decides the same, and writes the change without the dropped items.
+        const server = await validateChange(half, batch, { ...partial, confirm: undefined });
+        expect([server.allowed, server.dropped, server.refusedBy.length, applySchedulerChange(half, server.change, apptAdapter).length]).toEqual([true, kept.dropped, 25, 75]);
+        // A refusal naming none of the change's items drops nothing: the change is refused.
+        const budget: SchedulerRule<Appt> = { id: 'budget', check: ctx => (ctx.occurrences.length > 100 ? [ctx.violation({ actions: ['block'], instanceId: 'budget' })] : []) };
+        expect((await applyWithRules(pairs, batch, { ...partial, rules: [budget] })).allowed).toBe(false);
+        // A delete and an edit are dropped as the items they were: a past visit cannot go, a future one still moves.
+        const past = CLINIC_APPOINTMENTS[0];
+        const future = CLINIC_APPOINTMENTS[6];
+        const mixed: SchedulerChange<Appt> = { kind: 'batch', changes: [{ kind: 'delete', before: [past], after: [] }, { kind: 'update', before: [future], after: [{ ...future, start: future.start + 60 * MINUTE, end: future.end + 60 * MINUTE }] }] };
+        const locked = await applyWithRules(CLINIC_APPOINTMENTS, mixed, { ...base, rules: [lockPast<Appt>()], now: jerusalem(8, 0), batchPolicy: 'partial' });
+        expect([locked.dropped, locked.items.length, locked.items.find(item => item.apptId === future.apptId)?.start]).toEqual([[past], CLINIC_APPOINTMENTS.length, future.start + 60 * MINUTE]);
     });
 });

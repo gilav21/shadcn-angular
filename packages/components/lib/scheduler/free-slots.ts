@@ -32,6 +32,8 @@ export interface FindFreeSlotsOptions<T> {
     /** Minutes between slot starts on the wall clock, counted from local midnight. Default 30. */
     step?: number;
     mode: FreeSlotMode;
+    /** Ranks the slots, lowest first (a `scoreChange` of booking each, UC-43); equal scores keep time order. Default: time order. */
+    score?: (slot: FreeSlot) => number;
 }
 
 /** A free slot and the keys free in it (in `all` mode, every key). */
@@ -174,5 +176,9 @@ export function findFreeSlots<T>(options: FindFreeSlotsOptions<T>): FreeSlot[] {
         const enough = mode === 'all' ? free.length === calendars.length : free.length > 0;
         if (enough) slots.push({ ...slot, keys: free });
     }
-    return slots;
+    const { score } = options;
+    if (score === undefined) return slots;
+    const scored = slots.map(slot => ({ slot, cost: score(slot) }));
+    scored.sort((a, b) => a.cost - b.cost || a.slot.start - b.slot.start);
+    return scored.map(({ slot }) => slot);
 }

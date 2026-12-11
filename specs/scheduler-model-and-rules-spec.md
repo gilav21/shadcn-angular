@@ -1781,3 +1781,87 @@ Nits, also open:
 
 The reviewer's own mutation check: 21 mutants. 15 were killed, 2 are
 equivalent, 3 are the test gaps above, and 1 needed no test.
+
+#### Task 8g — hook timing, failure policy, batches, penalties, suggestions
+
+Decisions (spec gaps filled with the smallest reasonable behaviour):
+
+- *`update`.* `ruleTransitions` gains `update: RuleMove[]`: an instance that
+  keeps its `instanceId` and whose span start, span end or value changed.
+  Handlers gain an `update` hook (`ctx.previous` is the old instance). Hooks
+  run in the order leave, move, update, enter.
+- *Load, remote and authority (UC-43, UC-44).*
+  - Loading runs nothing: no transition is computed without a change.
+  - `RuleActionOptions.origin: 'remote'` marks a change made elsewhere. It is
+    applied and its transitions returned, but no gate or hook runs.
+  - `ruleAuthority: 'server'` runs the gates but no hook on the client. The
+    server runs them through `validateChange` + `runRuleActions`.
+- *Failure policy (UC-48).*
+  - A gate that throws, rejects or does not answer within `gateTimeout`
+    (default 10 000 ms) blocks.
+  - It announces `actionFailed` (new message, all 10 locales) and records
+    `error` on its `RuleGateRecord`.
+  - A hook that fails keeps the change and rolls back that hook's own
+    `apply`s. The failure goes to `onActionError(RuleActionError)`, or else
+    to a dev-mode `console.error`. The other hooks still run.
+- *Batch aggregation (UC-49).*
+  - Gates run once per `[rule, level, actions]` group of entering instances,
+    not once per instance.
+  - `ctx.violations` is the group, and `told(ctx)` joins their messages, one
+    per line.
+  - A carried override passes a group only when every member carries one.
+  - `refusedBy` is the whole group.
+  - This also closes 8f's round-3 finding 4: a 731-occurrence series under
+    one rule and level asks once.
+- *`batchPolicy: 'partial'`.*
+  - On refusal, the items named by the refusing instances' `occurrenceKeys`
+    are dropped, and the rest is re-checked. A delete drops its `before`.
+  - Groups already passed are not asked again.
+  - The loop stops when nothing of the change is named: a refusal naming no
+    item refuses the change.
+  - The result gains `dropped`. `ChangeValidation` gains `change` (what to
+    write) and `dropped`, and is now generic.
+  - The default is `whole`.
+- *Penalties and `scoreChange` (UC-52).*
+  - `RuleLevel.penalty` is carried onto the violation.
+  - `scoreChange(state, delta)` is the penalties the change adds minus those
+    it removes, through `previewChange`.
+  - `findFreeSlots({ score })` sorts by cost, then start.
+- *`suggest`* is a built-in no-op action (a marker), plus `suggestFixes()` in
+  a new file `rule-suggest.ts`:
+  - the nearest `n` (default 3) free times for the occurrence's own keys,
+    ranked by distance, then cost, then start;
+  - the keys free over the occurrence's own time, excluding its own keys,
+    ranked by cost, then key order.
+  - The search window is `range`, defaulting to the state's range; no
+    separate `window` field.
+
+Spec bugs:
+
+- §3.5 lists no file for `suggest`. `suggestFixes` lives in
+  `rule-suggest.ts`, and the barrel exports it.
+- UC-49 asks for one prompt listing every level a batch reaches. Gates of
+  different actions cannot share one prompt: a `confirm` asks yes or no, an
+  `override` asks for a reason. So it is one prompt per rule, level and
+  actions: one for the 50-copy batch of T-39.
+- UC-48 names an event `ruleActionError`. The lib is framework-free, so it is
+  the `onActionError` callback; the component can re-emit it as an output.
+
+Implementation notes:
+
+- T-39 has 3 tests (`rule-actions.spec.ts`, "hook timing") and T-40 has 3
+  (`rule-suggest.spec.ts`). All 269 scheduler tests pass.
+- Every changed lib file has 100% coverage: `rule-actions.ts`, `rules.ts`,
+  `rule-kit.ts`, `free-slots.ts` and `rule-suggest.ts`.
+- **Mutation check:** 30 mutants. 23 were killed on the first run. The 7
+  survivors each named an untested class, now a row:
+  - an instance whose span grows at the same count;
+  - one whose count grows over the same span;
+  - two levels of one rule entering in one change (under highest-wins: three
+    for one doctor, four for another);
+  - an override carried for only part of a group;
+  - the server's `refusedBy` under `partial`;
+  - a visit that ends as the move starts (the doctor is still free);
+  - the move's own doctor free at the new time (never offered).
+
+  All 30 are now killed.

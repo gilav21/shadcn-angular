@@ -63,6 +63,8 @@ export interface RuleLevel {
     actions?: readonly RuleAction[];
     /** Replaces the rule's message for this level. */
     message?: string | ((violation: SchedulerViolation) => string);
+    /** What reaching the level costs a candidate (UC-43): `scoreChange` sums it, so a preference ranks options without blocking any. Default 0. */
+    penalty?: number;
 }
 
 /** A rule broken somewhere: what, where, by which items. */
@@ -88,6 +90,8 @@ export interface SchedulerViolation {
     unit?: RuleUnit;
     /** Stable identity of this violation: rule, level, key and where it starts. */
     instanceId: string;
+    /** The level's `penalty`, for `scoreChange`. */
+    penalty?: number;
 }
 
 /** What `ctx.violation()` takes; the engine fills in the rule, severity and actions. */
@@ -104,6 +108,7 @@ export interface ViolationInput<T> {
     bound?: number;
     unit?: RuleUnit;
     instanceId?: string;
+    penalty?: number;
 }
 
 /** The rule's view of the schedule. */
@@ -430,6 +435,7 @@ function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>): Sch
         bound: input.bound,
         unit: input.unit,
         instanceId: input.instanceId ?? defaultInstanceId(rule, input, occurrences),
+        penalty: input.penalty,
     };
 }
 
@@ -705,6 +711,20 @@ export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>
     const diffs = state.rules.map(rule => previewRule(rule, sides, env));
     const judged = judgeTouched(state.rules, touchedBy(sides.removed, added, env.adapter), env, { change: delta.change, user: delta.user });
     return { added: [...diffs.flatMap(diff => diff.added), ...judged], removed: diffs.flatMap(diff => diff.removed) };
+}
+
+const penaltyOf = (violations: readonly SchedulerViolation[]): number => violations.reduce((sum, violation) => sum + (violation.penalty ?? 0), 0);
+
+/**
+ * What a candidate change costs (UC-43): the penalties of the levels it
+ * reaches minus those of the levels it ends. Lower is better; a preference
+ * ("prefers mornings") ranks slots and keys without refusing any.
+ *
+ * @example const best = slots.toSorted((a, b) => scoreChange(state, moveTo(a)) - scoreChange(state, moveTo(b)));
+ */
+export function scoreChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>): number {
+    const { added, removed } = previewChange(state, delta);
+    return penaltyOf(added) - penaltyOf(removed);
 }
 
 // ── Change rules ──

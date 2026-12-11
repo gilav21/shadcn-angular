@@ -93,6 +93,7 @@ export function levelViolation<T>(ctx: RuleContext<T>, options: RuleDefaults, re
         actions: level.level.actions,
         level: { index: level.index, label: level.level.label },
         instanceId: reached.instanceId,
+        penalty: level.level.penalty,
         dimension: reached.dimension,
     });
     return withMessage(violation, level.level.message, options.message);
