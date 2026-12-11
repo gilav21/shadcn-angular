@@ -10,10 +10,17 @@ import type { ResolvedLevel, RuleAction, RuleCombine, RuleContext, RuleLevel, Ru
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
 import type { Interval, SchedulerWindow } from './markings';
 
-/** Options every built-in rule takes. */
-/** The rule a preset built, marked with the preset and the options it was given, for `ruleToConfig` (UC-50). */
-export const fromPreset = <T>(preset: string, options: object, rule: SchedulerRule<T>): SchedulerRule<T> => ({ ...rule, source: { preset, options } });
+/** A copy of the options' plain objects and lists, so a later edit of the caller's object does not change what a rule says it was built from. Functions and other values are kept as they are. */
+function snapshot(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(snapshot);
+    if (typeof value !== 'object' || value === null || Object.getPrototypeOf(value) !== Object.prototype) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, snapshot(entry)]));
+}
 
+/** The rule a preset built, marked with the preset and (a snapshot of) the options it was given, for `ruleToConfig` (UC-50). */
+export const fromPreset = <T>(preset: string, options: object, rule: SchedulerRule<T>): SchedulerRule<T> => ({ ...rule, source: { preset, options: snapshot(options) as object } });
+
+/** Options every built-in rule takes. */
 export interface BuiltinRuleOptions<T> {
     /** Default: the factory name and its dimension, e.g. `noDoubleBooking:worker`. */
     id?: string;

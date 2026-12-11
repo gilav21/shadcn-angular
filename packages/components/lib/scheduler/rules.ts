@@ -180,13 +180,13 @@ export type ChangeRuleInput<T> = Touched<T> & ChangeAbout<T> & { readonly now: n
 /** How far a rule looks beyond the visible range: a duration either side, or a function of the range. */
 export type RuleLookaround = Duration | ((range: Interval, clock: { zone: string; weekStartsOn: Weekday }) => Interval);
 
-/** A rule: any code can be one. */
 /** Where a rule came from: a preset's name (`concurrency`) and the options it was built with. */
 export interface RuleSource {
     readonly preset: string;
     readonly options: object;
 }
 
+/** A rule: any code can be one. */
 export interface SchedulerRule<T> {
     id: string;
     label?: string;
@@ -514,13 +514,16 @@ interface Selection<T> {
 
 function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, scope?: PreviewScope<T>): SchedulerViolation[] {
     const range = ruleRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
-    // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
-    const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true));
-    // Windows reach as far as the items do, so the parts of an item outside the view count as they would inside it.
-    const during = rule.during && expandWindows(rule.during, extent(range, inRange), env.zone);
-    const selected = (during ? clipToWindows(inRange, during) : inRange).sort(byStartThenKey);
+    let during: Interval[] | undefined;
+    let selected: Occurrence<T>[];
     let violations: readonly SchedulerViolation[];
+    // Everything the rule brings runs here: its `when`, its windows (a bad time or RRULE) and its check fail the rule alone.
     try {
+        // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
+        const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true));
+        // Windows reach as far as the items do, so the parts of an item outside the view count as they would inside it.
+        during = rule.during && expandWindows(rule.during, extent(range, inRange), env.zone);
+        selected = (during ? clipToWindows(inRange, during) : inRange).sort(byStartThenKey);
         violations = rule.check(createContext(rule, { occurrences: selected, range, during }, env, scope?.affected));
     } catch (error) {
         return [ruleFailure(rule, error, env)];

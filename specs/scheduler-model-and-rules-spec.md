@@ -2162,3 +2162,105 @@ Killed:
 - function-only presets let through;
 - level actions not checked;
 - factories not stamped.
+
+Review round 1: **68**. The central finding held. UC-50 promises that a JSON
+row either compiles to a rule that behaves like the hand-written one, or is
+reported, and that nothing throws while compiling or while the calendar
+validates. Several input classes broke that.
+
+Each finding was fixed as a class:
+
+- *`defineRule` shapes.*
+  - Problem: one flat schema let through definitions that
+    `RuleDefinition`'s union forbids, some of which then threw inside
+    `compileRules`: no window for a windowed measure, two measures, a `gap`
+    without `groupBy`.
+  - Fix: one shape per measure, `MEASURES`. Each shape gives its own
+    measure fields and whether it takes `groupBy` (required, optional or
+    not at all). It also gives the window it reads: `instant`, calendar
+    period or rolling, balance period, or none. Exactly one measure is
+    required.
+- *Either-or options.*
+  - Problem: `minutes|levels`, `max|levels` and `min/max|levels` were all
+    optional. With neither, the rule built a level that flags every gap or
+    period. With both, one option was silently dropped. The first case is
+    reachable through `ruleToConfig(minGap({ minutes: fn }))`.
+  - Fix: an `exactlyOne` / `levelsOrLimits` check across options.
+- *Windows.*
+  - Problem: a bad `during` time, RRULE, exdate or zone compiled, then
+    threw in `validateSchedule`.
+  - Fix:
+    - `compileRules` now reads each window with `expandWindows`, the code
+      that would throw, and reports `invalid` at `during[i]`.
+    - The class also existed for hand-written rules: `runRule` expanded
+      `during` and ran the rule's `when` outside its `try`. Both now run
+      inside it, so a rule's own windows, `when` and check fail that rule
+      alone. `rules.spec.ts` gains those two inputs in its "rule that
+      throws" test.
+- *Configs that are not a list* (a corrupt column) give one issue at index
+  -1. They no longer throw.
+- *Query shape.* `not` must be a boolean. Without `fields`, a condition's
+  value must be plain JSON: a scalar or a list of scalars, so a Mongo-style
+  `{ $gt }` is refused.
+- *Sources.*
+  - `fromPreset` snapshots the options' plain objects and lists, so a later
+    edit of the caller's object no longer changes `ruleToConfig`.
+  - A compiled rule's source is `asData` of the row, not
+    `structuredClone`, which threw on non-JSON extras.
+- *Notes fixed:*
+  - the orphaned JSDoc in `rule-kit.ts` and `rules.ts`;
+  - the `version as number` casts, now a `readable()` guard;
+  - `excluded` is `readonly string[]`.
+- *Not changed: the message for a missing required option.* For an option
+  `ruleToConfig` had to exclude (`coverage({ min: fn })`), the message stays
+  `invalid "min" is required` rather than `needs-function`. The caller
+  already holds `excluded`, which names the function. And `compileRules`
+  cannot tell a typo from a stripped function.
+- *Not changed: the name `durationPreset`.* `durationRule` was taken by the
+  measure builder.
+
+Tests: four, one per behaviour.
+
+1. JSON matches hand-written rules. Now with `getValue` (a computed `day`
+   field) and the `suggest` action.
+2. Every data preset round-trips under its own name. Covers the option
+   snapshot, ISO `Date`s, rolling, `instant`, whole-schedule and streak
+   definitions, and `onlyWhen` judging a change.
+3. Functions are excluded and named, and the config that misses them is
+   reported.
+4. Every bad-row class is reported. The good row now sits in the middle,
+   so the index is checked. This test also covers the version bounds,
+   `schemaVersion` and non-list configs.
+
+Gate: lint 0 errors, typecheck 0, CLI 2246, scheduler 273, and
+`rule-config.ts`, `rule-kit.ts` and `rules.ts` at full coverage.
+
+My mutation re-check after round 1: 24 probes, 23 killed. These include
+every survivor from the reviewer's run:
+
+- the version lower bound;
+- `schemaVersion`;
+- `suggest`;
+- `getValue`;
+- the operator check;
+- nested groups;
+- non-finite numbers;
+- `Date` as epoch;
+- the issue index;
+- the option snapshot;
+- the `coverage` and `maxMinutesPerPeriod` stamps.
+
+New guards killed:
+
+- exactly-one;
+- levels-or-limits;
+- window reading;
+- measure count;
+- measure shape;
+- non-list configs;
+- query values;
+- `not`;
+- `runRule`'s `try` around windows and `when`.
+
+The one survivor, `Number.isInteger` dropped, is equivalent while
+`RULE_CONFIG_VERSION` is 1: a version of 1.5 is above it either way.

@@ -92,7 +92,13 @@ describe('evaluateRules', () => {
             },
         };
         const broken: SchedulerRule<Shift> = { id: 'broken', label: 'Broken rule', check: () => { throw new Error('no data'); } };
-        const { violations, byOccurrence } = evaluateRules(ROSTER_OCCURRENCES, [probe, broken, nightsInARow], ROSTER_OPTIONS);
+        // A rule's own `when` or windows fail it alone, as its check does.
+        const unreadable: SchedulerRule<Shift>[] = [
+            { id: 'bad-window', during: [{ start: 'next monday', end: 'friday' }], check: () => [] },
+            { id: 'bad-when', when: () => { throw new TypeError('no grade'); }, check: () => [] },
+        ];
+        const { violations, byOccurrence } = evaluateRules(ROSTER_OCCURRENCES, [probe, broken, ...unreadable, nightsInARow], ROSTER_OPTIONS);
+        expect(violations.filter(violation => violation.occurrenceKeys.length === 0).map(violation => violation.ruleId)).toEqual(['broken', 'bad-window', 'bad-when']);
         // The first key is the worker of the earliest shift (w02, early on Monday 16 March).
         expect(seen).toEqual(['w02', 'nurse · ward-a', 'ward-a', ROSTER_ZONE, '1']);
         expect(violations[0]).toMatchObject({ ruleId: 'broken', severity: 'error', message: 'Rule Broken rule failed: Error: no data', occurrenceKeys: [], actions: ['mark'] });
