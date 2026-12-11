@@ -1666,8 +1666,8 @@
       "lines": 137
     },
     "data-table/data-table-advanced-filter.spec.ts": {
-      "bytes": 15973,
-      "lines": 302
+      "bytes": 18328,
+      "lines": 337
     },
     "data-table/data-table-advanced-filter.workload.spec.ts": {
       "bytes": 7781,
@@ -1762,8 +1762,8 @@
       "lines": 7585
     },
     "data-table/data-table.component.ts": {
-      "bytes": 262442,
-      "lines": 6950
+      "bytes": 262569,
+      "lines": 6955
     },
     "data-table/data-table.coverage.spec.ts": {
       "bytes": 19358,
@@ -1794,8 +1794,8 @@
       "lines": 509
     },
     "data-table/data-table.utils.ts": {
-      "bytes": 36399,
-      "lines": 979
+      "bytes": 37868,
+      "lines": 1009
     },
     "data-table/index.ts": {
       "bytes": 616,
@@ -4410,8 +4410,8 @@
       "lines": 2
     },
     "query-builder/query-builder.component.spec.ts": {
-      "bytes": 38051,
-      "lines": 657
+      "bytes": 38463,
+      "lines": 665
     },
     "query-builder/query-builder.component.ts": {
       "bytes": 12197,
@@ -4466,8 +4466,8 @@
       "lines": 15
     },
     "query-builder/sub/query-group.component.html": {
-      "bytes": 2848,
-      "lines": 75
+      "bytes": 2969,
+      "lines": 76
     },
     "query-builder/sub/query-group.component.ts": {
       "bytes": 2580,

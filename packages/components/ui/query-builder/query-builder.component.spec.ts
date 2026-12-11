@@ -388,7 +388,7 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
 });
 
 describe('ui-query-builder — restrictions (T-10)', () => {
-    it('maxDepth hides "Add group" at the limit; allowGroups, allowNot and combinators remove their controls', async () => {
+    it('maxDepth hides "Add group" at the limit; allowGroups, allowNot and combinators remove their controls; no fields disables "Add condition"', async () => {
         const fixture = await render(SimpleHost, (h) => {
             h.maxDepth.set(2);
             h.query.set(group('and', [group('or', [])]));
@@ -444,6 +444,14 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         host.combinators.set([]);
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-combinator"]')).toEqual([]);
+
+        // No fields yet (columns still loading): a condition could never be completed, so none can be added.
+        host.fields.set([]);
+        await settle(fixture);
+        expect(button(fixture, 'Add condition').disabled).toBe(true);
+        host.fields.set(FIELDS);
+        await settle(fixture);
+        expect(button(fixture, 'Add condition').disabled).toBe(false);
     });
 });
 

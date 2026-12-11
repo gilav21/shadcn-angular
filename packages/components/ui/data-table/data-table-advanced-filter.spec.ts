@@ -5,11 +5,12 @@
 // column, and the toolbar popover.
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import type { QueryGroup } from '../../lib/query';
+import type { QueryField, QueryGroup } from '../../lib/query';
 import { QUERY_BUILDER_LOCALES } from '../query-builder';
 import { DataTableComponent } from './data-table.component';
 import { DATA_TABLE_LOCALE_EN, type DataTableLocale } from './data-table.locales';
 import { ColumnDef } from './data-table.types';
+import { droppedFilterWarnings } from './data-table.utils';
 
 let originalResizeObserver: typeof ResizeObserver | undefined;
 
@@ -35,7 +36,8 @@ interface Invoice {
   customer: { name: string };
   amount: number;
   issued: string;
-  paid: boolean;
+  // A SQL store's tinyint as well as a boolean: the checkbox shows 1 as checked.
+  paid: boolean | number;
   status: 'draft' | 'sent' | 'overdue';
   region: string;
   reviewed: boolean;
@@ -43,8 +45,8 @@ interface Invoice {
 }
 
 const INVOICES: Invoice[] = [
-  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: true, status: 'sent', region: 'emea', reviewed: true, note: '' },
-  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: false, status: 'overdue', region: 'amer', reviewed: false, note: 'call back' },
+  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: 1, status: 'sent', region: 'emea', reviewed: true, note: '' },
+  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: 0, status: 'overdue', region: 'amer', reviewed: false, note: 'call back' },
   { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, note: '' },
 ];
 
@@ -202,12 +204,24 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     fixture.detectChanges();
 
     expect(ids()).toEqual(['INV-1', 'INV-3']);
-    // A column that is gone is said once, in development: by the builder, or by the table when there is no builder.
+    // Each dropped condition is said once, in development. With the builder shown, the builder names a
+    // column that is gone and the table a rule only code could bring in (the migrated `contains`);
+    // without it, the table names every dropped condition it has not named yet.
     const logged = (): string[] => errors.mock.calls.map(([message]) => String(message));
-    expect(logged()).toEqual([expect.stringMatching(/^\[query-builder\] Unknown field "vendor"/)]);
+    expect([...logged()].sort((a, b) => a.localeCompare(b))).toEqual([
+      expect.stringMatching(/^\[query-builder\] Unknown field "vendor"/),
+      '[ui-data-table] advancedFilter: "Status" does not support "contains". That condition filters nothing.',
+    ]);
     fixture.componentRef.setInput('enableAdvancedFilter', false);
     fixture.detectChanges();
-    expect(logged().slice(1)).toEqual([expect.stringMatching(/^\[ui-data-table\] advancedFilter: Unknown field "vendor"/)]);
+    expect(logged().slice(2)).toEqual([
+      '[ui-data-table] advancedFilter: "Issued" needs both bounds. That condition filters nothing.',
+      '[ui-data-table] advancedFilter: "Status" needs a value. That condition filters nothing.',
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: "Amount": the first bound is after the second/),
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: "Amount" needs a valid number/),
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: "Status" needs one of its options/),
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: Unknown field "vendor"/),
+    ]);
     errors.mockRestore();
     fixture.componentRef.setInput('enableAdvancedFilter', true);
     fixture.detectChanges();
@@ -298,5 +312,26 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     fixture.componentRef.setInput('loaderComponentInputs', { color: 'blue' });
     component.setLoadingTrigger('sorting');
     expect(component.resolvedLoaderComponentInputs()).toEqual({ color: 'blue', trigger: 'sorting' });
+  });
+});
+
+describe('droppedFilterWarnings', () => {
+  const fields: QueryField[] = [{ name: 'id', label: 'Invoice', type: 'text' }, { name: 'amount', label: 'Amount', type: 'number' }];
+  const condition = (field: string, operator: string, value?: unknown) =>
+    ({ type: 'condition', field, operator, value }) as QueryGroup['rules'][number];
+  // A rule a restored view or a binding brought in, and one a person is still typing.
+  const filter = group('and', [condition('id', 'gt', 38), condition('ghost', 'contains', 'x'), condition('amount', 'equals', '')]);
+
+  it('warns about a rule only code can bring in while the builder is shown, and about every dropped condition without it', () => {
+    // The builder names an unknown field itself, so the table does not repeat it.
+    expect(droppedFilterWarnings(filter, fields, true)).toEqual([
+      '[ui-data-table] advancedFilter: "Invoice" does not support "gt". That condition filters nothing.',
+    ]);
+    expect(droppedFilterWarnings(filter, fields, false)).toEqual([
+      '[ui-data-table] advancedFilter: "Invoice" does not support "gt". That condition filters nothing.',
+      expect.stringContaining('ghost'),
+      '[ui-data-table] advancedFilter: "Amount" needs a value. That condition filters nothing.',
+    ]);
+    expect(droppedFilterWarnings(null, fields, false)).toEqual([]);
   });
 });

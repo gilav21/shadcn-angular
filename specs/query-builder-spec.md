@@ -489,3 +489,17 @@ Also fixed, found by the gate's full test run: the third round's `queryBuilder: 
 
 **Left, nit:** the diff viewer ships en, he and ar, where the query builder and data table ship ten languages. The spec asks for en and he at minimum; the other seven are a follow-up.
 
+
+### 2026-12-11 — Wave 0 PR review rounds 1–3 (`/code-review high`)
+
+Fixed in this spec's code:
+
+- **Server code could not import the exporters from the package.** The data-table package's root loads every compiled component, so `import { toSql }` failed without Angular. The query model now also ships as `@gilav21/shadcn-angular-data-table/query`, which imports nothing; the root re-exports that entry, so `QueryFieldError` is one class across both paths. Staging refuses a query file that imports outside the entry, and the build gate checks the export and the bundle.
+- **`toJsonLogic` with fields read undeclared fields.** Given fields are now an allow-list, as for `toSql` and `toMongo`; without fields everything is untyped, as before.
+- **Filter options.** A `select` / `multiselect` column with no options filters as text; a blank edit option (`null`, `''`, through `isMissing`) is left out of the filter options.
+- **A form write or reset emitted `queryChange`.** It now writes the builder's own state only.
+- **Dropped conditions are reported in development** (`droppedFilterWarnings`), owner's choice for restored version-1 views: with the builder shown, a rule only code can bring in (`operatorNotAllowed`, `unknownOperator`; the builder logs an unknown field itself); without it, every dropped condition. The behaviour stays: such a rule is marked in the builder and filters nothing.
+- **Checkbox columns read cells as the checkbox shows them** (`checkboxCellValue`), owner's choice: `1`, `'true'` are true, `0` false, a missing value stays missing. A `1`/`0` column from a SQL store filters as it renders and as `toSql`'s `= TRUE` reads it.
+- **"Add condition" is disabled while there are no fields.**
+
+Not changed: the builder's root focus key `'root'` cannot clash with a nested group's id in practice (a group's actions follow its rules, so a nested match comes first in document order, and the root is targeted only once it is empty).

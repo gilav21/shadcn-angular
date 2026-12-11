@@ -26,7 +26,7 @@ import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "..
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
-import { compileQuery, countConditions, emptyQuery, sameQuery as sameFilter, validateQuery, type QueryGroup } from "../../lib/query";
+import { compileQuery, countConditions, emptyQuery, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
@@ -117,6 +117,8 @@ import {
   migrateLegacyAdvancedFilter,
   readAdvancedFilter,
   queryFieldFromColumn,
+  checkboxCellValue,
+  droppedFilterWarnings,
   finishedQuery,
   asEditableDate,
   toEditedDateValue,
@@ -1257,20 +1259,18 @@ export class DataTableComponent<T>
    * that changes none of them is not a new request ({@link finishedQuery}).
    */
   readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()), { equal: sameFilter });
-  private readonly warnedFilterFields = new Set<string>();
+  private readonly warnedFilterIssues = new Set<string>();
   /**
-   * A dev-mode error, once per field, for a bound filter on a key no column
-   * has: its condition filters nothing. With `enableAdvancedFilter` the
-   * builder reports it; without, nothing else would.
+   * A dev-mode error, once each, for a condition the table drops without
+   * anyone seeing why: a bound filter, or a restored view whose rule a column's
+   * type no longer offers ({@link droppedFilterWarnings}).
    */
-  protected readonly warnUnknownFilterFields = effect(() => {
-    if (!(globalThis as { ngDevMode?: unknown }).ngDevMode || this.enableAdvancedFilter()) return;
-    const filter = this.advancedFilter();
-    if (!filter) return;
-    for (const issue of validateQuery(filter, this.queryFields())) {
-      if (issue.code !== "unknownField" || this.warnedFilterFields.has(issue.message)) continue;
-      this.warnedFilterFields.add(issue.message);
-      console.error(`[ui-data-table] advancedFilter: ${issue.message}. That condition filters nothing.`);
+  protected readonly warnDroppedFilterConditions = effect(() => {
+    if (!(globalThis as { ngDevMode?: unknown }).ngDevMode) return;
+    for (const warning of droppedFilterWarnings(this.advancedFilter(), this.queryFields(), this.enableAdvancedFilter())) {
+      if (this.warnedFilterIssues.has(warning)) continue;
+      this.warnedFilterIssues.add(warning);
+      console.error(warning);
     }
   });
   /**
@@ -1369,9 +1369,14 @@ export class DataTableComponent<T>
   private applyAdvancedFilter(data: T[]): T[] {
     const group = this.activeAdvancedFilter();
     if (!group) return data;
+    const fields = this.queryFields();
+    const booleans = new Set(fields.filter((field) => field.type === "boolean").map((field) => field.name));
     // Every field here is a declared column (finishedQuery drops the rest), visible or hidden: getCellValue resolves it by key.
-    const matches = compileQuery<T>(group, this.queryFields(), { getValue: (row, field) => this.getCellValue(row, field) });
-    return data.filter(matches);
+    const getValue = (row: T, field: string): unknown => {
+      const value = this.getCellValue(row, field);
+      return booleans.has(field) ? checkboxCellValue(value) : value;
+    };
+    return data.filter(compileQuery<T>(group, fields, { getValue }));
   }
 
   private applyGlobalFilterToData(data: T[], globalFilterValue: string): T[] {
