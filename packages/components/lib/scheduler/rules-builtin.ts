@@ -265,9 +265,14 @@ const SEVERITY_RANK: Readonly<Record<SchedulerSeverity, number>> = { info: 0, wa
 
 const isOverlapAction = (name: string): boolean => OVERLAP_ACTIONS.some(spec => spec.action === name);
 
-/** An overlap is two items at once or more; a per-key function may say anything (a room with one seat). */
+/**
+ * A literal threshold is a whole count of two or more (an overlap needs two
+ * items). A function's result is used as it is: it is the key's own limit, and
+ * a mistake there (`seats[room]` without `+ 1`) shows on every booking
+ * rather than hiding.
+ */
 const isThreshold = (threshold: unknown): boolean =>
-    threshold === undefined || typeof threshold === 'function' || (typeof threshold === 'number' && threshold >= 2);
+    threshold === undefined || typeof threshold === 'function' || (Number.isInteger(threshold) && Number(threshold) >= 2);
 
 /** Config read from JSON is not type-checked, so a setting the shorthand cannot read throws when the rules are built. */
 function checkSetting(dimension: string, setting: unknown): void {
@@ -325,7 +330,9 @@ function cumulativeLevels(thresholds: OverlapThresholds, key: string): RuleLevel
  * a function of the key. The scheduler builds the same rules from its
  * `overlap` input, so a server passing them to `validateSchedule` blocks and
  * notifies exactly where the UI does. A dimension with no threshold gives no
- * rule; an unknown action or threshold name throws.
+ * rule. A setting the shorthand cannot read throws when the rules are built:
+ * an unknown action or threshold name, a setting that is neither, a literal
+ * threshold that is not a whole count of two or more.
  *
  * @example
  * const rules = overlapRules<Booking>({ teacher: 'block', room: { notifyAt: 3, blockAt: room => seats[room] + 1 } });
@@ -397,7 +404,11 @@ export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
     const levelsFor = (previous: Occurrence<T>, next: Occurrence<T>): readonly RuleLevel[] => {
         if (options.levels !== undefined) return options.levels;
         const { minutes } = options;
-        return [{ below: typeof minutes === 'number' ? minutes : minutes(previous.item, next.item), severity: options.severity ?? 'warning' }];
+        const severity = options.severity ?? 'warning';
+        if (typeof minutes === 'number') return [{ below: minutes, severity }];
+        // A pair the lookup does not know is no limit, as a bound that finds nothing.
+        const needed: unknown = minutes(previous.item, next.item);
+        return [{ below: typeof needed === 'number' ? needed : Number.NaN, severity }];
     };
     const pairViolation = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
         const gap = (next.start - previous.end) / MINUTE;

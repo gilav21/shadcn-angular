@@ -521,7 +521,7 @@ packages/components/lib/scheduler/
 | 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⚠️ Done, review < 91 | 2026-12-11 00:38 | 87 (best of 3 rounds: 82, 84, 87) | Capacity, count per period and pair minGap had landed in task 4, so the work was coverage; each round found the hourly minimum wrong for another kind of clock change (half-hour back, then forward, then a step drifted by an earlier change). Stating the invariant as "every instant the wall hour changes" up front would have saved two rounds. |
 | 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⚠️ Done, review < 91 | 2026-12-11 01:27 | 80 (best of 3 rounds: 80, 80, 80) | Every round found a copy or slot wrong for another kind of day: the repeated and skipped hour on the grid, then a copy into the skipped hour, then all-day items on a 23- or 25-hour day. Writing the code before the tests cost the red phase that would have named "a local day is not 24 hours" as one input class up front. |
 | 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ✅ Done | 2026-12-11 01:36 | 93 (rounds: 89, 93) | Row 8b replaces the shorthand, so 8a is T-28 alone: `validateSchedule` with no rules places no item. The first test asserted calls that could not fail; counting adapter reads is what made it able to. |
-| 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⬜ Not started | — | — | — |
+| 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⚠️ Done, review < 91 | 2026-12-11 02:12 | 86 (best of 3 rounds: 80, 84, 86) | Most of 8b had landed in task 4, so the work was the shorthand; read literally, "highest level wins" dropped the actions of lower thresholds. Every later round found the same class, a lookup that finds nothing, in one more place (per-key threshold, function bound, pair function). Naming that class at the start would have closed it in one round. |
 | 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⬜ Not started | — | — | — |
 | 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⬜ Not started | — | — | — |
 | 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⬜ Not started | — | — | — |
@@ -982,3 +982,21 @@ this branch out of a spec other agents edit.
 - `minGap` reads `levels` before `minutes`, as the others do; the types
   allow only one, so the order only matters for an untyped caller (no test:
   the mutant is equivalent for typed calls).
+- A zero-length item under a `duration` level with no edge reads "0 min,
+  limit of 0 min reached", which is true (it is exactly at 0).
+- *Review (⚠️ 86 after 3 rounds: 80, 84, 86).* Fixed after round 3: `minGap`'s
+  pair function that returns no number is no limit for that pair (the last
+  place of the "lookup finds nothing" class); a literal shorthand threshold
+  must be a whole count of two or more, while a function's result is used as
+  it is, so a `seats[room]` without `+ 1` shows on every booking instead of
+  hiding; the `overlapRules` JSDoc names every build-time throw. Open:
+  - *(task 4)* a `concurrency` `weight` that returns no number makes the
+    whole stretch NaN, so the stretch is silently not checked; decide between
+    0 and a dev warning when `weight` is next touched;
+  - an upper bound that finds nothing (`atMost: k => caps[k]`) makes the whole
+    level never apply rather than leaving it without an upper limit (as
+    `fromKey`);
+  - `formatMinutes` prints negative bounds badly (contrived input).
+  Mutation check: every mutant of the new logic killed (round 1: 20, round 2:
+  21, round 2 fixes: 11, round 3 fixes: 3), except the `minGap` precedence
+  mutant, equivalent for typed calls.

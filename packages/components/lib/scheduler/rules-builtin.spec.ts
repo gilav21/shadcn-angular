@@ -347,7 +347,8 @@ describe('overlap levels and the overlap shorthand (T-30, T-31)', () => {
         const built = (setting: string) => (): unknown => overlapRules(JSON.parse(`{ "doctor": ${setting} }`) as OverlapConfig);
         expect(built('3')).toThrow(/^overlapRules: doctor needs an action or thresholds$/);
         expect(built('null')).toThrow(/^overlapRules: doctor needs an action or thresholds$/);
-        expect(built('{ "blockAt": null, "markAt": "2", "notifyAt": 1, "confirmAt": 2 }')).toThrow(/^overlapRules: blockAt, markAt, notifyAt must be a count of at least 2 or a function of the key$/);
+        expect(built('{ "blockAt": null, "markAt": "2", "notifyAt": 1, "confirmAt": 2.5 }')).toThrow(/^overlapRules: blockAt, markAt, notifyAt, confirmAt must be a count of at least 2 or a function of the key$/);
+        expect(overlapRules(JSON.parse('{ "doctor": { "confirmAt": 2 } }') as OverlapConfig).map(rule => rule.id)).toEqual(['overlap:doctor']);
         // validateSchedule on stored items, as a server runs it, reports what the scheduler shows for the same rules.
         const rules = overlapRules<Appt>({ doctor: { notifyAt: 3, blockAt: 4 } });
         const options = { adapter: apptAdapter, range: CLINIC_WEEK, timeZone: CLINIC_ZONE, markings: CLINIC_LUNCH };
@@ -395,6 +396,10 @@ describe('rule options', () => {
         const shifts = [nurse('a', 'w01', berlin(18, 6), berlin(18, 10)), { ...nurse('b', 'w01', berlin(18, 10, 30), berlin(18, 14)), wardId: 'ward-c' }];
         expect(roster([travel], shifts).map(v => [v.value, v.bound])).toEqual([[30, 60]]);
         expect(roster([travel], [shifts[0], { ...shifts[1], wardId: 'ward-a' }])).toEqual([]);
+        // A travel table that does not know the way is no limit for that pair.
+        const table: Record<string, number> = { 'ward-c': 60 };
+        const byTable = minGap<Shift>({ dimension: 'worker', minutes: (...[, next]) => table[next.wardId] });
+        expect([roster([byTable], shifts).map(v => v.bound), roster([byTable], [shifts[0], { ...shifts[1], wardId: 'ward-b' }])]).toEqual([[60], []]);
         // Asymmetric: the way out to Ward C takes an hour, the way back a quarter of one; the function gets the pair in time order.
         const oneWay = minGap<Shift>({ dimension: 'worker', minutes: (...[, next]) => (next.wardId === 'ward-c' ? 60 : 15) });
         expect(roster([oneWay], shifts).map(v => [v.value, v.bound])).toEqual([[30, 60]]);
