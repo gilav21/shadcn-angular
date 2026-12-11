@@ -349,10 +349,19 @@ function keyOf<T>(groupBy: RuleGroupBy<T> | undefined, key: string): string | un
     return groupBy === undefined ? undefined : key;
 }
 
-/** A lower edge that lets 0 through, so the level is reached by nothing at all. */
-function allowsZero(bound: RuleBound | undefined, inclusive: boolean): boolean {
-    if (bound === undefined) return true;
-    return typeof bound === 'number' && (inclusive ? bound <= 0 : bound < 0);
+const zeroPasses = {
+    atLeast: (bound: number): boolean => bound <= 0,
+    above: (bound: number): boolean => bound < 0,
+    atMost: (bound: number): boolean => bound >= 0,
+    below: (bound: number): boolean => bound > 0,
+};
+
+/** Whether nothing at all (a value of 0) reaches a level: every edge it has lets 0 through. A bound read from a record is not known here. */
+function reachedByZero(level: RuleLevel): boolean {
+    return (['atLeast', 'above', 'atMost', 'below'] as const).every(edge => {
+        const bound: RuleBound | undefined = level[edge];
+        return bound === undefined || (typeof bound === 'number' && zeroPasses[edge](bound));
+    });
 }
 
 /** Rules already told they measure keys with no items without a key universe. */
@@ -366,10 +375,14 @@ const warnedWithoutKeys = new WeakSet<object>();
  */
 function warnWithoutKeys<T>(ctx: RuleContext<T>, rule: RuleDefinitionBase<T> & { levels?: RuleLevels }, groupBy: RuleGroupBy<T> | undefined): void {
     const { levels } = rule;
+    if (levels !== undefined && typeof levels !== 'function' && levels.some(reachedByZero)) noteWithoutKeys(ctx, rule, groupBy);
+}
+
+/** Names the rule, once, when it groups by a dimension the options give no `keys` for. */
+function noteWithoutKeys<T>(ctx: RuleContext<T>, rule: RuleDefinitionBase<T>, groupBy: RuleGroupBy<T> | undefined): void {
     if (typeof groupBy !== 'string' || ctx.keys(groupBy) !== undefined || warnedWithoutKeys.has(rule)) return;
-    if (levels === undefined || typeof levels === 'function' || !levels.some(level => allowsZero(level.atLeast, true) && allowsZero(level.above, false))) return;
     warnedWithoutKeys.add(rule);
-    devWarn(`Rule "${rule.id}" has a level that a key with no items reaches, but no \`keys\` are given for "${groupBy}": keys with no items are not measured.`);
+    devWarn(`Rule "${rule.id}" can be reached by a key with no items, but no \`keys\` are given for "${groupBy}": keys with no items are not measured.`);
 }
 
 /**
@@ -910,14 +923,36 @@ function attributionOf<T>(total: TotalOf<T> | undefined, frame: { attribute?: Ru
 }
 
 /** The periods a rule reports: each period of the view, alone or averaged with the ones before it. */
-function periodReadings<T>(frame: PeriodWindow, clock: PeriodClock, visible: Interval, read: (range: Interval) => WindowValue<T>): Reading<T>[] {
+/**
+ * The periods an average of `range` reads: it and the ones before it, back to
+ * `average` before its end. Every key in one zone reads the same ones, and
+ * zoned calendar arithmetic is the costly part, so a run keeps them in `known`.
+ */
+function referencePeriods(range: Interval, frame: PeriodWindow & { average: Duration }, clock: PeriodClock, known: Map<string, Interval[]>): Interval[] {
+    const id = `${clock.zone}|${range.start}`;
+    const cached = known.get(id);
+    if (cached) return cached;
     const { period, average } = frame;
+    const from = widenBy({ start: range.end, end: range.end }, average, clock.zone).start;
+    const references: Interval[] = [];
+    for (let start = range.start; start >= from; start = periodStart(start - 1, period, clock)) references.unshift({ start, end: nextPeriod(start, period, clock.zone) });
+    known.set(id, references);
+    return references;
+}
+
+function periodReadings<T>(frame: PeriodWindow, clock: PeriodClock, visible: Interval, read: (range: Interval) => WindowValue<T>, known: Map<string, Interval[]>): Reading<T>[] {
+    const { period, average } = frame;
+    // Neighbouring averages share all but one reference period: read each once.
+    const reads = new Map<number, WindowValue<T>>();
+    const readOnce = (range: Interval): WindowValue<T> => {
+        const known = reads.get(range.start) ?? read(range);
+        reads.set(range.start, known);
+        return known;
+    };
     return periodsIn(visible, period, clock).map(range => {
         if (average === undefined) return { range, ...read(range) };
-        const from = widenBy({ start: range.end, end: range.end }, average, clock.zone).start;
-        const references: Interval[] = [];
-        for (let start = range.start; start >= from; start = periodStart(start - 1, period, clock)) references.unshift({ start, end: nextPeriod(start, period, clock.zone) });
-        const values = references.map(read);
+        const references = referencePeriods(range, { ...frame, average }, clock, known);
+        const values = references.map(readOnce);
         return {
             range: { start: references[0].start, end: range.end },
             value: values.reduce((sum, each) => sum + each.value, 0) / references.length,
@@ -926,13 +961,27 @@ function periodReadings<T>(frame: PeriodWindow, clock: PeriodClock, visible: Int
     });
 }
 
-/** Every rolling window an item starts, or ends, a window at. */
-function rollingReadings<T>(list: readonly Occurrence<T>[], rolling: Duration, zone: string, read: (range: Interval) => WindowValue<T>): Reading<T>[] {
-    const ranges = list.flatMap(occurrence => [
-        { start: occurrence.start, end: widenBy({ start: occurrence.start, end: occurrence.start }, rolling, zone).end },
-        { start: widenBy({ start: occurrence.end, end: occurrence.end }, rolling, zone).start, end: occurrence.end },
-    ]);
-    return ranges.map(range => ({ range, ...read(range) }));
+/** Where an item anchors the rolling windows a value can peak in. */
+type Anchors = (occurrence: Interval, rolling: Duration, zone: string) => Interval[];
+
+const windowFrom = (start: number, rolling: Duration, zone: string): Interval => ({ start, end: widenBy({ start, end: start }, rolling, zone).end });
+
+/** Time (minutes, a span, idle time) peaks at item edges: a window starting at an item's start, or ending at its end. */
+const edgeAnchors: Anchors = (occurrence, rolling, zone) => [
+    windowFrom(occurrence.start, rolling, zone),
+    { start: widenBy({ start: occurrence.end, end: occurrence.end }, rolling, zone).start, end: occurrence.end },
+];
+
+/** Anything counted by overlap peaks just before an item ends: the edges, and a window starting at each item's last instant. */
+const overlapAnchors: Anchors = (occurrence, rolling, zone) => [
+    ...edgeAnchors(occurrence, rolling, zone),
+    windowFrom(Math.max(occurrence.start, occurrence.end - 1), rolling, zone),
+];
+
+/** The rolling windows a value can peak in, each read once: shifts share their start and end times. */
+function rollingReadings<T>(list: readonly Occurrence<T>[], rolling: Duration, zone: string, anchors: Anchors, read: (range: Interval) => WindowValue<T>): Reading<T>[] {
+    const distinct = new Map(list.flatMap(occurrence => anchors(occurrence, rolling, zone)).map(range => [`${range.start}|${range.end}`, range]));
+    return [...distinct.values()].map(range => ({ range, ...read(range) }));
 }
 
 /** The span of what a reading counted: where a run of rolling windows is reported. */
@@ -940,23 +989,45 @@ function countedSpan<T>(counted: readonly Occurrence<T>[]): Interval {
     return { start: Math.min(...counted.map(part => part.start)), end: Math.max(...counted.map(part => part.end)) };
 }
 
-/** Rolling windows at one level whose counted items overlap are one run: its items, its span, its highest value. */
+/**
+ * Rolling windows at one level whose counted items overlap are one run: its
+ * items, its span, and its furthest value (the highest, or the lowest for a
+ * level with only an upper bound).
+ */
 function mergeRuns<T>(reports: readonly WindowReport<T>[]): WindowReport<T>[] {
-    const runs: WindowReport<T>[] = [];
+    const runs: { run: WindowReport<T>; keys: Set<string>; counted: Occurrence<T>[] }[] = [];
     const sorted = reports.filter(report => report.counted.length > 0).map(report => ({ ...report, range: countedSpan(report.counted) }))
         .sort((a, b) => a.level.index - b.level.index || a.range.start - b.range.start);
     for (const report of sorted) {
         const last = runs.at(-1);
-        if (last?.level.index === report.level.index && report.range.start < last.range.end) {
-            const keys = new Set(last.counted.map(part => part.key));
-            last.counted = [...last.counted, ...report.counted.filter(part => !keys.has(part.key))];
-            last.range = { start: last.range.start, end: Math.max(last.range.end, report.range.end) };
-            last.value = Math.max(last.value, report.value);
+        if (last?.run.level.index === report.level.index && report.range.start < last.run.range.end) {
+            const { run } = last;
+            for (const part of report.counted.filter(each => !last.keys.has(each.key))) {
+                last.keys.add(part.key);
+                last.counted.push(part);
+            }
+            run.range = { start: run.range.start, end: Math.max(run.range.end, report.range.end) };
+            run.value = isAbsence(run.level.level) ? Math.min(run.value, report.value) : Math.max(run.value, report.value);
         } else {
-            runs.push({ ...report });
+            runs.push({ run: { ...report }, keys: new Set(report.counted.map(part => part.key)), counted: [...report.counted] });
         }
     }
-    return runs.sort((a, b) => a.range.start - b.range.start || compareLevels(a.level, b.level));
+    return runs.map(({ run, counted }) => ({ ...run, counted })).sort((a, b) => a.range.start - b.range.start || compareLevels(a.level, b.level));
+}
+
+/**
+ * Under `combine: 'highest'` an item is reported at its highest level only
+ * (UC-35): a run whose items all lie in runs of higher levels is dropped.
+ */
+function highestRuns<T>(runs: readonly WindowReport<T>[], combine: RuleCombine | undefined): WindowReport<T>[] {
+    if (combine === 'all') return [...runs];
+    const covered = new Set<string>();
+    const kept = new Set<WindowReport<T>>();
+    for (const run of [...runs].sort((a, b) => compareLevels(a.level, b.level))) {
+        if (run.counted.some(part => !covered.has(part.key))) kept.add(run);
+        for (const part of run.counted) covered.add(part.key);
+    }
+    return runs.filter(run => kept.has(run));
 }
 
 /** Whether a rule measures a dimension's keys with no items: only when the options' `keys` say which they are. */
@@ -974,6 +1045,7 @@ function windowedRule<T>(definition: Defined<T, WindowedShape<T>>): SchedulerRul
     const levels = levelsOf(definition.levels);
     const unit = windowUnit(measure);
     const attribute = attributionOf(measure.total, frame);
+    const anchors = measure.total === 'minutes' || measure.span !== undefined || measure.idleGap !== undefined ? edgeAnchors : overlapAnchors;
     const zoneOf = (ctx: RuleContext<T>, key: string): string => ('period' in frame && typeof frame.zone === 'function' ? frame.zone(key) : ctx.zone);
     const valueOf = (ctx: RuleContext<T>, key: string, parts: readonly Occurrence<T>[], range: Interval, zone: string): WindowValue<T> => {
         if (measure.total !== undefined) return totalOf(parts, measure.total);
@@ -986,18 +1058,22 @@ function windowedRule<T>(definition: Defined<T, WindowedShape<T>>): SchedulerRul
         if (measure.idleGap !== undefined) return idleOf(parts);
         return { value: measure.custom(ctx, keyOf(groupBy, key), range), counted: parts };
     };
+    // One evaluation (one context) reads the same reference periods for every key.
+    const knownPeriods = new WeakMap<RuleContext<T>, Map<string, Interval[]>>();
     const readings = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], measureEmpty: boolean): Reading<T>[] => {
         const zone = zoneOf(ctx, key);
         const read = (range: Interval): WindowValue<T> => valueOf(ctx, key, partsIn(list, range, attribute), range, zone);
-        if ('rolling' in frame) return rollingReadings(list, frame.rolling, zone, read);
-        const found = periodReadings(frame, { zone, weekStartsOn: ctx.weekStartsOn }, ctx.visible, read);
+        if ('rolling' in frame) return rollingReadings(list, frame.rolling, zone, anchors, read);
+        const known = knownPeriods.get(ctx) ?? new Map<string, Interval[]>();
+        knownPeriods.set(ctx, known);
+        const found = periodReadings(frame, { zone, weekStartsOn: ctx.weekStartsOn }, ctx.visible, read, known);
         // Without a key universe, a window with nothing in it is not measured: it reads 0 only where keys say who is absent.
         return measureEmpty ? found : found.filter(reading => reading.counted.length > 0);
     };
     const reportsOf = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[], measureEmpty: boolean): WindowReport<T>[] => {
         const reports = readings(ctx, key, list, measureEmpty).flatMap(reading =>
             reachedLevels(resolveLevels(levels(key), key, reading.range.start, recordOf(ctx, groupBy, key)), reading.value, combine).map(level => ({ level, ...reading })));
-        return 'rolling' in frame ? mergeRuns(reports) : reports;
+        return 'rolling' in frame ? highestRuns(mergeRuns(reports), combine) : reports;
     };
     const report = (ctx: RuleContext<T>, key: string, found: WindowReport<T>): SchedulerViolation => {
         // A key's own zone words its days as that key counts them.
@@ -1058,10 +1134,11 @@ function balanceRule<T>(definition: Defined<T, BalanceShape<T>>): SchedulerRule<
     const unit = totalUnit(of);
     const attribute = attributionOf(of, frame);
     const periodReports = (ctx: RuleContext<T>, keys: readonly string[], lists: ReadonlyMap<string, readonly Occurrence<T>[]>, period: Interval): SchedulerViolation[] => {
-        const totals = keys.map(key => totalOf(partsIn(lists.get(key) ?? [], period, attribute), of));
-        const middle = median(totals.map(total => total.value));
-        return keys.flatMap((key, index) => {
-            const { value: total, counted } = totals[index];
+        // Without `keys`, who is absent from a period is unknown: only the keys with items in it are compared.
+        const compared = keys.map(key => ({ key, ...totalOf(partsIn(lists.get(key) ?? [], period, attribute), of) }))
+            .filter(total => hasUniverse(ctx, groupBy) || total.counted.length > 0);
+        const middle = median(compared.map(total => total.value));
+        return compared.flatMap(({ key, value: total, counted }) => {
             const value = Math.abs(total - middle);
             const when = formatDays(period, ctx.zone, ctx.locale);
             return reachedLevels(resolveLevels(levels(key), key, period.start, recordOf(ctx, groupBy, key)), value, combine)
@@ -1074,6 +1151,7 @@ function balanceRule<T>(definition: Defined<T, BalanceShape<T>>): SchedulerRule<
         lookaround: (range, clock) => periodRange(range, frame.period, clock),
         // Keys are compared period by period in the display zone: each key's total against the median of all of them.
         check: ctx => {
+            noteWithoutKeys(ctx, definition, groupBy);
             const lists = new Map(groupsOf(ctx, groupBy));
             const keys = windowKeys(ctx, groupBy, lists);
             const periods = periodsIn(ctx.visible, frame.period, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn });

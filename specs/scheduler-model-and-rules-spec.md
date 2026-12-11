@@ -1384,3 +1384,63 @@ became a row in an existing test.
       `firstParts(active)` as equivalent.
     - A `day` streak longer than its reach is cut at the edge, as
       concurrency's runs are.
+- *Review round 2 (74).*
+  - **Checked and correct:** a randomized `previewChange` probe (150
+    trials × 13 rule shapes) found no mismatch with two full evaluations.
+    The round-1 fixes were confirmed for their whole input class.
+  - **Fixed, each with a row in an existing test:**
+    - *Rolling windows and overlap counts.* With split attribution, overlap
+      counts (count, weight, distinct, days) peak just before an item ends,
+      so those measures also read a window starting at each item's last
+      instant. Time measures (minutes, span, idle) keep the edge windows
+      only: there, a last-instant window holds 1 ms.
+    - *`combine: 'highest'` on rolling runs.* A run whose items all lie in
+      runs of higher levels is dropped (UC-35).
+    - *Balance without `keys`.* A period compares only the keys with items
+      in it. Before, the result for a period depended on how wide the view
+      was.
+    - *Performance.* `partsIn` indexes a list once: positions by start, the
+      longest part, and each item's first and last instants. Each window is
+      then a binary search, not a scan. Distinct rolling windows are read
+      once, runs keep a Set, and averages read each reference period once
+      and cache the period arithmetic per evaluation. Medians on the §3.2
+      budget shape (4,960 occurrences, 200 workers, a month):
+
+      | Rule | Old | Round 1 | Now |
+      |---|---|---|---|
+      | Day count | 7.7 ms | 28.5 ms | 8.8 ms |
+      | Ward day count | 5.6 ms | 23.3 ms | 2.7 ms |
+      | Whole-schedule rolling day | — | 427 ms | 15.6 ms |
+      | Worker rolling 7-day | — | — | 13.4 ms |
+      | Daily 17-week average | — | — | 43 ms |
+    - *Run values.* A rolling run at a level with only an upper bound
+      reports the lowest value it reaches, not the highest.
+    - *The no-keys warning.*
+      - It checks every edge of a level, so `{ below: 0 }` does not warn.
+      - A balance rule always warns without `keys`, because an absent key
+        is as far from the median as any.
+      - The message says the rule "can be reached by a key with no items".
+    - *Rows for untested classes:*
+      - a shift starting or ending at midnight under start or end
+        attribution;
+      - an end-attributed item cut by `during`;
+      - a streak across the 25 h autumn day;
+      - a `during`-cut item in an item streak;
+      - empty whole-schedule days read as 0;
+      - a run whose value rises inside it;
+      - lead time at `now`;
+      - the cache hit for a second key.
+  - **Decisions recorded, not changed:**
+    - *Lead time under `during`* is measured to the item's first selected
+      part. `during` defines what the rule sees, so an item whose first
+      selected part is still ahead counts as not started.
+    - *`partial: true`* on averaged violations (§3.2) is deferred to the task
+      that adds server authority. The client already reads the derived
+      lookaround when it loads `evaluationRange`.
+  - **Mutation check:** 16 mutants, 15 killed. The one near-equivalent
+    survivor is the reference-period cache keyed by start without the zone.
+    Two zones with different period boundaries never share a period start.
+    The `+1` in the streak lookaround is only observable for bounds over 30.
+  - **Left as a nit:** `rows()` in `rules-define.spec.ts` asserts how many
+    occurrences a violation has, not which. Most rows hold an item whose
+    absence would also change the value or range.

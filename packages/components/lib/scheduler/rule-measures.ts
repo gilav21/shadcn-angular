@@ -96,23 +96,90 @@ export function periodsIn(range: Interval, period: RulePeriod, clock: PeriodCloc
 /** Which window an item counts in: its share of each (split), or all of it where it starts or ends. */
 export type RuleAttribution = 'split' | 'start' | 'end';
 
+/** Instants, sorted, each with the positions (in a list) of the parts it stands for. */
+interface Instants {
+    at: number[];
+    positions: number[][];
+}
+
+/** A list's parts indexed once, by position: every window a rule reads is then a binary search, not a scan. */
+interface PartIndex {
+    /** Positions by start, and those starts. */
+    order: number[];
+    starts: number[];
+    /** The longest part: a part a window holds starts at most this long before the window. */
+    longest: number;
+    /** Each item's parts at its first start, or at its last instant. */
+    first: Instants;
+    last: Instants;
+}
+
+const partIndexes = new WeakMap<readonly object[], PartIndex>();
+
+/** The first position in sorted `values` holding `value` or more. */
+function lowerBound(values: readonly number[], value: number): number {
+    let low = 0;
+    let high = values.length;
+    while (low < high) {
+        const middle = (low + high) >>> 1;
+        if (values[middle] < value) low = middle + 1;
+        else high = middle;
+    }
+    return low;
+}
+
+function instantsOf(byItem: ReadonlyMap<string, { at: number; positions: number[] }>): Instants {
+    const sorted = [...byItem.values()].sort((a, b) => a.at - b.at);
+    return { at: sorted.map(item => item.at), positions: sorted.map(item => item.positions) };
+}
+
+function indexOf<T>(list: readonly Occurrence<T>[]): PartIndex {
+    const known = partIndexes.get(list);
+    if (known) return known;
+    const order = list.map((...[, position]) => position).sort((a, b) => list[a].start - list[b].start);
+    const first = new Map<string, { at: number; positions: number[] }>();
+    const last = new Map<string, { at: number; positions: number[] }>();
+    for (const position of order) {
+        const { key, start, end } = list[position];
+        // An item cut into parts (by `during`) is one item: its first part's start and its last instant place it whole.
+        const lastInstant = Math.max(start, end - 1);
+        const firstItem = first.get(key) ?? { at: start, positions: [] };
+        firstItem.positions.push(position);
+        first.set(key, firstItem);
+        const lastItem = last.get(key) ?? { at: lastInstant, positions: [] };
+        lastItem.at = Math.max(lastItem.at, lastInstant);
+        lastItem.positions.push(position);
+        last.set(key, lastItem);
+    }
+    const index = {
+        order,
+        starts: order.map(position => list[position].start),
+        longest: list.reduce((longest, part) => Math.max(longest, part.end - part.start), 0),
+        first: instantsOf(first),
+        last: instantsOf(last),
+    };
+    partIndexes.set(list, index);
+    return index;
+}
+
 /**
- * The parts of `list` a window holds. Split cuts each item to the window (a
- * zero-length item is in the window of its instant); start and end take the
- * whole item into the window holding its start, or its last instant.
+ * The parts of `list` a window holds, by start. Split cuts each item to the
+ * window (a zero-length item is in the window of its instant); start and end
+ * take the whole item into the window holding its start, or its last instant.
+ * A list is indexed on its first read, so it must not change afterwards.
  */
 export function partsIn<T>(list: readonly Occurrence<T>[], range: Interval, attribute: RuleAttribution): Occurrence<T>[] {
+    const index = indexOf(list);
     if (attribute === 'split') {
-        return list
-            .filter(occurrence => (occurrence.start === occurrence.end ? occurrence.start >= range.start : occurrence.end > range.start) && occurrence.start < range.end)
+        return index.order.slice(lowerBound(index.starts, range.start - index.longest), lowerBound(index.starts, range.end))
+            .map(position => list[position])
+            .filter(occurrence => (occurrence.start === occurrence.end ? occurrence.start >= range.start : occurrence.end > range.start))
             .map(occurrence => ({ ...occurrence, start: Math.max(occurrence.start, range.start), end: Math.min(occurrence.end, range.end) }));
     }
-    // An item cut into parts (by `during`) is one item: all its parts go to the window of its first start, or its last instant.
-    const items = new Map<string, Occurrence<T>[]>();
-    for (const part of list) items.set(part.key, [...(items.get(part.key) ?? []), part]);
-    const instant = (parts: readonly Occurrence<T>[]): number =>
-        (attribute === 'start' ? Math.min(...parts.map(part => part.start)) : Math.max(...parts.map(part => Math.max(part.start, part.end - 1))));
-    return [...items.values()].filter(parts => instant(parts) >= range.start && instant(parts) < range.end).flat().sort((a, b) => a.start - b.start);
+    const instants = attribute === 'start' ? index.first : index.last;
+    const positions = instants.positions.slice(lowerBound(instants.at, range.start), lowerBound(instants.at, range.end)).flat();
+    positions.sort((a, b) => list[a].start - list[b].start);
+    return positions.map(position => list[position]);
 }
 
 /** A measured value and the items it counted. */

@@ -34,6 +34,14 @@ describe('measures × windows (T-35)', () => {
         expect(rows(run(night, [daily('split')], week1))).toEqual([['w01', b(16, 0), b(17, 0), 120, 1], ['w01', b(17, 0), b(18, 0), 360, 1]]);
         expect(rows(run(night, [daily('start')], week1))).toEqual([['w01', b(16, 0), b(17, 0), 480, 1]]);
         expect(rows(run(night, [daily('end')], week1))).toEqual([['w01', b(17, 0), b(18, 0), 480, 1]]);
+        // A shift starting at midnight is that day's; one ending at midnight is the day before's.
+        const midnight = [shiftOf('m1', 'w01', berlin(18, 0), berlin(18, 8)), shiftOf('m2', 'w02', berlin(18, 16), berlin(18, 24))];
+        const onTheEighteenth = [['w01', b(18, 0), b(19, 0), 480, 1], ['w02', b(18, 0), b(19, 0), 480, 1]];
+        expect([rows(run(midnight, [daily('start')], week1)), rows(run(midnight, [daily('end')], week1))]).toEqual([onTheEighteenth, onTheEighteenth]);
+        // A night cut by `during` into 22-23 and 01-02 is one item: by its end, both hours go to the 17th.
+        const hours = [{ start: Date.parse(berlin(16, 22)), end: Date.parse(berlin(16, 23)), rrule: 'FREQ=DAILY', timeZone: ROSTER_ZONE }, { start: Date.parse(berlin(16, 1)), end: Date.parse(berlin(16, 2)), rrule: 'FREQ=DAILY', timeZone: ROSTER_ZONE }];
+        const byEnd = defineRule<Shift>({ id: 'by-end', groupBy: 'worker', select: { during: hours }, measure: { total: 'minutes' }, window: { period: 'day', attribute: 'end' }, levels: [{ above: 0, severity: 'info' }] });
+        expect(rows(run(night, [byEnd], week1))).toEqual([['w01', b(17, 0), b(18, 0), 120, 1]]);
     });
 
     it('48 h in any 7 days flags a Wednesday-to-Tuesday run that neither calendar week sees', () => {
@@ -48,11 +56,23 @@ describe('measures × windows (T-35)', () => {
             ['error', b(18, 8), b(24, 15), 49 * 60],
             ['warning', b(18, 8), b(24, 15), 49 * 60],
         ]);
+        // A level with only an upper bound reports the lowest a run reaches: three days of 8 h hold no more than 8 h after the last.
+        const thin = [16, 17, 18].map(day => shiftOf(`t${day}`, 'w03', berlin(day, 8), berlin(day, 16)));
+        const under30 = defineRule<Shift>({ id: 'rolling-under-30h', groupBy: 'worker', measure: { total: 'minutes' }, window: { rolling: { days: 7 } }, levels: [{ below: 30 * 60, severity: 'info' }] });
+        expect(rows(run(thin, [under30], twoWeeks))).toEqual([['w03', b(16, 8), b(18, 16), 8 * 60, 3]]);
+        // By default the highest level wins: the warning on the same items is not reported.
+        const highest = defineRule<Shift>({ id: 'rolling-highest', groupBy: 'worker', measure: { total: 'minutes' }, window: { rolling: { days: 7 } }, levels: [{ above: 40 * 60, severity: 'warning' }, ...over48] });
+        expect(run(run7, [highest], twoWeeks).map(v => v.severity)).toEqual(['error']);
         expect(run(run7, [weekly], twoWeeks)).toEqual([]);
-        // The busiest 4 h can end where an item ends without starting where one starts: 14:00-18:00 and 15:00-19:00 hold 10 h each.
+        // The busiest 4 h can end where an item ends without starting where one starts: 14:00-18:00 and 15:00-19:00 hold 10 h
+        // each, the run's highest; it began at 13:00-17:00 with 9 h.
         const overlapping = [shiftOf('o1', 'w01', berlin(17, 8), berlin(17, 18)), shiftOf('o2', 'w02', berlin(17, 13), berlin(17, 19)), shiftOf('o3', 'w03', berlin(17, 16), berlin(17, 19))];
-        const busy = defineRule<Shift>({ id: 'busy-4h', groupBy: 'ward', measure: { total: 'minutes' }, window: { rolling: { hours: 4 } }, levels: [{ above: 9.5 * 60, severity: 'warning' }] });
-        expect(rows(run(overlapping, [busy], week1))).toEqual([['ward-a', b(17, 14), b(17, 19), 10 * 60, 3]]);
+        const busy = defineRule<Shift>({ id: 'busy-4h', groupBy: 'ward', measure: { total: 'minutes' }, window: { rolling: { hours: 4 } }, levels: [{ above: 8.5 * 60, severity: 'warning' }] });
+        expect(rows(run(overlapping, [busy], week1))).toEqual([['ward-a', b(17, 13), b(17, 19), 10 * 60, 3]]);
+        // Counted by overlap, two shifts share an hour only in windows that start before the first ends: the latest is its last instant.
+        const handover = [shiftOf('h1', 'w01', berlin(17, 8), berlin(17, 9)), shiftOf('h2', 'w02', berlin(17, 9, 40), berlin(17, 11, 20))];
+        const twoAnHour = defineRule<Shift>({ id: 'two-an-hour', groupBy: 'ward', measure: { total: 'count' }, window: { rolling: { hours: 1 }, attribute: 'split' }, levels: [{ atLeast: 2, severity: 'info' }] });
+        expect(rows(run(handover, [twoAnHour], week1))).toEqual([['ward-a', iso(Date.parse(berlin(17, 9)) - 1), iso(Date.parse(berlin(17, 10)) - 1), 2, 2]]);
     });
 
     it('a 17-week average over 48 h is flagged in the week that pushes it over, reading the weeks before the view', () => {
@@ -63,7 +83,9 @@ describe('measures × windows (T-35)', () => {
         const shifts = Array.from({ length: 17 }, (...[, week]) => Array.from({ length: week === 16 ? 5 : 4 }, (...[, day]) => shiftOf(`a${week}-${day}`, 'w03', at(week * 7 + day, 6), at(week * 7 + day, 18)))).flat();
         const average = defineRule<Shift>({ id: 'eu-average', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week', average: { weeks: 17 } }, levels: [{ above: 48 * 60, severity: 'error' }] });
         const weekOf = (week: number): Interval => ({ start: monday + week * 7 * DAY, end: monday + (week + 1) * 7 * DAY });
-        const [flagged, ...rest] = run(shifts, [average], weekOf(16), { zone: 'UTC' });
+        // A second worker in the same zone reads the same reference weeks, and averages well under.
+        const light = shiftOf('light', 'w04', at(16 * 7, 6), at(16 * 7, 10));
+        const [flagged, ...rest] = run([...shifts, light], [average], weekOf(16), { zone: 'UTC' });
         expect(rest).toEqual([]);
         expect([flagged.key, iso(flagged.range?.start ?? 0), iso(flagged.range?.end ?? 0), flagged.occurrenceKeys.length]).toEqual(['w03', iso(monday), iso(weekOf(16).end), 69]);
         expect(flagged.value).toBeCloseTo((16 * 48 + 60) * 60 / 17);
@@ -122,16 +144,26 @@ describe('measures × windows (T-35)', () => {
         ];
         const threeNights = defineRule<Shift>({ id: 'three-nights', groupBy: 'worker', measure: { streak: { unit: 'item', when: isNight } }, levels: [{ above: 3, severity: 'warning' }] });
         expect(rows(run(nights, [threeNights], twoWeeks))).toEqual([['w08', b(16, 22), b(20, 6), 4, 4]]);
+        // A shift cut in two by `during` is still one item of the run.
+        const halves = [{ start: Date.parse(berlin(16, 8)), end: Date.parse(berlin(16, 12)), rrule: 'FREQ=DAILY', timeZone: ROSTER_ZONE }, { start: Date.parse(berlin(16, 13)), end: Date.parse(berlin(16, 17)), rrule: 'FREQ=DAILY', timeZone: ROSTER_ZONE }];
+        const sevenShifts = defineRule<Shift>({ id: 'seven-shifts', groupBy: 'worker', select: { during: halves }, measure: { streak: { unit: 'item' } }, levels: [{ above: 6, severity: 'warning' }] });
+        expect(rows(run(week, [sevenShifts], twoWeeks)).map(row => row[3])).toEqual([7]);
+        // The day the clocks go back has 25 hours and is still one day of the run.
+        const autumn = ['23T08:00:00+02:00', '24T08:00:00+02:00', '25T08:00:00+01:00', '26T08:00:00+01:00', '27T08:00:00+01:00'].map((start, at) => shiftOf(`f${at}`, 'w07', `2026-10-${start}`, new Date(Date.parse(`2026-10-${start}`) + 8 * 3_600_000).toISOString()));
+        const fiveDays = defineRule<Shift>({ id: 'five-days', groupBy: 'worker', measure: { streak: { unit: 'day' } }, levels: [{ above: 4, severity: 'warning' }] });
+        const october = { start: Date.parse('2026-10-19T00:00:00+02:00'), end: Date.parse('2026-11-02T00:00:00+01:00') };
+        expect(rows(run(autumn, [fiveDays], october))).toEqual([['w07', iso(Date.parse('2026-10-23T08:00:00+02:00')), iso(Date.parse('2026-10-27T16:00:00+01:00')), 5, 5]]);
     });
 
     it('lead time: an item 23 h ahead is under a 24 h minimum, one 24 h ahead is not, one already started is not checked', () => {
-        const items = [shiftOf('soon', 'w09', berlin(17, 8), berlin(17, 9)), shiftOf('ok', 'w10', berlin(17, 9), berlin(17, 10)), shiftOf('past', 'w11', berlin(16, 8), berlin(16, 10))];
+        const items = [shiftOf('soon', 'w09', berlin(17, 8), berlin(17, 9)), shiftOf('ok', 'w10', berlin(17, 9), berlin(17, 10)), shiftOf('past', 'w11', berlin(16, 8), berlin(16, 10)), shiftOf('now', 'w12', berlin(16, 9), berlin(16, 10))];
         const ahead = defineRule<Shift>({ id: 'book-ahead', measure: { leadTime: 'minutes' }, levels: [{ below: 24 * 60, severity: 'warning' }] });
         const at9 = run(items, [ahead], week1, { now: Date.parse(berlin(16, 9)) });
-        expect(rows(at9)).toEqual([[undefined, b(17, 8), b(17, 9), 23 * 60, 1]]);
+        // One starting right now has no lead time at all.
+        expect(rows(at9)).toEqual([[undefined, b(16, 9), b(16, 10), 0, 1], [undefined, b(17, 8), b(17, 9), 23 * 60, 1]]);
         // An hour later it is the same violation, 22 h ahead.
         const at10 = run(items.slice(0, 1), [ahead], week1, { now: Date.parse(berlin(16, 10)) });
-        expect(at10.map(v => [v.instanceId, v.value])).toEqual([[at9[0].instanceId, 22 * 60]]);
+        expect(at10.map(v => [v.instanceId, v.value])).toEqual([[at9[1].instanceId, 22 * 60]]);
     });
 
     it('a ratio at each instant: one senior to five juniors from 01:00 to 03:00 is under 1:4, a hand-over inside it included', () => {
@@ -187,6 +219,9 @@ describe('measures × windows (T-35)', () => {
         expect(rows(violations)).toEqual([[undefined, b(17, 0), b(18, 0), 200, 2]]);
         expect(violations[0].message).not.toContain('undefined');
         expect([...keys]).toEqual([undefined]);
+        // The whole schedule is always one group, so a day with nothing in it reads 0.
+        const staffed = defineRule<Shift>({ id: 'daily-staffed', measure: { total: 'minutes' }, window: { period: 'day' }, levels: [{ below: 60, severity: 'warning' }] });
+        expect(rows(run(day, [staffed], week1))).toEqual([16, 19, 20, 21, 22].map(date => [undefined, b(date, 0), b(date + 1, 0), 0, 0]));
     });
 
     it('balance flags the worker whose weekend count is furthest from the others\'', () => {
@@ -207,6 +242,10 @@ describe('measures × windows (T-35)', () => {
         // With keys, a worker with no weekends at all is compared too.
         const workers = (): readonly string[] => ['w01', 'w02', 'w03', 'w04', 'w05'];
         expect(rows(run(shifts, [fair], twoWeeks, { keys: workers }))).toEqual([['w04', ...march, 3, 5], ['w05', ...march, 2, 0]]);
+        // Without keys, a week compares only the workers with shifts in it: w03, who worked only week 1, is not 1 below in week 2.
+        const weeks = [day('p1', 'w01', 17, 8), day('p2', 'w01', 24, 8), day('q1', 'w02', 17, 8), day('q2', 'w02', 24, 8), day('r1', 'w03', 18, 8)];
+        const fairWeeks = defineRule<Shift>({ id: 'fair-weeks', groupBy: 'worker', measure: { balance: { of: 'count' } }, window: { period: 'week' }, levels: [{ atLeast: 1, severity: 'warning' }] });
+        expect(run(weeks, [fairWeeks], twoWeeks)).toEqual([]);
     });
 
     it('a balance preview re-reads every key: one worker\'s extra shift moves the median for the others', () => {
@@ -280,7 +319,11 @@ describe('keys and groupBy (T-36)', () => {
             // A lower bound of 0 is reached by an empty week too; one above 40 h is not.
             weekly('short-week', [{ atLeast: 0, below: 8 * 60, severity: 'info' }]),
             weekly('overtime', [{ above: 40 * 60, severity: 'warning' }]),
+            // Nor is one below 0, or at most -1.
+            weekly('negative', [{ below: 0, severity: 'info' }, { atMost: -1, severity: 'warning' }]),
             coverage<Shift>({ dimension: 'ward', min: 1 }),
+            // An absent worker is as far from the median as any: a balance always needs keys.
+            defineRule<Shift>({ id: 'fair-hours', groupBy: 'worker', measure: { balance: { of: 'minutes' } }, window: { period: 'week' }, levels: [{ above: 10 * 60, severity: 'info' }] }),
             // A rolling window starts at items, so keys would change nothing for it.
             defineRule<Shift>({ id: 'rolling-min', groupBy: 'worker', measure: { total: 'minutes' }, window: { rolling: { days: 7 } }, levels: [{ below: 20 * 60, severity: 'info' }] }),
         ];
@@ -288,7 +331,7 @@ describe('keys and groupBy (T-36)', () => {
         run(ROSTER_SHIFTS, rules, week1);
         run(ROSTER_SHIFTS, rules, week1);
         const notices = error.mock.calls.map(([message]) => String(message));
-        expect(rules.map(rule => notices.filter(notice => notice.includes(`"${rule.id}"`)).length)).toEqual([1, 1, 0, 1, 0]);
+        expect(rules.map(rule => notices.filter(notice => notice.includes(`"${rule.id}"`)).length)).toEqual([1, 1, 0, 0, 1, 1, 0]);
     });
 
     it('without groupBy the whole schedule is one group: three doctors at once use up the licences', () => {
