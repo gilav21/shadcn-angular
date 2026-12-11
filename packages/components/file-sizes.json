@@ -1886,12 +1886,12 @@
       "lines": 106
     },
     "date-picker/date-picker.component.ts": {
-      "bytes": 16209,
-      "lines": 411
+      "bytes": 15826,
+      "lines": 399
     },
     "date-picker/date-picker.coverage.spec.ts": {
-      "bytes": 30344,
-      "lines": 805
+      "bytes": 30062,
+      "lines": 801
     },
     "date-picker/date-picker.stories.ts": {
       "bytes": 3892,
@@ -1914,8 +1914,8 @@
       "lines": 50
     },
     "date-picker/sub/date-range-picker.component.ts": {
-      "bytes": 13842,
-      "lines": 344
+      "bytes": 13441,
+      "lines": 332
     },
     "dialog/dialog.component.browser.spec.ts": {
       "bytes": 3776,
@@ -2114,8 +2114,8 @@
       "lines": 868
     },
     "dropdown-menu/dropdown-menu.component.ts": {
-      "bytes": 7939,
-      "lines": 211
+      "bytes": 7782,
+      "lines": 204
     },
     "dropdown-menu/dropdown-menu.separator.browser.spec.ts": {
       "bytes": 1390,
@@ -2218,8 +2218,8 @@
       "lines": 485
     },
     "emoji-picker/emoji-picker.component.ts": {
-      "bytes": 22791,
-      "lines": 381
+      "bytes": 22328,
+      "lines": 370
     },
     "emoji-picker/emoji-picker.stories.ts": {
       "bytes": 7235,
@@ -4278,8 +4278,8 @@
       "lines": 535
     },
     "popover/popover.component.ts": {
-      "bytes": 5894,
-      "lines": 154
+      "bytes": 5780,
+      "lines": 150
     },
     "popover/popover.coverage.spec.ts": {
       "bytes": 22174,
@@ -4310,8 +4310,8 @@
       "lines": 69
     },
     "popup-dismissal.browser.spec.ts": {
-      "bytes": 13462,
-      "lines": 233
+      "bytes": 15069,
+      "lines": 271
     },
     "progress/index.ts": {
       "bytes": 38,
@@ -5502,8 +5502,8 @@
       "lines": 1342
     },
     "select/select.component.ts": {
-      "bytes": 32026,
-      "lines": 760
+      "bytes": 31854,
+      "lines": 753
     },
     "select/select.coverage.spec.ts": {
       "bytes": 13240,
@@ -5986,8 +5986,8 @@
       "lines": 106
     },
     "speed-dial/speed-dial.component.ts": {
-      "bytes": 10018,
-      "lines": 251
+      "bytes": 9861,
+      "lines": 244
     },
     "speed-dial/speed-dial.coverage.spec.ts": {
       "bytes": 17342,
@@ -6074,8 +6074,8 @@
       "lines": 244
     },
     "split-button/split-button.component.ts": {
-      "bytes": 14556,
-      "lines": 378
+      "bytes": 14399,
+      "lines": 371
     },
     "split-button/split-button.coverage.spec.ts": {
       "bytes": 8293,
@@ -7224,8 +7224,8 @@
       "lines": 32
     },
     "outside-click.ts": {
-      "bytes": 2787,
-      "lines": 58
+      "bytes": 3149,
+      "lines": 59
     },
     "overlay-stack.service.spec.ts": {
       "bytes": 9154,
