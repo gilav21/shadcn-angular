@@ -4,12 +4,12 @@
  * override, and report violations with localized default messages.
  */
 import { expandWindows, markingsOn } from './markings';
-import type { Interval, MarkingOccurrence } from './markings';
+import type { Interval, MarkingOccurrence, SchedulerWindow } from './markings';
 import type { Occurrence } from './occurrences';
 import { MINUTE, keysIn, periodRange, periodTotals, segments } from './rule-measures';
 import type { PeriodMeasure, PeriodTotal, RulePeriod, Segment } from './rule-measures';
-import { boundValue, compareLevels, formatDays, formatMinutes, formatSpan, formatValue, highestLevel, levelEdge, resolveLevels } from './rules';
-import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
+import { boundValue, compareLevels, formatDays, formatMinutes, formatSpan, formatValue, levelEdge, reachedLevels, resolveLevels } from './rules';
+import type { Duration, ResolvedLevel, RuleAction, RuleBound, RuleCombine, RuleContext, RuleLevel, RuleUnit, SchedulerRule, SchedulerSeverity, SchedulerViolation } from './rules';
 import type { RuleMessageParams, RuleMessages } from './rules.locales';
 import { addDays, startOfDay, zonedParts } from './zoned';
 
@@ -28,6 +28,10 @@ export interface BuiltinRuleOptions<T> {
     types?: readonly string[];
     /** Only items this accepts count. */
     when?: (item: T) => boolean;
+    /** Counts only inside these windows: items are cut to them (UC-36). */
+    during?: readonly SchedulerWindow[];
+    /** Which reached levels apply: the highest (default) or all (UC-35). */
+    combine?: RuleCombine;
 }
 
 type MessageKind = Exclude<keyof RuleMessages, 'hours' | 'minutes'>;
@@ -35,7 +39,7 @@ type Override = RuleLevel['message'];
 
 /** The rule fields every factory fills the same way. */
 function base<T>(options: BuiltinRuleOptions<T>, id: string): Omit<SchedulerRule<T>, 'check'> {
-    return { id: options.id ?? id, label: options.label, severity: options.severity, actions: options.actions, types: options.types, when: options.when };
+    return { id: options.id ?? id, label: options.label, severity: options.severity, actions: options.actions, types: options.types, when: options.when, during: options.during };
 }
 
 function text<T>(ctx: RuleContext<T>, kind: MessageKind, params: Partial<RuleMessageParams>): string {
@@ -92,9 +96,12 @@ export interface ConcurrencyOptions<T> extends BuiltinRuleOptions<T> {
     weight?: (item: T) => number;
 }
 
-interface Stretch<T> extends Segment<T> {
+interface Measured<T> extends Segment<T> {
     value: number;
-    /** The highest level reached in this stretch. */
+}
+
+interface Stretch<T> extends Measured<T> {
+    /** The level this stretch reports at: its highest, or with `combine: 'all'` each one it reaches in turn. */
     top: ResolvedLevel;
 }
 
@@ -118,7 +125,8 @@ function conflicts<T>(stretches: readonly Stretch<T>[]): Stretch<T>[][] {
         }
         run.push(stretch);
     }
-    if (run.length > 0) runs.push(run);
+    // Every set of stretches holds at least one, so the last run is never empty.
+    runs.push(run);
     return runs;
 }
 
@@ -151,7 +159,8 @@ function levelReports<T>(conflict: readonly Stretch<T>[]): LevelReport<T>[] {
         report.occurrences.push(occurrence);
         for (const stretch of conflict.filter(candidate => candidate.active.includes(occurrence))) widen(report, stretch);
     }
-    return [...reports.values()].sort((a, b) => a.start - b.start || compareLevels(a.level, b.level));
+    // The rule orders every report, of every set, by start and then level.
+    return [...reports.values()];
 }
 
 /** How a value is worded against its level: "4 of max 3", "limit of 1.5 reached", "below the minimum of 16 h". */
@@ -171,17 +180,34 @@ interface ConcurrencySource<T> extends BuiltinRuleOptions<T> {
     kind: (level: ResolvedLevel) => MessageKind;
 }
 
+/**
+ * The stretches the reports are built from: with `'highest'` one set, each
+ * stretch at its highest level; with `'all'` one set per level, holding
+ * every stretch that reaches it, so each level reports its own conflicts.
+ */
+function stretchSets<T>(measured: readonly Measured<T>[], combine: RuleCombine | undefined, reached: (stretch: Measured<T>) => ResolvedLevel[]): Stretch<T>[][] {
+    const sets = new Map<number, Stretch<T>[]>();
+    for (const stretch of measured) {
+        for (const top of reached(stretch)) {
+            const set = combine === 'all' ? top.index : 0;
+            sets.set(set, [...(sets.get(set) ?? []), { ...stretch, top }]);
+        }
+    }
+    return [...sets.values()];
+}
+
 function concurrencyRule<T>(source: ConcurrencySource<T>, id: string): SchedulerRule<T> {
-    const { dimension, weight, levelsOf, kind } = source;
+    const { dimension, weight, levelsOf, kind, combine } = source;
     const valueOf = (stretch: Segment<T>): number => (weight ? stretch.active.reduce((sum, occurrence) => sum + weight(occurrence.item), 0) : stretch.active.length);
     const keyViolations = (ctx: RuleContext<T>, key: string, list: readonly Occurrence<T>[]): SchedulerViolation[] => {
         const levels = levelsOf(key);
-        const stretches = segments(list).flatMap((segment): Stretch<T>[] => {
-            const value = valueOf(segment);
-            const top = highestLevel(resolveLevels(levels, key, segment.start, ctx.keyData(dimension, key)), value);
-            return top ? [{ ...segment, value, top }] : [];
-        });
-        return conflicts(stretches).flatMap(levelReports).map(report => {
+        const reached = (stretch: Measured<T>): ResolvedLevel[] =>
+            reachedLevels(resolveLevels(levels, key, stretch.start, ctx.keyData(dimension, key)), stretch.value, combine);
+        const measured = segments(list).map(segment => ({ ...segment, value: valueOf(segment) }));
+        const reports = stretchSets(measured, combine, reached)
+            .flatMap(set => conflicts(set).flatMap(levelReports))
+            .sort((a, b) => a.start - b.start || compareLevels(a.level, b.level));
+        return reports.map(report => {
             const range = { start: report.start, end: report.end };
             const wording = limitWording(report.level, 'count');
             const message = text(ctx, wording.kind === 'max' ? kind(report.level) : wording.kind, {
@@ -410,21 +436,26 @@ export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
         const needed: unknown = minutes(previous.item, next.item);
         return [{ below: typeof needed === 'number' ? needed : Number.NaN, severity }];
     };
-    const pairViolation = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
+    const pairViolations = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>]): SchedulerViolation[] => {
         const gap = (next.start - previous.end) / MINUTE;
-        const level = highestLevel(resolveLevels(levelsFor(previous, next), key, previous.end, ctx.keyData(dimension, key)), gap);
-        if (!level) return [];
+        const levels = reachedLevels(resolveLevels(levelsFor(previous, next), key, previous.end, ctx.keyData(dimension, key)), gap, options.combine);
+        return levels.map(level => pairViolation(ctx, key, [previous, next], gap, level));
+    };
+    const pairViolation = (ctx: RuleContext<T>, key: string, [previous, next]: [Occurrence<T>, Occurrence<T>], gap: number, level: ResolvedLevel): SchedulerViolation => {
         const range = { start: previous.end, end: next.start };
         // A gap is too short below a level's upper edge; a band (8 h to 11 h) names that edge, not its floor.
         const needed = level.below ?? level.atMost ?? levelEdge(level);
         const message = text(ctx, 'gap', { key, value: formatMinutes(gap, ctx.messages), bound: formatMinutes(needed, ctx.messages), when: formatSpan(range, ctx.zone, ctx.locale) });
-        return [levelViolation(ctx, options, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message, bound: needed })];
+        return levelViolation(ctx, options, { level, key, value: gap, range, occurrences: [previous, next], unit: 'minutes', message, bound: needed });
     };
     return {
         ...base(options, `minGap:${dimension}`),
         groupBy: dimension,
         lookaround: options.lookaround ?? gapLookaround(options),
-        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => consecutivePairs(list).flatMap(pair => pairViolation(ctx, key, pair))),
+        // Two parts of one item (cut by `during`) have no gap between them that the item could rest in.
+        check: ctx => ctx.byKey(dimension).flatMap(([key, list]) => consecutivePairs(list)
+            .filter(([previous, next]) => previous.key !== next.key)
+            .flatMap(pair => pairViolations(ctx, key, pair))),
     };
 }
 
@@ -469,21 +500,21 @@ export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<
     const measure: PeriodMeasure = options.measure === 'count' ? 'count' : 'minutes';
     const unit: RuleUnit = measure;
     const levels = options.levels ?? [{ above: options.max, severity: options.severity ?? 'warning' }];
-    const totalViolation = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>): SchedulerViolation[] => {
-        const level = highestLevel(resolveLevels(levels, key, total.period.start, ctx.keyData(dimension, key)), total.value);
-        if (!level) return [];
+    const totalViolations = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>): SchedulerViolation[] =>
+        reachedLevels(resolveLevels(levels, key, total.period.start, ctx.keyData(dimension, key)), total.value, options.combine).map(level => totalViolation(ctx, key, total, level));
+    const totalViolation = (ctx: RuleContext<T>, key: string, total: PeriodTotal<T>, level: ResolvedLevel): SchedulerViolation => {
         const wording = limitWording(level, unit);
         const message = text(ctx, wording.kind === 'max' ? 'perPeriod' : wording.kind, {
             key, value: formatValue(total.value, unit, ctx.messages), bound: formatValue(wording.bound, unit, ctx.messages), when: formatDays(total.period, ctx.zone, ctx.locale),
         });
-        return [levelViolation(ctx, options, { level, key, value: total.value, range: total.period, occurrences: total.occurrences, unit, message })];
+        return levelViolation(ctx, options, { level, key, value: total.value, range: total.period, occurrences: total.occurrences, unit, message });
     };
     return {
         ...base(options, `maxPerPeriod:${dimension}:${period}`),
         groupBy: dimension,
         lookaround: (range, clock) => periodRange(range, period, clock),
         check: ctx => ctx.byKey(dimension).flatMap(([key, list]) =>
-            periodTotals(list, period, measure, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn }).flatMap(total => totalViolation(ctx, key, total))),
+            periodTotals(list, period, measure, { zone: ctx.zone, weekStartsOn: ctx.weekStartsOn }).flatMap(total => totalViolations(ctx, key, total))),
     };
 }
 
@@ -533,6 +564,28 @@ function lengthWording(level: ResolvedLevel, minutes: number): { kind: 'tooShort
     return { kind: 'lengthAtLimit', bound: levelEdge(level) };
 }
 
+interface ItemLength<T> {
+    occurrence: Occurrence<T>;
+    range: Interval;
+    minutes: number;
+}
+
+/** Each item's length and span: an item cut into parts by `during` is the sum of its parts, from the first to the last. */
+function itemLengths<T>(occurrences: readonly Occurrence<T>[]): ItemLength<T>[] {
+    const lengths = new Map<string, ItemLength<T>>();
+    for (const occurrence of occurrences) {
+        const minutes = (occurrence.end - occurrence.start) / MINUTE;
+        const held = lengths.get(occurrence.key);
+        if (held) {
+            held.minutes += minutes;
+            held.range = { start: held.range.start, end: Math.max(held.range.end, occurrence.end) };
+        } else {
+            lengths.set(occurrence.key, { occurrence, range: { start: occurrence.start, end: occurrence.end }, minutes });
+        }
+    }
+    return [...lengths.values()];
+}
+
 /**
  * An item shorter than `min` or longer than `max` minutes, or the highest of
  * `levels` its length reaches. An end before the start reads as zero length,
@@ -550,15 +603,13 @@ export function duration<T>(options: DurationOptions<T>): SchedulerRule<T> {
     return {
         ...base(options, 'duration'),
         perItem: true,
-        check: ctx => ctx.occurrences.flatMap(occurrence => {
-            const minutes = (occurrence.end - occurrence.start) / MINUTE;
-            const level = highestLevel(resolveLevels(levels, '', occurrence.start, undefined), minutes);
-            if (!level) return [];
-            const wording = lengthWording(level, minutes);
-            const message = text(ctx, wording.kind, { value: formatMinutes(minutes, ctx.messages), bound: formatMinutes(wording.bound, ctx.messages) });
-            const instanceId = `${options.id ?? 'duration'}|${level.index}|${occurrence.key}`;
-            return [levelViolation(ctx, options, { level, key: undefined, value: minutes, range: occurrence, occurrences: [occurrence], unit: 'minutes', message, instanceId, bound: wording.bound })];
-        }),
+        check: ctx => itemLengths(ctx.occurrences).flatMap(({ occurrence, range, minutes }) =>
+            reachedLevels(resolveLevels(levels, '', range.start, undefined), minutes, options.combine).map(level => {
+                const wording = lengthWording(level, minutes);
+                const message = text(ctx, wording.kind, { value: formatMinutes(minutes, ctx.messages), bound: formatMinutes(wording.bound, ctx.messages) });
+                const instanceId = `${options.id ?? 'duration'}|${level.index}|${occurrence.key}`;
+                return levelViolation(ctx, options, { level, key: undefined, value: minutes, range, occurrences: [occurrence], unit: 'minutes', message, instanceId, bound: wording.bound });
+            })),
     };
 }
 

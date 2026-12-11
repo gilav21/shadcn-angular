@@ -1000,3 +1000,48 @@ this branch out of a spec other agents edit.
   Mutation check: every mutant of the new logic killed (round 1: 20, round 2:
   21, round 2 fixes: 11, round 3 fixes: 3), except the `minGap` precedence
   mutant, equivalent for typed calls.
+
+**Task 8c decisions and spec bugs:**
+- *Actions are checked when they first appear.* A rule does not list the
+  actions its violations may carry (a level's `actions` can come from data),
+  so an unknown name is found when a violation first carries it: in dev mode
+  `applyWithRules` and `runRuleActions` throw, naming the action and the
+  rule; in production it does nothing. A compile-time check belongs to the
+  `defineRule` shape of task 8d.
+- The built-ins are handlers in the same registry: `mark` has no hook,
+  `notify` toasts on enter, `confirm` and `block` are gates. A host's
+  `defineRuleActions` may replace any of them. Without a `confirm` (a
+  server), confirm lets the change through: the client asked; without a
+  `toast`, notify has nobody to tell.
+- *Transitions* are diffed by `instanceId`: a level instance in the after set
+  only enters, one in the before set only leaves, one in both stays (no hook).
+  Leave hooks run before enter hooks, so a hook that frees a resource runs
+  before one that takes it. A gate cannot apply changes (the change it judges
+  has not happened); a hook's change goes through the same rules and gates,
+  and one they refuse is not applied while the user's change still is.
+- *Loop guard:* a chain of changes that hooks apply runs at most 3 deep; past
+  that, the change is applied but its hooks do not run, with a dev warning.
+  A chain that ends by itself at depth 3 warns nothing.
+- `atMost` ranges needed nothing new: levels have had `atMost` since task 4,
+  and a range that is left fires `leave` like any other level.
+- *Spec bug (UC-36 "a rule, or a single level"):* per-level `during` is
+  dropped. Revision 5 puts `during` in a rule's `select` (UC-37), and a level
+  with its own windows is a second rule with the same measure. Every built-in
+  takes `during`, and any rule may set it.
+- *`during` cuts items to the windows.* An item through two windows is two
+  parts with the same key, and the rules treat them as one item: a violation
+  lists the item once, a count counts it once (in the period where its first
+  part starts), `minGap` never measures between its own parts, and
+  `duration` is the sum of its parts over the span from the first to the
+  last. An item outside every window is not seen by that rule.
+- *`combine: 'all'`* reports every level a value reaches, highest first; in
+  `concurrency` each level reports its own conflicts (a run of time where it
+  holds), with every item in them, and all reports are ordered by start, then
+  level. The `overlap` shorthand stays `'highest'`: its levels already
+  accumulate their actions (task 8b).
+- `failure policy` (a hook that throws or a gate that rejects) is task 8g's.
+- Mutation check: 24 mutants of the new logic, all killed after adding three
+  representatives (a later double-only conflict, a minutes total over a cut
+  item, a change that both leaves and enters hooked levels). The sort inside
+  `levelReports` (task 4) became redundant once every report is sorted by
+  the same comparator, and is removed.

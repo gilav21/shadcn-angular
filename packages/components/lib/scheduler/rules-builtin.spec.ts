@@ -371,6 +371,60 @@ describe('overlap levels and the overlap shorthand (T-30, T-31)', () => {
     });
 });
 
+describe('combine and during (T-33)', () => {
+    const visit = (apptId: string, doctor: string, hour: number, minute: number, minutes: number): Appt =>
+        ({ apptId, doctor, start: jerusalem(7, hour, minute), end: jerusalem(7, hour, minute) + minutes * 60_000, patientName: apptId, kind: 'first' });
+    const at = (hour: number, minute: number): string => iso(jerusalem(7, hour, minute));
+    const reports = (violations: readonly SchedulerViolation[]): unknown[] => violations.map(v => [v.level?.label, v.occurrenceKeys, span(v.range)]);
+
+    it('combine: highest reports each item at its highest matching level only, all at every level it matches, in every levelled rule', () => {
+        // dr-a: 09:00 and 09:10 overlap from 09:10; a third at 09:15 makes three until 09:30.
+        const three = [...CLINIC_APPOINTMENTS, visit('appt-x3', 'dr-a', 9, 15, 30)];
+        const levels: RuleLevel[] = [{ atLeast: 2, severity: 'warning', label: 'double' }, { atLeast: 3, atMost: 4, severity: 'info', label: 'happy' }];
+        const crowd = ['appt-01', 'appt-02', 'appt-x3'];
+        expect(reports(clinic([concurrency<Appt>({ dimension: 'doctor', levels })], three))).toEqual([['happy', crowd, [at(9, 10), at(9, 40)]]]);
+        // A later conflict that only doubles comes after the earlier one's every level.
+        const later = [visit('p1', 'dr-a', 14, 0, 30), visit('p2', 'dr-a', 14, 0, 30)];
+        expect(reports(clinic([concurrency<Appt>({ dimension: 'doctor', levels, combine: 'all' })], [...three, ...later]))).toEqual([
+            ['double', crowd, [at(9, 10), at(9, 40)]],
+            ['happy', crowd, [at(9, 15), at(9, 30)]],
+            ['double', ['p1', 'p2'], [at(14, 0), at(14, 30)]],
+        ]);
+        const long: RuleLevel[] = [{ above: 45, severity: 'warning', label: 'long' }, { above: 55, severity: 'error', label: 'very long' }];
+        expect(clinic([duration<Appt>({ levels: long })]).map(v => v.level?.label)).toEqual(['very long']);
+        expect(clinic([duration<Appt>({ levels: long, combine: 'all' })]).map(v => v.level?.label)).toEqual(['very long', 'long']);
+        const shifts = [nurse('a', 'w01', berlin(18, 6), berlin(18, 10)), nurse('b', 'w01', berlin(18, 10, 30), berlin(18, 14))];
+        const rest: RuleLevel[] = [{ below: 60, severity: 'error', label: 'critical' }, { below: 120, severity: 'warning', label: 'short' }];
+        expect(roster([minGap<Shift>({ dimension: 'worker', levels: rest, combine: 'all' })], shifts).map(v => v.level?.label)).toEqual(['critical', 'short']);
+        const week: RuleLevel[] = [{ atLeast: 38 * 60, severity: 'warning', label: 'near' }, { above: 45 * 60, severity: 'error', label: 'over' }];
+        const firstWeek = { start: ROSTER_RANGE.start, end: Date.parse('2026-03-22T23:00:00Z') };
+        const totals = (combine?: 'all'): unknown[] => roster([maxMinutesPerPeriod<Shift>({ dimension: 'worker', period: 'week', levels: week, combine })], ROSTER_SHIFTS, firstWeek)
+            .filter(v => v.key === 'w11').map(v => v.level?.label);
+        expect([totals(), totals('all')]).toEqual([['over'], ['over', 'near']]);
+    });
+
+    it('during: a rule counts only inside its windows, so an overlap outside them is none and one across their edge is clipped to it', () => {
+        // Weekday afternoons 15:00–16:00 (Sunday to Thursday in Israel).
+        const afternoons = [{ start: jerusalem(6, 15), end: jerusalem(6, 16), rrule: 'FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH', timeZone: CLINIC_ZONE }];
+        // dr-b: two visits overlap 14:00–14:20, before the window; two more overlap 14:45–15:10, across its start.
+        const extra = [visit('m1', 'dr-b', 14, 0, 20), visit('m2', 'dr-b', 14, 0, 20), visit('a1', 'dr-b', 14, 30, 60), visit('a2', 'dr-b', 14, 45, 25)];
+        const overlaps = (during?: typeof afternoons): unknown[] => clinic([noDoubleBooking<Appt>({ dimension: 'doctor', during })], [...CLINIC_APPOINTMENTS, ...extra])
+            .filter(v => v.key === 'dr-b').map(v => [v.occurrenceKeys, span(v.range)]);
+        expect(overlaps()).toEqual([[['m1', 'm2'], [at(14, 0), at(14, 20)]], [['a1', 'a2'], [at(14, 45), at(15, 10)]]]);
+        expect(overlaps(afternoons)).toEqual([[['a1', 'a2'], [at(15, 0), at(15, 10)]]]);
+        // A visit through two windows on one day is one item: counted once, and never its own neighbour.
+        const twoAfternoons = [{ start: jerusalem(7, 15), end: jerusalem(7, 15, 30) }, { start: jerusalem(7, 15, 45), end: jerusalem(7, 16) }];
+        const through = visit('t1', 'dr-b', 15, 0, 60);
+        const daily = maxPerPeriod<Appt>({ dimension: 'doctor', period: 'day', measure: 'count', max: 1, during: twoAfternoons });
+        expect(clinic([daily], [...CLINIC_APPOINTMENTS, through, visit('t2', 'dr-b', 15, 50, 5)]).map(v => [v.value, v.occurrenceKeys])).toEqual([[2, ['t1', 't2']]]);
+        expect(clinic([minGap<Appt>({ dimension: 'doctor', minutes: 30, during: twoAfternoons })], [...CLINIC_APPOINTMENTS, through])).toEqual([]);
+        const minutes = maxMinutesPerPeriod<Appt>({ dimension: 'doctor', period: 'day', max: 40, during: twoAfternoons });
+        expect(clinic([minutes], [through]).map(v => [v.value, v.occurrenceKeys])).toEqual([[45, ['t1']]]);
+        // Its length is the time inside the windows: 30 + 15 minutes, over the span of its parts.
+        expect(clinic([duration<Appt>({ max: 40, during: twoAfternoons })], [through]).map(v => [v.value, span(v.range)])).toEqual([[45, [at(15, 0), at(16, 0)]]]);
+    });
+});
+
 describe('rule options', () => {
     it('types and when select the items a rule sees; a message override replaces the default', () => {
         const firstOnly = noDoubleBooking<Appt>({ dimension: 'doctor', types: ['first'], message: v => `${v.key} has two first visits at once` });

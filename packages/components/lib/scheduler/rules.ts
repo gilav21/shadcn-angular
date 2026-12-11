@@ -8,8 +8,8 @@
 import type { SchedulerAdapter } from './adapter';
 import { devWarn } from './dev';
 import type { SchedulerItemType } from './item-types';
-import { expandMarkings, intersects } from './markings';
-import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
+import { expandMarkings, expandWindows, intersects } from './markings';
+import type { Interval, MarkingOccurrence, SchedulerMarking, SchedulerWindow } from './markings';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { MINUTE, keysIn, measurePerPeriod } from './rule-measures';
@@ -162,6 +162,12 @@ export interface SchedulerRule<T> {
     types?: readonly string[];
     /** Only items this accepts are in `ctx.occurrences`. */
     when?: (item: T) => boolean;
+    /**
+     * The rule counts only inside these windows (UC-36): each item is cut to
+     * the parts of it inside them, and one outside them all is not seen. An
+     * item through two windows is two parts with the same key.
+     */
+    during?: readonly SchedulerWindow[];
     /**
      * The dimension the rule groups by: each violation it returns carries the
      * `key` it belongs to and depends only on that key's occurrences, so
@@ -351,7 +357,8 @@ function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>): Sch
         ruleLabel: rule.label,
         severity: input.severity ?? rule.severity ?? 'warning',
         message: input.message ?? ruleName(rule),
-        occurrenceKeys: occurrences.map(occurrence => occurrence.key),
+        // Parts of one item (cut by `during`) are still one item of the violation.
+        occurrenceKeys: [...new Set(occurrences.map(occurrence => occurrence.key))],
         dimension: input.dimension ?? rule.groupBy,
         key: input.key,
         range: input.range,
@@ -423,9 +430,8 @@ interface PreviewScope<T> {
 function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, scope?: PreviewScope<T>): SchedulerViolation[] {
     const range = ruleRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
     // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
-    const selected = occurrences
-        .filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true))
-        .sort(byStartThenKey);
+    const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env) && (scope?.touches(occurrence) ?? true));
+    const selected = (rule.during ? clipToWindows(inRange, expandWindows(rule.during, range, env.zone)) : inRange).sort(byStartThenKey);
     let violations: readonly SchedulerViolation[];
     try {
         violations = rule.check(createContext(rule, selected, range, env, scope?.affected));
@@ -437,6 +443,13 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
     }
     const byKey = new Map(selected.map(occurrence => [occurrence.key, occurrence]));
     return violations.filter(violation => inView(violation, byKey, env.visible));
+}
+
+/** Each occurrence cut to the windows it meets; one that meets none is dropped. */
+function clipToWindows<T>(occurrences: readonly Occurrence<T>[], windows: readonly Interval[]): Occurrence<T>[] {
+    return occurrences.flatMap(occurrence => windows
+        .filter(open => intersects(occurrence, open))
+        .map(open => ({ ...occurrence, start: Math.max(occurrence.start, open.start), end: Math.min(occurrence.end, open.end) })));
 }
 
 function indexByKey(violations: readonly SchedulerViolation[]): Map<string, Map<string, SchedulerViolation[]>> {
@@ -646,7 +659,16 @@ export function compareLevels(a: ResolvedLevel, b: ResolvedLevel): number {
 
 /** The highest-ranked level `value` reaches, or undefined. */
 export function highestLevel(levels: readonly ResolvedLevel[], value: number): ResolvedLevel | undefined {
-    return levels.filter(level => levelMatches(level, value)).sort(compareLevels)[0];
+    return reachedLevels(levels, value)[0];
+}
+
+/** Which of the levels a value reaches a rule applies (UC-35): only the highest (the default), or all of them. */
+export type RuleCombine = 'highest' | 'all';
+
+/** The levels `value` reaches that a rule applies, highest first: the highest alone, or every one with `'all'`. */
+export function reachedLevels(levels: readonly ResolvedLevel[], value: number, combine: RuleCombine = 'highest'): ResolvedLevel[] {
+    const reached = levels.filter(level => levelMatches(level, value)).sort(compareLevels);
+    return combine === 'all' ? reached : reached.slice(0, 1);
 }
 
 /** The edge of a level the value crossed: its lower bound, or else its upper one (0 for a level without bounds). */

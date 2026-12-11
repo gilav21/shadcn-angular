@@ -135,8 +135,12 @@ function addTo<T>(totals: Map<number, PeriodTotal<T>>, period: Interval, value: 
  */
 export function periodTotals<T>(list: readonly Occurrence<T>[], period: RulePeriod, measure: PeriodMeasure, clock: PeriodClock): PeriodTotal<T>[] {
     const totals = new Map<number, PeriodTotal<T>>();
+    // A rule's windows can cut one item into parts: it is still one item, counted where its first part starts.
+    const counted = new Set<string>();
     for (const occurrence of list) {
         if (measure === 'count') {
+            if (counted.has(occurrence.key)) continue;
+            counted.add(occurrence.key);
             const start = periodStart(occurrence.start, period, clock);
             addTo(totals, periodRange({ start, end: start + 1 }, period, clock), 1, occurrence);
             continue;
