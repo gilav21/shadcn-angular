@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn } from '../../lib/utils';
+import { isOutsideClick } from '../../lib/outside-click';
 
 export type SpeedDialType = 'linear' | 'circle' | 'semi-circle' | 'quarter-circle';
 export type SpeedDialDirection =
@@ -140,7 +141,7 @@ export class SpeedDialComponent implements OnDestroy {
     hidden = output<void>();
 
     private readonly clickListener = (event: MouseEvent): void => {
-        if (!this.el.nativeElement.contains(event.target)) {
+        if (isOutsideClick(event, this.el.nativeElement)) {
             this.hide();
         }
     };

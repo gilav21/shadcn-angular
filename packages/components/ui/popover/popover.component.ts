@@ -15,6 +15,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
+import { isOutsideClick } from '../../lib/outside-click';
 export type PopoverSide = 'top' | 'right' | 'bottom' | 'left';
 export type PopoverAlign = 'start' | 'center' | 'end';
 
@@ -64,10 +65,7 @@ export class PopoverComponent implements OnDestroy {
     }
 
     private readonly clickListener = (event: MouseEvent): void => {
-        const target = event.target as Node;
-        if (this.el.nativeElement.contains(target)) return;
-        if (this.portalEl?.contains(target)) return;
-        this.hide();
+        if (isOutsideClick(event, this.el.nativeElement, this.portalEl)) this.hide();
     };
 
     private scrollCleanup: (() => void) | null = null;

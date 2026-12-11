@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet, DOCUMENT } from '@angular/common';
 import { cn, isRtl } from '../../lib/utils';
+import { isOutsideClick } from '../../lib/outside-click';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { DropdownMenuContentComponent } from './sub/dropdown-menu-content.component';
 import { DropdownMenuItemComponent } from './sub/dropdown-menu-item.component';
@@ -176,7 +177,7 @@ export class DropdownMenuComponent implements OnDestroy {
     }
 
     private readonly clickListener = (event: MouseEvent): void => {
-        if (!this.el.nativeElement.contains(event.target)) {
+        if (isOutsideClick(event, this.el.nativeElement)) {
             this.hide();
         }
     };

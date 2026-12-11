@@ -20,6 +20,7 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
+import { isOutsideClick } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
@@ -310,7 +311,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     private readonly clickListener = (event: MouseEvent): void => {
         // Only an open select reacts: closing marks the control touched, and a
         // click elsewhere must not do that to a select nobody opened.
-        if (this.open() && !this.el.nativeElement.contains(event.target)) {
+        if (this.open() && isOutsideClick(event, this.el.nativeElement)) {
             this.close();
         }
     };

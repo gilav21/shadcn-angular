@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
+import { isOutsideClick } from '../../lib/outside-click';
 
 export const EMOJI_PICKER = new InjectionToken<EmojiPickerComponent>('EMOJI_PICKER');
 
@@ -372,8 +373,7 @@ export class EmojiPickerComponent {
      * not close this one.
      */
     onDocumentClick(event: MouseEvent): void {
-        const target = event.target as HTMLElement;
-        if (!target.closest('[data-slot="emoji-picker"]')) {
+        if (isOutsideClick(event, this.el.nativeElement)) {
             this.hide();
         }
     }

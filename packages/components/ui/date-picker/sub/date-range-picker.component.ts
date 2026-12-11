@@ -16,6 +16,7 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { bindOverlayLayer } from '../../../lib/overlay-stack.service';
 import { cn } from '../../../lib/utils';
+import { isOutsideClick } from '../../../lib/outside-click';
 import { UI_LOCALE_ID, createLocaleSelector } from '../../../lib/i18n';
 import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES } from '../../../lib/i18n/calendar.locales';
 import type { TopLayerHandle } from '../../../lib/top-layer';
@@ -288,7 +289,7 @@ export class DateRangePickerComponent implements ControlValueAccessor, OnDestroy
    */
   onDocumentClick(event: MouseEvent): void {
     // This picker's own wrapper, not any picker's: a click inside another picker is outside this one.
-    if (!this.el.nativeElement.contains(event.target)) {
+    if (isOutsideClick(event, this.el.nativeElement)) {
       this.isOpen.set(false);
     }
   }

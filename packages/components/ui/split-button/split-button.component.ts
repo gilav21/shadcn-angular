@@ -16,6 +16,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn } from '../../lib/utils';
+import { isOutsideClick } from '../../lib/outside-click';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { SPLIT_BUTTON_LOCALES, type SplitButtonLocale } from './split-button.locales';
 import { ButtonVariant, ButtonSize, ButtonComponent } from '../button';
@@ -80,7 +81,7 @@ export interface SplitButtonItem {
         [variant]="variant()"
         [size]="size()"
         [disabled]="disabled()"
-        (click)="toggleMenu($event)"
+        (click)="toggleMenu()"
         (keydown)="onDropdownKeydown($event)"
         type="button"
         aria-haspopup="menu"
@@ -214,7 +215,7 @@ export class SplitButtonComponent implements OnDestroy {
     isOpen = signal(false);
 
     private readonly clickListener = (event: MouseEvent): void => {
-        if (!this.el.nativeElement.contains(event.target)) {
+        if (isOutsideClick(event, this.el.nativeElement)) {
             this.isOpen.set(false);
         }
     };
@@ -294,12 +295,10 @@ export class SplitButtonComponent implements OnDestroy {
      * Click handler of the dropdown half: toggles the menu open/closed. On the
      * way open it measures the button group's viewport rect and flips the menu above
      * the button when fewer than 150px remain below, so the popup direction is
-     * decided once per open, not tracked while scrolling. Stops propagation so
-     * the document listener that closes on outside clicks does not immediately
-     * undo the open.
+     * decided once per open, not tracked while scrolling. The click keeps bubbling:
+     * the outside-click listener ignores this button, and other open popups need it.
      */
-    toggleMenu(event: MouseEvent): void {
-        event.stopPropagation();
+    toggleMenu(): void {
         const opening = !this.isOpen();
         if (opening) {
             const rect = this.group().nativeElement.getBoundingClientRect();
