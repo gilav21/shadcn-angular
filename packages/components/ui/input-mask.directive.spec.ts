@@ -174,6 +174,16 @@ describe('InputMaskDirective data and literals', () => {
         expect(fixture.componentInstance.changes.at(-1)).toBe('');
     });
 
+    it('is complete, and valid, when no slot of the mask is required', () => {
+        setMask('?999');
+        fixture.componentInstance.strict.set(true);
+        fixture.detectChanges();
+
+        typeEach('5');
+        expect(fixture.componentInstance.directive().complete()).toBe(true);
+        expect(fixture.componentInstance.control.errors).toBeNull();
+    });
+
     it('re-reads the data it holds when the mask changes under it', () => {
         setMask('(999) 999-9999');
         typeEach('5551234567');
@@ -205,10 +215,14 @@ describe('InputMaskDirective data and literals', () => {
         expect(fixture.componentInstance.control.errors).toEqual({ maskIncomplete: true });
 
         typeEach('1234567');
-        expect(field.value).toBe('(555) 123-4567 x');
+        expect(field.value).toBe('(555) 123-4567');
         expect(fixture.componentInstance.directive().complete()).toBe(true);
         expect(fixture.componentInstance.control.errors).toBeNull();
         expect(fixture.componentInstance.changes.at(-1)).toBe('5551234567');
+
+        typeEach('9');
+        expect(field.value).toBe('(555) 123-4567 x9');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('55512345679');
 
         field.value = '';
         field.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));

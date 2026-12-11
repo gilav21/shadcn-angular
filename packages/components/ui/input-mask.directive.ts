@@ -42,7 +42,10 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
      * it may be left empty (`(999) 999-9999? x99999`).
      */
     readonly mask = input('', { alias: 'uiInputMask' });
-    /** Placeholder character shown for a slot that has not been filled yet. */
+    /**
+     * Placeholder character shown for a slot that has not been filled yet. Use one the slots do not
+     * accept: a `0` on a digit mask reads back as a typed zero.
+     */
     readonly slotChar = input('_');
     /**
      * Keep the whole mask visible while typing, rather than revealing it as it fills:
@@ -82,7 +85,9 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
         const marker = written.indexOf(OPTIONAL_MARK);
         const chars = marker < 0 ? written : written.slice(0, marker).concat(written.slice(marker + 1));
         const required = marker < 0 ? Infinity : written.slice(0, marker).filter(char => char in this.definitions).length;
-        return { chars, required, matchers: chars.flatMap(char => this.definitions[char] ?? []) };
+        // Where the optional part begins in `chars`: its literals appear only once it holds data.
+        const optionalAt = marker < 0 ? Infinity : marker;
+        return { chars, required, optionalAt, matchers: chars.flatMap(char => this.definitions[char] ?? []) };
     });
 
     private inputElement!: HTMLInputElement;
@@ -243,7 +248,7 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
     private isComplete(slots: readonly string[]): boolean {
         const { required, matchers } = this.layout();
         const need = Math.min(required, matchers.length);
-        return need > 0 && slots.length >= need && slots.slice(0, need).every(Boolean);
+        return matchers.length > 0 && slots.length >= need && slots.slice(0, need).every(Boolean);
     }
 
     /**
@@ -287,7 +292,10 @@ export class InputMaskDirective implements AfterViewInit, OnDestroy, Validator {
         const lastFilled = slots.reduce((last, char, index) => (char ? index : last), -1);
         const positions: number[] = [];
         let text = '';
-        for (const maskChar of this.layout().chars) {
+        const { chars, optionalAt } = this.layout();
+        for (const [index, maskChar] of chars.entries()) {
+            // The optional part starts to show (its literals included) with its first character.
+            if (!fills && index >= optionalAt && positions.length > lastFilled) break;
             if (!(maskChar in this.definitions)) {
                 text += maskChar;
                 continue;
