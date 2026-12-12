@@ -29,8 +29,13 @@ export interface FormRendererContext {
     touchField(key: string): void;
     /** The form's UI strings in its language. */
     readonly strings: Signal<FormRendererLocale>;
-    /** Bumped when the value is replaced from outside, so controls that cannot be cleared are rebuilt. */
-    readonly generation: Signal<number>;
+    /**
+     * The build of one field's controls: it changes when the form is rebuilt (a
+     * new schema, a reset) or an outside write changes that field's value, so
+     * controls that cannot be cleared follow it. Other fields keep theirs, and
+     * their focus.
+     */
+    generationOf(key: string): string;
     /** The consumer's `uiFormField` templates, by field type. */
     readonly fieldTemplates: Signal<ReadonlyMap<string, TemplateRef<FormFieldTemplateContext>>>;
 }

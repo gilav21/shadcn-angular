@@ -244,18 +244,23 @@ describe('T-2 value', () => {
         host.value.set({ ...host.value(), dateOfBirth: '0050-03-01' });
         await settle();
         expect(controlIn('dateOfBirth', DatePickerComponent)[0].date()?.getFullYear()).toBe(50);
+        // A day that does not exist (a stale answer) shows no date, not the day it would roll over to.
+        host.value.set({ ...host.value(), dateOfBirth: '2026-02-31' });
+        await settle();
+        expect(controlIn('dateOfBirth', DatePickerComponent)[0].date()).toBeNull();
         expect(controlIn('skills', CheckboxComponent).map((box) => box.checked())).toEqual([false, false, true, false]);
         expect(controlIn('needsVisa', SwitchComponent)[0].checked()).toBe(false);
 
         // An equal copy, as a store or a spreading valueChange handler hands back, keeps the controls (and focus).
         const firstName = controlIn('firstName', InputComponent)[0];
+        const skills = controlIn('skills', CheckboxComponent)[0];
         host.value.set({ ...host.value() });
         await settle();
         expect(controlIn('firstName', InputComponent)[0]).toBe(firstName);
-        // So is a deep copy, its lists new arrays and its CV a copied file: a store that clones must not rebuild on every keystroke.
+        // A deep copy (a store that clones) rebuilds only what it changed, its copied CV: the field being typed in keeps its control.
         host.value.set(structuredClone(host.value()));
         await settle();
-        expect(controlIn('firstName', InputComponent)[0]).toBe(firstName);
+        expect([controlIn('firstName', InputComponent)[0], controlIn('skills', CheckboxComponent)[0]]).toEqual([firstName, skills]);
     });
 
     it('option values keep their type, and an outside write reaches radio, select, toggle group, tags and file controls', async () => {
@@ -283,6 +288,12 @@ describe('T-2 value', () => {
         host.value.set({ teamSize: 5, level: 1, days: [2], keywords: ['css', 'html'], cv: [letter] });
         await settle();
         expect(controlIn('teamSize', RadioGroupComponent)[0].value()).toBe('5');
+        // Cleared from outside, the radio (which cannot clear itself) is rebuilt with no choice.
+        host.value.set({ ...host.value(), teamSize: null });
+        await settle();
+        expect(controlIn('teamSize', RadioGroupComponent)[0].internalValue()).toBeNull();
+        host.value.set({ ...host.value(), teamSize: 5 });
+        await settle();
         expect(controlIn('level', SelectComponent)[0].value()).toBe(1);
         expect(controlIn('days', ToggleGroupComponent)[0].value()).toEqual(['2']);
         expect(controlIn('keywords', ChipListComponent)[0].chips()).toEqual(['css', 'html']);

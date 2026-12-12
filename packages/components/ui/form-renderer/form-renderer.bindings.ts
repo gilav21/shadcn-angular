@@ -71,10 +71,12 @@ export function isoDayToDate(value: unknown): Date | null {
     if (typeof value !== 'string') return null;
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     if (!match) return null;
+    const [year, month, day] = [Number(match[1]), Number(match[2]) - 1, Number(match[3])];
     // setFullYear, not the constructor: new Date(50, …) means 1950.
     const date = new Date(2000, 0, 1);
-    date.setFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-    return date;
+    date.setFullYear(year, month, day);
+    // A day that does not exist (31 February, a 13th month) is no date: rolled over, it lands in another month.
+    return date.getMonth() === month ? date : null;
 }
 
 /** The date picker's local `Date` as the form's `YYYY-MM-DD` value — the calendar day the user picked. */

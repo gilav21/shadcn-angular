@@ -82,7 +82,7 @@ rest of a shadcn-angular app, and Formly's custom-wrapper story is the
 | UC-11 | Accessibility: every control has a programmatic label (`for`/`id`), description and error linked via `aria-describedby`, `aria-invalid` and `aria-required`; required marker is not colour-only; error summary is announced; full keyboard use. |
 | UC-12 | Text in the schema may be a string or a `{ [locale]: string }` map, resolved by the renderer's `locale` (fallback `en`, then first key); RTL locales mirror the layout. |
 | UC-13 | **Custom mode:** `[fieldTypes]` registers custom types (`{ type, component, valueBinding, defaultValue? }`) rendered through `UiComponentOutletDirective`; `<ng-template uiFormField="rating" let-ctx>` overrides rendering of any type with a template (`ctx.value`, `ctx.setValue`, `ctx.errors`, `ctx.id`, `ctx.describedBy`); `<ui-form-renderer-actions>` replaces the submit/reset buttons. |
-| UC-14 | Responsive: columns collapse to one below `sm`; at 320 px nothing overflows; touch targets ≥ 44 px (inherited from controls); density via `--density-form`. |
+| UC-14 | Responsive: columns collapse to one below `sm`; at 320 px nothing overflows; touch targets ≥ 44 px (inherited from controls); density via `--density-form-renderer`. |
 | UC-15 | Performance: a 200-field schema with 50 conditional rules renders < 150 ms p95 and a keystroke re-evaluates rules/validation < 8 ms p95 (only dependent fields recompute). |
 
 ### 1.4 Explicitly out of scope
@@ -128,7 +128,7 @@ required fields), and a **Hebrew** contact form with `LocalizedText`.
 | T-13 | `label for/id, aria-describedby lists description + error ids, aria-required, error summary live region` | UC-11 | component |
 | T-14 | `he: LocalizedText resolves, fallback chain, layout mirrored` | UC-12 | browser |
 | T-15 | `custom field type via component (outlet) and via template; custom actions slot` | UC-13 | component |
-| T-16 | `320px no overflow; --density-form changes gaps (computed style)` | UC-14 | browser |
+| T-16 | `320px no overflow; --density-form-renderer changes gaps (computed style)` | UC-14 | browser |
 | T-17 | `perf: 200 fields / 50 rules render and keystroke budgets` (best of 3, logged) | UC-15 | browser, measured |
 | T-18 | Storybook: each fixture, every field type, errors shown, RTL, dark, custom types — axe clean | all | a11y |
 | T-19 | e2e harness `e2e/harness/form-renderer/` — consumer install; fill the job application incl. conditional field; submit; see value | UC-1, UC-5, UC-7 | e2e |
@@ -712,7 +712,7 @@ follow-up and the plural categories (task 6), both recorded above.
 - *Already in place from tasks 1–4, now tested:* `LocalizedText` resolves
   locale → `en` → first key (T-14 with `CONTACT_HE` in `he` and in `de`).
   The host's `dir` mirrors the layout: in Hebrew the first column is on the
-  right, measured. `--density-form` scales the gaps (T-16, computed style).
+  right, measured. `--density-form-renderer` scales the gaps (T-16, computed style).
 - *Bug found by T-16:* the stepped claim rendered 334 px wide at 320 px. The
   form's grid track was `auto`, so it grew to the stepper row's min-content,
   and the stepper's own `overflow-x-auto` never engaged. The form and nodes

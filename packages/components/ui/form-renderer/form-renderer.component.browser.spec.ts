@@ -157,14 +157,14 @@ describe('T-16 responsive and density', () => {
         }
     });
 
-    it('--density-form scales the gaps between fields', async () => {
+    it('--density-form-renderer scales the gaps between fields', async () => {
         await page.viewport(1024, 768);
         await render(JOB_APPLICATION);
         const nodes = root().querySelector<HTMLElement>('[data-slot="form-renderer-nodes"]')!;
         const sectionGrid = root().querySelector<HTMLElement>('[data-slot="form-renderer-grid"]')!;
         const base = [Number.parseFloat(getComputedStyle(nodes).rowGap), Number.parseFloat(getComputedStyle(sectionGrid).rowGap)];
         expect(base[0]).toBeGreaterThan(0);
-        root().querySelector<HTMLElement>('ui-form-renderer')!.style.setProperty('--density-form', '0.5');
+        root().querySelector<HTMLElement>('ui-form-renderer')!.style.setProperty('--density-form-renderer', '0.5');
         expect(Number.parseFloat(getComputedStyle(nodes).rowGap)).toBeCloseTo(base[0] / 2, 1);
         expect(Number.parseFloat(getComputedStyle(sectionGrid).rowGap)).toBeCloseTo(base[1] / 2, 1);
     });

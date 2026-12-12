@@ -8858,6 +8858,11 @@
               "description": ""
             },
             {
+              "name": "generation",
+              "type": "unknown",
+              "description": ""
+            },
+            {
               "name": "id",
               "type": "unknown",
               "description": ""
@@ -8897,6 +8902,11 @@
             },
             {
               "name": "errors",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "generation",
               "type": "unknown",
               "description": ""
             },

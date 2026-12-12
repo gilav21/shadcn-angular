@@ -1,5 +1,5 @@
 :host {
-    --_d: var(--density-form, var(--density, 1));
+    --_d: var(--density-form-renderer, var(--density, 1));
 }
 
 @layer components {

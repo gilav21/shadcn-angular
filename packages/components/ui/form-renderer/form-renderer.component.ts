@@ -141,7 +141,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     protected readonly parentDisabled = signal(false);
     readonly formDisabled = computed(() => this.disabled() || this.parentDisabled());
     private readonly rebuilds = signal(0);
-    readonly generation = this.rebuilds.asReadonly();
+    /** Per field: how many outside writes changed its value. */
+    private readonly fieldRebuilds = signal<ReadonlyMap<string, number>>(new Map());
     readonly strings = this.i18n.t;
     private readonly templates = contentChildren(FormFieldTemplateDirective);
     /** The last `uiFormField` template for a type wins. */
@@ -249,19 +250,15 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     /** An outside write is filled from defaults; controls that cannot be cleared (radio, file, tags) follow it only when rebuilt. */
     protected readonly rebuildOnOutsideWrite = effect(() => {
         const value = this.value();
-        // An equal copy (a store, a spread in a valueChange handler) is not a new value: rebuilding would drop focus.
-        if (this.produced !== undefined && sameValue(value, this.produced)) {
-            this.produced = value;
-            return;
-        }
-        const first = this.produced === undefined;
+        const shown = this.produced;
         this.produced = value;
-        if (first) return;
+        // An equal copy (a store, a spread in a valueChange handler) is not a new value: rebuilding would drop focus.
+        if (shown === undefined || sameValue(value, shown)) return;
         untracked(() => {
             // A later outside write is filled from defaults as the first value is; the schema effect alone never sees it.
             const compiled = this.compiled();
             if (compiled !== null) this.normalize(compiled);
-            this.rebuilds.update((count) => count + 1);
+            this.rebuildChanged(shown, this.value());
         });
     });
     protected readonly reportValidity = effect(() => {
@@ -285,6 +282,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     /** The live model of a field node, for the template. */
     protected modelOf(node: FormNode): FormFieldModel | undefined {
         return node.kind === 'field' ? this.models().get(node.key) : undefined;
+    }
+
+    generationOf(key: string): string {
+        return `${this.rebuilds()}.${this.fieldRebuilds().get(key) ?? 0}`;
     }
 
     setFieldValue(key: string, value: unknown): void {
@@ -469,6 +470,20 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         this.reset();
     }
 
+    /** Rebuilds the fields whose value an outside write changed from what they show: the others already show theirs, and keep their focus. */
+    private rebuildChanged(shown: unknown, written: unknown): void {
+        if (!isFormRecord(shown) || !isFormRecord(written)) {
+            this.rebuilds.update((count) => count + 1);
+            return;
+        }
+        const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter((key) => !sameEntry(shown[key], written[key]));
+        this.fieldRebuilds.update((builds) => {
+            const next = new Map(builds);
+            for (const key of changed) next.set(key, (next.get(key) ?? 0) + 1);
+            return next;
+        });
+    }
+
     /** Whether a value kept across a schema replace suits the new field: a control shows nothing it cannot read, and `required` must not pass on it. */
     private carries(compiled: CompiledFormSchema, key: string, value: unknown): boolean {
         const field = compiled.byKey.get(key);
@@ -510,33 +525,23 @@ function focusWithin(root: Element | null): boolean {
     return false;
 }
 
-/** Same keys holding the same values; a deep copy (a store that clones) is the same value. */
+/** Same keys holding the same values, each compared by {@link sameEntry}. */
 function sameValue(a: unknown, b: unknown): boolean {
     // A binding may hand over null or undefined: equal only to itself.
     if (!isFormRecord(a) || !isFormRecord(b)) return a === b;
-    return sameData(a, b);
-}
-
-/** Equal data: lists item by item, plain objects key by key, files by what a copy keeps; anything else (a Date) by identity. */
-function sameData(a: unknown, b: unknown): boolean {
-    if (Object.is(a, b)) return true;
-    if (a instanceof Blob && b instanceof Blob) return sameFile(a, b);
-    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => sameData(item, b[index]));
-    if (!isPlainRecord(a) || !isPlainRecord(b)) return false;
     const keys = Object.keys(a);
-    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]));
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameEntry(a[key], b[key]));
 }
 
-/** A copied file (structuredClone, IndexedDB) is a new object with the same name, date, size and type. */
-function sameFile(a: Blob, b: Blob): boolean {
-    const stamp = (blob: Blob): string => (typeof File === 'function' && blob instanceof File ? `${blob.name}|${blob.lastModified}` : '');
-    return a.size === b.size && a.type === b.type && stamp(a) === stamp(b);
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-    if (typeof value !== 'object' || value === null) return false;
-    const prototype: unknown = Object.getPrototypeOf(value);
-    return prototype === Object.prototype || prototype === null;
+/**
+ * One field's value unchanged: the same value, or a list of the same items (a
+ * copied list, as a store or a spread hands back). Nothing deeper, as a value
+ * may hold a cycle, and nothing by its looks: two files of one name and size
+ * may differ, so a copied file is a new value.
+ */
+function sameEntry(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => Object.is(item, b[index]));
 }
 
 function isFormRecord(value: unknown): value is FormValue {
