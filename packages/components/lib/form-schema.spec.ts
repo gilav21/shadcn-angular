@@ -356,6 +356,14 @@ describe('defaults, visibility and pruning', () => {
         expect(codes(validateFormValue(schema, { 'address.city': 'Haifa', 'שם': '' }))).toEqual({ 'שם': ['required'] });
         expect(validateFormValue(schema, { 'address.city': 'Haifa', 'שם': 'נועה' })).toEqual({});
         expect(formFields(schema).map((f) => f.key)).toEqual(['address.city', 'שם']);
+
+        // So are names Object.prototype defines: a missing one is empty, never the inherited function.
+        const site = single(
+            field({ key: 'constructor', type: 'text', validators: [{ kind: 'required' }] }),
+            field({ key: 'licence', type: 'text', visibleWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'constructor', operator: 'isNotEmpty' }] } }),
+        );
+        expect(codes(validateFormValue(site, {}))).toEqual({ constructor: ['required'] });
+        expect([...visibleFieldKeys(site, {})]).toEqual(['constructor']);
     });
 
     it('resolveLocalizedText: the locale, its language, then en, then the first key', () => {

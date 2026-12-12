@@ -86,7 +86,12 @@ const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabind
     host: { class: 'block', '[attr.dir]': 'dir()' },
 })
 export class FormRendererComponent implements FormRendererContext, ControlValueAccessor {
-    /** The form to render. A schema with mistakes shows the dev panel listing them instead of the form. */
+    /**
+     * The form to render. A schema with mistakes shows the dev panel listing them instead of the form.
+     * A new schema object is a new form, even when equal: a stepped form returns to its first step
+     * and fields are untouched again. For labels in several languages, give `LocalizedText` and switch
+     * `locale`: that needs no new schema.
+     */
     readonly schema = input.required<FormSchema>();
     /** The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults. */
     readonly value = model<FormValue>({});

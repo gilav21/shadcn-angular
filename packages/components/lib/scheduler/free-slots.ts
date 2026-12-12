@@ -150,7 +150,8 @@ function calendarsOf<T>(options: CalendarSource<T>, keys: readonly string[], blo
 /** Whether `slot` misses every busy interval and, with windows, lies inside one. */
 function isFree(slot: Interval, busy: readonly Interval[], windows: readonly Interval[] | undefined): boolean {
     const next = firstEndingAfter(busy, slot.start);
-    if (next !== undefined && next.start < slot.end) return false;
+    // `<= slot.start` adds only the instant of a zero-length slot (a deadline): a booking that starts at it holds it, as the overlap measures count it.
+    if (next !== undefined && (next.start <= slot.start || next.start < slot.end)) return false;
     if (windows === undefined) return true;
     const opening = firstEndingAfter(windows, slot.start);
     return opening !== undefined && opening.start <= slot.start && opening.end >= slot.end;

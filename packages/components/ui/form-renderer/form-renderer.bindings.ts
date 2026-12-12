@@ -70,13 +70,17 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 export function isoDayToDate(value: unknown): Date | null {
     if (typeof value !== 'string') return null;
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+    if (!match) return null;
+    // setFullYear, not the constructor: new Date(50, …) means 1950.
+    const date = new Date(2000, 0, 1);
+    date.setFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return date;
 }
 
 /** The date picker's local `Date` as the form's `YYYY-MM-DD` value — the calendar day the user picked. */
 export function dateToIsoDay(date: Date | null): string | null {
     if (!date || Number.isNaN(date.getTime())) return null;
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** The control-side key of an option: the radio and toggle groups hold strings. */

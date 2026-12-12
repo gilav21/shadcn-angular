@@ -233,6 +233,15 @@ describe('T-2 value', () => {
         expect(nativeIn('firstName').value).toBe('Grace');
         expect(nativeIn('yearsExperience').value).toBe('7');
         expect(controlIn('dateOfBirth', DatePickerComponent)[0].date()).toEqual(new Date(1985, 5, 1));
+        // A year before 1000 (an archive's dates) keeps its own four digits both ways.
+        const early = new Date(2000, 0, 1);
+        early.setFullYear(999, 5, 5);
+        controlIn('dateOfBirth', DatePickerComponent)[0].dateChange.emit(early);
+        await settle();
+        expect(host.value()['dateOfBirth']).toBe('0999-06-05');
+        host.value.set({ ...host.value(), dateOfBirth: '0050-03-01' });
+        await settle();
+        expect(controlIn('dateOfBirth', DatePickerComponent)[0].date()?.getFullYear()).toBe(50);
         expect(controlIn('skills', CheckboxComponent).map((box) => box.checked())).toEqual([false, false, true, false]);
         expect(controlIn('needsVisa', SwitchComponent)[0].checked()).toBe(false);
 

@@ -128,6 +128,7 @@ describe('item types', () => {
         // A field named after an Object.prototype member is written only when the form value holds it.
         const site = { ...shiftType, form: { version: 1, nodes: [{ kind: 'field', key: 'constructor', type: 'text', label: 'Constructor' }] } };
         expect(applyFormValue(shift, {}, site, shiftAdapter, ROSTER_ZONE)).toEqual(shift);
+        expect(applyFormValue(shift, itemFormValue(shift, site), site, shiftAdapter, ROSTER_ZONE)).toEqual({ ...shift, constructor: undefined });
     });
 
     it('T-7: custom toFormValue / fromFormValue hooks map anything else', () => {

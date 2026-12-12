@@ -92,8 +92,12 @@ export function formFieldKeys(form: unknown): string[] {
 export function itemFormValue<T>(item: T, type: SchedulerItemType<T> | undefined): Record<string, unknown> {
     if (type?.toFormValue) return type.toFormValue(item);
     const record = item as Record<string, unknown>;
-    return Object.fromEntries(formFieldKeys(type?.form).map(key => [key, record[key]]));
+    return Object.fromEntries(formFieldKeys(type?.form).map(key => [key, propertyOf(record, key)]));
 }
+
+/** `record[key]`, but a name `Object.prototype` defines (`constructor`) only when the item owns it: a class item's own getters still read. */
+const propertyOf = (record: Record<string, unknown>, key: string): unknown =>
+    key in Object.prototype && !Object.hasOwn(record, key) ? undefined : record[key];
 
 /**
  * Property values from form values: the type's `fromFormValue`, or the values

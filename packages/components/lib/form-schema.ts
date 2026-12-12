@@ -513,6 +513,15 @@ export interface FormFieldState {
 }
 
 /**
+ * `value[key]`, except that a name `Object.prototype` defines (`constructor`,
+ * `toString`) reads as `undefined` unless the record owns it: a missing field
+ * is never an inherited function, which no check would call empty.
+ */
+export function formFieldValue(value: Readonly<Record<string, unknown>>, key: string): unknown {
+    return key in Object.prototype && !Object.hasOwn(value, key) ? undefined : value[key];
+}
+
+/**
  * The reader every rule evaluates through: a field's value while it is
  * visible, `undefined` while it is hidden. Exported so a renderer building one
  * `computed()` per field uses the very same rule as {@link evaluateFormState}.
@@ -554,7 +563,7 @@ export function evaluateFormState(compiled: CompiledFormSchema, value: FormValue
         visible.set(key, result);
         return result;
     };
-    const read = visibleValueReader(isVisible, (key) => value[key]);
+    const read = visibleValueReader(isVisible, (key) => formFieldValue(value, key));
     const states = new Map<string, FormFieldState>();
     for (const field of compiled.fields) {
         states.set(field.node.key, fieldRuleState(field, isVisible(field.node.key), read));
@@ -830,7 +839,7 @@ export function validateFormValue(schema: FormSchema, value: FormValue, options:
         return visibleOnly;
     };
     for (const field of compiled.fields) {
-        const list = validateFieldValue(field, states.get(field.node.key) as FormFieldState, { value: value[field.node.key], form }, options);
+        const list = validateFieldValue(field, states.get(field.node.key) as FormFieldState, { value: formFieldValue(value, field.node.key), form }, options);
         if (list.length > 0) errors[field.node.key] = list;
     }
     return errors;

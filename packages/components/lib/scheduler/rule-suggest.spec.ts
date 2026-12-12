@@ -125,6 +125,9 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         expect(suggestFixes({ state: clinicState([blocking]), occurrence: shared, violation: refused.refusedBy[0], keys: ['dr-c', 'dr-d'], range: day }).keys).toEqual(['dr-c', 'dr-d']);
         // A zero-length item (a deadline) is offered instants.
         const instant = { ...occurrence, end: occurrence.start };
+        // A doctor whose visit starts at that instant holds it.
+        const startsThen = clinicState([blocking], [...CLINIC_APPOINTMENTS, visit('c1', 'dr-c', 7, 9, 5)], { keys: doctors });
+        expect(suggestFixes({ state: startsThen, occurrence: instant, violation: refused.refusedBy[0], range: day }).keys).toEqual(['dr-b']);
         expect(suggestFixes({ state, occurrence: instant, violation: refused.refusedBy[0], n: 2, range: day }).times.map(slot => [slot.start, slot.end])).toEqual([[jerusalem(7, 8, 30), jerusalem(7, 8, 30)], [jerusalem(7, 10), jerusalem(7, 10)]]);
     });
 });

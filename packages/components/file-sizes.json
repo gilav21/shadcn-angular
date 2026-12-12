@@ -2642,8 +2642,8 @@
       "lines": 50
     },
     "form-renderer/form-renderer.bindings.ts": {
-      "bytes": 4499,
-      "lines": 94
+      "bytes": 4666,
+      "lines": 98
     },
     "form-renderer/form-renderer.component.browser.spec.ts": {
       "bytes": 7917,
@@ -2658,12 +2658,12 @@
       "lines": 72
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 53405,
-      "lines": 1007
+      "bytes": 53937,
+      "lines": 1016
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 22920,
-      "lines": 485
+      "bytes": 23179,
+      "lines": 490
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3357,
@@ -7400,12 +7400,12 @@
       "lines": 27
     },
     "form-schema.spec.ts": {
-      "bytes": 40668,
-      "lines": 616
+      "bytes": 41253,
+      "lines": 624
     },
     "form-schema.ts": {
-      "bytes": 57324,
-      "lines": 1182
+      "bytes": 57781,
+      "lines": 1191
     },
     "grapheme.ts": {
       "bytes": 2422,
@@ -7872,8 +7872,8 @@
       "lines": 94
     },
     "scheduler/free-slots.ts": {
-      "bytes": 9886,
-      "lines": 205
+      "bytes": 10069,
+      "lines": 206
     },
     "scheduler/ics.spec.ts": {
       "bytes": 27523,
@@ -7888,12 +7888,12 @@
       "lines": 25
     },
     "scheduler/item-types.spec.ts": {
-      "bytes": 10182,
-      "lines": 148
+      "bytes": 10328,
+      "lines": 149
     },
     "scheduler/item-types.ts": {
-      "bytes": 8176,
-      "lines": 167
+      "bytes": 8496,
+      "lines": 171
     },
     "scheduler/layout.spec.ts": {
       "bytes": 13479,
@@ -7992,8 +7992,8 @@
       "lines": 373
     },
     "scheduler/rule-suggest.spec.ts": {
-      "bytes": 14389,
-      "lines": 130
+      "bytes": 14723,
+      "lines": 133
     },
     "scheduler/rule-suggest.ts": {
       "bytes": 7069,
