@@ -122,9 +122,12 @@ describe('defineSchedulerAdapter', () => {
         const day: SchedulerEvent = { id: 'd', title: 'Offsite', start: '2026-03-02', end: '2026-03-03', timeZone: 'America/New_York' };
         expect(SCHEDULER_EVENT_ADAPTER.write(day, { start: SCHEDULER_EVENT_ADAPTER.start(day, 'Asia/Jerusalem') }, 'Asia/Jerusalem')).toEqual(day);
         expect(SCHEDULER_EVENT_ADAPTER.write(day, { timeZone: 'Asia/Tokyo' }, 'Asia/Jerusalem')).toEqual({ ...day, timeZone: 'Asia/Tokyo' });
-        // Turned timed, a date-only item stores date-times: a date cannot hold 09:00.
+        // Turned timed, a date-only item stores floating date-times (a date's timed form): a date cannot hold 09:00.
         const timed = SCHEDULER_EVENT_ADAPTER.write(day, { allDay: false, start, end: start + HOUR }, 'Asia/Jerusalem');
-        expect([timed.start, timed.end, timed.allDay]).toEqual(['2026-03-02T09:00:00-05:00', '2026-03-02T10:00:00-05:00', false]);
+        expect([timed.start, timed.end, timed.allDay]).toEqual(['2026-03-02T09:00:00', '2026-03-02T10:00:00', false]);
+        // Or made timed first, by the flag alone, and moved later: a timed item never stores a date.
+        const untoggled = SCHEDULER_EVENT_ADAPTER.write(day, { allDay: false }, 'Asia/Jerusalem');
+        expect(SCHEDULER_EVENT_ADAPTER.write(untoggled, { start, end: start + HOUR }, 'Asia/Jerusalem')).toMatchObject({ start: '2026-03-02T09:00:00', end: '2026-03-02T10:00:00' });
         // Turned all-day, a date-time keeps its form (a timestamp column): the allDay flag carries the kind.
         const newYorkMidnight = Date.parse('2026-03-02T05:00:00Z');
         expect(SCHEDULER_EVENT_ADAPTER.write(meeting, { allDay: true, start: newYorkMidnight, end: newYorkMidnight + 24 * HOUR }, 'Asia/Jerusalem'))

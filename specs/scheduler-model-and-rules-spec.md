@@ -2741,3 +2741,17 @@ zero-length day. The rule now:
 - the zone guard refuses only a change of the zone the series is read in, or
   the loss of a zoned series' zone. An unzoned series re-sent the calendar's
   zone is no change.
+
+**Round 21: the guard reads the edited occurrence.** The rule that replaces
+the round 17–20 guards:
+- An occurrence edit's `timeZone` / `allDay` equal to what that occurrence
+  holds is dropped from the write: an override's own values, else the
+  series'. An unzoned item re-sent the calendar's zone counts as equal, so a
+  no-op never pins a zone.
+- A real change is refused for `all` and `following`.
+- For `this`, a zone change is refused on an all-day or unzoned series, whose
+  recurrence ids (dates, floating times) name an occurrence only in the zone
+  the series is read in (`FIXED_ZONE_REFUSED`).
+- A timed item never stores a date. A date-only time it writes becomes a
+  floating date-time (a date's timed form), whether the write or an earlier
+  one made it timed.

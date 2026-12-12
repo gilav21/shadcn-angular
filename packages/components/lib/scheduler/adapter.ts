@@ -102,7 +102,7 @@ export interface SchedulerWrite<T> {
     id?: string;
     start?: number;
     end?: number;
-    /** Turning an item stored as dates timed stores the ISO times in the same write as date-times; any other form is kept. */
+    /** A timed item writes a time stored as a date as a floating date-time instead; any other form is kept, and this flag carries the kind. */
     allDay?: boolean;
     /**
      * The item's new zone (`null`: none). Times in the same write are stored
@@ -348,6 +348,9 @@ const NEW_TIME: Readonly<Record<SchedulerTimeShape, NewTime>> = {
     iso: (epoch, zone) => writeIso(epoch, `2000-01-01T00:00:00${offsetText(zoneOffset(epoch, zone), true)}`, zone, zone),
 };
 
+/** The form of a floating date-time: read in the item's zone, else the calendar's, as a date is. */
+const FLOATING_SAMPLE = '2000-01-01T00:00:00';
+
 const dateOnly: NewTime = (epoch, zone) => writeIso(epoch, '2000-01-01', zone, undefined);
 
 /** All-day items get a date in either ISO shape. */
@@ -537,10 +540,9 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         const itemZone = changes.timeZone === undefined ? this.timeZone(item) : (changes.timeZone ?? undefined);
         const readZone = itemZone ?? zone ?? 'UTC';
         const plain = (epoch: number, original: TimeValue): TimeValue => writerFor(original)(epoch, original, readZone, itemZone);
-        // A date cannot hold a time of day: an item made timed writes date-times where it stored dates. Any other form is kept, and allDay carries the kind.
-        const toTimed = changes.allDay === false && this.allDay(item);
-        const isoShape = this.config.timeShape === 'iso-utc' ? 'iso-utc' : 'iso';
-        const shaped = (epoch: number, original: TimeValue): TimeValue => (toTimed && isDateOnly(original) ? newTime(epoch, isoShape, readZone, false) : plain(epoch, original));
+        // A date cannot hold a time of day: a timed item writes a floating date-time (a date's timed form) where it stored a date. Any other form is kept, and allDay carries the kind.
+        const timed = !(changes.allDay ?? this.allDay(item));
+        const shaped = (epoch: number, original: TimeValue): TimeValue => plain(epoch, timed && isDateOnly(original) ? FLOATING_SAMPLE : original);
         if (changes.id !== undefined) patch.id = changes.id;
         this.timesPatch(item, changes, patch, shaped, readZone);
         if (changes.allDay !== undefined) patch.allDay = changes.allDay;
