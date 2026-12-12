@@ -493,7 +493,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.dragCleanup?.();
         this.dragCleanup = onPointerDrag(
             (moveX, moveY) => {
-                if (this.isDragging) this.updateFromAreaPosition(moveX, moveY);
+                if (this.isDragging && !this.isDisabled()) this.updateFromAreaPosition(moveX, moveY);
             },
             () => {
                 this.isDragging = false;
@@ -536,7 +536,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     /**
      * Applies text typed into the hex field. Anything `parseColor` rejects is ignored silently, leaving the previous colour — so partially typed values do not flash. Accepts any CSS colour, not just hex.
-     * The text stays as typed until {@link commitField}. A 4-digit `#rgba` shorthand waits for it too: it is also the start of `#rrggbb`, and would send a transparent colour mid-word. Closing the popover with Escape abandons it.
+     * The text stays as typed until {@link commitField}. A 4-digit `#rgba` shorthand waits for it too: it is also the start of `#rrggbb`, and would send a transparent colour mid-word. A close that never takes focus off the field (Escape, dismiss on scroll) abandons it.
      */
     onHexInput(value: string): void {
         const parsed = /^#?[\da-f]{4}$/i.test(value.trim()) ? null : parseColor(value);
@@ -559,6 +559,17 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         if (this.currentColor() !== before) event.preventDefault();
     }
 
+    /**
+     * Holds a number field to 0..max: `ui-input` forwards no `min`/`max`, so the arrow keys run past them, and a
+     * clamped value equal to the one already bound is never written back.
+     */
+    protected keepInRange(event: Event, max: number): void {
+        const field = event.target as HTMLInputElement;
+        const value = Number(field.value);
+        const held = Math.max(0, Math.min(max, value));
+        if (field.value !== '' && held !== value) field.value = String(held);
+    }
+
     /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */
     onRgbChange(channel: 'r' | 'g' | 'b', input: number | string): void {
         this.editChannel(channel, input, 255, value => ({ ...this.rgb(), [channel]: Math.round(value) }));
@@ -578,13 +589,10 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     private editChannel(field: DraftField, input: number | string, max: number, toRgb: (value: number, base: HSL) => RGB): void {
         const previous = this.draft();
         const base = previous?.field === field ? previous.base : this.hsl();
-        let text = String(input);
+        const text = String(input);
         if (text !== '') {
-            const typed = Number(text);
-            const value = Math.max(0, Math.min(max, typed));
+            const value = Math.max(0, Math.min(max, Number(text)));
             this.applyRgba({ ...toRgb(value, base), a: this.alphaValue() });
-            // Out of range can never grow into a valid entry, so the field shows the limit at once (arrow keys ignore min/max).
-            if (value !== typed) text = String(value);
         }
         this.draft.set({ field, text, base });
     }
@@ -610,7 +618,12 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     /** Applies a colour sampled by the eyedropper, recording it in recents like a preset pick. Cancelling the eyedropper never reaches here, so the previous colour stands. */
     onEyedropperPick(hex: string): void {
-        this.selectPreset(hex);
+        this.applyLatePick(hex);
+    }
+
+    /** A pick that resolves after its click (eyedropper, image decode) is dropped if the picker was disabled meanwhile. */
+    private applyLatePick(hex: string): void {
+        if (!this.isDisabled()) this.selectPreset(hex);
     }
 
     /** Opens the OS file dialog for image extraction by clicking the hidden file input. Must be called from a user gesture or the browser blocks it. */
@@ -636,7 +649,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
             const hexPalette = paletteToHex(palette, this.alpha());
             this.extractedPalette.set(hexPalette);
             if (hexPalette.length > 0) {
-                this.selectPreset(hexPalette[0]);
+                this.applyLatePick(hexPalette[0]);
             }
         } catch {
             this.extractedPalette.set([]);

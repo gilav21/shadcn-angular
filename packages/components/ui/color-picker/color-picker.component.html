@@ -39,7 +39,7 @@
 
       <div
         #colorArea
-        class="relative h-32 w-full cursor-crosshair rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        class="relative h-32 w-full cursor-crosshair rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
         style="touch-action: none"
         [style.background]="areaBackground()"
         [attr.tabindex]="isDisabled() ? -1 : 0"
@@ -73,7 +73,7 @@
           (input)="onHueChange($event)"
           [disabled]="isDisabled()"
           [attr.aria-label]="t().hue"
-          class="w-full h-3 rounded-md cursor-pointer appearance-none"
+          class="w-full h-3 rounded-md cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50"
           [style.background]="hueGradient"
         />
       </div>
@@ -92,7 +92,7 @@
               (input)="onAlphaChange($event)"
               [disabled]="isDisabled()"
               [attr.aria-label]="t().alpha"
-              class="absolute inset-0 w-full h-3 rounded-md cursor-pointer appearance-none"
+              class="absolute inset-0 w-full h-3 rounded-md cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50"
               [style.background]="alphaGradient()"
             />
           </div>
@@ -307,6 +307,7 @@
                     (ngModelChange)="onRgbChange('r', $event)"
                     (focusout)="commitField()"
                     [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 255)"
                     [ariaLabel]="t().red"
                     class="h-8 text-xs"
                   />
@@ -321,6 +322,7 @@
                     (ngModelChange)="onRgbChange('g', $event)"
                     (focusout)="commitField()"
                     [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 255)"
                     [ariaLabel]="t().green"
                     class="h-8 text-xs"
                   />
@@ -335,6 +337,7 @@
                     (ngModelChange)="onRgbChange('b', $event)"
                     (focusout)="commitField()"
                     [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 255)"
                     [ariaLabel]="t().blue"
                     class="h-8 text-xs"
                   />
@@ -369,6 +372,7 @@
                     (ngModelChange)="onHslHueChange($event)"
                     (focusout)="commitField()"
                     [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 360)"
                     [ariaLabel]="t().hue"
                     class="h-8 text-xs"
                   />
@@ -383,6 +387,7 @@
                     (ngModelChange)="onHslChange('s', $event)"
                     (focusout)="commitField()"
                     [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 100)"
                     [ariaLabel]="t().saturation"
                     class="h-8 text-xs"
                   />
@@ -397,6 +402,7 @@
                     (ngModelChange)="onHslChange('l', $event)"
                     (focusout)="commitField()"
                     [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 100)"
                     [ariaLabel]="t().lightness"
                     class="h-8 text-xs"
                   />

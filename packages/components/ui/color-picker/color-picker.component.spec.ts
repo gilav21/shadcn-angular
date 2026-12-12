@@ -210,8 +210,12 @@ describe('ColorPickerComponent', () => {
             await leave(fixture, lightness);
             expect(lightness.value).toBe('40');
 
-            // Past the range, as the arrow keys step: the limit shows at once, so the next press moves the colour.
+            // The arrow keys step past the range: every press, not only the first, has to come back to the limit.
             await retype(fixture, lightness, '101');
+            expect(lightness.value).toBe('100');
+            lightness.value = '101';
+            lightness.dispatchEvent(new Event('input', { bubbles: true }));
+            await settle(fixture);
             expect(lightness.value).toBe('100');
             expect(host.color()).toBe('#ffffff');
         });
@@ -262,6 +266,23 @@ describe('ColorPickerComponent', () => {
             expect(enabled).toEqual(['hex', 'rgb', 'hsl', 'Copy hex']);
             const area = fixture.nativeElement.querySelector('[role="slider"]') as HTMLElement;
             expect([area.getAttribute('tabindex'), area.getAttribute('aria-disabled')]).toEqual(['-1', 'true']);
+        });
+
+        it('drops a drag and an eyedropper pick that are still running when it is disabled', async () => {
+            const picker = await openAndGetPicker(fixture);
+            const area = stubAreaRect(picker);
+            area.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 }));
+            await settle(fixture);
+            const atPress = host.color();
+            host.disabled.set(true);
+            await settle(fixture);
+
+            window.dispatchEvent(new MouseEvent('mousemove', { clientX: 200, clientY: 0, buttons: 1 }));
+            picker.onEyedropperPick('#112233');
+            window.dispatchEvent(new MouseEvent('mouseup'));
+            await settle(fixture);
+
+            expect(host.color()).toBe(atPress);
         });
 
         it('writes a preset, a hex input and RGB channels to the bound model, and clamps RGB to 0..255', async () => {
