@@ -523,6 +523,11 @@ describe('ContextMenu as a keyboard menu', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         await settle();
+        // Initial focus takes two animation frames, which a loaded machine can stretch past the pause above. A test
+        // that holds the frames back itself (a mocked requestAnimationFrame) has none to wait for.
+        if (!vi.isMockFunction(globalThis.requestAnimationFrame)) {
+            await expect.poll(() => document.activeElement?.closest('[role="menu"]') ?? null).not.toBeNull();
+        }
         return fixture;
     }
 
