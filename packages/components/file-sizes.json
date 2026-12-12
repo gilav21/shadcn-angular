@@ -1198,16 +1198,16 @@
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 20537,
+      "bytes": 20557,
       "lines": 471
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 54718,
-      "lines": 1207
+      "bytes": 57045,
+      "lines": 1256
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 35616,
-      "lines": 798
+      "bytes": 36450,
+      "lines": 821
     },
     "color-picker/color-picker.locales.ts": {
       "bytes": 30521,
@@ -3626,7 +3626,7 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 46920,
+      "bytes": 47012,
       "lines": 990
     },
     "magnetic.directive.spec.ts": {
