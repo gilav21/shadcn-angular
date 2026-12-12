@@ -39,5 +39,6 @@ export interface QueryValueEditorContext {
 export class QueryValueEditorDirective {
     /** The field type this template edits. */
     readonly type = input.required<string>({ alias: 'uiQueryValueEditor' });
+    /** The projected template that edits a value of {@link type}. */
     readonly template = inject<TemplateRef<{ $implicit: QueryValueEditorContext }>>(TemplateRef);
 }

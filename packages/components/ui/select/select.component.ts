@@ -1,6 +1,8 @@
 import {
     ChangeDetectionStrategy,
     Component,
+    afterRenderEffect,
+    contentChildren,
     effect,
     ElementRef,
     forwardRef,
@@ -8,20 +10,31 @@ import {
     InjectionToken,
     input,
     model,
-    OnDestroy,
     computed,
     signal,
+    Signal,
     ViewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
+import { jumpIndex, Typeahead } from '../../lib/typeahead';
 
 export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
+
+/** What a projected `<ui-select-item>` tells the select about itself, so the select can query its items in template order. */
+export interface SelectItemRef {
+    readonly value: Signal<string>;
+    readonly disabled: Signal<boolean>;
+    readonly element: HTMLElement;
+}
+
+export const SELECT_ITEM = new InjectionToken<SelectItemRef>('SELECT_ITEM');
 
 /**
  * Scrolls `list` — and only `list` — until `option` is no longer hidden below
@@ -34,6 +47,16 @@ export const SELECT = new InjectionToken<SelectComponent<unknown>>('SELECT');
 export function revealSelectOption(list: HTMLElement, option: HTMLElement): void {
     const listBottom = list.getBoundingClientRect().top + list.clientTop + list.clientHeight;
     list.scrollTop += Math.max(0, option.getBoundingClientRect().bottom - listBottom);
+}
+
+/** Whether a projected `<ui-select-item>` is marked disabled (it carries `data-disabled`). */
+export function isSelectItemDisabled(item: HTMLElement): boolean {
+    return item.dataset['disabled'] !== undefined;
+}
+
+/** The visible text of a projected `<ui-select-item>`, whitespace collapsed. */
+export function selectItemText(item: HTMLElement): string {
+    return (item.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
 @Component({
@@ -123,7 +146,7 @@ export function revealSelectOption(list: HTMLElement, option: HTMLElement): void
         { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SelectComponent), multi: true }
     ],
 })
-export class SelectComponent<T = string> implements OnDestroy, ControlValueAccessor {
+export class SelectComponent<T = string> implements ControlValueAccessor {
     /** Extra classes merged onto the element this component renders, after its built-in styling. */
     readonly class = input('');
     readonly classes = computed(() => cn('relative inline-block', this.class()));
@@ -238,6 +261,8 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      * User picks write both, so `value` is the one that emits, exactly once.
      */
     internalValue = signal<T | undefined>(undefined);
+    /** Bumped when the selected item's text changes, so {@link itemLabel} re-reads it. */
+    private readonly labelVersion = signal(0);
     open = signal(false);
     focusedIndex = signal(0);
 
@@ -267,16 +292,20 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     });
 
     private readonly itemElements = new Map<string, HTMLElement>();
+    /**
+     * The projected items in template order, including ones added or moved
+     * later. While the popup is closed the items are detached from the page, so
+     * the DOM cannot say what comes first; the query can.
+     */
+    private readonly items = contentChildren(SELECT_ITEM, { descendants: true });
+
+    /**
+     * Type-to-find state, shared by the closed trigger and the open list so a
+     * search started on one carries on in the other.
+     */
+    readonly typeahead = new Typeahead();
 
     @ViewChild('contentEl') contentEl?: ElementRef<HTMLElement>;
-
-    private readonly clickListener = (event: MouseEvent): void => {
-        // Only an open select reacts: closing marks the control touched, and a
-        // click elsewhere must not do that to a select nobody opened.
-        if (this.open() && !this.el.nativeElement.contains(event.target)) {
-            this.close();
-        }
-    };
 
     readonly triggerClasses = computed(() => cn(
         'border-input data-[placeholder]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50',
@@ -294,7 +323,9 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     ));
 
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
+        // Only an open select reacts: closing marks the control touched, and a
+        // click elsewhere must not do that to a select nobody opened.
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement), () => this.close());
 
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {
@@ -317,6 +348,17 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
             if (val !== undefined) {
                 this.internalValue.set(val);
             }
+        });
+
+        // After render, because an item's required `value` input is not bound before it.
+        afterRenderEffect((onCleanup) => {
+            const selected = this.items().find(item => item.value() === String(this.internalValue()));
+            if (!selected || typeof MutationObserver === 'undefined') return;
+            const observer = new MutationObserver(() => this.labelVersion.update(version => version + 1));
+            observer.observe(selected.element, { childList: true, characterData: true, subtree: true });
+            onCleanup(() => observer.disconnect());
+            // Text rendered between the first read and the observer attaching.
+            this.labelVersion.update(version => version + 1);
         });
 
         effect(() => {
@@ -352,10 +394,6 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         } else {
             contentEl.focus({ preventScroll: true });
         }
-    }
-
-    ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
     }
 
     /** Label shown for an option, via {@link displayWith}. */
@@ -458,11 +496,20 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      * and close.
      */
     private commit(val: T): void {
+        this.pick(val);
+        this.restoreFocusFromPanel();
+        this.close();
+    }
+
+    /**
+     * Stores and publishes a pick without leaving the control: typing on the
+     * closed trigger changes the value as it goes, and the control is touched
+     * only when focus leaves it.
+     */
+    private pick(val: T): void {
         this.internalValue.set(val);
         this.value.set(val);
         this._onChange(val);
-        this.restoreFocusFromPanel();
-        this.close();
     }
 
     /**
@@ -489,6 +536,18 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     /** Undoes {@link registerItem} when a projected item is destroyed. */
     unregisterItem(value: string): void {
         this.itemElements.delete(value);
+    }
+
+    /**
+     * The visible text of the projected item with this `value`, or `undefined`
+     * when there is none or it has no text (an icon-only row). Reactive to items
+     * coming and going and to the selected item's own text changing (an icon-only
+     * row whose label renders late, a translated or async label).
+     */
+    itemLabel(value: unknown): string | undefined {
+        this.labelVersion();
+        const item = this.items().find(candidate => candidate.value() === String(value));
+        return (item && selectItemText(item.element)) || undefined;
     }
 
     /**
@@ -532,7 +591,7 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
      * {@link isDisabled}.
      */
     onTriggerKeyDown(event: KeyboardEvent): void {
-        if (this.isDisabled()) return;
+        if (this.isDisabled() || this.typeaheadFromTrigger(event)) return;
 
         switch (event.key) {
             case 'Enter':
@@ -545,6 +604,36 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
                 }
                 break;
         }
+    }
+
+    /**
+     * Typing on the closed trigger picks the row whose label starts with what
+     * was typed, as a native `<select>` does, in data-driven and projected mode
+     * alike. Returns `true` when the key was typing and is consumed; an open
+     * select leaves typing to its list.
+     */
+    typeaheadFromTrigger(event: KeyboardEvent): boolean {
+        if (this.open()) return false;
+        const rows = this.isDataDriven()
+            ? this.options().map(option => ({
+                value: this.getValue(option) as T,
+                label: this.getDisplayValue(option),
+                disabled: this.isOptionDisabled(option),
+            }))
+            : this.items().map(item => ({
+                value: item.value() as T,
+                label: selectItemText(item.element),
+                disabled: item.disabled(),
+            }));
+        const selected = this.internalValue();
+        // Projected values are always strings, whatever a form control wrote.
+        const isSelected = (value: T): boolean => (this.isDataDriven() ? value === selected : selected !== undefined && String(value) === String(selected));
+        const current = rows.findIndex(row => isSelected(row.value));
+        const target = this.typeahead.handle(event, rows.map(row => row.label), current, i => !rows[i].disabled);
+        if (target === null) return false;
+        event.preventDefault();
+        if (target >= 0) this.pick(rows[target].value);
+        return true;
     }
 
     private findNextEnabledIndex(startIndex: number, direction: 1 | -1): number {
@@ -582,18 +671,33 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         if (option !== undefined) this.selectOption(option);
     }
 
+    /** Typing, Home, End, PageUp and PageDown move the highlight; `true` when the key was one of them. */
+    private moveByKey(event: KeyboardEvent, opts: readonly T[], currentIndex: number): boolean {
+        const isEnabled = (i: number): boolean => !this.isOptionDisabled(opts[i]);
+        const labels = opts.map(option => this.getDisplayValue(option));
+        const target = this.typeahead.handle(event, labels, currentIndex, isEnabled)
+            ?? jumpIndex(event, currentIndex, opts.length, isEnabled);
+        if (target === null) return false;
+        event.preventDefault();
+        if (target >= 0) this.highlight(target);
+        return true;
+    }
+
     /**
      * Listbox key handler for data-driven mode: arrows move the highlighted row
      * and focus with it ({@link highlight}; skipping {@link disabledWith}
-     * options and stopping at the ends rather than wrapping), Enter/Space commit
-     * it, Escape and Tab close. The only Enter/Space handler, so one key press
-     * commits exactly once. A no-op when {@link options} is empty.
+     * options and stopping at the ends rather than wrapping), Home/End/PageUp/
+     * PageDown jump, typing moves to the row whose label starts with it, Enter/Space
+     * commit it (Space is part of the search while one is under way), Escape and
+     * Tab close. The only Enter/Space handler, so one key press commits exactly
+     * once. A no-op when {@link options} is empty.
      */
     onContentKeydown(event: KeyboardEvent): void {
         const opts = this.options();
         if (!opts.length) return;
 
         const currentIndex = this.focusedIndex();
+        if (this.moveByKey(event, opts, currentIndex)) return;
 
         switch (event.key) {
             case 'ArrowDown':

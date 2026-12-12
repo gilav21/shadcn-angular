@@ -5,11 +5,12 @@
 // column, and the toolbar popover.
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import type { QueryGroup } from '../../lib/query';
+import type { QueryField, QueryGroup } from '../../lib/query';
 import { QUERY_BUILDER_LOCALES } from '../query-builder';
 import { DataTableComponent } from './data-table.component';
 import { DATA_TABLE_LOCALE_EN, type DataTableLocale } from './data-table.locales';
 import { ColumnDef } from './data-table.types';
+import { CODE_ONLY_ISSUES, droppedFilterWarnings, finishedQuery } from './data-table.utils';
 
 let originalResizeObserver: typeof ResizeObserver | undefined;
 
@@ -35,17 +36,21 @@ interface Invoice {
   customer: { name: string };
   amount: number;
   issued: string;
-  paid: boolean;
+  // A SQL store's tinyint as well as a boolean: the checkbox shows 1 as checked.
+  paid: boolean | number;
   status: 'draft' | 'sent' | 'overdue';
   region: string;
   reviewed: boolean;
+  // A JSON API's string flag: without a checkbox editor nothing reads 'false' as truthy.
+  archived: boolean | string;
   note: string;
+  labels: string[];
 }
 
 const INVOICES: Invoice[] = [
-  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: true, status: 'sent', region: 'emea', reviewed: true, note: '' },
-  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: false, status: 'overdue', region: 'amer', reviewed: false, note: 'call back' },
-  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, note: '' },
+  { id: 'INV-1', customer: { name: 'Acme' }, amount: 1200, issued: '2027-03-14T08:30:00Z', paid: 1, status: 'sent', region: 'emea', reviewed: true, archived: 'false', note: '', labels: ['urgent'] },
+  { id: 'INV-2', customer: { name: 'Globex' }, amount: 50, issued: '2027-03-15', paid: 0, status: 'overdue', region: 'amer', reviewed: false, archived: true, note: 'call back', labels: [] },
+  { id: 'INV-3', customer: { name: 'Initech' }, amount: 1800, issued: '2027-03-14T23:10:00Z', paid: false, status: 'draft', region: 'apac', reviewed: true, archived: false, note: '', labels: ['urgent', 'vip'] },
 ];
 
 /** Every way a column can describe its filter type: explicit, through its editor, or not at all. */
@@ -60,7 +65,7 @@ const COLUMNS: ColumnDef<Invoice>[] = [
     accessorKey: 'status',
     header: 'Status',
     editType: 'select',
-    editOptions: [{ label: 'Draft', value: 'draft' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }],
+    editOptions: [{ label: 'None', value: null }, { label: 'Unset', value: '' }, { label: 'Draft', value: 'draft' }, { label: 'Sent', value: 'sent' }, { label: 'Overdue', value: 'overdue' }],
   },
   {
     accessorKey: 'region',
@@ -71,7 +76,10 @@ const COLUMNS: ColumnDef<Invoice>[] = [
     filterOptions: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
   },
   { accessorKey: 'reviewed', header: 'Reviewed', editType: 'select', editOptions: [{ label: 'Yes', value: true }, { label: 'No', value: false }] },
+  { accessorKey: 'archived', header: 'Archived', filterType: 'boolean' },
   { accessorKey: 'note', header: 'Note' },
+  // Options still loading: the list type stays, so a restored condition on it keeps filtering.
+  { accessorKey: 'labels', header: 'Labels', filterType: 'multiselect', filterOptions: [] },
 ];
 
 const group = (combinator: 'and' | 'or', rules: QueryGroup['rules'], not = false): QueryGroup =>
@@ -93,7 +101,7 @@ describe('DataTableComponent advanced filter (T-15)', () => {
 
   const ids = (): string[] => component.filteredData().map((r) => r.id);
 
-  it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions', () => {
+  it('derives a typed field from each column: filterType first, then editType, then untyped text; options from filterOptions, then editOptions without the blank one (isEmpty covers it); a list type without options yet keeps its type', () => {
     expect(component.queryFields()).toEqual([
       { name: 'id', label: 'Invoice', type: 'text' },
       { name: 'customer', label: 'Customer', type: 'text' },
@@ -113,7 +121,9 @@ describe('DataTableComponent advanced filter (T-15)', () => {
         options: [{ label: 'EMEA', value: 'emea' }, { label: 'Americas', value: 'amer' }, { label: 'APAC', value: 'apac' }],
       },
       { name: 'reviewed', label: 'Reviewed', type: 'select', options: [{ label: 'Yes', value: 'true' }, { label: 'No', value: 'false' }] },
+      { name: 'archived', label: 'Archived', type: 'boolean' },
       { name: 'note', label: 'Note', type: 'text' },
+      { name: 'labels', label: 'Labels', type: 'multiselect', options: [] },
     ]);
   });
 
@@ -131,6 +141,12 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     ]));
     expect(ids()).toEqual(['INV-1', 'INV-2']);
 
+    component.advancedFilter.set(group('and', [{ type: 'condition', field: 'archived', operator: 'isTrue' }]));
+    expect(ids()).toEqual(['INV-2']);
+
+    component.advancedFilter.set(group('and', [{ type: 'condition', field: 'labels', operator: 'containsAny', value: ['vip'] }]));
+    expect(ids()).toEqual(['INV-3']);
+
     component.advancedFilter.set(group('and', [
       { type: 'condition', field: 'customer', operator: 'startsWith', value: 'glo' },
       { type: 'condition', field: 'note', operator: 'isNotEmpty' },
@@ -143,6 +159,16 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     // A select over boolean edit options: the option the builder offers matches the boolean cells.
     component.advancedFilter.set(group('and', [{ type: 'condition', field: 'reviewed', operator: 'equals', value: 'false' }]));
     expect(ids()).toEqual(['INV-2']);
+
+    // Tuple rows: a numeric accessorKey names its field '2', and its checkbox still reads 1 as checked.
+    type Tuple = [string, string, number];
+    const tuples = TestBed.createComponent(DataTableComponent<Tuple>);
+    tuples.componentRef.setInput('data', [['T-1', 'Acme', 1], ['T-2', 'Globex', 0]] satisfies Tuple[]);
+    tuples.componentRef.setInput('columns', [{ accessorKey: 0, header: 'Id' }, { accessorKey: 2, header: 'Active', editType: 'checkbox' }] satisfies ColumnDef<Tuple>[]);
+    tuples.componentRef.setInput('enableAdvancedFilter', true);
+    tuples.componentInstance.advancedFilter.set(group('and', [{ type: 'condition', field: '2', operator: 'isTrue' }]));
+    tuples.detectChanges();
+    expect(tuples.componentInstance.filteredData().map((row) => row[0])).toEqual(['T-1']);
   });
 
   it('advancedFilterCount counts the conditions it filters by across nested groups, not one still being built; clearAdvancedFilter resets it', () => {
@@ -201,12 +227,33 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     fixture.detectChanges();
 
     expect(ids()).toEqual(['INV-1', 'INV-3']);
-    // A column that is gone is said once, in development: by the builder, or by the table when there is no builder.
+    // Each dropped condition is said once, in development. With the builder shown, the builder names a
+    // column that is gone and the table a rule only code could bring in (the migrated `contains`);
+    // without it, the table names every dropped condition it has not named yet.
     const logged = (): string[] => errors.mock.calls.map(([message]) => String(message));
-    expect(logged()).toEqual([expect.stringMatching(/^\[query-builder\] Unknown field "vendor"/)]);
+    expect([...logged()].sort((a, b) => a.localeCompare(b))).toEqual([
+      expect.stringMatching(/^\[query-builder\] Unknown field "vendor"/),
+      '[ui-data-table] advancedFilter: "Status" does not support "contains". That condition filters nothing.',
+    ]);
     fixture.componentRef.setInput('enableAdvancedFilter', false);
     fixture.detectChanges();
-    expect(logged().slice(1)).toEqual([expect.stringMatching(/^\[ui-data-table\] advancedFilter: Unknown field "vendor"/)]);
+    expect(logged().slice(2)).toEqual([
+      '[ui-data-table] advancedFilter: "Issued" needs both bounds. That condition filters nothing.',
+      '[ui-data-table] advancedFilter: "Status" needs a value. That condition filters nothing.',
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: "Amount": the first bound is after the second/),
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: "Amount" needs a valid number/),
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: "Status" needs one of its options/),
+      expect.stringMatching(/^\[ui-data-table\] advancedFilter: Unknown field "vendor"/),
+    ]);
+    // A hidden toolbar hides the builder too: the table names every dropped condition itself.
+    const hidden = TestBed.createComponent(DataTableComponent<Invoice>);
+    for (const [name, value] of [['data', INVOICES], ['columns', COLUMNS], ['enableAdvancedFilter', true], ['showToolbar', false]] as const) {
+      hidden.componentRef.setInput(name, value);
+    }
+    hidden.componentInstance.advancedFilter.set(component.advancedFilter());
+    hidden.detectChanges();
+    const fromTable = (messages: string[]) => messages.filter((m) => m.startsWith('[ui-data-table] advancedFilter:')).sort((a, b) => a.localeCompare(b));
+    expect(fromTable(logged().slice(8))).toEqual(fromTable(logged().slice(0, 8)));
     errors.mockRestore();
     fixture.componentRef.setInput('enableAdvancedFilter', true);
     fixture.detectChanges();
@@ -214,6 +261,28 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     expect(component.queryState().advancedFilter).toEqual(group('or', [amountOver1000]));
     expect(component.currentQuery().advancedFilter).toEqual(group('or', [amountOver1000]));
     expect(component.getViewState().advancedFilter?.rules).toHaveLength(4);
+
+    // A bound tree that is no query filters nothing, and the builder gets an empty query, not the tree it would throw on.
+    const warned = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    component.advancedFilter.set({ type: 'group', combinator: 'and' } as unknown as QueryGroup);
+    fixture.detectChanges();
+    expect(ids()).toEqual(['INV-1', 'INV-2', 'INV-3']);
+    expect(component.advancedFilterGroup().rules).toEqual([]);
+    expect(warned).toHaveBeenCalledWith('[ui-data-table] advancedFilter: Not a query: a group needs a list of rules. The filter filters nothing.');
+    warned.mockRestore();
+    // Such a tree is not saved, so the rest of the view still restores.
+    expect(component.getViewState().advancedFilter).toBeNull();
+    expect(component.applyViewState(component.getViewState())).toBe(true);
+
+    // A tree the table filters by comes back from its own token: a server's, with numeric ids and no rule types.
+    const served = { type: 'group', combinator: 'and', rules: [{ id: 7, field: 'amount', operator: 'gt', value: 1000 }] } as unknown as QueryGroup;
+    component.advancedFilter.set(served);
+    fixture.detectChanges();
+    expect(ids()).toEqual(['INV-1', 'INV-3']);
+    const token = component.getViewState();
+    component.advancedFilter.set(null);
+    expect(component.applyViewState(token)).toBe(true);
+    expect(component.advancedFilter()).toEqual(served);
   });
 
   it('the toolbar popover holds a ui-query-builder over the derived fields, and what the user builds there filters the table', async () => {
@@ -297,5 +366,30 @@ describe('DataTableComponent advanced filter (T-15)', () => {
     fixture.componentRef.setInput('loaderComponentInputs', { color: 'blue' });
     component.setLoadingTrigger('sorting');
     expect(component.resolvedLoaderComponentInputs()).toEqual({ color: 'blue', trigger: 'sorting' });
+  });
+});
+
+describe('droppedFilterWarnings', () => {
+  const fields: QueryField[] = [{ name: 'id', label: 'Invoice', type: 'text' }, { name: 'amount', label: 'Amount', type: 'number' }];
+  const condition = (field: string, operator: string, value?: unknown) =>
+    ({ type: 'condition', field, operator, value }) as QueryGroup['rules'][number];
+  // A rule a restored view or a binding brought in, and one a person is still typing.
+  const filter = group('and', [condition('id', 'gt', 38), condition('ghost', 'contains', 'x'), condition('amount', 'equals', '')]);
+
+  it('warns about a rule only code can bring in while the builder is shown, and about every dropped condition without it', () => {
+    // The builder names an unknown field itself, so the table does not repeat it.
+    expect(droppedFilterWarnings(filter, fields, CODE_ONLY_ISSUES)).toEqual([
+      '[ui-data-table] advancedFilter: "Invoice" does not support "gt". That condition filters nothing.',
+    ]);
+    expect(droppedFilterWarnings(filter, fields)).toEqual([
+      '[ui-data-table] advancedFilter: "Invoice" does not support "gt". That condition filters nothing.',
+      expect.stringContaining('ghost'),
+      '[ui-data-table] advancedFilter: "Amount" needs a value. That condition filters nothing.',
+    ]);
+    expect(droppedFilterWarnings(null, fields)).toEqual([]);
+    // A bound tree that is no query filters nothing, and says why.
+    const notAQuery = { type: 'group', combinator: 'none', rules: [condition('amount', 'gt', 1000)] } as unknown as QueryGroup;
+    expect(droppedFilterWarnings(notAQuery, fields)).toEqual(['[ui-data-table] advancedFilter: Not a query: unknown combinator "none". The filter filters nothing.']);
+    expect(finishedQuery(notAQuery, fields)).toBeNull();
   });
 });

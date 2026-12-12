@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeTextDiff } from '../../lib/text-diff';
+import { computeHunks, computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type { DiffViewerMode } from './diff-viewer.types';
@@ -136,6 +136,23 @@ describe('DiffViewerComponent', () => {
             (fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-body"]')!.innerHTML;
         expect(rowsIn(fromDiff.nativeElement).length).toBeGreaterThan(0);
         expect(body(fromDiff)).toBe(body(fromTexts));
+    });
+
+    it('renders and walks its changes without ResizeObserver or scrollIntoView, as in a consumer\'s jsdom tests', () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')!;
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+            const fixture = create({ oldText: CONFIG_V1, newText: CONFIG_V2 });
+            fixture.componentInstance.nextChange();
+            fixture.detectChanges();
+            const status = (fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim();
+            expect([rowsIn(fixture.nativeElement).length > 0, status.startsWith('Change 1 of'), errors.mock.calls]).toEqual([true, true, []]);
+        } finally {
+            Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView);
+            vi.unstubAllGlobals();
+        }
     });
 
     /** UC-12 DX: both inputs set → one dev-mode warning; the diff wins. */
@@ -304,6 +321,20 @@ describe('DiffViewerComponent', () => {
         fixture.componentRef.setInput('collapsed', true);
         fixture.detectChanges();
         expect(state()).toEqual([false, 'false', false]);
+
+        // Bound two-way, and still collapsed by "collapse all": the latest action decides. Viewed
+        // folds and unchecking unfolds, without writing [(collapsed)] (shared by every file), and
+        // the chevron opens a viewed file and it stays open.
+        fixture.componentInstance.collapsedChange.subscribe((collapsed) => fixture.componentRef.setInput('collapsed', collapsed));
+        const chevronPresses = emitted.length;
+        press(viewed());
+        expect(state()).toEqual([false, 'false', true]);
+        press(viewed());
+        expect(state()).toEqual([true, 'true', false]);
+        expect(emitted).toHaveLength(chevronPresses);
+        press(viewed());
+        press(chevron());
+        expect(state()).toEqual([true, 'true', true]);
     });
 
     /** T-12 */
@@ -396,6 +427,13 @@ describe('DiffViewerComponent', () => {
             '3 unchanged lines',
             '7 unchanged lines',
         ]);
+
+        // A new context reshapes the hunks without re-running the diff of the texts.
+        const rows = fixture.componentInstance.result().rows;
+        fixture.componentRef.setInput('context', 1);
+        fixture.detectChanges();
+        expect(fixture.componentInstance.result().rows).toBe(rows);
+        expect(fixture.componentInstance.result().hunks).toEqual(computeHunks(rows, 1));
 
         // An unchanged file is one run touching both edges: it collapses whole.
         fixture.componentRef.setInput('newText', before.join('\n'));
@@ -585,11 +623,21 @@ describe('DiffViewerComponent', () => {
         }
         expect(status()).toBe('Change 1 of 2');
 
-        // A text field in the header keeps Alt+arrows: no navigation, nothing prevented.
-        const field = document.createElement('input');
-        root.querySelector('[data-slot="diff-viewer-header"]')!.append(field);
-        expect(press(field, 'ArrowDown').defaultPrevented).toBe(false);
+        // A text field or a combobox (a ui-select trigger) in the header keeps Alt+arrows: no navigation, nothing prevented.
+        const combobox = document.createElement('button');
+        combobox.setAttribute('role', 'combobox');
+        for (const control of [document.createElement('input'), combobox]) {
+            root.querySelector('[data-slot="diff-viewer-header"]')!.append(control);
+            expect(press(control, 'ArrowDown').defaultPrevented, control.outerHTML).toBe(false);
+            expect(status()).toBe('Change 1 of 2');
+        }
+
+        // More context reshapes the hunks, not the changes: the reader keeps their place.
+        fixture.componentRef.setInput('context', 5);
+        fixture.detectChanges();
         expect(status()).toBe('Change 1 of 2');
+        press(body, 'ArrowDown');
+        expect(focused()).toEqual(['1', 'old', 'line 61']);
     });
 
     /** UC-7, the degenerate class: nothing to navigate. */

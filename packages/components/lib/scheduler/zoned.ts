@@ -105,13 +105,35 @@ const offsets: ZoneOffsetProvider = {
     },
 };
 
-/** An ISO 8601 date-time that names its offset (date and time halves); anything else is a wall time, not an instant. */
-const ISO_DATE = /^[+-]?\d{4,6}-\d{2}-\d{2}T/i;
-const ISO_TIME_WITH_OFFSET = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+/**
+ * An ISO 8601 instant, read in two halves: through the minutes, then the seconds with any fraction
+ * and the zone. `t` / `z` in either case and an offset with or without its colon (`+0200`) are ISO.
+ */
+const ISO_MINUTES = /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/i;
+const ISO_SECONDS_AND_ZONE = /^(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})$/i;
 
-function isIsoInstant(text: string): boolean {
-    const date = ISO_DATE.exec(text);
-    return date !== null && ISO_TIME_WITH_OFFSET.test(text.slice(date[0].length));
+/**
+ * Whether year, month, day, hour, minute and second name a real moment. Engines disagree on the rest:
+ * V8 rolls 30 February into March and reads hour 24, where SpiderMonkey refuses both.
+ */
+function isRealDateTime([year, month, day, hour, minute, second]: readonly number[]): boolean {
+    return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth(year, month) && hour <= 23 && minute <= 59 && second <= 59;
+}
+
+/**
+ * The epoch of an ISO instant, or NaN. It is rewritten into ECMAScript's date-time format first, the
+ * one form `Date.parse` reads alike in every engine (Safari refuses `+0200`): upper-case `T` and `Z`,
+ * a colon in the offset, the fraction cut to the milliseconds the format defines. A date or time that
+ * does not exist is NaN before any engine can read it its own way.
+ */
+function parseIsoInstant(text: string): number {
+    const head = ISO_MINUTES.exec(text);
+    const rest = head ? ISO_SECONDS_AND_ZONE.exec(text.slice(head[0].length)) : null;
+    if (!head || !rest) return Number.NaN;
+    const [, seconds = '00', fraction = '', zone] = rest;
+    if (!isRealDateTime([...head.slice(1).map(Number), Number(seconds)])) return Number.NaN;
+    const offset = zone.length === 1 ? 'Z' : `${zone.slice(0, 3)}:${zone.slice(-2)}`;
+    return Date.parse(`${head[0].toUpperCase()}:${seconds}.${fraction.slice(0, 3).padEnd(3, '0')}${offset}`);
 }
 
 /**
@@ -129,7 +151,7 @@ export function toEpoch(instant: InstantInput): number {
     } else if (instant instanceof Date) {
         epoch = instant.getTime();
     } else {
-        epoch = isIsoInstant(instant) ? Date.parse(instant) : Number.NaN;
+        epoch = parseIsoInstant(instant);
     }
     if (!Number.isFinite(epoch)) throw new RangeError(`Not an instant: ${String(instant)} — pass epoch ms, a Date, or ISO 8601 with Z or an offset`);
     return epoch;

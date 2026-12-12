@@ -26,7 +26,7 @@ import { onPointerDrag, onLongPress, onDoubleTap, isDragHeld, pointOf } from "..
 import { motionScale } from "../../lib/media";
 import type { ThemeName } from "../../lib/theme-presets";
 import { createLocaleBindings, interpolate, localeForChild, provideComponentLocale, resolveLocale, type LocaleInput } from "../../lib/i18n";
-import { compileQuery, countConditions, emptyQuery, sameQuery as sameFilter, validateQuery, type QueryGroup } from "../../lib/query";
+import { compileQuery, countConditions, emptyQuery, isQueryShape, queryShapeProblem, sameQuery as sameFilter, type QueryGroup } from "../../lib/query";
 import { DATA_TABLE_LOCALE_EN, DATA_TABLE_LOCALES, type DataTableLocale } from "./data-table.locales";
 import { guardSpreadsheetFormula, restoreSpreadsheetText } from "./data-table.spreadsheet";
 import { isSameCellContent, toCellContent, toCellNumber } from "./data-table.cell-content";
@@ -117,6 +117,9 @@ import {
   migrateLegacyAdvancedFilter,
   readAdvancedFilter,
   queryFieldFromColumn,
+  checkboxCellValue,
+  CODE_ONLY_ISSUES,
+  droppedFilterWarnings,
   finishedQuery,
   asEditableDate,
   toEditedDateValue,
@@ -1231,7 +1234,11 @@ export class DataTableComponent<T>
   /** Show the advanced-filter button, which opens a `ui-query-builder` over the columns, in the toolbar. */
   readonly enableAdvancedFilter = input(false);
   /** What the builder edits: the advanced filter, or an empty AND group while there is none. */
-  readonly advancedFilterGroup = computed<QueryGroup>(() => this.advancedFilter() ?? emptyQuery());
+  // A bound tree that is no query filters nothing (finishedQuery, with a dev warning): the builder starts empty rather than throwing on it.
+  readonly advancedFilterGroup = computed<QueryGroup>(() => {
+    const filter = this.advancedFilter();
+    return filter && queryShapeProblem(filter) === null ? filter : emptyQuery();
+  });
   /** One query field per column, typed by `filterType`, else `editType`, else text. */
   readonly queryFields = computed(() => this.columns().map(queryFieldFromColumn));
   private readonly queryBuilderRegistryLocale = localeForChild(this.t, QUERY_BUILDER_LOCALES);
@@ -1257,20 +1264,20 @@ export class DataTableComponent<T>
    * that changes none of them is not a new request ({@link finishedQuery}).
    */
   readonly activeAdvancedFilter = computed(() => finishedQuery(this.advancedFilter(), this.queryFields()), { equal: sameFilter });
-  private readonly warnedFilterFields = new Set<string>();
+  private readonly warnedFilterIssues = new Set<string>();
+  /** Whether the toolbar's query builder is rendered, so it reports the issues it marks (the template's conditions). */
+  private readonly builderShown = computed(() => this.enableAdvancedFilter() && this.showToolbar() && !this.skeleton());
   /**
-   * A dev-mode error, once per field, for a bound filter on a key no column
-   * has: its condition filters nothing. With `enableAdvancedFilter` the
-   * builder reports it; without, nothing else would.
+   * A dev-mode error, once each, for a condition the table drops without
+   * anyone seeing why: a bound filter, or a restored view whose rule a column's
+   * type no longer offers ({@link droppedFilterWarnings}).
    */
-  protected readonly warnUnknownFilterFields = effect(() => {
-    if (!(globalThis as { ngDevMode?: unknown }).ngDevMode || this.enableAdvancedFilter()) return;
-    const filter = this.advancedFilter();
-    if (!filter) return;
-    for (const issue of validateQuery(filter, this.queryFields())) {
-      if (issue.code !== "unknownField" || this.warnedFilterFields.has(issue.message)) continue;
-      this.warnedFilterFields.add(issue.message);
-      console.error(`[ui-data-table] advancedFilter: ${issue.message}. That condition filters nothing.`);
+  protected readonly warnDroppedFilterConditions = effect(() => {
+    if (!(globalThis as { ngDevMode?: unknown }).ngDevMode) return;
+    for (const warning of droppedFilterWarnings(this.advancedFilter(), this.queryFields(), this.builderShown() ? CODE_ONLY_ISSUES : undefined)) {
+      if (this.warnedFilterIssues.has(warning)) continue;
+      this.warnedFilterIssues.add(warning);
+      console.error(warning);
     }
   });
   /**
@@ -1279,7 +1286,7 @@ export class DataTableComponent<T>
    */
   readonly advancedFilterCount = computed(() => countConditions(this.activeAdvancedFilter()));
   /** Whether the builder holds any rule, finished or not: what "Clear all filters" would remove. */
-  protected readonly hasAdvancedFilterRules = computed(() => (this.advancedFilter()?.rules.length ?? 0) > 0);
+  protected readonly hasAdvancedFilterRules = computed(() => this.advancedFilterGroup().rules.length > 0);
 
   /**
    * Stores a tree edited in the builder popover and, when the filter that
@@ -1369,9 +1376,16 @@ export class DataTableComponent<T>
   private applyAdvancedFilter(data: T[]): T[] {
     const group = this.activeAdvancedFilter();
     if (!group) return data;
+    const fields = this.queryFields();
+    // Only a checkbox editor reads a value as truthy; a plain boolean column keeps its raw cell, as a server would.
+    const checkboxes = new Set(this.columns().filter((col) => col.editType === "checkbox").map((col) => String(col.accessorKey)));
+    const booleans = new Set(fields.filter((field) => field.type === "boolean" && checkboxes.has(field.name)).map((field) => field.name));
     // Every field here is a declared column (finishedQuery drops the rest), visible or hidden: getCellValue resolves it by key.
-    const matches = compileQuery<T>(group, this.queryFields(), { getValue: (row, field) => this.getCellValue(row, field) });
-    return data.filter(matches);
+    const getValue = (row: T, field: string): unknown => {
+      const value = this.getCellValue(row, field);
+      return booleans.has(field) ? checkboxCellValue(value) : value;
+    };
+    return data.filter(compileQuery<T>(group, fields, { getValue }));
   }
 
   private applyGlobalFilterToData(data: T[], globalFilterValue: string): T[] {
@@ -3999,7 +4013,8 @@ export class DataTableComponent<T>
       sort: this.sortState(),
       sortStates: this.multiSortState(),
       columnFilters: this.columnFilters(),
-      advancedFilter: this.advancedFilter(),
+      // Only a tree its own reader accepts: one that is no query would make applyViewState refuse the whole token.
+      advancedFilter: isQueryShape(this.advancedFilter()) ? this.advancedFilter() : null,
       globalFilter: this.globalFilter(),
       pagination: this.paginationState(),
     };

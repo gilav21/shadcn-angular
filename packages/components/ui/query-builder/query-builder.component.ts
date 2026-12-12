@@ -3,6 +3,7 @@ import {
     Component,
     ElementRef,
     afterRenderEffect,
+    booleanAttribute,
     computed,
     contentChild,
     contentChildren,
@@ -11,6 +12,7 @@ import {
     inject,
     input,
     isDevMode,
+    linkedSignal,
     model,
     signal,
     type TemplateRef,
@@ -23,6 +25,8 @@ import {
     createGroup,
     emptyQuery,
     sameQuery,
+    isQueryOperator,
+    queryShapeProblem,
     validateQuery,
     type QueryCombinator,
     type QueryCondition,
@@ -77,7 +81,7 @@ let nextBuilderId = 0;
         'data-slot': 'query-builder',
         '[attr.inert]': 'isDisabled() ? "" : null',
         '[attr.aria-disabled]': 'isDisabled() || null',
-        '(focusout)': 'onTouched()',
+        '(focusout)': 'onFocusOut($event)',
     },
 })
 export class QueryBuilderComponent implements QueryBuilderContext, ControlValueAccessor {
@@ -86,22 +90,27 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     /** The fields a condition can test. A condition on a field missing here renders as invalid, never dropped. */
     readonly fields = input.required<readonly QueryField[]>();
     /**
+     * The root shown before a query is bound or written, and after a form reset: the builder creates it, so it
+     * starts with a combinator the builder offers ({@link firstCombinator}), not a fixed AND.
+     */
+    private readonly unbound = emptyQuery();
+    /**
      * The query, two-way. Every edit emits a new tree — rules off the edited
      * path keep their identity — and gives each rule an `id` if it had none.
      */
-    readonly query = model<QueryGroup>(emptyQuery());
-    /** The most levels of groups, the root included: at the limit "Add group" disappears. */
+    readonly query = model<QueryGroup>(this.unbound);
+    /** The most levels of groups, the root included: at the limit "Add group" disappears. Capped at `MAX_QUERY_DEPTH`. */
     readonly maxDepth = input(3);
     /** Offers the NOT toggle on each group. */
-    readonly allowNot = input(true);
+    readonly allowNot = input(true, { transform: booleanAttribute });
     /** Offers "Add group". */
-    readonly allowGroups = input(true);
+    readonly allowGroups = input(true, { transform: booleanAttribute });
     /** The combinators offered; with one, the AND / OR toggle is hidden. */
     readonly combinators = input<readonly QueryCombinator[]>(['and', 'or']);
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID`. */
     readonly locale = input<LocaleInput<QueryBuilderLocale>>();
     /** Disables every control: the builder is `inert`. A disabled form control does the same. */
-    readonly disabled = input(false);
+    readonly disabled = input(false, { transform: booleanAttribute });
     /** Extra classes for the host. */
     readonly class = input('');
 
@@ -109,6 +118,13 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
     private onChange: (value: QueryGroup) => void = () => undefined;
     protected onTouched: () => void = () => undefined;
+
+    /** Leaving the builder touches the control; moving between its own controls is still editing. */
+    protected onFocusOut(event: FocusEvent): void {
+        const next = event.relatedTarget;
+        if (next instanceof Node && this.host.nativeElement.contains(next)) return;
+        this.onTouched();
+    }
 
     private readonly i18n = createLocaleBindings(this.locale, QUERY_BUILDER_LOCALES);
     readonly t = this.i18n.t;
@@ -126,9 +142,23 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
      */
     private lastEmitted: QueryGroup | null = null;
 
+    /**
+     * The query on screen: {@link query}, or what a form last wrote. A form write goes here and not
+     * into `query`, because setting a model emits `queryChange`, and a write or reset is not an edit.
+     */
+    private readonly current = linkedSignal(() => this.query());
+
+    /** Why the query on screen is not a query tree ({@link queryShapeProblem}), or null. */
+    private readonly shapeProblem = computed(() => queryShapeProblem(this.current()));
+
+    /** The combinator a group the builder creates starts with: with `['or']` it must never be AND. */
+    private readonly firstCombinator = computed(() => this.combinators()[0] ?? 'and');
+
     /** The query with an id on every rule: what is rendered and edited. */
     readonly tree = computed(() => {
-        const query = this.query();
+        const query = this.current();
+        // A served body that is no query cannot be walked: it renders empty, as in the data table, and `valid` stays false.
+        if (this.shapeProblem() !== null || query === this.unbound) return emptyQuery(this.firstCombinator());
         // A plain field, not a signal: it only changes together with `query`, in `edit`.
         const emitted = this.lastEmitted;
         // Only an id-less query is taken for it: ids a parent sets are its own, and are kept.
@@ -138,8 +168,8 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     readonly numbers = computed(() => numberRules(this.tree()));
     /** Every incomplete or invalid condition, in tree order. */
     readonly issues = computed<QueryIssue[]>(() => validateQuery(this.tree(), this.fields()));
-    /** True when every condition is complete (empty groups are). */
-    readonly valid = computed(() => this.issues().length === 0);
+    /** True when every condition is complete (empty groups are) and the bound tree is a query ({@link queryShapeProblem}); one that is not renders empty. */
+    readonly valid = computed(() => this.issues().length === 0 && this.shapeProblem() === null);
     readonly issueById = computed(() => new Map(this.issues().map((issue) => [issue.id ?? '', issue])));
     readonly fieldLabelTemplate = computed<TemplateRef<{ $implicit: QueryField }> | undefined>(() => this.fieldLabel()?.template);
 
@@ -172,15 +202,24 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     protected readonly applyFocus = afterRenderEffect(() => {
         const target = this.pendingFocus();
         if (!target) return;
-        // A rule is a condition row or a nested group: both carry `data-rule-id`.
-        const selector = 'ruleId' in target
-            ? `[data-rule-id="${CSS.escape(target.ruleId)}"]`
-            : `[data-group-key="${CSS.escape(target.groupKey ?? 'root')}"] > [data-slot="query-group-actions"]`;
-        const scope = this.host.nativeElement.querySelector(selector);
+        const scope = 'ruleId' in target
+            ? this.ruleElement(target.ruleId)
+            : this.ruleElement(target.groupKey)?.querySelector(':scope > [data-slot="query-group-actions"]');
         const control = scope?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])');
         control?.focus();
         this.pendingFocus.set(null);
     });
+
+    /**
+     * The rendered rule with `id` (a condition row or a nested group: both carry `data-rule-id`), or the root
+     * group for `null`. Matched by value, not by a selector: an id is free text, and `CSS.escape` is missing
+     * where a consumer's tests run (jsdom). The root is the first group, so no rule id can stand for it.
+     */
+    private ruleElement(id: string | null): HTMLElement | undefined {
+        const host: HTMLElement = this.host.nativeElement;
+        if (id === null) return host.querySelector<HTMLElement>('[data-slot="query-group"]') ?? undefined;
+        return Array.from(host.querySelectorAll<HTMLElement>('[data-rule-id]')).find((el) => el.dataset['ruleId'] === id);
+    }
 
     // ── QueryBuilderContext ──
 
@@ -204,6 +243,8 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     }
 
     operatorLabel(type: QueryFieldType | undefined, operator: QueryOperator): string {
+        // A served operator is any text: `constructor` must not be read off the locale's prototype.
+        if (!isQueryOperator(operator)) return operator;
         const t = this.t();
         return (type === 'date' ? t.dateOperators[operator] : undefined) ?? t.operators[operator] ?? operator;
     }
@@ -223,8 +264,7 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
     }
 
     addGroup(groupKey: string | null): void {
-        // A new group starts with the first allowed combinator: with `['or']` it must never be AND.
-        const group = createGroup(this.combinators()[0] ?? 'and');
+        const group = createGroup(this.firstCombinator());
         this.edit(updateGroup(this.tree(), groupKey, (g) => ({ ...g, rules: [...g.rules, group] })));
         this.notify(this.t().groupAdded, { groupKey: group.id ?? null });
     }
@@ -261,7 +301,7 @@ export class QueryBuilderComponent implements QueryBuilderContext, ControlValueA
 
     /** A form writes the query; a null value (a reset) is the empty query. */
     writeValue(value: QueryGroup | null): void {
-        this.query.set(value ?? emptyQuery());
+        this.current.set(value ?? this.unbound);
     }
 
     registerOnChange(fn: (value: QueryGroup) => void): void {

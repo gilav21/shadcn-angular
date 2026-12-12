@@ -4252,7 +4252,7 @@
           "file": "packages/components/ui/command/sub/command-dialog.component.ts",
           "kind": "component",
           "selector": "ui-command-dialog",
-          "description": "",
+          "description": "A command palette in a dialog. Put a `<ui-command>` inside it: that is the form that reaches `shouldFilter`, `source`, `recentKey` and `pushPage()`, and the one the demo and recipes use. Rows projected straight into the dialog get filtering with the defaults only, because the dialog does not forward those inputs.",
           "inputs": [
             {
               "name": "class",
@@ -4265,6 +4265,12 @@
               "type": "boolean",
               "description": "Two-way open state of the underlying `ui-dialog`. Toggled by the global {@link shortcut}, and each transition to open focuses the projected `ui-command-input` on the next tick.",
               "default": "false"
+            },
+            {
+              "name": "resetOnClose",
+              "type": "boolean",
+              "description": "Empties the query, leaves any nested page and clears the highlight when the dialog closes, so reopening starts from the top like most palettes do. It resets the palette the projected `ui-command-input` belongs to. Set `false` to keep the last search and page for the next open.",
+              "default": "true"
             },
             {
               "name": "shortcut",
@@ -4395,7 +4401,7 @@
             {
               "name": "disabled",
               "type": "boolean",
-              "description": "Greys the row (50% opacity) and blocks pointer events, and suppresses {@link selectItem} on both click and Enter. It is *not* skipped by arrow-key navigation: a disabled row can still become the highlighted item, where Enter silently does nothing.",
+              "description": "Greys the row (50% opacity) and blocks pointer events, and suppresses {@link selectItem} on both click and Enter. Arrow-key navigation skips it, so the highlight never rests on a row Enter cannot run.",
               "default": "false"
             },
             {
@@ -6786,6 +6792,7 @@
       "dependencies": [
         "badge",
         "button",
+        "checkbox",
         "icon",
         "toggle-group",
         "tooltip",
@@ -6817,6 +6824,12 @@
               "default": "''"
             },
             {
+              "name": "collapsed",
+              "type": "unknown",
+              "description": "Start with the body folded away. The header's chevron folds and unfolds the file and emits {@link collapsedChange}, so `[(collapsed)]` keeps the reader's choice (or drives \"collapse all\").",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
               "name": "collapseUnchanged",
               "type": "unknown",
               "description": "Hide unchanged runs longer than `2 × context` behind an expandable bar.",
@@ -6831,7 +6844,7 @@
             {
               "name": "diff",
               "type": "TextDiff | undefined",
-              "description": "A precomputed diff from `computeTextDiff()`; wins over the texts."
+              "description": "A precomputed diff from `computeTextDiff()`; wins over the texts. Folding follows {@link context}, so pass the context the diff was computed with."
             },
             {
               "name": "ignoreCase",
@@ -6896,6 +6909,18 @@
               "default": "''"
             },
             {
+              "name": "reviewable",
+              "type": "unknown",
+              "description": "Show a \"Viewed\" checkbox in the header, for a page of several files (a pull request). Checking it folds the file and unchecking unfolds it; the chevron still opens a viewed file. Bind {@link reviewed} to count them.",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "reviewed",
+              "type": "boolean",
+              "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
+              "default": "false"
+            },
+            {
               "name": "wordDiff",
               "type": "unknown",
               "description": "Emphasise the changed words inside a modified line.",
@@ -6904,7 +6929,7 @@
             {
               "name": "wrap",
               "type": "unknown",
-              "description": "Wrap long lines instead of scrolling each line sideways.",
+              "description": "Wrap long lines instead of scrolling the body sideways. The header's toggle flips it and emits {@link wrapChange}, so `[(wrap)]` keeps the reader's choice.",
               "default": "false, { transform: booleanAttribute }"
             }
           ],
@@ -6915,10 +6940,26 @@
               "description": "Emitted whenever navigation focuses a change, including a press past the first or last change, which keeps focus (and emits) where it is."
             },
             {
+              "name": "collapsedChange",
+              "type": "boolean",
+              "description": "Emitted when the reader folds or unfolds the file with the header's chevron."
+            },
+            {
               "name": "mode",
               "type": "DiffViewerMode",
               "description": "`split` (side by side) or `unified`. Two-way bindable; the header toggle writes it.",
               "default": "'split'"
+            },
+            {
+              "name": "reviewed",
+              "type": "boolean",
+              "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
+              "default": "false"
+            },
+            {
+              "name": "wrapChange",
+              "type": "boolean",
+              "description": "Emitted when the reader flips the header's wrap toggle."
             }
           ],
           "methods": []
@@ -6952,6 +6993,12 @@
               "type": "string",
               "description": "Extra classes merged onto the row.",
               "default": "''"
+            },
+            {
+              "name": "current",
+              "type": "boolean",
+              "description": "The first line of the change navigation last went to. Marked whatever has focus: a tap on a touch screen moves focus without a focus ring, and the reader still needs to see where it landed.",
+              "default": "false"
             },
             {
               "name": "line",
@@ -10956,8 +11003,14 @@
             {
               "name": "mask",
               "type": "unknown",
-              "description": "The mask pattern, where `9` accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`.",
+              "description": "The mask pattern, where `9` (or `0`) accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`. Every other character is a literal. A `?` ends the required part: what follows it may be left empty (`(999) 999-9999? x99999`).",
               "default": "'', { alias: 'uiInputMask' }"
+            },
+            {
+              "name": "requireComplete",
+              "type": "boolean",
+              "description": "Make the control invalid (`maskIncomplete`) while the field holds some input but not every required slot is filled. An empty field stays valid: that is for `required` to judge.",
+              "default": "false"
             },
             {
               "name": "showMaskTyped",
@@ -10968,11 +11021,17 @@
             {
               "name": "slotChar",
               "type": "string",
-              "description": "Placeholder character shown for a slot that has not been filled yet.",
+              "description": "Placeholder character shown for a slot that has not been filled yet. Use one the slots do not accept: a `0` on a digit mask reads back as a typed zero.",
               "default": "'_'"
             }
           ],
-          "outputs": [],
+          "outputs": [
+            {
+              "name": "unmaskedChange",
+              "type": "string",
+              "description": "Emits the characters typed into the slots, without the literals, each time they change."
+            }
+          ],
           "methods": []
         }
       ]
@@ -13754,15 +13813,15 @@
           "inputs": [
             {
               "name": "allowGroups",
-              "type": "boolean",
+              "type": "unknown",
               "description": "Offers \"Add group\".",
-              "default": "true"
+              "default": "true, { transform: booleanAttribute }"
             },
             {
               "name": "allowNot",
-              "type": "boolean",
+              "type": "unknown",
               "description": "Offers the NOT toggle on each group.",
-              "default": "true"
+              "default": "true, { transform: booleanAttribute }"
             },
             {
               "name": "class",
@@ -13775,6 +13834,12 @@
               "type": "readonly QueryCombinator[]",
               "description": "The combinators offered; with one, the AND / OR toggle is hidden.",
               "default": "['and', 'or']"
+            },
+            {
+              "name": "disabled",
+              "type": "unknown",
+              "description": "Disables every control: the builder is `inert`. A disabled form control does the same.",
+              "default": "false, { transform: booleanAttribute }"
             },
             {
               "name": "fields",
@@ -13790,14 +13855,14 @@
             {
               "name": "maxDepth",
               "type": "number",
-              "description": "The most levels of groups, the root included: at the limit \"Add group\" disappears.",
+              "description": "The most levels of groups, the root included: at the limit \"Add group\" disappears. Capped at `MAX_QUERY_DEPTH`.",
               "default": "3"
             },
             {
               "name": "query",
               "type": "QueryGroup",
               "description": "The query, two-way. Every edit emits a new tree — rules off the edited path keep their identity — and gives each rule an `id` if it had none.",
-              "default": "emptyQuery()"
+              "default": "this.unbound"
             }
           ],
           "outputs": [
@@ -13805,7 +13870,7 @@
               "name": "query",
               "type": "QueryGroup",
               "description": "The query, two-way. Every edit emits a new tree — rules off the edited path keep their identity — and gives each rule an `id` if it had none.",
-              "default": "emptyQuery()"
+              "default": "this.unbound"
             }
           ],
           "methods": []
@@ -13854,7 +13919,7 @@
             {
               "name": "condition",
               "type": "QueryCondition",
-              "description": "",
+              "description": "The condition this row shows and edits.",
               "required": true
             }
           ],
@@ -13924,7 +13989,7 @@
             {
               "name": "group",
               "type": "QueryGroup",
-              "description": "",
+              "description": "The group this fieldset shows and edits.",
               "required": true
             },
             {
@@ -13953,7 +14018,7 @@
             {
               "name": "condition",
               "type": "QueryCondition",
-              "description": "",
+              "description": "The condition whose value this editor shows and edits.",
               "required": true
             },
             {
@@ -17166,7 +17231,7 @@
             {
               "name": "displayValue",
               "type": "string | undefined",
-              "description": "Renders this text instead of the parent select's raw value — use it to show a label for a value that stringifies badly (an id, an object). Overrides the value but not the empty state: when nothing is selected the placeholder still shows."
+              "description": "Renders this text instead of the selected item's own text — use it for a label that differs from what the row shows, or one that changes while the selection stays. Without it the trigger shows the text of the `ui-select-item` whose value is selected (or the raw value when no item has it). Overrides the value but not the empty state: when nothing is selected the placeholder still shows."
             },
             {
               "name": "placeholder",

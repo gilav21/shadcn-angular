@@ -18,6 +18,7 @@ import {
     PACKAGE_IDS,
     PACKAGE_NAMES,
     PACKAGE_ROOTS,
+    angularFreeImportProblems,
     auditStagedImports,
     computeClosure,
     consumerInstallCommand,
@@ -89,16 +90,16 @@ describe('stagedFiles (T-2)', () => {
         return out;
     }
 
-    it('rte stages 297 files = union(files) ∪ union(libFiles) ∪ utils.ts', () => {
+    it('rte stages 298 files = union(files) ∪ union(libFiles) ∪ utils.ts', () => {
         const staged = stagedFiles('rte');
         expect(new Set(staged.map((f) => f.dest))).toEqual(expectedDests('rte'));
-        expect(staged).toHaveLength(297);
+        expect(staged).toHaveLength(298);
     });
 
-    it('data-table stages 233 files', () => {
+    it('data-table stages 235 files', () => {
         const staged = stagedFiles('data-table');
         expect(new Set(staged.map((f) => f.dest))).toEqual(expectedDests('data-table'));
-        expect(staged).toHaveLength(233);
+        expect(staged).toHaveLength(235);
     });
 
     // `sync-registry` never puts a `.spec.ts` / `.stories.ts` into `files[]`, so
@@ -150,7 +151,20 @@ describe('stagePackage (T-3)', () => {
                 expect(existsSync(path.join(srcRoot, file.dest)), file.dest).toBe(true);
             }
             expect(existsSync(path.join(srcRoot, 'public-api.ts'))).toBe(true);
-            expect(result.written).toBe(stagedFiles('data-table').length + 1);
+
+            // The Angular-free `query` entry: the query model again, an api that
+            // re-exports it, and an ng-package.json that makes it an entry point.
+            const queryRoot = path.join(dir, 'query');
+            expect(readFileSync(path.join(queryRoot, 'query-export.ts'), 'utf-8')).toBe(
+                readFileSync(path.join(REPO_ROOT, 'packages/components/lib/query-export.ts'), 'utf-8'),
+            );
+            expect(readFileSync(path.join(queryRoot, 'public-api.ts'), 'utf-8')).toContain(
+                "export * from './query';\nexport * from './query-export';",
+            );
+            expect(JSON.parse(readFileSync(path.join(queryRoot, 'ng-package.json'), 'utf-8'))).toEqual({
+                lib: { entryFile: 'public-api.ts' },
+            });
+            expect(result.written).toBe(stagedFiles('data-table').length + 1 + 4);
 
             const sample = stagedFiles('data-table').find((f) => f.dest === 'lib/utils.ts');
             expect(sample).toBeDefined();
@@ -199,6 +213,28 @@ describe('stagePackage (T-3)', () => {
     });
 });
 
+describe('angularFreeImportProblems', () => {
+    it('passes imports between the entry\'s own files and reports every other import', () => {
+        const files = new Map([
+            ['query.ts', 'export type QueryGroup = { id: string };\n'],
+            ['query-export.ts', [
+                "import { type QueryGroup } from './query';",
+                "import { cn } from '../utils';",
+                "import { inject } from '@angular/core';",
+                "export const load = () => import('date-fns');",
+                "import './side-effect';",
+            ].join('\n')],
+        ]);
+        expect(angularFreeImportProblems(files)).toEqual([
+            'query-export.ts → ../utils',
+            'query-export.ts → ./side-effect',
+            'query-export.ts → @angular/core',
+            'query-export.ts → date-fns',
+        ]);
+        expect(angularFreeImportProblems(new Map([...files].slice(0, 1)))).toEqual([]);
+    });
+});
+
 // ── T-4 ────────────────────────────────────────────────────────────────────
 describe('auditStagedImports (T-4)', () => {
     // The data-table closure is audited (and made to fail) in the stagePackage
@@ -238,18 +274,19 @@ describe('renderPublicApi (T-5)', () => {
     // first (and, for rte, that addons/full comes last). The order among the
     // addons themselves carries no meaning, so asserting it would pin an
     // incidental detail and cry wolf on a legitimate refactor.
-    it('data-table re-exports the base barrel, its three addon barrels, the query builder and the query model', () => {
+    // The query model comes from the package's own query entry, not a second copy in lib/,
+    // so a class imported from either path is the same class.
+    it('data-table re-exports the base barrel, its three addon barrels, the query builder and the query entry', () => {
         const lines = renderPublicApi('data-table')
             .split('\n')
             .filter((l) => l.startsWith('export *'));
         expect(lines[0]).toBe("export * from './ui/data-table';");
         expect(lines.slice(1).sort((a, b) => a.localeCompare(b))).toEqual([
-            "export * from './lib/query-export';",
-            "export * from './lib/query';",
             "export * from './ui/data-table/addons/context-menu';",
             "export * from './ui/data-table/addons/export';",
             "export * from './ui/data-table/addons/pivot';",
             "export * from './ui/query-builder';",
+            "export * from '@gilav21/shadcn-angular-data-table/query';",
         ]);
     });
 

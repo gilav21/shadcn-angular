@@ -3,7 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emptyQuery, type QueryCondition, type QueryField, type QueryGroup, type QueryOperator, type QueryRule } from '../../lib/query';
+import { emptyQuery, MAX_QUERY_DEPTH, type QueryCondition, type QueryField, type QueryGroup, type QueryOperator, type QueryRule } from '../../lib/query';
 import { AutocompleteComponent } from '../autocomplete';
 import { ChipListComponent } from '../chip-list';
 import { DatePickerComponent } from '../date-picker';
@@ -79,11 +79,21 @@ class CustomHost {
 
 @Component({
     imports: [QueryBuilderComponent, ReactiveFormsModule],
-    template: `<ui-query-builder [fields]="fields" [formControl]="control" />`,
+    template: `<ui-query-builder [fields]="fields" [formControl]="control" (queryChange)="changes.push($event)" />`,
 })
 class FormHost {
     readonly fields = FIELDS;
     readonly control = new FormControl<QueryGroup>(group('and', [cond('name', 'contains', 'ada')]), { nonNullable: true });
+    readonly changes: QueryGroup[] = [];
+}
+
+@Component({
+    imports: [QueryBuilderComponent],
+    template: `<ui-query-builder [fields]="fields" [query]="query" disabled allowNot="false" />`,
+})
+class AttributeHost {
+    readonly fields = FIELDS;
+    readonly query = group('and', [cond('name', 'contains', 'ada'), group('or', [cond('age', 'gt', 30)])]);
 }
 
 afterEach(() => {
@@ -223,6 +233,27 @@ describe('ui-query-builder — editing (T-8)', () => {
         await settle(fixture);
         expect(fixture.componentInstance.query()).toEqual(expect.objectContaining({ type: 'group', id: 'root', rules: [expect.objectContaining({ value: 'Grace' })] }));
 
+        // A new rule put before rules holding positional ids takes none of theirs: the parent's ids are kept.
+        const held = [{ ...cond('name', 'contains', 'b'), id: 'rule-0' }, { ...cond('name', 'contains', 'c'), id: 'rule-1' }];
+        fixture.componentInstance.query.set(group('and', [{ type: 'condition', field: 'name', operator: 'contains', value: 'a' }, ...held]));
+        await settle(fixture);
+        const front = all(fixture, '[data-slot="query-value"] input')[0] as HTMLInputElement;
+        front.value = 'Ada';
+        front.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        expect(fixture.componentInstance.query().rules.map((rule) => [rule.id, rule.type === 'group' ? null : rule.value]))
+            .toEqual([[expect.not.stringMatching(/^rule-[01]$/), 'Ada'], ['rule-0', 'b'], ['rule-1', 'c']]);
+
+        // A served condition may carry no type: it renders and edits as a condition, never walked as a group.
+        const untyped = { field: 'name', operator: 'contains', value: 'ada' } as unknown as QueryCondition;
+        fixture.componentInstance.query.set(group('and', [untyped, cond('name', 'contains', 'lin')]));
+        await settle(fixture);
+        const edited = all(fixture, '[data-slot="query-value"] input')[1] as HTMLInputElement;
+        edited.value = 'Linus';
+        edited.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        expect(fixture.componentInstance.query().rules.map((rule) => (rule.type === 'group' ? null : rule.value))).toEqual(['ada', 'Linus']);
+
         // A query bound back without ids after every edit (a `?q=` URL round trip drops them) keeps its rows:
         // re-reading the same tree gives the same ids, so the text box is not re-created and keeps focus.
         const withoutIds = (query: QueryGroup): QueryGroup =>
@@ -293,6 +324,10 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
         expect(trigger(fixture, 'Value for condition 3').textContent?.trim()).toBe('P2');
         expect((fixture.debugElement.query(By.directive(AutocompleteComponent)).componentInstance as AutocompleteComponent<unknown>).value())
             .toEqual([{ value: 'vip', label: 'vip' }]);
+        // An epoch number is no day the evaluator reads: the picker is empty, not showing a date the row calls invalid.
+        host.query.set(group('and', [cond('signupDate', 'equals', new Date(2027, 2, 14).getTime())]));
+        await settle(fixture);
+        expect((fixture.debugElement.query(By.directive(DatePickerComponent)).componentInstance as DatePickerComponent).date()).toBeNull();
 
         // A field's own `operators` can give any type a list or a range: the editor follows the value's shape.
         host.fields.set([
@@ -387,7 +422,7 @@ describe('ui-query-builder — typed value editors (T-9)', () => {
 });
 
 describe('ui-query-builder — restrictions (T-10)', () => {
-    it('maxDepth hides "Add group" at the limit; allowGroups, allowNot and combinators remove their controls', async () => {
+    it('maxDepth hides "Add group" at the limit; allowGroups, allowNot and combinators remove their controls; no fields disables "Add condition"', async () => {
         const fixture = await render(SimpleHost, (h) => {
             h.maxDepth.set(2);
             h.query.set(group('and', [group('or', [])]));
@@ -402,6 +437,16 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         host.maxDepth.set(1);
         await settle(fixture);
         expect(addGroupIn(all(fixture, '[data-slot="query-group"]')[0])).toEqual(['Add condition']);
+
+        // However high maxDepth is set, groups stop at the depth every reader takes.
+        host.maxDepth.set(Infinity);
+        let deepest = group('and', []);
+        for (let level = 1; level < MAX_QUERY_DEPTH; level++) deepest = group('and', [deepest]);
+        host.query.set(deepest);
+        await settle(fixture);
+        const levels = all(fixture, '[data-slot="query-group"]');
+        expect([levels.length, addGroupIn(levels.at(-2)!), addGroupIn(levels.at(-1)!)]).toEqual([MAX_QUERY_DEPTH, ['Add condition', 'Add group'], ['Add condition']]);
+        host.query.set(group('and', [group('or', [])]));
 
         host.maxDepth.set(3);
         host.allowGroups.set(false);
@@ -439,10 +484,26 @@ describe('ui-query-builder — restrictions (T-10)', () => {
         host.query.set(group('and', []));
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-combinator"] button').map((b) => [b.textContent?.trim(), b.getAttribute('aria-pressed')])).toEqual([['OR', 'false']]);
+        // A root the builder makes itself, unbound or after a form reset, follows the combinators too.
+        const unbound = TestBed.createComponent(QueryBuilderComponent);
+        unbound.componentRef.setInput('fields', FIELDS);
+        unbound.componentRef.setInput('combinators', ['or']);
+        await settle(unbound);
+        await click(unbound, button(unbound, 'Add condition'));
+        unbound.componentInstance.writeValue(null);
+        expect([unbound.componentInstance.query().combinator, unbound.componentInstance.tree().combinator]).toEqual(['or', 'or']);
         // No combinators at all: no empty toggle group.
         host.combinators.set([]);
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-combinator"]')).toEqual([]);
+
+        // No fields yet (columns still loading): a condition could never be completed, so none can be added.
+        host.fields.set([]);
+        await settle(fixture);
+        expect(button(fixture, 'Add condition').disabled).toBe(true);
+        host.fields.set(FIELDS);
+        await settle(fixture);
+        expect(button(fixture, 'Add condition').disabled).toBe(false);
     });
 });
 
@@ -525,6 +586,12 @@ describe('ui-query-builder — accessibility (T-11)', () => {
 
         await click(fixture, button(fixture, 'Remove group 2'));
         expect(focusedLabel()).toBe('Add condition');
+
+        // A nested group's id is free text, `root` included: focus returns to that group, not to the root.
+        fixture.componentInstance.query.set(group('and', [cond('name', 'contains', 'a'), { ...group('or', [cond('age', 'gt', 1)]), id: 'root' }]));
+        await settle(fixture);
+        await click(fixture, button(fixture, 'Remove condition 2'));
+        expect(all(fixture, '[data-slot="query-group"]')[1].contains(document.activeElement)).toBe(true);
         fixture.nativeElement.remove();
     });
 
@@ -542,9 +609,11 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(builder.issues().map((i) => i.code)).toEqual(['reversedRange', 'unknownField', 'missingValue']);
 
         // The message describes the focusable control the issue is about: the value's text boxes, or the field picker.
+        // Resolved as assistive technology resolves it: a list of ids separated by whitespace.
         const message = (control: HTMLElement) => {
-            const id = control.getAttribute('aria-describedby');
-            return id && control.getAttribute('aria-invalid') === 'true' ? (fixture.nativeElement as HTMLElement).querySelector(`#${CSS.escape(id)}`)?.textContent?.trim() : undefined;
+            const ids = control.getAttribute('aria-describedby');
+            const text = (id: string) => (fixture.nativeElement as HTMLElement).querySelector(`#${CSS.escape(id)}`)?.textContent?.trim() ?? '';
+            return ids && control.getAttribute('aria-invalid') === 'true' ? ids.split(/\s+/).map(text).join(' ') : undefined;
         };
         const valueControls = (n: number) => Array.from(all(fixture, '[data-slot="query-condition"]')[n - 1].querySelectorAll<HTMLElement>('[data-slot="query-value"] input'));
         expect(valueControls(1).map(message)).toEqual([undefined]);
@@ -573,6 +642,27 @@ describe('ui-query-builder — accessibility (T-11)', () => {
         expect(builder.valid()).toBe(true);
         expect(builder.issues()).toEqual([]);
         expect(all(fixture, '[aria-invalid]')).toEqual([]);
+
+        // A served id may be any value, 0 or text with a space included: its row still carries its issue.
+        fixture.componentInstance.query.set(group('and', [0, 'country rule'].map((id) => ({ id, type: 'condition', field: 'country', operator: 'in', value: [] }) as unknown as QueryCondition)));
+        await settle(fixture);
+        expect([...valueControls(1), ...valueControls(2)].map(message)).toEqual(['Enter a value', 'Enter a value']);
+
+        // A served operator named like an Object.prototype member is shown as written, not as a function.
+        fixture.componentInstance.query.set(group('and', [{ ...cond('name', 'contains', 'x'), operator: 'constructor' as QueryOperator }]));
+        await settle(fixture);
+        expect(trigger(fixture, 'Operator for condition 1').textContent?.trim()).toBe('constructor');
+
+        // A tree that is no query (a posted body's unknown combinator, a null rule, no rules) renders empty and is not valid.
+        for (const body of [
+            { ...group('and', [cond('name', 'contains', 'ada')]), combinator: 'none' },
+            { type: 'group', combinator: 'and', rules: [null] },
+            { type: 'group', combinator: 'and' },
+        ]) {
+            fixture.componentInstance.query.set(body as unknown as QueryGroup);
+            await settle(fixture);
+            expect([builder.valid(), builder.issues(), all(fixture, '[data-slot="query-condition"]').length]).toEqual([false, [], 0]);
+        }
     });
 });
 
@@ -608,18 +698,27 @@ describe('ui-query-builder — custom mode (T-14)', () => {
 
     it('is a form control: the form writes the query, edits and leaving update it, and disabling makes it inert', async () => {
         const fixture = await render(FormHost);
-        const { control } = fixture.componentInstance;
+        const { control, changes } = fixture.componentInstance;
         const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
         expect(all(fixture, '[data-slot="query-condition"]')).toHaveLength(1);
 
         await click(fixture, button(fixture, 'Add condition'));
         expect(control.value.rules).toHaveLength(2);
-        root.querySelector<HTMLElement>('button')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        expect(changes).toEqual([control.value]);
+        const [first, second] = Array.from(root.querySelectorAll<HTMLElement>('button'));
+        first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: second }));
+        expect([control.dirty, control.touched]).toEqual([true, false]);
+        first.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }));
         expect([control.dirty, control.touched]).toEqual([true, true]);
 
         control.setValue(group('or', [cond('age', 'gt', 30), cond('age', 'lt', 60), cond('name', 'isEmpty')]));
         await settle(fixture);
         expect(all(fixture, '[data-slot="query-condition"]')).toHaveLength(3);
+        // A form write or reset is not the user's edit: (queryChange) stays quiet.
+        control.reset();
+        await settle(fixture);
+        expect(all(fixture, '[data-slot="query-condition"]')).toHaveLength(1);
+        expect(changes).toHaveLength(1);
 
         control.disable();
         await settle(fixture);
@@ -627,6 +726,13 @@ describe('ui-query-builder — custom mode (T-14)', () => {
         control.enable();
         await settle(fixture);
         expect(root.inert).toBe(false);
+    });
+
+    it('takes its flags as plain attributes, as a native control does', async () => {
+        const fixture = await render(AttributeHost);
+        const root = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('ui-query-builder')!;
+        expect(root.inert).toBe(true);
+        expect(all(fixture, '[data-slot="query-not"] button')).toHaveLength(0);
     });
 
     it('renders on the server, where there is no MutationObserver', async () => {

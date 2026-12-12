@@ -1,7 +1,6 @@
 <fieldset
   data-slot="query-group"
   [attr.aria-label]="label()"
-  [attr.data-group-key]="groupKey() ?? 'root'"
   [attr.data-rule-id]="groupKey()"
   [attr.data-negated]="group().not ? '' : null"
   class="flex min-w-0 flex-col rounded-md border bg-background data-[negated]:border-dashed"
@@ -38,12 +37,8 @@
   }
 
   @for (rule of group().rules; track rule.id) {
-    @if (rule.type === 'condition') {
-      <ui-query-condition
-        [condition]="rule"
-        (removed)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
-      />
-    } @else {
+    <!-- A rule is a group only by its type, as the evaluator reads it: a served condition may carry none. -->
+    @if (rule.type === 'group') {
       <ui-query-group
         class="ms-2 @sm:ms-4"
         [group]="rule"
@@ -59,11 +54,17 @@
           (clicked)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
         ><ui-icon name="x" size="xs" /></ui-button>
       </ui-query-group>
+    } @else {
+      <ui-query-condition
+        [condition]="rule"
+        (removed)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
+      />
     }
   }
 
   <div data-slot="query-group-actions" class="flex flex-wrap">
-    <ui-button size="sm" variant="outline" class="pointer-coarse:min-h-11" (clicked)="builder.addCondition(groupKey())">
+    <!-- With no field to pick, a new condition could never be completed. -->
+    <ui-button size="sm" variant="outline" class="pointer-coarse:min-h-11" [disabled]="builder.fields().length === 0" (clicked)="builder.addCondition(groupKey())">
       <ui-icon name="plus" size="xs" />{{ t().addCondition }}
     </ui-button>
     @if (canAddGroup()) {

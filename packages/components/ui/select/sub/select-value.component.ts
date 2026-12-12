@@ -32,10 +32,12 @@ export class SelectValueComponent {
      */
     placeholder = input<string>();
     /**
-     * Renders this text instead of the parent select's raw value — use it to
-     * show a label for a value that stringifies badly (an id, an object).
-     * Overrides the value but not the empty state: when nothing is selected the
-     * placeholder still shows.
+     * Renders this text instead of the selected item's own text — use it for a
+     * label that differs from what the row shows, or one that changes while the
+     * selection stays. Without it the trigger shows the text of the
+     * `ui-select-item` whose value is selected (or the raw value when no item
+     * has it). Overrides the value but not the empty state: when nothing is
+     * selected the placeholder still shows.
      */
     displayValue = input<string | undefined>(undefined);
 
@@ -50,7 +52,7 @@ export class SelectValueComponent {
         if (dv !== undefined) return dv;
         const val = this.select?.internalValue();
         if (val === undefined || val === null) return '';
-        return stringifyValue(val);
+        return this.select?.itemLabel(val) ?? stringifyValue(val);
     });
 
     /** Extra classes merged onto the value text, after the truncating default. */

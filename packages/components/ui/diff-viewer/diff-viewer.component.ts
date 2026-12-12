@@ -22,7 +22,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
-import { computeTextDiff, DEFAULT_MAX_COST, wholeCount, type TextDiff } from '../../lib/text-diff';
+import { computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type DiffRow, type TextDiff } from '../../lib/text-diff';
 import { cn } from '../../lib/utils';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
@@ -103,7 +103,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly oldText = input('');
     /** The changed text. Ignored when {@link diff} is set. */
     readonly newText = input('');
-    /** A precomputed diff from `computeTextDiff()`; wins over the texts. */
+    /** A precomputed diff from `computeTextDiff()`; wins over the texts. Folding follows {@link context}, so pass the context the diff was computed with. */
     readonly diff = input<TextDiff | undefined>(undefined);
     /** `split` (side by side) or `unified`. Two-way bindable; the header toggle writes it. */
     readonly mode = model<DiffViewerMode>('split');
@@ -177,18 +177,25 @@ export class DiffViewerComponent implements DiffViewerHost {
     private readonly modeToggle = viewChild(ToggleGroupComponent);
     private readonly virtualScroll = viewChild(VirtualScrollComponent);
 
-    /** The diff on screen: {@link diff} when given, else computed from the texts. */
-    readonly result = computed<TextDiff>(
-        () =>
-            this.diff() ??
-            computeTextDiff(this.oldText(), this.newText(), {
-                context: this.context(),
-                ignoreWhitespace: this.ignoreWhitespace(),
-                ignoreCase: this.ignoreCase(),
-                wordDiff: this.wordDiff(),
-                maxCost: this.maxCost(),
-            }),
+    /**
+     * The diff of the texts, without {@link context}: context only shapes the hunks, so a new
+     * context must not re-run the line and word search (up to {@link maxCost} steps).
+     */
+    private readonly computedDiff = computed<TextDiff>(() =>
+        computeTextDiff(this.oldText(), this.newText(), {
+            ignoreWhitespace: this.ignoreWhitespace(),
+            ignoreCase: this.ignoreCase(),
+            wordDiff: this.wordDiff(),
+            maxCost: this.maxCost(),
+        }),
     );
+    /** The diff on screen: {@link diff} when given, else computed from the texts. */
+    readonly result = computed<TextDiff>(() => {
+        const given = this.diff();
+        if (given) return given;
+        const diff = this.computedDiff();
+        return { ...diff, hunks: computeHunks(diff.rows, this.context()) };
+    });
     /** Line totals of the diff on screen. */
     readonly summary = computed(() => this.result().summary);
     /** `true` when the cost cap turned the middle of the diff into one block replacement. */
@@ -234,17 +241,22 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Lines wrap: follows {@link wrap}, and the header toggle overrides it until the input changes. */
     protected readonly wrapped = linkedSignal(() => this.wrap());
     /**
-     * The body is folded away: by {@link collapsed}, or because the file is marked viewed. Checking
-     * or unchecking "Viewed" (or a new `[collapsed]`) sets it afresh; the chevron overrides it in
-     * between, so a viewed file can be read again without unchecking it.
+     * The body is folded away. The most recent action decides: a change of {@link collapsed}, a
+     * change of {@link reviewed} (checking "Viewed" folds, unchecking unfolds), or the chevron. So a
+     * viewed file opens with the chevron, and unchecking unfolds whatever `[collapsed]` still holds.
      */
-    protected readonly folded = linkedSignal(() => this.collapsed() || this.reviewed());
+    protected readonly folded = linkedSignal<FoldInputs, boolean>({
+        source: () => ({ collapsed: this.collapsed(), reviewed: this.reviewed() }),
+        computation: (now, previous) => foldAfter(now, previous?.source),
+    });
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
+    /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
+    private readonly rows = computed(() => this.result().rows);
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
-    protected readonly changeIndex = linkedSignal<TextDiff, number>({ source: this.result, computation: () => -1 });
+    protected readonly changeIndex = linkedSignal<readonly DiffRow[], number>({ source: this.rows, computation: () => -1 });
     /** The live-region text; cleared by a new diff so it never announces a position in the old one. */
-    protected readonly status = linkedSignal<TextDiff, string>({ source: this.result, computation: () => '' });
+    protected readonly status = linkedSignal<readonly DiffRow[], string>({ source: this.rows, computation: () => '' });
     protected readonly copied = signal<'old' | 'new' | null>(null);
 
     /** Wide enough for the longest line number, so every row's gutter lines up. */
@@ -334,11 +346,12 @@ export class DiffViewerComponent implements DiffViewerHost {
     constructor() {
         const destroyRef = inject(DestroyRef);
         destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
-        // afterNextRender never runs on the server, so ResizeObserver exists here.
         afterNextRender(() => {
             // Measured now, not on the first observer callback, so a narrow host never paints a split frame.
             // Both reads are the untransformed border box, so the first frame and the observer agree.
             this.hostWidth.set(this.element.nativeElement.offsetWidth);
+            // Render hooks run in jsdom too, which has no ResizeObserver: the first measurement then stands.
+            if (typeof ResizeObserver !== 'function') return;
             const observer = new ResizeObserver(([entry]) => this.hostWidth.set(entry.borderBoxSize[0].inlineSize));
             observer.observe(this.element.nativeElement);
             destroyRef.onDestroy(() => observer.disconnect());
@@ -407,7 +420,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected onKeydown(event: KeyboardEvent): void {
         // Alt+↑/↓ belongs to a form control in a projected header (a native select opens on it).
         // Only the bare Alt chord: Ctrl/Shift/Meta+Alt+arrows belong to the OS and assistive tech.
-        if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || isFormControl(event.target)) return;
+        if (!event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || ownsArrowKeys(event.target)) return;
         if (event.key === 'ArrowDown') this.nextChange();
         else if (event.key === 'ArrowUp') this.previousChange();
         else return;
@@ -494,19 +507,68 @@ export class DiffViewerComponent implements DiffViewerHost {
         target?.focus({ preventScroll: true });
         // Centred and back at the line start: a change already on screen still moves to where the
         // eye lands, so every press visibly goes somewhere.
-        target?.scrollIntoView({ block: 'center', inline: 'start' });
+        // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
+        target?.scrollIntoView?.({ block: 'center', inline: 'start' });
         return target !== null;
     }
 }
 
-/** The monospace columns a line spans unwrapped: a tab advances to the next 8-column stop, as CSS `tab-size` does. */
+/** The inputs that fold a file's body. */
+interface FoldInputs {
+    readonly collapsed: boolean;
+    readonly reviewed: boolean;
+}
+
+/**
+ * The fold after an input changed: the one that changed decides, "Viewed" first when both did.
+ * Without an earlier state (the first render) either input folds.
+ */
+function foldAfter(now: FoldInputs, before: FoldInputs | undefined): boolean {
+    if (!before) return now.collapsed || now.reviewed;
+    return now.reviewed === before.reviewed ? now.collapsed : now.reviewed;
+}
+
+/**
+ * Code point ranges a monospace font draws two cells wide: Hangul Jamo, CJK and its punctuation,
+ * kana, Hangul syllables, compatibility ideographs, fullwidth forms, and emoji.
+ */
+const WIDE_RANGES: readonly (readonly [number, number])[] = [
+    [0x1100, 0x115f],
+    [0x2e80, 0x303e],
+    [0x3041, 0x33ff],
+    [0x3400, 0x4dbf],
+    [0x4e00, 0x9fff],
+    [0xa000, 0xa4cf],
+    [0xac00, 0xd7a3],
+    [0xf900, 0xfaff],
+    [0xfe30, 0xfe4f],
+    [0xff00, 0xff60],
+    [0xffe0, 0xffe6],
+    [0x1f300, 0x1f64f],
+    [0x1f900, 0x1f9ff],
+    [0x20000, 0x3fffd],
+];
+
+/** Monospace cells one character takes. */
+function cellWidth(char: string): number {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < WIDE_RANGES[0][0]) return 1;
+    return WIDE_RANGES.some(([first, last]) => code >= first && code <= last) ? 2 : 1;
+}
+
+/**
+ * The monospace columns a line spans unwrapped: a tab advances to the next 8-column stop, as CSS
+ * `tab-size` does, and a wide (CJK, fullwidth, emoji) character takes two.
+ */
 function columns(line: string | undefined): number {
     let width = 0;
-    for (const char of line ?? '') width = char === '\t' ? width + 8 - (width % 8) : width + 1;
+    for (const char of line ?? '') width = char === '\t' ? width + 8 - (width % 8) : width + cellWidth(char);
     return width;
 }
 
-/** A text field, select or editable element, which handles its own Alt+arrow keys. */
-function isFormControl(target: EventTarget | null): boolean {
-    return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName));
+/** Controls that use Alt+arrows themselves: text fields, native selects, and ARIA comboboxes and listboxes (a `ui-select`). */
+const OWNS_ARROW_KEYS = 'input, select, textarea, [role="combobox"], [role="listbox"], [role="option"]';
+
+function ownsArrowKeys(target: EventTarget | null): boolean {
+    return target instanceof HTMLElement && (target.isContentEditable || target.matches(OWNS_ARROW_KEYS));
 }

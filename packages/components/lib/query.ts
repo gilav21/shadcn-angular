@@ -49,7 +49,13 @@ export interface QueryField {
     readonly type: QueryFieldType;
     /** Choices of a `select` / `multiselect` field. */
     readonly options?: readonly QueryFieldOption[];
-    /** Overrides {@link operatorsFor} for this field — the way to give a custom type richer operators. */
+    /**
+     * Overrides {@link operatorsFor} for this field — the way to give a custom type richer operators.
+     * The evaluator applies an operator outside the type's own set through its text reading, but the
+     * exporters translate only what the database can run as written: `gt` on a `text` field, say, makes
+     * `toSql` / `toMongo` throw `QueryExportError` rather than cast free text. Offer such an operator only
+     * where the query is evaluated, or type the field to match its column.
+     */
     readonly operators?: readonly QueryOperator[];
 }
 
@@ -135,9 +141,9 @@ export function operatorsFor(type: QueryFieldType): readonly QueryOperator[] {
     return Object.hasOwn(OPERATORS_BY_TYPE, type) ? OPERATORS_BY_TYPE[type] : CUSTOM_TYPE_OPERATORS;
 }
 
-/** The operators offered for one field: its own `operators`, else its type's. */
+/** The operators offered for one field: its own `operators`, else (absent or empty, which no condition could use) its type's. */
 export function fieldOperators(field: QueryField): readonly QueryOperator[] {
-    return field.operators ?? operatorsFor(field.type);
+    return field.operators?.length ? field.operators : operatorsFor(field.type);
 }
 
 /** The value shape `operator` takes. */
@@ -197,14 +203,15 @@ export function changeConditionField(condition: QueryCondition, field: QueryFiel
     const operators = fieldOperators(field);
     const operator = operators.includes(condition.operator) ? condition.operator : operators[0];
     const previous = fields.find((f) => f.name === condition.field);
-    const keepValue = previous?.type === field.type && operator === condition.operator && offersValue(field, condition.value);
+    const keepValue = previous?.type === field.type && operator === condition.operator && (!picksOption(field) || offersValue(field, condition.value));
     return { ...condition, field: field.name, operator, value: keepValue ? condition.value : emptyValueFor(operator) };
 }
 
 /** A field with options can only hold values among them: `country = 'US'` does not survive a move to a field without `'US'`. */
 function offersValue(field: QueryField, value: unknown): boolean {
     const { options } = field;
-    if (!options || value == null) return true;
+    // No options yet (still loading) checks nothing, as validation's notAnOption does.
+    if (!options?.length || value == null) return true;
     const values = Array.isArray(value) ? value : [value];
     // Numeric-first, as the evaluator and the editor identify options: `'2'` is option 2.
     return values.every((v) => options.some((o) => sameOption(o.value, v)));
@@ -239,7 +246,12 @@ function isPrimitiveText(value: unknown): value is string | number | boolean | b
 }
 
 /** A day, alone or followed by a time: `2027-03-14`, `2027-03-14T22:41Z`, `2027-03-14 22:41`. */
-const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ]\d{2}:\d{2})/;
+const DAY_PREFIX = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ](\d{2}):(\d{2})(?::(\d{2}))?)/;
+
+/** Whether a time read after a day exists: no hour 24 (ISO's end of day is the next day's 00:00), no minute or second 60. */
+function isClockTime([hour, minute, second = '00']: readonly (string | undefined)[]): boolean {
+    return hour === undefined || (Number(hour) <= 23 && Number(minute) <= 59 && Number(second) <= 59);
+}
 
 /**
  * UTC midnight of a proleptic-Gregorian day, overflow rolling into the next
@@ -272,14 +284,17 @@ function pad(n: number): string {
 export function toQueryDay(value: unknown): string | null {
     if (typeof value === 'string') {
         const m = DAY_PREFIX.exec(value.trim());
-        return m && isCalendarDay(Number(m[1]), Number(m[2]), Number(m[3])) ? `${m[1]}-${m[2]}-${m[3]}` : null;
+        return m && isCalendarDay(Number(m[1]), Number(m[2]), Number(m[3])) && isClockTime(m.slice(4)) ? `${m[1]}-${m[2]}-${m[3]}` : null;
     }
     let date: Date | null = null;
     if (value instanceof Date) date = value;
     else if (typeof value === 'number' && Number.isFinite(value)) date = new Date(value);
     if (!date || Number.isNaN(date.getTime())) return null;
-    // A four-digit year: days compare as text, and "999-12-31" sorts after "2027-03-14".
-    return `${String(date.getFullYear()).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const year = date.getFullYear();
+    // A four-digit year, as the string form: days compare as text ("999-12-31" sorts after "2027-03-14"),
+    // and no database or ISO string reads a year past 9999 or before 0 the same way.
+    if (year < 0 || year > 9999) return null;
+    return `${String(year).padStart(4, '0')}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** Blank as the legacy evaluator saw it: by its text, so an untyped `[]` cell is the text `"[]"`, not empty. */
@@ -300,36 +315,39 @@ function asPair(value: unknown): readonly [unknown, unknown] {
 type Matcher = (cell: unknown, value: unknown) => boolean;
 type Comparable = string | number;
 
-/** A comparison over values reduced by `read`; a value it cannot read never matches. */
-function ordered(read: (v: unknown) => Comparable | null, test: (a: Comparable, b: Comparable) => boolean): Matcher {
+type Reader = (v: unknown) => Comparable | null;
+
+/** A comparison over a cell reduced by `read` and a value by `readValue`; one it cannot read never matches. */
+function ordered(read: Reader, test: (a: Comparable, b: Comparable) => boolean, readValue: Reader = read): Matcher {
     return (cell, value) => {
         const a = read(cell);
-        const b = read(value);
+        const b = readValue(value);
         return a !== null && b !== null && test(a, b);
     };
 }
 
-function between(read: (v: unknown) => Comparable | null): Matcher {
+function between(read: Reader, readValue: Reader = read): Matcher {
     return (cell, value) => {
         const [from, to] = asPair(value);
         const a = read(cell);
-        const lo = read(from);
-        const hi = read(to);
+        const lo = readValue(from);
+        const hi = readValue(to);
         return a !== null && lo !== null && hi !== null && a >= lo && a <= hi;
     };
 }
 
 /** The comparison operators over one reading of the value — shared by numbers and days. */
-function comparisons(read: (v: unknown) => Comparable | null): Partial<Record<QueryOperator, Matcher>> {
-    const equals = ordered(read, (a, b) => a === b);
+function comparisons(read: Reader, readValue: Reader = read): Partial<Record<QueryOperator, Matcher>> {
+    const equals = ordered(read, (a, b) => a === b, readValue);
     return {
         equals,
-        notEquals: (cell, value) => !equals(cell, value),
-        gt: ordered(read, (a, b) => a > b),
-        gte: ordered(read, (a, b) => a >= b),
-        lt: ordered(read, (a, b) => a < b),
-        lte: ordered(read, (a, b) => a <= b),
-        between: between(read),
+        // A value it cannot read never matches, negated or not: `!equals` alone would keep every record.
+        notEquals: (cell, value) => readValue(value) !== null && !equals(cell, value),
+        gt: ordered(read, (a, b) => a > b, readValue),
+        gte: ordered(read, (a, b) => a >= b, readValue),
+        lt: ordered(read, (a, b) => a < b, readValue),
+        lte: ordered(read, (a, b) => a <= b, readValue),
+        between: between(read, readValue),
     };
 }
 
@@ -423,7 +441,7 @@ const BOOLEAN_MATCHERS: Partial<Record<QueryOperator, Matcher>> = {
 const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Matcher>>>> = {
     text: TEXT_MATCHERS,
     number: { ...EMPTINESS, ...comparisons(toQueryNumber) },
-    date: { ...EMPTINESS, ...comparisons(toQueryDay) },
+    date: { ...EMPTINESS, ...comparisons(toQueryDay, conditionDay) },
     boolean: BOOLEAN_MATCHERS,
     select: SELECT_MATCHERS,
     multiselect: MULTISELECT_MATCHERS,
@@ -437,9 +455,17 @@ const MATCHERS_BY_TYPE: Readonly<Record<string, Partial<Record<QueryOperator, Ma
  * cannot apply matches everything, as `toJsonLogic` converts it.
  */
 function matcherFor(type: QueryFieldType | undefined, operator: QueryOperator): Matcher | undefined {
-    if (type === undefined) return TEXT_MATCHERS[operator];
+    if (type === undefined) return ownEntry(TEXT_MATCHERS, operator);
     const own = Object.hasOwn(MATCHERS_BY_TYPE, type) ? MATCHERS_BY_TYPE[type] : SELECT_MATCHERS;
-    return own[operator] ?? TEXT_MATCHERS[operator] ?? BOOLEAN_MATCHERS[operator] ?? MULTISELECT_MATCHERS[operator];
+    return [own, TEXT_MATCHERS, BOOLEAN_MATCHERS, MULTISELECT_MATCHERS].map((table) => ownEntry(table, operator)).find(Boolean);
+}
+
+/**
+ * An operator's entry in a table, read with `hasOwn`: an unvalidated operator
+ * named `toString` or `constructor` must not run an `Object.prototype` method.
+ */
+function ownEntry<V>(table: Partial<Record<QueryOperator, V>>, operator: QueryOperator): V | undefined {
+    return Object.hasOwn(table, operator) ? table[operator] : undefined;
 }
 
 // ── Evaluation ──
@@ -486,6 +512,8 @@ export function compileQuery<R = Record<string, unknown>>(
     fields: readonly QueryField[],
     options: QueryEvaluateOptions<R> = {},
 ): (record: R) => boolean {
+    const problem = queryShapeProblem(query);
+    if (problem !== null) throw new QueryShapeError(problem);
     const types = new Map(fields.map((f) => [f.name, f.type] as const));
     return compileGroup(query, types, options.getValue ?? readProperty);
 }
@@ -542,7 +570,11 @@ export function sameQuery(a: QueryGroup | null, b: QueryGroup | null): boolean {
 
 // ── Validation ──
 
-function isMissing(value: unknown): boolean {
+/**
+ * A value a condition counts as not given: null, undefined, NaN, blank text or an empty list.
+ * Such a value never completes a condition, so it is no use as a choice in a value list.
+ */
+export function isMissing(value: unknown): boolean {
     if (value === null || value === undefined) return true;
     if (typeof value === 'number') return Number.isNaN(value);
     if (typeof value === 'string') return value.trim() === '';
@@ -568,8 +600,17 @@ function isScalar(value: unknown): boolean {
     return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
+/**
+ * A date condition's value as its day. Only text is read, as the day it spells: an epoch number is an
+ * instant, whose day depends on the reader's zone, so a browser and a server would filter different days.
+ * A cell may still be an instant: it is read where the data lives.
+ */
+export function conditionDay(value: unknown): string | null {
+    return typeof value === 'string' ? toQueryDay(value) : null;
+}
+
 function rangeKey(type: QueryFieldType, value: unknown): Comparable | null {
-    return type === 'date' ? toQueryDay(value) : toQueryNumber(value);
+    return type === 'date' ? conditionDay(value) : toQueryNumber(value);
 }
 
 type IssueBody = Pick<QueryIssue, 'code' | 'message'>;
@@ -619,14 +660,18 @@ function valueIssue(condition: QueryCondition, field: QueryField): IssueBody | n
     return unreadable(field, condition.operator, values);
 }
 
+/** Whether a field's value must be one of its options. A text field's options are suggestions: any text is valid there. */
+function picksOption(field: QueryField): boolean {
+    return field.type === 'select' || field.type === 'multiselect';
+}
+
 /**
  * A select picks from its options, so a value none holds (an option removed
  * since the view was saved) would filter every record away while the picker
  * shows nothing. A text field's options are suggestions and are not checked.
  */
 function notAnOption(field: QueryField, values: readonly unknown[]): boolean {
-    const picked = field.type === 'select' || field.type === 'multiselect';
-    return picked && (field.options?.length ?? 0) > 0 && !offersValue(field, values);
+    return picksOption(field) && (field.options?.length ?? 0) > 0 && !offersValue(field, values);
 }
 
 function conditionIssue(condition: QueryCondition, fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>): IssueBody | null {
@@ -642,26 +687,101 @@ function conditionIssue(condition: QueryCondition, fields: readonly QueryField[]
     return valueIssue(condition, field);
 }
 
+/** A posted rule may be anything at runtime, whatever its type says. */
+const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
+
+/**
+ * The most levels of groups, the root included, that any reader accepts; deeper is not a query. Every walk
+ * of a tree recurses once per level, so a body nested past the stack would throw a RangeError instead of the
+ * typed refusal. Producers keep to it too: `parseQuery`, the data table's token migration, `maxDepth`.
+ */
+export const MAX_QUERY_DEPTH = 100;
+
 function collectIssues(group: QueryGroup, path: readonly number[], fields: readonly QueryField[], index: ReadonlyMap<string, QueryField>, out: QueryIssue[]): void {
+    // A tree that is no query ({@link queryShapeProblem}) is still walked as far as it goes, so its
+    // other conditions keep their marks: a rule list that is no list, or a rule that is no object, has none.
+    if (!isObject(group) || !Array.isArray(group.rules) || path.length >= MAX_QUERY_DEPTH) return;
     group.rules.forEach((rule, i) => {
+        if (!isObject(rule)) return;
         const here = [...path, i];
         if (rule.type === 'group') {
             collectIssues(rule, here, fields, index, out);
             return;
         }
         const issue = conditionIssue(rule, fields, index);
-        if (issue) out.push({ path: here, ...(rule.id ? { id: rule.id } : {}), ...issue });
+        if (issue) out.push({ path: here, ...(rule.id === undefined ? {} : { id: rule.id }), ...issue });
     });
 }
 
 /**
  * Every incomplete or invalid condition, at most one per condition, in tree
- * order. Empty groups are valid: they match everything.
+ * order. Empty groups are valid: they match everything. A condition naming its
+ * field or operator with something other than text is an unknown field or
+ * operator here; the group-level faults of a tree that is no query are
+ * {@link queryShapeProblem}'s to report.
  */
 export function validateQuery(query: QueryGroup, fields: readonly QueryField[]): QueryIssue[] {
     const out: QueryIssue[] = [];
     collectIssues(query, [], fields, new Map(fields.map((f) => [f.name, f])), out);
     return out;
+}
+
+/** A tree that is no query, refused by {@link compileQuery} and {@link evaluateQuery}. */
+export class QueryShapeError extends Error {
+    constructor(message: string) {
+        super(message);
+        this.name = 'QueryShapeError';
+    }
+}
+
+/**
+ * Why a tree is not a query, or `null`. A posted body or a stored view is only
+ * typed as one: a group must combine with `and` or `or`, be negated by a boolean
+ * or not at all, and hold a list of rules; a condition names its field and
+ * operator as text. The evaluator and every exporter refuse anything else, so
+ * none guesses (`not: 'false'` would negate by truthiness, an unknown combinator
+ * would read as AND here and as a JSON Logic operator there).
+ */
+export function queryShapeProblem(group: QueryGroup): string | null {
+    return groupShapeProblem(group, 1);
+}
+
+function groupShapeProblem(group: QueryGroup, depth: number): string | null {
+    // A posted body is typed as a query and shaped as anything: a missing one is refused, not destructured.
+    if (!isObject(group)) return `Not a query: the query is ${describeValue(group)}`;
+    if (depth > MAX_QUERY_DEPTH) return `Not a query: groups nest more than ${MAX_QUERY_DEPTH} levels deep`;
+    const { type, combinator, not, rules }: { type: unknown; combinator: unknown; not?: unknown; rules: unknown } = group;
+    // A group is told from a condition by its type alone, the root included: one rule for every reader of a tree.
+    if (type !== 'group') return `Not a query: a group's type is ${describeValue(type)}, not "group"`;
+    if (combinator !== 'and' && combinator !== 'or') return `Not a query: unknown combinator ${describeValue(combinator)}`;
+    if (not !== undefined && typeof not !== 'boolean') return `Not a query: "not" is ${describeValue(not)}, not true or false`;
+    if (!Array.isArray(rules)) return 'Not a query: a group needs a list of rules';
+    for (const rule of rules) {
+        const problem = ruleShapeProblem(rule, depth);
+        if (problem !== null) return problem;
+    }
+    return null;
+}
+
+/** A value for a message: text quoted, anything else by its type, so no value (a BigInt, a cycle) can make the message throw. */
+function describeValue(value: unknown): string {
+    if (typeof value === 'string') return `"${value}"`;
+    return value === null ? 'null' : `a ${typeof value}`;
+}
+
+/** Whether a value read from storage or a request is a query tree: an object {@link queryShapeProblem} finds nothing wrong with. */
+export function isQueryShape(value: unknown): value is QueryGroup {
+    return isObject(value) && queryShapeProblem(value as QueryGroup) === null;
+}
+
+function ruleShapeProblem(rule: unknown, depth: number): string | null {
+    if (typeof rule !== 'object' || rule === null) return `Not a query: a rule is ${describeValue(rule)}`;
+    const { type, field, operator } = rule as Partial<Record<'type' | 'field' | 'operator', unknown>>;
+    if (type === 'group') return groupShapeProblem(rule as QueryGroup, depth + 1);
+    // A field read as JSON Logic's `{ var: field }` must be a name, not logic that runs.
+    if (typeof field !== 'string') return `Not a query: a condition's field is ${describeValue(field)}, not text`;
+    if (typeof operator !== 'string') return `Not a query: a condition's operator is ${describeValue(operator)}, not text`;
+    return null;
 }
 
 // ── URL serialization ──
@@ -705,12 +825,14 @@ export type QueryParseResult = { readonly ok: true; readonly query: QueryGroup }
 
 class ShapeError extends Error {}
 
-function expandGroup(compact: CompactRule): QueryGroup {
+function expandGroup(compact: CompactRule, depth: number): QueryGroup {
+    // Refused before recursing on: a link nested past every reader's limit gets this message, not the stack's.
+    if (depth > MAX_QUERY_DEPTH) throw new ShapeError(`groups nest more than ${MAX_QUERY_DEPTH} levels deep`);
     const [code, ...rules] = compact;
     const flags = typeof code === 'number' ? GROUP_CODES[code] : undefined;
     if (!flags) throw new ShapeError(`unknown group code ${JSON.stringify(code)}`);
     const [combinator, not] = flags;
-    return { type: 'group', combinator, ...(not ? { not } : {}), rules: rules.map(expandRule) };
+    return { type: 'group', combinator, ...(not ? { not } : {}), rules: rules.map((rule) => expandRule(rule, depth)) };
 }
 
 function expandCondition(compact: CompactRule): QueryCondition {
@@ -721,9 +843,9 @@ function expandCondition(compact: CompactRule): QueryCondition {
     return compact.length === 3 ? { type: 'condition', field: field as string, operator, value: rest[0] } : { type: 'condition', field: field as string, operator };
 }
 
-function expandRule(compact: unknown): QueryRule {
+function expandRule(compact: unknown, depth: number): QueryRule {
     if (!Array.isArray(compact)) throw new ShapeError(`expected a rule, got ${JSON.stringify(compact)}`);
-    return typeof compact[0] === 'string' ? expandCondition(compact) : expandGroup(compact);
+    return typeof compact[0] === 'string' ? expandCondition(compact) : expandGroup(compact, depth + 1);
 }
 
 function fromBase64Url(text: string): string {
@@ -758,7 +880,7 @@ export function parseQuery(text: string): QueryParseResult {
     }
     try {
         if (!Array.isArray(compact) || typeof compact[0] === 'string') throw new ShapeError('the root must be a group');
-        return { ok: true, query: expandGroup(compact) };
+        return { ok: true, query: expandGroup(compact, 1) };
     } catch (error) {
         return failure('shape', `The query is not a query tree: ${(error as Error).message}.`);
     }

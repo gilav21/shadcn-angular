@@ -177,7 +177,6 @@ describe('DiffViewerComponent (browser)', () => {
             }
             times.sort((a, b) => a - b);
             passes.push(times[Math.ceil(times.length * 0.95) - 1]);
-            console.info(`[diff-viewer perf] pass ${pass + 1} p95 ${passes[pass].toFixed(1)} ms`);
         }
         expect(diff.summary).toEqual({ added: 200, removed: 200, changes: 200 });
         expect(Math.min(...passes), `p95 per pass: ${passes.join(', ')}`).toBeLessThan(150);
@@ -269,6 +268,14 @@ describe('DiffViewerComponent (browser)', () => {
         expect(virtualized()).toBe(true);
         expect(root.querySelectorAll('[data-slot="diff-viewer-row"]').length).toBeLessThanOrEqual(300);
         expect(root.textContent).not.toContain('export const TABLE');
+        expectOneSidewaysScroll(root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')!);
+
+        // A wide (CJK) line in the window is wider than its character count: every row still takes it.
+        const note = `// ${'漢字かな'.repeat(150)}`;
+        host.oldText.set(`${note}\n${module(1001).join('\n')}`);
+        host.newText.set(`${note}\n${edit(module(1001))}`);
+        await settle(fixture);
+        expect(root.textContent).toContain('漢字かな');
         expectOneSidewaysScroll(root.querySelector<HTMLElement>('[data-slot="diff-viewer"]')!);
     });
 

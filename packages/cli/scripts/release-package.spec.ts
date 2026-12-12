@@ -19,6 +19,7 @@ import {
     fixtureScript,
     git,
     gitInitCommit,
+    linkPackages,
     removeRepo,
     runScript,
     write,
@@ -85,6 +86,7 @@ function seedFixture(change: Change): string {
         'gen-file-sizes.ts',
         'gen-file-sizes-lib.ts',
     ]);
+    linkPackages(root, ['typescript']);
     // The preflight legs come from the e2e spec table; the fixture gets a
     // one-leg stand-in for the same reason it gets a two-component registry.
     write(root, 'e2e/orchestrator/specs.ts', FIXTURE_SPECS);

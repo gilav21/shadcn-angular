@@ -78,6 +78,32 @@ describe('toSql', () => {
         }
     });
 
+    it('refuses a posted body that is not a query, in every exporter, before reading it', () => {
+        const ada = cond('name', 'equals', 'Ada');
+        // JSON from a request: typed as a query, shaped as anything.
+        const bodies = [
+            // A request that carried no query at all.
+            undefined,
+            { type: 'group', combinator: 'none', rules: [ada] },
+            { type: 'group', combinator: 'and', rules: { 0: ada } },
+            { type: 'group', combinator: 'and', not: 'false', rules: [ada] },
+            // Untyped JSON Logic would read the field as `{ var: { var: 'apiKey' } }`: logic that runs.
+            { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: { var: 'apiKey' }, operator: 'equals', value: 'x' }] },
+            group('or', [ada, { type: 'group', combinator: 'and', rules: [null] } as unknown as QueryRule]),
+            // An object is no value: untyped JSON Logic must refuse it, not compare its text "[object Object]".
+            group('and', [cond('name', 'startsWith', { a: 1 })]),
+        ] as unknown as QueryGroup[];
+        const exporters = [
+            (q: QueryGroup) => toSql(q, FIELDS, { dialect: 'postgres' }),
+            (q: QueryGroup) => toMongo(q, FIELDS),
+            (q: QueryGroup) => toJsonLogic(q, FIELDS),
+            (q: QueryGroup) => toJsonLogic(q),
+        ];
+        for (const body of bodies) {
+            for (const exporter of exporters) expect(() => exporter(body), JSON.stringify(body)).toThrow(QueryExportError);
+        }
+    });
+
     it('keeps hostile values in params and quotes hostile declared names; an undeclared field throws', () => {
         const hostile: QueryField[] = [...FIELDS, { name: 'name"; --', label: 'Evil', type: 'text' }, { name: 'a`]b', label: 'Evil 2', type: 'text' }];
         const drop = `'; DROP TABLE x; --`;
@@ -482,8 +508,6 @@ describe('toJsonLogic', () => {
     it('agrees with evaluateQuery on 100 CRM records for every typed operator (text values in matching case)', () => {
         const queries: QueryGroup[] = [
             ...CRM_AGREEMENT_QUERIES,
-            group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
-            group('and', [cond('score', 'lte', '8.5')]),
             group('or', [cond('stars', 'equals', 0)]),
             group('or', [cond('stars', 'isEmpty')]),
             group('and', [cond('stars', 'notEquals', 4)]),
@@ -492,19 +516,41 @@ describe('toJsonLogic', () => {
             group('or', [cond('ref', 'equals', 0)]),
             group('and', [cond('ref', 'isNotEmpty'), cond('ref', 'notContains', 'b')]),
             group('or', [cond('ref', 'startsWith', 4), cond('ref', 'endsWith', 0)]),
+            group('or', [cond('active', 'isEmpty')]),
+            group('and', [cond('active', 'isNotEmpty')]),
         ];
-        const fields: QueryField[] = [...FIELDS, { name: 'stars', label: 'Stars', type: 'rating' }, { name: 'ref', label: 'Ref', type: 'text' }];
+        // A nullable flag offers emptiness through its `operators`.
+        const nullableActive: QueryField = { name: 'active', label: 'Active', type: 'boolean', operators: ['isTrue', 'isFalse', 'isEmpty', 'isNotEmpty'] };
+        const fields: QueryField[] = [
+            ...FIELDS.map((field) => (field.name === 'active' ? nullableActive : field)),
+            { name: 'stars', label: 'Stars', type: 'rating' },
+            { name: 'ref', label: 'Ref', type: 'text' },
+        ];
         const records = crmRecords(100);
-        for (const query of queries) {
-            const logic = toJsonLogic(query, fields);
-            const expected = records.map((r) => evaluateQuery(query, r, fields));
+        // An untyped field (no field list): ordered comparisons on the numeric score column.
+        const untyped: QueryGroup[] = [
+            group('or', [cond('score', 'gt', '30'), cond('score', 'between', ['5', '8'])]),
+            group('and', [cond('score', 'lte', '8.5')]),
+            // An unvalidated operator named after an Object.prototype method is unknown: it matches everything.
+            group('and', [cond('score', 'gt', '30'), cond('score', 'hasOwnProperty' as QueryOperator, 'x')]),
+        ];
+        const runs = [...queries.map((query) => [query, fields] as const), ...untyped.map((query) => [query, undefined] as const)];
+        for (const [query, declared] of runs) {
+            const logic = toJsonLogic(query, declared);
+            const expected = records.map((r) => evaluateQuery(query, r, declared ?? []));
             expect(records.map((r) => truthy(applyLogic(logic, r))), JSON.stringify(query)).toEqual(expected);
             expect(expected.some(Boolean) && !expected.every(Boolean), `discriminating: ${JSON.stringify(query)}`).toBe(true);
         }
     });
 
-    it('an empty group is true; undeclared fields use the untyped (text) operators; without fields everything is untyped', () => {
+    it('an empty group is true; declared fields are an allow-list; without fields everything is untyped', () => {
         expect(toJsonLogic(group('and', []))).toBe(true);
+        // As toSql and toMongo: a posted rule must not read a field the server did not declare.
+        for (const hidden of ['passwordHash', 'profile.ssn']) {
+            expect(() => toJsonLogic(group('and', [cond('name', 'equals', 'Ada'), cond(hidden, 'startsWith', 'a')]), FIELDS)).toThrow(QueryFieldError);
+        }
+        // An allow-list that came out empty (a misconfigured server) allows nothing; only leaving fields out is untyped.
+        expect(() => toJsonLogic(group('and', [cond('passwordHash', 'startsWith', 'a')]), [])).toThrow(QueryFieldError);
         expect(toJsonLogic(group('or', [], true))).toBe(true);
         const v = { var: 'v' };
         const numeric = (rule: JsonLogic) => ({ and: [{ '!=': [v, null] }, { and: [{ '!==': [v, ''] }, rule] }] });

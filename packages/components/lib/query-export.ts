@@ -7,6 +7,8 @@
  * SQL text.
  */
 import {
+    queryShapeProblem,
+    valueKind,
     toQueryDay,
     toQueryNumber,
     utcDate,
@@ -42,12 +44,20 @@ const FIELD_CODES: ReadonlySet<QueryIssue['code']> = new Set(['missingField', 'u
  * meant — and indexes the fields.
  */
 function exportableFields(query: QueryGroup, fields: readonly QueryField[]): ReadonlyMap<string, QueryField> {
+    requireQueryShape(query);
     return indexOrRefuse(fields, validateQuery(query, fields));
 }
 
 /** As {@link exportableFields}, but conditions on undeclared fields pass, for the converter that treats them as untyped. */
 function exportableUntypedFields(query: QueryGroup, fields: readonly QueryField[]): ReadonlyMap<string, QueryField> {
+    requireQueryShape(query);
     return indexOrRefuse(fields, validateQuery(query, fields).filter((issue) => issue.code !== 'unknownField'));
+}
+
+/** A posted tree that is no query is refused before any exporter reads it ({@link queryShapeProblem}). */
+function requireQueryShape(group: QueryGroup): void {
+    const problem = queryShapeProblem(group);
+    if (problem !== null) throw new QueryExportError(problem);
 }
 
 function indexOrRefuse(fields: readonly QueryField[], issues: readonly QueryIssue[]): ReadonlyMap<string, QueryField> {
@@ -654,6 +664,8 @@ const LOGIC_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperato
     boolean: {
         isTrue: (cell) => ({ '===': [cell, true] }),
         isFalse: (cell) => ({ '===': [cell, false] }),
+        // Offered through a field's `operators` on a nullable flag; toSql and toMongo handle emptiness for every type.
+        isEmpty: blankText,
     },
     select: { equals: looseEquals, in: inList, isEmpty: blankText },
     multiselect: {
@@ -666,17 +678,25 @@ const LOGIC_COMPARISONS: Readonly<Record<ExportKind, Partial<Record<QueryOperato
 
 const LOGIC_NEGATION: Partial<Record<QueryOperator, QueryOperator>> = { ...NEGATION, isNotEmpty: 'isEmpty' };
 
+/** A table entry read with `hasOwn`, so an unvalidated `toString` operator is not an `Object.prototype` method. */
+function ownEntry<V>(table: Partial<Record<QueryOperator, V>>, operator: QueryOperator): V | undefined {
+    return Object.hasOwn(table, operator) ? table[operator] : undefined;
+}
+
 function conditionLogic(condition: QueryCondition, field: QueryField | undefined): JsonLogic {
     const { operator } = condition;
-    const positive = LOGIC_NEGATION[operator] ?? operator;
+    const positive = ownEntry(LOGIC_NEGATION, operator) ?? operator;
     const kind = field ? exportKind(field, positive) : 'text';
-    const compare = LOGIC_COMPARISONS[kind][positive];
+    const compare = ownEntry(LOGIC_COMPARISONS[kind], positive);
     if (!compare) {
         // An undeclared field keeps the evaluator's rule: an operator it cannot apply matches everything.
         if (!field) return matchAll();
         throw untranslatable(field, operator, 'JSON Logic');
     }
-    const rule = compare({ var: condition.field }, kind === 'text' ? blankAsText(condition.value) : condition.value);
+    const value = kind === 'text' ? blankAsText(condition.value) : condition.value;
+    // An undeclared field's value is never validated: a single value that is no scalar is refused, not turned into text.
+    if (valueKind(positive) === 'single') scalar(value);
+    const rule = compare({ var: condition.field }, value);
     return positive === operator ? rule : negate(rule);
 }
 
@@ -699,9 +719,13 @@ function groupLogic(group: QueryGroup, index: ReadonlyMap<string, QueryField>): 
  * `['4']`; a multiselect cell must be an array (the evaluator also takes a
  * single value as a list of one, and a string cell holds no option); and a date cell is checked for a
  * `YYYY-MM-DD` shape, not for a real day. A value must be text, a number or a boolean (an object
- * would run as logic: {@link QueryExportError}). A field missing from `fields` is untyped (text);
- * with no `fields` at all, every field is. An empty group is `true`.
+ * would run as logic: {@link QueryExportError}). Given `fields`, they are the allow-list, as for
+ * {@link toSql} and {@link toMongo}: a condition on any other field throws {@link QueryFieldError},
+ * so a posted rule cannot read a column the server did not declare; an empty list allows no field.
+ * With `fields` left out, every field is untyped (text). An empty group is `true`.
  */
-export function toJsonLogic(query: QueryGroup, fields: readonly QueryField[] = []): JsonLogic {
-    return groupLogic(query, exportableUntypedFields(query, fields));
+export function toJsonLogic(query: QueryGroup, fields?: readonly QueryField[]): JsonLogic {
+    // Untyped only when the caller passed no list: any list, an empty one too, is a server's allow-list.
+    const index = fields ? exportableFields(query, fields) : exportableUntypedFields(query, []);
+    return groupLogic(query, index);
 }

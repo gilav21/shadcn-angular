@@ -273,9 +273,9 @@ export class PhoneInputComponent implements ControlValueAccessor {
         this._searchQuery.set((event.target as HTMLInputElement).value);
     }
 
-    /** Handles edits to the number field and re-emits the combined E.164 value. Receives the raw (unmasked) digits from the mask directive, not the displayed text. */
-    onNationalChange(raw: string): void {
-        this._nationalNumber.set(raw);
+    /** Handles edits to the number field and re-emits the combined E.164 value. Receives the text the mask shows, whose digits {@link buildE164} keeps. */
+    onNationalChange(shown: string): void {
+        this._nationalNumber.set(shown);
         this.emitValue();
     }
 

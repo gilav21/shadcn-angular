@@ -8,9 +8,11 @@ import {
     createGroup,
     emptyQuery,
     evaluateQuery,
+    MAX_QUERY_DEPTH,
     operatorsFor,
     parseQuery,
     serializeQuery,
+    QueryShapeError,
     validateQuery,
     type QueryCondition,
     type QueryField,
@@ -103,8 +105,39 @@ describe('evaluateQuery parity with the data-table evaluator (untyped fields)', 
         expect(match('  ', 'isNotEmpty', undefined)).toBe(false);
     });
 
-    it('matches everything for an unknown operator', () => {
-        expect(match('anything', 'bogus' as QueryOperator, 'x')).toBe(true);
+    it('refuses a tree that is no query, as the exporters do, while validation still marks its conditions', () => {
+        const unfinished = cond('age', 'gt', null);
+        // A posted JSON body: typed as a query, shaped as anything. A BigInt must not break the message.
+        const bodies = [
+            { type: 'group', combinator: 'none', rules: [unfinished] },
+            { combinator: 'and', rules: [unfinished] },
+            { type: 'group', combinator: 'and', not: 'false', rules: [unfinished] },
+            group('or', [unfinished, { type: 'condition', field: 5, operator: 'equals', value: 10n } as unknown as QueryRule]),
+        ] as unknown as QueryGroup[];
+        for (const body of bodies) {
+            expect(() => evaluateQuery(body, { age: 40 }, FIELDS), String(body.combinator)).toThrow(QueryShapeError);
+            expect(validateQuery(body, FIELDS).map((issue) => [issue.path, issue.code]), String(body.combinator)).toContainEqual([[0], 'missingValue']);
+        }
+        // A rule list that is no list has no conditions to mark, and validation does not throw on it.
+        const noList = { type: 'group', combinator: 'and', rules: { 0: unfinished } } as unknown as QueryGroup;
+        expect(validateQuery(noList, FIELDS)).toEqual([]);
+        expect(() => evaluateQuery(noList, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
+        // Nor does a request that carried no query.
+        const missing = null as unknown as QueryGroup;
+        expect(validateQuery(missing, FIELDS)).toEqual([]);
+        expect(() => evaluateQuery(missing, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
+        // A body nested past any real query is refused, not walked until the stack runs out.
+        let deep: QueryGroup = group('and', [unfinished]);
+        for (let level = 0; level < 20_000; level++) deep = group('and', [deep]);
+        expect(validateQuery(deep, FIELDS)).toEqual([]);
+        expect(() => evaluateQuery(deep, { age: 40 }, FIELDS)).toThrow(QueryShapeError);
+    });
+
+    it('matches everything for an unknown operator, Object.prototype names included, typed or not', () => {
+        for (const operator of ['bogus', 'toString', 'hasOwnProperty'].map((name) => name as QueryOperator)) {
+            expect(match('anything', operator, 'x'), operator).toBe(true);
+            expect(evaluateQuery(group('and', [cond('v', operator, 'x')]), { v: 7 }, [{ name: 'v', label: 'V', type: 'number' }]), operator).toBe(true);
+        }
     });
 
     describe('groups', () => {
@@ -157,6 +190,12 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T23:30:00Z' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T00:30:00+05:00' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: GRACE.signupDate.getTime() }, day)).toBe(true);
+        // A condition's value is a day as text: an epoch number is an instant, a different day on a server in another zone.
+        // Unreadable, it never matches, negated or not.
+        for (const epoch of [cond('d', 'equals', GRACE.signupDate.getTime()), cond('d', 'notEquals', 0), cond('d', 'between', [0, GRACE.signupDate.getTime()])]) {
+            const query = group('and', [epoch]);
+            expect([evaluateQuery(query, { d: GRACE.signupDate.getTime() }, day), validateQuery(query, day).map((issue) => issue.code)]).toEqual([false, ['invalidValue']]);
+        }
         // An instant is read in the local calendar: either one of these falls on another UTC day unless the zone is UTC.
         for (const instant of [new Date(2027, 2, 13, 0, 30), new Date(2027, 2, 13, 23, 30)]) {
             expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-13')]), { d: instant }, day)).toBe(true);
@@ -165,6 +204,12 @@ describe('typed evaluation', () => {
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: 'soon' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'lt', '2027-03-13')]), { d: '2027-02-30' }, day)).toBe(false);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14junk' }, day)).toBe(false);
+        // A time that does not exist names no day, as a value or as a cell (ISO's 24:00 is the next day's midnight).
+        for (const impossible of ['2027-03-14T24:00', '2027-03-14T23:60Z', '2027-03-14 09:00:60']) {
+            expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: impossible }, day), impossible).toBe(false);
+            expect(validateQuery(group('and', [cond('d', 'equals', impossible)]), day).map((issue) => issue.code), impossible).toEqual(['invalidValue']);
+        }
+        expect(evaluateQuery(group('and', [cond('d', 'equals', '2027-03-14')]), { d: '2027-03-14T23:59:59Z' }, day)).toBe(true);
         expect(evaluateQuery(group('and', [cond('d', 'equals', '2028-02-29')]), { d: '2028-02-29 08:00' }, day)).toBe(true);
         // A year below 1000 orders as a year: days compare as text, so the year is written with four digits.
         const year999 = new Date(2027, 0, 1);
@@ -264,14 +309,18 @@ describe('operatorsFor and field / operator changes', () => {
         expect(changeConditionField(cond('name', 'isEmpty'), FIELDS[4], FIELDS)).toEqual({ type: 'condition', field: 'country', operator: 'isEmpty', value: undefined });
         expect(changeConditionField(cond('name', 'equals', 'x'), FIELDS[3], FIELDS)).toEqual({ type: 'condition', field: 'active', operator: 'isTrue', value: undefined });
         expect(changeConditionField(cond('name', 'equals', 'x'), { name: 'email', label: 'Email', type: 'text' }, FIELDS)).toEqual({ type: 'condition', field: 'email', operator: 'equals', value: 'x' });
+        // A text field's options are suggestions: the typed text survives a move to one.
+        const town: QueryField = { name: 'town', label: 'Town', type: 'text', options: [{ value: 'Paris', label: 'Paris' }] };
+        expect(changeConditionField(cond('name', 'contains', 'Lon'), town, FIELDS)).toEqual(cond('town', 'contains', 'Lon'));
         const region: QueryField = { name: 'region', label: 'Region', type: 'select', options: [{ value: 'EU', label: 'EU' }, { value: 'GB', label: 'GB' }] };
         const fields = [...FIELDS, region];
         expect(changeConditionField(cond('country', 'in', ['GB']), region, fields)).toEqual(cond('region', 'in', ['GB']));
         expect(changeConditionField(cond('country', 'in', ['GB', 'US']), region, fields)).toEqual(cond('region', 'in', []));
         expect(changeConditionField(cond('country', 'equals', 'US'), region, fields)).toEqual(cond('region', 'equals', null));
         expect(changeConditionField(cond('emial', 'equals', 'x'), FIELDS[0], FIELDS)).toEqual(cond('name', 'equals', null));
+        // No options yet (a list still loading) checks nothing, as validation reads it: the value survives.
         const noOptions: QueryField = { name: 'tier', label: 'Tier', type: 'select', options: [] };
-        expect(changeConditionField(cond('country', 'equals', 'US'), noOptions, [...FIELDS, noOptions])).toEqual(cond('tier', 'equals', null));
+        expect(changeConditionField(cond('country', 'equals', 'US'), noOptions, [...FIELDS, noOptions])).toEqual(cond('tier', 'equals', 'US'));
         // Options are identified numeric-first, as the evaluator does: a legacy '2' is option 2.
         const levels = (name: string): QueryField => ({ name, label: name, type: 'select', options: [1, 2, 3].map((n) => ({ value: n, label: `L${n}` })) });
         expect(changeConditionField(cond('priority', 'equals', '2'), levels('level'), [levels('priority'), levels('level')])).toEqual(cond('level', 'equals', '2'));
@@ -291,6 +340,8 @@ describe('operatorsFor and field / operator changes', () => {
         expect(createCondition(FIELDS[1])).toMatchObject({ type: 'condition', field: 'age', operator: 'equals', value: null });
         expect(createCondition(FIELDS[5])).toMatchObject({ field: 'tags', operator: 'containsAny', value: [] });
         expect(createCondition()).toMatchObject({ field: '', operator: 'equals' });
+        // An empty `operators` list offers nothing to pick: the field's type's operators stand in.
+        expect(createCondition({ name: 'tag', label: 'Tag', type: 'text', operators: [] })).toMatchObject({ field: 'tag', operator: 'contains' });
         expect(createGroup()).toMatchObject({ type: 'group', combinator: 'and', rules: [] });
         const ids = new Set(Array.from({ length: 50 }, () => createCondition(FIELDS[0]).id));
         expect(ids.size).toBe(50);
@@ -330,6 +381,8 @@ describe('validateQuery', () => {
             cond('score', 'between', ['10', '2']),
             cond('signupDate', 'equals', '2027-02-30'),
             cond('signupDate', 'gt', '2027-03-14junk'),
+            // An instant past year 9999: no four-digit day names it, as no string form does.
+            cond('signupDate', 'lte', Date.UTC(10000, 0, 1, 12)),
         ]);
         expect(validateQuery(query, withScore).map((issue) => [issue.path, issue.code])).toEqual([
             [[0], 'missingField'],
@@ -351,6 +404,7 @@ describe('validateQuery', () => {
             [[19], 'reversedRange'],
             [[20], 'invalidValue'],
             [[21], 'invalidValue'],
+            [[22], 'invalidValue'],
         ]);
         expect(validateQuery(query, withScore)[11].id).toBe('r9');
         expect(validateQuery(query, withScore)[1].message).toBe('Unknown field "emial" — declared fields: name, age, signupDate, active, country, tags, score');
@@ -428,6 +482,8 @@ describe('serializeQuery / parseQuery', () => {
 
     it('returns a typed error for malformed input instead of throwing', () => {
         const encode = (value: unknown) => btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+        // Groups `levels` deep in the compact form, the root included.
+        const nested = (levels: number): unknown[] => (levels === 1 ? [0] : [0, nested(levels - 1)]);
         const cases: [string, string][] = [
             ['', 'encoding'],
             ['not base64!', 'encoding'],
@@ -440,7 +496,10 @@ describe('serializeQuery / parseQuery', () => {
             [encode([0, ['age']]), 'shape'],
             [encode([0, 'age']), 'shape'],
             [encode([1, [0, [2, ['x', 'isEmpty', 1, 2]]]]), 'shape'],
+            // Nested past the depth every reader takes: refused here, not handed on as well-formed.
+            [encode(nested(MAX_QUERY_DEPTH + 1)), 'shape'],
         ];
+        expect(parseQuery(encode(nested(MAX_QUERY_DEPTH)))).toMatchObject({ ok: true });
         for (const [text, code] of cases) {
             const result = parseQuery(text);
             expect(result, text).toMatchObject({ ok: false, error: { code } });

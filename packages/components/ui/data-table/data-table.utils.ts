@@ -1,4 +1,4 @@
-import { isQueryOperator, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryRule } from '../../lib/query';
+import { MAX_QUERY_DEPTH, isMissing, isQueryShape, queryShapeProblem, validateQuery, type QueryField, type QueryFieldOption, type QueryFieldType, type QueryGroup, type QueryIssue, type QueryOperator, type QueryRule } from '../../lib/query';
 import { stringifyValue } from '../../lib/utils';
 import type {
     AggregateFn,
@@ -784,6 +784,12 @@ function toQueryOption(option: { label: string; value: unknown }): QueryFieldOpt
     return { label, value: typeof value === 'number' || typeof value === 'string' ? value : stringifyValue(value) };
 }
 
+/** An editor's options as filter options. A blank option is left out: it could never complete a condition, and isEmpty covers it. */
+function editFilterOptions<T>(column: ColumnDef<T>): QueryFieldOption[] | undefined {
+    if (column.editType !== 'select' || !column.editOptions) return undefined;
+    return column.editOptions.map(toQueryOption).filter((option) => !isMissing(option.value));
+}
+
 /** Types whose values are typed in, not chosen: a column's options do not apply to them. */
 const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'number', 'date', 'boolean']);
 
@@ -794,14 +800,15 @@ const SCALAR_FILTER_TYPES: ReadonlySet<QueryFieldType> = new Set(['text', 'numbe
  * `gt` / `between`: give a numeric column `filterType: 'number'`.
  * Options, for a type chosen from a list (`select`, `multiselect`, custom),
  * come from `filterOptions`, else — for a `select` editor — from `editOptions`.
+ * A list type keeps its type with no options yet: options that load later must
+ * not turn it into text meanwhile and drop a restored `containsAny` condition.
  */
 export function queryFieldFromColumn<T>(column: ColumnDef<T>): QueryField {
     const field: QueryField = { name: String(column.accessorKey), label: column.header, type: 'text' };
     const type = column.filterType ?? (column.editType ? EDIT_TYPE_TO_FILTER_TYPE[column.editType] : undefined);
     if (type === undefined) return field;
     if (SCALAR_FILTER_TYPES.has(type)) return { ...field, type };
-    const options = column.filterOptions
-        ?? (column.editType === 'select' && column.editOptions ? column.editOptions.map(toQueryOption) : undefined);
+    const options = column.filterOptions ?? editFilterOptions(column);
     return options ? { ...field, type, options } : { ...field, type };
 }
 
@@ -815,12 +822,13 @@ function pruneGroup(group: QueryGroup, path: readonly number[], dropped: Readonl
     const rules: QueryRule[] = [];
     group.rules.forEach((rule, i) => {
         const here = [...path, i];
-        if (rule.type === 'condition') {
-            if (!dropped.has(here.join('.'))) rules.push(rule);
+        // A rule is a group only by its type, as the evaluator reads it: a served condition may carry none.
+        if (rule.type === 'group') {
+            const kept = pruneGroup(rule, here, dropped);
+            if (kept.rules.length > 0) rules.push(kept);
             return;
         }
-        const kept = pruneGroup(rule, here, dropped);
-        if (kept.rules.length > 0) rules.push(kept);
+        if (!dropped.has(here.join('.'))) rules.push(rule);
     });
     const unchanged = rules.length === group.rules.length && rules.every((rule, i) => rule === group.rules[i]);
     return unchanged ? group : { ...group, rules };
@@ -837,31 +845,74 @@ function pruneGroup(group: QueryGroup, path: readonly number[], dropped: Readonl
  * state keeps the whole tree, so the builder still shows those conditions.
  */
 export function finishedQuery(query: QueryGroup | null, fields: readonly QueryField[]): QueryGroup | null {
-    if (!query) return null;
+    // A bound tree that is no query filters nothing rather than throwing from the evaluator.
+    if (!query || queryShapeProblem(query) !== null) return null;
     const dropped = new Set(validateQuery(query, fields).map((issue) => issue.path.join('.')));
     const kept = pruneGroup(query, [], dropped);
     return kept.rules.length > 0 ? kept : null;
 }
 
+/**
+ * A checkbox column's cell as its checkbox shows it: any truthy value is checked
+ * (`1`, `'true'`, `'yes'`), any other given value unchecked, and a missing one
+ * stays missing for `isEmpty`. So a `1`/`0` column from a SQL store filters as
+ * it renders. Only for a column with a checkbox editor: a plain boolean column
+ * filters its raw cell, the way a server's query would.
+ */
+export function checkboxCellValue(value: unknown): unknown {
+    return value === null || value === undefined ? value : Boolean(value);
+}
+
+/**
+ * Issues only code can cause (a bound filter, a restored view), which the builder
+ * marks without saying why in the console. An unknown field is left out: the
+ * builder logs that one itself.
+ */
+export const CODE_ONLY_ISSUES: ReadonlySet<QueryIssue['code']> = new Set(['unknownOperator', 'operatorNotAllowed']);
+
+/**
+ * The dev-mode warnings for conditions {@link finishedQuery} drops, one per
+ * issue, or only for the issue codes in `only`. With the builder shown it marks
+ * every issue itself, so the table passes {@link CODE_ONLY_ISSUES} (a person in
+ * the middle of typing a value is not an error); without it nothing on screen
+ * would tell anyone, so it passes nothing.
+ */
+export function droppedFilterWarnings(query: QueryGroup | null, fields: readonly QueryField[], only?: ReadonlySet<QueryIssue['code']>): string[] {
+    if (!query) return [];
+    const problem = queryShapeProblem(query);
+    const messages = problem === null
+        ? validateQuery(query, fields).filter((issue) => !only || only.has(issue.code)).map((issue) => `${issue.message}. That condition filters nothing`)
+        : [`${problem}. The filter filters nothing`];
+    return messages.map((message) => `[ui-data-table] advancedFilter: ${message}.`);
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+/** The operators a version-1 build could write (its `FilterOperator`); every one keeps its name. */
+const LEGACY_OPERATORS: ReadonlySet<string> = new Set<QueryOperator>([
+    'equals', 'notEquals', 'contains', 'notContains', 'startsWith', 'endsWith', 'gt', 'gte', 'lt', 'lte', 'isEmpty', 'isNotEmpty',
+]);
+
+const isLegacyOperator = (operator: unknown): operator is QueryOperator => typeof operator === 'string' && LEGACY_OPERATORS.has(operator);
+
 /** A version-1 rule as a query rule, or `undefined` when it is not one a version-1 build could have written. */
-function migrateLegacyRule(rule: unknown): QueryRule | undefined {
+function migrateLegacyRule(rule: unknown, depth: number): QueryRule | undefined {
     if (!isRecord(rule)) return undefined;
-    if (rule['type'] === 'group') return migrateLegacyGroup(rule);
+    if (rule['type'] === 'group') return migrateLegacyGroup(rule, depth + 1);
     const { column, operator } = rule;
-    if (rule['type'] !== 'condition' || typeof column !== 'string' || typeof operator !== 'string' || !isQueryOperator(operator)) return undefined;
+    if (rule['type'] !== 'condition' || typeof column !== 'string' || !isLegacyOperator(operator)) return undefined;
     return 'value' in rule
         ? { type: 'condition', field: column, operator, value: rule['value'] }
         : { type: 'condition', field: column, operator };
 }
 
-function migrateLegacyGroup(group: Record<string, unknown>): QueryGroup | undefined {
+function migrateLegacyGroup(group: Record<string, unknown>, depth: number): QueryGroup | undefined {
     const { combinator, rules } = group;
-    if ((combinator !== 'and' && combinator !== 'or') || !Array.isArray(rules)) return undefined;
+    // Deeper than any reader takes is no filter a build wrote: refused before the walk can exhaust the stack.
+    if ((combinator !== 'and' && combinator !== 'or') || !Array.isArray(rules) || depth > MAX_QUERY_DEPTH) return undefined;
     const migrated: QueryRule[] = [];
     for (const rule of rules) {
-        const next = migrateLegacyRule(rule);
+        const next = migrateLegacyRule(rule, depth);
         if (!next) return undefined;
         migrated.push(next);
     }
@@ -878,22 +929,7 @@ function migrateLegacyGroup(group: Record<string, unknown>): QueryGroup | undefi
  */
 export function migrateLegacyAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
     if (filter == null) return null;
-    return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter) : undefined;
-}
-
-const optionalOf = (value: unknown, type: 'string' | 'boolean'): boolean => value === undefined || typeof value === type;
-
-/** A rule in the shape `validateQuery` and the builder walk: a condition with a field and operator, or a group. */
-function isQueryRuleShape(rule: unknown): rule is QueryRule {
-    if (!isRecord(rule) || !optionalOf(rule['id'], 'string')) return false;
-    if (rule['type'] === 'group') return isQueryGroupShape(rule);
-    return rule['type'] === 'condition' && typeof rule['field'] === 'string' && typeof rule['operator'] === 'string';
-}
-
-function isQueryGroupShape(group: unknown): group is QueryGroup {
-    if (!isRecord(group) || group['type'] !== 'group' || !optionalOf(group['not'], 'boolean')) return false;
-    const { combinator, rules } = group;
-    return (combinator === 'and' || combinator === 'or') && Array.isArray(rules) && rules.every(isQueryRuleShape);
+    return isRecord(filter) && filter['type'] === 'group' ? migrateLegacyGroup(filter, 1) : undefined;
 }
 
 /**
@@ -905,7 +941,8 @@ function isQueryGroupShape(group: unknown): group is QueryGroup {
  */
 export function readAdvancedFilter(filter: unknown): QueryGroup | null | undefined {
     if (filter == null) return null;
-    return isQueryGroupShape(filter) ? filter : undefined;
+    // The one shape the table filters by: a tree it accepts from a binding must come back from its own token.
+    return isQueryShape(filter) ? filter : undefined;
 }
 
 /**
