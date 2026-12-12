@@ -1,10 +1,9 @@
 <ng-template #requiredMark>@if (required()) {<span aria-hidden="true" data-slot="form-renderer-required"> *</span>}</ng-template>
 <ng-template #requiredText>@if (requiredInText()) {<span class="sr-only"> ({{ strings().required }})</span>}</ng-template>
 
-<!-- Switching branch destroys and recreates the controls: an outside write reaches the ones that keep their own state. -->
-@if (generation() % 2 === 0) {
-  <ng-container [ngTemplateOutlet]="field" />
-} @else {
+<!-- A new generation destroys and recreates the controls: an outside write reaches the ones that keep their own state. Keyed on the
+     number, not its parity: two rebuilds in one tick (a schema and a value replaced together) must still rebuild. -->
+@for (built of generations(); track built) {
   <ng-container [ngTemplateOutlet]="field" />
 }
 

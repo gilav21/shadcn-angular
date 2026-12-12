@@ -439,7 +439,8 @@ function groupByKey<T>(occurrences: readonly Occurrence<T>[], dimension: string)
 }
 
 function earliestStart<T>(occurrences: readonly Occurrence<T>[]): number | undefined {
-    return occurrences.length === 0 ? undefined : Math.min(...occurrences.map(occurrence => occurrence.start));
+    // Folded: a spread of every occurrence a violation names can overflow the stack.
+    return occurrences.length === 0 ? undefined : occurrences.reduce((first, occurrence) => Math.min(first, occurrence.start), Infinity);
 }
 
 /** Rule, level, key and where the violation starts: the same violation keeps its id across evaluations. */

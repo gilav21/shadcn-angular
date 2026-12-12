@@ -510,12 +510,33 @@ function focusWithin(root: Element | null): boolean {
     return false;
 }
 
-/** Same keys holding the same values (by identity). */
+/** Same keys holding the same values; a deep copy (a store that clones) is the same value. */
 function sameValue(a: unknown, b: unknown): boolean {
     // A binding may hand over null or undefined: equal only to itself.
     if (!isFormRecord(a) || !isFormRecord(b)) return a === b;
+    return sameData(a, b);
+}
+
+/** Equal data: lists item by item, plain objects key by key, files by what a copy keeps; anything else (a Date) by identity. */
+function sameData(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (a instanceof Blob && b instanceof Blob) return sameFile(a, b);
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => sameData(item, b[index]));
+    if (!isPlainRecord(a) || !isPlainRecord(b)) return false;
     const keys = Object.keys(a);
-    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]));
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]));
+}
+
+/** A copied file (structuredClone, IndexedDB) is a new object with the same name, date, size and type. */
+function sameFile(a: Blob, b: Blob): boolean {
+    const stamp = (blob: Blob): string => (typeof File === 'function' && blob instanceof File ? `${blob.name}|${blob.lastModified}` : '');
+    return a.size === b.size && a.type === b.type && stamp(a) === stamp(b);
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    if (typeof value !== 'object' || value === null) return false;
+    const prototype: unknown = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
 }
 
 function isFormRecord(value: unknown): value is FormValue {

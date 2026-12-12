@@ -105,6 +105,8 @@ export class FormRendererFieldComponent {
     protected readonly node = computed(() => this.model().field.node);
     protected readonly type = computed(() => this.node().type);
     protected readonly generation = this.form.generation;
+    /** The one generation shown, as a list for the template to key the controls on. */
+    protected readonly generations = computed(() => [this.generation()]);
     /** The generation whose control holds focus: a rebuild removes that control, and its focus loss is not the user leaving. */
     private focusedGeneration: number | null = null;
     protected readonly customType = computed(() => this.form.fieldTypes().find((definition) => definition.type === this.type()));

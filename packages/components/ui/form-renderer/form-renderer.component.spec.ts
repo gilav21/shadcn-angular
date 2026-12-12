@@ -252,6 +252,10 @@ describe('T-2 value', () => {
         host.value.set({ ...host.value() });
         await settle();
         expect(controlIn('firstName', InputComponent)[0]).toBe(firstName);
+        // So is a deep copy, its lists new arrays and its CV a copied file: a store that clones must not rebuild on every keystroke.
+        host.value.set(structuredClone(host.value()));
+        await settle();
+        expect(controlIn('firstName', InputComponent)[0]).toBe(firstName);
     });
 
     it('option values keep their type, and an outside write reaches radio, select, toggle group, tags and file controls', async () => {
@@ -297,6 +301,13 @@ describe('T-2 value', () => {
         await settle();
         expect(host.value()).toMatchObject({ teamSize: null });
         expect(controlIn('teamSize', RadioGroupComponent)[0].internalValue()).toBeNull();
+        // The same with a complete value, which leaves nothing to fill in: the radio shows the new respondent's (no) answer.
+        controlIn('teamSize', RadioGroupComponent)[0].value.set('10');
+        await settle();
+        host.schema.set({ ...host.schema(), title: 'Third round' });
+        host.value.set({ ...host.value(), teamSize: null });
+        await settle();
+        expect([host.value()['teamSize'], controlIn('teamSize', RadioGroupComponent)[0].internalValue()]).toEqual([null, null]);
 
         // With repeats allowed, removing one copy removes the one the user chose, and the order they built stays.
         const trip = await render({ version: 1, nodes: [{ kind: 'field', key: 'route', type: 'tags', label: 'Route', props: { allowDuplicates: true } }] }, { route: ['Haifa', 'Acre', 'Haifa'] });
@@ -732,7 +743,8 @@ async function renderReactive(): Promise<FormControl<FormValue | null>> {
     return reactive.componentInstance.control;
 }
 
-const GRACE: FormValue = { firstName: 'Grace', lastName: 'Hopper', email: 'grace@navy.mil', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] };
+const GRACE_CV = new File(['x'], 'cv.pdf');
+const GRACE: FormValue = { firstName: 'Grace', lastName: 'Hopper', email: 'grace@navy.mil', cv: [GRACE_CV], skills: ['angular', 'css'] };
 
 describe('T-11 Reactive Forms', () => {
     it('missing keys show their defaults without dirtying the control, and formSchemaValidator judges them the same way', async () => {
@@ -746,6 +758,11 @@ describe('T-11 Reactive Forms', () => {
         await settle();
         expect(nativeIn('firstName').value).toBe('Grace');
         expect(control.valid).toBe(true);
+        // Another file of the same size, type and date is a new value, not an echo to ignore.
+        const letter = new File(['y'], 'letter.pdf', { lastModified: GRACE_CV.lastModified });
+        control.setValue({ ...GRACE, cv: [letter] });
+        await settle();
+        expect((renderer().value()['cv'] as unknown[])[0]).toBe(letter);
     });
 
     it('an edit reaches the control once and dirties it; blur and a failed submit touch it', async () => {

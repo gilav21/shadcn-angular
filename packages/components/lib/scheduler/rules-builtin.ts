@@ -884,7 +884,8 @@ function rollingReadings<T>(list: readonly Occurrence<T>[], rolling: Duration, z
 
 /** The span of what a reading counted: where a run of rolling windows is reported. */
 function countedSpan<T>(counted: readonly Occurrence<T>[]): Interval {
-    return { start: Math.min(...counted.map(part => part.start)), end: Math.max(...counted.map(part => part.end)) };
+    // Folded: a spread of a reading's every counted item can overflow the stack.
+    return counted.reduce((span, part) => ({ start: Math.min(span.start, part.start), end: Math.max(span.end, part.end) }), { start: Infinity, end: -Infinity });
 }
 
 /**
