@@ -102,6 +102,7 @@ export interface SchedulerWrite<T> {
     id?: string;
     start?: number;
     end?: number;
+    /** Turning an item all-day (or timed) stores the ISO times in the same write as dates (or date-times). */
     allDay?: boolean;
     /**
      * The item's new zone (`null`: none). Times in the same write are stored
@@ -535,7 +536,12 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         // Written in the zone the written item is read in: the zone this write gives it (null: none), else its own, so read(write(x)) is x.
         const itemZone = changes.timeZone === undefined ? this.timeZone(item) : (changes.timeZone ?? undefined);
         const readZone = itemZone ?? zone ?? 'UTC';
-        const shaped = (epoch: number, original: TimeValue): TimeValue => writerFor(original)(epoch, original, readZone, itemZone);
+        // A write that turns the item all-day (or timed) stores its ISO times as dates (or date-times): an RFC 5545 item's times share one kind.
+        const kind = changes.allDay !== undefined && changes.allDay !== this.allDay(item) ? changes.allDay : undefined;
+        const isoShape = this.config.timeShape === 'iso-utc' ? 'iso-utc' : 'iso';
+        const shaped = (epoch: number, original: TimeValue): TimeValue => (kind !== undefined && typeof original === 'string'
+            ? newTime(epoch, isoShape, readZone, kind)
+            : writerFor(original)(epoch, original, readZone, itemZone));
         if (changes.id !== undefined) patch.id = changes.id;
         this.timesPatch(item, changes, patch, shaped, readZone);
         if (changes.allDay !== undefined) patch.allDay = changes.allDay;

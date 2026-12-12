@@ -122,6 +122,14 @@ describe('defineSchedulerAdapter', () => {
         const day: SchedulerEvent = { id: 'd', title: 'Offsite', start: '2026-03-02', end: '2026-03-03', timeZone: 'America/New_York' };
         expect(SCHEDULER_EVENT_ADAPTER.write(day, { start: SCHEDULER_EVENT_ADAPTER.start(day, 'Asia/Jerusalem') }, 'Asia/Jerusalem')).toEqual(day);
         expect(SCHEDULER_EVENT_ADAPTER.write(day, { timeZone: 'Asia/Tokyo' }, 'Asia/Jerusalem')).toEqual({ ...day, timeZone: 'Asia/Tokyo' });
+        // Turned timed, or all-day: the times in that write are stored as date-times, or as dates.
+        const timed = SCHEDULER_EVENT_ADAPTER.write(day, { allDay: false, start, end: start + HOUR }, 'Asia/Jerusalem');
+        expect([timed.start, timed.end, timed.allDay]).toEqual(['2026-03-02T09:00:00-05:00', '2026-03-02T10:00:00-05:00', false]);
+        const newYorkMidnight = Date.parse('2026-03-02T05:00:00Z');
+        expect(SCHEDULER_EVENT_ADAPTER.write(meeting, { allDay: true, start: newYorkMidnight, end: newYorkMidnight + 24 * HOUR }, 'Asia/Jerusalem'))
+            .toEqual({ ...meeting, start: '2026-03-02', end: '2026-03-03', allDay: true });
+        // An edit form re-sends the kind the item already has: its times keep their own form.
+        expect(SCHEDULER_EVENT_ADAPTER.write(meeting, { allDay: false, start: start + HOUR }, 'Asia/Jerusalem').start).toBe('2026-03-02T10:00:00');
     });
 
     it('T-3: a Date stays a Date, epoch stays epoch, and a duration accessor is read and written in minutes', () => {

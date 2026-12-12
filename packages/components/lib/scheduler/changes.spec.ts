@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCHEDULER_EVENT_ADAPTER, defineSchedulerAdapter } from './adapter';
-import type { SchedulerAdapter } from './adapter';
+import type { SchedulerAdapter, SchedulerWrite } from './adapter';
 import { applySchedulerChange, copyRange, createChange, deleteChange, invertSchedulerChange, updateChange } from './changes';
 import type { SchedulerChange, SchedulerScope } from './changes';
 import { toOccurrences } from './occurrences';
@@ -225,11 +225,15 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const occurrences = (items: SchedulerEvent[]): Occurrence<SchedulerEvent>[] => toOccurrences(items, SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences;
         const [, , march5] = occurrences([standup]);
         for (const scope of ['all', 'following'] as const) {
-            expect(() => updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope, changes: { timeZone: 'America/New_York' } }, TIMETABLE_ZONE)).toThrow('Changing the time zone of a whole series');
+            const refused = (changes: SchedulerWrite<SchedulerEvent>): (() => unknown) => () => updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope, changes }, TIMETABLE_ZONE);
+            expect(refused({ timeZone: 'America/New_York' })).toThrow('Changing the time zone of a whole series');
+            // Clearing the zone floats the series even where the calendar shows the same zone.
+            expect(refused({ timeZone: null })).toThrow('Changing the time zone of a whole series');
+            expect(refused({ allDay: true })).toThrow('Turning a whole series');
         }
-        // An edit form re-sends the zone the series already has: that is no change.
-        expect(updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: TIMETABLE_ZONE, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
-            .toEqual([{ ...standup, title: 'Daily' }]);
+        // An edit form re-sends what the series already stores: that is no change.
+        expect(updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: TIMETABLE_ZONE, allDay: false, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
+            .toEqual([{ ...standup, title: 'Daily', allDay: false }]);
         const unzoned: SchedulerEvent = { ...standup, timeZone: undefined };
         expect(updateChange([unzoned], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: null, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
             .toEqual([{ ...unzoned, title: 'Daily' }]);
@@ -264,6 +268,9 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const fair = allDay('fair', '2026-10-24', '2026-10-25');
         const [moved] = updateChange([fair], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([fair])[0], changes: { start: midnight('2026-10-25') } }, TIMETABLE_ZONE).after;
         expect(span(moved)).toBe('2026-10-25..2026-10-26');
+        // Dragged out of the all-day row to 09:00: a timed item, which keeps its length in hours.
+        const [timed] = updateChange([fair], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([fair])[0], changes: { allDay: false, start: midnight('2026-10-25') + 10 * HOUR } }, TIMETABLE_ZONE).after;
+        expect(span(timed)).toBe('2026-10-25T09:00:00+01:00..2026-10-26T09:00:00+01:00');
 
         // Its 31 October date dragged to Sunday 1 November moves the series' start onto 25 October.
         const market = allDay('market', '2026-10-24', '2026-10-25', 'FREQ=WEEKLY');

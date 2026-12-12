@@ -2710,3 +2710,18 @@ Left as nits:
 - an hours-only offset (`+05`) is written back as `+0500`;
 - a numeric dimension over `null` or `[]` gets string keys (already listed
   above).
+
+**Round 18–19 additions.**
+- *All-day or timed.* A write that turns an item all-day (or timed) stores
+  the ISO times it writes as dates (or date-times), so an item's times share
+  one kind, as RFC 5545 requires. A re-sent `allDay` equal to the stored one
+  is no change, and the times keep their own form. A series edit for `all` or
+  `following` that would switch the kind is refused (`KIND_REFUSED`), for the
+  same reason as a zone change: its UNTIL, EXDATEs, RDATEs and override ids
+  would need retyping. That is open for the editor wave too.
+- *The zone guard compares the stored zone.* `null` re-sent for an unzoned
+  series is no change. Clearing a zoned series' zone is refused even where
+  the calendar shows that same zone, since the series would then float.
+- *All-day lengths are whole local days* in a drag, an `all` drag and both
+  halves of a split. A drag out of the all-day row to a timed slot keeps the
+  length in hours.

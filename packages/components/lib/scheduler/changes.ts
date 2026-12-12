@@ -311,6 +311,9 @@ function movedUntil(until: RRuleUntil, move: WallMove): RRuleUntil {
  */
 const ZONE_REFUSED = 'Changing the time zone of a whole series, or of its following occurrences, is not supported by an occurrence edit; edit one occurrence, or rewrite the series item';
 
+/** Like a zone change, turning a series all-day or timed would have to retype its UNTIL, EXDATEs, RDATEs and every override's recurrence id. */
+const KIND_REFUSED = 'Turning a whole series, or its following occurrences, all-day or timed is not supported by an occurrence edit; edit one occurrence, or rewrite the series item';
+
 const MOVE_REFUSED = 'Moving this series to another day would change which dates its rule falls on (a month day, a "second Monday", a 29 February…); edit its rule instead';
 
 /** The rule's days moved by `days`: weekdays turn (an ordinal stays) and month days shift. */
@@ -398,7 +401,7 @@ function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> 
     const { changes, occurrence } = edit;
     if (changes.start === undefined || changes.end !== undefined) return edit;
     // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours.
-    const end = occurrence.allDay
+    const end = (changes.allDay ?? occurrence.allDay)
         ? addDays(occurrence.end, daysBetween(occurrence.start, changes.start, dayZone), dayZone)
         : occurrence.end + (changes.start - occurrence.start);
     return { ...edit, changes: { ...changes, end } };
@@ -434,9 +437,10 @@ export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
         return { ...base, before: [occurrence.item], after: [adapter.write(occurrence.item, changes, zone)] };
     }
     if (scope === 'this') return { ...base, before: [], after: [newOverride(series, occurrence, edit.changes, adapter, zone)] };
-    // `null` (no zone of its own) reads the series in the calendar's zone: only a change of the zone it is read in is refused.
-    const newZone = edit.changes.timeZone;
-    if (newZone !== undefined && (newZone ?? zone) !== series.source.timeZone) throw new RangeError(ZONE_REFUSED);
+    // An edit form re-sends what the series stores (its zone, `null` for none; whether it is all-day): only a change is refused.
+    const { timeZone: newZone, allDay } = edit.changes;
+    if (newZone !== undefined && newZone !== (adapter.timeZone(series.item) ?? null)) throw new RangeError(ZONE_REFUSED);
+    if (allDay !== undefined && allDay !== series.source.dateOnly) throw new RangeError(KIND_REFUSED);
     if (scope === 'all') return { ...base, ...updateAll(series, edit, adapter, zone) };
     return { ...base, ...updateFollowing(series, edit, adapter, zone) };
 }
