@@ -1094,6 +1094,16 @@ export function validatorAppliesTo(kind: FormValidatorKind, field: FormFieldNode
     return shape === null || !shapes || shapes.includes(shape);
 }
 
+function checkBound(typed: FormValidatorSpec, path: string, shape: ValueShape | null, env: FieldCheckEnv): void {
+    if ('value' in typed) {
+        const problem = boundProblem(typed, shape);
+        if (problem) env.report(`${path}.value`, 'invalidBound', `${JSON.stringify(typed.value)} cannot be used here: ${problem}.`);
+    } else {
+        // A stored check with no limit would never fail (a length against NaN) or always fail (the pattern "undefined").
+        env.report(`${path}.value`, 'invalidBound', `${typed.kind} needs a value: the limit or pattern it checks against.`);
+    }
+}
+
 function checkValidatorSpec(spec: unknown, path: string, shape: ValueShape | null, env: FieldCheckEnv): void {
     if (!isRecord(spec) || !VALIDATOR_KINDS.has(String(spec['kind']))) {
         env.report(`${path}.kind`, 'unknownValidator', `Unknown validator kind "${String(isRecord(spec) ? spec['kind'] : spec)}".`);
@@ -1108,13 +1118,8 @@ function checkValidatorSpec(spec: unknown, path: string, shape: ValueShape | nul
     if (typed.message !== undefined && !isLocalizedText(typed.message)) {
         env.report(`${path}.message`, 'invalidShape', 'message is a string or a { [locale]: string } map.');
     }
-    if ('value' in typed) {
-        const problem = boundProblem(typed, shape);
-        if (problem) env.report(`${path}.value`, 'invalidBound', `${JSON.stringify(typed.value)} cannot be used here: ${problem}.`);
-    } else if (VALUE_KINDS.has(typed.kind)) {
-        // A stored check with no limit would never fail (a length against NaN) or always fail (the pattern "undefined").
-        env.report(`${path}.value`, 'invalidBound', `${typed.kind} needs a value: the limit or pattern it checks against.`);
-    }
+    // A kind that takes no value (required, email, url) ignores a stray one.
+    if (VALUE_KINDS.has(typed.kind)) checkBound(typed, path, shape, env);
     checkValidatorTarget(typed, path, env);
 }
 

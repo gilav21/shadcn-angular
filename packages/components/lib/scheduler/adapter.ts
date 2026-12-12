@@ -103,6 +103,11 @@ export interface SchedulerWrite<T> {
     start?: number;
     end?: number;
     allDay?: boolean;
+    /**
+     * The item's new zone (`null`: none). Times in the same write are stored
+     * in it; a stored floating or date-only time the write leaves out keeps
+     * its wall clock and is read in the new zone from then on.
+     */
     timeZone?: string | null;
     rrule?: string | null;
     exdates?: readonly number[];
@@ -457,16 +462,11 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
     }
 
     start(item: T, zone?: string): number {
-        return readTime(read(this.config.start, item) as TimeValue, this.zoneFor(item, zone));
+        return this.startIn(item, this.zoneFor(item, zone));
     }
 
     end(item: T, zone?: string): number {
-        const start = this.start(item, zone);
-        const minutes = read(this.config.duration, item);
-        const end = minutes === undefined
-            ? readTime(read(this.config.end, item) ?? start, this.zoneFor(item, zone))
-            : start + minutes * MINUTE;
-        return Math.max(start, end);
+        return this.endIn(item, this.zoneFor(item, zone));
     }
 
     dimensionKeys(item: T, dimension: string): string[] {
@@ -513,38 +513,30 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         return this.assignNew(draft);
     }
 
+    private startIn(item: T, at: string): number {
+        return readTime(read(this.config.start, item) as TimeValue, at);
+    }
+
+    private endIn(item: T, at: string): number {
+        const start = this.startIn(item, at);
+        const minutes = read(this.config.duration, item);
+        const end = minutes === undefined ? readTime(read(this.config.end, item) ?? start, at) : start + minutes * MINUTE;
+        return Math.max(start, end);
+    }
+
     /** Floating and date-only values belong to the item's own zone when it has one. */
     private zoneFor(item: T, zone: string | undefined): string {
         return this.timeZone(item) ?? zone ?? 'UTC';
     }
 
-    /**
-     * A write that changes the item's zone keeps every stored time it does
-     * not move at the instant it holds now: those times are written again,
-     * in the new zone, so a floating or date-only value does not shift.
-     */
-    private withZoneMove(item: T, changes: SchedulerWrite<T>, zone: string): SchedulerWrite<T> {
-        if (changes.timeZone === undefined) return changes;
-        const held: SchedulerWrite<T> = { start: this.start(item, zone), end: this.end(item, zone) };
-        const series = this.recurrence(item, zone);
-        const accessors = this.config.recurrence;
-        if (series) {
-            if (read(accessors?.exdates, item)) held.exdates = series.exdates;
-            if (read(accessors?.rdates, item)) held.rdates = series.rdates;
-            if (series.recurrenceId !== undefined) held.recurrenceId = series.recurrenceId;
-        }
-        return { ...held, ...changes };
-    }
-
-    private toPatch(item: T, written: SchedulerWrite<T>, zone: string): SchedulerPatch<T> {
-        const changes = this.withZoneMove(item, written, zone);
+    private toPatch(item: T, changes: SchedulerWrite<T>, zone: string): SchedulerPatch<T> {
         const patch: SchedulerPatch<T> = {};
         // Written in the zone the written item is read in: the zone this write gives it (null: none), else its own, so read(write(x)) is x.
         const itemZone = changes.timeZone === undefined ? this.timeZone(item) : (changes.timeZone ?? undefined);
         const readZone = itemZone ?? zone ?? 'UTC';
         const shaped = (epoch: number, original: TimeValue): TimeValue => writerFor(original)(epoch, original, readZone, itemZone);
         if (changes.id !== undefined) patch.id = changes.id;
-        this.timesPatch(item, changes, patch, shaped, zone);
+        this.timesPatch(item, changes, patch, shaped, readZone);
         if (changes.allDay !== undefined) patch.allDay = changes.allDay;
         if (changes.timeZone !== undefined) patch.timeZone = changes.timeZone;
         this.recurrencePatch(item, changes, patch, shaped);
@@ -553,13 +545,14 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         return patch;
     }
 
-    private timesPatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue, zone: string): void {
+    /** `at` is the zone the written item is read in: a time the write leaves alone is read there too, so the duration matches what is stored. */
+    private timesPatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue, at: string): void {
         if (changes.start === undefined && changes.end === undefined) return;
         const startValue = read(this.config.start, item) as TimeValue;
         if (changes.start !== undefined) patch.start = shaped(changes.start, startValue);
         if (changes.end !== undefined) patch.end = shaped(changes.end, read(this.config.end, item) ?? startValue);
         // Never negative: a start moved past the end leaves a zero-length item, as reading one would.
-        patch.durationMinutes = Math.max(0, (changes.end ?? this.end(item, zone)) - (changes.start ?? this.start(item, zone))) / MINUTE;
+        patch.durationMinutes = Math.max(0, (changes.end ?? this.endIn(item, at)) - (changes.start ?? this.startIn(item, at))) / MINUTE;
     }
 
     private recurrencePatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue): void {

@@ -110,15 +110,18 @@ describe('defineSchedulerAdapter', () => {
         const unzoned = SCHEDULER_EVENT_ADAPTER.write(meeting, { timeZone: null, start: berlinNine, end: berlinNine + HOUR }, 'Asia/Jerusalem');
         expect([toBerlin.start, unzoned.start]).toEqual(['2026-03-02T09:00:00', '2026-03-02T10:00:00']);
         expect([SCHEDULER_EVENT_ADAPTER.start(toBerlin, 'Asia/Jerusalem'), SCHEDULER_EVENT_ADAPTER.start(unzoned, 'Asia/Jerusalem')]).toEqual([berlinNine, berlinNine]);
-        // A zone change keeps every time the write does not move at its instant, rewritten in the new zone.
+        // A zone change alone relabels the stored wall clock: the series keeps its text, so its rule's weekdays still match its start.
         const series: SchedulerEvent = { ...meeting, rrule: 'FREQ=WEEKLY;BYDAY=MO', exdates: ['2026-03-09T09:00:00'] };
-        expect(SCHEDULER_EVENT_ADAPTER.write(series, { timeZone: 'Europe/Berlin' }, 'Asia/Jerusalem')).toEqual({
-            ...series, timeZone: 'Europe/Berlin', start: '2026-03-02T15:00:00', end: '2026-03-02T16:00:00', exdates: ['2026-03-09T14:00:00'],
-        });
-        const startOnly = SCHEDULER_EVENT_ADAPTER.write(meeting, { timeZone: 'Europe/Berlin', start: berlinNine }, 'Asia/Jerusalem');
-        expect([startOnly.start, SCHEDULER_EVENT_ADAPTER.end(startOnly, 'Asia/Jerusalem')]).toEqual(['2026-03-02T09:00:00', Date.parse('2026-03-02T15:00:00Z')]);
+        expect(SCHEDULER_EVENT_ADAPTER.write(series, { timeZone: 'Asia/Tokyo' }, 'Asia/Jerusalem')).toEqual({ ...series, timeZone: 'Asia/Tokyo' });
+        // A time the write leaves alone is read in the new zone, so the duration handed to patch() matches the end left in place.
+        const patches: SchedulerPatch<SchedulerEvent>[] = [];
+        const spy = defineSchedulerAdapter<SchedulerEvent>({ ...SCHEDULER_EVENT_ADAPTER.config, patch: (event, patch) => (patches.push(patch), event) });
+        spy.write(meeting, { timeZone: 'Europe/Berlin', start: berlinNine }, 'Asia/Jerusalem');
+        expect(patches[0]).toMatchObject({ start: '2026-03-02T09:00:00', durationMinutes: 60 });
+        expect(patches[0].end).toBeUndefined();
         const day: SchedulerEvent = { id: 'd', title: 'Offsite', start: '2026-03-02', end: '2026-03-03', timeZone: 'America/New_York' };
         expect(SCHEDULER_EVENT_ADAPTER.write(day, { start: SCHEDULER_EVENT_ADAPTER.start(day, 'Asia/Jerusalem') }, 'Asia/Jerusalem')).toEqual(day);
+        expect(SCHEDULER_EVENT_ADAPTER.write(day, { timeZone: 'Asia/Tokyo' }, 'Asia/Jerusalem')).toEqual({ ...day, timeZone: 'Asia/Tokyo' });
     });
 
     it('T-3: a Date stays a Date, epoch stays epoch, and a duration accessor is read and written in minutes', () => {
@@ -263,7 +266,7 @@ describe('defineSchedulerAdapter', () => {
             seriesId: 'weekly', recurrenceId: tuesday, allDay: false, timeZone: 'America/Chicago',
         });
         expect(written).toEqual({
-            ...event, start: '2026-03-02T08:00:00-06:00', end: '2026-03-02T08:15:00-06:00', exdates: ['2026-03-09T08:00:00-05:00', '2026-03-23T08:00:00-05:00'], rdates: ['2026-03-17T08:00:00-05:00'],
+            ...event, exdates: ['2026-03-09T08:00:00-05:00', '2026-03-23T08:00:00-05:00'], rdates: ['2026-03-17T08:00:00-05:00'],
             seriesId: 'weekly', recurrenceId: '2026-03-17T08:00:00-05:00', allDay: false, timeZone: 'America/Chicago',
         });
         expect(SCHEDULER_EVENT_ADAPTER.write(written, { seriesId: null, recurrenceId: null, timeZone: null }))

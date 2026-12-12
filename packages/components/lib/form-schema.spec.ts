@@ -566,6 +566,8 @@ describe('T-12 validateFormSchema (unit)', () => {
             field({ key: 'score', type: 'stars', validators: [{ kind: 'min', value: true } as never] }),
             // Stored without its limit or pattern at all.
             field({ key: 'zip', type: 'text', validators: [{ kind: 'pattern' } as never, { kind: 'maxLength' } as never] }),
+            // A kind that takes no value ignores a stray one a builder stored.
+            field({ key: 'mail', type: 'email', validators: [{ kind: 'required', value: true } as never, { kind: 'email', value: 'x' } as never] }),
         ), { fieldTypes: [{ type: 'stars', component: class {} }] })).toEqual([
             { path: 'nodes[0].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[1].validators[0].value', code: 'invalidBound' },
