@@ -155,6 +155,9 @@ describe('T-3 validateFormValue', () => {
         const global = single(field({ key: 'code', type: 'text', validators: [{ kind: 'pattern', value: '[a-z]{3}', flags: 'gi' }] }));
         expect(validateFormValue(global, { code: 'ABC' })).toEqual({});
         expect(validateFormValue(global, { code: 'ABC' })).toEqual({});
+        // A multiline flag would let one line stand for the whole value.
+        const lines = single(field({ key: 'code', type: 'textarea', validators: [{ kind: 'pattern', value: '[A-Z0-9]+', flags: 'm' }] }));
+        expect([validateFormValue(lines, { code: 'ABC123' }), codes(validateFormValue(lines, { code: 'ABC\n<b>x</b>' }))]).toEqual([{}, { code: ['pattern'] }]);
     });
 
     it('a rating of 0 is "not rated" for required; a number 0 is a value', () => {

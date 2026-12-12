@@ -42,7 +42,7 @@ import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i
 import { cn } from '../../lib/utils';
 import { ButtonComponent } from '../button';
 import { SeparatorComponent } from '../separator';
-import { StepperComponent, type StepConfig } from '../stepper';
+import { StepperComponent, type StepConfig, type StepGuard } from '../stepper';
 import { FORM_RENDERER, FormFieldModel, type FormFieldModelHost, type FormRendererContext } from './form-renderer.context';
 import { FormFieldTemplateDirective } from './form-renderer.directives';
 import { FormRendererActionsComponent } from './sub/form-renderer-actions.component';
@@ -171,6 +171,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         })),
     );
     protected readonly lastStep = computed(() => this.activeStep() >= this.stepConfigs().length - 1);
+    /** A disabled form stays on its step: the stepper is the one control its disabled buttons do not cover. */
+    protected readonly stepGuard: StepGuard = () => !this.formDisabled();
     /** The nodes on screen: the whole form, or the active step's. */
     protected readonly currentNodes = computed<readonly FormNode[]>(() => {
         const schema = this.schema();

@@ -714,11 +714,11 @@ function isWebAddress(text: string): boolean {
 
 const patternCache = new WeakMap<FormValidatorSpec, RegExp>();
 
-/** Anchored to the whole value; `g` / `y` are dropped because they make `test` stateful. */
+/** Anchored to the whole value: `m` is dropped because it lets `^` / `$` match at a line break, `g` / `y` because they make `test` stateful. */
 function patternOf(spec: FormValidatorSpec & { readonly kind: 'pattern' }): RegExp {
     let regex = patternCache.get(spec);
     if (!regex) {
-        regex = new RegExp(`^(?:${spec.value})$`, (spec.flags ?? '').replaceAll(/[gy]/g, ''));
+        regex = new RegExp(`^(?:${spec.value})$`, (spec.flags ?? '').replaceAll(/[gmy]/g, ''));
         patternCache.set(spec, regex);
     }
     return regex;

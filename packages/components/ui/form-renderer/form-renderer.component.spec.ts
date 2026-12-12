@@ -805,7 +805,7 @@ describe('T-11 Reactive Forms', () => {
         expect(control.dirty).toBe(true);
     });
 
-    it('a reset control returns a stepped form to its first step', async () => {
+    it('a reset control returns a stepped form to its first step; a disabled one stays on its step', async () => {
         const control = await renderReactive();
         (fixture.componentInstance as ReactiveHost).schema.set(INSURANCE_CLAIM);
         await settle();
@@ -814,6 +814,14 @@ describe('T-11 Reactive Forms', () => {
         expect(renderer().nextStep()).toBe(true);
         await settle();
         expect(renderer().activeStep()).toBe(1);
+        // Disabled, the stepper does not go back either: every way to move is off.
+        control.disable();
+        await settle();
+        root().querySelector<HTMLButtonElement>('[data-slot="stepper-trigger"]')?.click();
+        await settle();
+        expect([renderer().activeStep(), stepStatus()]).toEqual([1, 'Step 2 of 3: Details']);
+        control.enable();
+        await settle();
         control.reset();
         await settle();
         expect(renderer().activeStep()).toBe(0);
