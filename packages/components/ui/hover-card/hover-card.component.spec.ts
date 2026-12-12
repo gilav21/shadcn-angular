@@ -135,6 +135,21 @@ describe('HoverCardComponent', () => {
         expect(component.open()).toBe(false);
     });
 
+    it('still opens when hover and focus both ask and nothing hides it', () => {
+        component.show();
+        vi.advanceTimersByTime(OPEN_DELAY / 2);
+        component.show();
+        vi.advanceTimersByTime(OPEN_DELAY + 10);
+        expect(component.open()).toBe(true);
+    });
+
+    it('does not open or close after it is destroyed', () => {
+        component.show();
+        fixture.destroy();
+        vi.advanceTimersByTime(OPEN_DELAY + 10);
+        expect(component.open()).toBe(false);
+    });
+
     it('closes after the close delay via hide()', () => {
         component.open.set(true);
         component.hide();
