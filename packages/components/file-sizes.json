@@ -1430,8 +1430,8 @@
       "lines": 339
     },
     "context-menu/context-menu.component.spec.ts": {
-      "bytes": 29200,
-      "lines": 674
+      "bytes": 29383,
+      "lines": 678
     },
     "context-menu/context-menu.component.ts": {
       "bytes": 8693,
@@ -1462,8 +1462,8 @@
       "lines": 11
     },
     "context-menu/sub/context-menu-content.component.ts": {
-      "bytes": 10820,
-      "lines": 272
+      "bytes": 10881,
+      "lines": 269
     },
     "context-menu/sub/context-menu-item.component.ts": {
       "bytes": 3895,
@@ -1482,12 +1482,12 @@
       "lines": 22
     },
     "context-menu/sub/context-menu-sub-content.component.spec.ts": {
-      "bytes": 12259,
+      "bytes": 12260,
       "lines": 306
     },
     "context-menu/sub/context-menu-sub-content.component.ts": {
-      "bytes": 13761,
-      "lines": 324
+      "bytes": 13375,
+      "lines": 319
     },
     "context-menu/sub/context-menu-sub-trigger.component.ts": {
       "bytes": 5485,
@@ -2166,12 +2166,12 @@
       "lines": 63
     },
     "dropdown-menu/dropdown-menu.component.browser.spec.ts": {
-      "bytes": 3527,
-      "lines": 74
+      "bytes": 5219,
+      "lines": 111
     },
     "dropdown-menu/dropdown-menu.component.spec.ts": {
-      "bytes": 36470,
-      "lines": 868
+      "bytes": 36720,
+      "lines": 876
     },
     "dropdown-menu/dropdown-menu.component.ts": {
       "bytes": 7782,
@@ -2190,8 +2190,8 @@
       "lines": 9
     },
     "dropdown-menu/sub/dropdown-menu-content.component.ts": {
-      "bytes": 5426,
-      "lines": 149
+      "bytes": 4826,
+      "lines": 137
     },
     "dropdown-menu/sub/dropdown-menu-item.component.css": {
       "bytes": 230,
@@ -2210,8 +2210,8 @@
       "lines": 22
     },
     "dropdown-menu/sub/dropdown-menu-sub-content.component.ts": {
-      "bytes": 5550,
-      "lines": 149
+      "bytes": 5408,
+      "lines": 146
     },
     "dropdown-menu/sub/dropdown-menu-sub-trigger.component.ts": {
       "bytes": 5062,
@@ -2222,7 +2222,7 @@
       "lines": 80
     },
     "dropdown-menu/sub/dropdown-menu-trigger.component.ts": {
-      "bytes": 2734,
+      "bytes": 2766,
       "lines": 84
     },
     "duration-input/duration-input.component.browser.spec.ts": {
@@ -3846,8 +3846,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 38839,
-      "lines": 938
+      "bytes": 39745,
+      "lines": 955
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3858,8 +3858,8 @@
       "lines": 154
     },
     "menubar/sub/menubar-content.component.ts": {
-      "bytes": 4868,
-      "lines": 130
+      "bytes": 5157,
+      "lines": 136
     },
     "menubar/sub/menubar-item.component.css": {
       "bytes": 222,
@@ -3882,8 +3882,8 @@
       "lines": 23
     },
     "menubar/sub/menubar-sub-content.component.ts": {
-      "bytes": 5386,
-      "lines": 148
+      "bytes": 5525,
+      "lines": 150
     },
     "menubar/sub/menubar-sub-trigger.component.css": {
       "bytes": 229,
@@ -4674,8 +4674,8 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 29643,
-      "lines": 644
+      "bytes": 31399,
+      "lines": 686
     },
     "resizable/resizable.component.ts": {
       "bytes": 1190,
@@ -4690,12 +4690,12 @@
       "lines": 156
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 15566,
-      "lines": 391
+      "bytes": 16708,
+      "lines": 410
     },
     "resizable/sub/resizable-panel.component.ts": {
-      "bytes": 4843,
-      "lines": 130
+      "bytes": 4792,
+      "lines": 131
     },
     "result/index.ts": {
       "bytes": 83,
@@ -6422,16 +6422,16 @@
       "lines": 187
     },
     "stepper/stepper.component.html": {
-      "bytes": 2097,
-      "lines": 51
+      "bytes": 2187,
+      "lines": 52
     },
     "stepper/stepper.component.spec.ts": {
-      "bytes": 10947,
-      "lines": 278
+      "bytes": 11373,
+      "lines": 284
     },
     "stepper/stepper.component.ts": {
-      "bytes": 11402,
-      "lines": 270
+      "bytes": 11513,
+      "lines": 271
     },
     "stepper/stepper.coverage.spec.ts": {
       "bytes": 8230,
@@ -6470,8 +6470,8 @@
       "lines": 29
     },
     "stepper/sub/stepper-trigger.component.ts": {
-      "bytes": 3998,
-      "lines": 111
+      "bytes": 4071,
+      "lines": 112
     },
     "streaming-text/index.ts": {
       "bytes": 44,
@@ -7458,6 +7458,14 @@
     "menu-activation.ts": {
       "bytes": 2081,
       "lines": 47
+    },
+    "menu-keys.spec.ts": {
+      "bytes": 3724,
+      "lines": 95
+    },
+    "menu-keys.ts": {
+      "bytes": 2358,
+      "lines": 55
     },
     "numeric-step.spec.ts": {
       "bytes": 3328,
