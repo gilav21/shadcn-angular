@@ -2658,12 +2658,12 @@
       "lines": 72
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 58812,
+      "bytes": 58848,
       "lines": 1083
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 24960,
-      "lines": 520
+      "bytes": 25035,
+      "lines": 521
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3393,
@@ -7844,20 +7844,20 @@
       "lines": 88
     },
     "scheduler/adapter.spec.ts": {
-      "bytes": 28015,
-      "lines": 344
+      "bytes": 28563,
+      "lines": 348
     },
     "scheduler/adapter.ts": {
-      "bytes": 34787,
-      "lines": 728
+      "bytes": 35374,
+      "lines": 739
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 46939,
-      "lines": 476
+      "bytes": 48850,
+      "lines": 492
     },
     "scheduler/changes.ts": {
-      "bytes": 36206,
-      "lines": 643
+      "bytes": 36713,
+      "lines": 656
     },
     "scheduler/civil.ts": {
       "bytes": 750,
@@ -7868,12 +7868,12 @@
       "lines": 21
     },
     "scheduler/free-slots.spec.ts": {
-      "bytes": 7709,
-      "lines": 94
+      "bytes": 7852,
+      "lines": 96
     },
     "scheduler/free-slots.ts": {
-      "bytes": 10313,
-      "lines": 209
+      "bytes": 10393,
+      "lines": 210
     },
     "scheduler/ics.spec.ts": {
       "bytes": 27523,

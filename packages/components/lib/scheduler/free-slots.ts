@@ -198,7 +198,8 @@ export function findFreeSlots<T>(options: FindFreeSlotsOptions<T>): FreeSlot[] {
         const slot = { start, end: start + length };
         if (slot.end > range.end) break;
         const free = calendars.filter(calendar => isFree(slot, calendar.busy, calendar.windows)).map(calendar => calendar.key);
-        const enough = mode === 'all' ? free.length === calendars.length : free.length > 0;
+        // With no keys to ask, no slot is free for anyone, in either mode.
+        const enough = free.length > 0 && (mode !== 'all' || free.length === calendars.length);
         if (enough) slots.push({ ...slot, keys: free });
     }
     const { score } = options;

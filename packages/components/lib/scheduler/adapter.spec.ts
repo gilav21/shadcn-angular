@@ -134,6 +134,10 @@ describe('defineSchedulerAdapter', () => {
             .toEqual({ ...meeting, start: '2026-03-02T00:00:00', end: '2026-03-03T00:00:00', allDay: true });
         // An edit form re-sends the kind the item already has: its times keep their own form.
         expect(SCHEDULER_EVENT_ADAPTER.write(meeting, { allDay: false, start: start + HOUR }, 'Asia/Jerusalem').start).toBe('2026-03-02T10:00:00');
+        // An override of an all-day series names its occurrence by a date, which holds no instant to carry to another zone.
+        const dayOverride: SchedulerEvent = { ...day, seriesId: 'rota', recurrenceId: '2026-03-02' };
+        expect(() => SCHEDULER_EVENT_ADAPTER.write(dayOverride, { timeZone: 'Asia/Tokyo' }, 'Asia/Jerusalem')).toThrow('A date-only recurrence id');
+        expect(SCHEDULER_EVENT_ADAPTER.write(dayOverride, { timeZone: 'America/New_York', values: { title: 'Offsite day' } }, 'Asia/Jerusalem').title).toBe('Offsite day');
     });
 
     it('T-3: a Date stays a Date, epoch stays epoch, and a duration accessor is read and written in minutes', () => {

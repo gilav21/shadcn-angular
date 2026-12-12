@@ -196,6 +196,11 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const override = { instanceId: 'lockPast|0|EX-CS101-R', rule: 'lockPast', reason: 'resit agreed' };
         expect(invertSchedulerChange({ ...created, meta: { overrides: [override] } })).toStrictEqual({ kind: 'delete', scope: undefined, occurrenceKey: undefined, before: [resit], after: [] });
         expect(classes(roundTrip(created), 'Resit', july)).toEqual(['07-09 09:00 ']);
+        // An edit form re-sends a single item's zone (the calendar's, for an unzoned one) and kind: nothing is pinned or written.
+        const call: SchedulerEvent = { id: 'call', title: 'Call', start: '2026-07-06T09:00:00', end: '2026-07-06T09:30:00' };
+        const [callOccurrence] = toOccurrences([call], SCHEDULER_EVENT_ADAPTER, july, TIMETABLE_ZONE).occurrences;
+        expect(updateChange([call], SCHEDULER_EVENT_ADAPTER, { occurrence: callOccurrence, changes: { timeZone: TIMETABLE_ZONE, allDay: false, values: { title: 'Call back' } } }, TIMETABLE_ZONE).after)
+            .toEqual([{ ...call, title: 'Call back' }]);
     });
 
     it('an adapter that stores RDATEs keeps each on its half of a split', () => {
@@ -260,6 +265,8 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
             .map(item => [item.title, item.allDay])).toContainEqual(['Duty', true]);
         // An unzoned series' recurrence ids are floating times, so its occurrences keep its zone too.
         expect(() => updateChange([unzoned], SCHEDULER_EVENT_ADAPTER, { occurrence: unzonedMarch5, changes: { timeZone: 'America/New_York' } }, TIMETABLE_ZONE)).toThrow('An occurrence of an all-day or unzoned series keeps');
+        // And one of a zoned series keeps a zone: with none, its floating recurrence id would follow the calendar's.
+        expect(() => updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, changes: { timeZone: null } }, TIMETABLE_ZONE)).toThrow('one of a zoned series keeps a zone');
         const renamed = applySchedulerChange([standup], updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, changes: { values: { title: 'Planning' } } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
         const override = occurrences(renamed).find(o => o.isOverride);
         if (!override) throw new Error('no override');
@@ -309,6 +316,15 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const [, october25] = occurrences([club]);
         const split = updateChange([club], SCHEDULER_EVENT_ADAPTER, { occurrence: october25, scope: 'following', changes: { values: { title: 'Club (new venue)' } } }, TIMETABLE_ZONE).after;
         expect(split.map(span)).toEqual(['2026-10-18..2026-10-19', '2026-10-25..2026-10-26']);
+    });
+
+    it('an edit for all that re-sends the occurrence\'s own times leaves the series\' start as stored, even in a repeated hour', () => {
+        // Sunday 25 October 2026 in Berlin: 02:30 comes twice, and this series starts at the second (+01:00).
+        const night: SchedulerEvent = { id: 'night', title: 'Backup', start: '2026-10-25T02:30:00+01:00', end: '2026-10-25T03:00:00+01:00', timeZone: TIMETABLE_ZONE, rrule: 'FREQ=DAILY;COUNT=3' };
+        const autumn = { start: Date.parse('2026-10-24T00:00:00+02:00'), end: Date.parse('2026-10-31T00:00:00+01:00') };
+        const [first] = toOccurrences([night], SCHEDULER_EVENT_ADAPTER, autumn, TIMETABLE_ZONE).occurrences;
+        const [renamed] = updateChange([night], SCHEDULER_EVENT_ADAPTER, { occurrence: first, scope: 'all', changes: { start: first.start, end: first.end, values: { title: 'Nightly backup' } } }, TIMETABLE_ZONE).after;
+        expect(renamed).toEqual({ ...night, title: 'Nightly backup' });
     });
 
     it('a series of RDATEs alone, with no rule, recurs on those dates and is split at one of them; its moved first class stays moved', () => {

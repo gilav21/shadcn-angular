@@ -123,7 +123,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     protected readonly t = this.i18n.t;
     protected readonly dir = computed<'rtl' | null>(() => {
         if (this.i18n.dir()) return 'rtl';
-        return RTL_LANGUAGES.has(this.textLocale().split(/[-_]/)[0]) ? 'rtl' : null;
+        // BCP 47 tags are case-insensitive: FA-IR is fa-IR.
+        return RTL_LANGUAGES.has(this.textLocale().split(/[-_]/)[0].toLowerCase()) ? 'rtl' : null;
     });
     /**
      * The language schema text resolves to: the requested locale, even one the

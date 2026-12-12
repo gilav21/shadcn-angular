@@ -572,12 +572,23 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         if (changes.exdates) patch.exdates = changes.exdates.map(epoch => write.time(epoch, sample(accessors?.exdates)));
         if (changes.rdates) patch.rdates = changes.rdates.map(epoch => write.time(epoch, sample(accessors?.rdates)));
         if (changes.seriesId !== undefined) patch.seriesId = changes.seriesId;
-        // The recurrence id names an occurrence of another item, not this item's wall clock: a zone change keeps its instant.
-        const kept = changes.timeZone === undefined ? undefined : this.recurrence(item, zone)?.recurrenceId;
-        const recurrenceId = changes.recurrenceId === undefined ? kept : changes.recurrenceId;
+        const recurrenceId = changes.recurrenceId === undefined ? this.keptRecurrenceId(item, changes, zone) : changes.recurrenceId;
         if (recurrenceId !== undefined) {
             patch.recurrenceId = recurrenceId === null ? null : write.id(recurrenceId, read(accessors?.recurrenceId, item) ?? startValue);
         }
+    }
+
+    /**
+     * The recurrence id a zone change writes again. It names an occurrence of
+     * another item, not this item's wall clock, so it keeps its instant; a
+     * date cannot, so a zone change of an override that stores one is refused.
+     */
+    private keptRecurrenceId(item: T, changes: SchedulerWrite<T>, zone: string): number | undefined {
+        if (changes.timeZone === undefined || (changes.timeZone ?? undefined) === this.timeZone(item)) return undefined;
+        if (isDateOnly(read(this.config.recurrence?.recurrenceId, item))) {
+            throw new RangeError('A date-only recurrence id names its occurrence only in the series\' zone: an override of an all-day series keeps that zone');
+        }
+        return this.recurrence(item, zone)?.recurrenceId;
     }
 
     /**

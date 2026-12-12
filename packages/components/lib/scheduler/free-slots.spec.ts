@@ -47,6 +47,8 @@ describe('findFreeSlots (T-26)', () => {
         expect(shown(findFreeSlots(people), BERLIN)).toEqual(['12:00 ana+ben+cara', '16:00 ana+ben+cara']);
         // Keys listed twice are one attendee; a step of 15 minutes finds 16:00 too, and nothing else fits.
         expect(shown(findFreeSlots({ ...people, keys: ['ana', 'ana', 'ben', 'cara'], step: 15 }), BERLIN)).toEqual(['12:00 ana+ben+cara', '16:00 ana+ben+cara']);
+        // An attendee picker left empty asks for nobody: no slot is free.
+        expect(findFreeSlots({ ...people, keys: [] })).toEqual([]);
         for (const bad of [{ step: 0 }, { step: 7.5 }, { duration: 0 }, { duration: Number.NaN }]) expect(() => findFreeSlots({ ...people, ...bad }), JSON.stringify(bad)).toThrow(RangeError);
     });
 

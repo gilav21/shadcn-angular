@@ -1016,8 +1016,8 @@ describe('T-14 localized text', () => {
         await settle();
         expect(title()).toBe('Contattaci');
         expect(root().querySelector('ui-form-renderer')!.getAttribute('dir')).toBeNull();
-        // Persian has no word table either, but it is written right to left.
-        host.locale.set('fa');
+        // Persian has no word table either, but it is written right to left; a tag's case is not significant.
+        host.locale.set('FA-IR');
         await settle();
         expect(root().querySelector('ui-form-renderer')!.getAttribute('dir')).toBe('rtl');
         // A regional tag picks its own region.
