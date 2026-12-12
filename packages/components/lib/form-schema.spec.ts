@@ -392,6 +392,9 @@ describe('defaults, visibility and pruning', () => {
         expect(resolveLocalizedText({ en: 'Name', he: 'שם' }, 'he-IL')).toBe('שם');
         expect(resolveLocalizedText({ en: 'Name', he: 'שם' }, 'HE_il')).toBe('שם');
         expect(resolveLocalizedText({ 'en-US': 'Color', 'en-GB': 'Colour' }, 'en-gb')).toBe('Colour');
+        expect(resolveLocalizedText({ es: 'Nombre', 'pt-BR': 'Nome' }, 'pt-PT')).toBe('Nome');
+        expect(resolveLocalizedText({ 'zh-Hans': '名称', 'zh-Hant': '名稱' }, 'zh-Hant-TW')).toBe('名稱');
+        expect(resolveLocalizedText({ fr: 'Nom', 'en-GB': 'Name' }, 'de')).toBe('Name');
         expect(resolveLocalizedText({ en: 'Name', he: 'שם' }, 'de')).toBe('Name');
         expect(resolveLocalizedText({ fr: 'Facultatif' }, 'he')).toBe('Facultatif');
         expect(resolveLocalizedText('Plain', 'he')).toBe('Plain');

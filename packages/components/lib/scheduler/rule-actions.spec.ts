@@ -7,6 +7,8 @@ import { validateSchedule } from './rules';
 import type { SchedulerRule, SchedulerViolation } from './rules';
 import { lockPast } from './rule-changes';
 import { concurrency, coverage } from './rules-builtin';
+import { SCHEDULER_EVENT_ADAPTER } from './adapter';
+import type { SchedulerEvent } from './types';
 import { apptAdapter } from './__fixtures__/adapters';
 import { CLINIC_APPOINTMENTS, CLINIC_ZONE, jerusalem } from './__fixtures__/clinic-appointments';
 import type { Appt } from './__fixtures__/clinic-appointments';
@@ -470,6 +472,18 @@ describe('hook timing (T-39)', () => {
         const noCorp: SchedulerRule<Appt> = { id: 'no-corp', perItem: true, when: appt => appt.apptId.endsWith('.com'), check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o], actions: ['block'] })) };
         const mailed = await applyWithRules([], { kind: 'batch', changes: mailboxes.map(item => createChange(item)) }, { ...base, rules: [noCorp], batchPolicy: 'partial' });
         expect([mailed.allowed, mailed.dropped.map(appt => appt.apptId), mailed.items.map(appt => appt.apptId)]).toEqual([true, ['team@corp.com'], ['team']]);
+        // A series named by its own field (an ICS UID), and an override of it: each refused occurrence drops the item it is from, and only that one.
+        const rounds = (id: string, day: number, hour: number, extra: Partial<SchedulerEvent> = {}): SchedulerEvent =>
+            ({ id, title: 'Rounds', start: new Date(jerusalem(day, hour)).toISOString(), end: new Date(jerusalem(day, hour + 1)).toISOString(), ...extra });
+        const lunch = rounds('row-2', 7, 12, { title: 'Lunch' });
+        const noRounds: SchedulerRule<SchedulerEvent> = { id: 'no-rounds', perItem: true, when: event => event.title === 'Rounds', check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o], actions: ['block'] })) };
+        const events = { adapter: SCHEDULER_EVENT_ADAPTER, rules: [noRounds], range: WEEK, timeZone: CLINIC_ZONE, batchPolicy: 'partial' as const };
+        const master = rounds('row-1', 7, 9, { seriesId: 'uid-abc', rrule: 'FREQ=DAILY;COUNT=2' });
+        const ward = { ...master, title: 'Ward round' };
+        const override = rounds('row-3', 8, 11, { seriesId: 'uid-abc', recurrenceId: master.start.replace('07T', '08T') });
+        const moved = { ...override, id: 'row-4', title: 'Moved round' };
+        const written = await Promise.all([[[], [master, moved, lunch]], [[ward], [override, lunch]]].map(([stored, created]) => applyWithRules(stored, { kind: 'batch', changes: created.map(item => createChange(item)) }, events)));
+        expect(written.map(result => [result.allowed, result.dropped.map(event => event.id), result.items.map(event => event.id)])).toEqual([[true, ['row-1'], ['row-4', 'row-2']], [true, ['row-3'], ['row-1', 'row-2']]]);
         // The server decides the same, and writes the change without the dropped items.
         const server = await validateChange(half, batch, { ...partial, confirm: undefined });
         expect([server.allowed, server.dropped, server.refusedBy.length, applySchedulerChange(half, server.change, apptAdapter).length]).toEqual([true, kept.dropped, 25, 75]);

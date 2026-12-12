@@ -241,14 +241,22 @@ export function resolveLocalizedText(text: LocalizedText | undefined, locale = '
     if (typeof text === 'string') return text;
     // Not a map either (undefined, or a stored schema's null): nothing to show, never a throw.
     if (!isRecord(text)) return '';
-    // Language tags are case-insensitive (BCP 47): `HE-IL` finds `he`, `en-us` finds `en-US`.
-    const keys = new Map(Object.keys(text).map(key => [key.toLowerCase().replaceAll('_', '-'), key]));
-    const wanted = locale.toLowerCase().replaceAll('_', '-');
-    for (const key of [wanted, wanted.split('-')[0], 'en']) {
-        const found = keys.get(key);
-        if (found !== undefined) return text[found];
+    const keys = new Map(Object.keys(text).map(key => [languageTag(key), key]));
+    const found = lookupTag(keys, languageTag(locale)) ?? lookupTag(keys, 'en');
+    return found === undefined ? (Object.values(text)[0] ?? '') : text[found];
+}
+
+/** A language tag in one spelling: tags are case-insensitive (BCP 47), and `_` is a common `-`. */
+const languageTag = (tag: string): string => tag.toLowerCase().replaceAll('_', '-');
+
+/** The key for `wanted`: the tag, then shorter by a subtag at a time (RFC 4647 lookup), then another region of its language. */
+function lookupTag(keys: ReadonlyMap<string, string>, wanted: string): string | undefined {
+    for (let tag = wanted; tag !== ''; tag = tag.slice(0, Math.max(tag.lastIndexOf('-'), 0))) {
+        const found = keys.get(tag);
+        if (found !== undefined) return found;
     }
-    return Object.values(text)[0] ?? '';
+    const language = `${wanted.split('-')[0]}-`;
+    return [...keys].find(([key]) => key.startsWith(language))?.[1];
 }
 
 /** `{name}` → `values.name`; unknown placeholders stay visible. Local so this file needs no Angular import. */

@@ -355,7 +355,9 @@ function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWri
         delete unmoved.end;
         return unmoved;
     }
-    const move = wallMove(occurrence.start, newStart, series.timeZone);
+    const shown = wallMove(occurrence.start, newStart, series.timeZone);
+    // An all-day series moves by whole days only, even when the occurrence dragged is a timed override of it.
+    const move = series.dateOnly ? { ...shown, wall: shown.days * DAY } : shown;
     // A resize leaves the start where it is stored: a round trip through the wall clock picks the first of a repeated hour.
     const start = move.wall === 0 ? series.start : moveDate(move, series.start);
     const end = series.dateOnly
@@ -415,9 +417,19 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
 function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> {
     const { changes, occurrence } = edit;
     // A timed item made all-day covers whole days, dragged or not: its hours are dropped.
-    if (changes.allDay === true && !occurrence.allDay) return { ...edit, changes: { ...changes, ...wholeDays(changes.start ?? occurrence.start, changes.end, dayZone) } };
+    if (changes.allDay === true && !occurrence.allDay) {
+        // Only a drag (a start without an end) makes it one day; otherwise it keeps every day it spans.
+        const end = changes.end ?? (changes.start === undefined ? occurrence.end : undefined);
+        return { ...edit, changes: { ...changes, ...wholeDays(changes.start ?? occurrence.start, end, dayZone) } };
+    }
     if (changes.start === undefined || changes.end !== undefined) return edit;
     return { ...edit, changes: { ...changes, end: movedEnd(occurrence, changes.start, changes.allDay ?? occurrence.allDay, dayZone) } };
+}
+
+/** The zone the edited item is read in after this write: the one it is given, else its own; the calendar's when it has none. */
+function writtenZone<T>(adapter: SchedulerAdapter<T>, { occurrence, changes }: OccurrenceEdit<T>, zone: string): string {
+    if (changes.timeZone === undefined) return adapter.timeZone(occurrence.item) ?? zone;
+    return changes.timeZone ?? zone;
 }
 
 /** The days from `start`'s to `end`'s (exclusive; one day when there is no end), from midnight to midnight in `zone`. */
@@ -454,7 +466,7 @@ function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, 
  * const change = updateChange(lectures, lectureAdapter, { occurrence, scope: 'following', changes: { start, end } }, 'Europe/Berlin');
  */
 export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string): SchedulerItemChange<T> {
-    const moved = asMove(request, adapter.timeZone(request.occurrence.item) ?? zone);
+    const moved = asMove(request, writtenZone(adapter, request, zone));
     const { occurrence } = moved;
     const series = findSeries(items, adapter, occurrence, zone);
     const scope = effectiveScope(moved.scope, series);

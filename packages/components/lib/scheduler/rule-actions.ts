@@ -646,8 +646,19 @@ interface Decided<T> {
     droppedBy: SchedulerViolation[];
 }
 
-/** Whether an item is one of the occurrences `keys` names: its own key, or one of its series' occurrences. */
-const namedBy = (keys: readonly string[], id: string): boolean => keys.some(key => key === id || (key.startsWith(`${id}@`) && /^-?\d+$/.test(key.slice(id.length + 1))));
+/**
+ * Whether `key` is one of `item`'s occurrences: a single item's id, an
+ * override's own occurrence, or any of a series' (`seriesId@originalStart`,
+ * where the series id may be the item's own field rather than its id).
+ */
+function ownsKey<T>(item: T, key: string, options: RuleActionOptions<T>): boolean {
+    const id = options.adapter.id(item);
+    if (key === id) return true;
+    const recurrence = options.adapter.recurrence(item, options.timeZone);
+    if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) return key === `${recurrence.seriesId}@${recurrence.recurrenceId}`;
+    const series = recurrence?.seriesId ?? id;
+    return key.startsWith(`${series}@`) && /^-?\d+$/.test(key.slice(series.length + 1));
+}
 
 /** A change's single changes, in order. */
 const leavesOf = <T>(change: SchedulerChange<T>): SchedulerItemChange<T>[] => (change.kind === 'batch' ? change.changes.flatMap(leavesOf) : [change]);
@@ -684,10 +695,10 @@ function withoutPiece<T>(leaves: readonly SchedulerItemChange<T>[], piece: Piece
 }
 
 /** Whether a refusing instance names the piece: one of its occurrences is of the piece's items, or is the occurrence the piece edits. */
-function names<T>(violation: SchedulerViolation, piece: Piece<T>, id: (item: T) => string): boolean {
+function names<T>(violation: SchedulerViolation, piece: Piece<T>, options: RuleActionOptions<T>): boolean {
     const keys = violation.occurrenceKeys;
     const edited = piece.item === undefined ? piece.leaf.occurrenceKey : undefined;
-    return itemsOf(piece).some(item => namedBy(keys, id(item))) || (edited !== undefined && keys.includes(edited));
+    return itemsOf(piece).some(item => keys.some(key => ownsKey(item, key, options))) || (edited !== undefined && keys.includes(edited));
 }
 
 /** For a refusal that names no occurrence (a gap): whether the piece's items, as stored or as written, take time in its key and span. */
@@ -720,7 +731,7 @@ function lastOf<E>(list: readonly E[], test: (each: E) => boolean): E | undefine
 function nextDrop<T>(refusing: readonly SchedulerViolation[], leaves: readonly SchedulerItemChange<T>[], options: RuleActionOptions<T>): Drop<T> | undefined {
     const pieces = piecesOf(leaves);
     if (pieces.length < 2) return undefined;
-    const tests = [(violation: SchedulerViolation, piece: Piece<T>) => names(violation, piece, item => options.adapter.id(item)), (violation: SchedulerViolation, piece: Piece<T>) => touches(violation, piece, options)];
+    const tests = [(violation: SchedulerViolation, piece: Piece<T>) => names(violation, piece, options), (violation: SchedulerViolation, piece: Piece<T>) => touches(violation, piece, options)];
     for (const test of tests) {
         const piece = lastOf(pieces, each => refusing.some(violation => test(violation, each)));
         if (piece) return { piece, by: refusing.filter(violation => test(violation, piece)) };

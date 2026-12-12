@@ -305,11 +305,26 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const talk: SchedulerEvent = { id: 'talk', title: 'Talk', start: '2026-10-25T09:00:00+01:00', end: '2026-10-25T10:00:00+01:00', timeZone: TIMETABLE_ZONE };
         const [dropped] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes: { allDay: true, start: midnight('2026-10-25') } }, TIMETABLE_ZONE).after;
         expect(span(dropped)).toBe('2026-10-25T00:00:00+02:00..2026-10-26T00:00:00+01:00');
-        // Made all-day without a drag, its times re-sent or not: the same whole day.
-        for (const changes of [{ allDay: true }, { allDay: true, start: occurrences([talk])[0].start, end: occurrences([talk])[0].end }]) {
-            const [madeAllDay] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes }, TIMETABLE_ZONE).after;
-            expect(span(madeAllDay)).toBe('2026-10-25T00:00:00+02:00..2026-10-26T00:00:00+01:00');
+        // Made all-day without a drag, its times re-sent or not: every day it spans, whole.
+        const conference: SchedulerEvent = { ...talk, id: 'conference', start: '2026-10-24T09:00:00+02:00', end: '2026-10-26T17:00:00+01:00' };
+        for (const [item, days] of [[talk, '2026-10-25T00:00:00+02:00..2026-10-26T00:00:00+01:00'], [conference, '2026-10-24T00:00:00+02:00..2026-10-27T00:00:00+01:00']] as const) {
+            const [shown] = occurrences([item]);
+            for (const changes of [{ allDay: true }, { allDay: true, start: shown.start, end: shown.end }]) {
+                const [madeAllDay] = updateChange([item], SCHEDULER_EVENT_ADAPTER, { occurrence: shown, changes }, TIMETABLE_ZONE).after;
+                expect(span(madeAllDay)).toBe(days);
+            }
         }
+        // Made all-day in another zone in the same write: the days are that zone's.
+        const [inNewYork] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes: { allDay: true, timeZone: 'America/New_York' } }, TIMETABLE_ZONE).after;
+        expect([span(inNewYork), inNewYork.timeZone]).toEqual(['2026-10-25T00:00:00-04:00..2026-10-26T00:00:00-04:00', 'America/New_York']);
+
+        // A timed override of an all-day series, dragged two hours later for all: the series stays at midnight.
+        const watch = allDay('watch', '2026-10-24T00:00:00+02:00', '2026-10-25T00:00:00+02:00', 'FREQ=DAILY;COUNT=3');
+        const watchMorning: SchedulerEvent = { id: 'watch-25', seriesId: 'watch', recurrenceId: '2026-10-25T00:00:00+02:00', title: 'watch', start: '2026-10-25T09:00:00+01:00', end: '2026-10-25T10:00:00+01:00', timeZone: TIMETABLE_ZONE };
+        const morning = occurrences([watch, watchMorning]).find(occurrence => occurrence.isOverride);
+        if (morning === undefined) throw new Error('The override is not shown');
+        const later = updateChange([watch, watchMorning], SCHEDULER_EVENT_ADAPTER, { occurrence: morning, scope: 'all', changes: { start: morning.start + 2 * HOUR } }, TIMETABLE_ZONE).after;
+        expect(later.filter(item => item.id === 'watch').map(span)).toEqual([span(watch)]);
 
         // Its 31 October date dragged to Sunday 1 November moves the series' start onto 25 October.
         const market = allDay('market', '2026-10-24', '2026-10-25', 'FREQ=WEEKLY');
