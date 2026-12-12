@@ -118,6 +118,8 @@ describe('item types', () => {
         // A form with no fields (headings only) writes nothing; only a type with no form at all takes every value.
         const readOnly = { ...shiftType, form: { version: 1, nodes: [{ kind: 'heading', text: 'Published shift' }] } };
         expect(applyFormValue(ROSTER_SHIFTS[0], { workerId: 'w09', wardId: 'ward-c' }, readOnly, shiftAdapter, ROSTER_ZONE)).toEqual(ROSTER_SHIFTS[0]);
+        // A type stored as JSON with `form: null` has no form, so it takes every value, as `undefined` does.
+        expect(applyFormValue(ROSTER_SHIFTS[0], { workerId: 'w09' }, { ...shiftType, form: null }, shiftAdapter, ROSTER_ZONE)).toEqual({ ...ROSTER_SHIFTS[0], workerId: 'w09' });
         const shift = ROSTER_SHIFTS[0];
         expect(itemFormValue(shift, shiftType)).toEqual({ workerId: shift.workerId, role: shift.role, breakMin: shift.breakMin });
         // Keys that are not fields of the form are not written.

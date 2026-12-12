@@ -102,7 +102,8 @@ export function itemFormValue<T>(item: T, type: SchedulerItemType<T> | undefined
  */
 function fromForm<T>(values: SchedulerFormValue, type: SchedulerItemType<T> | undefined, item?: T): Partial<T> {
     if (type?.fromFormValue) return type.fromFormValue(values, item);
-    if (type?.form === undefined) return { ...values } as Partial<T>;
+    // A form stored as JSON says "none" with null: that is no form, not a form with no fields.
+    if (type?.form === undefined || type.form === null) return { ...values } as Partial<T>;
     const keys = formFieldKeys(type.form);
     return Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])) as Partial<T>;
 }

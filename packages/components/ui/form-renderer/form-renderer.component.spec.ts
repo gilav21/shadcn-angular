@@ -972,5 +972,12 @@ describe('T-12 dev panel', () => {
             await settle();
             expect(host.value()).toEqual({ isbn: '978' });
         }
+        // A broken schema swapped in after a valid wizard moved on: the step left over reads no step of the broken one.
+        const host = await render({ version: 1, steps: [{ title: 'One', nodes: [] }, { title: 'Two', nodes: [] }] });
+        expect(renderer().nextStep()).toBe(true);
+        host.schema.set({ version: 1, steps: [{ title: 'One', nodes: [] }, null] } as unknown as FormSchema);
+        await settle();
+        renderer().previousStep();
+        expect(root().querySelector('[data-slot="form-renderer-issues"]')).not.toBeNull();
     });
 });

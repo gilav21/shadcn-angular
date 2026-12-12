@@ -318,7 +318,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
 
     /** Moves to the previous step without checking anything. */
     previousStep(): void {
-        if (this.activeStep() > 0) this.showStep(this.activeStep() - 1);
+        // As nextStep: a broken schema's step list is not read, however far the last valid schema had moved.
+        if (this.issues().length === 0 && this.activeStep() > 0) this.showStep(this.activeStep() - 1);
     }
 
     /**

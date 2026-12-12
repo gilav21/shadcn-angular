@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     compileFormSchema,
     defaultFormValue,
+    FORM_SCHEMA_ISSUES_KEY,
     formFields,
     pruneHiddenValues,
     resolveLocalizedText,
@@ -18,6 +19,7 @@ import {
     type FormSchemaIssue,
     type FormValue,
 } from './form-schema';
+import type { QueryGroup } from './query';
 import { JOB_APPLICATION } from '../ui/form-renderer/__fixtures__/job-application';
 import { INSURANCE_CLAIM } from '../ui/form-renderer/__fixtures__/insurance-claim';
 import { CONTACT_HE } from '../ui/form-renderer/__fixtures__/contact-he';
@@ -74,6 +76,18 @@ describe('T-3 validateFormValue', () => {
         for (const notARecord of [null, 'seats', [3]]) expect(withFormDefaults(seats, notARecord)).toEqual({ seats: 2 });
         // A schema that is no schema (a stored column holding null) has no defaults to add, and does not throw.
         expect(withFormDefaults(null as unknown as FormSchema, { seats: 4 })).toEqual({ seats: 4 });
+        // A broken schema, which the renderer shows as its dev panel, is never valid and is not compiled: no throw anywhere.
+        const brokenSchemas = [
+            null,
+            single(field({ key: 'seats', type: 'number', validators: {} as unknown as [] })),
+            single(field({ key: 'seats', type: 'number', visibleWhen: { type: 'group', rules: [] } as unknown as QueryGroup })),
+        ] as unknown as FormSchema[];
+        for (const broken of brokenSchemas) {
+            expect(validateFormValue(broken, { seats: 4 }, { messages: { formSchemaIssues: 'Schema broken ({count})' } })[FORM_SCHEMA_ISSUES_KEY]).toEqual([
+                { code: 'formSchemaIssues', message: 'Schema broken (1)', params: { count: 1 } },
+            ]);
+            expect(pruneHiddenValues(broken, { seats: 4 })).toEqual({ seats: 4 });
+        }
         // A custom type's own default fills its key too.
         const stars = single(field({ key: 'stars', type: 'stars' }));
         expect(withFormDefaults(stars, {}, [{ type: 'stars', component: class {}, defaultValue: 3 }])).toEqual({ stars: 3 });
@@ -203,6 +217,8 @@ describe('T-3 validateFormValue', () => {
         const leftUndefined = { isbn, same: undefined } as unknown as Record<string, FormCustomValidator>;
         expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' }, { validators: leftUndefined })).toEqual({ confirm: [missing] });
         expect(validateFormSchema(schema, { validators: leftUndefined }).map((issue) => issue.code)).toEqual(['unknownValidator']);
+        // The diagnostic is localized like every other message.
+        expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' }, { validators: { isbn }, messages: { missingValidator: 'אין בודק בשם {name}' } })['confirm'][0].message).toBe('אין בודק בשם same');
         expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' })['isbn']).toEqual([{ code: 'isbn', message: 'No validator named "isbn" was supplied', params: {} }]);
     });
 
@@ -557,16 +573,17 @@ describe('T-12 validateFormSchema (unit)', () => {
         expect(issues(schema, { fieldTypes: [{ type: 'stars', component: class {} }] })).toEqual([]);
 
         const stars = { type: 'stars', component: class {}, ruleType: 'number' as const };
+        const mood = { type: 'mood-picker', component: class {} };
         const gated = single(
             field({ key: 'score', type: 'stars' }),
             field({ key: 'mood', type: 'mood-picker' }),
             field({ key: 'why', type: 'textarea', visibleWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'score', operator: 'lt', value: 3 }] } }),
             field({ key: 'which', type: 'text', visibleWhen: { type: 'group', combinator: 'and', rules: [{ type: 'condition', field: 'mood', operator: 'equals', value: 'sad' }] } }),
         );
-        expect([...visibleFieldKeys(gated, { score: 2, mood: 'SAD' }, [stars])]).toEqual(['score', 'mood', 'why', 'which']);
-        expect([...visibleFieldKeys(gated, { score: 10, mood: 'happy' }, [stars])]).toEqual(['score', 'mood']);
+        expect([...visibleFieldKeys(gated, { score: 2, mood: 'SAD' }, [stars, mood])]).toEqual(['score', 'mood', 'why', 'which']);
+        expect([...visibleFieldKeys(gated, { score: 10, mood: 'happy' }, [stars, mood])]).toEqual(['score', 'mood']);
 
-        const types = [stars];
+        const types = [stars, mood];
         expect(compileFormSchema(gated, types)).toBe(compileFormSchema(gated, types));
         expect(compileFormSchema(gated, types)).not.toBe(compileFormSchema(gated));
         expect(compileFormSchema(gated, types).fields.map((f) => f.dependencies)).toEqual([[], [], ['score'], ['mood']]);
@@ -591,6 +608,7 @@ describe('T-12 validateFormSchema (unit)', () => {
         const duplicated = single(field({ key: 'x', type: 'text', validators: [{ kind: 'required' }] }), field({ key: 'x', type: 'email' }));
         const [issue] = validateFormSchema(duplicated);
         expect(issue.message).toMatch(/"x".*nodes\[0\]/);
-        expect(codes(validateFormValue(duplicated, { x: '' }))).toEqual({ x: ['required'] });
+        expect(compileFormSchema(duplicated).fields.map((f) => f.node.type)).toEqual(['text']);
+        expect(codes(validateFormValue(duplicated, { x: '' }))).toEqual({ [FORM_SCHEMA_ISSUES_KEY]: ['formSchemaIssues'] });
     });
 });

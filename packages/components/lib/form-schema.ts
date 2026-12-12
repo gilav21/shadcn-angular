@@ -16,6 +16,9 @@ import { compileQuery, queryShapeProblem, toQueryDay, validateQuery, type QueryF
 /** The only schema version this module reads. */
 export const FORM_SCHEMA_VERSION = 1;
 
+/** Where `validateFormValue` reports a broken schema: no field has this key, since every key is non-empty. */
+export const FORM_SCHEMA_ISSUES_KEY = '';
+
 /** Every type the renderer draws with a built-in control. */
 export const BUILT_IN_FIELD_TYPES = [
     'text', 'email', 'url', 'password', 'textarea', 'number', 'currency', 'phone',
@@ -558,8 +561,35 @@ export function evaluateFormState(compiled: CompiledFormSchema, value: FormValue
     return states;
 }
 
-/** The keys of the fields `value` shows, in document order. */
+const issuesCache = new WeakMap<object, WeakMap<readonly FormFieldTypeDefinition[], readonly FormSchemaIssue[]>>();
+
+/**
+ * `validateFormSchema`'s issues for `schema`, cached per schema object and
+ * field types as compiling is: the functions that compile a stored schema
+ * check it first, because compiling assumes the shape that check verifies.
+ */
+function schemaIssues(schema: FormSchema, fieldTypes: readonly FormFieldTypeDefinition[]): readonly FormSchemaIssue[] {
+    if (!isRecord(schema)) return validateFormSchema(schema);
+    let byTypes = issuesCache.get(schema);
+    if (!byTypes) {
+        byTypes = new WeakMap();
+        issuesCache.set(schema, byTypes);
+    }
+    let issues = byTypes.get(fieldTypes);
+    if (!issues) {
+        issues = validateFormSchema(schema, { fieldTypes });
+        byTypes.set(fieldTypes, issues);
+    }
+    return issues;
+}
+
+/**
+ * The keys of the fields `value` shows, in document order. A schema with any
+ * issue hides nothing: every key of `value`, as the renderer refuses to render
+ * it rather than guess.
+ */
 export function visibleFieldKeys(schema: FormSchema, value: FormValue, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): ReadonlySet<string> {
+    if (schemaIssues(schema, fieldTypes).length > 0) return new Set(Object.keys(value));
     const states = evaluateFormState(compileFormSchema(schema, fieldTypes), value);
     return new Set([...states].filter(([, state]) => state.visible).map(([key]) => key));
 }
@@ -719,7 +749,8 @@ function runValidator(value: unknown, spec: FormValidatorSpec, context: FieldChe
         // message describes the check, not the missing function, so the diagnostic is what the field shows.
         const validate = suppliedValidator(options.validators, spec.name);
         if (validate === undefined) {
-            return makeError(spec.name, scalarParams(spec.params), undefined, `No validator named "${spec.name}" was supplied`, options);
+            const template = options.messages?.['missingValidator'] ?? 'No validator named "{name}" was supplied';
+            return makeError(spec.name, scalarParams(spec.params), undefined, template.replaceAll('{name}', spec.name), options);
         }
         const failure = validate(value, { field: context.field, value: context.form(), params: spec.params ?? {} });
         return failure === null ? null : makeError(spec.name, scalarParams(spec.params), spec.message, failure, options);
@@ -777,8 +808,18 @@ export function validateFieldValue(field: CompiledFormField, state: FormFieldSta
  * a server checking a stored record sees exactly what was stored. A bridge to
  * a parent form that holds no defaults adds them first
  * (`withFormDefaults`).
+ *
+ * A broken schema (any `validateFormSchema` issue), which the renderer shows
+ * as its dev panel, is never valid: its one error is under
+ * {@link FORM_SCHEMA_ISSUES_KEY}, code `formSchemaIssues`, and no field is
+ * judged.
  */
 export function validateFormValue(schema: FormSchema, value: FormValue, options: FormValidateOptions = {}): FormErrors {
+    const issues = schemaIssues(schema, options.fieldTypes ?? NO_FIELD_TYPES);
+    if (issues.length > 0) {
+        const template = options.messages?.['formSchemaIssues'] ?? 'This form cannot be checked: its schema has {count} problem(s)';
+        return { [FORM_SCHEMA_ISSUES_KEY]: [makeError('formSchemaIssues', { count: issues.length }, undefined, template, options)] };
+    }
     const compiled = compileFormSchema(schema, options.fieldTypes);
     const states = evaluateFormState(compiled, value);
     const errors: FormErrors = {};
