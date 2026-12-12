@@ -145,6 +145,10 @@ describe('pair rules (T-37)', () => {
         // The team's time-out, a zero-length entry as the anaesthetist arrives, is covered.
         const timeOut: Booking = { id: 'time-out-1', resource: 'T1', kind: 'surgery', start: plantTime(16, 8), end: plantTime(16, 8) };
         expect(check([...THEATRE_BOOKINGS, timeOut], bookingAdapter, [anaesthetised], plantWeek, PLANT_ZONE).map(v => v.occurrenceKeys[0])).toEqual(['surgery-2', 'surgery-3']);
+        // So is one held at an anaesthetist's zero-length sign-in at that instant; a surgery with time is not covered by one.
+        const signIn: Booking = { id: 'sign-in-1', resource: 'T2', kind: 'anaesthesia', start: plantTime(16, 13), end: plantTime(16, 13) };
+        const t2TimeOut: Booking = { ...timeOut, id: 'time-out-2', resource: 'T2', start: plantTime(16, 13), end: plantTime(16, 13) };
+        expect(check([...THEATRE_BOOKINGS, signIn, t2TimeOut], bookingAdapter, [anaesthetised], plantWeek, PLANT_ZONE).map(v => v.occurrenceKeys[0])).toEqual(['surgery-2', 'surgery-3']);
         // A view from 11:45 still sees surgery 2's anaesthetist, who left before it.
         const lateView = { start: plantTime(16, 11, 45), end: plantWeek.end };
         expect(rows(check(THEATRE_BOOKINGS, bookingAdapter, [anaesthetised], lateView, PLANT_ZONE))[0]).toEqual(['T1', iso(plantTime(16, 10, 30)), iso(plantTime(16, 12)), 0, ['anaesthesia-2', 'surgery-2']]);

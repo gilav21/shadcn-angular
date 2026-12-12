@@ -335,7 +335,10 @@ export interface CoveredByOptions<T> extends PairRuleOptions<T> {
 /** The fewest of `covers` running at once at any instant of `span`. */
 function fewestAtOnce(span: Interval, covers: readonly Interval[]): number {
     const changes = covers.flatMap(cover => [cover.start, cover.end]).filter(at => at > span.start && at < span.end);
-    return Math.min(...[span.start, ...changes].map(at => covers.filter(cover => cover.start <= at && at < cover.end).length));
+    // An instant is held by a cover running then or by another instant there; a stretch only by covers running through it.
+    const instant = span.start === span.end;
+    const holds = (cover: Interval, at: number): boolean => (cover.start <= at && at < cover.end) || (instant && cover.start === at && cover.end === at);
+    return Math.min(...[span.start, ...changes].map(at => covers.filter(cover => holds(cover, at)).length));
 }
 
 /**
