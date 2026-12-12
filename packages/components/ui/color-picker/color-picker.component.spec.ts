@@ -257,8 +257,12 @@ describe('ColorPickerComponent', () => {
             const picker = fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance as ColorPickerComponent;
             picker.selectPreset('#ef4444');
             picker.extractedPalette.set(['#112233']);
+            // A shorthand still held back when the picker is disabled is not applied when the field is left.
+            await retype(fixture, panelField('hex'), '#0f00');
             host.disabled.set(true);
             await settle(fixture);
+            await leave(fixture, panelField('hex'));
+            expect(host.color()).toBe('#00ff00');
 
             const enabled = Array.from<Element>(fixture.nativeElement.querySelectorAll('ui-color-picker :is(input, button)'))
                 .filter(control => !control.matches(':disabled'))
@@ -266,6 +270,8 @@ describe('ColorPickerComponent', () => {
             expect(enabled).toEqual(['hex', 'rgb', 'hsl', 'Copy hex']);
             const area = fixture.nativeElement.querySelector('[role="slider"]') as HTMLElement;
             expect([area.getAttribute('tabindex'), area.getAttribute('aria-disabled')]).toEqual(['-1', 'true']);
+            // A swipe starting on the area scrolls the page: there is nothing to drag.
+            expect(getComputedStyle(area).touchAction).toBe('auto');
         });
 
         it('drops a drag and an eyedropper pick that are still running when it is disabled', async () => {

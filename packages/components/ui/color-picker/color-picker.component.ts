@@ -547,7 +547,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Ends the editing of a panel field: applies what the hex field holds, and every field shows the canonical value again. */
     commitField(): void {
         const draft = this.draft();
-        const parsed = draft?.field === 'hex' ? parseColor(draft.text) : null;
+        // The field can lose focus after the picker was disabled with a shorthand still held back.
+        const parsed = draft?.field === 'hex' && !this.isDisabled() ? parseColor(draft.text) : null;
         if (parsed) this.applyRgba(parsed);
         this.draft.set(null);
     }

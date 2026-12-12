@@ -40,7 +40,7 @@
       <div
         #colorArea
         class="relative h-32 w-full cursor-crosshair rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-        style="touch-action: none"
+        [style.touchAction]="isDisabled() ? 'auto' : 'none'"
         [style.background]="areaBackground()"
         [attr.tabindex]="isDisabled() ? -1 : 0"
         role="slider"
