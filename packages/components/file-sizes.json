@@ -1190,24 +1190,24 @@
       "lines": 134
     },
     "color-picker/color-picker.component.browser.spec.ts": {
-      "bytes": 2479,
-      "lines": 55
+      "bytes": 3314,
+      "lines": 72
     },
     "color-picker/color-picker.component.css": {
       "bytes": 847,
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 20271,
+      "bytes": 20537,
       "lines": 471
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 54559,
-      "lines": 1204
+      "bytes": 54718,
+      "lines": 1207
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 35334,
-      "lines": 793
+      "bytes": 35616,
+      "lines": 798
     },
     "color-picker/color-picker.locales.ts": {
       "bytes": 30521,
