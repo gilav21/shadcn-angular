@@ -172,10 +172,17 @@ describe('ColorPickerComponent', () => {
 
             // A shorthand that really is meant applies on Enter.
             await retype(fixture, field, '#0f00');
-            field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            const enter = (): boolean => {
+                const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+                field.dispatchEvent(event);
+                return event.defaultPrevented;
+            };
+            // The first Enter only commits: a form must not submit the colour from before it.
+            expect(enter()).toBe(true);
             await settle(fixture);
             expect(host.color()).toBe('#00ff0000');
             expect(field.value).toBe('#00ff0000');
+            expect(enter()).toBe(false);
 
             // A colour moved from elsewhere (a swatch, the area) replaces the typed text, for good.
             await retype(fixture, field, '#f80');
@@ -203,11 +210,25 @@ describe('ColorPickerComponent', () => {
             await leave(fixture, lightness);
             expect(lightness.value).toBe('40');
 
-            await retype(fixture, lightness, '250');
-            expect(lightness.value).toBe('250');
-            expect(host.color()).toBe('#ffffff');
-            await leave(fixture, lightness);
+            // Past the range, as the arrow keys step: the limit shows at once, so the next press moves the colour.
+            await retype(fixture, lightness, '101');
             expect(lightness.value).toBe('100');
+            expect(host.color()).toBe('#ffffff');
+        });
+
+        it('rounds a fractional RGB channel', async () => {
+            host.inline.set(true);
+            host.formats.set(['rgb']);
+            await settle(fixture);
+            const red = panelField('Red');
+
+            // Set whole: a number input rejects the intermediate `12.` when assigned key by key.
+            red.value = '12.5';
+            red.dispatchEvent(new Event('input', { bubbles: true }));
+            await settle(fixture);
+            await leave(fixture, red);
+
+            expect(red.value).toBe('13');
         });
 
         it('shows the canonical colour again after the popover is closed in the middle of an edit', async () => {
@@ -223,14 +244,24 @@ describe('ColorPickerComponent', () => {
             expect(panelField('hex').value).toBe('#ff8800');
         });
 
-        it('takes no input while disabled', async () => {
+        it('changes no colour while disabled, yet still switches formats and copies', async () => {
             host.inline.set(true);
+            host.alpha.set(true);
+            host.showContrast.set(true);
+            host.enableImagePick.set(true);
+            await settle(fixture);
+            const picker = fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance as ColorPickerComponent;
+            picker.selectPreset('#ef4444');
+            picker.extractedPalette.set(['#112233']);
             host.disabled.set(true);
             await settle(fixture);
 
-            const controls = Array.from<Element>(fixture.nativeElement.querySelectorAll('ui-color-picker :is(input, button)'));
-            expect(controls.length).toBeGreaterThan(0);
-            expect(controls.filter(control => !control.matches(':disabled'))).toEqual([]);
+            const enabled = Array.from<Element>(fixture.nativeElement.querySelectorAll('ui-color-picker :is(input, button)'))
+                .filter(control => !control.matches(':disabled'))
+                .map(control => control.getAttribute('aria-label') ?? control.textContent?.trim());
+            expect(enabled).toEqual(['hex', 'rgb', 'hsl', 'Copy hex']);
+            const area = fixture.nativeElement.querySelector('[role="slider"]') as HTMLElement;
+            expect([area.getAttribute('tabindex'), area.getAttribute('aria-disabled')]).toEqual(['-1', 'true']);
         });
 
         it('writes a preset, a hex input and RGB channels to the bound model, and clamps RGB to 0..255', async () => {

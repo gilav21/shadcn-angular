@@ -536,7 +536,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     /**
      * Applies text typed into the hex field. Anything `parseColor` rejects is ignored silently, leaving the previous colour — so partially typed values do not flash. Accepts any CSS colour, not just hex.
-     * The text stays as typed until {@link commitField}. A 4-digit `#rgba` shorthand waits for it too: it is also the start of `#rrggbb`, and would send a transparent colour mid-word.
+     * The text stays as typed until {@link commitField}. A 4-digit `#rgba` shorthand waits for it too: it is also the start of `#rrggbb`, and would send a transparent colour mid-word. Closing the popover with Escape abandons it.
      */
     onHexInput(value: string): void {
         const parsed = /^#?[\da-f]{4}$/i.test(value.trim()) ? null : parseColor(value);
@@ -552,9 +552,16 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.draft.set(null);
     }
 
+    /** Enter in the hex field. A colour applied only now reaches a form once effects have run, so this Enter must not submit it. */
+    protected commitHexOnEnter(event: Event): void {
+        const before = this.currentColor();
+        this.commitField();
+        if (this.currentColor() !== before) event.preventDefault();
+    }
+
     /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */
     onRgbChange(channel: 'r' | 'g' | 'b', input: number | string): void {
-        this.editChannel(channel, input, 255, value => ({ ...this.rgb(), [channel]: value }));
+        this.editChannel(channel, input, 255, value => ({ ...this.rgb(), [channel]: Math.round(value) }));
     }
 
     /** Sets HSL saturation or lightness, clamped to 0..100 and round-tripped through RGB. Hue is handled by {@link onHslHueChange}. */
@@ -571,10 +578,13 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     private editChannel(field: DraftField, input: number | string, max: number, toRgb: (value: number, base: HSL) => RGB): void {
         const previous = this.draft();
         const base = previous?.field === field ? previous.base : this.hsl();
-        const text = String(input);
+        let text = String(input);
         if (text !== '') {
-            const value = Math.max(0, Math.min(max, Number(text)));
+            const typed = Number(text);
+            const value = Math.max(0, Math.min(max, typed));
             this.applyRgba({ ...toRgb(value, base), a: this.alphaValue() });
+            // Out of range can never grow into a valid entry, so the field shows the limit at once (arrow keys ignore min/max).
+            if (value !== typed) text = String(value);
         }
         this.draft.set({ field, text, base });
     }
