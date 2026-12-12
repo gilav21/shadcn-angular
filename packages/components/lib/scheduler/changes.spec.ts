@@ -217,20 +217,34 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         expect(starts).toEqual(['03-02 09', '03-09 09', '03-25 10', '04-01 10']);
     });
 
-    it('a new zone only: the series keeps its wall clock there, and its cancelled date stays cancelled', () => {
+    it('a new zone is refused for a whole series or its following occurrences; an override takes one and still replaces its occurrence', () => {
         const standup: SchedulerEvent = {
-            id: 'standup', title: 'Standup', start: '2026-03-02T09:00:00', end: '2026-03-02T09:15:00', timeZone: TIMETABLE_ZONE,
+            id: 'standup', seriesId: 'standup', title: 'Standup', start: '2026-03-02T09:00:00', end: '2026-03-02T09:15:00', timeZone: TIMETABLE_ZONE,
             rrule: 'FREQ=DAILY;COUNT=5', exdates: ['2026-03-04T09:00:00'],
         };
-        const [, , march5] = toOccurrences([standup], SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences;
-        const utcStarts = (scope: SchedulerScope): string[] => {
-            const change = updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope, changes: { timeZone: 'America/New_York' } }, TIMETABLE_ZONE);
-            return toOccurrences(applySchedulerChange([standup], change, SCHEDULER_EVENT_ADAPTER), SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences
-                .map(o => zonedParts(o.start, 'UTC')).map(({ month, day, hour }) => `${pad(month)}-${pad(day)} ${pad(hour)}`);
-        };
-        // 09:00 in Berlin is 08:00 UTC; 09:00 in New York is 14:00 UTC.
-        expect(utcStarts('all')).toEqual(['03-02 14', '03-03 14', '03-05 14', '03-06 14']);
-        expect(utcStarts('following')).toEqual(['03-02 08', '03-03 08', '03-05 14', '03-06 14']);
+        const occurrences = (items: SchedulerEvent[]): Occurrence<SchedulerEvent>[] => toOccurrences(items, SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences;
+        const [, , march5] = occurrences([standup]);
+        for (const scope of ['all', 'following'] as const) {
+            expect(() => updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope, changes: { timeZone: 'America/New_York' } }, TIMETABLE_ZONE)).toThrow('Changing the time zone of a whole series');
+        }
+        // An edit form re-sends the zone the series already has: that is no change.
+        expect(updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: TIMETABLE_ZONE, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
+            .toEqual([{ ...standup, title: 'Daily' }]);
+        const renamed = applySchedulerChange([standup], updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, changes: { values: { title: 'Planning' } } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        const override = occurrences(renamed).find(o => o.isOverride);
+        if (!override) throw new Error('no override');
+        const rezoned = applySchedulerChange(renamed, updateChange(renamed, SCHEDULER_EVENT_ADAPTER, { occurrence: override, changes: { timeZone: 'America/New_York' } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        // 09:00 in Berlin is 08:00 UTC; the override, at 09:00 in New York, is 14:00 UTC and still replaces 5 March.
+        expect(occurrences(rezoned).map(o => zonedParts(o.start, 'UTC')).map(({ month, day, hour }) => `${pad(month)}-${pad(day)} ${pad(hour)}`)).toEqual(['03-02 08', '03-03 08', '03-05 14', '03-06 08']);
+    });
+
+    it('a split all-day series ends on a DATE, as its date-only start requires', () => {
+        const rota: SchedulerEvent = { id: 'rota', title: 'On call', start: '2026-01-05', end: '2026-01-06', allDay: true, timeZone: 'America/New_York', rrule: 'FREQ=WEEKLY' };
+        const winter = { start: Date.parse('2026-01-01T00:00:00+01:00'), end: Date.parse('2026-02-01T00:00:00+01:00') };
+        const [, , january19] = toOccurrences([rota], SCHEDULER_EVENT_ADAPTER, winter, TIMETABLE_ZONE).occurrences;
+        const [ended] = applySchedulerChange([rota], deleteChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: january19, scope: 'following' }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        expect(ended.rrule).toBe('FREQ=WEEKLY;UNTIL=20260118');
+        expect(toOccurrences([ended], SCHEDULER_EVENT_ADAPTER, winter, TIMETABLE_ZONE).occurrences.map(o => zonedParts(o.start, 'America/New_York').day)).toEqual([5, 12]);
     });
 
     it('a series of RDATEs alone, with no rule, recurs on those dates and is split at one of them; its moved first class stays moved', () => {

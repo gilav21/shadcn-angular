@@ -2677,3 +2677,36 @@ Chromium, best warm p95:
 
 Task 9 is closed ⚠️ at 86, the best of rounds 70, 86 and 84. Round 3's
 findings are fixed, so none is left open.
+
+**Wave 1 PR review, rounds 13–17 (2026-12-12): changing an item's zone.**
+Four rounds patched zone changes one case at a time, and each patch let the
+next case through, so round 17 settled one rule:
+- *A single item* (`adapter.write` with `timeZone`): the times in the same
+  write are stored in the new zone. A floating or date-only time the write
+  leaves out keeps its wall clock and is read in the new zone (UC-10 in the
+  interaction spec, Outlook behaviour). The duration handed to `patch()` reads
+  that end in the new zone. Round 14 had carried every unwritten time at its
+  instant instead, which moved all-day items to another date, put a series'
+  start on a weekday its RRULE no longer names, and threw on a milestone
+  adapter. Round 15 reverted that.
+- *The recurrence id* names another item's occurrence, so a zone change
+  rewrites it at the instant it holds. Otherwise a re-zoned override stops
+  replacing its occurrence, and the occurrence shows twice.
+- *A series edit for `all` or `following`* that names a new zone is refused
+  (`ZONE_REFUSED`). Re-sending the series' own zone is no change. Keeping the
+  wall clock across a whole series would also have to move a UTC `UNTIL`, the
+  EXDATEs and RDATEs stored as instants, and every override's recurrence id.
+  **Open for the editor wave:** UC-10's time-zone field must lift this refusal
+  with that relabel, tested on a series with overrides, a split `UNTIL` and
+  instant-stored dates.
+
+Fixed in the same rounds:
+- a split all-day series ends on a DATE `UNTIL` in its own zone (RFC 5545:
+  UNTIL has DTSTART's value type);
+- a milestone adapter (no `end`, no `duration`) stores no length on write;
+- an edit that moves neither start nor end leaves a series' times as stored.
+
+Left as nits:
+- an hours-only offset (`+05`) is written back as `+0500`;
+- a numeric dimension over `null` or `[]` gets string keys (already listed
+  above).

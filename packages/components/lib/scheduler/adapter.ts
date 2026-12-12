@@ -106,7 +106,8 @@ export interface SchedulerWrite<T> {
     /**
      * The item's new zone (`null`: none). Times in the same write are stored
      * in it; a stored floating or date-only time the write leaves out keeps
-     * its wall clock and is read in the new zone from then on.
+     * its wall clock and is read in the new zone from then on (UC-10). The
+     * recurrence id names another item's occurrence, so it keeps its instant.
      */
     timeZone?: string | null;
     rrule?: string | null;
@@ -539,7 +540,7 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         this.timesPatch(item, changes, patch, shaped, readZone);
         if (changes.allDay !== undefined) patch.allDay = changes.allDay;
         if (changes.timeZone !== undefined) patch.timeZone = changes.timeZone;
-        this.recurrencePatch(item, changes, patch, shaped);
+        this.recurrencePatch(item, changes, patch, shaped, zone);
         if (changes.dimensions) patch.dimensions = changes.dimensions;
         if (changes.values) patch.values = changes.values;
         return patch;
@@ -555,7 +556,7 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         patch.durationMinutes = Math.max(0, (changes.end ?? this.endIn(item, at)) - (changes.start ?? this.startIn(item, at))) / MINUTE;
     }
 
-    private recurrencePatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue): void {
+    private recurrencePatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue, zone: string): void {
         const accessors = this.config.recurrence;
         const startValue = read(this.config.start, item) as TimeValue;
         const sample = (list: Accessor<T, readonly TimeValue[] | null | undefined> | undefined): TimeValue => read(list, item)?.[0] ?? startValue;
@@ -563,8 +564,11 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         if (changes.exdates) patch.exdates = changes.exdates.map(epoch => shaped(epoch, sample(accessors?.exdates)));
         if (changes.rdates) patch.rdates = changes.rdates.map(epoch => shaped(epoch, sample(accessors?.rdates)));
         if (changes.seriesId !== undefined) patch.seriesId = changes.seriesId;
-        if (changes.recurrenceId !== undefined) {
-            patch.recurrenceId = changes.recurrenceId === null ? null : shaped(changes.recurrenceId, read(accessors?.recurrenceId, item) ?? startValue);
+        // The recurrence id names an occurrence of another item, not this item's wall clock: a zone change keeps its instant.
+        const kept = changes.timeZone === undefined ? undefined : this.recurrence(item, zone)?.recurrenceId;
+        const recurrenceId = changes.recurrenceId === undefined ? kept : changes.recurrenceId;
+        if (recurrenceId !== undefined) {
+            patch.recurrenceId = recurrenceId === null ? null : shaped(recurrenceId, read(accessors?.recurrenceId, item) ?? startValue);
         }
     }
 

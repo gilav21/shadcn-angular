@@ -143,7 +143,8 @@ export function createChange<T>(item: T): SchedulerItemChange<T> {
 // ── Series lookup ──
 
 /** A series source whose EXDATE and RDATE lists are always there. */
-type SeriesSource = RecurrenceSource & SeriesDates;
+/** `dateOnly`: an all-day series, whose UNTIL must be a DATE (RFC 5545 3.3.10: UNTIL has DTSTART's value type). */
+type SeriesSource = RecurrenceSource & SeriesDates & { dateOnly?: boolean };
 
 interface Series<T> {
     item: T;
@@ -171,7 +172,16 @@ function splitAt(source: SeriesSource, at: number, seriesId: string): { original
         };
     }
     const { original, following } = splitSeries(source, at, seriesId);
-    return { original: original as SeriesSource, following: following as SeriesSource };
+    const rrule = source.dateOnly && original.rrule ? dateUntil(original.rrule, source.timeZone) : original.rrule;
+    return { original: { ...original, rrule } as SeriesSource, following: following as SeriesSource };
+}
+
+/** A UTC UNTIL as the series' local date it falls on: the last day an all-day series keeps. */
+function dateUntil(text: string, zone: string): string {
+    const rule = parseRRule(text);
+    if (rule.until?.kind !== 'utc') return text;
+    const { year, month, day } = zonedParts(rule.until.epoch, zone);
+    return formatRRule({ ...rule, until: { kind: 'date', year, month, day } });
 }
 
 /** Whether `item` is the recurring item of series `seriesId` (its series id is its own id unless it names one). */
@@ -198,7 +208,7 @@ function findSeries<T>(items: readonly T[], adapter: SchedulerAdapter<T>, occurr
     if (found === undefined) throw new RangeError(`The series "${seriesId}" of occurrence "${occurrence.key}" is not among the items`);
     const { item, recurrence } = found;
     const source: SeriesSource = {
-        seriesId, start: adapter.start(item, zone), end: adapter.end(item, zone), allDay: false,
+        seriesId, start: adapter.start(item, zone), end: adapter.end(item, zone), allDay: false, dateOnly: adapter.allDay(item),
         timeZone: adapter.timeZone(item) ?? zone, rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates,
     };
     return { item, source, overrides, at: originalStart };
@@ -287,6 +297,13 @@ function movedUntil(until: RRuleUntil, move: WallMove): RRuleUntil {
     }
 }
 
+/**
+ * A series' zone is not changed by an occurrence edit: keeping its wall clock
+ * would also have to move its UTC UNTIL, the dates it stores as instants and
+ * the recurrence id of every override, or those would stop matching.
+ */
+const ZONE_REFUSED = 'Changing the time zone of a whole series, or of its following occurrences, is not supported by an occurrence edit; edit one occurrence, or rewrite the series item';
+
 const MOVE_REFUSED = 'Moving this series to another day would change which dates its rule falls on (a month day, a "second Monday", a 29 February…); edit its rule instead';
 
 /** The rule's days moved by `days`: weekdays turn (an ordinal stays) and month days shift. */
@@ -310,7 +327,7 @@ function movedDays(rule: RRule, days: number): Pick<RRule, 'byDay' | 'byMonthDay
  * length never spreads to the series. Dates the edit writes itself win.
  */
 function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWrite<T>, occurrence: Occurrence<T>, series: SeriesSource): SchedulerWrite<T> {
-    // Nothing moved: the series' times are left as stored, so a new zone relabels them and their EXDATEs alike.
+    // Nothing moved: the series' times are left as stored.
     if (changes.start === undefined && changes.end === undefined) return changes;
     const newStart = changes.start ?? occurrence.start;
     const newEnd = changes.end ?? occurrence.end;
@@ -404,6 +421,8 @@ export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
         return { ...base, before: [occurrence.item], after: [adapter.write(occurrence.item, changes, zone)] };
     }
     if (scope === 'this') return { ...base, before: [], after: [newOverride(series, occurrence, edit.changes, adapter, zone)] };
+    const newZone = edit.changes.timeZone;
+    if (newZone !== undefined && newZone !== series.source.timeZone) throw new RangeError(ZONE_REFUSED);
     if (scope === 'all') return { ...base, ...updateAll(series, edit, adapter, zone) };
     return { ...base, ...updateFollowing(series, edit, adapter, zone) };
 }
