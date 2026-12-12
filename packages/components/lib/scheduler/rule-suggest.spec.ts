@@ -128,6 +128,11 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         // A doctor whose visit starts at that instant holds it.
         const startsThen = clinicState([blocking], [...CLINIC_APPOINTMENTS, visit('c1', 'dr-c', 7, 9, 5)], { keys: doctors });
         expect(suggestFixes({ state: startsThen, occurrence: instant, violation: refused.refusedBy[0], range: day }).keys).toEqual(['dr-b']);
+        // So does a block that starts then, and a window that opens then is open.
+        const awayFromThen = [{ id: 'away', start: instant.start, end: jerusalem(7, 12), effect: 'block' as const, dimension: 'doctor', keys: ['dr-b'] }];
+        expect(suggestFixes({ state: startsThen, occurrence: instant, violation: refused.refusedBy[0], range: day, markings: awayFromThen }).keys).toEqual([]);
+        const fromThen = (key: string, range: { start: number; end: number }) => (key === 'dr-b' ? [{ start: instant.start, end: jerusalem(7, 12) }].filter(each => each.start < range.end) : []);
+        expect(suggestFixes({ state: startsThen, occurrence: instant, violation: refused.refusedBy[0], range: day, windows: fromThen }).keys).toEqual(['dr-b']);
         expect(suggestFixes({ state, occurrence: instant, violation: refused.refusedBy[0], n: 2, range: day }).times.map(slot => [slot.start, slot.end])).toEqual([[jerusalem(7, 8, 30), jerusalem(7, 8, 30)], [jerusalem(7, 10), jerusalem(7, 10)]]);
     });
 });

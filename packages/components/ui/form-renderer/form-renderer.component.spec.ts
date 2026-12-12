@@ -286,14 +286,26 @@ describe('T-2 value', () => {
         expect(host.value()).toMatchObject({ firstName: 'Ada', yearsExperience: 3, legacy: 'x' });
         const emissions: FormValue[] = [];
         renderer().value.subscribe((value) => emissions.push(value));
-        host.schema.set({ version: 1, nodes: [{ kind: 'field', key: 'firstName', type: 'text', label: 'First name' }, { kind: 'field', key: 'age', type: 'number', label: 'Age', defaultValue: 30 }] });
+        // yearsExperience turns from a number into a choice of ranges: 3 is none of them, so it starts empty, as the select shows it.
+        const ranges = [{ value: '0-2', label: '0–2 years' }, { value: '3+', label: '3 years or more' }];
+        host.schema.set({ version: 1, nodes: [
+            { kind: 'field', key: 'firstName', type: 'text', label: 'First name' },
+            { kind: 'field', key: 'age', type: 'number', label: 'Age', defaultValue: 30 },
+            { kind: 'field', key: 'yearsExperience', type: 'select', label: 'Experience', options: ranges },
+        ] });
         await settle();
-        expect(host.value()).toEqual({ firstName: 'Ada', age: 30 });
-        expect(emissions).toEqual([{ firstName: 'Ada', age: 30 }]);
+        expect(host.value()).toEqual({ firstName: 'Ada', age: 30, yearsExperience: null });
+        expect(emissions).toEqual([{ firstName: 'Ada', age: 30, yearsExperience: null }]);
 
         host.value.set({ firstName: 'Grace' });
         await settle();
-        expect(host.value()).toEqual({ firstName: 'Grace', age: 30 });
+        expect(host.value()).toEqual({ firstName: 'Grace', age: 30, yearsExperience: null });
+
+        // Before the defaults are filled in, a missing key reads as empty, even one Object.prototype names.
+        host.schema.set({ version: 1, nodes: [{ kind: 'field', key: 'toString', type: 'text', label: 'Note', validators: [{ kind: 'required' }] }] });
+        await settle();
+        renderer().value.set({});
+        expect(Object.keys(renderer().errors())).toEqual(['toString']);
     });
 });
 
@@ -585,6 +597,19 @@ describe('T-7 steps', () => {
         renderer().submit();
         await settle();
         expect(renderer().activeStep()).toBe(1);
+    });
+
+    it('each step has its own controls: what one step shows never shows on the next', async () => {
+        const host = await render({ version: 1, steps: [
+            { title: 'Identity', nodes: [{ kind: 'field', key: 'passport', type: 'file', label: 'Passport scan' }] },
+            { title: 'Address', nodes: [{ kind: 'field', key: 'utilityBill', type: 'file', label: 'Utility bill' }] },
+        ] });
+        const scan = new File(['%PDF'], 'passport.pdf', { type: 'application/pdf' });
+        controlIn('passport', FileUploadComponent)[0].addFiles([scan]);
+        await settle();
+        await press('form-renderer-next');
+        expect(host.value()).toEqual({ passport: [scan], utilityBill: [] });
+        expect(controlIn('utilityBill', FileUploadComponent)[0].files()).toEqual([]);
     });
 
     it('a step with nothing to focus takes focus itself, so focus never falls to the page', async () => {

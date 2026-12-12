@@ -172,7 +172,9 @@ export type KeysFreeOptions<T> = Pick<FindFreeSlotsOptions<T>, 'occurrences' | '
  * keysFreeAt({ occurrences, dimension: 'doctor', keys: ['dr-a', 'dr-b'], zone }, { start, end })
  */
 export function keysFreeAt<T>(options: KeysFreeOptions<T>, slot: Interval): string[] {
-    const calendars = calendarsOf({ ...options, range: slot }, [...new Set(options.keys)], blocksIn(options.markings, slot, options.zone));
+    // An instant's range would be empty, and expanding blocks and windows over it finds none: read them over its first minute.
+    const span = slot.end > slot.start ? slot : { start: slot.start, end: slot.start + MINUTE };
+    const calendars = calendarsOf({ ...options, range: span }, [...new Set(options.keys)], blocksIn(options.markings, span, options.zone));
     return calendars.filter(calendar => isFree(slot, calendar.busy, calendar.windows)).map(calendar => calendar.key);
 }
 

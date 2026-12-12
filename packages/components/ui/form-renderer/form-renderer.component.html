@@ -42,7 +42,7 @@
 </form>
 
 <ng-template #nodeList let-nodes>
-  @for (node of nodes; track $index) {
+  @for (node of nodes; track nodeId($index, node)) {
     @switch (node.kind) {
       @case ('field') {
         @if (modelOf(node); as fieldModel) {

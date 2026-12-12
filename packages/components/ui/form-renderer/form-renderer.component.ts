@@ -24,6 +24,7 @@ import {
     defaultFormValue,
     withFormDefaults,
     pruneHiddenValues,
+    suitsFormField,
     resolveLocalizedText,
     validateFormSchema,
     visibleValueReader,
@@ -265,6 +266,14 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         return resolveLocalizedText(value, this.textLocale());
     }
 
+    /**
+     * A node's identity in its list: a field's key, else its kind and place. Never its place alone: the
+     * next step's field at the same index would inherit this one's control and what it shows.
+     */
+    protected nodeId(index: number, node: FormNode): string {
+        return node.kind === 'field' ? `field:${node.key}` : `${node.kind}:${index}`;
+    }
+
     /** The live model of a field node, for the template. */
     protected modelOf(node: FormNode): FormFieldModel | undefined {
         return node.kind === 'field' ? this.models().get(node.key) : undefined;
@@ -452,6 +461,12 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         this.reset();
     }
 
+    /** Whether a value kept across a schema replace suits the new field: a control shows nothing it cannot read, and `required` must not pass on it. */
+    private carries(compiled: CompiledFormSchema, key: string, value: unknown): boolean {
+        const field = compiled.byKey.get(key);
+        return field === undefined || suitsFormField(field.node, value);
+    }
+
     private normalize(compiled: CompiledFormSchema): void {
         const replaced = this.renderedSchema !== null && this.renderedSchema.schema !== compiled.schema;
         this.renderedSchema = compiled;
@@ -463,7 +478,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         }
         const next: FormValue = replaced ? {} : { ...current };
         for (const [key, fallback] of Object.entries(defaults)) {
-            next[key] = Object.hasOwn(current, key) ? current[key] : fallback;
+            next[key] = Object.hasOwn(current, key) && (!replaced || this.carries(compiled, key, current[key])) ? current[key] : fallback;
         }
         if (sameValue(current, next)) return;
         this.value.set(next);

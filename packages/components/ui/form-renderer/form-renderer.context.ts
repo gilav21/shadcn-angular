@@ -1,6 +1,7 @@
 import { computed, InjectionToken, signal, type Signal, type TemplateRef } from '@angular/core';
 import {
     fieldRuleState,
+    formFieldValue,
     validateFieldValue,
     type CompiledFormField,
     type FormFieldError,
@@ -62,7 +63,7 @@ export class FormFieldModel {
 
     constructor(readonly field: CompiledFormField, readonly index: number, host: FormFieldModelHost) {
         this.key = field.node.key;
-        this.value = computed(() => host.value()[this.key]);
+        this.value = computed(() => formFieldValue(host.value(), this.key));
         const visibleWhen = field.visibleWhen;
         this.visible = visibleWhen ? computed(() => visibleWhen(host.read)) : signal(true);
         this.state = computed(() => fieldRuleState(field, this.visible(), host.read));

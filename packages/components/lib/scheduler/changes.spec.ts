@@ -236,6 +236,12 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         expect(seminarDays(keptDates)).toEqual(['03-04 12', '03-11 09']);
         // With an RDATE left, the half needs no stand-in rule.
         expect(keptDates.find(event => event.id === 'seminar')?.rrule).toBeFalsy();
+        // An override of the last date, retitled from there on: the following half, with no date after it, still owns that override, shown once.
+        const lastRetitled: SchedulerEvent = { ...firstMoved, id: 'visit-last', recurrenceId: '2026-04-01T09:00:00+02:00', start: '2026-04-01T09:00:00+02:00', end: '2026-04-01T10:00:00+02:00' };
+        const withLast = [visits, firstMoved, lastRetitled];
+        const lastOverride = toOccurrences(withLast, SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences[2];
+        const retitled = applySchedulerChange(withLast, updateChange(withLast, SCHEDULER_EVENT_ADAPTER, { occurrence: lastOverride, scope: 'following', changes: { values: { title: 'Seminar (final)' } } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+        expect(seminarDays(retitled)).toEqual(['03-04 12', '03-11 09', '04-01 09']);
     });
 
     it.each<{ name: string; find: () => Occurrence<Lecture> }>([

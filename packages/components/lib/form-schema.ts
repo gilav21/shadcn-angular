@@ -393,6 +393,16 @@ function matchesShape(value: unknown, shape: ValueShape, field: FormFieldNode): 
     return SHAPE_TESTS[shape](value, field);
 }
 
+/**
+ * Whether `value` has the shape `field`'s control produces and shows (a number for `number`, one of the
+ * options for `select`, a `YYYY-MM-DD` day for `date`); `null` suits a field that can be empty. A
+ * custom type's value is not checked.
+ */
+export function suitsFormField(field: FormFieldNode, value: unknown): boolean {
+    const shape = shapeOf(field);
+    return shape === null || matchesShape(value, shape, field);
+}
+
 function isOptionValue(value: unknown, field: FormFieldNode): boolean {
     if (!Array.isArray(field.options)) return typeof value === 'string' || typeof value === 'number';
     return field.options.some((option: unknown) => isRecord(option) && option['value'] === value);
@@ -691,11 +701,14 @@ function sizeOf(value: unknown, kind: 'text' | 'list'): number | null {
     return Array.isArray(value) ? value.length : null;
 }
 
-/** `actual` breaks `bound` when it is on the wrong side of it: below a minimum or above a maximum. */
-const breaks = (actual: number, bound: number, minimum: boolean): boolean => (minimum ? actual < bound : actual > bound);
 
 function sizeParams(kind: 'text' | 'list', bound: number, actual: number): Params {
     return kind === 'text' ? { requiredLength: bound, actualLength: actual } : { requiredCount: bound, actualCount: actual };
+}
+
+/** How a value breaks a bound of `kind`: on its wrong side, below a minimum or above a maximum. */
+function breaksBound(kind: BoundKind): (actual: number, limit: number) => boolean {
+    return kind.startsWith('min') ? (actual, limit) => actual < limit : (actual, limit) => actual > limit;
 }
 
 /**
@@ -704,14 +717,14 @@ function sizeParams(kind: 'text' | 'list', bound: number, actual: number): Param
  * form could explain, so it is left to the consumer's own typing.
  */
 function boundFailure(value: unknown, kind: BoundKind, bound: number | string): Params | null {
-    const minimum = kind.startsWith('min');
+    const breaks = breaksBound(kind);
     if (kind === 'min' || kind === 'max') {
         const order = compareBound(value, bound);
-        return order !== null && breaks(order, 0, minimum) ? { [kind]: bound } : null;
+        return order !== null && breaks(order, 0) ? { [kind]: bound } : null;
     }
     const size = kind.endsWith('Length') ? 'text' : 'list';
     const actual = sizeOf(value, size);
-    return actual !== null && breaks(actual, Number(bound), minimum) ? sizeParams(size, Number(bound), actual) : null;
+    return actual !== null && breaks(actual, Number(bound)) ? sizeParams(size, Number(bound), actual) : null;
 }
 
 /** `null` when `value` passes, else the values the message interpolates. */

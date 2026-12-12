@@ -161,12 +161,12 @@ interface Series<T> {
 function splitAt(source: SeriesSource, at: number, seriesId: string): { original: SeriesSource; following: SeriesSource } {
     if (!source.rrule) {
         const [before, from] = [(date: number): boolean => date < at, (date: number): boolean => date > at];
-        const rdates = source.rdates.filter(before);
-        // A half left with only its start stays a series (a one-occurrence rule), so an override of that start still replaces it.
-        const rrule = rdates.length > 0 ? undefined : 'FREQ=DAILY;COUNT=1';
+        const [rdates, laterDates] = [source.rdates.filter(before), source.rdates.filter(from)];
+        // Either half left with only its start stays a series (a one-occurrence rule), so an override of that start still replaces it.
+        const lone = (dates: readonly number[]): string | undefined => (dates.length > 0 ? undefined : 'FREQ=DAILY;COUNT=1');
         return {
-            original: { ...source, rrule, exdates: source.exdates.filter(before), rdates },
-            following: { ...source, seriesId, start: at, end: at + source.end - source.start, exdates: source.exdates.filter(from), rdates: source.rdates.filter(from) },
+            original: { ...source, rrule: lone(rdates), exdates: source.exdates.filter(before), rdates },
+            following: { ...source, seriesId, rrule: lone(laterDates), start: at, end: at + source.end - source.start, exdates: source.exdates.filter(from), rdates: laterDates },
         };
     }
     const { original, following } = splitSeries(source, at, seriesId);
