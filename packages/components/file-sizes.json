@@ -1190,28 +1190,28 @@
       "lines": 134
     },
     "color-picker/color-picker.component.browser.spec.ts": {
-      "bytes": 2479,
-      "lines": 55
+      "bytes": 3314,
+      "lines": 72
     },
     "color-picker/color-picker.component.css": {
       "bytes": 847,
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 18355,
-      "lines": 437
+      "bytes": 20498,
+      "lines": 470
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 46211,
-      "lines": 1025
+      "bytes": 55543,
+      "lines": 1225
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 31773,
-      "lines": 727
+      "bytes": 35312,
+      "lines": 796
     },
     "color-picker/color-picker.locales.ts": {
-      "bytes": 30131,
-      "lines": 464
+      "bytes": 30521,
+      "lines": 476
     },
     "color-picker/color-picker.stories.ts": {
       "bytes": 13338,
@@ -3686,7 +3686,7 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 46920,
+      "bytes": 47012,
       "lines": 990
     },
     "magnetic.directive.spec.ts": {

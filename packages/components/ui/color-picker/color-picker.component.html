@@ -6,6 +6,7 @@
           @if (enableEyedropper()) {
             <ui-eyedropper
               variant="icon"
+              [disabled]="isDisabled()"
               [fallbackTarget]="fallbackTarget()"
               (colorPick)="onEyedropperPick($event)"
               [uiTooltip]="t().pickColorFromScreen"
@@ -15,8 +16,9 @@
           @if (enableImagePick()) {
             <button
               type="button"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-input bg-background text-sm font-medium ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-input bg-background text-sm font-medium ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
               (click)="openImagePicker()"
+              [disabled]="isDisabled()"
               [attr.aria-label]="t().pickColorFromImage"
               data-slot="image-pick-trigger"
               [uiTooltip]="t().pickColorFromImage"
@@ -27,6 +29,7 @@
               #imageFile
               type="file"
               accept="image/*"
+              [disabled]="isDisabled()"
               hidden
               (change)="onImageSelected($event)"
             />
@@ -36,11 +39,12 @@
 
       <div
         #colorArea
-        class="relative h-32 w-full cursor-crosshair rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        style="touch-action: none"
+        class="relative h-32 w-full cursor-crosshair rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        [style.touchAction]="isDisabled() ? 'auto' : 'none'"
         [style.background]="areaBackground()"
-        tabindex="0"
+        [attr.tabindex]="isDisabled() ? -1 : 0"
         role="slider"
+        [attr.aria-disabled]="isDisabled()"
         [attr.aria-label]="t().saturationValue"
         [attr.aria-valuenow]="saturation()"
         [attr.aria-valuemin]="0"
@@ -67,8 +71,9 @@
           max="360"
           [value]="hue()"
           (input)="onHueChange($event)"
+          [disabled]="isDisabled()"
           [attr.aria-label]="t().hue"
-          class="w-full h-3 rounded-md cursor-pointer appearance-none"
+          class="w-full h-3 rounded-md cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50"
           [style.background]="hueGradient"
         />
       </div>
@@ -85,8 +90,9 @@
               step="1"
               [value]="alphaValue() * 100"
               (input)="onAlphaChange($event)"
+              [disabled]="isDisabled()"
               [attr.aria-label]="t().alpha"
-              class="absolute inset-0 w-full h-3 rounded-md cursor-pointer appearance-none"
+              class="absolute inset-0 w-full h-3 rounded-md cursor-pointer appearance-none disabled:cursor-not-allowed disabled:opacity-50"
               [style.background]="alphaGradient()"
             />
           </div>
@@ -101,9 +107,10 @@
               <li>
                 <button
                   type="button"
-                  class="aspect-square w-6 rounded border cursor-pointer hover:scale-110 transition-transform ui-color-picker-checker"
+                  class="aspect-square w-6 rounded border cursor-pointer hover:scale-110 transition-transform ui-color-picker-checker disabled:pointer-events-none disabled:opacity-50"
                   [style.backgroundColor]="color"
                   (click)="selectPreset(color)"
+                  [disabled]="isDisabled()"
                   [attr.aria-label]="colorLabel(t().applyRecentColor, color)"
                 ></button>
               </li>
@@ -118,8 +125,9 @@
             <legend class="text-xs text-muted-foreground p-0">{{ t().fromImage }}</legend>
             <button
               type="button"
-              class="text-xs text-muted-foreground hover:text-foreground"
+              class="text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               (click)="clearExtractedPalette()"
+              [disabled]="isDisabled()"
             >{{ t().clear }}</button>
           </div>
           <ul class="flex flex-wrap gap-1 list-none p-0 m-0" [attr.aria-label]="t().extractedPalette">
@@ -127,9 +135,10 @@
               <li>
                 <button
                   type="button"
-                  class="aspect-square w-6 rounded border cursor-pointer hover:scale-110 transition-transform"
+                  class="aspect-square w-6 rounded border cursor-pointer hover:scale-110 transition-transform disabled:pointer-events-none disabled:opacity-50"
                   [style.backgroundColor]="color"
                   (click)="applyExtracted(color)"
+                  [disabled]="isDisabled()"
                   [attr.aria-label]="colorLabel(t().applyExtractedColor, color)"
                 ></button>
               </li>
@@ -146,11 +155,12 @@
               <button
                 type="button"
                 data-color-btn
-                class="aspect-square w-6 rounded border cursor-pointer hover:scale-110 transition-transform"
+                class="aspect-square w-6 rounded border cursor-pointer hover:scale-110 transition-transform disabled:pointer-events-none disabled:opacity-50"
                 [style.backgroundColor]="color"
                 [class.ring-2]="currentColor() === color"
                 [class.ring-primary]="currentColor() === color"
                 (click)="selectPreset(color)"
+                [disabled]="isDisabled()"
                 [attr.aria-label]="colorLabel(t().selectColor, color)"
               ></button>
             }
@@ -205,10 +215,11 @@
           <div class="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none"
+              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none disabled:pointer-events-none disabled:opacity-50"
               [class.ring-2]="compareActive() === 'a'"
               [class.ring-ring]="compareActive() === 'a'"
               (click)="setCompareSlot('a')"
+              [disabled]="isDisabled()"
               [uiTooltip]="t().editColorAHint"
               [attr.aria-label]="t().editColorA + ' ' + compareAHex()"
             >
@@ -221,10 +232,11 @@
             <span class="text-xs text-muted-foreground shrink-0">{{ t().versus }}</span>
             <button
               type="button"
-              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none"
+              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none disabled:pointer-events-none disabled:opacity-50"
               [class.ring-2]="compareActive() === 'b'"
               [class.ring-ring]="compareActive() === 'b'"
               (click)="setCompareSlot('b')"
+              [disabled]="isDisabled()"
               [uiTooltip]="t().editColorBHint"
               [attr.aria-label]="t().editColorB + ' ' + compareBHex()"
             >
@@ -260,8 +272,11 @@
             <div class="flex items-center gap-1">
               <ui-input
                 type="text"
-                [ngModel]="formatValues().hex"
-                (ngModelChange)="onHexInput($event)"
+                [ngModel]="fieldText().hex"
+                (ngModelChange)="onHexTyped($event)"
+                (focusout)="onFieldFocusOut($event)"
+                [ariaLabel]="t().hexValue"
+                [disabled]="isDisabled()"
                 placeholder="#000000"
                 class="h-8 text-xs font-mono flex-1"
               />
@@ -287,9 +302,12 @@
                     type="number"
                     min="0"
                     max="255"
-                    [ngModel]="rgb().r"
-                    (ngModelChange)="onRgbChange('r', $event)"
-                    [attr.aria-label]="t().red"
+                    [ngModel]="fieldText().r"
+                    (ngModelChange)="onChannelTyped('r', $event)"
+                    (focusout)="onFieldFocusOut($event)"
+                    [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 255)"
+                    [ariaLabel]="t().red"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -299,9 +317,12 @@
                     type="number"
                     min="0"
                     max="255"
-                    [ngModel]="rgb().g"
-                    (ngModelChange)="onRgbChange('g', $event)"
-                    [attr.aria-label]="t().green"
+                    [ngModel]="fieldText().g"
+                    (ngModelChange)="onChannelTyped('g', $event)"
+                    (focusout)="onFieldFocusOut($event)"
+                    [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 255)"
+                    [ariaLabel]="t().green"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -311,9 +332,12 @@
                     type="number"
                     min="0"
                     max="255"
-                    [ngModel]="rgb().b"
-                    (ngModelChange)="onRgbChange('b', $event)"
-                    [attr.aria-label]="t().blue"
+                    [ngModel]="fieldText().b"
+                    (ngModelChange)="onChannelTyped('b', $event)"
+                    (focusout)="onFieldFocusOut($event)"
+                    [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 255)"
+                    [ariaLabel]="t().blue"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -343,9 +367,12 @@
                     type="number"
                     min="0"
                     max="360"
-                    [ngModel]="hsl().h"
-                    (ngModelChange)="onHslHueChange($event)"
-                    [attr.aria-label]="t().hue"
+                    [ngModel]="fieldText().h"
+                    (ngModelChange)="onChannelTyped('h', $event)"
+                    (focusout)="onFieldFocusOut($event)"
+                    [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 360)"
+                    [ariaLabel]="t().hue"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -355,9 +382,12 @@
                     type="number"
                     min="0"
                     max="100"
-                    [ngModel]="hsl().s"
-                    (ngModelChange)="onHslChange('s', $event)"
-                    [attr.aria-label]="t().saturation"
+                    [ngModel]="fieldText().s"
+                    (ngModelChange)="onChannelTyped('s', $event)"
+                    (focusout)="onFieldFocusOut($event)"
+                    [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 100)"
+                    [ariaLabel]="t().saturation"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -367,9 +397,12 @@
                     type="number"
                     min="0"
                     max="100"
-                    [ngModel]="hsl().l"
-                    (ngModelChange)="onHslChange('l', $event)"
-                    [attr.aria-label]="t().lightness"
+                    [ngModel]="fieldText().l"
+                    (ngModelChange)="onChannelTyped('l', $event)"
+                    (focusout)="onFieldFocusOut($event)"
+                    [disabled]="isDisabled()"
+                    (input)="keepInRange($event, 100)"
+                    [ariaLabel]="t().lightness"
                     class="h-8 text-xs"
                   />
                 </div>

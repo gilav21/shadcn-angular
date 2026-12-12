@@ -213,8 +213,8 @@ const ROWS: Row[] = [
         name: 'color-picker',
         template: '<ui-color-picker [inline]="true" />',
         imports: [ColorPickerComponent],
-        read: (r) => [attr(r, '[role="slider"][aria-valuetext]', 'aria-valuetext')],
-        expected: [interpolate(COLOR_PICKER_LOCALES['he'].areaValueText, { saturation: 0, value: 0 })],
+        read: (r) => [attr(r, '[role="slider"][aria-valuetext]', 'aria-valuetext'), attr(r, 'input[placeholder="#000000"]', 'aria-label')],
+        expected: [interpolate(COLOR_PICKER_LOCALES['he'].areaValueText, { saturation: 0, value: 0 }), COLOR_PICKER_LOCALES['he'].hexValue],
     },
     {
         name: 'bento-grid',
