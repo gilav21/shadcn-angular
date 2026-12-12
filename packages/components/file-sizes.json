@@ -1198,16 +1198,16 @@
       "lines": 22
     },
     "color-picker/color-picker.component.html": {
-      "bytes": 18786,
-      "lines": 445
+      "bytes": 19750,
+      "lines": 465
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 51503,
-      "lines": 1146
+      "bytes": 53133,
+      "lines": 1177
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 34017,
-      "lines": 769
+      "bytes": 34622,
+      "lines": 779
     },
     "color-picker/color-picker.locales.ts": {
       "bytes": 30131,
