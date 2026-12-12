@@ -1049,7 +1049,12 @@ function checkTexts(owner: Record<string, unknown>, path: string, properties: re
 function checkFieldShape({ node, path }: Located<FormFieldNode>, report: IssueSink): void {
     checkTexts(node as unknown as Record<string, unknown>, path, ['label', 'description', 'placeholder'], report, 'label');
     const options: unknown = node.options;
-    if (options !== undefined && (!Array.isArray(options) || !options.every(isOption))) {
+    if (Array.isArray(options) && options.every(isOption)) {
+        // The controls tell options apart by their text (a radio's value attribute): 1 and "1" are one option to them.
+        const keys = options.map((option) => String(option.value));
+        const repeated = keys.findIndex((key, index) => keys.indexOf(key) !== index);
+        if (repeated >= 0) report(`${path}.options[${repeated}].value`, 'invalidShape', `Option value ${JSON.stringify(keys[repeated])} is already used by options[${keys.indexOf(keys[repeated])}] — give every option its own value.`);
+    } else if (options !== undefined) {
         report(`${path}.options`, 'invalidShape', 'options is an array of { value: string | number, label }.');
     }
     const props: unknown = node.props;

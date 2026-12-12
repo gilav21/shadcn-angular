@@ -520,24 +520,27 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
 
     private toPatch(item: T, changes: SchedulerWrite<T>, zone: string): SchedulerPatch<T> {
         const patch: SchedulerPatch<T> = {};
-        const itemZone = this.timeZone(item);
-        const startValue = read(this.config.start, item) as TimeValue;
-        // Written in the zone it was read in: the item's own zone first, so read(write(x)) is x.
-        const readZone = this.zoneFor(item, zone);
+        // Written in the zone the written item is read in: the zone this write gives it (null: none), else its own, so read(write(x)) is x.
+        const itemZone = changes.timeZone === undefined ? this.timeZone(item) : (changes.timeZone ?? undefined);
+        const readZone = itemZone ?? zone ?? 'UTC';
         const shaped = (epoch: number, original: TimeValue): TimeValue => writerFor(original)(epoch, original, readZone, itemZone);
         if (changes.id !== undefined) patch.id = changes.id;
-        if (changes.start !== undefined) patch.start = shaped(changes.start, startValue);
-        if (changes.end !== undefined) patch.end = shaped(changes.end, read(this.config.end, item) ?? startValue);
-        if (changes.start !== undefined || changes.end !== undefined) {
-            // Never negative: a start moved past the end leaves a zero-length item, as reading one would.
-            patch.durationMinutes = Math.max(0, (changes.end ?? this.end(item, zone)) - (changes.start ?? this.start(item, zone))) / MINUTE;
-        }
+        this.timesPatch(item, changes, patch, shaped, zone);
         if (changes.allDay !== undefined) patch.allDay = changes.allDay;
         if (changes.timeZone !== undefined) patch.timeZone = changes.timeZone;
         this.recurrencePatch(item, changes, patch, shaped);
         if (changes.dimensions) patch.dimensions = changes.dimensions;
         if (changes.values) patch.values = changes.values;
         return patch;
+    }
+
+    private timesPatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue, zone: string): void {
+        if (changes.start === undefined && changes.end === undefined) return;
+        const startValue = read(this.config.start, item) as TimeValue;
+        if (changes.start !== undefined) patch.start = shaped(changes.start, startValue);
+        if (changes.end !== undefined) patch.end = shaped(changes.end, read(this.config.end, item) ?? startValue);
+        // Never negative: a start moved past the end leaves a zero-length item, as reading one would.
+        patch.durationMinutes = Math.max(0, (changes.end ?? this.end(item, zone)) - (changes.start ?? this.start(item, zone))) / MINUTE;
     }
 
     private recurrencePatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue): void {
