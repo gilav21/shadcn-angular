@@ -517,6 +517,23 @@ describe('Menubar content keyboard navigation', () => {
         expect(document.activeElement).toBe(items.at(-1)!.nativeElement);
     });
 
+    it('answers type-to-find, End and Home, and closes on Tab with focus on the trigger', () => {
+        const menu = menuInstance(fixture);
+        const items = fixture.debugElement.queryAll(By.css('[data-slot="menubar-item"]:not([data-disabled])'));
+        items[0].nativeElement.focus();
+        keydown(items[0].nativeElement, 'o');
+        expect(document.activeElement).toBe(items[1].nativeElement);
+        keydown(items[1].nativeElement, 'Home');
+        expect(document.activeElement).toBe(items[0].nativeElement);
+        keydown(items[0].nativeElement, 'End');
+        expect(document.activeElement).toBe(items[1].nativeElement);
+
+        keydown(items[1].nativeElement, 'Tab');
+        fixture.detectChanges();
+        expect(menu.isOpen()).toBe(false);
+        expect(document.activeElement).toBe(fixture.debugElement.query(By.css('[data-slot="menubar-trigger"]')).nativeElement);
+    });
+
     it('closes the menu and refocuses the trigger on Escape', () => {
         const menu = menuInstance(fixture);
         const contentEl = fixture.debugElement.query(By.css('[data-slot="menubar-content"]')).nativeElement as HTMLElement;

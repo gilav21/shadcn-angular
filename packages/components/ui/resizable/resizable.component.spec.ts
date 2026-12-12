@@ -34,6 +34,24 @@ class TestHostComponent {
 })
 class SplitHostComponent { }
 
+@Component({
+    template: `
+    <ui-resizable-panel-group>
+      @if (compact()) {
+        <ui-resizable-panel [defaultSize]="20" [minSize]="15" [maxSize]="35">Compact</ui-resizable-panel>
+      } @else {
+        <ui-resizable-panel [defaultSize]="40">Wide</ui-resizable-panel>
+      }
+      <ui-resizable-handle />
+      <ui-resizable-panel [defaultSize]="60">Right</ui-resizable-panel>
+    </ui-resizable-panel-group>
+  `,
+    imports: [ResizablePanelGroupComponent, ResizablePanelComponent, ResizableHandleComponent]
+})
+class SwappedPanelHostComponent {
+    readonly compact = signal(false);
+}
+
 describe('ResizableComponent', () => {
     let fixture: ComponentFixture<TestHostComponent>;
     let component: TestHostComponent;
@@ -55,11 +73,8 @@ describe('ResizableComponent', () => {
         await fixture.whenStable(); // For initial setTimeout in panel
     });
 
-    it('should set initial sizes from defaultSize', async () => {
+    it('lays the panels out at their defaultSize from the first render', () => {
         const split = TestBed.createComponent(SplitHostComponent);
-        split.detectChanges();
-        // defaultSize is applied in a setTimeout after construction.
-        await new Promise(resolve => setTimeout(resolve));
         split.detectChanges();
         const panels = split.debugElement.queryAll(By.directive(ResizablePanelComponent));
         expect(panels[0].nativeElement.style.flexBasis).toBe('30%');
@@ -545,6 +560,33 @@ describe('Resizable panel limits and state', () => {
         handleEl.triggerEventHandler('keydown', { key: 'ArrowLeft', preventDefault: () => { } });
         fixture.detectChanges();
         expect(panelA.size()).toBe(50);
+
+        // Shift takes a larger step, and Home and End go to the panel's own limits (40 and 70).
+        const press = (key: string, shiftKey = false): void => {
+            handleEl.triggerEventHandler('keydown', { key, shiftKey, preventDefault: () => { } });
+        };
+        press('ArrowRight', true);
+        expect([panelA.size(), panelB.size()]).toEqual([60, 40]);
+        press('End');
+        expect([panelA.size(), panelB.size()]).toEqual([70, 30]);
+        press('Home');
+        expect([panelA.size(), panelB.size()]).toEqual([40, 60]);
+    });
+
+    it('follows the neighbours a view change swaps in', async () => {
+        const fixture = TestBed.createComponent(SwappedPanelHostComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const divider = fixture.nativeElement.querySelector('[data-slot="resizable-handle"]') as HTMLElement;
+        const values = (): (string | null)[] =>
+            ['aria-valuenow', 'aria-valuemin', 'aria-valuemax'].map(name => divider.getAttribute(name));
+        expect(values()).toEqual(['40', '10', '90']);
+
+        fixture.componentInstance.compact.set(true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(values()).toEqual(['20', '15', '35']);
     });
 
     it('ignores keys that are not on the group axis', async () => {

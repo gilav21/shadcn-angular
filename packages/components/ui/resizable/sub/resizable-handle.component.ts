@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { isDragHeld, onPointerDrag, pointOf } from '../../../lib/touch';
 import { cn, isRtl } from '../../../lib/utils';
+import { createMutationObserver } from '../../../lib/observers';
 import { createLocaleSelector, type LocaleInput } from '../../../lib/i18n';
 import { RESIZABLE_LOCALES, type ResizableLocale } from '../resizable.locales';
 import { ResizablePanelGroupComponent } from '../resizable.component';
@@ -21,6 +22,7 @@ import { ResizablePanelComponent } from './resizable-panel.component';
 const DEFAULT_MIN_SIZE = 10;
 const DEFAULT_MAX_SIZE = 90;
 const KEYBOARD_STEP = 5;
+const SHIFT_KEYBOARD_STEP = 10;
 
 interface PanelLimits {
   min: number;
@@ -119,9 +121,11 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
   private readonly adjacent = signal<AdjacentPanels | null>(null);
 
   private dragCleanup: (() => void) | null = null;
+  private neighbourWatch: MutationObserver | null = null;
 
   ngOnDestroy(): void {
     this.cleanupListeners();
+    this.neighbourWatch?.disconnect();
   }
 
   private cleanupListeners(): void {
@@ -134,6 +138,15 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.adjacent.set(this.resolveAdjacentPanels());
+    this.watchNeighbours();
+  }
+
+  /** An `@if` or `@for` around a panel replaces a neighbour: the separator's values must follow the new one. */
+  private watchNeighbours(): void {
+    const groupEl = (this.el.nativeElement as HTMLElement).closest('[data-slot="resizable-panel-group"]');
+    if (!groupEl) return;
+    this.neighbourWatch = createMutationObserver(() => this.adjacent.set(this.resolveAdjacentPanels()));
+    this.neighbourWatch?.observe(groupEl, { childList: true });
   }
 
   handleStyles = computed(() => {
@@ -217,27 +230,33 @@ export class ResizableHandleComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Resizes the pair from the keyboard: the arrow keys along the group's axis
-   * move the divider 5% per press, mirrored in RTL exactly as the drag is. Both
-   * panels are clamped to their own `minSize`/`maxSize`, so a press at the limit
-   * settles on the limit rather than being ignored. Every other key is left alone
-   * so the divider stays a normal tab stop.
+   * move the divider 5% per press (10% with Shift), mirrored in RTL exactly as
+   * the drag is, and Home / End take the panel before the handle to its smallest
+   * and largest size. Both panels are clamped to their own `minSize`/`maxSize`,
+   * so a press at the limit settles on the limit rather than being ignored.
+   * Every other key, and any Ctrl, Alt or Meta chord, is left alone so the
+   * divider stays a normal tab stop.
    */
   onKeydown(event: KeyboardEvent): void {
-    const step = this.keyboardStepFor(event.key);
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const step = this.keyboardStepFor(event.key, event.shiftKey ? SHIFT_KEYBOARD_STEP : KEYBOARD_STEP);
     if (step === 0) return;
     event.preventDefault();
     this.nudge(step);
   }
 
-  private keyboardStepFor(key: string): number {
+  /** How far a key moves the divider, in percent. Home and End are unbounded: the panels' limits stop them. */
+  private keyboardStepFor(key: string, size: number): number {
+    if (key === 'Home') return Number.NEGATIVE_INFINITY;
+    if (key === 'End') return Number.POSITIVE_INFINITY;
     if (this.direction() === 'vertical') {
-      if (key === 'ArrowUp') return -KEYBOARD_STEP;
-      if (key === 'ArrowDown') return KEYBOARD_STEP;
+      if (key === 'ArrowUp') return -size;
+      if (key === 'ArrowDown') return size;
       return 0;
     }
     const sign = this.isOwnDirectionRtl() ? -1 : 1;
-    if (key === 'ArrowLeft') return -KEYBOARD_STEP * sign;
-    if (key === 'ArrowRight') return KEYBOARD_STEP * sign;
+    if (key === 'ArrowLeft') return -size * sign;
+    if (key === 'ArrowRight') return size * sign;
     return 0;
   }
 

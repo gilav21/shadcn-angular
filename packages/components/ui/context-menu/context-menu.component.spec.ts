@@ -538,7 +538,8 @@ describe('ContextMenu as a keyboard menu', () => {
         expect(focused()).toBe('Cut');
         const steps: Array<[string, string]> = [
             ['ArrowDown', 'Copy'], ['ArrowDown', 'Share'], ['ArrowDown', 'Cut'],
-            ['End', 'Share'], ['Home', 'Cut'], ['ArrowUp', 'Share'],
+            ['End', 'Share'], ['Home', 'Cut'], ['s', 'Share'], ['Home', 'Cut'], ['c', 'Copy'], ['End', 'Share'],
+            ['ArrowDown', 'Cut'], ['ArrowUp', 'Share'],
         ];
         for (const [key, expected] of steps) {
             press(key);
@@ -564,6 +565,9 @@ describe('ContextMenu as a keyboard menu', () => {
         expect(focused()).toBe('Link');
         press('ArrowUp');
         expect(focused()).toBe('Email');
+        press('l');
+        expect(focused()).toBe('Link');
+        press('Home');
         // Focus on the flyout panel itself, outside its item ring, steps back to the last item.
         const flyoutPanel = document.activeElement!.closest<HTMLElement>('[role="menu"]')!;
         flyoutPanel.focus();

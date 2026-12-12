@@ -65,9 +65,9 @@ export class DropdownMenuTriggerComponent {
     }
 
     /**
-     * Enter/Space are only handled for the wrapper's own activation — projected
-     * focusable content already turns them into a bubbling click. ArrowDown
-     * opens the menu from either.
+     * Enter/Space toggle, as a click does. They are only handled for the
+     * wrapper's own activation — projected focusable content already turns them
+     * into a bubbling click. ArrowDown opens the menu from either.
      */
     onKeydown(event: KeyboardEvent): void {
         if (event.key === 'ArrowDown') {
@@ -78,7 +78,7 @@ export class DropdownMenuTriggerComponent {
         if (event.target !== event.currentTarget) return;
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            this.menu?.show();
+            this.menu?.toggle();
         }
     }
 }

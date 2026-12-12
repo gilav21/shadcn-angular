@@ -3,10 +3,12 @@ import {
   ChangeDetectionStrategy,
   input,
   computed,
+  DestroyRef,
   inject,
   ElementRef,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
+import { bindMenuKeys } from '../../../lib/menu-keys';
 import { bindOverlayLayer } from '../../../lib/overlay-stack.service';
 import { MenubarService } from '../menubar.component';
 import { MENUBAR_MENU, type MenubarMenuComponent } from './menubar-menu.component';
@@ -45,6 +47,9 @@ export class MenubarContentComponent {
   constructor() {
     // Non-modal layer while this menu is the open one; the stack gives Escape to the innermost layer.
     bindOverlayLayer(() => this.menu.isOpen(), { modal: false, dismiss: () => this.menu.closeAndFocusTrigger() });
+    // Tab closes the menu and moves on from its trigger.
+    const unbind = bindMenuKeys(this.el.nativeElement, () => this.menu.closeAndFocusTrigger());
+    inject(DestroyRef).onDestroy(unbind);
   }
 
   classes = computed(() => cn(
@@ -59,7 +64,8 @@ export class MenubarContentComponent {
    * ({@link focusNextItem} / {@link focusPrevItem}, wrapping at both ends),
    * Escape is the overlay stack's (it closes the menu and returns
    * focus to its trigger), and ArrowLeft/ArrowRight step to the adjacent menu in the bar (mirrored under
-   * RTL) which opens it in place. Typeahead and Home/End are not handled.
+   * RTL) which opens it in place. Home, End, type-to-find and Tab come from
+   * `lib/menu-keys`.
    */
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') {

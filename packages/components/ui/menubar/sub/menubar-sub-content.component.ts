@@ -96,6 +96,8 @@ export class MenubarSubContentComponent {
    * is inside a submenu.
    */
   onKeydown(event: KeyboardEvent): void {
+    // Tab has already closed the menu (`lib/menu-keys`); a focus trap around the menu has to see it.
+    if (event.key === 'Tab') return;
     event.stopPropagation();
 
     if (event.key === 'ArrowLeft') {

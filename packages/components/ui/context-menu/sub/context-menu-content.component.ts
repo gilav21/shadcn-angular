@@ -18,15 +18,14 @@ import { DOCUMENT } from '@angular/common';
 import { cn } from '../../../lib/utils';
 import { watchPanel } from '../context-menu-panel.utils';
 import { inheritThemeTokens } from '../../../lib/theme-presets';
+import { bindMenuKeys } from '../../../lib/menu-keys';
 import { CONTEXT_MENU } from '../context-menu.component';
 
-type RingMove = 'next' | 'prev' | 'first' | 'last';
+type RingMove = 'next' | 'prev';
 
 const RING_MOVES: ReadonlyMap<string, RingMove> = new Map<string, RingMove>([
     ['ArrowDown', 'next'],
     ['ArrowUp', 'prev'],
-    ['Home', 'first'],
-    ['End', 'last'],
 ]);
 
 @Component({
@@ -122,6 +121,8 @@ export class ContextMenuContentComponent implements OnDestroy {
         this.portalHost = this.document.createElement('div');
         this.portalHost.dataset['contextMenuPortal'] = 'true';
         this.document.body.appendChild(this.portalHost);
+        // The listener goes with the portal it is on.
+        bindMenuKeys(this.portalHost);
         const origin: HTMLElement = this.viewContainerRef.element.nativeElement;
         inheritThemeTokens(origin, this.portalHost);
         // Portalled to <body>, the panel would take the page's direction; it must lay out in the one its host resolves to.
@@ -197,7 +198,7 @@ export class ContextMenuContentComponent implements OnDestroy {
 
     /**
      * Keyboard map for the open menu: ArrowDown/ArrowUp walk the enabled items
-     * with wrap-around, Home/End jump to the ends, Tab closes the menu and
+     * with wrap-around, Home/End and type-to-find come from `lib/menu-keys`, Tab closes the menu and
      * returns focus to where it was. Enter, Space and the sub-menu arrows belong
      * to the item that has focus. Escape is the overlay stack's.
      */
@@ -218,13 +219,9 @@ export class ContextMenuContentComponent implements OnDestroy {
         const items = this.ringItems(panel);
         const current = items.indexOf(this.document.activeElement as HTMLElement);
         const last = items.length - 1;
-        const index = {
-            next: current === last ? 0 : current + 1,
-            prev: current <= 0 ? last : current - 1,
-            first: 0,
-            last,
-        }[move];
-        items[index]?.focus();
+        const next = current === last ? 0 : current + 1;
+        const prev = current <= 0 ? last : current - 1;
+        items[move === 'next' ? next : prev]?.focus();
     }
 
     private panel(): HTMLElement | null {
