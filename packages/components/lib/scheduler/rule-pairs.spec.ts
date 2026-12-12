@@ -46,6 +46,13 @@ describe('pair rules (T-37)', () => {
             ['M2', iso(plantTime(16, 10, 30)), iso(plantTime(16, 11)), 1, ['job-3', 'service-4']],
             ['M2', iso(plantTime(16, 11)), iso(plantTime(16, 11, 30)), 1, ['job-3', 'service-5']],
         ]);
+        // A zero-length inspection as a job starts meets it, as the overlap measures count an instant.
+        const inspection: Booking = { id: 'inspection-1', resource: 'M2', kind: 'maintenance', start: plantTime(16, 8), end: plantTime(16, 8) };
+        const job3 = PLANT_BOOKINGS.filter(each => each.id === 'job-3');
+        expect(rows(check([...job3, inspection], bookingAdapter, [exclusive], plantWeek, PLANT_ZONE))).toEqual([['M2', iso(plantTime(16, 8)), iso(plantTime(16, 8)), 1, ['inspection-1', 'job-3']]]);
+        // Two instants at once meet as well: the shift handover logged at the inspection's minute.
+        const handover: Booking = { id: 'handover-1', resource: 'M2', kind: 'production', start: plantTime(16, 8), end: plantTime(16, 8) };
+        expect(rows(check([inspection, handover], bookingAdapter, [exclusive], plantWeek, PLANT_ZONE))).toEqual([['M2', iso(plantTime(16, 8)), iso(plantTime(16, 8)), 1, ['handover-1', 'inspection-1']]]);
     });
 
     it('an exam clashes with a lecture of its own group only', () => {
@@ -135,6 +142,9 @@ describe('pair rules (T-37)', () => {
         // An item both covered and covering does not cover itself.
         const byAnyone = coveredBy<Booking>({ groupBy: 'resource', items: booking => booking.kind === 'surgery', by: booking => booking.kind !== 'production' });
         expect(rows(check(THEATRE_BOOKINGS, bookingAdapter, [byAnyone], plantWeek, PLANT_ZONE)).map(row => row[0])).toEqual(['T1', 'T2']);
+        // The team's time-out, a zero-length entry as the anaesthetist arrives, is covered.
+        const timeOut: Booking = { id: 'time-out-1', resource: 'T1', kind: 'surgery', start: plantTime(16, 8), end: plantTime(16, 8) };
+        expect(check([...THEATRE_BOOKINGS, timeOut], bookingAdapter, [anaesthetised], plantWeek, PLANT_ZONE).map(v => v.occurrenceKeys[0])).toEqual(['surgery-2', 'surgery-3']);
         // A view from 11:45 still sees surgery 2's anaesthetist, who left before it.
         const lateView = { start: plantTime(16, 11, 45), end: plantWeek.end };
         expect(rows(check(THEATRE_BOOKINGS, bookingAdapter, [anaesthetised], lateView, PLANT_ZONE))[0]).toEqual(['T1', iso(plantTime(16, 10, 30)), iso(plantTime(16, 12)), 0, ['anaesthesia-2', 'surgery-2']]);

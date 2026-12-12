@@ -285,13 +285,18 @@ describe('T-3 validateFormValue', () => {
         expect(codes(validateFormValue(gated, { company: true, vat: '' }))).toEqual({ vat: ['required'] });
     });
 
-    it('a value of the wrong type fails no check but required — the controls never produce one', () => {
+    it('a value its control could not produce (a posted record) is invalidValue, not judged by the checks it would slip past', () => {
         const schema = single(
             field({ key: 'name', type: 'text', validators: [{ kind: 'minLength', value: 3 }, { kind: 'email' }, { kind: 'pattern', value: 'a+' }] }),
             field({ key: 'tags', type: 'tags', validators: [{ kind: 'minItems', value: 2 }] }),
-            field({ key: 'qty', type: 'number', validators: [{ kind: 'min', value: 5 }] }),
+            field({ key: 'qty', type: 'number', validators: [{ kind: 'max', value: 120 }] }),
+            field({ key: 'plan', type: 'select', options: [{ value: 'free', label: 'Free' }, { value: 'pro', label: 'Pro' }] }),
+            field({ key: 'start', type: 'date' }),
         );
-        expect(validateFormValue(schema, { name: 42, tags: 'vip', qty: '3' })).toEqual({});
+        const posted = { name: 42, tags: 'vip', qty: '9999', plan: 'enterprise', start: '14/02/2026' };
+        expect(codes(validateFormValue(schema, posted))).toEqual({ name: ['invalidValue'], tags: ['invalidValue'], qty: ['invalidValue'], plan: ['invalidValue'], start: ['invalidValue'] });
+        // Values of the right kind are judged by their checks again.
+        expect(codes(validateFormValue(schema, { name: 'aaa', tags: ['a', 'b'], qty: 130, plan: 'pro', start: '2026-02-14' }))).toEqual({ name: ['email'], qty: ['max'] });
     });
 
     it('min / max compare numbers as numbers, dates as calendar days and times with or without seconds', () => {
@@ -592,6 +597,9 @@ describe('T-12 validateFormSchema (unit)', () => {
         const schema = { version: 1, nodes: [{ kind: 'field', key: 'stars', type: 'stars', label: 'Stars', defaultValue: { half: true } }] };
         expect(issues(schema)).toEqual([{ path: 'nodes[0].type', code: 'unknownType' }]);
         expect(issues(schema, { fieldTypes: [{ type: 'stars', component: class {} }] })).toEqual([]);
+        // A custom type under a built-in name would render its component while the value follows the built-in: reported.
+        const rated = { version: 1, nodes: [{ kind: 'field', key: 'stars', type: 'rating', label: 'Stars' }] };
+        expect(issues(rated, { fieldTypes: [{ type: 'rating', component: class {} }] })).toEqual([{ path: 'nodes[0].type', code: 'shadowedType' }]);
 
         const stars = { type: 'stars', component: class {}, ruleType: 'number' as const };
         const mood = { type: 'mood-picker', component: class {} };

@@ -4,6 +4,7 @@
  * Nothing is mapped into a scheduler-owned shape; every view, rule and change
  * works on `T` itself.
  */
+import { utcOf } from './civil';
 import { schedulerDevMode } from './dev';
 import type { SchedulerEvent } from './types';
 import { addDays, fromZoned, zoneOffset, zonedParts } from './zoned';
@@ -234,12 +235,12 @@ function isoZone(suffix: string): IsoZone {
 
 /** Whether the fields name a real calendar date and clock time (no 13th month, no 31 February, no 25:00). */
 function isRealWall(wall: Wall): boolean {
-    const probe = new Date(Date.UTC(wall.year, wall.month - 1, wall.day));
+    const probe = new Date(utcOf(wall.year, wall.month, wall.day));
     return probe.getUTCMonth() === wall.month - 1 && probe.getUTCDate() === wall.day && wall.hour < 24 && wall.minute < 60 && wall.second < 60;
 }
 
 function epochOf(wall: Wall, isoZoneOf: IsoZone, zone: string): number {
-    const utc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second, wall.millisecond);
+    const utc = utcOf(wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second, wall.millisecond);
     switch (isoZoneOf.kind) {
         case 'utc': return utc;
         case 'offset': return utc - isoZoneOf.minutes * MINUTE;
@@ -292,7 +293,7 @@ function offsetText(minutes: number, colon: boolean): string {
 /** The wall-clock epoch (UTC fields = wall fields) of `epoch` in `zone`. */
 function wallIn(epoch: number, zone: string): number {
     const parts = zonedParts(epoch, zone);
-    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second, parts.millisecond);
+    return utcOf(parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second, parts.millisecond);
 }
 
 /**

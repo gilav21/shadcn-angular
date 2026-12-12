@@ -7,6 +7,7 @@
  * anaesthetist through a surgery). Their levels count the broken pairs
  * (default: one or more), so they gate and act like any measured rule.
  */
+import { intersects } from './markings';
 import type { Interval } from './markings';
 import type { Occurrence } from './occurrences';
 import { base, consecutivePairs, dimensionOf, fromPreset, groupsOf, keyOf, levelViolation, recordOf, text } from './rule-kit';
@@ -120,14 +121,21 @@ export interface OverlapPairsOptions<T> extends PairRuleOptions<T> {
     conflict: (a: T, b: T) => boolean;
 }
 
+/** Half-open overlap where an instant counts where it sits, inside an item running then or at another instant there: as `segments` counts. */
+function overlaps(a: Interval, b: Interval): boolean {
+    if (a.start === a.end && b.start === b.end) return a.start === b.start;
+    return b.start === b.end ? intersects(b, a) : intersects(a, b);
+}
+
 /** Overlapping pairs of a list sorted by start, found within the items still running (the active set). */
 function overlappingPairs<T>(list: readonly Occurrence<T>[], conflict: (a: T, b: T) => boolean): Pair<T>[] {
     const pairs: Pair<T>[] = [];
     let active: Occurrence<T>[] = [];
     for (const occurrence of list) {
-        active = active.filter(held => held.end > occurrence.start);
+        // An instant held at this start is still there for it.
+        active = active.filter(held => held.end > occurrence.start || held.start === occurrence.start);
         for (const held of active) {
-            if (held.start < occurrence.end && conflict(held.item, occurrence.item)) pairs.push([held, occurrence]);
+            if (overlaps(held, occurrence) && conflict(held.item, occurrence.item)) pairs.push([held, occurrence]);
         }
         active.push(occurrence);
     }
@@ -361,7 +369,7 @@ function coveredByRule<T>(options: CoveredByOptions<T>): SchedulerRule<T> {
 }
 
 function uncovered<T>(ctx: RuleContext<T>, setup: PairSetup<T>, key: string, covers: readonly Occurrence<T>[], occurrence: Occurrence<T>): SchedulerViolation[] {
-    const alongside = covers.filter(cover => cover.key !== occurrence.key && cover.start < occurrence.end && occurrence.start < cover.end);
+    const alongside = covers.filter(cover => cover.key !== occurrence.key && overlaps(cover, occurrence));
     const value = fewestAtOnce(occurrence, alongside);
     const range = { start: occurrence.start, end: occurrence.end };
     const when = formatSpan(range, ctx.zone, ctx.locale);

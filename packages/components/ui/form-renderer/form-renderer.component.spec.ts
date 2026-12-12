@@ -203,9 +203,11 @@ describe('T-1 rendering', () => {
     });
 
     it('an empty schema renders no fields and a valid form', async () => {
-        await render({ version: 1, nodes: [] });
+        // Even bound to null (data not loaded yet), its value is a record.
+        const host = await render({ version: 1, nodes: [] }, null as unknown as FormValue);
         expect(root().querySelectorAll('[data-slot="form-renderer-field"]')).toHaveLength(0);
         expect(renderer().valid()).toBe(true);
+        expect(host.value()).toEqual({});
     });
 });
 
@@ -317,6 +319,13 @@ describe('T-2 value', () => {
         await settle();
         renderer().value.set({});
         expect(Object.keys(renderer().errors())).toEqual(['toString']);
+
+        // A binding that hands over null (data not loaded yet) is an empty form, filled from defaults, at creation and later.
+        renderer().value.set(null as unknown as FormValue);
+        await settle();
+        expect(host.value()).toEqual({ toString: '' });
+        const loading = await render(JOB_APPLICATION, null as unknown as FormValue);
+        expect(loading.value()).toEqual(defaultFormValue(JOB_APPLICATION));
     });
 });
 

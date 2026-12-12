@@ -187,8 +187,13 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         (key) => this.models().get(key)?.visible() ?? true,
         (key) => this.models().get(key)?.value(),
     );
+    /** The value as a record: a binding may hand the model `null` or `undefined` (data not loaded yet), which reads as an empty form until it is normalized. */
+    private readonly record = computed<FormValue>(() => {
+        const value: unknown = this.value();
+        return isFormRecord(value) ? value : {};
+    });
     private readonly visibleValue = computed(() =>
-        Object.fromEntries(Object.entries(this.value()).filter(([key]) => this.models().get(key)?.visible() !== false)),
+        Object.fromEntries(Object.entries(this.record()).filter(([key]) => this.models().get(key)?.visible() !== false)),
     );
     private readonly validateOptions = computed<FormValidateOptions>(() => ({
         validators: this.validators(),
@@ -197,7 +202,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         fieldTypes: this.fieldTypes(),
     }));
     private readonly modelHost: FormFieldModelHost = {
-        value: this.value,
+        value: this.record,
         read: this.read,
         visibleValue: () => this.visibleValue(),
         validateOptions: this.validateOptions,
@@ -361,7 +366,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
             this.reportErrors(Object.keys(errors).length);
             return false;
         }
-        const value = this.value();
+        const value = this.record();
         this.formSubmit.emit(this.keepHiddenValues() ? { ...value } : pruneHiddenValues(this.schema(), value, this.fieldTypes()));
         this.announcement.set(this.t().submitted);
         return true;
@@ -470,7 +475,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     private normalize(compiled: CompiledFormSchema): void {
         const replaced = this.renderedSchema !== null && this.renderedSchema.schema !== compiled.schema;
         this.renderedSchema = compiled;
-        const current = this.value();
+        const current = this.record();
         const defaults = defaultFormValue(compiled.schema, this.fieldTypes());
         if (replaced) {
             // A new form: its first step, and no message left from the last one.
@@ -482,7 +487,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         for (const [key, fallback] of Object.entries(defaults)) {
             next[key] = Object.hasOwn(current, key) && current[key] !== undefined && (!replaced || this.carries(compiled, key, current[key])) ? current[key] : fallback;
         }
-        if (sameValue(current, next)) return;
+        // A value that was no record (null) is replaced even by an empty form.
+        if (current === this.value() && sameValue(current, next)) return;
         this.value.set(next);
         this.produced = next;
         // Defaults filled in are not an edit. A replaced schema's value is: a parent form must hold it, and it turns dirty.
@@ -501,7 +507,13 @@ function focusWithin(root: Element | null): boolean {
 }
 
 /** Same keys holding the same values (by identity). */
-function sameValue(a: FormValue, b: FormValue): boolean {
+function sameValue(a: unknown, b: unknown): boolean {
+    // A binding may hand over null or undefined: equal only to itself.
+    if (!isFormRecord(a) || !isFormRecord(b)) return a === b;
     const keys = Object.keys(a);
     return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]));
+}
+
+function isFormRecord(value: unknown): value is FormValue {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -4,6 +4,7 @@
  * apply to it. Used for "find a time" (every attendee free) and for public
  * booking (any provider free).
  */
+import { utcOf } from './civil';
 import { expandMarkings, markingApplies } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking } from './markings';
 import type { Occurrence } from './occurrences';
@@ -50,7 +51,7 @@ const DAY_MINUTES = 24 * 60;
 /** The wall-clock time of `at` in `zone`, as if it were UTC. */
 function wallTime(at: number, zone: string): number {
     const { year, month, day, hour, minute, second, millisecond } = zonedParts(at, zone);
-    return Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
+    return utcOf(year, month, day, hour, minute, second, millisecond);
 }
 
 /**
@@ -74,7 +75,7 @@ function slotStarts(range: Interval, zone: string, step: number): number[] {
 /** The grid instants of the local day from `day` to `next`. */
 function dayGrid(day: number, next: number, zone: string, step: number): number[] {
     const { year, month, day: date } = zonedParts(day, zone);
-    const midnight = Date.UTC(year, month - 1, date);
+    const midnight = utcOf(year, month, date);
     const offsets = [...new Set([wallTime(day, zone) - day, wallTime(next - 1, zone) - (next - 1)])];
     const grid: number[] = [];
     for (let minute = 0; minute < DAY_MINUTES; minute += step) {

@@ -8,6 +8,7 @@
  * 10:00 never overlap. A zero-length event is a point that collides with
  * whatever is running at its instant, and with other points there.
  */
+import { utcOf } from './civil';
 import { intersects } from './markings';
 import type { Interval } from './markings';
 import type { Occurrence } from './occurrences';
@@ -166,7 +167,7 @@ function placeGroup<T>(group: Slot<T>[], range: Interval): DayColumnPlacement<T>
 export function layoutMonthWeek<T>(occurrences: readonly Occurrence<T>[], weekStart: number, zone: string, maxLanes: number): MonthWeekLayout<T> {
     const dateOf = (instant: number): number => {
         const { year, month, day } = zonedParts(instant, zone);
-        return Date.UTC(year, month - 1, day);
+        return utcOf(year, month, day);
     };
     const first = dateOf(weekStart);
     const dayIndex = (instant: number): number => Math.round((dateOf(instant) - first) / DAY);

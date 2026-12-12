@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readTime } from './adapter';
 import { TimeZoneError } from './types';
 import {
     addDays,
@@ -129,6 +130,9 @@ describe('zoned calendar arithmetic', () => {
         expect(addMonths('2100-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('2100-02-28T12:00:00Z'));
         expect(addMonths('2000-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('2000-02-29T12:00:00Z'));
         expect(addMonths('0050-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('0050-02-28T12:00:00Z'));
+        // A stored time is read in its own year too: in UTC, at an offset, or floating in a zone.
+        expect(['0050-03-01T10:00:00Z', '0050-03-01T12:00:00+02:00'].map(text => readTime(text))).toEqual([utc('0050-03-01T10:00:00Z'), utc('0050-03-01T10:00:00Z')]);
+        expect(readTime('0050-03-01T10:00:00', 'Etc/GMT-2')).toBe(utc('0050-03-01T08:00:00Z'));
         // Backwards across a year boundary and a DST change: 09:00 EDT → 09:00 EST.
         expect(addMonths('2026-04-30T13:00:00Z', -5, NY)).toBe(utc('2025-11-30T14:00:00Z'));
         // A month outside 1-12 is a caller's bug, not a length.

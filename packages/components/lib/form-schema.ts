@@ -192,6 +192,7 @@ export type FormSchemaIssueCode =
     | 'missingKey'
     | 'duplicateKey'
     | 'reservedKey'
+    | 'shadowedType'
     | 'unknownType'
     | 'unknownValidator'
     | 'unknownRuleField'
@@ -719,8 +720,7 @@ function breaksBound(kind: BoundKind): (actual: number, limit: number) => boolea
 
 /**
  * A check passes a value of the wrong type (a number given to `minLength`):
- * that is a typing mistake the controls never make, not a user error the
- * form could explain, so it is left to the consumer's own typing.
+ * `validateFieldValue` reports that as `invalidValue` before any check runs.
  */
 function boundFailure(value: unknown, kind: BoundKind, bound: number | string): Params | null {
     const breaks = breaksBound(kind);
@@ -821,6 +821,11 @@ export function validateFieldValue(field: CompiledFormField, state: FormFieldSta
     if (empty && state.required) {
         const declared = specs.find((spec) => spec.kind === 'required');
         errors.push(makeError('required', {}, declared?.message, builtInMessage('required', options), options));
+    }
+    // A value its control could not have produced (a server judging a posted record) fails before any check: those pass a value of the wrong kind.
+    if (!empty && !suitsFormField(field.node, value)) {
+        const template = options.messages?.['invalidValue'] ?? 'This value does not suit the field';
+        return [makeError('invalidValue', {}, undefined, template, options)];
     }
     const context: FieldCheckContext = { field: field.node, form: input.form, options };
     for (const spec of empty ? specs.filter((candidate) => candidate.kind === 'custom') : specs) {
@@ -1125,6 +1130,9 @@ function checkType({ node, path }: Located<FormFieldNode>, env: FieldCheckEnv): 
     if (!isBuiltInFieldType(node.type) && !custom) {
         env.report(`${path}.type`, 'unknownType', `Unknown field type "${node.type}" — use a built-in type or register it in fieldTypes.`);
         return;
+    }
+    if (custom && isBuiltInFieldType(node.type)) {
+        env.report(`${path}.type`, 'shadowedType', `"${node.type}" is a built-in type: register the custom component under a name of its own.`);
     }
     const shape = shapeOf(node);
     if (shape !== null && node.defaultValue !== undefined && !matchesShape(node.defaultValue, shape, node)) {

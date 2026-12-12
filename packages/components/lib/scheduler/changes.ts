@@ -7,6 +7,7 @@
  * the time library for overrides, EXDATEs and series splits. A batch (a copied
  * week, an import, a bulk assign) is one change of several, undone as one step.
  */
+import { utcOf } from './civil';
 import { newItemId } from './adapter';
 import type { ItemRecurrence, SchedulerAdapter, SchedulerWrite } from './adapter';
 import type { Interval } from './markings';
@@ -241,7 +242,7 @@ const DAY = 86_400_000;
 /** `instant`'s wall-clock reading in `zone`, as if that reading were UTC: differences are calendar days and time of day. */
 function wallClock(instant: number, zone: string): number {
     const { year, month, day, hour, minute, second, millisecond } = zonedParts(instant, zone);
-    return Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
+    return utcOf(year, month, day, hour, minute, second, millisecond);
 }
 
 function fromWallClock(wall: number, zone: string): number {
@@ -273,11 +274,11 @@ function movedUntil(until: RRuleUntil, move: WallMove): RRuleUntil {
     switch (until.kind) {
         case 'utc': return { kind: 'utc', epoch: moveDate(move, until.epoch) };
         case 'date': {
-            const date = new Date(Date.UTC(until.year, until.month - 1, until.day + move.days));
+            const date = new Date(utcOf(until.year, until.month, until.day + move.days));
             return { kind: 'date', year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
         }
         default: {
-            const date = new Date(Date.UTC(until.year, until.month - 1, until.day, until.hour, until.minute, until.second) + move.wall);
+            const date = new Date(utcOf(until.year, until.month, until.day, until.hour, until.minute, until.second) + move.wall);
             return {
                 kind: 'local', year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(),
                 hour: date.getUTCHours(), minute: date.getUTCMinutes(), second: date.getUTCSeconds(),
@@ -492,7 +493,7 @@ export interface CopyRangeOptions<T> {
 function daysBetween(from: number, to: number, zone: string): number {
     const dayOf = (at: number): number => {
         const { year, month, day } = zonedParts(at, zone);
-        return Date.UTC(year, month - 1, day);
+        return utcOf(year, month, day);
     };
     // Both are UTC midnights, so the difference is a whole number of days; rounding only absorbs float error.
     return Math.round((dayOf(to) - dayOf(from)) / DAY);
