@@ -102,9 +102,9 @@ export class SelectTriggerComponent {
     );
 
     /**
-     * Toggles the parent select and stops propagation, so the select's
-     * document-level outside-click listener does not immediately close what
-     * this click just opened.
+     * Toggles the parent select and stops propagation, so an ancestor's click
+     * handler does not also run. The popups' outside-click listeners run in the
+     * capture phase, so they still see this click.
      */
     onClick(event: MouseEvent): void {
         event.stopPropagation();
@@ -113,11 +113,11 @@ export class SelectTriggerComponent {
 
     /**
      * Enter, Space, ArrowDown and ArrowUp open the parent select — they never close it,
-     * so the popup's own handler owns Escape/Tab. Ignored while the select is
-     * disabled.
+     * so the popup's own handler owns Escape/Tab. Typing a label's first letters
+     * picks that item without opening it. Ignored while the select is disabled.
      */
     onKeyDown(event: KeyboardEvent): void {
-        if (this.select?.isDisabled()) return;
+        if (this.select?.isDisabled() || this.select?.typeaheadFromTrigger(event)) return;
 
         switch (event.key) {
             case 'Enter':

@@ -12,7 +12,8 @@ import {
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { cn, getClippingRect } from '../../../lib/utils';
-import { SELECT, revealSelectOption } from '../select.component';
+import { jumpIndex } from '../../../lib/typeahead';
+import { isSelectItemDisabled, SELECT, revealSelectOption, selectItemText } from '../select.component';
 
 @Component({
     selector: 'ui-select-content',
@@ -184,8 +185,10 @@ export class SelectContentComponent implements AfterViewInit {
 
     /**
      * Roving-focus key handler over the projected `<ui-select-item>` elements:
-     * arrows move focus and wrap around the ends, Enter/Space click the focused
-     * item, Tab closes and returns focus to the trigger. Items marked `data-disabled` are excluded from the ring.
+     * arrows move focus and wrap around the ends, Home/End/PageUp/PageDown jump,
+     * typing focuses the item whose text starts with it, Enter/Space click the
+     * focused item (Space is part of the search while one is under way), Tab
+     * closes and returns focus to the trigger. Items marked `data-disabled` are excluded from the ring.
      */
     onKeydown(event: KeyboardEvent): void {
         if (!this.contentEl?.nativeElement) return;
@@ -199,10 +202,15 @@ export class SelectContentComponent implements AfterViewInit {
             return;
         }
 
-        const items = Array.from(this.contentEl.nativeElement.querySelectorAll<HTMLElement>('[data-slot="select-item"]:not([data-disabled])'));
+        const rows = Array.from(this.contentEl.nativeElement.querySelectorAll<HTMLElement>('[data-slot="select-item"]'));
+        const items = rows.filter(row => !isSelectItemDisabled(row));
 
-        if (!items.length) return;
+        if (!items.length || this.focusByKey(event, rows)) return;
+        this.walkItems(event, items);
+    }
 
+    /** Arrows wrap around the enabled items; Enter and Space click the focused one. */
+    private walkItems(event: KeyboardEvent, items: readonly HTMLElement[]): void {
         const currentFocus = this.document.activeElement as HTMLElement;
         const currentIndex = items.indexOf(currentFocus);
 
@@ -221,6 +229,18 @@ export class SelectContentComponent implements AfterViewInit {
                 event.preventDefault();
             }
         }
+    }
+
+    /** Typing, Home, End, PageUp and PageDown focus an item; `true` when the key was one of them. */
+    private focusByKey(event: KeyboardEvent, rows: readonly HTMLElement[]): boolean {
+        const current = rows.indexOf(this.document.activeElement as HTMLElement);
+        const isEnabled = (i: number): boolean => !isSelectItemDisabled(rows[i]);
+        const target = this.select?.typeahead.handle(event, rows.map(selectItemText), current, isEnabled)
+            ?? jumpIndex(event, current, rows.length, isEnabled);
+        if (target === null) return false;
+        event.preventDefault();
+        if (target >= 0) rows[target].focus();
+        return true;
     }
 
     positionStyles = computed(() => {

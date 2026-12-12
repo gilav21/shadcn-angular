@@ -4,16 +4,18 @@ import {
     Component,
     computed,
     ElementRef,
+    forwardRef,
     inject,
     input,
     OnDestroy,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { SELECT } from '../select.component';
+import { SELECT, SELECT_ITEM } from '../select.component';
 
 @Component({
     selector: 'ui-select-item',
     changeDetection: ChangeDetectionStrategy.OnPush,
+    providers: [{ provide: SELECT_ITEM, useExisting: forwardRef(() => SelectItemComponent) }],
     styleUrl: './select-item.component.css',
     template: `
     <ng-content />
@@ -40,6 +42,8 @@ import { SELECT } from '../select.component';
 export class SelectItemComponent implements AfterViewInit, OnDestroy {
     private readonly select = inject(SELECT, { optional: true });
     private readonly el = inject(ElementRef);
+    /** The row's element, for the select's queries of its items. */
+    readonly element: HTMLElement = this.el.nativeElement;
 
     /**
      * Value committed to the parent select when this row is chosen, and

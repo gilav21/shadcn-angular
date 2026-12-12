@@ -908,7 +908,7 @@ describe('SelectComponent — signal-forms readiness', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(renderedValue(fixture)).toContain('sf2');
+        expect(renderedValue(fixture)).toBe('Option 2');
     });
 
     it('T-3: works with formControlName and reports value to the form group', async () => {
@@ -928,7 +928,7 @@ describe('SelectComponent — signal-forms readiness', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(renderedValue(fixture)).toContain('sf2');
+        expect(renderedValue(fixture)).toBe('Option 2');
         expect(fixture.componentInstance.emissions).toEqual([]);
     });
 
@@ -961,7 +961,7 @@ describe('SelectComponent — signal-forms readiness', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(renderedValue(fixture)).toContain('sf2');
+        expect(renderedValue(fixture)).toBe('Option 2');
         expect(fixture.componentInstance.emissions).toEqual([]);
     });
 });
@@ -1000,13 +1000,15 @@ class TouchedStateHost {
     readonly form = new FormGroup({ country: new FormControl<string | null>(null, Validators.required) });
 }
 
+/** Renders, waits for the zone and for the popup's own timers, and renders again. */
+async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    fixture.detectChanges();
+}
+
 describe('Select touched state', () => {
-    async function settle(fixture: ComponentFixture<TouchedStateHost>): Promise<void> {
-        fixture.detectChanges();
-        await fixture.whenStable();
-        await new Promise(resolve => setTimeout(resolve, 0));
-        fixture.detectChanges();
-    }
 
     it.each([
         { mode: 'data-driven', projected: false, trigger: 'button[role="combobox"]', option: '[role="option"]' },
@@ -1094,5 +1096,247 @@ describe('SelectComponent grouped content', () => {
         fixture.detectChanges();
         expect(select.open()).toBe(false);
         expect(document.activeElement).toBe(trigger.querySelector('button') ?? trigger);
+    });
+});
+
+@Component({
+    template: `
+        <ui-select [value]="initial" (valueChange)="picked.push($event)">
+            <ui-select-trigger>
+                <ui-select-value placeholder="Country" />
+            </ui-select-trigger>
+            <ui-select-content>
+                <ui-select-item value="ar">Argentina</ui-select-item>
+                <ui-select-item value="nl">Netherlands</ui-select-item>
+                <ui-select-item value="nz">New Zealand</ui-select-item>
+                <ui-select-item value="no" [disabled]="true">Norway</ui-select-item>
+                <ui-select-item value="pe">Peru</ui-select-item>
+                <ui-select-item value="uk" [disabled]="true">United Kingdom</ui-select-item>
+            </ui-select-content>
+        </ui-select>
+    `,
+    imports: [SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent],
+})
+class ProjectedCountriesHost {
+    readonly picked: string[] = [];
+    initial: string | undefined = undefined;
+}
+
+@Component({
+    template: `
+        <ui-select [options]="countries" [disabledWith]="isClosed" ariaLabel="Country" (valueChange)="picked.push($event)" />
+    `,
+    imports: [SelectComponent],
+})
+class DataDrivenCountriesHost {
+    readonly picked: (string | undefined)[] = [];
+    readonly countries = ['Argentina', 'Netherlands', 'New Zealand', 'Norway', 'Peru', 'United Kingdom'];
+    readonly isClosed = (country: string): boolean => country === 'Norway' || country === 'United Kingdom';
+}
+
+describe('Select typeahead, Home/End and the label of the selected item', () => {
+    const press = (target: Element, key: string, fixture: ComponentFixture<unknown>): void => {
+        target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+    };
+    const typeKeys = (target: Element, keys: string, fixture: ComponentFixture<unknown>): void => {
+        for (const key of keys) press(target, key, fixture);
+    };
+    const focused = (): string => document.activeElement?.textContent?.trim() ?? '';
+    /** A search carries on from the trigger into the list; a real pause ends it. */
+    const pause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 800));
+
+    it('shows the selected item\'s text in the trigger from the first paint, and the raw value when no item has it', async () => {
+        const fixture = TestBed.createComponent(ProjectedCountriesHost);
+        fixture.componentInstance.initial = 'nl';
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('Netherlands');
+        await settle(fixture);
+        const select: SelectComponent<string> = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance;
+        const shown = (): string => fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim();
+
+        select.writeValue('nz');
+        await settle(fixture);
+        expect(shown()).toBe('New Zealand');
+
+        select.writeValue('xx');
+        await settle(fixture);
+        expect(shown()).toBe('xx');
+    });
+
+    it('projected: typing on the closed trigger picks the item, typing in the open list moves focus, Home/End skip disabled items', async () => {
+        const fixture = TestBed.createComponent(ProjectedCountriesHost);
+        await settle(fixture);
+        const trigger: HTMLElement = fixture.nativeElement.querySelector('[data-slot="select-trigger"]');
+
+        typeKeys(trigger, 'pe', fixture);
+        expect(fixture.componentInstance.picked).toEqual(['pe']);
+        expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('Peru');
+        expect(fixture.nativeElement.querySelector('[data-slot="select-content"]')).toBeNull();
+
+        await pause();
+        trigger.click();
+        await settle(fixture);
+        const list: HTMLElement = fixture.nativeElement.querySelector('[data-slot="select-content"]');
+
+        // With the list open, typing belongs to the list: the trigger must not pick behind it.
+        press(trigger, 'a', fixture);
+        expect(fixture.componentInstance.picked).toEqual(['pe']);
+        await pause();
+
+        press(list, 'n', fixture);
+        expect(focused()).toBe('Netherlands');
+        press(list, 'n', fixture);
+        expect(focused()).toBe('New Zealand');
+        // A third "n" skips Norway, which is disabled, and wraps to Netherlands.
+        press(list, 'n', fixture);
+        expect(focused()).toBe('Netherlands');
+
+        press(list, 'End', fixture);
+        expect(focused()).toBe('Peru');
+        press(list, 'Home', fixture);
+        expect(focused()).toBe('Argentina');
+
+        // Space inside a search is a letter; it does not pick the focused item.
+        await pause();
+        typeKeys(list, 'new z', fixture);
+        expect(focused()).toBe('New Zealand');
+        expect(fixture.componentInstance.picked).toEqual(['pe']);
+        expect(fixture.nativeElement.querySelector('[data-slot="select-content"]')).not.toBeNull();
+    });
+
+    it('data-driven: typing picks on the closed trigger and highlights in the open list, Home/End/PageDown move the highlight', async () => {
+        const fixture = TestBed.createComponent(DataDrivenCountriesHost);
+        await settle(fixture);
+        const trigger: HTMLElement = fixture.nativeElement.querySelector('button[role="combobox"]');
+
+        typeKeys(trigger, 'ar', fixture);
+        expect(fixture.componentInstance.picked).toEqual(['Argentina']);
+        expect(trigger.textContent?.trim()).toBe('Argentina');
+
+        await pause();
+        trigger.click();
+        await settle(fixture);
+        const list: HTMLElement = fixture.nativeElement.querySelector('[role="listbox"]');
+
+        typeKeys(list, 'new', fixture);
+        expect(focused()).toBe('New Zealand');
+        press(list, 'End', fixture);
+        expect(focused()).toBe('Peru');
+        press(list, 'Home', fixture);
+        expect(focused()).toBe('Argentina');
+        press(list, 'PageDown', fixture);
+        expect(focused()).toBe('Peru');
+
+        press(list, 'Enter', fixture);
+        expect(fixture.componentInstance.picked).toEqual(['Argentina', 'Peru']);
+    });
+});
+
+@Component({
+    template: `
+        <ui-select (valueChange)="picked.push($event)">
+            <ui-select-trigger>
+                <ui-select-value placeholder="Country" />
+            </ui-select-trigger>
+            <ui-select-content>
+                @for (country of countries(); track country.value) {
+                    <ui-select-item [value]="country.value">{{ country.label }}</ui-select-item>
+                }
+                <ui-select-item value="flag"><svg width="1" height="1"></svg>{{ flagLabel() }}</ui-select-item>
+            </ui-select-content>
+        </ui-select>
+    `,
+    imports: [SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent],
+})
+class LateItemsHost {
+    readonly picked: string[] = [];
+    readonly flagLabel = signal('');
+    readonly countries = signal([
+        { value: 'nl', label: 'Netherlands' },
+        { value: 'nz', label: 'New Zealand' },
+    ]);
+}
+
+@Component({
+    template: `
+        <ui-select (valueChange)="picked.push($event)">
+            <ui-select-trigger>
+                <ui-select-value />
+            </ui-select-trigger>
+            <ui-select-content>
+                @for (amount of amounts; track amount) {
+                    <ui-select-item [value]="amount">{{ amount }}</ui-select-item>
+                }
+            </ui-select-content>
+        </ui-select>
+    `,
+    imports: [SelectComponent, SelectTriggerComponent, SelectContentComponent, SelectValueComponent, SelectItemComponent],
+})
+class NumericValueHost {
+    readonly picked: unknown[] = [];
+    readonly amounts = ['1', '10', '11'];
+}
+
+describe('Select with items that arrive late or have no text', () => {
+    it('steps on from the selected item when a form control wrote its value as a number', async () => {
+        const fixture = TestBed.createComponent(NumericValueHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const select: SelectComponent<unknown> = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance;
+        select.writeValue(1);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const trigger: HTMLElement = fixture.nativeElement.querySelector('[data-slot="select-trigger"]');
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true, cancelable: true }));
+
+        expect(fixture.componentInstance.picked).toEqual(['10']);
+    });
+
+    it('types in the order the items are shown, not the order they were created', async () => {
+        const fixture = TestBed.createComponent(LateItemsHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        // Created last, shown first.
+        fixture.componentInstance.countries.update(list => [{ value: 'np', label: 'Nepal' }, ...list]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const trigger: HTMLElement = fixture.nativeElement.querySelector('[data-slot="select-trigger"]');
+        trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }));
+
+        expect(fixture.componentInstance.picked).toEqual(['np']);
+    });
+
+    it('shows the value when the selected item has no text of its own', async () => {
+        const fixture = TestBed.createComponent(LateItemsHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const select: SelectComponent<string> = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance;
+
+        select.writeValue('flag');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('flag');
+    });
+
+    it('shows the label once an item that had no text renders it', async () => {
+        const fixture = TestBed.createComponent(LateItemsHost);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const select: SelectComponent<string> = fixture.debugElement.query(By.directive(SelectComponent)).componentInstance;
+        select.writeValue('flag');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        fixture.componentInstance.flagLabel.set('Flag of Nepal');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-slot="select-value"]').textContent.trim()).toBe('Flag of Nepal');
     });
 });

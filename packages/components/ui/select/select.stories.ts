@@ -148,6 +148,33 @@ export const TemplateDriven: Story = {
 };
 
 /**
+ * Type to find, as in a native select: focus the trigger and type "new z" to pick New Zealand,
+ * or open the list and type to move the highlight. Home, End, PageUp and PageDown jump.
+ * The trigger shows the selected item's own text, so no `displayValue` mapping is needed.
+ */
+export const TypeToFind: Story = {
+  name: 'Type to Find',
+  render: () => ({
+    template: `
+      <div class="flex justify-center items-center h-[300px]">
+        <ui-select class="w-[220px] h-fit">
+          <ui-select-trigger ariaLabel="Country">
+            <ui-select-value placeholder="Country" />
+          </ui-select-trigger>
+          <ui-select-content>
+            <ui-select-item value="ar">Argentina</ui-select-item>
+            <ui-select-item value="nl">Netherlands</ui-select-item>
+            <ui-select-item value="nz">New Zealand</ui-select-item>
+            <ui-select-item value="no" [disabled]="true">Norway</ui-select-item>
+            <ui-select-item value="pe">Peru</ui-select-item>
+          </ui-select-content>
+        </ui-select>
+      </div>
+    `,
+  }),
+};
+
+/**
  * Data-driven mode with simple string array.
  * Just pass an array of strings - no displayWith needed.
  */

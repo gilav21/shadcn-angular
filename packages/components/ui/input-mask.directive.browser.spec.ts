@@ -41,6 +41,24 @@ describe('InputMaskDirective erasing with a real keyboard', () => {
         fixture.detectChanges();
     };
 
+    it('publishes what the field shows, and a control that updates on blur only gets it on blur', async () => {
+        const [native, , , onBlur] = fields();
+        const { native: control, onBlur: deferred } = fixture.componentInstance;
+
+        await userEvent.click(native);
+        await press('5', 1);
+        expect(native.value).toBe('(5');
+        expect(control.value).toBe('(5');
+        expect(fixture.componentInstance.published).toBe('(5');
+
+        await userEvent.click(onBlur);
+        await press('5', 2);
+        expect(onBlur.value).toBe('(55');
+        expect(deferred.value).toBe('');
+        await userEvent.click(native);
+        expect(deferred.value).toBe('(55');
+    });
+
     it('walks back over the literals with Backspace until the field and its control are empty', async () => {
         const [native, wrapped] = fields();
         for (const [field, control] of [[native, fixture.componentInstance.native], [wrapped, fixture.componentInstance.wrapped]] as const) {

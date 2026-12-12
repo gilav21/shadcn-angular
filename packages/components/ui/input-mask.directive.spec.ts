@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, signal } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { InputMaskDirective } from './input-mask.directive';
 import { InputComponent } from './input';
@@ -8,11 +8,14 @@ import { describe, it, expect, beforeEach } from 'vitest';
 @Component({
     template: `
         <ui-input [uiInputMask]="'(999) 999-9999'" [ngModel]="'5551234567'" />
+        <ui-input [uiInputMask]="'(999) 999-9999'" [formControl]="control" />
         <input data-testid="native" [uiInputMask]="'(999) 999-9999'" [ngModel]="'5551234567'" />
     `,
-    imports: [InputMaskDirective, InputComponent, FormsModule],
+    imports: [InputMaskDirective, InputComponent, FormsModule, ReactiveFormsModule],
 })
-class InitialModelHostComponent {}
+class InitialModelHostComponent {
+    readonly control = new FormControl('5551234567');
+}
 
 describe('InputMaskDirective with an initial model value', () => {
     it('formats the value a form writes in, on a ui-input and on a native input', async () => {
@@ -23,8 +26,9 @@ describe('InputMaskDirective with an initial model value', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const [uiField, nativeField] = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('input'));
+        const [uiField, controlField, nativeField] = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('input'));
         expect(uiField.value).toBe('(555) 123-4567');
+        expect(controlField.value).toBe('(555) 123-4567');
         expect(nativeField.value).toBe('(555) 123-4567');
     });
 });
@@ -79,6 +83,173 @@ describe('InputMaskDirective with a bound mask', () => {
         fixture.detectChanges();
         type('1234');
         expect(input.value).toBe('12-34');
+    });
+});
+
+@Component({
+    template: `
+        <input
+            [uiInputMask]="mask()"
+            [showMaskTyped]="fills()"
+            [requireComplete]="strict()"
+            [formControl]="control"
+            #maskRef="uiInputMask"
+            (unmaskedChange)="changes.push($event)"
+        />
+    `,
+    imports: [InputMaskDirective, ReactiveFormsModule],
+})
+class MaskDataHostComponent {
+    readonly mask = signal('');
+    readonly fills = signal(false);
+    readonly strict = signal(false);
+    readonly control = new FormControl('');
+    readonly changes: string[] = [];
+    readonly directive = viewChild.required<InputMaskDirective>('maskRef');
+}
+
+describe('InputMaskDirective data and literals', () => {
+    let fixture: ComponentFixture<MaskDataHostComponent>;
+    let field: HTMLInputElement;
+    const typeEach = (text: string): void => {
+        for (const char of text) {
+            field.value += char;
+            field.setSelectionRange(field.value.length, field.value.length);
+            field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: char }));
+        }
+    };
+    const setMask = (mask: string): void => {
+        fixture.componentInstance.mask.set(mask);
+        fixture.detectChanges();
+    };
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({ imports: [MaskDataHostComponent] }).compileComponents();
+        fixture = TestBed.createComponent(MaskDataHostComponent);
+        fixture.detectChanges();
+        field = fixture.nativeElement.querySelector('input');
+    });
+
+    it('keeps a typed digit that is also a literal of the mask, typed, pasted, or pasted with the prefix', () => {
+        setMask('+1 (999) 999-9999');
+        typeEach('2125551234');
+        expect(field.value).toBe('+1 (212) 555-1234');
+
+        for (const pasted of ['2125551234', '12125551234', '+1 (212) 555-1234']) {
+            field.value = pasted;
+            field.dispatchEvent(new InputEvent('input', { inputType: 'insertFromPaste' }));
+            expect(field.value).toBe('+1 (212) 555-1234');
+        }
+    });
+
+    it('leaves the characters behind a deletion in their own slot type when the mask mixes letters and digits', () => {
+        setMask('aaa-999');
+        field.value = 'BC-123';
+        field.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+        expect(field.value).toBe('BC-123');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('BC123');
+
+        fixture.componentInstance.fills.set(true);
+        fixture.detectChanges();
+        field.value = 'BC-123';
+        field.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+        expect(field.value).toBe('BC_-123');
+    });
+
+    it('keeps the unmasked data in step with what a form writes, a reset and a repeated value included', () => {
+        setMask('(999) 999-9999');
+        const { control, directive } = fixture.componentInstance;
+        typeEach('555');
+        expect(directive().unmaskedValue()).toBe('555');
+
+        control.setValue('999');
+        expect(directive().unmaskedValue()).toBe('999');
+        control.setValue('(555) ');
+        expect(directive().unmaskedValue()).toBe('555');
+
+        control.reset();
+        expect(field.value).toBe('');
+        expect(directive().unmaskedValue()).toBe('');
+        expect(directive().complete()).toBe(false);
+        expect(fixture.componentInstance.changes.at(-1)).toBe('');
+    });
+
+    it('is complete, and valid, when no slot of the mask is required', () => {
+        setMask('?999');
+        fixture.componentInstance.strict.set(true);
+        fixture.detectChanges();
+
+        typeEach('5');
+        expect(fixture.componentInstance.directive().complete()).toBe(true);
+        expect(fixture.componentInstance.control.errors).toBeNull();
+    });
+
+    it('re-reads the data it holds when the mask changes under it', () => {
+        setMask('(999) 999-9999');
+        typeEach('5551234567');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('5551234567');
+
+        setMask('99-99');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('5551');
+        expect(fixture.componentInstance.directive().complete()).toBe(true);
+    });
+
+    it('leaves the subscribers of the control alone while completeness is not enforced', async () => {
+        const other = TestBed.createComponent(MaskDataHostComponent);
+        let emissions = 0;
+        other.componentInstance.control.valueChanges.subscribe(() => emissions++);
+        other.detectChanges();
+        await other.whenStable();
+
+        expect(emissions).toBe(0);
+    });
+
+    it('reports the unmasked data and whether the required slots are full, and can make an incomplete value invalid', () => {
+        setMask('(999) 999-9999? x99');
+        fixture.componentInstance.strict.set(true);
+        fixture.detectChanges();
+
+        typeEach('555');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('555');
+        expect(fixture.componentInstance.directive().complete()).toBe(false);
+        expect(fixture.componentInstance.control.errors).toEqual({ maskIncomplete: true });
+
+        typeEach('1234567');
+        expect(field.value).toBe('(555) 123-4567');
+        expect(fixture.componentInstance.directive().complete()).toBe(true);
+        expect(fixture.componentInstance.control.errors).toBeNull();
+        expect(fixture.componentInstance.changes.at(-1)).toBe('5551234567');
+
+        typeEach('9');
+        expect(field.value).toBe('(555) 123-4567 x9');
+        expect(fixture.componentInstance.directive().unmaskedValue()).toBe('55512345679');
+
+        field.value = '';
+        field.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' }));
+        expect(fixture.componentInstance.control.errors).toBeNull();
+    });
+});
+
+@Component({
+    template: `
+        <span>{{ unmasked() }}</span>
+        <input uiInputMask="(999) 999-9999" [formControl]="control" (unmaskedChange)="unmasked.set($event)" />
+    `,
+    imports: [InputMaskDirective, ReactiveFormsModule],
+})
+class InitialUnmaskedHostComponent {
+    readonly unmasked = signal('');
+    readonly control = new FormControl('5551234567');
+}
+
+describe('InputMaskDirective initial unmasked value', () => {
+    it('is formatted from the control at creation without announcing itself from inside the first check', async () => {
+        await TestBed.configureTestingModule({ imports: [InitialUnmaskedHostComponent] }).compileComponents();
+        const fixture = TestBed.createComponent(InitialUnmaskedHostComponent);
+
+        expect(() => fixture.detectChanges()).not.toThrow();
+        expect(fixture.nativeElement.querySelector('input').value).toBe('(555) 123-4567');
+        expect(fixture.componentInstance.unmasked()).toBe('');
     });
 });
 

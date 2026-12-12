@@ -55,9 +55,9 @@ export class DropdownMenuTriggerComponent {
     }
 
     /**
-     * Toggles the menu and stops propagation, so the menu's document-level
-     * outside-click listener does not immediately close what this click just
-     * opened.
+     * Toggles the menu and stops propagation, so an ancestor's click handler (a
+     * clickable row around a row-actions menu) does not also run. The popups'
+     * outside-click listeners run in the capture phase, so they still see this click.
      */
     onClick(event: MouseEvent): void {
         event.stopPropagation();
