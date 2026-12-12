@@ -2658,8 +2658,8 @@
       "lines": 72
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 57265,
-      "lines": 1063
+      "bytes": 57831,
+      "lines": 1070
     },
     "form-renderer/form-renderer.component.ts": {
       "bytes": 24858,
@@ -2678,8 +2678,8 @@
       "lines": 26
     },
     "form-renderer/form-renderer.locales.ts": {
-      "bytes": 11530,
-      "lines": 234
+      "bytes": 12416,
+      "lines": 247
     },
     "form-renderer/form-renderer.stories.ts": {
       "bytes": 13972,

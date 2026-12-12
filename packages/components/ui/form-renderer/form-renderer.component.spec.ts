@@ -390,6 +390,13 @@ describe('T-4 validation display', () => {
         renderer().submit();
         await settle();
         expect(summaryText()).toBe('Нужно исправить 5 полей');
+
+        // A stored value its control could not produce (a plan no longer offered) is explained in the form's language too.
+        await renderLocalized({ version: 1, nodes: [{ kind: 'field', key: 'plan', type: 'select', label: 'תוכנית', options: [{ value: 'free', label: 'חינם' }] }] }, 'he');
+        renderer().value.set({ plan: 'enterprise' });
+        renderer().markAllTouched();
+        await settle();
+        expect(fieldOf('plan')?.querySelector('[data-slot="field-error"]')?.textContent?.trim()).toBe('הערך אינו מתאים לשדה');
     });
 });
 

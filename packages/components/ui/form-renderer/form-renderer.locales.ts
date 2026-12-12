@@ -40,6 +40,8 @@ export interface FormRendererLocale extends LocaleMeta {
     url: string;
     minItems: string;
     maxItems: string;
+    /** A stored value its field's control could not have produced (a select value no longer among the options). */
+    invalidValue: string;
 }
 
 export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
@@ -58,6 +60,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'Enter a valid web address',
         minItems: 'Select at least {requiredCount}',
         maxItems: 'Select at most {requiredCount}',
+        invalidValue: 'This value does not suit the field',
     },
     he: {
         code: 'he',
@@ -75,6 +78,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'יש להזין כתובת אינטרנט תקינה',
         minItems: 'יש לבחור לפחות {requiredCount}',
         maxItems: 'יש לבחור לכל היותר {requiredCount}',
+        invalidValue: 'הערך אינו מתאים לשדה',
     },
     ar: {
         code: 'ar',
@@ -92,6 +96,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'أدخل عنوان ويب صالحًا',
         minItems: 'اختر {requiredCount} على الأقل',
         maxItems: 'اختر {requiredCount} على الأكثر',
+        invalidValue: 'القيمة لا تناسب هذا الحقل',
     },
     de: {
         code: 'de',
@@ -108,6 +113,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'Geben Sie eine gültige Webadresse ein',
         minItems: 'Wählen Sie mindestens {requiredCount}',
         maxItems: 'Wählen Sie höchstens {requiredCount}',
+        invalidValue: 'Dieser Wert passt nicht zu diesem Feld',
     },
     fr: {
         code: 'fr',
@@ -124,6 +130,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'Saisissez une adresse web valide',
         minItems: 'Sélectionnez au moins {requiredCount}',
         maxItems: 'Sélectionnez au plus {requiredCount}',
+        invalidValue: 'Cette valeur ne convient pas à ce champ',
     },
     es: {
         code: 'es',
@@ -140,6 +147,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'Introduce una dirección web válida',
         minItems: 'Selecciona al menos {requiredCount}',
         maxItems: 'Selecciona como máximo {requiredCount}',
+        invalidValue: 'Este valor no es válido para este campo',
     },
     ja: {
         code: 'ja',
@@ -156,6 +164,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: '有効なウェブアドレスを入力してください',
         minItems: '{requiredCount} 個以上選択してください',
         maxItems: '{requiredCount} 個以下で選択してください',
+        invalidValue: 'この値はこの項目に使用できません',
     },
     zh: {
         code: 'zh',
@@ -172,6 +181,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: '请输入有效的网址',
         minItems: '请至少选择 {requiredCount} 项',
         maxItems: '最多选择 {requiredCount} 项',
+        invalidValue: '此值不适用于该字段',
     },
     ru: {
         code: 'ru',
@@ -188,6 +198,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'Введите корректный веб-адрес',
         minItems: 'Выберите не меньше {requiredCount}',
         maxItems: 'Выберите не больше {requiredCount}',
+        invalidValue: 'Это значение не подходит для этого поля',
     },
     pt: {
         code: 'pt',
@@ -204,6 +215,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
         url: 'Insira um endereço da web válido',
         minItems: 'Selecione pelo menos {requiredCount}',
         maxItems: 'Selecione no máximo {requiredCount}',
+        invalidValue: 'Este valor não é válido para este campo',
     },
 };
 
@@ -212,7 +224,7 @@ export const FORM_RENDERER_LOCALES: Record<string, FormRendererLocale> = {
  * field locales' words (their keys are Angular's lowercase `minlength`), plus
  * this dictionary's own.
  */
-export function formRendererMessages(locale: FormRendererLocale): Partial<Record<FormValidatorKind, string>> {
+export function formRendererMessages(locale: FormRendererLocale): Partial<Record<FormValidatorKind | 'invalidValue', string>> {
     const field = FIELD_ERROR_LOCALES[locale.code] ?? FIELD_ERROR_LOCALES[locale.code.split(/[-_]/)[0]] ?? FIELD_ERROR_LOCALES['en'];
     return {
         required: field.required,
@@ -225,6 +237,7 @@ export function formRendererMessages(locale: FormRendererLocale): Partial<Record
         url: locale.url,
         minItems: locale.minItems,
         maxItems: locale.maxItems,
+        invalidValue: locale.invalidValue,
     };
 }
 
