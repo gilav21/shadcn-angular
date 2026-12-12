@@ -125,6 +125,16 @@ describe('HoverCardComponent', () => {
         expect(component.open()).toBe(true);
     });
 
+    it('stays closed when the pointer leaves after hover and focus both asked to open it', () => {
+        component.show();
+        vi.advanceTimersByTime(OPEN_DELAY / 2);
+        component.show();
+        component.hide();
+        // Past the first show()'s timer but before hide()'s close timer could mask a leak.
+        vi.advanceTimersByTime(OPEN_DELAY);
+        expect(component.open()).toBe(false);
+    });
+
     it('closes after the close delay via hide()', () => {
         component.open.set(true);
         component.hide();

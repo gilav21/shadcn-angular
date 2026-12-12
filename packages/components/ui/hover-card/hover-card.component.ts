@@ -38,6 +38,8 @@ export class HoverCardComponent {
 
     constructor() {
         this.destroyRef.onDestroy(() => {
+            clearTimeout(this.openTimeout);
+            clearTimeout(this.closeTimeout);
             this.removeClickOutsideListener();
         });
     }
@@ -53,6 +55,10 @@ export class HoverCardComponent {
             clearTimeout(this.closeTimeout);
             this.closeTimeout = undefined;
         }
+        // The trigger calls show() for both hover and focus, so a second call must
+        // replace the first timer: hide() only clears the latest handle, and a
+        // leaked one would open the card after the pointer had left.
+        clearTimeout(this.openTimeout);
         this.openTimeout = setTimeout(() => {
             this.open.set(true);
         }, this.openDelay);
@@ -68,6 +74,7 @@ export class HoverCardComponent {
             clearTimeout(this.openTimeout);
             this.openTimeout = undefined;
         }
+        clearTimeout(this.closeTimeout);
         this.closeTimeout = setTimeout(() => {
             this.open.set(false);
         }, this.closeDelay);
