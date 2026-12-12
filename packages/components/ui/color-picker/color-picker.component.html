@@ -16,7 +16,7 @@
           @if (enableImagePick()) {
             <button
               type="button"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-input bg-background text-sm font-medium ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-input bg-background text-sm font-medium ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
               (click)="openImagePicker()"
               [disabled]="isDisabled()"
               [attr.aria-label]="t().pickColorFromImage"
@@ -125,7 +125,7 @@
             <legend class="text-xs text-muted-foreground p-0">{{ t().fromImage }}</legend>
             <button
               type="button"
-              class="text-xs text-muted-foreground hover:text-foreground"
+              class="text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               (click)="clearExtractedPalette()"
               [disabled]="isDisabled()"
             >{{ t().clear }}</button>
@@ -215,7 +215,7 @@
           <div class="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none"
+              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none disabled:pointer-events-none disabled:opacity-50"
               [class.ring-2]="compareActive() === 'a'"
               [class.ring-ring]="compareActive() === 'a'"
               (click)="setCompareSlot('a')"
@@ -232,7 +232,7 @@
             <span class="text-xs text-muted-foreground shrink-0">{{ t().versus }}</span>
             <button
               type="button"
-              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none"
+              class="flex flex-col items-center gap-0.5 rounded p-1 transition focus:outline-none disabled:pointer-events-none disabled:opacity-50"
               [class.ring-2]="compareActive() === 'b'"
               [class.ring-ring]="compareActive() === 'b'"
               (click)="setCompareSlot('b')"
@@ -274,7 +274,7 @@
                 type="text"
                 [ngModel]="fieldText().hex"
                 (ngModelChange)="onHexInput($event)"
-                (focusout)="commitField()"
+                (focusout)="onFieldFocusOut($event)"
                 (keydown.enter)="commitHexOnEnter($event)"
                 [ariaLabel]="t().hexValue"
                 [disabled]="isDisabled()"
@@ -305,7 +305,7 @@
                     max="255"
                     [ngModel]="fieldText().r"
                     (ngModelChange)="onRgbChange('r', $event)"
-                    (focusout)="commitField()"
+                    (focusout)="onFieldFocusOut($event)"
                     [disabled]="isDisabled()"
                     (input)="keepInRange($event, 255)"
                     [ariaLabel]="t().red"
@@ -320,7 +320,7 @@
                     max="255"
                     [ngModel]="fieldText().g"
                     (ngModelChange)="onRgbChange('g', $event)"
-                    (focusout)="commitField()"
+                    (focusout)="onFieldFocusOut($event)"
                     [disabled]="isDisabled()"
                     (input)="keepInRange($event, 255)"
                     [ariaLabel]="t().green"
@@ -335,7 +335,7 @@
                     max="255"
                     [ngModel]="fieldText().b"
                     (ngModelChange)="onRgbChange('b', $event)"
-                    (focusout)="commitField()"
+                    (focusout)="onFieldFocusOut($event)"
                     [disabled]="isDisabled()"
                     (input)="keepInRange($event, 255)"
                     [ariaLabel]="t().blue"
@@ -370,7 +370,7 @@
                     max="360"
                     [ngModel]="fieldText().h"
                     (ngModelChange)="onHslHueChange($event)"
-                    (focusout)="commitField()"
+                    (focusout)="onFieldFocusOut($event)"
                     [disabled]="isDisabled()"
                     (input)="keepInRange($event, 360)"
                     [ariaLabel]="t().hue"
@@ -385,7 +385,7 @@
                     max="100"
                     [ngModel]="fieldText().s"
                     (ngModelChange)="onHslChange('s', $event)"
-                    (focusout)="commitField()"
+                    (focusout)="onFieldFocusOut($event)"
                     [disabled]="isDisabled()"
                     (input)="keepInRange($event, 100)"
                     [ariaLabel]="t().saturation"
@@ -400,7 +400,7 @@
                     max="100"
                     [ngModel]="fieldText().l"
                     (ngModelChange)="onHslChange('l', $event)"
-                    (focusout)="commitField()"
+                    (focusout)="onFieldFocusOut($event)"
                     [disabled]="isDisabled()"
                     (input)="keepInRange($event, 100)"
                     [ariaLabel]="t().lightness"

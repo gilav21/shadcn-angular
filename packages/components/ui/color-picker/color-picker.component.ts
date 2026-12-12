@@ -290,9 +290,9 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         return `linear-gradient(to right, rgba(${r},${g},${b},0), rgba(${r},${g},${b},1))`;
     });
 
-    /** The field being edited. Discarded as soon as the colour changes from elsewhere or the popover opens or closes. */
-    private readonly draft = linkedSignal<{ readonly color: string; readonly open: boolean }, FieldDraft | null>({
-        source: () => ({ color: this.currentColor(), open: this.open() }),
+    /** The field being edited. Discarded as soon as the colour changes from elsewhere, the popover opens or closes, or the picker is disabled. */
+    private readonly draft = linkedSignal<{ readonly color: string; readonly open: boolean; readonly disabled: boolean }, FieldDraft | null>({
+        source: () => ({ color: this.currentColor(), open: this.open(), disabled: this.isDisabled() }),
         computation: () => null,
     });
     /** The text of each panel field: the colour's canonical value, except in the field being edited, whose text is the user's. */
@@ -547,10 +547,15 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Ends the editing of a panel field: applies what the hex field holds, and every field shows the canonical value again. */
     commitField(): void {
         const draft = this.draft();
-        // The field can lose focus after the picker was disabled with a shorthand still held back.
-        const parsed = draft?.field === 'hex' && !this.isDisabled() ? parseColor(draft.text) : null;
+        const parsed = draft?.field === 'hex' ? parseColor(draft.text) : null;
         if (parsed) this.applyRgba(parsed);
         this.draft.set(null);
+    }
+
+    /** Focus left a panel field. Switching window also reports that, with the field still focused: the edit is not over then. */
+    protected onFieldFocusOut(event: FocusEvent): void {
+        const field = event.target as HTMLElement;
+        if (field.ownerDocument.activeElement !== field) this.commitField();
     }
 
     /** Enter in the hex field. A colour applied only now reaches a form once effects have run, so this Enter must not submit it. */
