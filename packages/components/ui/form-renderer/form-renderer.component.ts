@@ -385,7 +385,6 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         this.produced = this.value();
         this.onChange(this.value());
         this.restart();
-        this.rebuilds.update((count) => count + 1);
     }
 
     /** Moves focus into the first field that shows an error, in document order. Returns whether one was found. */
@@ -457,6 +456,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
 
     /** Shows the form as new: no field touched, nothing announced, the first step. */
     private restart(): void {
+        // Every control anew, not only those whose value changed: some hold a draft outside the value (an hour typed alone).
+        this.rebuilds.update((count) => count + 1);
         for (const fieldModel of this.models().values()) fieldModel.touched.set(false);
         this.announcement.set('');
         this.stepStatus.set('');
@@ -509,6 +510,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         // A value that was no record (null) is replaced even by an empty form.
         if (current === this.value() && sameValue(current, next)) return;
         this.value.set(next);
+        // An outside write that came with the schema effect (new field types): the rebuild effect will find nothing new, so rebuild here.
+        if (!replaced && this.produced !== undefined && this.produced !== current) this.rebuildChanged(this.produced, next);
         this.produced = next;
         // Defaults filled in are not an edit. A replaced schema's value is: a parent form must hold it, and it turns dirty.
         if (replaced) this.onChange(next);
@@ -534,14 +537,27 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
- * One field's value unchanged: the same value, or a list of the same items (a
- * copied list, as a store or a spread hands back). Nothing deeper, as a value
- * may hold a cycle, and nothing by its looks: two files of one name and size
- * may differ, so a copied file is a new value.
+ * One field's value unchanged: equal data, as a store that copies hands back.
+ * Lists item by item and plain objects key by key, a Date by its time;
+ * anything else by identity, as two files of one name and size may differ. A
+ * pair met again inside itself is a cycle, and is compared once.
  */
-function sameEntry(a: unknown, b: unknown): boolean {
+function sameEntry(a: unknown, b: unknown, comparing = new WeakMap<object, unknown>()): boolean {
     if (Object.is(a, b)) return true;
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => Object.is(item, b[index]));
+    if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+    if (!isData(a) || !isData(b) || Array.isArray(a) !== Array.isArray(b)) return false;
+    if (comparing.get(a) === b) return true;
+    comparing.set(a, b);
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameEntry(a[key], b[key], comparing));
+}
+
+/** A list or a plain object: data, compared item by item. */
+function isData(value: unknown): value is Record<string, unknown> {
+    if (Array.isArray(value)) return true;
+    if (typeof value !== 'object' || value === null) return false;
+    const prototype: unknown = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
 }
 
 function isFormRecord(value: unknown): value is FormValue {

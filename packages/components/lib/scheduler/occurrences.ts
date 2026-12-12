@@ -201,9 +201,15 @@ export function toOccurrences<T>(
     const earliest = expansion.occurrences.reduce((first, occurrence) => Math.min(first, occurrence.start), range.start);
     const skips = expandMarkings(markings.filter(marking => marking.effect === 'skip'), { start: earliest, end: range.end }, zone);
     const occurrences = [...collected.singles];
+    const singleKeys = new Set(collected.singles.map(single => single.key));
     const skippedOccurrences: Occurrence<T>[] = [];
     for (const expanded of expansion.occurrences) {
         const occurrence = fromExpanded(expanded, collected, adapter);
+        // Keys stay unique: an item whose id is the key an occurrence would get (`desk@12`) is shown, the occurrence not.
+        if (singleKeys.has(occurrence.key)) {
+            devWarn(`Item "${occurrence.key}" has the key of an occurrence of series "${expanded.seriesId}"; the item is shown and the occurrence ignored`);
+            continue;
+        }
         const skipped = !occurrence.isOverride && markingsOn({ ...occurrence, end: occurrence.start }, skips, 'skip').length > 0;
         (skipped ? skippedOccurrences : occurrences).push(occurrence);
     }

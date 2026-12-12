@@ -105,17 +105,18 @@ describe('toOccurrences', () => {
         expect(occurrences.map(occurrence => new Date(occurrence.start).toISOString())).toEqual(['2026-03-02T14:00:00.000Z', '2026-03-09T13:00:00.000Z', '2026-03-16T13:00:00.000Z']);
     });
 
-    it('T-8: a second series with the same series id, or a second override of one occurrence, is ignored with a dev notice', () => {
+    it('T-8: a second series with the same series id, a second override of one occurrence, or an occurrence whose key is an item\'s id, is ignored with a dev notice', () => {
         vi.stubGlobal('ngDevMode', true);
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const weekly: SchedulerEvent = { id: 'yoga', title: 'Yoga', start: '2026-03-02T18:00:00+01:00', end: '2026-03-02T19:00:00+01:00', rrule: 'FREQ=WEEKLY;COUNT=2', seriesId: 'yoga' };
         const clone: SchedulerEvent = { ...weekly, id: 'yoga-copy', title: 'Yoga (imported twice)' };
         const moved: SchedulerEvent = { id: 'yoga-0302', title: 'Yoga (late)', start: '2026-03-02T20:00:00+01:00', end: '2026-03-02T21:00:00+01:00', seriesId: 'yoga', recurrenceId: weekly.start };
         const movedAgain: SchedulerEvent = { ...moved, id: 'yoga-0302-b', start: '2026-03-02T21:00:00+01:00', end: '2026-03-02T22:00:00+01:00' };
-        const { occurrences } = toOccurrences([weekly, clone, moved, movedAgain], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE);
+        const mats: SchedulerEvent = { id: `yoga@${Date.parse('2026-03-09T17:00:00Z')}`, title: 'Mat booking', start: '2026-03-09T12:00:00+01:00', end: '2026-03-09T13:00:00+01:00' };
+        const { occurrences } = toOccurrences([weekly, clone, moved, movedAgain, mats], SCHEDULER_EVENT_ADAPTER, SPRING, ROSTER_ZONE);
         expect(occurrences.map(occurrence => [occurrence.id, occurrence.key])).toEqual([
             ['yoga-0302', `yoga@${Date.parse(weekly.start)}`],
-            ['yoga', `yoga@${Date.parse('2026-03-09T17:00:00Z')}`],
+            [mats.id, mats.id],
         ]);
         expect(error).toHaveBeenCalledWith(expect.stringContaining('"yoga-copy"'));
         expect(error).toHaveBeenCalledWith(expect.stringContaining('"yoga-0302-b"'));

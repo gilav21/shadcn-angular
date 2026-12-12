@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { formSchemaValidator } from '../../lib/form-schema-reactive';
-import { defaultFormValue, pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormSchema, type FormValue } from '../../lib/form-schema';
+import { defaultFormValue, pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormFieldTypeDefinition, type FormSchema, type FormValue } from '../../lib/form-schema';
 import { CheckboxComponent } from '../checkbox';
 import { ChipListComponent } from '../chip-list';
 import { ColorPickerComponent } from '../color-picker';
@@ -42,6 +42,7 @@ import { JOB_APPLICATION } from './__fixtures__/job-application';
         <ui-form-renderer
             [schema]="schema()"
             [(value)]="value"
+            [fieldTypes]="fieldTypes()"
             [keepHiddenValues]="keepHiddenValues()"
             (formSubmit)="submitted.push($event)"
         />
@@ -49,6 +50,7 @@ import { JOB_APPLICATION } from './__fixtures__/job-application';
 })
 class Host {
     readonly schema = signal<FormSchema>(JOB_APPLICATION);
+    readonly fieldTypes = signal<readonly FormFieldTypeDefinition[]>([]);
     readonly value = signal<FormValue>({});
     readonly keepHiddenValues = signal(false);
     readonly submitted: FormValue[] = [];
@@ -293,6 +295,13 @@ describe('T-2 value', () => {
         await settle();
         expect(controlIn('teamSize', RadioGroupComponent)[0].internalValue()).toBeNull();
         host.value.set({ ...host.value(), teamSize: 5 });
+        await settle();
+        // The same when the write lacks keys and comes with new field types, so the schema effect fills it first.
+        host.fieldTypes.set([]);
+        host.value.set({ teamSize: null, days: [2], keywords: ['css', 'html'], cv: [letter] });
+        await settle();
+        expect(controlIn('teamSize', RadioGroupComponent)[0].internalValue()).toBeNull();
+        host.value.set({ ...host.value(), teamSize: 5, level: 1 });
         await settle();
         expect(controlIn('level', SelectComponent)[0].value()).toBe(1);
         expect(controlIn('days', ToggleGroupComponent)[0].value()).toEqual(['2']);
@@ -810,10 +819,13 @@ describe('T-11 Reactive Forms', () => {
         await settle();
         expect(shownErrors()).toBeGreaterThan(0);
         expect(summaryText()).not.toBe('');
+        const years = nativeIn('yearsExperience');
         control.reset();
         await settle();
         expect(nativeIn('firstName').value).toBe('');
         expect(nativeIn('yearsExperience').value).toBe('3');
+        // Every control is new, its value changed or not: none keeps a draft outside the value.
+        expect(nativeIn('yearsExperience')).not.toBe(years);
         expect(shownErrors()).toBe(0);
         expect(summaryText()).toBe('');
 
@@ -872,6 +884,21 @@ class StarsControl {
     protected readonly stars = computed(() => Array.from({ length: this.max() }, (...[, index]: [unknown, number]) => index + 1));
 }
 
+interface Address {
+    street: string;
+    city: string;
+}
+
+/** A consumer's control whose value is an object. */
+@Component({
+    selector: 'ui-test-address',
+    template: `<input [value]="value().street" (input)="valueChange.emit({ street: $any($event.target).value, city: value().city })" />`,
+})
+class AddressControl {
+    readonly value = input<Address>({ street: '', city: '' });
+    readonly valueChange = output<Address>();
+}
+
 const FEEDBACK: FormSchema = {
     version: 1,
     nodes: [
@@ -904,7 +931,7 @@ const FEEDBACK: FormSchema = {
 })
 class CustomHost {
     readonly schema = signal<FormSchema>(FEEDBACK);
-    readonly fieldTypes = [{ type: 'stars', component: StarsControl, defaultValue: 0, ruleType: 'number' as const }];
+    readonly fieldTypes = [{ type: 'stars', component: StarsControl, defaultValue: 0, ruleType: 'number' as const }, { type: 'address', component: AddressControl, defaultValue: { street: '', city: '' } }];
     readonly value = signal<FormValue>({});
     readonly overrideText = signal(false);
     readonly ownActions = signal(false);
@@ -939,6 +966,24 @@ describe('T-15 custom mode', () => {
         host.value.set({ ...host.value(), stars: 3 });
         await settle();
         expect(starsPressed()).toBe(3);
+
+        // An object value copied by a store that clones is the same value: its control stays, with its focus.
+        const withAddress = await renderCustom({ schema: { ...FEEDBACK, nodes: [...(FEEDBACK.nodes ?? []), { kind: 'field', key: 'address', type: 'address', label: 'Address' }] } });
+        withAddress.value.set({ ...withAddress.value(), address: { street: 'Herzl 1', city: 'Haifa' } });
+        await settle();
+        const address = controlIn('address', AddressControl)[0];
+        withAddress.value.set(structuredClone(withAddress.value()));
+        await settle();
+        expect(controlIn('address', AddressControl)[0]).toBe(address);
+        // Even when the object refers to itself: a cycle is compared once, not forever.
+        const linked: Record<string, unknown> = { street: 'Herzl 1', city: 'Haifa' };
+        linked['home'] = linked;
+        withAddress.value.set({ ...withAddress.value(), address: linked });
+        await settle();
+        const looped = controlIn('address', AddressControl)[0];
+        withAddress.value.set(structuredClone(withAddress.value()));
+        await settle();
+        expect(controlIn('address', AddressControl)[0]).toBe(looped);
     });
 
     it('a uiFormField template replaces every field of its type, wired through ctx; other types stay built in', async () => {
