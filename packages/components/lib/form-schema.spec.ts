@@ -390,6 +390,8 @@ describe('defaults, visibility and pruning', () => {
     it('resolveLocalizedText: the locale, its language, then en, then the first key', () => {
         expect(resolveLocalizedText({ en: 'Name', he: 'שם' }, 'he')).toBe('שם');
         expect(resolveLocalizedText({ en: 'Name', he: 'שם' }, 'he-IL')).toBe('שם');
+        expect(resolveLocalizedText({ en: 'Name', he: 'שם' }, 'HE_il')).toBe('שם');
+        expect(resolveLocalizedText({ 'en-US': 'Color', 'en-GB': 'Colour' }, 'en-gb')).toBe('Colour');
         expect(resolveLocalizedText({ en: 'Name', he: 'שם' }, 'de')).toBe('Name');
         expect(resolveLocalizedText({ fr: 'Facultatif' }, 'he')).toBe('Facultatif');
         expect(resolveLocalizedText('Plain', 'he')).toBe('Plain');

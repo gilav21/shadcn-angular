@@ -305,6 +305,11 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const talk: SchedulerEvent = { id: 'talk', title: 'Talk', start: '2026-10-25T09:00:00+01:00', end: '2026-10-25T10:00:00+01:00', timeZone: TIMETABLE_ZONE };
         const [dropped] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes: { allDay: true, start: midnight('2026-10-25') } }, TIMETABLE_ZONE).after;
         expect(span(dropped)).toBe('2026-10-25T00:00:00+02:00..2026-10-26T00:00:00+01:00');
+        // Made all-day without a drag, its times re-sent or not: the same whole day.
+        for (const changes of [{ allDay: true }, { allDay: true, start: occurrences([talk])[0].start, end: occurrences([talk])[0].end }]) {
+            const [madeAllDay] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes }, TIMETABLE_ZONE).after;
+            expect(span(madeAllDay)).toBe('2026-10-25T00:00:00+02:00..2026-10-26T00:00:00+01:00');
+        }
 
         // Its 31 October date dragged to Sunday 1 November moves the series' start onto 25 October.
         const market = allDay('market', '2026-10-24', '2026-10-25', 'FREQ=WEEKLY');
@@ -325,6 +330,9 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const [first] = toOccurrences([night], SCHEDULER_EVENT_ADAPTER, autumn, TIMETABLE_ZONE).occurrences;
         const [renamed] = updateChange([night], SCHEDULER_EVENT_ADAPTER, { occurrence: first, scope: 'all', changes: { start: first.start, end: first.end, values: { title: 'Nightly backup' } } }, TIMETABLE_ZONE).after;
         expect(renamed).toEqual({ ...night, title: 'Nightly backup' });
+        // Lengthened for all by half an hour: the start is still the second 02:30.
+        const [longer] = updateChange([night], SCHEDULER_EVENT_ADAPTER, { occurrence: first, scope: 'all', changes: { end: first.end + HOUR / 2 } }, TIMETABLE_ZONE).after;
+        expect([longer.start, Date.parse(String(longer.end))]).toEqual([night.start, Date.parse('2026-10-25T03:30:00+01:00')]);
     });
 
     it('a series of RDATEs alone, with no rule, recurs on those dates and is split at one of them; its moved first class stays moved', () => {

@@ -647,7 +647,7 @@ interface Decided<T> {
 }
 
 /** Whether an item is one of the occurrences `keys` names: its own key, or one of its series' occurrences. */
-const namedBy = (keys: readonly string[], id: string): boolean => keys.some(key => key === id || key.startsWith(`${id}@`));
+const namedBy = (keys: readonly string[], id: string): boolean => keys.some(key => key === id || (key.startsWith(`${id}@`) && /^-?\d+$/.test(key.slice(id.length + 1))));
 
 /** A change's single changes, in order. */
 const leavesOf = <T>(change: SchedulerChange<T>): SchedulerItemChange<T>[] => (change.kind === 'batch' ? change.changes.flatMap(leavesOf) : [change]);

@@ -241,9 +241,12 @@ export function resolveLocalizedText(text: LocalizedText | undefined, locale = '
     if (typeof text === 'string') return text;
     // Not a map either (undefined, or a stored schema's null): nothing to show, never a throw.
     if (!isRecord(text)) return '';
-    const language = locale.split(/[-_]/)[0];
-    for (const key of [locale, language, 'en']) {
-        if (Object.hasOwn(text, key)) return text[key];
+    // Language tags are case-insensitive (BCP 47): `HE-IL` finds `he`, `en-us` finds `en-US`.
+    const keys = new Map(Object.keys(text).map(key => [key.toLowerCase().replaceAll('_', '-'), key]));
+    const wanted = locale.toLowerCase().replaceAll('_', '-');
+    for (const key of [wanted, wanted.split('-')[0], 'en']) {
+        const found = keys.get(key);
+        if (found !== undefined) return text[found];
     }
     return Object.values(text)[0] ?? '';
 }

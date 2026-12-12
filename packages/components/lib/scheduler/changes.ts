@@ -16,7 +16,7 @@ import type { Occurrence } from './occurrences';
 import { expandRecurrence, splitSeries } from './recurrence';
 import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
-import { addDays, fromZoned, zonedParts } from './zoned';
+import { addDays, fromZoned, startOfDay, zonedParts } from './zoned';
 
 /** Which occurrences of a recurring item an edit applies to. */
 export type SchedulerScope = 'this' | 'following' | 'all';
@@ -356,7 +356,8 @@ function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWri
         return unmoved;
     }
     const move = wallMove(occurrence.start, newStart, series.timeZone);
-    const start = moveDate(move, series.start);
+    // A resize leaves the start where it is stored: a round trip through the wall clock picks the first of a repeated hour.
+    const start = move.wall === 0 ? series.start : moveDate(move, series.start);
     const end = series.dateOnly
         ? addDays(start, daysBetween(series.start, series.end, series.timeZone) + daysBetween(newStart, newEnd, series.timeZone) - daysBetween(occurrence.start, occurrence.end, series.timeZone), series.timeZone)
         : start + series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
@@ -413,15 +414,22 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
 /** A start without an end is a move: the occurrence keeps its length. */
 function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> {
     const { changes, occurrence } = edit;
+    // A timed item made all-day covers whole days, dragged or not: its hours are dropped.
+    if (changes.allDay === true && !occurrence.allDay) return { ...edit, changes: { ...changes, ...wholeDays(changes.start ?? occurrence.start, changes.end, dayZone) } };
     if (changes.start === undefined || changes.end !== undefined) return edit;
     return { ...edit, changes: { ...changes, end: movedEnd(occurrence, changes.start, changes.allDay ?? occurrence.allDay, dayZone) } };
+}
+
+/** The days from `start`'s to `end`'s (exclusive; one day when there is no end), from midnight to midnight in `zone`. */
+function wholeDays(start: number, end: number | undefined, zone: string): { start: number; end: number } {
+    const first = startOfDay(start, zone);
+    const last = end === undefined ? first : Math.max(first, startOfDay(end - 1, zone));
+    return { start: first, end: addDays(last, 1, zone) };
 }
 
 /** The end of `occurrence` moved to `start`, as an all-day (`allDay`) or timed item. */
 function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, dayZone: string): number {
     if (!allDay) return occurrence.end + (start - occurrence.start);
-    // A timed item dropped in the all-day row becomes one whole day.
-    if (!occurrence.allDay) return addDays(start, 1, dayZone);
     // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours.
     return addDays(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
 }

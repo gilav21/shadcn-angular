@@ -465,6 +465,11 @@ describe('hook timing (T-39)', () => {
         expect((await applyWithRules(pairs, batch, partial)).allowed).toBe(false);
         const whole = await applyWithRules(half, batch, { ...partial, batchPolicy: 'whole' });
         expect([whole.allowed, whole.items, whole.dropped]).toEqual([false, half, []]);
+        // An id that looks like another's occurrence key (an e-mail address) names only itself: refusing team@corp.com keeps team.
+        const mailboxes = [visit('team@corp.com', 'dr-y', 9, 0), visit('team', 'dr-x', 9, 0)];
+        const noCorp: SchedulerRule<Appt> = { id: 'no-corp', perItem: true, when: appt => appt.apptId.endsWith('.com'), check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o], actions: ['block'] })) };
+        const mailed = await applyWithRules([], { kind: 'batch', changes: mailboxes.map(item => createChange(item)) }, { ...base, rules: [noCorp], batchPolicy: 'partial' });
+        expect([mailed.allowed, mailed.dropped.map(appt => appt.apptId), mailed.items.map(appt => appt.apptId)]).toEqual([true, ['team@corp.com'], ['team']]);
         // The server decides the same, and writes the change without the dropped items.
         const server = await validateChange(half, batch, { ...partial, confirm: undefined });
         expect([server.allowed, server.dropped, server.refusedBy.length, applySchedulerChange(half, server.change, apptAdapter).length]).toEqual([true, kept.dropped, 25, 75]);
