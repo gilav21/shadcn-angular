@@ -191,8 +191,15 @@ describe('T-1 rendering', () => {
         await settle();
         expect(labelled.filter((key) => !labelNamesRequiredControl(key))).toEqual([]);
         // A colour the field already holds is the one its picker shows, so the next drag starts from it.
-        await render({ version: 1, nodes: [{ kind: 'field', key: 'brand', type: 'color', label: 'Brand', defaultValue: '#ff0000' }] });
+        await render({ version: 1, nodes: [
+            { kind: 'field', key: 'brand', type: 'color', label: 'Brand', defaultValue: '#ff0000' },
+            { kind: 'field', key: 'born', type: 'date', label: 'Born', defaultValue: '1985-06-01' },
+        ] });
         expect(controlIn('brand', ColorPickerComponent)[0].currentColor()).toBe('#ff0000');
+        // A picker's button shows the value: its name says the label and then the value.
+        const buttonName = (key: string): string => accessibleName(nativeIn(key, '[data-slot="form-renderer-control"] button'));
+        expect(buttonName('brand')).toBe('Brand #ff0000');
+        expect(buttonName('born')).toMatch(/^Born \S.*1985/);
     });
 
     it('an empty schema renders no fields and a valid form', async () => {
@@ -265,7 +272,7 @@ describe('T-2 value', () => {
         expect(controlIn('cv', FileUploadComponent)[0].files()).toEqual([]);
     });
 
-    it('a value missing keys is filled from defaults; keys the schema lacks are dropped once on a schema switch', async () => {
+    it('a value missing keys, at creation or written later, is filled from defaults; keys the schema lacks are dropped once on a schema switch', async () => {
         const host = await render(JOB_APPLICATION, { firstName: 'Ada', legacy: 'x' });
         expect(host.value()).toMatchObject({ firstName: 'Ada', yearsExperience: 3, legacy: 'x' });
         const emissions: FormValue[] = [];
@@ -274,6 +281,10 @@ describe('T-2 value', () => {
         await settle();
         expect(host.value()).toEqual({ firstName: 'Ada', age: 30 });
         expect(emissions).toEqual([{ firstName: 'Ada', age: 30 }]);
+
+        host.value.set({ firstName: 'Grace' });
+        await settle();
+        expect(host.value()).toEqual({ firstName: 'Grace', age: 30 });
     });
 });
 
@@ -556,18 +567,31 @@ describe('T-7 steps', () => {
         await settle();
         expect(fieldOf('note')).not.toBeNull();
         expect(stepStatus()).toBe('');
+
+        // A key named after an Object.prototype member (here on a valid step) is not an error: submit goes to the step that has one.
+        await render({ version: 1, steps: [
+            { title: 'Builder', nodes: [{ kind: 'field', key: 'constructor', type: 'text', label: 'Builder' }] },
+            { title: 'Budget', nodes: [{ kind: 'field', key: 'budget', type: 'number', label: 'Budget', validators: [{ kind: 'required' }] }] },
+        ] });
+        renderer().submit();
+        await settle();
+        expect(renderer().activeStep()).toBe(1);
     });
 
     it('a step with nothing to focus takes focus itself, so focus never falls to the page', async () => {
-        await render({
+        const host = await render({
             version: 1,
             steps: [
-                { title: 'Name', nodes: [{ kind: 'field', key: 'name', type: 'text', label: 'Name' }] },
+                // A key named after an Object.prototype member is a field like any other: it does not block the step.
+                { title: 'Name', nodes: [{ kind: 'field', key: 'constructor', type: 'text', label: 'Name' }] },
                 { title: 'Done', nodes: [{ kind: 'text', text: 'Review and send.' }] },
             ],
         });
         await press('form-renderer-next');
         expect(document.activeElement).toBe(root().querySelector('[data-slot="form-renderer-nodes"]'));
+        renderer().submit();
+        await settle();
+        expect(host.submitted).toHaveLength(1);
     });
 });
 

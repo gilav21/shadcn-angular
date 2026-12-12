@@ -397,6 +397,7 @@ describe('T-12 validateFormSchema (unit)', () => {
                         { kind: 'field', key: 'notes', type: 'textarea', label: 'Notes', visibleWhen: { type: 'group', combinator: 'and', rules: [{ type: 'group', combinator: 'or', rules: [{ type: 'condition', field: 'nickname', operator: 'isNotEmpty' }] }] } },
                         { kind: 'field', key: 'isbn', type: 'text', label: 'ISBN', validators: [{ kind: 'custom', name: 'isbn' }, { kind: 'between' }] },
                         { kind: 'section', columns: 6, nodes: [{ kind: 'banner' }] },
+                        { kind: 'field', key: '__proto__', type: 'text', label: 'Prototype', validators: [{ kind: 'required' }] },
                     ],
                 },
             ],
@@ -414,6 +415,7 @@ describe('T-12 validateFormSchema (unit)', () => {
             { path: 'steps[1].nodes[7].validators[1].kind', code: 'unknownValidator' },
             { path: 'steps[1].nodes[8].columns', code: 'invalidLayout' },
             { path: 'steps[1].nodes[8].nodes[0].kind', code: 'unknownNodeKind' },
+            { path: 'steps[1].nodes[9].key', code: 'reservedKey' },
         ]);
     });
 

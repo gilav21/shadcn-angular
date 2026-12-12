@@ -40,9 +40,15 @@ export interface RuleSuggestions {
 
 const DEFAULT_COUNT = 3;
 
-/** The occurrence placed at another time, or with another key of the dimension. */
+/** The occurrence placed at another time. */
 const at = <T>(occurrence: Occurrence<T>, start: number): Occurrence<T> => ({ ...occurrence, start, end: start + occurrence.end - occurrence.start });
-const withKey = <T>(occurrence: Occurrence<T>, dimension: string, key: string): Occurrence<T> => ({ ...occurrence, dimensions: { ...occurrence.dimensions, [dimension]: [key] } });
+
+/** The occurrence with `key` in place of the refused one; its other keys of the dimension stay, so the fix is judged as it would be applied. */
+function withKey<T>(occurrence: Occurrence<T>, dimension: string, refused: string | undefined, key: string): Occurrence<T> {
+    const current = keysIn(occurrence, dimension);
+    const swapped = refused !== undefined && current.includes(refused) ? current.map(each => (each === refused ? key : each)) : [key];
+    return { ...occurrence, dimensions: { ...occurrence.dimensions, [dimension]: swapped } };
+}
 
 /**
  * Up to `n` fixes of each kind for a change a level refused or questioned:
@@ -83,10 +89,13 @@ function nearestTimes<T>(options: SuggestFixesOptions<T>, dimension: string, oth
     const { state, occurrence } = options;
     const keys = keysIn(occurrence, dimension);
     if (keys.length === 0) return [];
-    const slots = findFreeSlots({
-        occurrences: others, dimension, keys, duration: (occurrence.end - occurrence.start) / MINUTE, range: options.range ?? state.options.range,
+    const length = (occurrence.end - occurrence.start) / MINUTE;
+    // findFreeSlots needs a length; a zero-length item (a deadline) is probed by its first minute, and its slots are its instants.
+    const probed = findFreeSlots({
+        occurrences: others, dimension, keys, duration: length > 0 ? length : 1, range: options.range ?? state.options.range,
         zone: state.options.zone, windows: options.windows, markings: options.markings, step: options.step, mode: 'all',
     });
+    const slots = length > 0 ? probed : probed.map(slot => ({ ...slot, end: slot.start }));
     const near = slots.map(slot => ({ slot, distance: Math.abs(slot.start - occurrence.start) }));
     near.sort((a, b) => a.distance - b.distance);
     const ranked: { slot: FreeSlot; distance: number; cost: number }[] = [];
@@ -105,7 +114,7 @@ function freeKeys<T>(options: SuggestFixesOptions<T>, dimension: string, others:
     const candidates = options.keys ?? state.options.keys?.(dimension, state.options.range) ?? [];
     const keys = candidates.filter(key => !current.has(key));
     const free = keysFreeAt({ occurrences: others, dimension, keys, zone: state.options.zone, windows: options.windows, markings: options.markings }, occurrence);
-    const ranked = free.map(key => ({ key, ...judge(withKey(occurrence, dimension, key)) })).filter(each => !each.refused);
+    const ranked = free.map(key => ({ key, ...judge(withKey(occurrence, dimension, options.violation.key, key)) })).filter(each => !each.refused);
     ranked.sort((a, b) => a.cost - b.cost || compareKeys(a.key, b.key));
     return ranked.map(({ key }) => key);
 }

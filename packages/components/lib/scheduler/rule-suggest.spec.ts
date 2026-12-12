@@ -118,5 +118,13 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         const unassigned = { ...occurrence, dimensions: { doctor: [] } };
         expect(suggestFixes({ state, occurrence: unassigned, violation: refused.refusedBy[0], range: day })).toEqual({ times: [], keys: ['dr-c', 'dr-b'] });
         expect(suggestFixes({ state: clinicState([blocking]), occurrence, violation: refused.refusedBy[0], range: day }).keys).toEqual([]);
+        // A visit two doctors share swaps only the refused one: with dr-b also full at 09:05, no other doctor for dr-a fixes it.
+        const shared = { ...occurrence, dimensions: { doctor: ['dr-a', 'dr-b'] } };
+        const fullB = clinicState([blocking], [...CLINIC_APPOINTMENTS, visit('b1', 'dr-b', 7, 9), visit('b2', 'dr-b', 7, 9)], { keys: doctors });
+        expect(suggestFixes({ state: fullB, occurrence: shared, violation: refused.refusedBy[0], keys: ['dr-c', 'dr-d'], range: day }).keys).toEqual([]);
+        expect(suggestFixes({ state: clinicState([blocking]), occurrence: shared, violation: refused.refusedBy[0], keys: ['dr-c', 'dr-d'], range: day }).keys).toEqual(['dr-c', 'dr-d']);
+        // A zero-length item (a deadline) is offered instants.
+        const instant = { ...occurrence, end: occurrence.start };
+        expect(suggestFixes({ state, occurrence: instant, violation: refused.refusedBy[0], n: 2, range: day }).times.map(slot => [slot.start, slot.end])).toEqual([[jerusalem(7, 8, 30), jerusalem(7, 8, 30)], [jerusalem(7, 10), jerusalem(7, 10)]]);
     });
 });

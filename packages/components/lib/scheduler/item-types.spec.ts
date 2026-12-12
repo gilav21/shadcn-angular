@@ -125,6 +125,9 @@ describe('item types', () => {
         // Keys that are not fields of the form are not written.
         const edited = applyFormValue(shift, { workerId: 'w09', breakMin: 15, wardId: 'ward-c' }, shiftType, shiftAdapter, ROSTER_ZONE);
         expect(edited).toEqual({ ...shift, workerId: 'w09', breakMin: 15 });
+        // A field named after an Object.prototype member is written only when the form value holds it.
+        const site = { ...shiftType, form: { version: 1, nodes: [{ kind: 'field', key: 'constructor', type: 'text', label: 'Constructor' }] } };
+        expect(applyFormValue(shift, {}, site, shiftAdapter, ROSTER_ZONE)).toEqual(shift);
     });
 
     it('T-7: custom toFormValue / fromFormValue hooks map anything else', () => {

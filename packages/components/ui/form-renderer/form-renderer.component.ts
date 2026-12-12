@@ -232,7 +232,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         if (compiled === null) return;
         untracked(() => this.normalize(compiled));
     });
-    /** Controls that cannot be cleared (radio, file, tags) follow an outside write only when rebuilt. */
+    /** An outside write is filled from defaults; controls that cannot be cleared (radio, file, tags) follow it only when rebuilt. */
     protected readonly rebuildOnOutsideWrite = effect(() => {
         const value = this.value();
         // An equal copy (a store, a spread in a valueChange handler) is not a new value: rebuilding would drop focus.
@@ -242,7 +242,13 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         }
         const first = this.produced === undefined;
         this.produced = value;
-        if (!first) untracked(() => this.rebuilds.update((count) => count + 1));
+        if (first) return;
+        untracked(() => {
+            // A later outside write is filled from defaults as the first value is; the schema effect alone never sees it.
+            const compiled = this.compiled();
+            if (compiled !== null) this.normalize(compiled);
+            this.rebuilds.update((count) => count + 1);
+        });
     });
     protected readonly reportValidity = effect(() => {
         const valid = this.valid();
@@ -333,7 +339,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         this.markAllTouched();
         if (!this.valid()) {
             const errors = this.errors();
-            const firstStep = this.stepKeys().findIndex((keys) => keys.some((key) => key in errors));
+            const firstStep = this.stepKeys().findIndex((keys) => keys.some((key) => Object.hasOwn(errors, key)));
             if (firstStep >= 0 && firstStep !== this.activeStep()) {
                 this.step.set(firstStep);
                 this.stepStatus.set(this.stepText(firstStep));
@@ -384,7 +390,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     private checkFields(keys: readonly string[]): boolean {
         for (const key of keys) this.touchField(key);
         const errors = this.errors();
-        const invalid = keys.filter((key) => key in errors).length;
+        const invalid = keys.filter((key) => Object.hasOwn(errors, key)).length;
         if (invalid > 0) this.reportErrors(invalid);
         return invalid === 0;
     }

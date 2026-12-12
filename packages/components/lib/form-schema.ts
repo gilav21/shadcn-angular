@@ -191,6 +191,7 @@ export type FormSchemaIssueCode =
     | 'unknownNodeKind'
     | 'missingKey'
     | 'duplicateKey'
+    | 'reservedKey'
     | 'unknownType'
     | 'unknownValidator'
     | 'unknownRuleField'
@@ -512,16 +513,6 @@ export interface FormFieldState {
 }
 
 /**
- * Each field's visibility, enabled and required state for `value`.
- *
- * Visibility is resolved on demand, depth first: a rule reads its fields
- * through `read`, which reports a hidden field as `undefined`, so hiding one
- * field collapses every rule that depends on it ("employed" off hides
- * "remote", which hides "country", whatever "remote" still holds). A cycle —
- * which `validateFormSchema` reports — fails open: the field being resolved
- * counts as visible instead of recursing forever.
- */
-/**
  * The reader every rule evaluates through: a field's value while it is
  * visible, `undefined` while it is hidden. Exported so a renderer building one
  * `computed()` per field uses the very same rule as {@link evaluateFormState}.
@@ -539,6 +530,16 @@ export function fieldRuleState(field: CompiledFormField, visible: boolean, read:
     };
 }
 
+/**
+ * Each field's visibility, enabled and required state for `value`.
+ *
+ * Visibility is resolved on demand, depth first: a rule reads its fields
+ * through `read`, which reports a hidden field as `undefined`, so hiding one
+ * field collapses every rule that depends on it ("employed" off hides
+ * "remote", which hides "country", whatever "remote" still holds). A cycle —
+ * which `validateFormSchema` reports — fails open: the field being resolved
+ * counts as visible instead of recursing forever.
+ */
 export function evaluateFormState(compiled: CompiledFormSchema, value: FormValue): ReadonlyMap<string, FormFieldState> {
     const visible = new Map<string, boolean>();
     const resolving = new Set<string>();
@@ -1121,6 +1122,8 @@ function checkField(located: Located<FormFieldNode>, firstPath: ReadonlyMap<stri
     checkType(located, env);
     if (typeof node.key !== 'string' || node.key === '') {
         env.report(`${path}.key`, 'missingKey', 'Every field needs a non-empty key — it names the field in the form value.');
+    } else if (node.key === '__proto__') {
+        env.report(`${path}.key`, 'reservedKey', 'Key "__proto__" cannot name a field: writing it into an object replaces the prototype instead of storing a value — rename the field.');
     } else if (firstPath.get(node.key) !== path) {
         env.report(`${path}.key`, 'duplicateKey', `Key "${node.key}" is already used by ${firstPath.get(node.key)} — give every field a unique key.`);
     }
