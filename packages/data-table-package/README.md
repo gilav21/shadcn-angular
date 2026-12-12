@@ -113,6 +113,34 @@ export class SalesComponent {
 
 Each is optional — add only the attributes you want.
 
+## Advanced filter and the query builder
+
+`[enableAdvancedFilter]="true"` adds a Filter button that opens a
+`ui-query-builder` over your columns. `[(advancedFilter)]` holds the tree as a
+`QueryGroup`; set a column's `filterType` (and `filterOptions` for a `select`)
+to choose how it compares. The package also exports the builder itself
+(`QueryBuilderComponent`), the query model (`QueryGroup`, `QueryField`, …), the
+evaluator (`evaluateQuery`, `compileQuery`) and the server exporters (`toSql`,
+`toMongo`, `toJsonLogic`), so a server can apply the same filter.
+
+The main entry loads every compiled component and so needs Angular. Server
+code imports the query model from the `query` entry instead, which has no
+dependencies at all and runs in plain Node:
+
+```ts
+import { toSql, type QueryGroup } from '@gilav21/shadcn-angular-data-table/query';
+```
+
+Pass the fields the server allows: each exporter refuses a condition on any
+other field (`QueryFieldError`), so a posted filter cannot read a column you
+did not declare. An empty list allows no field; only `toJsonLogic` called
+without a list reads every field as untyped text.
+
+`evaluateQuery` reads `record[field]` by default, while the table reads a
+column's dot path (`customer.name`) and its `accessorFn`. On the server, pass a
+`getValue` that resolves the same paths; a column filtered through an
+`accessorFn` has no field a server can read by name.
+
 ## Locale, RTL and density
 
 `[locale]` is set per table instance, and RTL follows the document direction.

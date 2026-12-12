@@ -13,7 +13,7 @@
  */
 import path from 'node:path';
 
-import { PACKAGE_IDS, PACKAGE_NAMES, isPackageId, type PackageId } from './stage-package-lib.js';
+import { PACKAGE_ANGULAR_FREE_ENTRY, PACKAGE_IDS, PACKAGE_NAMES, isPackageId, moduleSpecifiers, type PackageId } from './stage-package-lib.js';
 
 // ── T-6: the parsers must stay lazy ────────────────────────────────────────
 
@@ -216,6 +216,28 @@ export function checkPackedManifest(id: PackageId, manifest: PackedManifest): vo
     }
 }
 
+/**
+ * Throws unless the package's Angular-free entry (`PACKAGE_ANGULAR_FREE_ENTRY`)
+ * is exported and its bundle imports nothing outside itself — the promise the
+ * README makes to server code that has no Angular installed.
+ */
+export function checkAngularFreeEntry(id: PackageId, manifest: PackedManifest, sources: BundleSources): void {
+    const entry = PACKAGE_ANGULAR_FREE_ENTRY[id];
+    if (!entry) return;
+    if (!manifest.exports?.[`./${entry.name}`]) {
+        throw new Error(`[package-build] ${id}: the "./${entry.name}" export is missing — server code could not import it.`);
+    }
+    const bundle = entryBundleName(id).replace(/\.mjs$/, `-${entry.name}.mjs`);
+    const source = sources.get(bundle);
+    if (source === undefined) {
+        throw new Error(`[package-build] ${id}: no ${bundle} bundle was built for the "${entry.name}" entry.`);
+    }
+    const imports = moduleSpecifiers(source);
+    if (imports.length > 0) {
+        throw new Error(`[package-build] ${id}: the "${entry.name}" entry must load without Angular, but imports ${imports.join(', ')}.`);
+    }
+}
+
 // ── Entry contract ─────────────────────────────────────────────────────────
 
 /**
@@ -322,8 +344,11 @@ export function buildPackage(id: PackageId, fx: BuildEffects): string {
     fx.compileStyles(id);
     fx.ngBuild(id);
 
-    checkLazyChunks(id, id === 'rte' ? fx.readBundles(id) : new Map(), fx.fesmLabel(id));
-    checkPackedManifest(id, fx.readPackedManifest(id));
+    const bundles = fx.readBundles(id);
+    checkLazyChunks(id, bundles, fx.fesmLabel(id));
+    const manifest = fx.readPackedManifest(id);
+    checkPackedManifest(id, manifest);
+    checkAngularFreeEntry(id, manifest, bundles);
 
     fx.ensurePacksDir();
     const packed = parsePackOutput(fx.pack(id));

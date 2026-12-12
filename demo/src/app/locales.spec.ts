@@ -30,7 +30,7 @@ const dictionaries = Object.entries(modules).flatMap(([file, mod]) =>
  * key once its translations land.
  */
 const UNTRANSLATED_OPTIONAL_KEYS: Readonly<Record<string, readonly string[]>> = {
-  DATA_TABLE_LOCALES: ['rangeCount', 'rangeSum', 'rangeAvg', 'rangeMin', 'rangeMax', 'rangeChart', 'nlFilterPlaceholder', 'advancedFilter'],
+  DATA_TABLE_LOCALES: ['rangeCount', 'rangeSum', 'rangeAvg', 'rangeMin', 'rangeMax', 'rangeChart', 'nlFilterPlaceholder'],
 };
 
 /** `code` and `rtl` describe the locale rather than translate anything, and some dictionaries omit them. */

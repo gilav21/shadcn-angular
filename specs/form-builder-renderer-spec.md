@@ -1,0 +1,369 @@
+# Form Builder — Schema & Renderer — Spec
+
+> # 🛑 STOP — READ BEFORE ANY WORK
+>
+> **This spec depends on:** `query-builder-spec.md`
+>
+> **Before writing any code, verify each prerequisite is complete** by checking
+> its Completion Log — every task row must show a review score ≥ 91.
+>
+> **If any prerequisite is incomplete: STOP IMMEDIATELY. Do not start. Do not
+> work around it. Do not implement the prerequisite yourself.** Alert the user
+> that this spec is blocked, name the missing prerequisite, and end your turn.
+>
+> Why the dependency: conditional rules (`visibleWhen`, `enabledWhen`,
+> `requiredWhen`) are `QueryGroup`s evaluated with `evaluateQuery` from
+> `lib/query.ts`, which that spec creates. Building a second evaluator here is
+> exactly the drift that spec exists to remove.
+
+**Status:** not started
+**Scope:** the versioned JSON **form schema**, its pure validation/evaluation
+library, and `ui-form-renderer`, which turns a schema into a working,
+accessible form built from the library's own controls. The visual designer is
+`form-builder-designer-spec.md`.
+**Source plan:** `specs/ideas-backlog-2026-08-19.md` §1 Tier A item 3;
+maintainer decision 2026-12-04: **Signal Forms first, Reactive Forms too.**
+
+---
+
+## 0. What already exists (verified 2026-12-04)
+
+| Claim | Verified state |
+|---|---|
+| A form builder / dynamic form exists | ⚠️ **No.** No `FormGroup` factory or schema-driven renderer in `ui/` or `lib/`. Nearest: the RTE actions addon's field schema (`ui/rich-text-editor/addons/actions/rich-text-actions.types.ts:19-32`, renders native inputs, not ui-* controls, no Angular forms); data-table `editType` (inline cell editing only); page-builder `InputDefinition` (property editor only). |
+| "page-builder proves the architecture" | ✅ Partly reusable. `UiComponentOutletDirective` (`ui/component-outlet.directive.ts`: `[uiComponentOutlet]` Type + `inputs` + `outputs` record, `setInput`, outputs subscribed) is generic and is what the renderer uses for custom field types. `ComponentMeta`/`InputDefinition` (`lib/page-builder.types.ts:3-54`) and `reflectComponentType` inference (`page-builder.component.ts:558-614`) are reusable *patterns* for the designer. Grid geometry (bento-grid, x/y/cols/rows) is **not** relevant to forms. |
+| `ui-field` wires labels and errors | ⚠️ Partly. `ui-field` provides `FIELD_CONTEXT` and finds `@ContentChild(NgControl)`; controls do **not** consume the context; `ui-field-label` needs a manual `for` (`sub/field-label.component.ts:29-30`); `describedBy()` must be bound by hand; `ui-field-auto-errors` reads `AbstractControl` only (Reactive/template forms), not Signal Forms. The renderer wires ids, `for`, `aria-describedby` and `aria-invalid` itself and shows errors with `ui-field-error`. Default messages: `ui/field/field.locales.ts:15-36` (required, minlength, maxlength, min, max, email, pattern, minWords). |
+| Controls are Signal-Forms compliant | ✅ 19 controls have `value`/`checked = model()` + CVA (autocomplete, checkbox, color-picker, currency-input, duration-input, input-group-input, input-otp, input, number-input, phone-input, radio-group, rating, select, signature-pad, slider, switch, textarea, time-picker, toggle-group). ⚠️ CVA-only, no model: `date-picker` (`date` input + `dateChange`), `chip-list` (`writeValue(string[])`, `chipAdded/chipRemoved`), `native-select`, `tree-select`. ⚠️ Neither: `file-upload` (`filesChange`), `toggle`, `calendar`. `ui-select` has **no multi-select mode**. |
+| Data-described validators exist | ⚠️ **No.** Nothing serializable. |
+| Angular 20 safety | ✅ `signal-forms/angular20-safety.spec.ts` fails if shipped code imports `@angular/forms/signals`. The renderer must stay structural (a `value` model) and **never** import that module. `@angular/forms` (reactive) imports are allowed. |
+| Multi-step | ✅ `ui-stepper` exists (`activeStep = model(0)`). |
+
+---
+
+## 1. Product Manager section
+
+### 1.1 Business logic
+
+A **form schema** is plain JSON describing fields, layout (sections, columns,
+steps), validation (as data) and conditional rules. `ui-form-renderer` renders
+it with the library's controls, owns the form's value and validation state, and
+emits a typed submission. It plugs into **Signal Forms** (it *is* a
+`FormValueControl` — its `value` is a `model()`), into **Reactive Forms** (it
+implements `ControlValueAccessor`, and `formSchemaValidator(schema)` makes the
+parent control's validity follow the schema), or works standalone via outputs.
+
+Because schemas are data, they can be stored in a database, edited by
+non-developers in the designer (next spec), versioned, and rendered on any
+page — the same model page-builder/page-renderer gives for layouts.
+
+### 1.2 Why the customer wants this
+
+Admin back-offices, surveys, onboarding flows, insurance/claims and any
+"configurable form" product need forms defined at runtime. Today Angular teams
+use Formly (its own field wrappers per UI kit; no Signal Forms; an extra
+dependency) or hand-code every form. Neither produces forms that look like the
+rest of a shadcn-angular app, and Formly's custom-wrapper story is the
+"customization nightmare" this library was created to escape.
+
+### 1.3 Use cases — definition of done
+
+| ID | Use case |
+|---|---|
+| UC-1 | A developer passes `[schema]` and gets a rendered form: each field shows the right library control with label, description, placeholder and default value. |
+| UC-2 | Built-in field types map to controls: `text`/`email`/`url`/`password` → `ui-input`, `textarea` → `ui-textarea`, `number` → `ui-number-input`, `currency` → `ui-currency-input`, `phone` → `ui-phone-input`, `date` → `ui-date-picker`, `time` → `ui-time-picker`, `duration` → `ui-duration-input`, `select` → `ui-select`, `radio` → `ui-radio-group`, `checkbox` / `switch` → `ui-checkbox` / `ui-switch`, `checkboxes` (multi) → a `ui-checkbox` list, `tags` → `ui-chip-list`, `slider`, `rating`, `color`, `otp`, `signature`, `file` → `ui-file-upload`, `toggle-group`; plus non-input nodes `heading`, `text` (static paragraph), `divider`. |
+| UC-3 | `[(value)]` holds a `Record<string, unknown>` keyed by field `key` with correctly typed values (numbers as numbers, dates as ISO date strings, files as `File[]`); writing `value` from outside updates the controls. |
+| UC-4 | Validation as data: `required`, `minLength`, `maxLength`, `min`, `max`, `pattern` (+ message), `email`, `url`, `minItems`, `maxItems`, and named custom validators supplied via `[validators]`; errors show under the field after touch or submit, with messages from the field locale or the schema's `message` override, and `valid()` / `errors()` reflect them. |
+| UC-5 | Conditional logic: `visibleWhen`, `enabledWhen`, `requiredWhen` (`QueryGroup` over other fields' values) update live; hidden fields are skipped by validation and excluded from the submitted value unless `keepHiddenValues`. |
+| UC-6 | Layout: `section` nodes render as a `fieldset` with legend and 1–4 responsive columns (`span` per field); `steps` render through `ui-stepper` with per-step validation before Next. |
+| UC-7 | Submitting (button or Enter in a single-line input) with errors focuses the first invalid field and announces the error count; with no errors emits `formSubmit(value)`. `reset()` restores defaults; `markAllTouched()` shows all errors. |
+| UC-8 | **Signal Forms:** `<ui-form-renderer [formField]="f.profile" [schema]="s" />` works against a Signal Forms `form()` (the renderer is a structural `FormValueControl`); `validateFormValue(schema, value)` can be called inside a Signal Forms `validate()` to surface schema errors on the parent field. No shipped file imports `@angular/forms/signals` (the Angular-20 safety test stays green). |
+| UC-9 | **Reactive Forms:** `<ui-form-renderer [formControl]="ctrl" [schema]="s" />` binds through CVA; `new FormControl(initial, formSchemaValidator(s))` makes `ctrl.valid` follow the schema. |
+| UC-10 | `validateFormSchema(schema)` reports schema mistakes before render — duplicate keys, unknown types, rules referencing unknown or later-hidden fields, `min > max`, invalid regex, unsupported `version` — with paths (`steps[1].nodes[3].key`); the renderer shows a dev-mode error panel instead of crashing. |
+| UC-11 | Accessibility: every control has a programmatic label (`for`/`id`), description and error linked via `aria-describedby`, `aria-invalid` and `aria-required`; required marker is not colour-only; error summary is announced; full keyboard use. |
+| UC-12 | Text in the schema may be a string or a `{ [locale]: string }` map, resolved by the renderer's `locale` (fallback `en`, then first key); RTL locales mirror the layout. |
+| UC-13 | **Custom mode:** `[fieldTypes]` registers custom types (`{ type, component, valueBinding, defaultValue? }`) rendered through `UiComponentOutletDirective`; `<ng-template uiFormField="rating" let-ctx>` overrides rendering of any type with a template (`ctx.value`, `ctx.setValue`, `ctx.errors`, `ctx.id`, `ctx.describedBy`); `<ui-form-renderer-actions>` replaces the submit/reset buttons. |
+| UC-14 | Responsive: columns collapse to one below `sm`; at 320 px nothing overflows; touch targets ≥ 44 px (inherited from controls); density via `--density-form`. |
+| UC-15 | Performance: a 200-field schema with 50 conditional rules renders < 150 ms p95 and a keystroke re-evaluates rules/validation < 8 ms p95 (only dependent fields recompute). |
+
+### 1.4 Explicitly out of scope
+
+- The visual designer (next spec).
+- Async validators / server validation (consumer handles via `errors` input of
+  `FormValueControl` or reactive async validators on the parent).
+- Calculated fields / formulas, repeating groups (arrays of sub-forms), file
+  upload transport, autosave, i18n of user-entered option values beyond
+  `LocalizedText`.
+- JSON Schema (draft 2020-12) import/export — follow-up; record demand in log.
+- Rich text field built-in (heavy closure); register via UC-13 instead.
+
+---
+
+## 2. QA section — tests are written FIRST
+
+> **The agent must write every test in this section before writing any
+> implementation code.**
+
+Real-shaped schemas committed under `ui/form-renderer/__fixtures__/`: a
+**job application** (personal details section, 2 columns, phone, date of
+birth, file upload for CV, `checkboxes` skills, conditional "visa needed?" →
+visa type), a **3-step insurance claim** (steps, currency, date, conditional
+required fields), and a **Hebrew** contact form with `LocalizedText`.
+
+### 2.1 Traceability
+
+| Test ID | Test name | Proves | Type |
+|---|---|---|---|
+| T-1 | `job application renders every field with the mapped control, label, description, placeholder, default` | UC-1, UC-2 | component |
+| T-2 | `value is typed per field type and external writes update controls` | UC-3 | component |
+| T-3 | `validateFormValue: each validator kind, custom named validator, message precedence (schema > locale)` | UC-4 | unit |
+| T-4 | `errors appear after touch/submit only, aria-invalid set, valid()/errors() match validateFormValue` | UC-4, UC-11 | component |
+| T-5 | `visa type appears only when visa needed; hidden values excluded unless keepHiddenValues; requiredWhen toggles required` | UC-5 | component |
+| T-6 | `section columns render side by side ≥ sm and stack < sm` (rects) ; `span` honoured | UC-6, UC-14 | browser |
+| T-7 | `3-step claim blocks Next on invalid step and submits on the last` | UC-6, UC-7 | component |
+| T-8 | `submit with errors focuses first invalid and announces count; valid submit emits formSubmit; reset; markAllTouched` | UC-7 | component |
+| T-9 | `Signal Forms: [formField] binding round-trips value; schema errors surface via validateFormValue in validate()` (test-only Angular 21 import) | UC-8 | component |
+| T-10 | `angular20-safety stays green` (existing test — must include the new files in its scan; verify the count rose) | UC-8 | unit |
+| T-11 | `Reactive Forms: [formControl] binding round-trips; formSchemaValidator drives ctrl.valid` | UC-9 | component |
+| T-12 | `validateFormSchema reports each mistake class with a path; renderer shows the dev panel instead of throwing` | UC-10 | unit + component |
+| T-13 | `label for/id, aria-describedby lists description + error ids, aria-required, error summary live region` | UC-11 | component |
+| T-14 | `he: LocalizedText resolves, fallback chain, layout mirrored` | UC-12 | browser |
+| T-15 | `custom field type via component (outlet) and via template; custom actions slot` | UC-13 | component |
+| T-16 | `320px no overflow; --density-form changes gaps (computed style)` | UC-14 | browser |
+| T-17 | `perf: 200 fields / 50 rules render and keystroke budgets` (best of 3, logged) | UC-15 | browser, measured |
+| T-18 | Storybook: each fixture, every field type, errors shown, RTL, dark, custom types — axe clean | all | a11y |
+| T-19 | e2e harness `e2e/harness/form-renderer/` — consumer install; fill the job application incl. conditional field; submit; see value | UC-1, UC-5, UC-7 | e2e |
+
+### 2.2 Edge cases
+
+Empty schema; one field; field key with dots/unicode (keys are opaque strings,
+no path semantics); `defaultValue` of wrong type (reported by
+`validateFormSchema`); a rule referencing itself; a hidden required field;
+`pattern` with flags; `min`/`max` on dates; file field `maxItems`; switching
+`schema` at runtime (value keys not in the new schema are dropped and
+`valueChange` emitted once); disabled whole form (`disabled` input — also
+honoured from Signal Forms/Reactive disabled state).
+
+### 2.3 Coverage
+
+`lib/form-schema*.ts` 100%; `ui/form-renderer/**` ≥ 95% lines.
+
+### 2.4 Mutation check (before Done)
+
+Validate hidden fields; keep hidden values on submit; evaluate `visibleWhen`
+against the *previous* value; drop `aria-describedby` error id; coerce number
+fields to strings; import `@angular/forms/signals` in a shipped file (the
+safety test must catch it); skip per-step validation on Next.
+
+---
+
+## 3. Architecture section
+
+### 3.1 Usability — public API
+
+**Simple mode**
+
+```html
+<ui-form-renderer [schema]="schema" [(value)]="answers" (formSubmit)="save($event)" />
+```
+
+```ts
+schema: FormSchema = {
+  version: 1,
+  nodes: [
+    { kind: 'field', key: 'name', type: 'text', label: 'Full name', validators: [{ kind: 'required' }] },
+    { kind: 'field', key: 'email', type: 'email', label: 'Email', validators: [{ kind: 'required' }, { kind: 'email' }] },
+    { kind: 'field', key: 'needsVisa', type: 'switch', label: 'Do you need a visa?' },
+    { kind: 'field', key: 'visaType', type: 'select', label: 'Visa type',
+      options: [{ value: 'h1b', label: 'H-1B' }, { value: 'o1', label: 'O-1' }],
+      visibleWhen: { type: 'group', combinator: 'and', rules: [
+        { type: 'condition', field: 'needsVisa', operator: 'isTrue' } ] } },
+  ],
+};
+```
+
+**Signal Forms**
+
+```ts
+model = signal({ profile: {} as FormValue });
+f = form(this.model, p => validate(p.profile, ({ value }) => schemaErrors(validateFormValue(this.schema, value()))));
+```
+
+```html
+<ui-form-renderer [formField]="f.profile" [schema]="schema" />
+```
+
+(`schemaErrors` is a 3-line adapter shown in the docs, living in the
+consumer's code — the library never imports `@angular/forms/signals`.)
+
+**Reactive Forms**
+
+```ts
+profile = new FormControl<FormValue>({}, formSchemaValidator(this.schema));
+```
+
+```html
+<ui-form-renderer [formControl]="profile" [schema]="schema" />
+```
+
+**Custom mode**
+
+```html
+<ui-form-renderer [schema]="schema" [fieldTypes]="[ratingType]" [validators]="{ isbn: isbnCheck }">
+  <ng-template uiFormField="text" let-ctx>   <!-- override every text field -->
+    <ui-input-group>…<input uiInputGroupInput [id]="ctx.id" [value]="ctx.value" (input)="ctx.setValue($any($event.target).value)" /></ui-input-group>
+  </ng-template>
+  <ui-form-renderer-actions>
+    <ui-button type="submit">Send application</ui-button>
+  </ui-form-renderer-actions>
+</ui-form-renderer>
+```
+
+Types (`lib/form-schema.ts`): `FormSchema { version: 1; title?; description?;
+nodes?: FormNode[]; steps?: FormStep[] }` (exactly one of `nodes`/`steps`),
+`FormNode = FormFieldNode | FormSectionNode | FormStaticNode`,
+`FormFieldNode { kind: 'field'; key; type: FormFieldType; label;
+description?; placeholder?; defaultValue?; options?; props?: Record<string,
+unknown>; validators?: FormValidatorSpec[]; span?: 1|2|3|4; visibleWhen?;
+enabledWhen?; requiredWhen?: QueryGroup }`, `FormSectionNode { kind: 'section';
+title?; description?; columns?: 1|2|3|4; nodes }`, `FormStaticNode { kind:
+'heading' | 'text' | 'divider'; text? }`, `FormStep { title; description?;
+nodes }`, `FormValidatorSpec`, `LocalizedText = string | Record<string,
+string>`, `FormValue = Record<string, unknown>`, `FormErrors = Record<string,
+FormFieldError[]>`, `FormFieldTypeDefinition`. Functions:
+`validateFormSchema`, `validateFormValue`, `defaultFormValue`,
+`visibleFieldKeys`, `formSchemaValidator` (in `lib/form-schema-reactive.ts`,
+imports `@angular/forms` only).
+
+Component inputs: `schema`, `value = model<FormValue>()`, `disabled`,
+`fieldTypes`, `validators`, `keepHiddenValues = false`, `submitLabel`,
+`showReset = false`, `locale`, `class`. Outputs: `formSubmit`,
+`validityChange`. Signals: `valid()`, `errors()`. Methods: `submit()`,
+`reset()`, `markAllTouched()`, `focusFirstInvalid()`.
+
+### 3.2 Efficiency
+
+Per-field `computed()`s for visibility/enabled/required/errors that read only
+the value keys their rules/validators reference (dependency extraction from
+each `QueryGroup` at schema-compile time), so a keystroke in one field
+re-evaluates only its dependents (UC-15 budgets).
+
+### 3.3 DX
+
+- Start: `schema` + `(formSubmit)`; everything else optional.
+- Dev-mode error panel (UC-10) lists schema problems with paths and fixes.
+- Type `FormFieldType` is a union of built-ins plus `(string & {})` so custom
+  types autocomplete without losing extensibility.
+- Docs: "Store forms in your database", "Signal Forms", "Reactive Forms",
+  "Custom field types", "Conditional fields".
+
+### 3.4 Implementation options
+
+**Option 1 — Build an Angular `FormGroup` from the schema and render with
+`formControlName`.**
+Pros: familiar; `ui-field-auto-errors` works. Cons: Reactive-first, against the
+maintainer's Signal-Forms-first decision; hidden-field and conditional logic
+must sync two state trees; CVA-only controls only.
+
+**Option 2 — Renderer owns a signal value + pure validation library; bridges
+outward: structural `FormValueControl` (Signal Forms) + CVA + `ValidatorFn`
+(Reactive).**
+Pros: one source of truth; Signal Forms first without importing it (Angular 20
+safe); pure `validateFormValue` usable server-side too. Cons: we render
+errors ourselves (no `ui-field-auto-errors`) — small, and needed anyway for
+Signal Forms.
+
+**Option 3 — Build on Angular Signal Forms' `form()` internally.**
+Pros: native. Cons: imports `@angular/forms/signals` in shipped code — breaks
+Angular 20 consumers and the safety gate. Ruled out.
+
+**✅ Chosen: Option 2.**
+
+**Control binding sub-decision:** a per-type **binding descriptor** table —
+`{ component, valueInput: 'value', valueOutput: 'valueChange' }` for model
+controls; `{ component: DatePickerComponent, valueInput: 'date', valueOutput:
+'dateChange', toControl, fromControl }` for the CVA-only/no-model ones;
+`file-upload` via `filesChange`. Built-in types render with explicit templates
+(fast, typed, AOT-checked); custom types go through `UiComponentOutletDirective`
+with the same descriptor shape, so built-ins and customs share one contract.
+
+### 3.5 Files
+
+```text
+packages/components/lib/form-schema.ts (+ .spec.ts)            # types, validateFormSchema, validateFormValue, defaults, visibility
+packages/components/lib/form-schema-reactive.ts (+ .spec.ts)   # formSchemaValidator (imports @angular/forms only)
+packages/components/ui/form-renderer/
+  index.ts
+  form-renderer.component.ts / .html / .css
+  form-renderer.bindings.ts        # built-in type → control descriptors
+  form-renderer.directives.ts      # uiFormField template override
+  form-renderer.locales.ts         # 10 locales: submit/reset/error summary/step labels
+  form-renderer.component.spec.ts / .browser.spec.ts
+  form-renderer.stories.ts
+  __fixtures__/job-application.ts, insurance-claim.ts, contact-he.ts
+  sub/form-renderer-field.component.ts / .html
+  sub/form-renderer-section.component.ts / .html
+  sub/form-renderer-actions.component.ts
+packages/cli/src/registry/index.ts   # hand-authored entry 'form-renderer' (category: form)
+```
+
+Uses `ui-field` (+ label/description/error), `ui-stepper`, `ui-button`,
+`ui-separator`, and the controls in UC-2 — barrel imports only. Large closure
+by nature; record the `why form-renderer` size in the log and consider whether
+heavy controls (signature, file-upload, phone) should be opt-in addons
+(`form-renderer/media`, `…/advanced`) — **decide in task 1 and log the
+decision**, following `project_datatable-rte-addon-split` precedent.
+
+### 3.6 Risks
+
+| Risk | Mitigation |
+|---|---|
+| CVA-binding lag noted in `docs/signal-forms.md` (select/toggle-group model can lag when FormField binds through CVA) | renderer binds controls via their model/outputs directly, never through nested CVA; T-2 |
+| Closure size pulls every control | addon split decision in task 1 |
+| Rules referencing each other in cycles | `validateFormSchema` detects cycles (T-12) |
+| Field ids collide when two renderers are on a page | ids prefixed with a per-instance id |
+| Schema evolves | `version: 1` + `validateFormSchema` rejects unknown versions; migration function slot for v2 |
+
+---
+
+## 4. Task table (ordered = implementation order)
+
+| # | Task | Proves | Status | Completed | Score | Retrospective |
+|---|------|--------|--------|-----------|-------|---------------|
+| 1 | Decide + log closure/addon split; write failing T-3, T-12 (unit part); fixtures | UC-4, UC-10 | ⬜ Not started | — | — | — |
+| 2 | Implement `lib/form-schema.ts` (types, schema validation, value validation, defaults, visibility via `evaluateQuery`) | UC-4, UC-5, UC-10 | ⬜ Not started | — | — | — |
+| 3 | Write failing T-1, T-2, T-4, T-5, T-13; implement renderer core, bindings table, field/section subs | UC-1…UC-5, UC-11 | ⬜ Not started | — | — | — |
+| 4 | Write failing T-6…T-8; layout columns, steps, submit/reset/focus/summary | UC-6, UC-7 | ⬜ Not started | — | — | — |
+| 5 | Write failing T-9…T-11; Signal Forms structural contract, CVA, `formSchemaValidator`; extend angular20-safety scan | UC-8, UC-9 | ⬜ Not started | — | — | — |
+| 6 | Write failing T-14…T-16; LocalizedText, RTL, custom types/templates/actions, responsive/density | UC-12…UC-14 | ⬜ Not started | — | — | — |
+| 7 | Perf T-17; Storybook T-18; demo page; `e2e:scaffold -- form-renderer` + extend (T-19); `sync-registry --fix`; `docs:regen`; `docs/signal-forms.md` section; mutation check §2.4 | all | ⬜ Not started | — | — | — |
+
+## Definition of Done (per task)
+
+A task row may be marked ✅ Done only when **all** of these pass:
+
+1. **Fully tested** — every test named for this task is written and passing.
+2. **Fully covered** — no uncovered lines introduced in the files touched.
+3. **Zero lint errors** — `npm run lint` clean.
+4. **Zero SonarQube issues** — the **full server scan** (`npm run sonar:gate`
+   against `http://localhost:9000` — coverage re-measured unless the tree
+   fingerprint proves it current) run and clean on the changed code. eslint is NOT a substitute. If the token, server, or Docker
+   is unavailable, the task is **blocked, not done** — stop and tell the user.
+5. **Review gate ≥ 91** — invoke the `review-gate` skill and reach a score of
+   at least 91 from a fresh independent reviewer.
+
+Then, and only then, update this spec's task row with:
+
+- **Completed** — the date/time (`date +"%Y-%m-%d %H:%M"`).
+- **Score** — the review-gate score.
+- **Retrospective** — 1–2 sentences: what went well, and what to improve later.
+
+Marking a row Done without all five is a process violation, not a shortcut.
+
+> Wave note: in a parallel wave the agent runs `npm run sonar` while iterating;
+> the lead runs the single `npm run sonar:gate` on the integration branch.
+
+---
+
+## 5. Build log
+
+_(append-only; never delete entries)_

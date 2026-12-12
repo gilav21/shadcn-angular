@@ -1,0 +1,562 @@
+# Scheduler — Data Model, Item Types & Rules — Spec
+
+> # 🛑 STOP — READ BEFORE ANY WORK
+>
+> **This spec depends on:** `scheduler-time-and-recurrence-lib-spec.md`
+>
+> **Before writing any code, verify each prerequisite is complete** by checking
+> its Completion Log — every task row must show a review score ≥ 91.
+>
+> **If any prerequisite is incomplete: STOP IMMEDIATELY. Do not start. Do not
+> work around it. Do not implement the prerequisite yourself.** Alert the user
+> that this spec is blocked, name the missing prerequisite, and end your turn.
+
+**Status:** not started
+**Scope:** the pure, Angular-free core every scheduler view and editor builds
+on: the **adapter** that reads and writes the developer's own objects,
+**dimensions** (worker, room, teacher…), **item types** (shift, class,
+meeting… each with its own form and defaults), **markings** (shaded, blocked
+and occurrence-skipping periods), event **layout** (moved here from the time
+library), the **rules engine** that detects conflicts such as double-booking,
+and the typed **change requests** plus `applySchedulerChange`.
+**Source:** maintainer request 2026-12-04 (second message): *"Not only a simple
+scheduler… work-shift scheduling, yearly class scheduling, with their own
+fields and markings if two events collide by their terms (the same worker or
+professor scheduled in two places at the same time)… give them the bones with
+options to customize and extend. When I looked for something like that I had
+to use simple schedulers and force my data into their fields."*
+
+---
+
+## 0. Why this spec exists (the design shift it records)
+
+The first version of the scheduler specs (2026-12-04, morning) made
+`SchedulerEvent` **the** data model: a fixed interface with `title`,
+`location`, `attendees` and so on. That is the design the maintainer had to
+fight in other libraries. ⚠️ **Superseded by this spec:**
+
+| Before | After |
+|---|---|
+| Consumer maps their data into `SchedulerEvent` | Consumer keeps their own type `T`; an **adapter** says where start, end, zone, recurrence, type and dimensions live in `T` and how to write them back |
+| One kind of event | **Item types** (`shift`, `class`, `exam`, `meeting`…), each with its own form schema (`FormSchema` from the form renderer spec), defaults, colour, template and creation rules |
+| "Resource" is a fixed concept (and was out of scope) | **Dimensions**: any named grouping read from `T` (worker, room, teacher, class group, department); an item may belong to several keys of a dimension (a class with two teachers) |
+| No conflict concept | A **rules engine** with built-in rule factories (no overlap, capacity, rest gap, hours per period, availability windows, required assignment, duration) and custom rules; violations mark items and can block changes |
+| Background = nothing | **Markings**: shaded periods (holidays, unavailable hours), blocked periods (cannot schedule into), and skip periods (a holiday cancels that day's recurring classes) — optionally recurring and optionally scoped to one dimension key |
+
+`SchedulerEvent` survives only as the **default shape** for simple mode
+(`SCHEDULER_EVENT_ADAPTER`), so the one-line usage still works.
+
+### What already exists (verified 2026-12-04)
+
+- Nothing scheduler-related exists in `lib/` or `ui/` (see the time-library
+  spec §0). This spec is entirely new code.
+- `FormSchema` and `validateFormValue` come from `form-builder-renderer-spec.md`
+  (not yet built). This spec only **references the type** for
+  `SchedulerItemType.form`; it does not render forms. To avoid a build-order
+  dependency the type is imported with `import type` and the dependency is
+  enforced by the editing spec, which renders the form. **Check:** if the
+  renderer spec is not complete when this spec starts, declare
+  `form?: unknown` with a `// TODO(form-renderer)` and tighten it in the editing
+  spec's task 1. Do not create the form schema types here.
+- `lib/query.ts` (`query-builder-spec.md`) is **not** needed here; rules are
+  functions, not query trees.
+
+---
+
+## 1. Product Manager section
+
+### 1.1 Business logic
+
+A developer describes their domain once, and every view, editor and rule
+works with it:
+
+```ts
+const adapter = defineSchedulerAdapter<Shift>({
+  id: 'id',
+  start: 'startsAt',
+  end: 'endsAt',
+  title: s => `${s.role} — ${s.site}`,
+  type: () => 'shift',
+  dimensions: { worker: 'workerId', site: 'siteId' },
+});
+```
+
+Then they add rules (`noDoubleBooking({ dimension: 'worker' })`,
+`minGap({ dimension: 'worker', minutes: 11 * 60 })`,
+`maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60 })`),
+item types with forms ("a shift has a role, a site and a break length"),
+markings ("public holidays", "site closed on Saturdays"), and the scheduler
+does the rest: draws, edits, groups, and flags every item that breaks a rule.
+
+The engine is pure TypeScript and also runs **on the server**
+(`validateSchedule`), so the backend can enforce the same rules the UI shows.
+
+### 1.2 Why the customer wants this
+
+Real scheduling problems are not "meetings": they are shift rosters, class
+timetables, room bookings, on-call rotations, appointment books, production
+lines, sports fixtures. Every scheduler the maintainer tried forced those into
+a meeting-shaped interface, then left the most valuable part — *"is this
+schedule legal?"* — to hand-written code outside the component, with no way to
+show the result on the calendar. A typed adapter, per-type forms and a rules
+engine with visible markings are the difference between a calendar widget and
+the bones of a scheduling product.
+
+### 1.3 Use cases — definition of done
+
+| ID | Use case |
+|---|---|
+| UC-1 | A developer with their own type `Shift { id; workerId; siteId; startsAt; endsAt; role; breakMin }` defines an adapter with **property-name accessors** and the scheduler reads and *writes* those properties without any mapping code. |
+| UC-2 | Accessors may be **functions** (`start: s => s.slot.begin`); then the developer supplies `patch(item, changes)`. `defineSchedulerAdapter` fails at definition time in dev mode with a message naming the field when a written field has a function accessor and no `patch` (e.g. "`start` is read with a function, so the scheduler cannot move items; provide `patch()`"). |
+| UC-3 | Time values may be ISO strings, `Date` objects or epoch milliseconds; `end` may instead be a `duration` accessor (minutes); the shape written back matches the shape read (a string stays a string in the same form, a Date stays a Date). |
+| UC-4 | `SCHEDULER_EVENT_ADAPTER` makes `SchedulerEvent[]` work with no adapter (simple mode), so `[items]="events"` keeps working. |
+| UC-5 | **Dimensions:** `dimensions: { worker: 'workerId', room: r => r.roomIds }` — a dimension value may be one key or an array of keys; `dimensionKeys(item, 'room')` always returns an array; an empty value means "unassigned". |
+| UC-6 | **Item types:** `itemTypes: SchedulerItemType<T>[]` each with `id`, `label`, `color`, `icon`, `form` (a `FormSchema`), `defaults(draft)`, `defaultDuration`, `creatable`, `editable`, and `rules` (rule ids that apply only to this type); `adapter.type` selects the type per item; an item with an unknown type uses a dev-mode warning and the first type. |
+| UC-7 | **Form ↔ item mapping by default needs no code:** a form field `key` equal to a property of `T` reads its initial value from that property and writes it back through `patch`/`create`. Custom `toFormValue(item)` / `fromFormValue(values, item?)` hooks cover any other mapping. |
+| UC-8 | **Recurrence is optional capability:** when the adapter maps `recurrence: { rrule, exdates?, rdates?, seriesId?, recurrenceId? }`, items expand to occurrences with the time library; when it does not, items are single occurrences and no recurring-scope UI is ever shown. |
+| UC-9 | `toOccurrences(items, adapter, range, zone, markings?)` returns typed `Occurrence<T>` objects (`item: T`, `start`, `end`, `type`, `dimensions`, `key`, `isRecurring`, `isOverride`) for the range, applying overrides, EXDATEs and **skip markings**. |
+| UC-10 | **Markings:** `SchedulerMarking { id, start, end, allDay?, rrule?, effect: 'shade' \| 'block' \| 'skip', label?, className?, dimension?, keys?, types? }` — `shade` is visual only; `block` makes any item touching it a violation of the built-in `respectBlocks` rule; `skip` removes recurring occurrences that start inside it (holiday cancels classes) and reports them as `skippedOccurrences`. Scoping by `dimension` + `keys` limits a marking to e.g. one worker's vacation; `types` to some item types. |
+| UC-11 | **Built-in rules** (factories, each with an `id`, `severity` default, localized default message and a message override): `noDoubleBooking({ dimension })` (same key, overlapping time — double booking), `capacity({ dimension, max })` (at most N at once per key, `max` may be a function of the key), `minGap({ dimension, minutes })` (rest between consecutive items of a key), `maxMinutesPerPeriod({ dimension, period: 'day' \| 'week' \| 'month', max })`, `duration({ min?, max? })`, `withinWindows({ dimension?, windows: (key, range) => Interval[] })` (availability / opening hours), `requireDimension({ dimension })` (unassigned shift), `respectBlocks()`. All accept `types` and `when(item)` filters and `severity`. ⚠️ Renamed 2026-12-04 at the maintainer's request: `noOverlap` → `noDoubleBooking`, so it reads the way people say it. There is no alias (pre-1.0). ⚠️ Revision 3: `capacity` is merged into `concurrency` (UC-28), `noDoubleBooking` becomes sugar for its `atLeast: 2` level, and every measurable rule takes `levels` (UC-30). |
+| UC-26 | **Default = a normal calendar (maintainer decision 2026-12-04).** With no `rules` and no `doubleBooking`, nothing is ever a violation. Overlapping items sit side by side, nothing is marked or blocked, and the rules engine does not run at all (zero cost). Every rule is opt-in. |
+| UC-27 | **One-line double-booking opt-in:** `doubleBooking: { worker: 'block', room: 'block', person: 'mark' }` per dimension. `'mark'` = a `noDoubleBooking` rule with severity `warning`: allowed and marked. `'block'` = severity `error` **and** enforced: the scheduler refuses the change, as in the editing spec's `blockOn`, but only for that rule, so other rules keep their own policy. `doubleBookingRules(config)` returns the equivalent rules, for `validateSchedule` on a server. The shorthand and explicit `rules` combine, so a developer can start with the shorthand and add custom rules later without rewriting anything. ⚠️ **Superseded by UC-28…UC-31 (revision 3).** The `doubleBooking` input becomes `overlap`, and `'mark'`/`'block'` become thresholds. |
+
+**Revision 3 (2026-12-04, maintainer challenge):** *"What if the business logic
+says there can be an overlap of max 3 events, but the 4th should be blocked,
+or the 3rd should notify?"*
+
+A yes/no double-booking rule cannot express that. **A double booking is just
+the threshold "2 at once".** So overlap becomes one counting rule with
+**levels**, and each level carries its own **actions**. `noDoubleBooking`
+stays as sugar for the most common level. `capacity` (UC-11, UC-21) is
+**merged** into the same rule, because capacity is the same count with a
+weight and a per-key limit. There is no separate factory and no alias
+(pre-1.0).
+
+| ID | Use case |
+|---|---|
+| UC-28 | **Concurrency with levels:** `concurrency({ dimension, levels: [...], weight?, types?, when? })` counts how many items of a key overlap at each instant (or sums `weight(item)`, e.g. students). Each level is `{ atLeast: number \| (key, at) => number, severity, actions, message? }`. A level fires for every instant where the count reaches `atLeast`, and the **highest** level reached wins for each involved item. The maintainer's example: `levels: [{ atLeast: 3, severity: 'info', actions: ['notify'] }, { atLeast: 4, severity: 'error', actions: ['mark', 'block'] }]`, so the 3rd overlapping booking notifies and the 4th is refused. `noDoubleBooking({ dimension, action = 'mark' })` is exactly `concurrency({ dimension, levels: [{ atLeast: 2, … }] })`. |
+| UC-29 | **Actions** are what a level does, and they combine: `'mark'` = persistent marking on the items and in the conflicts panel; `'notify'` = at the moment a change *creates* the violation, emit `ruleNotice` (with the change, the violation and the level) and show a toast. It leaves nothing on the calendar afterwards unless `'mark'` is also set. `'confirm'` = ask the user before saving ("This makes 3 overlapping bookings for Room A. Continue?"); `'block'` = refuse the change, snap back, announce why. A level with no `actions` defaults to `['mark']`. |
+| UC-30 | **Levels on every measurable rule**, the same shape everywhere. `maxPerPeriod` uses `atLeast` (warn at 38 h, block at 45 h). `minGap` uses `below` (notify under 11 h of rest, block under 8 h). `duration` uses `above`/`below`. `withinWindows` and `respectBlocks` have a single level with configurable actions. Custom rules set `severity` and `actions` on each violation they return. |
+| UC-31 | **One-line opt-in, now with thresholds:** `overlap: { worker: 'block', room: { notifyAt: 3, blockAt: 4 }, person: 'mark' }`. A string means "at 2 at once" (`'mark'`, `'notify'`, `'confirm'` or `'block'`). An object sets thresholds per action (`markAt`, `notifyAt`, `confirmAt`, `blockAt`; each a number or `(key) => number`, e.g. per-room seats). `overlapRules(config)` returns the equivalent `concurrency` rules for `validateSchedule`, whose result carries each violation's actions, so a server **blocks and notifies exactly where the UI does**. |
+
+**Revision 4 (2026-12-04, maintainer):** *"Let the dev configure their own
+actions, like `{ atLeast: 3, severity: 'info', actions: ['createHappyHour'] }`.
+And what if I want the rule to be true between 3 and 4?"*
+
+| ID | Use case |
+|---|---|
+| UC-32 | **Actions are an open registry, not a fixed list.** An action name is any string. The developer registers handlers with `defineRuleActions<T>({ createHappyHour: { enter, leave?, gate? } })` (a plain function is shorthand for `{ enter }`) and passes them as `[ruleActions]` (or to `runRuleActions` on a server). The hooks: **`enter(ctx)`** runs once when a committed change makes a level start applying to a key and time span. **`leave(ctx)`** runs when a later change ends it (e.g. delete the happy hour). **`gate(ctx)`** runs *before* a change commits and returns `'allow' \| 'block' \| Promise<…>` (async approval, a custom dialog). `ctx` holds the violation (rule, level, key, span, items), the change, the phase, and `apply(change)`, `toast(msg)` and `announce(msg)`. The four built-ins are just pre-registered handlers: `mark` is state, `notify` = enter, `confirm` and `block` = gate. A developer can override a built-in under the same name. Action names are type-checked against the registry (`defineRules(actions, r => [...])`). An unknown name throws in dev mode when the rules are set. |
+| UC-33 | **Changes made by actions:** a change from `ctx.apply` goes through the rules like any other (gates included) and is **undone together with** the change that triggered it. Enter/leave hooks that it triggers are queued and run after the current hook. A chain deeper than 3 stops with a dev-mode error, so an action that re-triggers itself cannot loop. |
+| UC-34 | **Ranges:** a level takes **`atMost`** (inclusive) as well as `atLeast`, so `{ atLeast: 3, atMost: 4, actions: ['createHappyHour'] }` applies only while 3 or 4 items overlap. When the count reaches 5 the level **leaves** (its `leave` hook runs) and any higher level enters. Either bound may be a number or `(key, at) => number`. The same `atMost` works with `below`/`above` on gap, period and duration levels (e.g. rest between 8 h and 11 h → notify). |
+| UC-35 | **When several levels match:** for each rule, the default `combine: 'highest'` applies only the matching level with the greatest lower bound. Ranges that don't overlap therefore never conflict. `combine: 'all'` applies every matching level (e.g. a happy-hour range plus a separate block level). |
+| UC-36 | **Time-limited rules:** every rule accepts `during: SchedulerWindow[]` (the same recurring windows as markings). A rule, or a single level, counts only inside those windows, e.g. "max 3 overlapping between 15:00 and 16:00 on weekdays". |
+
+**Revision 5 (2026-12-04, maintainer: "think about those cases, don't let
+me keep adding things myself"):** the full case analysis is in
+`scheduler-rules-casebook.md` (≈50 cases, gaps A4–H14). Its conclusion: each
+factory hard-wired its own measurement, grouping and window. Here they become
+explicit, and **every built-in factory is a preset of `defineRule`**.
+`concurrency`, `coverage`, `maxPerPeriod`, `minGap`, `duration`,
+`noDoubleBooking` and the `overlap` shorthand keep their names and behaviour
+(T-30…T-33 still apply). They are now implemented as presets.
+
+| ID | Use case |
+|---|---|
+| UC-37 | **One rule shape:** `defineRule<T>({ id, label, select: { types?, when?, during? }, groupBy?, measure, window?, levels, combine? })`. `groupBy` is a dimension name, `(item) => string \| string[]`, or omitted (the whole schedule is one group: licence counts, budgets). A level is `{ atLeast?, atMost?, severity, label?, penalty?, actions?, message? }`. Bounds are a number, `(groupKey, at) => number`, or `{ fromKey: field, plus? }` (H13). |
+| UC-38 | **Measures:** `concurrent` (count or `weight`), `total` (`minutes` \| `count` \| `weight`), `distinct(field)`, `days` (distinct days with items), `span` (first start → last end), `streak` (`unit: 'day' \| 'item'`: consecutive days or items that match `when`), `gap` (between consecutive items, pair function allowed), `duration`, `leadTime` (start − now), `ratio({ numerator, denominator })`, `balance({ of, across })` (the spread of a per-key measure across keys; G1), and `custom: (ctx, groupKey, window) => number`. ⚠️ (rev 6) Add `idleGap` (the summed gaps between a key's items on one day with ≥ 2 items), which preferences need ("compact days"). It belongs in this spec so the server package has it. |
+| UC-39 | **Windows:** `instant` (default for concurrent), `{ period: 'day' \| 'week' \| 'month' \| 'year', zone?: 'display' \| (key) => tz, attribute?: 'split' \| 'start' \| 'end' }` (split is the default, so a 22:00–06:00 night puts 2 h on day 1 and 6 h on day 2), `{ rolling: duration }` ("any 7 days", "any hour"), and `{ period, average: duration }` (EU 48 h average over 17 weeks). `lookaround` is **derived** from the window, never set by hand for presets. |
+| UC-40 | **Absence needs a key universe (B2, A8, H14):** `keys: (groupBy, range) => string[]` on the rules options. Keys with no items are measured as 0, so "at least 20 h/week" flags a worker with no shifts, and coverage flags an empty ward. Without `keys`, only keys that have items are measured, and the dev-mode warning names the rules that need `keys`. |
+| UC-41 | **Pair rules** for what isn't a number: `overlapPairs({ groupBy, conflict: (a, b) => boolean })` (exclusive maintenance, exam vs lecture, cross-site stacking), `consecutive({ groupBy, forbid: (prev, next) => boolean })` (forward rotation), `linked({ link: item => otherId, gap: { atLeast?, atMost? }, order?: 'after' })` (follow-ups, prerequisites), `eligible({ dimension, allowed: (item, key, keyData) => boolean })` (qualifications, room features), and `coveredBy({ groupBy, items, by, min })` (every surgery covered by an anaesthetist). They take the same `levels` with the bound on the number of offending pairs (default: 1 or more). |
+| UC-42 | **Change rules** judge a proposed change, never stored state: `defineChangeRule({ id, check: ({ change, before, after, now, user }) => number \| boolean, levels })`. Presets: `freezeBefore({ hours })`, `lockPast()`, `onlyWhen(before => before.status !== 'published')`. They run in `previewChange`/`validateChange` and on the server, **never on load**, and leave no marking once the change is done. |
+| UC-43 | **Preferences (F5):** a level's `penalty` (a number, default 0) is summed per candidate by `scoreChange(state, change)`. `findFreeSlots` and the availability-aware picker sort by the score, so "prefers mornings" or "avoid Fridays" rank options without blocking anything. |
+| UC-44 | **Explainable violations (H11):** each violation carries `value`, `bound` (the level edge it crossed), `unit` (`count` \| `minutes` \| `days` \| custom), `level.label`, `instanceId` and `window`. The default messages are built from them ("4 of max 3 at once, 10:00–11:00"; "46 h of max 45 h, week 49") in the 10 locales. |
+| UC-45 | **Hook timing (H2–H5):** a level *instance* is identified by `instanceId` = rule + level + group key + window start (for `instant` measures, the start of the connected span). Diffing the instances before and after a **local** change gives the `enter`, `update` (same instance, span or value changed) and `leave` hooks. Loading data and **remote deltas** only re-mark; they never run hooks or gates. `instanceId` is the idempotency key a handler sends to its backend. |
+| UC-46 | **Built-in `override` action (H7):** a gate that refuses unless `canOverride(ctx)` returns true, or the user gives a reason in the prompt. The reason is stored in `change.meta.overrides: { instanceId, rule, reason, user }[]` for audit and passed to `save`. A server can accept an override with `validateSchedule(..., { overrides })` only when its own `canOverride` agrees. |
+| UC-47 | **Built-in `suggest` action (H8):** when a change is refused or confirmed, offer up to `n` fixes. For time conflicts, the nearest free slots from `findFreeSlots` for the same keys and duration. For dimension conflicts, the best-scoring other keys from the availability check. The UI shows each fix as a one-click change. |
+| UC-48 | **Failure policy (H9):** a gate that throws, rejects or exceeds `gateTimeout` (default 10 s) blocks the change, and the message names the action. An `enter`/`update`/`leave` hook that fails keeps the change and emits `ruleActionError { action, instanceId, error }`. The undo stack holds the hook's applied changes only if they succeeded. |
+| UC-49 | **Batches (H6):** for a batch (copy week, import, bulk assign), all gates run once on the **union** of the levels reached. One prompt lists them grouped by rule and level, and `block` refuses the whole batch unless `batchPolicy: 'partial'` drops only the refused items and reports them. |
+| UC-50 | **Rules as data (H12):** `RuleConfig` is JSON: preset id + options, `when` as a `QueryGroup` (evaluated with `lib/query.ts`), bounds as numbers or `{ fromKey }`, action names as strings. `compileRules(configs, { keyData, actions, schemaVersion })` returns `SchedulerRule<T>[]`, and unknown presets, fields or actions are reported, never thrown, so a bad database row can't take the calendar down. `ruleToConfig` round-trips every preset (functions excluded and reported). |
+| UC-51 | **Server parity:** `validateChange(state, change, { rules, actions, now, user, overrides })` returns `{ allowed, violationsAdded, violationsRemoved, gates, transitions: { enter, update, leave } }`. A server that runs it before writing, then `runRuleActions(transitions, handlers)`, behaves exactly like the client. A `save` that rejects with `SchedulerRuleRejection` is shown by the UI as its own violations (data spec UC-15). |
+| UC-52 | **Authority mode:** `ruleAuthority: 'client' \| 'server'`. In `'server'` mode the client still previews and marks, but `enter`/`update`/`leave` run **only** on the server (H3), so two open browsers never both create the happy hour. Gates still run on the client for instant feedback, and the server re-checks them. |
+| UC-12 | **Custom rules:** `{ id, severity, label, lookaround?, check(ctx) }` where `ctx` gives the occurrences in the evaluation range, `ctx.byKey(dimension)` (sorted per key), `ctx.get(item, field)`, `ctx.dimensionKeys(item, dim)`, and `ctx.violation(...)` helpers; a rule that throws is reported as a rule error (dev-mode console + one `error` violation naming the rule), never crashing the scheduler. |
+| UC-13 | `evaluateRules(occurrences, rules, options)` returns `{ violations, byOccurrence }`; every violation names the rule, severity, message, all involved occurrence keys, and (for dimension rules) the dimension key and the conflicting time range. Each occurrence's violations are reachable in O(1). |
+| UC-14 | `previewChange(state, change)` returns the violations a proposed change would **add** and **remove**, cheap enough to run on every drag frame (budget §3.2), so the UI can show a red ghost before the user drops. |
+| UC-15 | The evaluation range is widened automatically by each rule's `lookaround` (e.g. `maxMinutesPerPeriod({ period: 'week' })` needs the whole week, `minGap` needs `minutes` either side), so a conflict at the edge of the visible range is still found. |
+| UC-16 | `validateSchedule(items, { adapter, rules, markings, range, timeZone })` runs the same engine in Node with no Angular, for server-side enforcement (tested in the node environment). |
+| UC-17 | **Changes:** `SchedulerChange<T>` (`create` / `update` with `scope` / `delete` with `scope`) and `applySchedulerChange(items, change, adapter)` + `invertSchedulerChange(change)` produce the developer's own objects through `create`/`patch`; for recurring items the scopes `this` (override or EXDATE), `following` (split) and `all` (series update) are implemented with the time library, and `apply(apply(x, c), invert(c))` deep-equals `x`. |
+| UC-18 | **Layout** (moved from the time-library spec, ⚠️ see its UC-14/15): `layoutDayColumn` and `layoutMonthWeek` take `Occurrence<T>` and additionally `layoutLanes(occurrences, dimension, keys, range)` places items per dimension key on a horizontal timeline (lane stacking when a key has overlapping items — which is also what makes a double booking visible). |
+| UC-19 | Everything is generic and type-safe: a developer's template context and change payloads are typed as their `T` (compile-time test with `expectTypeOf`). |
+
+**Added after the use-case analysis** (`specs/scheduler-use-cases-and-integrations.md` §3, G-1…G-6):
+
+| ID | Use case |
+|---|---|
+| UC-20 | **Coverage (G-1):** `coverage({ dimension: 'ward', min: (key, at) => n, types?, when? })` reports every time range in which a key has fewer than `min` concurrent items. These violations have **no item** (`occurrenceKeys: []`, `key` and `range` set) and are returned in `evaluateRules(...).byKey` so views can draw them in the key's row. |
+| UC-21 | ⚠️ *(rev 3: now `concurrency({ dimension, weight, levels: [{ atLeast: room => seats[room] + 1, … }] })`, see UC-28)* **Weighted capacity (G-2):** `capacity({ dimension: 'room', max: room => seats[room], weight: lecture => groupSize[lecture.groupId] })` flags times when the summed weight exceeds `max`. |
+| UC-22 | **Count or minutes per period (G-3):** `maxPerPeriod({ dimension, period, max, measure: 'count' \| 'minutes' })` ("max 1 exam per day per group"). `maxMinutesPerPeriod` stays as a shorthand for `measure: 'minutes'`. The same measurement is exported as `measurePerPeriod(occurrences, { dimension, period, measure })` → `Map<key, { periodStart, value }[]>` and offered on `RuleContext` as `ctx.measure(...)`. The grouped views use it for per-row "38 h / 40 h" summaries. |
+| UC-23 | **Pair-dependent gap (G-4):** `minGap({ dimension: 'technician', minutes: (prev, next) => travelMinutes(prev.site, next.site) })`, and setup time between product types the same way. |
+| UC-24 | **Free slots (G-5):** `findFreeSlots({ occurrences, dimension, keys, duration, range, windows?, markings?, step?, mode: 'all' \| 'any' })` returns candidate start times where all (or any) of the keys are free, inside their windows, outside blocks, aligned to `step`. Used for "find a time" (all attendees) and public booking (any provider). |
+| UC-25 | **Batch changes (G-6):** a `{ kind: 'batch', changes }` change is applied, inverted and undone as one step; `copyRange(items, adapter, from, to, { filter?, dimensionRemap? })` produces the batch that copies a week (or any range) to another, shifting times by whole days in the display zone so wall-clock times survive DST. |
+
+### 1.4 Explicitly out of scope
+
+- Automatic schedule generation/optimisation (auto-roster, timetable solver).
+  The engine **detects**; it does not **solve**. `previewChange` is the hook a
+  consumer's solver would use. Record demand in the log.
+- Persisting anything; data loading; permissions beyond `editable`.
+- Rendering (views spec), editing UI (editing spec), grouped views (grouped
+  views spec).
+- Rules expressed as query trees / no-code rule editing (possible later with
+  `ui-query-builder`; log as follow-up). ⚠️ **Revision 5 brings rules as data
+  into scope** (UC-50). The admin UI for it is the `rule-settings` block in
+  the starter-kits spec.
+- (rev 5) Solving, forecast-driven staffing and payroll. See
+  `scheduler-rules-casebook.md` §4.
+
+---
+
+## 2. QA section — tests are written FIRST
+
+> **The agent must write every test in this section before writing any
+> implementation code.**
+
+Three committed real-shaped fixtures under `lib/scheduler/__fixtures__/`,
+each with its **own** item type (never `SchedulerEvent`):
+
+- **`hospital-roster.ts`** — `Shift { id, workerId, wardId, startsAt (ISO),
+  endsAt (ISO), role, breakMin }`, 12 workers, 3 wards, 2 weeks, including a
+  double-booked nurse, a night shift crossing midnight followed by an early
+  shift 8 hours later (rest-gap violation), a worker at 46 h in one week, an
+  unassigned shift, one worker's vacation marking.
+- **`university-timetable.ts`** — `Lecture { code, title, roomIds: string[],
+  teacherIds: string[], groupId, slot: { begin: Date, minutes: number }, rule:
+  string }` (function accessors + duration + arrays), weekly classes across a
+  semester, two professors co-teaching, a room over capacity, public holidays
+  as `skip` markings, exam weeks as `shade`.
+- **`clinic-appointments.ts`** — `Appt { apptId, doctor, start: number (epoch),
+  end: number, patientName, kind: 'first' | 'follow-up' }` with two item types,
+  doctor availability windows and lunch breaks as recurring `block` markings.
+
+### 2.1 Traceability
+
+| Test ID | Test name | Proves | Type |
+|---|---|---|---|
+| T-1 | `property accessors read and write the roster's own fields` (patch returns a new `Shift` with only `startsAt/endsAt` changed) | UC-1 | unit |
+| T-2 | `function accessors require patch; the dev-mode error names the field` | UC-2 | unit |
+| T-3 | `time value shapes round-trip: ISO stays ISO (same offset style), Date stays Date, epoch stays epoch; duration accessor` | UC-3 | unit |
+| T-4 | `SCHEDULER_EVENT_ADAPTER reads/writes SchedulerEvent` | UC-4 | unit |
+| T-5 | `dimensionKeys: single, array, empty → []` | UC-5 | unit |
+| T-6 | `item type resolution, defaults, unknown type fallback warning` | UC-6 | unit |
+| T-7 | `form mapping by key, and custom toFormValue/fromFormValue` | UC-7 | unit |
+| T-8 | `toOccurrences: timetable expands weekly lectures, skips holidays (reported as skipped), applies overrides; roster without recurrence yields one occurrence per item` | UC-8, UC-9, UC-10 | unit |
+| T-9 | `markings: shade has no effect on rules; block triggers respectBlocks; scoping by dimension keys and types` | UC-10 | unit |
+| T-10 | `built-in rules on the roster find exactly: the double booking, the 8h rest gap, the 46h week, the unassigned shift — with correct keys, ranges and messages` | UC-11, UC-13 | unit |
+| T-11 | `capacity with function max on the timetable; noDoubleBooking on an array dimension (co-teaching counts for both teachers)` | UC-11, UC-5 | unit |
+| T-12 | `withinWindows on the clinic flags appointments outside a doctor's hours; duration min/max` | UC-11 | unit |
+| T-13 | `edge classes for every interval rule: touching (end == start) is not an overlap; 1 ms overlap is; zero-length items; items crossing midnight and DST` | UC-11 | unit |
+| T-14 | `custom rule receives ctx helpers; a throwing rule becomes one error violation and does not stop other rules` | UC-12 | unit |
+| T-15 | `previewChange adds/removes exactly the violations a move would cause, and agrees with full re-evaluation on 300 random moves (fresh seed, logged)` | UC-14 | unit |
+| T-16 | `lookaround widens the range: a 41st hour on Monday counts hours from the previous Sunday-to-Saturday week correctly for weekStartsOn 0 and 1` | UC-15 | unit |
+| T-17 | `validateSchedule runs in the node environment on all three fixtures` | UC-16 | unit (node) |
+| T-18 | `applySchedulerChange + invert round-trip for create/update/delete × this/following/all on the timetable (with existing overrides and EXDATEs)` | UC-17 | unit |
+| T-19 | `layoutDayColumn/layoutMonthWeek invariants (moved from the time spec T-16/T-17) + layoutLanes stacks overlapping items of one key into extra lanes` | UC-18 | unit |
+| T-20 | `type-level: template context, change payloads and rule ctx are typed as T` (`expectTypeOf`) | UC-19 | type test |
+| T-21 | perf (§3.2), best of 3, all passes logged | UC-13, UC-14 | unit, measured |
+| T-22 | `coverage on the roster: Ward A under 3 nurses from 02:00–06:00 Tuesday is one key-level violation with that exact range; adding a nurse removes it (previewChange)` | UC-20, UC-14 | unit |
+| T-23 | `weighted capacity: a 40-student group in a 30-seat room is flagged; 25 is not` | UC-21 | unit |
+| T-24 | `maxPerPeriod count: two exams for one group on one day flagged; days split in the display zone, not UTC` | UC-22 | unit |
+| T-25 | `minGap with a pair function: travel time between sites; symmetric and asymmetric functions` | UC-23 | unit |
+| T-26 | `findFreeSlots: 3 attendees 'all' mode, clinic providers 'any' mode, respects windows, blocks, step, DST day` | UC-24 | unit |
+| T-27 | `batch apply/invert round-trips; copyRange copies a roster week across a DST change keeping 07:00 shifts at 07:00` | UC-25 | unit |
+| T-28 | `no rules → zero violations for the roster fixture (which contains a double booking)` | UC-26 | unit |
+| T-29 | `doubleBooking { worker: 'block', room: 'mark' } → error noDoubleBooking for workers and warning for rooms; doubleBookingRules(config) gives identical violations in validateSchedule; shorthand + explicit rules combine` | UC-27 | unit | ⚠️ superseded by T-31 (rev 3) |
+| T-30 | (rev 3) `concurrency on the clinic fixture with levels [{atLeast:3, notify}, {atLeast:4, block}]: 2 overlaps → no violation; 3 → info violation with actions ['notify'] on all 3 items; 4 → error with ['mark','block'] (highest level wins, no duplicate info); atLeast as (key) => seats per room; weighted sum (students) crosses the level at the right instant; noDoubleBooking ≡ atLeast 2; maxPerPeriod warn-38h/block-45h and minGap notify<11h/block<8h use the same level shape` | UC-28, UC-30 | unit |
+| T-31 | (rev 3) `overlap { worker: 'block', room: { notifyAt: 3, blockAt: 4 } } → identical violations (severity + actions) from the component's rules and from overlapRules(config) in validateSchedule; previewChange reports the level a change would reach and which actions it triggers; a custom rule's own actions pass through unchanged` | UC-29, UC-31 | unit |
+| T-32 | (rev 4) `clinic fixture, level { atLeast: 3, atMost: 4, actions: ['createHappyHour'] } with a registered handler that applies a create: a 3rd overlap runs enter once (the happy hour exists, and one undo removes both); a 4th runs nothing new; a 5th runs leave (the happy hour is deleted) and enters the block level; dropping back to 4 re-enters; a gate returning a Promise of 'block' refuses the change; an unknown action name throws in dev mode; a handler that re-triggers itself stops at depth 3` | UC-32…UC-34 | unit |
+| T-33 | (rev 4) `combine 'highest' vs 'all' on overlapping ranges gives the documented set of levels; during [weekdays 15–16] counts only inside the window; runRuleActions on the server runs the same enter/leave hooks for the same change as the UI` | UC-35, UC-36 | unit |
+| T-34 | (rev 5) `every preset equals its defineRule spelling: the roster/timetable/clinic violations from concurrency, coverage, maxPerPeriod, minGap and duration are identical before and after the preset refactor (snapshot of value, bound, keys, ranges)` | UC-37 | unit |
+| T-35 | (rev 5) `measures × windows on the roster: a night 22–06 split 2 h/6 h across days (and start/end attribution); 48 h in a rolling 7 days flags a Wed–Tue run that no calendar week sees; 17-week average; distinct buildings per day; span 13 h; days off per week; streak of 7 days and 4 nights; leadTime 23 h vs 24 h; ratio 1:4 seniors at 02:00; balance of weekend counts flags the outlier; worker zone vs display zone change the day boundary` | UC-38, UC-39 | unit |
+| T-36 | (rev 5) `with keys: a worker with zero shifts is below 20 h and an empty ward is under coverage; without keys they aren't, and the dev warning names the rule; groupBy none counts licences across the whole schedule; groupBy function gives composite keys` | UC-37, UC-40 | unit |
+| T-37 | (rev 5) `pair rules on real fixtures: maintenance overlaps nothing while production jobs stack; exam vs lecture for one group; no early after late; follow-up at day 5 flagged and day 10 accepted; a non-ICU nurse on an ICU shift is ineligible (and the picker check returns the same); a surgery without an anaesthetist is flagged` | UC-41 | unit |
+| T-38 | (rev 5) `change rules: moving a shift 47 h before its start is frozen and 49 h is not; editing a past item is refused; never reported on load; override with a reason allows it and records it in change.meta.overrides; the server's validateChange rejects the same override when its canOverride says no` | UC-42, UC-46, UC-51 | unit |
+| T-39 | (rev 5) `hook timing: load with existing violations runs no hooks; a remote delta that creates the 3rd overlap marks but runs no enter; a local change runs enter once; extending the overlap runs update with the same instanceId; authority 'server' runs no client hooks; a failing gate blocks, a slow gate times out, a failing enter keeps the change and emits ruleActionError; a batch of 50 copies triggers one aggregated gate; 'partial' drops only the refused items` | UC-45, UC-48, UC-49, UC-52 | unit |
+| T-40 | (rev 5) `explainable + preferences + suggest: messages show value/bound/unit in en and he; scoreChange ranks a morning slot above an evening one for the "prefers mornings" penalty; suggest offers the nearest 3 free slots and the 2 free workers for a refused move` | UC-43, UC-44, UC-47 | unit |
+| T-41 | (rev 5) `rules as data: a JSON config set (with QueryGroup when and fromKey bounds) compiles to rules giving the same violations as the hand-written rules; ruleToConfig → compileRules round-trips every preset; an unknown preset, field or action is reported and the rest still run` | UC-50 | unit |
+
+### 2.2 Edge cases
+
+Empty items; one item; all items in one key; a dimension with 500 keys; an
+item whose dimension accessor returns `undefined`/`null`/`''`; duplicate ids
+(dev warning, first wins); end before start (treated as zero-length + rule
+`duration` catches it if configured); recurring item whose override moves it
+into a block; a skip marking that covers a whole recurring series; markings
+that are themselves recurring; changing `weekStartsOn` mid-session; items in
+different zones under one display zone.
+
+### 2.3 Coverage
+
+100% lines and branches for every file in this spec.
+
+### 2.4 Mutation check (before Done)
+
+Count coverage in UTC days; drop `weight` and count items; make `copyRange`
+shift by 24 h instead of one calendar day; let `findFreeSlots` ignore blocks;
+treat touching intervals as overlapping; count a co-taught class for only the
+first teacher; drop `lookaround`; apply skip markings to non-recurring items;
+let `previewChange` skip removed violations; write ISO back without the
+original offset style; resolve an unknown type to `undefined`.
+
+---
+
+## 3. Architecture section
+
+### 3.1 Usability — public API
+
+**Simple mode** (no adapter): `SchedulerEvent[]` + `SCHEDULER_EVENT_ADAPTER`
+implicitly.
+
+**Your own data — shift roster**
+
+```ts
+interface Shift { id: string; workerId: string | null; wardId: string; startsAt: string; endsAt: string; role: 'nurse' | 'doctor'; breakMin: number }
+
+export const shiftAdapter = defineSchedulerAdapter<Shift>({
+  id: 'id',
+  start: 'startsAt',
+  end: 'endsAt',
+  title: s => `${s.role} · ${s.wardId}`,
+  type: () => 'shift',
+  dimensions: { worker: 'workerId', ward: 'wardId' },
+  create: d => ({ id: crypto.randomUUID(), workerId: null, wardId: '', role: 'nurse', breakMin: 30,
+                  ...d.values, startsAt: d.start, endsAt: d.end }),
+});
+
+export const shiftTypes: SchedulerItemType<Shift>[] = [{
+  id: 'shift', label: 'Shift', color: 'var(--chart-2)', defaultDuration: 8 * 60,
+  form: { version: 1, nodes: [
+    { kind: 'field', key: 'workerId', type: 'select', label: 'Worker', options: workers },
+    { kind: 'field', key: 'role', type: 'radio', label: 'Role', options: roles, validators: [{ kind: 'required' }] },
+    { kind: 'field', key: 'breakMin', type: 'number', label: 'Break (minutes)', props: { min: 0, step: 15 } },
+  ] },
+}];
+
+export const shiftRules = [
+  noDoubleBooking({ dimension: 'worker', severity: 'error' }),
+  minGap({ dimension: 'worker', minutes: 11 * 60, severity: 'warning' }),
+  maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60, severity: 'warning' }),
+  requireDimension({ dimension: 'worker', severity: 'info' }),
+  respectBlocks(),
+];
+```
+
+**Your own data — timetable with function accessors**
+
+```ts
+const lectureAdapter = defineSchedulerAdapter<Lecture>({
+  id: 'code',
+  start: l => l.slot.begin,
+  duration: l => l.slot.minutes,
+  title: 'title',
+  dimensions: { room: 'roomIds', teacher: 'teacherIds', group: 'groupId' },
+  recurrence: { rrule: 'rule' },
+  patch: (l, c) => ({ ...l, ...c.values,
+    slot: { begin: c.start ?? l.slot.begin, minutes: c.durationMinutes ?? l.slot.minutes },
+    rule: c.rrule ?? l.rule }),
+});
+```
+
+**Custom rule**
+
+```ts
+const noBackToBackNights: SchedulerRule<Shift> = {
+  id: 'no-back-to-back-nights', severity: 'warning', lookaround: { days: 1 },
+  check: ctx => ctx.byKey('worker').flatMap(([worker, shifts]) =>
+    pairs(shifts).filter(([a, b]) => isNight(a) && isNight(b) && sameDayAfter(a, b))
+      .map(([a, b]) => ctx.violation({ message: `${worker} has two nights in a row`, occurrences: [a, b], key: worker }))),
+};
+```
+
+**Revision 5: the general rule shape (presets are spelled this way inside)**
+
+```ts
+// "Max 48 h in any 7 days; warn at 44, block above 48, a manager may override"
+defineRule<Shift>({
+  id: 'rolling-48h', label: 'Working time',
+  select: { when: s => s.status !== 'cancelled' },
+  groupBy: 'worker',
+  measure: { total: 'minutes' },
+  window: { rolling: { days: 7 } },
+  levels: [
+    { atLeast: 44 * 60, severity: 'warning', label: 'Near the limit', actions: ['mark', 'notify'] },
+    { atLeast: 48 * 60 + 1, severity: 'error', label: 'Over 48 h', actions: ['mark', 'override', 'suggest'] },
+  ],
+});
+
+// "At least the contract hours each week", for workers with no shifts too
+defineRule<Shift>({
+  id: 'contract-min', groupBy: 'worker', measure: { total: 'minutes' }, window: { period: 'week' },
+  levels: [{ atMost: { fromKey: 'contractMinutes', plus: -1 }, severity: 'warning', actions: ['mark'] }],
+});
+// rules options: { keys: (dim, range) => api.workers(), keyData: (dim, key) => workerById[key] }
+
+// Change rule: frozen 48 h before the start, overridable
+defineChangeRule<Shift>({
+  id: 'freeze-48h', check: ({ before, now }) => before && before.start - now < 48 * 3_600_000,
+  levels: [{ atLeast: 1, severity: 'error', actions: ['override'] }],
+});
+```
+
+Exported types: `SchedulerAdapter<T>`, `Accessor<T, V>`, `SchedulerPatch`,
+`SchedulerDraft`, `SchedulerItemType<T>`, `SchedulerMarking`,
+`SchedulerRule<T>`, `RuleContext<T>`, `SchedulerViolation`,
+`SchedulerSeverity`, `Occurrence<T>`, `SchedulerChange<T>`,
+`SchedulerScope`, `Interval`. Functions: `defineSchedulerAdapter`,
+`SCHEDULER_EVENT_ADAPTER`, `toOccurrences`, `dimensionKeys`, rule factories,
+`evaluateRules`, `previewChange`, `validateSchedule`, `applySchedulerChange`,
+`invertSchedulerChange`, `layoutDayColumn`, `layoutMonthWeek`, `layoutLanes`.
+
+### 3.2 Efficiency — budgets
+
+| Metric | Budget |
+|---|---|
+| `toOccurrences` 2,000 items (300 recurring) over a month | < 40 ms p95 |
+| `evaluateRules` 5,000 occurrences, 6 built-in rules, 200 keys | < 30 ms p95 |
+| `previewChange` (one item moved) on the same state | < 2 ms p95 (drag frame) |
+| Memory | indexes are per-dimension sorted arrays; no n² pair lists |
+| (rev 5) rolling 7-day window, 5,000 occurrences, 200 keys | < 30 ms p95 (two-pointer sweep per key, not one window per item) |
+| (rev 5) 17-week average | evaluated over the derived lookaround; the client measures only the loaded range and says so on the violation (`partial: true`), the server measures the full range |
+| (rev 5) `overlapPairs` | pairs are found inside the per-key sweep's active set, so the cost is O(n log n + overlapping pairs) |
+
+Interval rules use a per-key sweep over start-sorted arrays (O(n log n));
+`previewChange` re-evaluates only the keys the changed item belongs to before
+and after the change, within the rule's lookaround.
+
+### 3.3 DX
+
+- `defineSchedulerAdapter` is the single entry point; it type-checks keys
+  (`'startsAt'` must be a key of `Shift` whose type is a time value) and
+  validates capabilities in dev mode with sentences, not codes.
+- Rules are plain objects; factories are tree-shakable; messages are
+  localized (en/he/ar/de/fr/es/ja/zh/ru/pt in `lib/scheduler/rules.locales.ts`)
+  and overridable per rule: `message: v => \`${v.key} is double-booked\``.
+- Docs (in the views spec's demo task): "Bring your own data", "Item types and
+  forms", "Rules and conflicts", "Markings", "Validate on the server".
+
+### 3.4 Implementation options
+
+**Option 1 — Mapping functions in, `SchedulerEvent` internally, mapping out.**
+(`toEvent(item)`, `fromEvent(event, item)`.) Pros: internal code stays
+monomorphic. Cons: every write needs a hand-written reverse mapping; custom
+fields go into a `meta` bag — the exact "force my data into their fields" the
+maintainer rejected; rules would see `SchedulerEvent`, not `T`.
+
+**Option 2 — Generic adapter with property-or-function accessors, `T` flowing
+through everything; a normalized `Occurrence<T>` wrapper carries the computed
+numbers.**
+Pros: zero mapping for the common case (property names); full control via
+functions + `patch`; rules, templates and changes all see `T`; the engine works
+server-side on raw DB rows. Cons: generic typing work (mitigated by T-20) and
+one more concept (the adapter).
+
+**Option 3 — Configuration by JSON paths (`start: 'slot.begin'`).**
+Pros: serializable config. Cons: stringly-typed, no type safety on nested
+paths, still needs functions for computed values. Ruled out as the primary
+model; dotted paths could later be added as sugar.
+
+**✅ Chosen: Option 2.**
+
+**Rules sub-decision:** function rules with built-in factories (Option A) vs a
+declarative rule DSL / query trees (Option B). A covers every case named by the
+maintainer and every unknown case (any code can be a rule) with full typing; B
+is attractive for no-code admins but is a layer that can be built on A later
+(a factory that compiles a `QueryGroup` into a rule). **Chosen: A.**
+⚠️ Revision 5 builds that layer now (UC-50, `compileRules`), on top of A,
+as planned here.
+
+### 3.5 Files
+
+```text
+packages/components/lib/scheduler/
+  adapter.ts (+ .spec.ts)         # Accessor, defineSchedulerAdapter, SCHEDULER_EVENT_ADAPTER, read/write helpers
+  item-types.ts (+ .spec.ts)
+  markings.ts (+ .spec.ts)
+  occurrences.ts (+ .spec.ts)     # toOccurrences (uses recurrence.ts from the time spec)
+  rules.ts (+ .spec.ts)           # engine, RuleContext, evaluateRules, previewChange, validateSchedule
+  rules-builtin.ts (+ .spec.ts)   # factories (rev 5: presets of defineRule)
+  rule-measures.ts (+ .spec.ts)   # (rev 5) measures + windows (rolling, average, attribution, zones)
+  rule-pairs.ts (+ .spec.ts)      # (rev 5) overlapPairs, consecutive, linked, eligible, coveredBy
+  rule-changes.ts (+ .spec.ts)    # (rev 5) defineChangeRule, freezeBefore, lockPast, validateChange
+  rule-actions.ts (+ .spec.ts)    # (rev 4/5) registry, instances + enter/update/leave, gates, override, suggest, runRuleActions
+  rule-config.ts (+ .spec.ts)     # (rev 5) RuleConfig JSON, compileRules, ruleToConfig
+  rules.locales.ts
+  changes.ts (+ .spec.ts)         # SchedulerChange (incl. batch), apply, invert, copyRange (moved here from the editing spec)
+  free-slots.ts (+ .spec.ts)      # findFreeSlots
+  layout.ts (+ .spec.ts)          # moved here from the time spec; + layoutLanes
+  __fixtures__/hospital-roster.ts, university-timetable.ts, clinic-appointments.ts
+  index.ts                         # extend the barrel
+```
+
+### 3.6 Risks
+
+| Risk | Mitigation |
+|---|---|
+| Generic types become unreadable in errors | `defineSchedulerAdapter<T>` narrows once; T-20 type tests; docs show the error messages |
+| Rule cost explodes on large schedules | per-key sweeps, lookaround-bounded ranges, T-21 budgets |
+| Writing back time values in the wrong shape corrupts data | T-3 round-trips every shape; mutation check on offset style |
+| Recurrence scopes in a foreign data shape | recurrence is opt-in capability; apply/invert round-trip T-18 on the timetable fixture |
+| Scope creep into a solver | out of scope, `previewChange` is the extension point |
+
+---
+
+## 4. Task table (ordered = implementation order)
+
+| # | Task | Proves | Status | Completed | Score | Retrospective |
+|---|------|--------|--------|-----------|-------|---------------|
+| 1 | Commit the three fixtures; write failing T-1…T-7, T-20 | UC-1…UC-7, UC-19 | ⬜ Not started | — | — | — |
+| 2 | Implement `adapter.ts`, `item-types.ts` | UC-1…UC-7, UC-19 | ⬜ Not started | — | — | — |
+| 3 | Write failing T-8, T-9; implement `markings.ts`, `occurrences.ts` | UC-8…UC-10 | ⬜ Not started | — | — | — |
+| 4 | Write failing T-10…T-16; implement `rules.ts`, `rules-builtin.ts`, locales | UC-11…UC-15 | ⬜ Not started | — | — | — |
+| 5 | Write failing T-17, T-18; implement `validateSchedule`, `changes.ts` | UC-16, UC-17 | ⬜ Not started | — | — | — |
+| 6 | Write failing T-19; move/implement `layout.ts` incl. `layoutLanes` | UC-18 | ⬜ Not started | — | — | — |
+| 7 | Write failing T-22…T-25; implement `coverage`, weighted `capacity`, `maxPerPeriod`, pair `minGap` (key-level violations in the engine) | UC-20…UC-23 | ⬜ Not started | — | — | — |
+| 8 | Write failing T-26, T-27; implement `free-slots.ts`, batch changes, `copyRange` | UC-24, UC-25 | ⬜ Not started | — | — | — |
+| 8a | Write failing T-28, T-29; implement the default-off behaviour and `doubleBooking` shorthand + `doubleBookingRules` | UC-26, UC-27 | ⬜ Not started | — | — | — |
+| 8b | (rev 3, replaces 8a's shorthand part) Write failing T-30, T-31; `concurrency` with levels + weight (absorbs `capacity`), `RuleLevel`/`RuleAction` on every measurable rule, `overlap` shorthand + `overlapRules`, actions carried on violations and in `previewChange` | UC-28…UC-31 | ⬜ Not started | — | — | — |
+| 8c | (rev 4) Write failing T-32, T-33; the action registry (`defineRuleActions`, enter/leave/gate, the built-ins as handlers), level transitions (diffing the before and after level sets per key and span), `atMost` ranges, `combine`, `during`, `runRuleActions` for servers, the loop guard | UC-32…UC-36 | ⬜ Not started | — | — | — |
+| 8d | (rev 5) Write failing T-34; refactor every factory into a `defineRule` preset with the measure/window/groupBy core (T-30…T-34 green) | UC-37 | ⬜ Not started | — | — | — |
+| 8e | (rev 5) Write failing T-35, T-36; all measures and windows, `keys` for absence, `groupBy` none or function | UC-38…UC-40 | ⬜ Not started | — | — | — |
+| 8f | (rev 5) Write failing T-37, T-38; pair rules, change rules, `override`, `validateChange` | UC-41, UC-42, UC-46, UC-51 | ⬜ Not started | — | — | — |
+| 8g | (rev 5) Write failing T-39, T-40; instances with `update`, load/remote/authority semantics, failure policy, batch aggregation, explainable messages, penalties + `scoreChange`, `suggest` | UC-43…UC-45, UC-47…UC-49, UC-52 | ⬜ Not started | — | — | — |
+| 8h | (rev 5) Write failing T-41; `RuleConfig`, `compileRules`, `ruleToConfig` | UC-50 | ⬜ Not started | — | — | — |
+| 9 | Perf T-21 (add `findFreeSlots` over 50 keys × 1 week < 20 ms p95), mutation check §2.4, barrel + JSDoc examples, log | all | ⬜ Not started | — | — | — |
+
+## Definition of Done (per task)
+
+A task row may be marked ✅ Done only when **all** of these pass:
+
+1. **Fully tested** — every test named for this task is written and passing.
+2. **Fully covered** — no uncovered lines introduced in the files touched.
+3. **Zero lint errors** — `npm run lint` clean.
+4. **Zero SonarQube issues** — the **full server scan** (`npm run sonar:gate`
+   against `http://localhost:9000` — coverage re-measured unless the tree
+   fingerprint proves it current) run and clean on the changed code. eslint is NOT a substitute. If the token, server, or Docker
+   is unavailable, the task is **blocked, not done** — stop and tell the user.
+5. **Review gate ≥ 91** — invoke the `review-gate` skill and reach a score of
+   at least 91 from a fresh independent reviewer.
+
+Then, and only then, update this spec's task row with:
+
+- **Completed** — the date/time (`date +"%Y-%m-%d %H:%M"`).
+- **Score** — the review-gate score.
+- **Retrospective** — 1–2 sentences: what went well, and what to improve later.
+
+Marking a row Done without all five is a process violation, not a shortcut.
+
+> Wave note: in a parallel wave the agent runs `npm run sonar` while iterating;
+> the lead runs the single `npm run sonar:gate` on the integration branch.
+
+---
+
+## 5. Build log
+
+_(append-only; never delete entries)_

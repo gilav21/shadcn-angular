@@ -1,0 +1,126 @@
+/*
+ * Every row is its own grid with the same columns, sized from
+ * --diff-gutter-width (set by the viewer from the widest line number), so the
+ * gutters of all rows line up without one table around them — which is what
+ * lets the viewer virtualize rows.
+ */
+:host {
+    --_gutter: var(--diff-gutter-width, 4ch);
+    --_text: 0px;
+    color: var(--foreground);
+}
+
+/*
+ * Unwrapped, every text column is as wide as the longest line (--diff-line-chars, set by the
+ * viewer, plus the line padding), so all rows are one width and the body scrolls them sideways
+ * together; a row never scrolls on its own.
+ */
+:host(.diff-row-unwrapped) {
+    --_text: calc(var(--diff-line-chars, 0) * 1ch + 1rem * var(--_d, 1));
+    min-width: max-content;
+}
+
+:host(.diff-row-split) {
+    grid-template-columns: var(--_gutter) minmax(var(--_text), 1fr) var(--_gutter) minmax(var(--_text), 1fr);
+}
+
+:host(.diff-row-unified) {
+    grid-template-columns: var(--_gutter) var(--_gutter) 2ch minmax(var(--_text), 1fr);
+}
+
+:host(.diff-row-split.diff-row-bare) {
+    grid-template-columns: minmax(var(--_text), 1fr) minmax(var(--_text), 1fr);
+}
+
+:host(.diff-row-unified.diff-row-bare) {
+    grid-template-columns: 2ch minmax(var(--_text), 1fr);
+}
+
+/* Where navigation landed, shown without focus: a tap moves focus but draws no focus ring. */
+:host([data-current]) {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+}
+
+.diff-gutter {
+    padding-inline: 0.5ch;
+    text-align: end;
+    color: var(--_gutter-fg);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+}
+
+.diff-sign {
+    text-align: center;
+    color: var(--_gutter-fg);
+    user-select: none;
+}
+
+.diff-cell {
+    min-width: 0;
+    min-height: 1.25rem;
+}
+
+/* The split's two halves read as two panes. */
+:host(.diff-row-split) .diff-cell[data-side='old'] {
+    border-inline-end: 1px solid var(--border);
+}
+
+[data-kind='add'] {
+    background: var(--_add-bg);
+}
+
+[data-kind='remove'] {
+    background: var(--_remove-bg);
+}
+
+[data-kind='empty'] {
+    background: var(--_empty-bg);
+}
+
+.diff-cell[data-kind='add'] [data-changed] {
+    background: var(--_add-word-bg);
+    border-radius: 2px;
+}
+
+.diff-cell[data-kind='remove'] [data-changed] {
+    background: var(--_remove-word-bg);
+    border-radius: 2px;
+}
+
+/* Tokens only set colour: the diff tint is the cell's background, so the two never fight. */
+[data-token='keyword'],
+[data-token='selector'],
+[data-token='tag'] {
+    color: var(--_token-keyword);
+}
+
+[data-token='string'] {
+    color: var(--_token-string);
+}
+
+[data-token='comment'] {
+    color: var(--_token-comment);
+    font-style: italic;
+}
+
+[data-token='number'] {
+    color: var(--_token-number);
+}
+
+[data-token='function'],
+[data-token='decorator'] {
+    color: var(--_token-function);
+}
+
+[data-token='attr'],
+[data-token='property'] {
+    color: var(--_token-property);
+}
+
+/* Line padding follows the viewer's density (--_d is set on the viewer host). */
+@layer components {
+    .diff-line {
+        padding-inline: calc(0.5rem * var(--_d, 1));
+    }
+}
