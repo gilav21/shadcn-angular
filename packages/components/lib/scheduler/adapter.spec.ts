@@ -142,12 +142,14 @@ describe('defineSchedulerAdapter', () => {
         expect(patches[0].end).toEqual(new Date(begin + 45 * 60_000));
     });
 
-    it('T-3: end before start, or no end at all, reads as zero length; a string that is not ISO is refused', () => {
+    it('T-3: end before start, or no end at all, reads as zero length and moves with no length stored; a string that is not ISO is refused', () => {
         const row = { ...CLINIC_APPOINTMENTS[0], end: CLINIC_APPOINTMENTS[0].start - HOUR };
         expect(apptAdapter.end(row)).toBe(row.start);
         type Milestone = { id: string; due: string };
         const milestones = defineSchedulerAdapter<Milestone>({ id: 'id', start: 'due' });
         expect(milestones.end({ id: 'm', due: '2026-03-02T09:00:00Z' })).toBe(Date.parse('2026-03-02T09:00:00Z'));
+        const tuesday = Date.parse('2026-03-03T09:00:00Z');
+        expect(milestones.write({ id: 'm', due: '2026-03-02T09:00:00Z' }, { start: tuesday, end: tuesday })).toEqual({ id: 'm', due: '2026-03-03T09:00:00Z' });
         expect(() => milestones.start({ id: 'm', due: 'next Tuesday' })).toThrow('Not an ISO 8601 date or date-time: "next Tuesday"');
         expect(() => milestones.write({ id: 'm', due: '02/03/2026' }, { start: 0 })).toThrow('Not an ISO 8601');
         expect(() => milestones.start({ id: 'm', due: '2026-03-02T09:00 CET' })).toThrow('Not an ISO 8601');

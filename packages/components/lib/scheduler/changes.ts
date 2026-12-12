@@ -310,6 +310,8 @@ function movedDays(rule: RRule, days: number): Pick<RRule, 'byDay' | 'byMonthDay
  * length never spreads to the series. Dates the edit writes itself win.
  */
 function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWrite<T>, occurrence: Occurrence<T>, series: SeriesSource): SchedulerWrite<T> {
+    // Nothing moved: the series' times are left as stored, so a new zone relabels them and their EXDATEs alike.
+    if (changes.start === undefined && changes.end === undefined) return changes;
     const newStart = changes.start ?? occurrence.start;
     const newEnd = changes.end ?? occurrence.end;
     const length = series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);

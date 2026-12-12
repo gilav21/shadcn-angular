@@ -124,13 +124,6 @@ function refuse<T>(ctx: RuleGateContext<T>): RuleGateResult {
     return 'block';
 }
 
-/**
- * The built-in `override` gate (UC-46). When `canOverride` agrees, the change
- * passes, recording the override it carries (a server reading
- * `change.meta.overrides`) or a new one. Otherwise the user's reason lets it
- * through: a client redoing a change that carries an override is asked again,
- * a server (no `prompt`) refuses.
- */
 /** Whether `canOverride` allows every instance the gate decides, each asked alone: a manager of one ward cannot override another's. */
 async function mayOverride<T>(ctx: RuleGateContext<T>, host: RuleActionHost<T>): Promise<boolean> {
     const { canOverride } = host;
@@ -141,6 +134,13 @@ async function mayOverride<T>(ctx: RuleGateContext<T>, host: RuleActionHost<T>):
     return true;
 }
 
+/**
+ * The built-in `override` gate (UC-46). When `canOverride` agrees, the change
+ * passes, recording the override it carries (a server reading
+ * `change.meta.overrides`) or a new one. Otherwise the user's reason lets it
+ * through: a client redoing a change that carries an override is asked again,
+ * a server (no `prompt`) refuses.
+ */
 async function overrideGate<T>(ctx: RuleGateContext<T>, host: RuleActionHost<T>): Promise<RuleGateResult> {
     if (await mayOverride(ctx, host)) {
         ctx.recordOverride(ctx.override);

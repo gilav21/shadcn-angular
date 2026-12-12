@@ -217,6 +217,22 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         expect(starts).toEqual(['03-02 09', '03-09 09', '03-25 10', '04-01 10']);
     });
 
+    it('a new zone only: the series keeps its wall clock there, and its cancelled date stays cancelled', () => {
+        const standup: SchedulerEvent = {
+            id: 'standup', title: 'Standup', start: '2026-03-02T09:00:00', end: '2026-03-02T09:15:00', timeZone: TIMETABLE_ZONE,
+            rrule: 'FREQ=DAILY;COUNT=5', exdates: ['2026-03-04T09:00:00'],
+        };
+        const [, , march5] = toOccurrences([standup], SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences;
+        const utcStarts = (scope: SchedulerScope): string[] => {
+            const change = updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope, changes: { timeZone: 'America/New_York' } }, TIMETABLE_ZONE);
+            return toOccurrences(applySchedulerChange([standup], change, SCHEDULER_EVENT_ADAPTER), SCHEDULER_EVENT_ADAPTER, SPRING, TIMETABLE_ZONE).occurrences
+                .map(o => zonedParts(o.start, 'UTC')).map(({ month, day, hour }) => `${pad(month)}-${pad(day)} ${pad(hour)}`);
+        };
+        // 09:00 in Berlin is 08:00 UTC; 09:00 in New York is 14:00 UTC.
+        expect(utcStarts('all')).toEqual(['03-02 14', '03-03 14', '03-05 14', '03-06 14']);
+        expect(utcStarts('following')).toEqual(['03-02 08', '03-03 08', '03-05 14', '03-06 14']);
+    });
+
     it('a series of RDATEs alone, with no rule, recurs on those dates and is split at one of them; its moved first class stays moved', () => {
         const visits = { ...seminar(''), rrule: undefined, start: '2026-03-04T09:00:00+01:00', end: '2026-03-04T10:00:00+01:00', rdates: ['2026-03-11T09:00:00+01:00', '2026-04-01T09:00:00+02:00'] };
         const firstMoved: SchedulerEvent = { id: 'visit-moved', seriesId: 'seminar', recurrenceId: '2026-03-04T09:00:00+01:00', title: 'Seminar', start: '2026-03-04T12:00:00+01:00', end: '2026-03-04T13:00:00+01:00', timeZone: TIMETABLE_ZONE };

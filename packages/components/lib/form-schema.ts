@@ -1132,6 +1132,8 @@ function checkValidatorTarget(typed: FormValidatorSpec, path: string, env: Field
             // The renderer would throw on this pattern; report it instead.
             env.report(`${path}.value`, 'invalidPattern', `Pattern "${typed.value}" with flags "${typed.flags ?? ''}" is not a valid regular expression.`);
         }
+    } else if (typed.kind === 'custom' && (typeof typed.name !== 'string' || typed.name === '')) {
+        env.report(`${path}.name`, 'invalidShape', 'A custom validator names the function it runs: name is a non-empty string.');
     } else if (typed.kind === 'custom' && env.options.validators && suppliedValidator(env.options.validators, typed.name) === undefined) {
         env.report(`${path}.name`, 'unknownValidator', `No validator named "${typed.name}" was supplied — pass it in validators.`);
     }

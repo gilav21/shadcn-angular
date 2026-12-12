@@ -585,8 +585,10 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         const copy: Record<string, unknown> = { ...item, ...patch.values };
         const { config } = this;
         const recurrence = config.recurrence;
+        // A milestone maps neither end nor duration: it has no length to store, as in assignNew.
+        const end = config.end === undefined ? undefined : patch.end;
         const length: [string, unknown, unknown] = config.duration === undefined
-            ? ['end', config.end, patch.end]
+            ? ['end', config.end, end]
             : ['duration', config.duration, patch.durationMinutes];
         // `undefined` = not part of the change; CLEARED = remove the value.
         const writes: [string, unknown, unknown][] = [
