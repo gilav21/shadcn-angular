@@ -150,6 +150,14 @@ describe('HoverCardComponent', () => {
         expect(component.open()).toBe(false);
     });
 
+    it('does not close after it is destroyed', () => {
+        component.open.set(true);
+        component.hide();
+        fixture.destroy();
+        vi.advanceTimersByTime(CLOSE_DELAY + 10);
+        expect(component.open()).toBe(true);
+    });
+
     it('closes after the close delay via hide()', () => {
         component.open.set(true);
         component.hide();

@@ -74,7 +74,6 @@ export class HoverCardComponent {
             clearTimeout(this.openTimeout);
             this.openTimeout = undefined;
         }
-        clearTimeout(this.closeTimeout);
         this.closeTimeout = setTimeout(() => {
             this.open.set(false);
         }, this.closeDelay);
