@@ -150,6 +150,16 @@ describe('HoverCardComponent', () => {
         expect(component.open()).toBe(false);
     });
 
+    it('stays open when the pointer reaches the card after both leave and blur asked to close it', () => {
+        component.open.set(true);
+        component.hide();
+        vi.advanceTimersByTime(CLOSE_DELAY / 2);
+        component.hide();
+        component.cancelClose();
+        vi.advanceTimersByTime(CLOSE_DELAY + 10);
+        expect(component.open()).toBe(true);
+    });
+
     it('does not close after it is destroyed', () => {
         component.open.set(true);
         component.hide();

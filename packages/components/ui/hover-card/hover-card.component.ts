@@ -55,11 +55,12 @@ export class HoverCardComponent {
             clearTimeout(this.closeTimeout);
             this.closeTimeout = undefined;
         }
-        // The trigger calls show() for both hover and focus, so a second call must
-        // replace the first timer: hide() only clears the latest handle, and a
-        // leaked one would open the card after the pointer had left.
-        clearTimeout(this.openTimeout);
+        // The trigger calls show() for both hover and focus (and hide() for leave
+        // and blur). Cancelling clears one handle, so a second timer for the same
+        // direction would be orphaned and still fire: keep the earliest one.
+        if (this.openTimeout) return;
         this.openTimeout = setTimeout(() => {
+            this.openTimeout = undefined;
             this.open.set(true);
         }, this.openDelay);
     }
@@ -74,7 +75,9 @@ export class HoverCardComponent {
             clearTimeout(this.openTimeout);
             this.openTimeout = undefined;
         }
+        if (this.closeTimeout) return;
         this.closeTimeout = setTimeout(() => {
+            this.closeTimeout = undefined;
             this.open.set(false);
         }, this.closeDelay);
     }
