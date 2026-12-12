@@ -172,9 +172,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     /** Field keys per step, in order. */
     private readonly stepKeys = computed(() => (this.schema().steps ?? []).map((step) => collectFields(step.nodes).map((field) => field.key)));
 
-    /** Mistakes in `schema`; any at all replace the form with the dev panel. */
-    readonly issues = computed(() => validateFormSchema(this.schema(), { fieldTypes: this.fieldTypes() }));
-    private readonly compiled = computed(() => compileFormSchema(this.schema(), this.fieldTypes()));
+    /** Mistakes in `schema`, a `custom` validator naming none of `validators` included; any at all replace the form with the dev panel. */
+    readonly issues = computed(() => validateFormSchema(this.schema(), { fieldTypes: this.fieldTypes(), validators: this.validators() }));
+    /** The schema compiled, or `null` while it has issues: compiling assumes the shape `validateFormSchema` checks. */
+    private readonly compiled = computed(() => (this.issues().length > 0 ? null : compileFormSchema(this.schema(), this.fieldTypes())));
 
     private readonly read = visibleValueReader(
         (key) => this.models().get(key)?.visible() ?? true,
@@ -198,6 +199,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     /** One live model per field key, rebuilt only when the schema or the field types change. */
     private readonly models = computed(() => {
         const compiled = this.compiled();
+        if (compiled === null) return new Map<string, FormFieldModel>();
         return new Map(compiled.fields.map((field, index) => [field.node.key, new FormFieldModel(field, index, this.modelHost)]));
     });
 
@@ -227,7 +229,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     /** Normalizes the value whenever the schema changes: defaults filled, a replaced schema's stale keys dropped. */
     protected readonly normalizeValue = effect(() => {
         const compiled = this.compiled();
-        if (this.issues().length > 0) return;
+        if (compiled === null) return;
         untracked(() => this.normalize(compiled));
     });
     /** Controls that cannot be cleared (radio, file, tags) follow an outside write only when rebuilt. */

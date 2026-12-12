@@ -12,9 +12,12 @@ const SIGN_UP: FormSchema = {
     ],
 };
 
+/** The validator SIGN_UP names; without it the schema is reported broken, as the renderer shows it. */
+const PROMO = { validators: { isPromo: (value: unknown): string | null => (value === undefined || value === '' || value === 'SPRING' ? null : 'Unknown code') } };
+
 describe('formSchemaValidator', () => {
     it('reports the schema errors under formSchema, judging missing keys by their defaults, and passes a valid value', () => {
-        const control = new FormControl<Record<string, unknown> | null>({ email: 'ada@' }, formSchemaValidator(SIGN_UP));
+        const control = new FormControl<Record<string, unknown> | null>({ email: 'ada@' }, formSchemaValidator(SIGN_UP, PROMO));
         // `seats` is missing: its default (1) is what the renderer shows, so it is valid.
         expect(control.errors).toEqual({ formSchema: { email: [{ code: 'email', message: 'Enter a valid email address', params: {} }] } });
 
@@ -31,13 +34,15 @@ describe('formSchemaValidator', () => {
 
     it('a broken schema, which the renderer reports invalid, makes the control invalid with its issues', () => {
         const duplicated: FormSchema = { version: 1, nodes: [...(SIGN_UP.nodes ?? []), { kind: 'field', key: 'email', type: 'text', label: 'Backup email' }] };
-        const control = new FormControl({ email: 'ada@lovelace.dev' }, formSchemaValidator(duplicated));
+        const control = new FormControl({ email: 'ada@lovelace.dev' }, formSchemaValidator(duplicated, PROMO));
         expect(control.errors?.['formSchemaIssues']).toEqual([expect.objectContaining({ code: 'duplicateKey' })]);
     });
 
     it('passes the validate options through: custom validators', () => {
-        const isPromo = (value: unknown): string | null => (value === '' || value === 'SPRING' ? null : 'Unknown code');
-        const control = new FormControl({ email: 'ada@lovelace.dev', code: 'WINTER' }, formSchemaValidator(SIGN_UP, { validators: { isPromo } }));
+        const control = new FormControl({ email: 'ada@lovelace.dev', code: 'WINTER' }, formSchemaValidator(SIGN_UP, PROMO));
         expect(control.errors).toEqual({ formSchema: { code: [{ code: 'isPromo', message: 'Unknown code', params: {} }] } });
+        // A schema naming a validator the caller does not supply is broken, as the renderer shows it: it never passes unchecked.
+        const unchecked = new FormControl({ email: 'ada@lovelace.dev', code: 'WINTER' }, formSchemaValidator(SIGN_UP));
+        expect(unchecked.errors?.['formSchemaIssues']).toEqual([expect.objectContaining({ code: 'unknownValidator', path: 'nodes[2].validators[0].name' })]);
     });
 });

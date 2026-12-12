@@ -17,7 +17,7 @@ import { validateFormSchema, validateFormValue, withFormDefaults, type FormSchem
  */
 export function formSchemaValidator(schema: FormSchema, options: FormValidateOptions = {}): ValidatorFn {
     // Checked as the renderer checks it, so the two agree on which schemas are broken.
-    const issues = validateFormSchema(schema, { fieldTypes: options.fieldTypes });
+    const issues = validateFormSchema(schema, { fieldTypes: options.fieldTypes, validators: options.validators ?? {} });
     return (control: AbstractControl): ValidationErrors | null => {
         if (issues.length > 0) return { formSchemaIssues: issues };
         const value = withFormDefaults(schema, control.value, options.fieldTypes);

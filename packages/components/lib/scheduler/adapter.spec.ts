@@ -186,6 +186,14 @@ describe('defineSchedulerAdapter', () => {
         expect(bookings.create({ start: at, dimensions: { room: ['3'] } }).rooms).toBe('3');
         const listed = defineSchedulerAdapter<Booking>({ ...bookings.config, listDimensions: ['room'] });
         expect(listed.create({ start: at, dimensions: { room: ['3'] } }).rooms).toEqual(['3']);
+        // Writing over a stored value that is not a list keeps every key: a listed dimension, or several keys, become a list.
+        const unassigned = { ...created, rooms: null } as unknown as Booking;
+        expect([
+            listed.write(unassigned, { dimensions: { room: ['3'] } }).rooms,
+            bookings.write(unassigned, { dimensions: { room: ['3', '4'] } }).rooms,
+            bookings.write({ ...created, rooms: '3' }, { dimensions: { room: ['3', '5'] } }).rooms,
+            bookings.write(unassigned, { dimensions: { room: ['3'] } }).rooms,
+        ]).toEqual([['3'], ['3', '4'], ['3', '5'], '3']);
     });
 
     it('UC-2: creating, copying or writing a function-read field without its hook names the field', () => {

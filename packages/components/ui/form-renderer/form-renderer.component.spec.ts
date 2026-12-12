@@ -162,17 +162,23 @@ describe('T-1 rendering', () => {
             ['tags', ChipListComponent], ['slider', SliderComponent], ['rating', RatingComponent], ['color', ColorPickerComponent],
             ['otp', InputOTPComponent], ['signature', SignaturePadComponent], ['file', FileUploadComponent], ['toggle-group', ToggleGroupComponent],
         ];
-        await render({
+        const everyType: FormSchema = {
             version: 1,
             description: 'Every built-in type, each required.',
             nodes: [
                 { kind: 'text', text: 'Fill in every field.' },
                 ...types.map(([fieldType]): FormNode => ({ kind: 'field', key: fieldType, type: fieldType, label: fieldType, options, validators: [{ kind: 'required' }] })),
             ],
-        });
+        };
+        const host = await render(everyType);
         for (const [key, control] of types) {
             expect(controlIn(key, control).length, key).toBeGreaterThan(0);
         }
+        // No control writes a value of its own on first render: a picker's starting colour would pass `required` untouched.
+        expect(host.value()).toEqual(defaultFormValue(everyType));
+        controlIn('color', ColorPickerComponent)[0].colorChange.emit('#ff0000');
+        await settle();
+        expect(host.value()['color']).toBe('#ff0000');
         expect(controlIn('checkboxes', CheckboxComponent)).toHaveLength(2);
         expect(['email', 'url', 'password'].map((key) => controlIn(key, InputComponent)[0].type())).toEqual(['email', 'url', 'password']);
         expect(root().querySelector('[data-slot="form-renderer-text"]')?.textContent?.trim()).toBe('Fill in every field.');
@@ -936,5 +942,28 @@ describe('T-12 dev panel', () => {
         expect(panel?.querySelector('p')?.textContent?.trim()).toBe('This form cannot be shown: its schema has 1 problem');
         expect(panel?.querySelectorAll('li')).toHaveLength(1);
         expect(fieldOf('name')).toBeNull();
+    });
+
+    it('a schema of the wrong shape, as stored JSON may hold, shows the panel and throws nowhere, through a parent form too', async () => {
+        const field = { kind: 'field', key: 'isbn', type: 'text', label: 'ISBN' };
+        const broken = [
+            { version: 1, nodes: [null] },
+            { version: 1, nodes: [{ kind: 'section', title: 'Book' }] },
+            { version: 1, nodes: [{ ...field, validators: {} }] },
+            { version: 1, nodes: [{ ...field, visibleWhen: { type: 'group' } }] },
+            { version: 1, steps: [null] },
+            // A custom check the host does not supply cannot run, so it cannot pass.
+            { version: 1, nodes: [{ ...field, validators: [{ kind: 'custom', name: 'isbnCheck' }] }] },
+            // Nesting no builder makes, deep enough to overflow a recursive walk.
+            { version: 1, nodes: [{ ...field, visibleWhen: Array.from({ length: 20_000 }).reduce<object>((rules) => ({ type: 'group', combinator: 'and', rules: [rules] }), { type: 'group', combinator: 'and', rules: [] }) }] },
+        ] as unknown as FormSchema[];
+        for (const [index, schema] of broken.entries()) {
+            const host = await render(schema);
+            expect(root().querySelector('[data-slot="form-renderer-issues"]'), `schema ${index}`).not.toBeNull();
+            expect([renderer().valid(), renderer().errors()]).toEqual([false, {}]);
+            renderer().writeValue({ isbn: '978' });
+            await settle();
+            expect(host.value()).toEqual({ isbn: '978' });
+        }
     });
 });

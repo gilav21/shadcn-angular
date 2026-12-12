@@ -18,8 +18,9 @@ export interface SchedulerItemType<T> {
     color?: string;
     icon?: string;
     /**
-     * The editor's form: a `FormSchema` from the form renderer. Typed `unknown`
-     * until `lib/form-schema.ts` exists; the editing spec's task 1 narrows it.
+     * The editor's form: a `FormSchema` from the form renderer, one page or
+     * steps. Typed `unknown` so the scheduler library carries no form-schema
+     * import yet; the editing spec's task 1 narrows it.
      */
     form?: unknown;
     /** Property values for a new item of this type, given its draft. */
@@ -63,14 +64,15 @@ function collectKeys(node: unknown, keys: string[]): void {
     if (typeof node !== 'object' || node === null) return;
     const record = node as Record<string, unknown>;
     if (record['kind'] === 'field' && typeof record['key'] === 'string') keys.push(record['key']);
-    for (const children of [record['nodes'], record['children']]) {
+    // A stepped form keeps its fields under `steps[].nodes`: a walk that skips steps finds no keys and lets every value through.
+    for (const children of [record['steps'], record['nodes'], record['children']]) {
         if (Array.isArray(children)) for (const child of children) collectKeys(child, keys);
     }
 }
 
 /**
- * The field keys of a form schema, in document order, from `nodes` and
- * nested `children` (sections, columns).
+ * The field keys of a form schema, in document order, from its `steps`,
+ * `nodes` and nested `children` (sections, columns).
  *
  * @example formFieldKeys({ version: 1, nodes: [{ kind: 'field', key: 'role' }] }) // ['role']
  */

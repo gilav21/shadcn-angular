@@ -11,7 +11,7 @@
  * is erased at compile time.
  */
 import type { Type } from '@angular/core';
-import { compileQuery, toQueryDay, validateQuery, type QueryField, type QueryGroup, type QueryRule } from './query';
+import { compileQuery, MAX_QUERY_DEPTH, toQueryDay, validateQuery, type QueryField, type QueryGroup, type QueryRule } from './query';
 
 /** The only schema version this module reads. */
 export const FORM_SCHEMA_VERSION = 1;
@@ -252,17 +252,28 @@ function interpolate(template: string, values: Readonly<Record<string, string | 
 
 const isFieldNode = (node: FormNode): node is FormFieldNode => node.kind === 'field';
 
-/** Every field among `nodes`, sections included, in document order. */
+/**
+ * Every field among `nodes`, sections included, in document order. A schema
+ * from storage may be any JSON, so what is not a node (`null`, a section
+ * without a `nodes` list) holds no fields rather than throwing: the walkers
+ * built on this one (`defaultFormValue`, `withFormDefaults`) never throw on a
+ * schema `validateFormSchema` reports.
+ */
 export function collectFields(nodes: readonly FormNode[]): FormFieldNode[] {
-    return nodes.flatMap((node) => {
-        if (isFieldNode(node)) return [node];
-        return node.kind === 'section' ? collectFields(node.nodes) : [];
+    if (!Array.isArray(nodes)) return [];
+    return nodes.flatMap((node: unknown) => {
+        if (!isRecord(node)) return [];
+        const typed = node as unknown as FormNode;
+        if (isFieldNode(typed)) return [typed];
+        return typed.kind === 'section' ? collectFields(typed.nodes) : [];
     });
 }
 
 /** The node lists of a form — one per step, or the single page — with their paths. */
 function pagesOf(schema: FormSchema): { readonly nodes: readonly FormNode[]; readonly path: string }[] {
-    if (schema.steps) return schema.steps.map((step, index) => ({ nodes: step.nodes, path: `steps[${index}].nodes` }));
+    if (Array.isArray(schema.steps)) {
+        return schema.steps.map((step: unknown, index) => ({ nodes: isRecord(step) ? (step['nodes'] as readonly FormNode[]) : [], path: `steps[${index}].nodes` }));
+    }
     return [{ nodes: schema.nodes ?? [], path: 'nodes' }];
 }
 
@@ -582,13 +593,17 @@ export function isEmptyFormValue(value: unknown): boolean {
     return typeof value === 'number' && Number.isNaN(value);
 }
 
+/** A time with seconds: `HH:mm` and `HH:mm:ss` name the same instant at `:00`, so both sides compare in one form. */
+const withSeconds = (text: string): string => (TIME.test(text) && text.length === 5 ? `${text}:00` : text);
+
 /**
- * Numbers compare as numbers; ISO days and `HH:mm` times compare as text,
- * which orders them correctly. Anything else is not comparable (`null`).
+ * Numbers compare as numbers; ISO days and times compare as text, which
+ * orders them correctly once a time without seconds reads as `:00` (as text,
+ * `17:00` sorts before `17:00:00`). Anything else is not comparable (`null`).
  */
 function compareBound(value: unknown, bound: number | string): number | null {
     if (typeof value === 'number' && typeof bound === 'number') return value - bound;
-    if (typeof value === 'string' && typeof bound === 'string') return compareText(value, bound);
+    if (typeof value === 'string' && typeof bound === 'string') return compareText(withSeconds(value), withSeconds(bound));
     return null;
 }
 
@@ -685,8 +700,12 @@ function runValidator(value: unknown, spec: FormValidatorSpec, context: FieldChe
     const { options } = context;
     if (spec.kind === 'required') return null;
     if (spec.kind === 'custom') {
-        const validate = options.validators?.[spec.name];
-        const failure = validate?.(value, { field: context.field, value: context.form(), params: spec.params ?? {} }) ?? null;
+        // A check that cannot run never reads as a pass: a renamed or missing validator fails its field.
+        const validators = options.validators ?? {};
+        if (!Object.hasOwn(validators, spec.name)) {
+            return makeError(spec.name, scalarParams(spec.params), spec.message, `No validator named "${spec.name}" was supplied`, options);
+        }
+        const failure = validators[spec.name](value, { field: context.field, value: context.form(), params: spec.params ?? {} });
         return failure === null ? null : makeError(spec.name, scalarParams(spec.params), spec.message, failure, options);
     }
     const params = checkFailure(value, spec);
@@ -827,10 +846,10 @@ function locateFields(schema: FormSchema, report: IssueSink): Located<FormFieldN
     return out;
 }
 
-/** A `QueryGroup` all the way down: what `lib/query.ts` can read without throwing. */
-function isWellFormedGroup(group: unknown): group is QueryGroup {
-    if (!isRecord(group) || group['type'] !== 'group' || !Array.isArray(group['rules'])) return false;
-    return group['rules'].every((rule: unknown) => isRecord(rule) && (rule['type'] === 'condition' || isWellFormedGroup(rule)));
+/** A `QueryGroup` all the way down, at most `MAX_QUERY_DEPTH` levels: what `lib/query.ts` can read without throwing. */
+function isWellFormedGroup(group: unknown, depth = 1): group is QueryGroup {
+    if (!isRecord(group) || group['type'] !== 'group' || !Array.isArray(group['rules']) || depth > MAX_QUERY_DEPTH) return false;
+    return group['rules'].every((rule: unknown) => isRecord(rule) && (rule['type'] === 'condition' || isWellFormedGroup(rule, depth + 1)));
 }
 
 /** Every key reachable from `start` by following `deps`; `start` itself only through a cycle. */

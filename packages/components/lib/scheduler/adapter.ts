@@ -64,9 +64,9 @@ export interface SchedulerAdapterConfig<T> {
     /** The shape the default `create` writes times in. Default `'iso'`. */
     timeShape?: SchedulerTimeShape;
     /**
-     * Dimensions stored as arrays, so the default `create` writes even one key
-     * as an array (`rooms: ['R1']`). Without it, one key is written as a value
-     * and several as an array.
+     * Dimensions stored as arrays, so the default `create` and `write` store
+     * even one key as an array (`rooms: ['R1']`), also over a stored `null`.
+     * Without it, one key is written as a value and several as an array.
      */
     listDimensions?: readonly string[];
 }
@@ -552,6 +552,18 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         }
     }
 
+    /**
+     * Dimension `name`'s keys in the shape the item stores them, over the
+     * stored `original`. A listed dimension, or several keys, is written as an
+     * array whatever the stored value held (`null`, one key), so no key is
+     * lost; otherwise the stored shape is kept.
+     */
+    private storedDimension(name: string, keys: readonly string[], original: unknown): unknown {
+        const asList = this.listDimensions.has(name) || keys.length > 1;
+        if (!asList || Array.isArray(original)) return dimensionValue(keys, original);
+        return dimensionValue(keys, typeof original === 'number' ? [original] : []);
+    }
+
     /** Writes a patch into a copy of `item` through property accessors. */
     private assign(item: T, patch: SchedulerPatch<T>): T {
         const copy: Record<string, unknown> = { ...item, ...patch.values };
@@ -575,7 +587,7 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         ];
         for (const [name, keys] of Object.entries(patch.dimensions ?? {})) {
             const accessor = config.dimensions?.[name];
-            writes.push([`dimensions.${name}`, accessor, dimensionValue(keys, read(accessor, item))]);
+            writes.push([`dimensions.${name}`, accessor, this.storedDimension(name, keys, read(accessor, item))]);
         }
         for (const [field, accessor, value] of writes) {
             if (value === undefined) continue;
@@ -620,7 +632,7 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         const setLength = (field: string, accessor: unknown, value: unknown): void => {
             if (accessor !== undefined) set(field, accessor, value);
         };
-        for (const [name, keys] of Object.entries(draft.dimensions)) set(`dimensions.${name}`, this.config.dimensions?.[name], dimensionValue(keys, this.listDimensions.has(name) || keys.length > 1 ? [] : ''));
+        for (const [name, keys] of Object.entries(draft.dimensions)) set(`dimensions.${name}`, this.config.dimensions?.[name], this.storedDimension(name, keys, ''));
         Object.assign(item, draft.values);
         set('id', this.config.id, draft.id);
         set('start', this.config.start, draft.start);

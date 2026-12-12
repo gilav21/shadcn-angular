@@ -194,6 +194,11 @@ describe('T-3 validateFormValue', () => {
             isbn: [{ code: 'isbn', message: 'Not an ISBN-13', params: {} }],
             confirm: [{ code: 'same', message: 'Type the same email twice', params: { other: 'email' } }],
         });
+        // A validator the caller did not supply (renamed, or a server checking without it) cannot run, so its field fails.
+        expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' }, { validators: { isbn } })).toEqual({
+            confirm: [{ code: 'same', message: 'Type the same email twice', params: { other: 'email' } }],
+        });
+        expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' })['isbn']).toEqual([{ code: 'isbn', message: 'No validator named "isbn" was supplied', params: {} }]);
     });
 
     it('a custom validator runs on an empty value too, and its schema message interpolates its params', () => {
@@ -265,16 +270,18 @@ describe('T-3 validateFormValue', () => {
         expect(validateFormValue(schema, { name: 42, tags: 'vip', qty: '3' })).toEqual({});
     });
 
-    it('min / max compare numbers as numbers and dates as calendar days', () => {
+    it('min / max compare numbers as numbers, dates as calendar days and times with or without seconds', () => {
         const schema = single(
             field({ key: 'qty', type: 'number', validators: [{ kind: 'min', value: 2 }, { kind: 'max', value: 10 }] }),
             field({ key: 'from', type: 'date', validators: [{ kind: 'min', value: '2026-12-01' }, { kind: 'max', value: '2026-12-31' }] }),
             field({ key: 'at', type: 'time', validators: [{ kind: 'min', value: '09:00' }, { kind: 'max', value: '17:30' }] }),
+            field({ key: 'opens', type: 'time', validators: [{ kind: 'min', value: '09:00:00' }] }),
         );
-        expect(validateFormValue(schema, { qty: 9, from: '2026-12-10', at: '17:30' })).toEqual({});
-        expect(validateFormValue(schema, { qty: 2, from: '2026-12-01', at: '09:00' })).toEqual({});
-        expect(codes(validateFormValue(schema, { qty: 11, from: '2026-11-30', at: '08:59' }))).toEqual({ qty: ['max'], from: ['min'], at: ['min'] });
-        expect(codes(validateFormValue(schema, { qty: 1, from: '2027-01-01', at: '18:00' }))).toEqual({ qty: ['min'], from: ['max'], at: ['max'] });
+        expect(validateFormValue(schema, { qty: 9, from: '2026-12-10', at: '17:30', opens: '09:00' })).toEqual({});
+        // A picker with seconds gives 17:30:00, which is the maximum, not past it.
+        expect(validateFormValue(schema, { qty: 2, from: '2026-12-01', at: '17:30:00', opens: '09:00:00' })).toEqual({});
+        expect(codes(validateFormValue(schema, { qty: 11, from: '2026-11-30', at: '08:59:59', opens: '08:59' }))).toEqual({ qty: ['max'], from: ['min'], at: ['min'], opens: ['min'] });
+        expect(codes(validateFormValue(schema, { qty: 1, from: '2027-01-01', at: '17:30:01' }))).toEqual({ qty: ['min'], from: ['max'], at: ['max'] });
     });
 });
 

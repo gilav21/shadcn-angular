@@ -115,7 +115,7 @@
         <ui-rating [value]="number() ?? 0" (valueChange)="set($event)" [max]="numberProp('max') ?? 5" [ariaLabel]="label()" [disabled]="disabled()" />
       }
       @case ('color') {
-        <ui-color-picker [value]="textValue()" (valueChange)="set($event)" [alpha]="flagProp('alpha')"
+        <ui-color-picker [value]="textValue()" (colorChange)="set($event)" [alpha]="flagProp('alpha')"
           [presets]="presets()" [disabled]="disabled()" />
       }
       @case ('otp') {
