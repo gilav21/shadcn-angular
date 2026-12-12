@@ -275,7 +275,6 @@
                 [ngModel]="fieldText().hex"
                 (ngModelChange)="onHexTyped($event)"
                 (focusout)="onFieldFocusOut($event)"
-                (keydown.enter)="commitHexOnEnter($event)"
                 [ariaLabel]="t().hexValue"
                 [disabled]="isDisabled()"
                 placeholder="#000000"

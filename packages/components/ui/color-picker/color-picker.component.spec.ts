@@ -164,25 +164,9 @@ describe('ColorPickerComponent', () => {
             await leave(fixture, field);
             expect(field.value).toBe('#ff8800');
 
-            // `#ff00` is also a transparent `#rgba`: it must not reach the model on the way to `#ff0000`.
-            await retype(fixture, field, '#ff00');
-            expect(host.color()).toBe('#ffff00');
+            // `#ff00` is a transparent `#rgba` on the way: the finished colour is opaque and the text untouched.
             await retype(fixture, field, '#ff0000');
-            expect(host.color()).toBe('#ff0000');
-
-            // A shorthand that really is meant applies on Enter.
-            await retype(fixture, field, '#0f00');
-            const enter = (): boolean => {
-                const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-                field.dispatchEvent(event);
-                return event.defaultPrevented;
-            };
-            // The first Enter only commits: a form must not submit the colour from before it.
-            expect(enter()).toBe(true);
-            await settle(fixture);
-            expect(host.color()).toBe('#00ff0000');
-            expect(field.value).toBe('#00ff0000');
-            expect(enter()).toBe(false);
+            expect([field.value, host.color()]).toEqual(['#ff0000', '#ff0000']);
 
             // A colour moved from elsewhere (a swatch, the area) replaces the typed text, for good.
             await retype(fixture, field, '#f80');
@@ -229,27 +213,13 @@ describe('ColorPickerComponent', () => {
             shadow.append(fixture.nativeElement);
             const field = shadow.querySelector('input[placeholder="#000000"]') as HTMLInputElement;
 
-            await retype(fixture, field, '#0f00');
+            await retype(fixture, field, '#0f0');
             field.focus();
             // A window switch reports focusout while the field keeps focus.
             await leave(fixture, field);
 
-            expect([field.value, host.color()]).toEqual(['#0f00', '#00ff00']);
+            expect(field.value).toBe('#0f0');
             wrapper.remove();
-        });
-
-        it('keeps an area adjustment made since the hex text was applied', async () => {
-            host.inline.set(true);
-            await settle(fixture);
-            const field = panelField('hex');
-            const area = fixture.nativeElement.querySelector('[role="slider"]') as HTMLElement;
-
-            await retype(fixture, field, '#000000');
-            // Black at any saturation: the colour is unchanged, only the marker moves.
-            area.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-            await leave(fixture, field);
-
-            expect(area.getAttribute('aria-valuenow')).toBe('1');
         });
 
         it.each(['rgb', 'hsl'] as const)('disables the %s number fields with the picker', async format => {
@@ -303,13 +273,11 @@ describe('ColorPickerComponent', () => {
             const picker = fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance as ColorPickerComponent;
             picker.selectPreset('#ef4444');
             picker.extractedPalette.set(['#112233']);
-            // A shorthand still held back when the picker is disabled is dropped, whether or not a focusout follows.
-            await retype(fixture, panelField('hex'), '#0f00');
+            // Disabling ends an edit, whether or not a focusout follows.
+            await retype(fixture, panelField('hex'), '#f80');
             host.disabled.set(true);
             await settle(fixture);
-            expect(panelField('hex').value).toBe('#00ff00');
-            await leave(fixture, panelField('hex'));
-            expect(host.color()).toBe('#00ff00');
+            expect(panelField('hex').value).toBe('#ff8800');
 
             const enabled = Array.from<Element>(fixture.nativeElement.querySelectorAll('ui-color-picker :is(input, button)'))
                 .filter(control => !control.matches(':disabled'))
@@ -319,7 +287,7 @@ describe('ColorPickerComponent', () => {
             expect([area.getAttribute('tabindex'), area.getAttribute('aria-disabled')]).toEqual(['-1', 'true']);
         });
 
-        it('drops a drag and an eyedropper pick that are still running when it is disabled', async () => {
+        it('ignores a drag move and an eyedropper pick that arrive after it is disabled', async () => {
             const picker = await openAndGetPicker(fixture);
             const area = stubAreaRect(picker);
             area.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 0, clientY: 0 }));
@@ -950,10 +918,11 @@ describe('ColorPickerComponent', () => {
 
             // A decode still running when the picker is disabled changes nothing.
             picker.selectPreset('#000000');
+            picker.extractedPalette.set(['#aaaaaa']);
             const pending = picker.onImageSelected(fileChangeEvent(file));
             picker.setDisabledState(true);
             await pending;
-            expect(picker.currentColor()).toBe('#000000');
+            expect([picker.currentColor(), picker.extractedPalette()]).toEqual(['#000000', ['#aaaaaa']]);
             proto.getContext = originalGetContext;
             vi.unstubAllGlobals();
         });

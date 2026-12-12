@@ -76,11 +76,6 @@ type DraftField = 'hex' | Channel;
 
 const CHANNEL_MAX: Record<Channel, number> = { r: 255, g: 255, b: 255, h: 360, s: 100, l: 100 };
 
-/** `#rgba`: also the first four digits of `#rrggbb`, where applying it would send a transparent colour mid-word. */
-function isAlphaShorthand(text: string): boolean {
-    return /^#?[\da-f]{4}$/i.test(text.trim());
-}
-
 /** What the user has typed into the panel field they are editing. */
 interface FieldDraft {
     readonly field: DraftField;
@@ -547,36 +542,18 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         if (parsed) this.applyRgba(parsed);
     }
 
-    /**
-     * Typing in the hex field: like {@link onHexInput}, but the text stays as typed until {@link commitField}, and a
-     * 4-digit shorthand waits for it. A close that never takes focus off the field (Escape, dismiss on scroll) abandons it.
-     */
+    /** Typing in the hex field: applies like {@link onHexInput}, and the text stays as typed until the edit ends. */
     protected onHexTyped(value: string): void {
-        if (!isAlphaShorthand(value)) this.onHexInput(value);
+        this.onHexInput(value);
         this.draft.set({ field: 'hex', text: value, base: this.hsl() });
     }
 
-    /** Ends the editing of a panel field: applies a held-back shorthand, and every field shows the canonical value again. */
-    commitField(): void {
-        const draft = this.draft();
-        // Anything else was applied as typed; applying it again would move the area marker back under a drag made since.
-        if (draft?.field === 'hex' && isAlphaShorthand(draft.text)) this.onHexInput(draft.text);
-        this.draft.set(null);
-    }
-
-    /** Focus left a panel field. Switching window also reports that, with the field still focused: the edit is not over then. */
+    /** Focus left a panel field, so it shows the canonical value again. Switching window also reports that, with the field still focused: the edit is not over then. */
     protected onFieldFocusOut(event: FocusEvent): void {
         const field = event.target as HTMLElement;
         // The field's own root: inside a shadow tree the document only reports the shadow host.
         const focused = (field.getRootNode() as Document | ShadowRoot).activeElement;
-        if (focused !== field) this.commitField();
-    }
-
-    /** Enter in the hex field. A colour applied only now reaches a form once effects have run, so this Enter must not submit it. */
-    protected commitHexOnEnter(event: Event): void {
-        const before = this.currentColor();
-        this.commitField();
-        if (this.currentColor() !== before) event.preventDefault();
+        if (focused !== field) this.draft.set(null);
     }
 
     /**
@@ -647,11 +624,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     /** Applies a colour sampled by the eyedropper, recording it in recents like a preset pick. Cancelling the eyedropper never reaches here, so the previous colour stands. */
     onEyedropperPick(hex: string): void {
-        this.applyLatePick(hex);
-    }
-
-    /** A pick that resolves after its click (eyedropper, image decode) is dropped if the picker was disabled meanwhile. */
-    private applyLatePick(hex: string): void {
+        // The eyedropper session can outlive the click that opened it.
         if (!this.isDisabled()) this.selectPreset(hex);
     }
 
@@ -675,10 +648,12 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
                 count: this.imageExtractCount(),
                 algorithm: this.imageExtractAlgorithm(),
             });
+            // A decode that finishes after the picker was disabled changes nothing.
+            if (this.isDisabled()) return;
             const hexPalette = paletteToHex(palette, this.alpha());
             this.extractedPalette.set(hexPalette);
             if (hexPalette.length > 0) {
-                this.applyLatePick(hexPalette[0]);
+                this.selectPreset(hexPalette[0]);
             }
         } catch {
             this.extractedPalette.set([]);
