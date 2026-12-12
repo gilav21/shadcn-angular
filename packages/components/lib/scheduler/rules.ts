@@ -11,7 +11,7 @@ import { devWarn } from './dev';
 import type { SchedulerItemType } from './item-types';
 import { expandMarkings, expandWindows, intersects } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking, SchedulerWindow } from './markings';
-import { recurs, toOccurrences } from './occurrences';
+import { originalStartOf, recurs, toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { MINUTE, keysIn, measurePerPeriod } from './rule-measures';
 import type { MeasurePerPeriodOptions, PeriodValue } from './rule-measures';
@@ -825,12 +825,11 @@ function itemParts<T>(change: SchedulerChange<T>): SchedulerItemChange<T>[] {
     return change.kind === 'batch' ? change.changes.flatMap(part => itemParts(part)) : [change];
 }
 
-/** The original start of the occurrence a change acted on (`seriesId@originalStart`); none for a single item or no occurrence. */
-function actedOn<T>(part: SchedulerItemChange<T>): number | undefined {
-    const key = part.occurrenceKey ?? '';
-    const at = key.lastIndexOf('@');
-    const originalStart = Number(key.slice(at + 1));
-    return at > 0 && Number.isFinite(originalStart) ? originalStart : undefined;
+/** The original start of the occurrence a change acted on, read from the series it writes; none for a single item or no occurrence. */
+function actedOn<T>(part: SchedulerItemChange<T>, adapter: SchedulerAdapter<T>, zone: string): number | undefined {
+    const key = part.occurrenceKey;
+    if (key === undefined) return undefined;
+    return [...part.before, ...part.after].map(item => originalStartOf(item, key, adapter, zone)).find(start => start !== undefined);
 }
 
 /** The item's own fields a series' shape is stored in (its rule, exdates and rdates), when the adapter names them. */
@@ -907,7 +906,7 @@ function changeFocus<T>(change: SchedulerChange<T>, adapter: SchedulerAdapter<T>
             const series = recurrence !== undefined && recurrence.recurrenceId === undefined && recurs(recurrence);
             focus.spans.push(series ? { start: span.start, end: Math.max(span.end, seriesUntil) } : span);
         }
-        const acted = actedOn(part);
+        const acted = actedOn(part, adapter, zone);
         if (acted !== undefined) focus.spans.push({ start: acted, end: acted + 1 });
     }
     return focus;

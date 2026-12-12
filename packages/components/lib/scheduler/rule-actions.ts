@@ -15,7 +15,7 @@ import type { RuleOverride, SchedulerBatchChange, SchedulerChange, SchedulerItem
 import { devWarn, schedulerDevMode } from './dev';
 import { intersects } from './markings';
 import type { Interval } from './markings';
-import { toOccurrences } from './occurrences';
+import { originalStartOf, toOccurrences } from './occurrences';
 import { keysIn } from './rule-measures';
 import { diffViolations, judgeChange, validateSchedule } from './rules';
 import type { SchedulerViolation, ValidateScheduleOptions } from './rules';
@@ -646,18 +646,18 @@ interface Decided<T> {
     droppedBy: SchedulerViolation[];
 }
 
-/**
- * Whether `key` is one of `item`'s occurrences: a single item's id, an
- * override's own occurrence, or any of a series' (`seriesId@originalStart`,
- * where the series id may be the item's own field rather than its id).
- */
-function ownsKey<T>(item: T, key: string, options: RuleActionOptions<T>): boolean {
-    const id = options.adapter.id(item);
-    if (key === id) return true;
-    const recurrence = options.adapter.recurrence(item, options.timeZone);
-    if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) return key === `${recurrence.seriesId}@${recurrence.recurrenceId}`;
-    const series = recurrence?.seriesId ?? id;
-    return key.startsWith(`${series}@`) && /^-?\d+$/.test(key.slice(series.length + 1));
+/** Whether `key` is one of `item`'s occurrences, in a schedule where `overridden` keys are shown by overrides. */
+const ownsKey = <T>(item: T, key: string, options: RuleActionOptions<T>, overridden: ReadonlySet<string>): boolean =>
+    key === options.adapter.id(item) || originalStartOf(item, key, options.adapter, options.timeZone, overridden) !== undefined;
+
+/** The occurrence keys overrides in `items` take over from their series. */
+function overriddenIn<T>(items: readonly T[], options: RuleActionOptions<T>): Set<string> {
+    const keys = new Set<string>();
+    for (const item of items) {
+        const recurrence = options.adapter.recurrence(item, options.timeZone);
+        if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) keys.add(`${recurrence.seriesId}@${recurrence.recurrenceId}`);
+    }
+    return keys;
 }
 
 /** A change's single changes, in order. */
@@ -695,10 +695,10 @@ function withoutPiece<T>(leaves: readonly SchedulerItemChange<T>[], piece: Piece
 }
 
 /** Whether a refusing instance names the piece: one of its occurrences is of the piece's items, or is the occurrence the piece edits. */
-function names<T>(violation: SchedulerViolation, piece: Piece<T>, options: RuleActionOptions<T>): boolean {
+function names<T>(violation: SchedulerViolation, piece: Piece<T>, options: RuleActionOptions<T>, overridden: ReadonlySet<string>): boolean {
     const keys = violation.occurrenceKeys;
     const edited = piece.item === undefined ? piece.leaf.occurrenceKey : undefined;
-    return itemsOf(piece).some(item => keys.some(key => ownsKey(item, key, options))) || (edited !== undefined && keys.includes(edited));
+    return itemsOf(piece).some(item => keys.some(key => ownsKey(item, key, options, overridden))) || (edited !== undefined && keys.includes(edited));
 }
 
 /** For a refusal that names no occurrence (a gap): whether the piece's items, as stored or as written, take time in its key and span. */
@@ -728,10 +728,12 @@ function lastOf<E>(list: readonly E[], test: (each: E) => boolean): E | undefine
  * it: the last piece one of them names, or failing that the last that takes
  * time in one's key and span. None when nothing would be left.
  */
-function nextDrop<T>(refusing: readonly SchedulerViolation[], leaves: readonly SchedulerItemChange<T>[], options: RuleActionOptions<T>): Drop<T> | undefined {
+function nextDrop<T>(step: Step<T>, refusing: readonly SchedulerViolation[], leaves: readonly SchedulerItemChange<T>[], options: RuleActionOptions<T>): Drop<T> | undefined {
     const pieces = piecesOf(leaves);
     if (pieces.length < 2) return undefined;
-    const tests = [(violation: SchedulerViolation, piece: Piece<T>) => names(violation, piece, options), (violation: SchedulerViolation, piece: Piece<T>) => touches(violation, piece, options)];
+    // A series does not own the occurrences overrides show: a refused override names the override, not its series too.
+    const overridden = overriddenIn(step.items, options);
+    const tests = [(violation: SchedulerViolation, piece: Piece<T>) => names(violation, piece, options, overridden), (violation: SchedulerViolation, piece: Piece<T>) => touches(violation, piece, options)];
     for (const test of tests) {
         const piece = lastOf(pieces, each => refusing.some(violation => test(violation, each)));
         if (piece) return { piece, by: refusing.filter(violation => test(violation, piece)) };
@@ -765,7 +767,7 @@ async function decideChange<T>(items: readonly T[], before: readonly SchedulerVi
 }
 
 const nextDropOf = <T>(step: Step<T>, leaves: readonly SchedulerItemChange<T>[], options: RuleActionOptions<T>): Drop<T> | undefined =>
-    (step.refusedBy === undefined ? undefined : nextDrop(step.refusedBy, leaves, options));
+    (step.refusedBy === undefined ? undefined : nextDrop(step, step.refusedBy, leaves, options));
 
 /** The running state of one `applyWithRules` call. */
 interface Session<T> {

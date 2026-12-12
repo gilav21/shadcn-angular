@@ -93,6 +93,26 @@ function collectOverride<T>(state: Collecting<T>, placed: Placed<T>, seriesId: s
 /** An item recurs when it has a rule or RDATEs: RFC 5545 lets RDATEs alone make the set (and a split can leave just those). */
 export const recurs = (recurrence: ItemRecurrence): boolean => !!recurrence.rrule || recurrence.rdates.length > 0;
 
+/**
+ * The original start of the occurrence `key` names among `item`'s, or
+ * undefined when it names none of them. Read from the item, never from the
+ * key's text: a single item's one key is its id (which may contain `@`), an
+ * override's is its own `seriesId@recurrenceId`, and a series has
+ * `seriesId@originalStart` (its series id, else its id) for every start but
+ * those `overridden` replaces.
+ *
+ * @example originalStartOf(standup, `standup@${Date.parse('2026-03-03T09:00:00+01:00')}`, SCHEDULER_EVENT_ADAPTER, 'Europe/Berlin') // Date.parse('2026-03-03T09:00:00+01:00')
+ */
+export function originalStartOf<T>(item: T, key: string, adapter: SchedulerAdapter<T>, zone: string, overridden: ReadonlySet<string> = new Set()): number | undefined {
+    const recurrence = adapter.recurrence(item, zone);
+    if (recurrence === undefined) return undefined;
+    if (recurrence.recurrenceId !== undefined && recurrence.seriesId) return key === `${recurrence.seriesId}@${recurrence.recurrenceId}` ? recurrence.recurrenceId : undefined;
+    const series = recurrence.seriesId ?? adapter.id(item);
+    if (!recurs(recurrence) || overridden.has(key) || !key.startsWith(`${series}@`)) return undefined;
+    const tail = key.slice(series.length + 1);
+    return /^-?\d+$/.test(tail) ? Number(tail) : undefined;
+}
+
 function collectSeries<T>(state: Collecting<T>, placed: Placed<T>, recurrence: ItemRecurrence): void {
     const { collected, adapter } = state;
     const seriesId = recurrence.seriesId ?? placed.id;

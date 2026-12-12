@@ -233,8 +233,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 // ── Text ──
 
 /**
- * The string for `locale`: its exact key, then its language (`he-IL` → `he`),
- * then `en`, then the first key — so a form never shows a blank label just
+ * The string for `locale`, its key matched case-insensitively: the exact tag,
+ * then the tag shorter by a subtag at a time (`zh-Hant-TW` → `zh-Hant` →
+ * `zh`), then another region of its language (`pt-PT` → `pt-BR`), then `en`
+ * the same way, then the first key — so a form never shows a blank label just
  * because one translation is missing.
  */
 export function resolveLocalizedText(text: LocalizedText | undefined, locale = 'en'): string {

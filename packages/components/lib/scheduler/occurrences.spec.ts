@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { SCHEDULER_EVENT_ADAPTER } from './adapter';
-import { toOccurrences } from './occurrences';
+import { originalStartOf, toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import { lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { ROSTER_SHIFTS, ROSTER_ZONE } from './__fixtures__/hospital-roster';
@@ -152,6 +152,23 @@ describe('toOccurrences', () => {
         const range = { start: Date.parse('2026-03-02T00:00:00Z'), end: Date.parse('2026-03-03T00:00:00Z') };
         const { occurrences } = toOccurrences([at('2026-03-02T00:00:00Z'), at('2026-03-03T00:00:00Z')], SCHEDULER_EVENT_ADAPTER, range, 'UTC');
         expect(occurrences.map(occurrence => occurrence.id)).toEqual(['2026-03-02T00:00:00Z']);
+    });
+
+    it('originalStartOf: each shown key belongs to the one item that shows it, read from the items and not from the key\'s text', () => {
+        const zone = 'Europe/Berlin';
+        const DAY = 86_400_000;
+        const standup: SchedulerEvent = { id: 'row-1', seriesId: 'uid-abc', title: 'Standup', start: '2026-03-02T09:00:00+01:00', end: '2026-03-02T09:15:00+01:00', timeZone: zone, rrule: 'FREQ=DAILY;COUNT=4' };
+        const tuesday = Date.parse('2026-03-03T09:00:00+01:00');
+        const later: SchedulerEvent = { id: 'row-2', seriesId: 'uid-abc', recurrenceId: '2026-03-03T09:00:00+01:00', title: 'Standup', start: '2026-03-03T10:00:00+01:00', end: '2026-03-03T10:15:00+01:00', timeZone: zone };
+        const room: SchedulerEvent = { id: 'room@101', title: 'Room 101', start: '2026-03-02T12:00:00+01:00', end: '2026-03-02T13:00:00+01:00', timeZone: zone };
+        const items = [standup, later, room, { ...room, id: 'room', title: 'Room', start: '2026-03-02T14:00:00+01:00', end: '2026-03-02T15:00:00+01:00' }];
+        const shown = toOccurrences(items, SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-03-01T00:00:00+01:00'), end: Date.parse('2026-03-08T00:00:00+01:00') }, zone).occurrences;
+        const overridden = new Set([`uid-abc@${tuesday}`]);
+        const owners = (key: string): string[] => items.filter(item => originalStartOf(item, key, SCHEDULER_EVENT_ADAPTER, zone, overridden) !== undefined).map(item => item.id);
+        expect(shown.map(occurrence => [occurrence.key, owners(occurrence.key)])).toEqual([
+            [`uid-abc@${tuesday - DAY}`, ['row-1']], ['room@101', []], ['room', []], [`uid-abc@${tuesday}`, ['row-2']], [`uid-abc@${tuesday + DAY}`, ['row-1']], [`uid-abc@${tuesday + 2 * DAY}`, ['row-1']],
+        ]);
+        expect([originalStartOf(later, `uid-abc@${tuesday}`, SCHEDULER_EVENT_ADAPTER, zone), originalStartOf(standup, `row-1@${tuesday}`, SCHEDULER_EVENT_ADAPTER, zone), originalStartOf(standup, 'uid-abc@corp.com', SCHEDULER_EVENT_ADAPTER, zone)]).toEqual([tuesday, undefined, undefined]);
     });
 
     it('T-20: occurrences carry the developer\'s own T', () => {
