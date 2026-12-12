@@ -292,7 +292,8 @@ describe('T-2 value', () => {
     });
 
     it('a value missing keys, at creation or written later, is filled from defaults; keys the schema lacks are dropped once on a schema switch', async () => {
-        const host = await render(JOB_APPLICATION, { firstName: 'Ada', legacy: 'x' });
+        // yearsExperience held as undefined, as a Partial<T> model holds it, is missing too.
+        const host = await render(JOB_APPLICATION, { firstName: 'Ada', yearsExperience: undefined, legacy: 'x' });
         expect(host.value()).toMatchObject({ firstName: 'Ada', yearsExperience: 3, legacy: 'x' });
         const emissions: FormValue[] = [];
         renderer().value.subscribe((value) => emissions.push(value));

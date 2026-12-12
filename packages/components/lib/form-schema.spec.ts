@@ -5,6 +5,7 @@ import {
     FORM_SCHEMA_ISSUES_KEY,
     formFields,
     pruneHiddenValues,
+    suitsFormField,
     resolveLocalizedText,
     validateFormSchema,
     validateFieldValue,
@@ -69,6 +70,8 @@ describe('T-3 validateFormValue', () => {
         const seats = single(field({ key: 'seats', type: 'number', defaultValue: 2, validators: [{ kind: 'required' }, { kind: 'min', value: 1 }] }));
         expect(codes(validateFormValue(seats, {}))).toEqual({ seats: ['required'] });
         expect(withFormDefaults(seats, {})).toEqual({ seats: 2 });
+        // A key held as undefined, as a Partial<T> model holds it, is missing too.
+        expect(withFormDefaults(seats, { seats: undefined })).toEqual({ seats: 2 });
         expect(validateFormValue(seats, withFormDefaults(seats, {}))).toEqual({});
         // A given key wins over its default, even when it is invalid.
         expect(codes(validateFormValue(seats, withFormDefaults(seats, { seats: 0 })))).toEqual({ seats: ['min'] });
@@ -339,6 +342,14 @@ describe('defaults, visibility and pruning', () => {
         );
         expect([...visibleFieldKeys(chain, { employed: true, remote: true, country: '' })]).toEqual(['employed', 'remote', 'country']);
         expect([...visibleFieldKeys(chain, { employed: false, remote: true, country: '' })]).toEqual(['employed']);
+    });
+
+    it("suitsFormField accepts what the field's control shows: its kind of value, one of its options, the files it lists", () => {
+        const levels = field({ key: 'level', type: 'select', options: [{ value: 1, label: 'Junior' }, { value: 2, label: 'Senior' }] });
+        const passport = field({ key: 'passport', type: 'file' });
+        const scan = new File(['%PDF'], 'passport.pdf', { type: 'application/pdf' });
+        expect([[levels, 2], [levels, 3], [levels, null], [field({ key: 'age', type: 'number' }), '30'], [passport, [scan]], [passport, [new Blob(['%PDF'])]], [passport, null]]
+            .map(([node, value]) => suitsFormField(node as FormFieldNode, value))).toEqual([true, false, true, false, true, false, false]);
     });
 
     it('pruneHiddenValues drops hidden keys and keys no field declares', () => {

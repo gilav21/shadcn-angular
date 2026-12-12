@@ -356,13 +356,14 @@ export function defaultFormValue(schema: FormSchema, fieldTypes: readonly FormFi
 }
 
 /**
- * `value` with every key it lacks at its default: what a renderer shows for a
- * value a parent form handed it. Anything but a plain object (`null` from a
- * reset control, a string, an array) is an empty form.
+ * `value` with every key it lacks, or holds as `undefined` (a `Partial<T>`
+ * model), at its default: what a renderer shows for a value a parent form
+ * handed it. Anything but a plain object (`null` from a reset control, a
+ * string, an array) is an empty form.
  */
 export function withFormDefaults(schema: FormSchema, value: unknown, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormValue {
-    const given = isRecord(value) ? value : {};
-    return { ...defaultFormValue(schema, fieldTypes), ...given };
+    const given = isRecord(value) ? Object.entries(value).filter(([, each]) => each !== undefined) : [];
+    return { ...defaultFormValue(schema, fieldTypes), ...Object.fromEntries(given) };
 }
 
 /** How rules compare a field's value. */
@@ -403,9 +404,9 @@ export function suitsFormField(field: FormFieldNode, value: unknown): boolean {
     return shape === null || matchesShape(value, shape, field);
 }
 
-/** A file field's list holds the files picked (never JSON, so a stored default is `[]`); any other list holds option values. */
+/** A file field's list holds the `File`s its upload lists (never JSON, so a stored default is `[]`); any other list holds option values. */
 function isListItem(item: unknown, field: FormFieldNode): boolean {
-    return field.type === 'file' ? item instanceof Blob : isOptionValue(item, field);
+    return field.type === 'file' ? item instanceof File : isOptionValue(item, field);
 }
 
 function isOptionValue(value: unknown, field: FormFieldNode): boolean {

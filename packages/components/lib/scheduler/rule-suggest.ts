@@ -23,7 +23,7 @@ export interface SuggestFixesOptions<T> {
     keys?: readonly string[];
     /** How many of each kind of fix, rounded down; below 1 asks for none. Default 3. */
     n?: number;
-    /** Minutes between candidate starts. Default 30. */
+    /** Minutes between candidate starts, a whole number above 0 as `findFreeSlots` takes it (it throws on any other). Default 30. */
     step?: number;
     /** Where to look for free time. Default the state's range. */
     range?: Interval;

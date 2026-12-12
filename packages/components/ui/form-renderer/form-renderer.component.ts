@@ -480,7 +480,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         }
         const next: FormValue = replaced ? {} : { ...current };
         for (const [key, fallback] of Object.entries(defaults)) {
-            next[key] = Object.hasOwn(current, key) && (!replaced || this.carries(compiled, key, current[key])) ? current[key] : fallback;
+            next[key] = Object.hasOwn(current, key) && current[key] !== undefined && (!replaced || this.carries(compiled, key, current[key])) ? current[key] : fallback;
         }
         if (sameValue(current, next)) return;
         this.value.set(next);
