@@ -42,13 +42,13 @@ const defaultLevels = <T>(options: PairRuleOptions<T>): readonly RuleLevel[] => 
 
 const idOf = <T>(name: string, groupBy: RuleGroupBy<T> | undefined): string => (typeof groupBy === 'string' ? `${name}:${groupBy}` : name);
 
-/** Joins broken pairs into runs where the time they break overlaps, in order of time. */
+/** Joins broken pairs into runs where the time they break overlaps (an instant where it sits, as `overlaps` reads it), in order of time. */
 function pairRuns<T>(pairs: readonly Pair<T>[], spanOf: (pair: Pair<T>) => Interval): PairRun<T>[] {
     const runs: PairRun<T>[] = [];
     const spanned = pairs.map(pair => ({ pair, span: spanOf(pair) })).sort((a, b) => a.span.start - b.span.start);
     for (const { pair, span } of spanned) {
         const last = runs.at(-1);
-        const run = last !== undefined && span.start < last.range.end ? last : { pairs: [], items: new Map<string, Occurrence<T>>(), range: span };
+        const run = last !== undefined && overlaps(span, last.range) ? last : { pairs: [], items: new Map<string, Occurrence<T>>(), range: span };
         if (run !== last) runs.push(run);
         run.pairs.push(pair);
         run.items.set(pair[0].key, pair[0]).set(pair[1].key, pair[1]);

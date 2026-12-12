@@ -104,7 +104,7 @@
         </div>
       }
       @case ('tags') {
-        <ui-chip-list (chipAdded)="addChip($event)" (chipRemoved)="removeChip($event)" [placeholder]="placeholder() || strings().addItem"
+        <ui-chip-list (chipAdded)="syncChips()" (chipRemoved)="syncChips()" [placeholder]="placeholder() || strings().addItem"
           [allowDuplicates]="flagProp('allowDuplicates')" [disabled]="disabled()" />
       }
       @case ('slider') {

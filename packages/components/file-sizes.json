@@ -2658,8 +2658,8 @@
       "lines": 72
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 57831,
-      "lines": 1070
+      "bytes": 58405,
+      "lines": 1077
     },
     "form-renderer/form-renderer.component.ts": {
       "bytes": 24858,
@@ -2702,12 +2702,12 @@
       "lines": 6
     },
     "form-renderer/sub/form-renderer-field.component.html": {
-      "bytes": 7373,
+      "bytes": 7362,
       "lines": 141
     },
     "form-renderer/sub/form-renderer-field.component.ts": {
-      "bytes": 17770,
-      "lines": 374
+      "bytes": 17796,
+      "lines": 373
     },
     "form-renderer/sub/form-renderer-section.component.ts": {
       "bytes": 1384,
@@ -7400,12 +7400,12 @@
       "lines": 27
     },
     "form-schema.spec.ts": {
-      "bytes": 43226,
-      "lines": 643
+      "bytes": 43562,
+      "lines": 647
     },
     "form-schema.ts": {
-      "bytes": 59231,
-      "lines": 1218
+      "bytes": 59728,
+      "lines": 1224
     },
     "grapheme.ts": {
       "bytes": 2422,
@@ -7984,12 +7984,12 @@
       "lines": 331
     },
     "scheduler/rule-pairs.spec.ts": {
-      "bytes": 15474,
-      "lines": 152
+      "bytes": 16469,
+      "lines": 159
     },
     "scheduler/rule-pairs.ts": {
-      "bytes": 19504,
-      "lines": 381
+      "bytes": 19858,
+      "lines": 384
     },
     "scheduler/rule-suggest.spec.ts": {
       "bytes": 15744,

@@ -649,6 +649,9 @@ type Params = Readonly<Record<string, string | number>>;
 /** A validator with a limit or a pattern in `value`. */
 type ValueSpec = Extract<FormValidatorSpec, { readonly value: number | string }>;
 type BoundKind = Exclude<ValueSpec['kind'], 'pattern'>;
+
+/** The validator kinds that check against a `value`. */
+const VALUE_KINDS: ReadonlySet<string> = new Set<ValueSpec['kind']>(['minLength', 'maxLength', 'minItems', 'maxItems', 'min', 'max', 'pattern']);
 type CheckedSpec = Exclude<FormValidatorSpec, { readonly kind: 'required' | 'custom' }>;
 
 /** Empty: nothing, blank text, an empty list, `NaN`, or an unticked box (`required` on a checkbox means "ticked"). */
@@ -1095,6 +1098,9 @@ function checkValidatorSpec(spec: unknown, path: string, shape: ValueShape | nul
     if ('value' in typed) {
         const problem = boundProblem(typed, shape);
         if (problem) env.report(`${path}.value`, 'invalidBound', `${JSON.stringify(typed.value)} cannot be used here: ${problem}.`);
+    } else if (VALUE_KINDS.has(typed.kind)) {
+        // A stored check with no limit would never fail (a length against NaN) or always fail (the pattern "undefined").
+        env.report(`${path}.value`, 'invalidBound', `${typed.kind} needs a value: the limit or pattern it checks against.`);
     }
     checkValidatorTarget(typed, path, env);
 }

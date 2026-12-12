@@ -268,7 +268,7 @@ describe('T-2 value', () => {
         controlIn('teamSize', RadioGroupComponent)[0].value.set('10');
         controlIn('level', SelectComponent)[0].value.set(2);
         controlIn('days', ToggleGroupComponent)[0].value.set(['1', '2']);
-        controlIn('keywords', ChipListComponent)[0].chipAdded.emit('angular');
+        controlIn('keywords', ChipListComponent)[0].addChip('angular');
         const cv = new File(['%PDF'], 'cv.pdf', { type: 'application/pdf' });
         controlIn('cv', FileUploadComponent)[0].addFiles([cv]);
         await settle();
@@ -291,6 +291,13 @@ describe('T-2 value', () => {
         expect(host.value()).toMatchObject({ keywords: [], cv: [letter] });
         expect(controlIn('keywords', ChipListComponent)[0].chips()).toEqual([]);
         expect(controlIn('cv', FileUploadComponent)[0].files().map((item) => item.file)).toEqual([letter]);
+
+        // With repeats allowed, removing one copy removes the one the user chose, and the order they built stays.
+        const trip = await render({ version: 1, nodes: [{ kind: 'field', key: 'route', type: 'tags', label: 'Route', props: { allowDuplicates: true } }] }, { route: ['Haifa', 'Acre', 'Haifa'] });
+        controlIn('route', ChipListComponent)[0].removeChip(0, new Event('click'));
+        await settle();
+        expect(trip.value()).toEqual({ route: ['Acre', 'Haifa'] });
+        expect(controlIn('route', ChipListComponent)[0].chips()).toEqual(['Acre', 'Haifa']);
     });
 
     it('a value missing keys, at creation or written later, is filled from defaults; keys the schema lacks are dropped once on a schema switch', async () => {

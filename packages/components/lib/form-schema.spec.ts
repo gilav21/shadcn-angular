@@ -562,6 +562,8 @@ describe('T-12 validateFormSchema (unit)', () => {
             field({ key: 'tags', type: 'tags', validators: [{ kind: 'maxItems', value: -1 }] }),
             field({ key: 'code', type: 'text', validators: [{ kind: 'pattern', value: 42 } as never] }),
             field({ key: 'score', type: 'stars', validators: [{ kind: 'min', value: true } as never] }),
+            // Stored without its limit or pattern at all.
+            field({ key: 'zip', type: 'text', validators: [{ kind: 'pattern' } as never, { kind: 'maxLength' } as never] }),
         ), { fieldTypes: [{ type: 'stars', component: class {} }] })).toEqual([
             { path: 'nodes[0].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[1].validators[0].value', code: 'invalidBound' },
@@ -571,6 +573,8 @@ describe('T-12 validateFormSchema (unit)', () => {
             { path: 'nodes[4].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[5].validators[0].value', code: 'invalidBound' },
             { path: 'nodes[6].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[7].validators[0].value', code: 'invalidBound' },
+            { path: 'nodes[7].validators[1].value', code: 'invalidBound' },
         ]);
         expect(issues(single(
             field({ key: 'at', type: 'time', validators: [{ kind: 'min', value: '09:00' }] }),

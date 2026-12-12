@@ -313,14 +313,13 @@ export class FormRendererFieldComponent {
         this.set([...chips]);
     }
 
-    protected addChip(chip: string): void {
-        this.setChips([...this.list().map(String), chip]);
-    }
-
-    protected removeChip(chip: string): void {
-        const chips = this.list().map(String);
-        const index = chips.lastIndexOf(chip);
-        this.setChips(chips.filter((...[, i]) => i !== index));
+    /**
+     * The chip list has already added or removed the chip, at the place the user chose: the value copies its list.
+     * Rebuilding it from the chip's text would drop another copy of a repeated chip.
+     */
+    protected syncChips(): void {
+        const chips = this.chipList()?.chips();
+        if (chips) this.setChips(chips);
     }
 
     protected setFiles(items: readonly FileUploadItem[]): void {

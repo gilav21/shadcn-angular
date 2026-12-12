@@ -53,6 +53,9 @@ describe('pair rules (T-37)', () => {
         // Two instants at once meet as well: the shift handover logged at the inspection's minute.
         const handover: Booking = { id: 'handover-1', resource: 'M2', kind: 'production', start: plantTime(16, 8), end: plantTime(16, 8) };
         expect(rows(check([inspection, handover], bookingAdapter, [exclusive], plantWeek, PLANT_ZONE))).toEqual([['M2', iso(plantTime(16, 8)), iso(plantTime(16, 8)), 1, ['handover-1', 'inspection-1']]]);
+        // Conflicts at one instant are one run, counting all its pairs: a sign-off logged then too makes two.
+        const signOff: Booking = { ...handover, id: 'sign-off-1' };
+        expect(rows(check([inspection, handover, signOff], bookingAdapter, [exclusive], plantWeek, PLANT_ZONE))).toEqual([['M2', iso(plantTime(16, 8)), iso(plantTime(16, 8)), 2, ['handover-1', 'inspection-1', 'sign-off-1']]]);
     });
 
     it('an exam clashes with a lecture of its own group only', () => {
