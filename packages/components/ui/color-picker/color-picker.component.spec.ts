@@ -170,12 +170,8 @@ describe('ColorPickerComponent', () => {
             await retype(fixture, field, '#ff0000');
             expect(host.color()).toBe('#ff0000');
 
-            // A shorthand that really is meant applies on Enter. Switching window (focusout with the field still
-            // focused) is not the end of the edit.
+            // A shorthand that really is meant applies on Enter.
             await retype(fixture, field, '#0f00');
-            field.focus();
-            await leave(fixture, field);
-            expect([field.value, host.color()]).toEqual(['#0f00', '#00ff00']);
             const enter = (): boolean => {
                 const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
                 field.dispatchEvent(event);
@@ -224,7 +220,49 @@ describe('ColorPickerComponent', () => {
             expect(host.color()).toBe('#ffffff');
         });
 
-        it('rounds a fractional RGB channel', async () => {
+        it('does not end an edit on a window switch, also inside a shadow root', async () => {
+            host.inline.set(true);
+            await settle(fixture);
+            const wrapper = document.createElement('div');
+            document.body.append(wrapper);
+            const shadow = wrapper.attachShadow({ mode: 'open' });
+            shadow.append(fixture.nativeElement);
+            const field = shadow.querySelector('input[placeholder="#000000"]') as HTMLInputElement;
+
+            await retype(fixture, field, '#0f00');
+            field.focus();
+            // A window switch reports focusout while the field keeps focus.
+            await leave(fixture, field);
+
+            expect([field.value, host.color()]).toEqual(['#0f00', '#00ff00']);
+            wrapper.remove();
+        });
+
+        it('keeps an area adjustment made since the hex text was applied', async () => {
+            host.inline.set(true);
+            await settle(fixture);
+            const field = panelField('hex');
+            const area = fixture.nativeElement.querySelector('[role="slider"]') as HTMLElement;
+
+            await retype(fixture, field, '#000000');
+            // Black at any saturation: the colour is unchanged, only the marker moves.
+            area.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+            await leave(fixture, field);
+
+            expect(area.getAttribute('aria-valuenow')).toBe('1');
+        });
+
+        it.each(['rgb', 'hsl'] as const)('disables the %s number fields with the picker', async format => {
+            host.inline.set(true);
+            host.formats.set([format]);
+            host.disabled.set(true);
+            await settle(fixture);
+
+            const fields = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('ui-input input'));
+            expect(fields.map(field => field.disabled)).toEqual([true, true, true]);
+        });
+
+        it('rounds a fractional RGB channel, and shows what a programmatic channel write applied', async () => {
             host.inline.set(true);
             host.formats.set(['rgb']);
             await settle(fixture);
@@ -235,8 +273,12 @@ describe('ColorPickerComponent', () => {
             red.dispatchEvent(new Event('input', { bubbles: true }));
             await settle(fixture);
             await leave(fixture, red);
-
             expect(red.value).toBe('13');
+
+            const picker = fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance as ColorPickerComponent;
+            picker.onRgbChange('r', 300);
+            await settle(fixture);
+            expect(red.value).toBe('255');
         });
 
         it('shows the canonical colour again after the popover is closed in the middle of an edit', async () => {
@@ -905,6 +947,13 @@ describe('ColorPickerComponent', () => {
             await picker.onImageSelected(fileChangeEvent(file));
             expect(picker.extractedPalette()).toEqual(['#2563eb', '#dc2626']);
             expect(picker.currentColor()).toBe('#2563eb');
+
+            // A decode still running when the picker is disabled changes nothing.
+            picker.selectPreset('#000000');
+            const pending = picker.onImageSelected(fileChangeEvent(file));
+            picker.setDisabledState(true);
+            await pending;
+            expect(picker.currentColor()).toBe('#000000');
             proto.getContext = originalGetContext;
             vi.unstubAllGlobals();
         });

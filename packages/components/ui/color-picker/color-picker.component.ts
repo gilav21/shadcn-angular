@@ -39,7 +39,6 @@ import {
     harmonyTriadic,
     harmonyTetradic,
     type HSL,
-    type RGB,
     type RGBA,
 } from '../../lib/color';
 import {
@@ -72,7 +71,15 @@ interface HarmonyGroup {
 
 const DEFAULT_RGBA: RGBA = { r: 0, g: 0, b: 0, a: 1 };
 
-type DraftField = 'hex' | 'r' | 'g' | 'b' | 'h' | 's' | 'l';
+type Channel = 'r' | 'g' | 'b' | 'h' | 's' | 'l';
+type DraftField = 'hex' | Channel;
+
+const CHANNEL_MAX: Record<Channel, number> = { r: 255, g: 255, b: 255, h: 360, s: 100, l: 100 };
+
+/** `#rgba`: also the first four digits of `#rrggbb`, where applying it would send a transparent colour mid-word. */
+function isAlphaShorthand(text: string): boolean {
+    return /^#?[\da-f]{4}$/i.test(text.trim());
+}
 
 /** What the user has typed into the panel field they are editing. */
 interface FieldDraft {
@@ -534,28 +541,35 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.rgba.update(prev => ({ ...prev, a: clamped }));
     }
 
-    /**
-     * Applies text typed into the hex field. Anything `parseColor` rejects is ignored silently, leaving the previous colour — so partially typed values do not flash. Accepts any CSS colour, not just hex.
-     * The text stays as typed until {@link commitField}. A 4-digit `#rgba` shorthand waits for it too: it is also the start of `#rrggbb`, and would send a transparent colour mid-word. A close that never takes focus off the field (Escape, dismiss on scroll) abandons it.
-     */
+    /** Applies a colour written as text. Anything `parseColor` rejects is ignored silently, leaving the previous colour. Accepts any CSS colour, not just hex. */
     onHexInput(value: string): void {
-        const parsed = /^#?[\da-f]{4}$/i.test(value.trim()) ? null : parseColor(value);
+        const parsed = parseColor(value);
         if (parsed) this.applyRgba(parsed);
+    }
+
+    /**
+     * Typing in the hex field: like {@link onHexInput}, but the text stays as typed until {@link commitField}, and a
+     * 4-digit shorthand waits for it. A close that never takes focus off the field (Escape, dismiss on scroll) abandons it.
+     */
+    protected onHexTyped(value: string): void {
+        if (!isAlphaShorthand(value)) this.onHexInput(value);
         this.draft.set({ field: 'hex', text: value, base: this.hsl() });
     }
 
-    /** Ends the editing of a panel field: applies what the hex field holds, and every field shows the canonical value again. */
+    /** Ends the editing of a panel field: applies a held-back shorthand, and every field shows the canonical value again. */
     commitField(): void {
         const draft = this.draft();
-        const parsed = draft?.field === 'hex' ? parseColor(draft.text) : null;
-        if (parsed) this.applyRgba(parsed);
+        // Anything else was applied as typed; applying it again would move the area marker back under a drag made since.
+        if (draft?.field === 'hex' && isAlphaShorthand(draft.text)) this.onHexInput(draft.text);
         this.draft.set(null);
     }
 
     /** Focus left a panel field. Switching window also reports that, with the field still focused: the edit is not over then. */
     protected onFieldFocusOut(event: FocusEvent): void {
         const field = event.target as HTMLElement;
-        if (field.ownerDocument.activeElement !== field) this.commitField();
+        // The field's own root: inside a shadow tree the document only reports the shadow host.
+        const focused = (field.getRootNode() as Document | ShadowRoot).activeElement;
+        if (focused !== field) this.commitField();
     }
 
     /** Enter in the hex field. A colour applied only now reaches a form once effects have run, so this Enter must not submit it. */
@@ -576,31 +590,40 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         if (field.value !== '' && held !== value) field.value = String(held);
     }
 
-    /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */
-    onRgbChange(channel: 'r' | 'g' | 'b', input: number | string): void {
-        this.editChannel(channel, input, 255, value => ({ ...this.rgb(), [channel]: Math.round(value) }));
+    /**
+     * Typing in a number field. A field that holds no number (emptied, or part-way through `-5`) changes nothing:
+     * read as 0 it would turn the colour black under the caret.
+     */
+    protected onChannelTyped(field: Channel, input: number | string): void {
+        const previous = this.draft();
+        // The HSL from before the first keystroke: the channels not being edited must not drift through RGB rounding.
+        const base = previous?.field === field ? previous.base : this.hsl();
+        const text = String(input);
+        if (text !== '') this.applyChannel(field, Number(text), base);
+        this.draft.set({ field, text, base });
     }
 
-    /** Sets HSL saturation or lightness, clamped to 0..100 and round-tripped through RGB. Hue is handled by {@link onHslHueChange}. */
-    onHslChange(channel: 's' | 'l', input: number | string): void {
-        this.editChannel(channel, input, 100, (value, base) => hslToRgb({ ...base, [channel]: value }));
+    /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */
+    onRgbChange(channel: 'r' | 'g' | 'b', value: number): void {
+        this.applyChannel(channel, value, this.hsl());
+    }
+
+    /** Sets HSL saturation or lightness, clamped to 0..100 and round-tripped through RGB. Hue is handled by {@link onHslHueChange} because it wraps at 360 instead. */
+    onHslChange(channel: 's' | 'l', input: number): void {
+        this.applyChannel(channel, input, this.hsl());
     }
 
     /** Sets HSL hue, clamped to 0..360. At zero saturation the conversion back through RGB loses the hue, so the marker can appear not to move on greys. */
-    onHslHueChange(input: number | string): void {
-        this.editChannel('h', input, 360, (value, base) => hslToRgb({ ...base, h: value }));
+    onHslHueChange(value: number): void {
+        this.applyChannel('h', value, this.hsl());
     }
 
-    /** A number field that holds no number (emptied, or part-way through `-5`) changes nothing: read as 0 it would turn the colour black under the caret. */
-    private editChannel(field: DraftField, input: number | string, max: number, toRgb: (value: number, base: HSL) => RGB): void {
-        const previous = this.draft();
-        const base = previous?.field === field ? previous.base : this.hsl();
-        const text = String(input);
-        if (text !== '') {
-            const value = Math.max(0, Math.min(max, Number(text)));
-            this.applyRgba({ ...toRgb(value, base), a: this.alphaValue() });
-        }
-        this.draft.set({ field, text, base });
+    private applyChannel(channel: Channel, value: number, base: HSL): void {
+        const held = Math.max(0, Math.min(CHANNEL_MAX[channel], value));
+        const rgb = channel === 'r' || channel === 'g' || channel === 'b'
+            ? { ...this.rgb(), [channel]: Math.round(held) }
+            : hslToRgb({ ...base, [channel]: held });
+        this.applyRgba({ ...rgb, a: this.alphaValue() });
     }
 
     /**
