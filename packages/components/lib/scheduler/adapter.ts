@@ -102,7 +102,7 @@ export interface SchedulerWrite<T> {
     id?: string;
     start?: number;
     end?: number;
-    /** Turning an item all-day (or timed) stores the ISO times in the same write as dates (or date-times). */
+    /** Turning an item stored as dates timed stores the ISO times in the same write as date-times; any other form is kept. */
     allDay?: boolean;
     /**
      * The item's new zone (`null`: none). Times in the same write are stored
@@ -536,17 +536,16 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         // Written in the zone the written item is read in: the zone this write gives it (null: none), else its own, so read(write(x)) is x.
         const itemZone = changes.timeZone === undefined ? this.timeZone(item) : (changes.timeZone ?? undefined);
         const readZone = itemZone ?? zone ?? 'UTC';
-        // A write that turns the item all-day (or timed) stores its ISO times as dates (or date-times): an RFC 5545 item's times share one kind.
-        const kind = changes.allDay !== undefined && changes.allDay !== this.allDay(item) ? changes.allDay : undefined;
+        const plain = (epoch: number, original: TimeValue): TimeValue => writerFor(original)(epoch, original, readZone, itemZone);
+        // A date cannot hold a time of day: an item made timed writes date-times where it stored dates. Any other form is kept, and allDay carries the kind.
+        const toTimed = changes.allDay === false && this.allDay(item);
         const isoShape = this.config.timeShape === 'iso-utc' ? 'iso-utc' : 'iso';
-        const shaped = (epoch: number, original: TimeValue): TimeValue => (kind !== undefined && typeof original === 'string'
-            ? newTime(epoch, isoShape, readZone, kind)
-            : writerFor(original)(epoch, original, readZone, itemZone));
+        const shaped = (epoch: number, original: TimeValue): TimeValue => (toTimed && isDateOnly(original) ? newTime(epoch, isoShape, readZone, false) : plain(epoch, original));
         if (changes.id !== undefined) patch.id = changes.id;
         this.timesPatch(item, changes, patch, shaped, readZone);
         if (changes.allDay !== undefined) patch.allDay = changes.allDay;
         if (changes.timeZone !== undefined) patch.timeZone = changes.timeZone;
-        this.recurrencePatch(item, changes, patch, shaped, zone);
+        this.recurrencePatch(item, changes, patch, { time: shaped, id: plain }, zone);
         if (changes.dimensions) patch.dimensions = changes.dimensions;
         if (changes.values) patch.values = changes.values;
         return patch;
@@ -562,19 +561,20 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         patch.durationMinutes = Math.max(0, (changes.end ?? this.endIn(item, at)) - (changes.start ?? this.startIn(item, at))) / MINUTE;
     }
 
-    private recurrencePatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, shaped: (epoch: number, original: TimeValue) => TimeValue, zone: string): void {
+    /** `write.time` shapes the item's own dates; `write.id` the recurrence id, which keeps the form of the series' occurrence it names. */
+    private recurrencePatch(item: T, changes: SchedulerWrite<T>, patch: SchedulerPatch<T>, write: Record<'time' | 'id', (epoch: number, original: TimeValue) => TimeValue>, zone: string): void {
         const accessors = this.config.recurrence;
         const startValue = read(this.config.start, item) as TimeValue;
         const sample = (list: Accessor<T, readonly TimeValue[] | null | undefined> | undefined): TimeValue => read(list, item)?.[0] ?? startValue;
         if (changes.rrule !== undefined) patch.rrule = changes.rrule;
-        if (changes.exdates) patch.exdates = changes.exdates.map(epoch => shaped(epoch, sample(accessors?.exdates)));
-        if (changes.rdates) patch.rdates = changes.rdates.map(epoch => shaped(epoch, sample(accessors?.rdates)));
+        if (changes.exdates) patch.exdates = changes.exdates.map(epoch => write.time(epoch, sample(accessors?.exdates)));
+        if (changes.rdates) patch.rdates = changes.rdates.map(epoch => write.time(epoch, sample(accessors?.rdates)));
         if (changes.seriesId !== undefined) patch.seriesId = changes.seriesId;
         // The recurrence id names an occurrence of another item, not this item's wall clock: a zone change keeps its instant.
         const kept = changes.timeZone === undefined ? undefined : this.recurrence(item, zone)?.recurrenceId;
         const recurrenceId = changes.recurrenceId === undefined ? kept : changes.recurrenceId;
         if (recurrenceId !== undefined) {
-            patch.recurrenceId = recurrenceId === null ? null : shaped(recurrenceId, read(accessors?.recurrenceId, item) ?? startValue);
+            patch.recurrenceId = recurrenceId === null ? null : write.id(recurrenceId, read(accessors?.recurrenceId, item) ?? startValue);
         }
     }
 

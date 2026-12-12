@@ -2725,3 +2725,19 @@ Left as nits:
 - *All-day lengths are whole local days* in a drag, an `all` drag and both
   halves of a split. A drag out of the all-day row to a timed slot keeps the
   length in hours.
+
+**Round 20 correction: the kind rule above was too broad.** Converting every
+ISO string to the new kind broke timestamp-based all-day stores. It also
+retyped override recurrence ids, and it floored a dragged item's end into a
+zero-length day. The rule now:
+- only a date-only item made timed writes date-times, since a date cannot
+  hold a time of day;
+- every other form is kept, and the `allDay` flag carries the kind;
+- the recurrence id always keeps the form of the series' occurrence it names;
+- a timed item dropped in the all-day row becomes one whole day;
+- an occurrence of an all-day series cannot take another zone
+  (`ALL_DAY_ZONE_REFUSED`), since its date-only recurrence id names the
+  occurrence only in the series' zone;
+- the zone guard refuses only a change of the zone the series is read in, or
+  the loss of a zoned series' zone. An unzoned series re-sent the calendar's
+  zone is no change.

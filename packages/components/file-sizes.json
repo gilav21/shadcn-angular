@@ -7844,20 +7844,20 @@
       "lines": 88
     },
     "scheduler/adapter.spec.ts": {
-      "bytes": 27498,
-      "lines": 340
+      "bytes": 27613,
+      "lines": 341
     },
     "scheduler/adapter.ts": {
-      "bytes": 34488,
+      "bytes": 34715,
       "lines": 726
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 43421,
-      "lines": 449
+      "bytes": 45991,
+      "lines": 467
     },
     "scheduler/changes.ts": {
-      "bytes": 33834,
-      "lines": 598
+      "bytes": 35335,
+      "lines": 628
     },
     "scheduler/civil.ts": {
       "bytes": 750,

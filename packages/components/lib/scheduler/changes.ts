@@ -142,8 +142,11 @@ export function createChange<T>(item: T): SchedulerItemChange<T> {
 
 // ── Series lookup ──
 
-/** A series source whose EXDATE and RDATE lists are always there. */
-/** `dateOnly`: an all-day series, whose UNTIL must be a DATE (RFC 5545 3.3.10: UNTIL has DTSTART's value type). */
+/**
+ * A series source whose EXDATE and RDATE lists are always there. `dateOnly`:
+ * an all-day series, whose UNTIL must be a DATE (RFC 5545 3.3.10: UNTIL has
+ * DTSTART's value type).
+ */
 type SeriesSource = RecurrenceSource & SeriesDates & { dateOnly?: boolean };
 
 interface Series<T> {
@@ -314,6 +317,9 @@ const ZONE_REFUSED = 'Changing the time zone of a whole series, or of its follow
 /** Like a zone change, turning a series all-day or timed would have to retype its UNTIL, EXDATEs, RDATEs and every override's recurrence id. */
 const KIND_REFUSED = 'Turning a whole series, or its following occurrences, all-day or timed is not supported by an occurrence edit; edit one occurrence, or rewrite the series item';
 
+/** A date-only recurrence id names its occurrence only in the series' zone: read in another zone, it is another day's midnight. */
+const ALL_DAY_ZONE_REFUSED = 'An occurrence of an all-day series keeps the series\' time zone: its date names the occurrence only there';
+
 const MOVE_REFUSED = 'Moving this series to another day would change which dates its rule falls on (a month day, a "second Monday", a 29 February…); edit its rule instead';
 
 /** The rule's days moved by `days`: weekdays turn (an ordinal stays) and month days shift. */
@@ -400,11 +406,16 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
 function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> {
     const { changes, occurrence } = edit;
     if (changes.start === undefined || changes.end !== undefined) return edit;
+    return { ...edit, changes: { ...changes, end: movedEnd(occurrence, changes.start, changes.allDay ?? occurrence.allDay, dayZone) } };
+}
+
+/** The end of `occurrence` moved to `start`, as an all-day (`allDay`) or timed item. */
+function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, dayZone: string): number {
+    if (!allDay) return occurrence.end + (start - occurrence.start);
+    // A timed item dropped in the all-day row becomes one whole day.
+    if (!occurrence.allDay) return addDays(start, 1, dayZone);
     // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours.
-    const end = (changes.allDay ?? occurrence.allDay)
-        ? addDays(occurrence.end, daysBetween(occurrence.start, changes.start, dayZone), dayZone)
-        : occurrence.end + (changes.start - occurrence.start);
-    return { ...edit, changes: { ...changes, end } };
+    return addDays(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
 }
 
 // ── Update ──
@@ -432,17 +443,36 @@ export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
     const series = findSeries(items, adapter, occurrence, zone);
     const scope = effectiveScope(edit.scope, series);
     const base = { kind: 'update' as const, scope, occurrenceKey: occurrence.key };
+    const refused = series === undefined ? undefined : refusal(series, edit.changes, scope, adapter, zone);
+    if (refused !== undefined) throw new RangeError(refused);
     if (series === undefined || (scope === 'this' && occurrence.isOverride)) {
         const changes = series === undefined ? edit.changes : withoutSeriesFields(edit.changes);
         return { ...base, before: [occurrence.item], after: [adapter.write(occurrence.item, changes, zone)] };
     }
     if (scope === 'this') return { ...base, before: [], after: [newOverride(series, occurrence, edit.changes, adapter, zone)] };
-    // An edit form re-sends what the series stores (its zone, `null` for none; whether it is all-day): only a change is refused.
-    const { timeZone: newZone, allDay } = edit.changes;
-    if (newZone !== undefined && newZone !== (adapter.timeZone(series.item) ?? null)) throw new RangeError(ZONE_REFUSED);
-    if (allDay !== undefined && allDay !== series.source.dateOnly) throw new RangeError(KIND_REFUSED);
     if (scope === 'all') return { ...base, ...updateAll(series, edit, adapter, zone) };
     return { ...base, ...updateFollowing(series, edit, adapter, zone) };
+}
+
+/**
+ * Why an edit of a series occurrence is refused, if it is. An edit form re-sends
+ * what the series stores (its zone, whether it is all-day): only a change counts.
+ */
+function refusal<T>(series: Series<T>, changes: SchedulerWrite<T>, scope: SchedulerScope | undefined, adapter: SchedulerAdapter<T>, zone: string): string | undefined {
+    const zoneChanged = zoneChanges(adapter.timeZone(series.item), changes.timeZone, zone);
+    if (scope === 'this') return zoneChanged && series.source.dateOnly ? ALL_DAY_ZONE_REFUSED : undefined;
+    if (zoneChanged) return ZONE_REFUSED;
+    return changes.allDay !== undefined && changes.allDay !== series.source.dateOnly ? KIND_REFUSED : undefined;
+}
+
+/**
+ * Whether writing `next` changes the zone a series is read in (`stored`, else
+ * the calendar's `zone`), or takes a zoned series' zone away (it would float).
+ */
+function zoneChanges(stored: string | undefined, next: string | null | undefined, zone: string): boolean {
+    if (next === undefined) return false;
+    if (next === null) return stored !== undefined;
+    return next !== (stored ?? zone);
 }
 
 function newOverride<T>(series: Series<T>, occurrence: Occurrence<T>, changes: SchedulerWrite<T>, adapter: SchedulerAdapter<T>, zone: string): T {

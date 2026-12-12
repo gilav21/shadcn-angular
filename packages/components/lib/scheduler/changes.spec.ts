@@ -237,6 +237,20 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const unzoned: SchedulerEvent = { ...standup, timeZone: undefined };
         expect(updateChange([unzoned], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: null, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
             .toEqual([{ ...unzoned, title: 'Daily' }]);
+        // Or the zone it is shown in, which an unzoned series is read in already.
+        expect(updateChange([unzoned], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: TIMETABLE_ZONE, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
+            .toEqual([{ ...unzoned, title: 'Daily', timeZone: TIMETABLE_ZONE }]);
+        // One occurrence made all-day: its recurrence id keeps the series' form, so it still replaces 5 March.
+        const [allDayOverride] = updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, changes: { allDay: true, start: berlinDate('2026-03-05', '00:00').getTime() } }, TIMETABLE_ZONE).after;
+        expect([allDayOverride.recurrenceId, allDayOverride.start, allDayOverride.end]).toEqual(['2026-03-05T09:00:00', '2026-03-05T00:00:00', '2026-03-06T00:00:00']);
+        expect(occurrences([standup, allDayOverride]).map(o => `${zonedParts(o.start, TIMETABLE_ZONE).day}${o.allDay ? ' all day' : ''}`)).toEqual(['2', '3', '5 all day', '6']);
+        // An all-day series' date names its occurrence only in the series' zone: one occurrence cannot move to another.
+        const rota: SchedulerEvent = { id: 'rota', seriesId: 'rota', title: 'On call', start: '2026-03-02', end: '2026-03-03', allDay: true, timeZone: TIMETABLE_ZONE, rrule: 'FREQ=DAILY;COUNT=3' };
+        const [, rotaTuesday] = occurrences([rota]);
+        expect(() => updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { timeZone: 'Asia/Tokyo' } }, TIMETABLE_ZONE)).toThrow('An occurrence of an all-day series keeps');
+        // Made timed, that occurrence stores date-times, but its recurrence id stays a date, as the series' start is.
+        const [briefing] = updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { allDay: false, start: berlinDate('2026-03-03', '09:00').getTime() } }, TIMETABLE_ZONE).after;
+        expect([briefing.recurrenceId, briefing.start]).toEqual(['2026-03-03', '2026-03-03T09:00:00+01:00']);
         const renamed = applySchedulerChange([standup], updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, changes: { values: { title: 'Planning' } } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
         const override = occurrences(renamed).find(o => o.isOverride);
         if (!override) throw new Error('no override');
@@ -271,6 +285,10 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         // Dragged out of the all-day row to 09:00: a timed item, which keeps its length in hours.
         const [timed] = updateChange([fair], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([fair])[0], changes: { allDay: false, start: midnight('2026-10-25') + 10 * HOUR } }, TIMETABLE_ZONE).after;
         expect(span(timed)).toBe('2026-10-25T09:00:00+01:00..2026-10-26T09:00:00+01:00');
+        // A timed talk dropped in that day's all-day row: one whole day, 25 hours long.
+        const talk: SchedulerEvent = { id: 'talk', title: 'Talk', start: '2026-10-25T09:00:00+01:00', end: '2026-10-25T10:00:00+01:00', timeZone: TIMETABLE_ZONE };
+        const [dropped] = updateChange([talk], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([talk])[0], changes: { allDay: true, start: midnight('2026-10-25') } }, TIMETABLE_ZONE).after;
+        expect(span(dropped)).toBe('2026-10-25T00:00:00+02:00..2026-10-26T00:00:00+01:00');
 
         // Its 31 October date dragged to Sunday 1 November moves the series' start onto 25 October.
         const market = allDay('market', '2026-10-24', '2026-10-25', 'FREQ=WEEKLY');
