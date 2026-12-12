@@ -363,14 +363,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     );
 
     constructor() {
-        effect(() => {
-            const color = this.currentColor();
-            this.value.set(color);
-            if (this.isProgrammatic(color)) return;
-            this.onChange(color);
-            this.colorChange.emit(color);
-        });
-
+        // Created first, so it runs first: a colour bound at creation is applied before the colour
+        // effect below writes the starting black back into `value` and loses it.
         effect(() => {
             const written = this.value();
             if (!written) return;
@@ -381,6 +375,14 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
                 this.applyRgba(parsed);
                 this.suppressedColor = this.currentColor();
             });
+        });
+
+        effect(() => {
+            const color = this.currentColor();
+            this.value.set(color);
+            if (this.isProgrammatic(color)) return;
+            this.onChange(color);
+            this.colorChange.emit(color);
         });
 
         effect(() => {
@@ -546,8 +548,16 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     selectPreset(color: string): void {
         const parsed = parseColor(color);
         if (!parsed) return;
+        const before = this.currentColor();
         this.applyRgba(parsed);
-        this.pushRecent(this.currentColor());
+        const picked = this.currentColor();
+        // Picking the colour already shown leaves the colour effect quiet, yet it is the user's choice: the
+        // starting black of an empty field could never be chosen otherwise.
+        if (picked === before) {
+            this.onChange(picked);
+            this.colorChange.emit(picked);
+        }
+        this.pushRecent(picked);
         this.onTouched();
     }
 

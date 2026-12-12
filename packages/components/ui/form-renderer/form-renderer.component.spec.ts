@@ -190,6 +190,9 @@ describe('T-1 rendering', () => {
         renderer().reset();
         await settle();
         expect(labelled.filter((key) => !labelNamesRequiredControl(key))).toEqual([]);
+        // A colour the field already holds is the one its picker shows, so the next drag starts from it.
+        await render({ version: 1, nodes: [{ kind: 'field', key: 'brand', type: 'color', label: 'Brand', defaultValue: '#ff0000' }] });
+        expect(controlIn('brand', ColorPickerComponent)[0].currentColor()).toBe('#ff0000');
     });
 
     it('an empty schema renders no fields and a valid form', async () => {
@@ -951,6 +954,10 @@ describe('T-12 dev panel', () => {
             { version: 1, nodes: [{ kind: 'section', title: 'Book' }] },
             { version: 1, nodes: [{ ...field, validators: {} }] },
             { version: 1, nodes: [{ ...field, visibleWhen: { type: 'group' } }] },
+            // A group lib/query.ts refuses to compile: no combinator.
+            { version: 1, nodes: [{ ...field, visibleWhen: { type: 'group', rules: [] } }] },
+            // Sections nested past what a designer builds.
+            { version: 1, nodes: [Array.from({ length: 5_000 }).reduce<object>((inner) => ({ kind: 'section', nodes: [inner] }), field)] },
             { version: 1, steps: [null] },
             // A custom check the host does not supply cannot run, so it cannot pass.
             { version: 1, nodes: [{ ...field, validators: [{ kind: 'custom', name: 'isbnCheck' }] }] },
@@ -960,7 +967,7 @@ describe('T-12 dev panel', () => {
         for (const [index, schema] of broken.entries()) {
             const host = await render(schema);
             expect(root().querySelector('[data-slot="form-renderer-issues"]'), `schema ${index}`).not.toBeNull();
-            expect([renderer().valid(), renderer().errors()]).toEqual([false, {}]);
+            expect([renderer().valid(), renderer().errors(), renderer().submit(), renderer().nextStep()]).toEqual([false, {}, false, false]);
             renderer().writeValue({ isbn: '978' });
             await settle();
             expect(host.value()).toEqual({ isbn: '978' });

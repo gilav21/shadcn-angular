@@ -60,13 +60,16 @@ export function resolveItemType<T>(item: T, adapter: SchedulerAdapter<T>, types:
     return first;
 }
 
-function collectKeys(node: unknown, keys: string[]): void {
-    if (typeof node !== 'object' || node === null) return;
+/** How deep a form nests: deeper is no designer's form, and the walk would overflow the stack. */
+const MAX_FORM_DEPTH = 64;
+
+function collectKeys(node: unknown, keys: string[], depth: number): void {
+    if (typeof node !== 'object' || node === null || depth > MAX_FORM_DEPTH) return;
     const record = node as Record<string, unknown>;
     if (record['kind'] === 'field' && typeof record['key'] === 'string') keys.push(record['key']);
     // A stepped form keeps its fields under `steps[].nodes`: a walk that skips steps finds no keys and lets every value through.
     for (const children of [record['steps'], record['nodes'], record['children']]) {
-        if (Array.isArray(children)) for (const child of children) collectKeys(child, keys);
+        if (Array.isArray(children)) for (const child of children) collectKeys(child, keys, depth + 1);
     }
 }
 
@@ -78,7 +81,7 @@ function collectKeys(node: unknown, keys: string[]): void {
  */
 export function formFieldKeys(form: unknown): string[] {
     const keys: string[] = [];
-    collectKeys(form, keys);
+    collectKeys(form, keys, 1);
     return keys;
 }
 
@@ -92,11 +95,15 @@ export function itemFormValue<T>(item: T, type: SchedulerItemType<T> | undefined
     return Object.fromEntries(formFieldKeys(type?.form).map(key => [key, record[key]]));
 }
 
-/** Property values from form values: the type's `fromFormValue`, or the values of the form's own fields. */
+/**
+ * Property values from form values: the type's `fromFormValue`, or the values
+ * of the form's own fields. Only a type with no form at all takes every value;
+ * a form with no fields (headings only) writes none.
+ */
 function fromForm<T>(values: SchedulerFormValue, type: SchedulerItemType<T> | undefined, item?: T): Partial<T> {
     if (type?.fromFormValue) return type.fromFormValue(values, item);
-    const keys = formFieldKeys(type?.form);
-    if (keys.length === 0) return { ...values } as Partial<T>;
+    if (type?.form === undefined) return { ...values } as Partial<T>;
+    const keys = formFieldKeys(type.form);
     return Object.fromEntries(keys.filter(key => key in values).map(key => [key, values[key]])) as Partial<T>;
 }
 

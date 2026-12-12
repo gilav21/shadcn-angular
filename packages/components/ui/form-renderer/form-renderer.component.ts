@@ -308,7 +308,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
      * next step and announces it. Returns whether it moved.
      */
     nextStep(): boolean {
-        if (this.lastStep()) return false;
+        // A broken schema has no steps to move between: its step list is not read, so a stored step of the wrong shape cannot throw.
+        if (this.issues().length > 0 || this.lastStep()) return false;
         const keys = this.stepKeys()[this.activeStep()] ?? [];
         if (!this.checkFields(keys)) return false;
         this.showStep(this.activeStep() + 1);
@@ -326,6 +327,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
      * the first. Returns whether the form was submitted.
      */
     submit(): boolean {
+        // A broken schema shows the dev panel and is never valid: there is nothing to submit or to point at.
+        if (this.issues().length > 0) return false;
         this.markAllTouched();
         if (!this.valid()) {
             const errors = this.errors();

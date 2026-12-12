@@ -575,7 +575,7 @@ describe('ColorPickerComponent', () => {
             expect(picker.currentColor()).toBe('#00ff00');
         });
 
-        it('does not emit its initial colour before any interaction', async () => {
+        it('does not emit its initial colour before any interaction, shows a bound one, and emits a pick of the colour shown', async () => {
             const solo = TestBed.createComponent(ColorPickerComponent);
             const emitted: string[] = [];
             const changes: string[] = [];
@@ -585,6 +585,19 @@ describe('ColorPickerComponent', () => {
             await solo.whenStable();
             expect(emitted).toEqual([]);
             expect(changes).toEqual([]);
+            // Picking the colour already shown is still the user's choice: an empty field's starting black can be chosen.
+            solo.componentInstance.selectPreset('#000000');
+            await solo.whenStable();
+            expect([emitted, changes]).toEqual([['#000000'], ['#000000']]);
+
+            // A colour bound at creation is the one shown, and stays the bound value: the starting black does not overwrite it.
+            const bound = TestBed.createComponent(ColorPickerComponent);
+            const boundEmitted: string[] = [];
+            bound.componentInstance.colorChange.subscribe((value: string) => { boundEmitted.push(value); });
+            bound.componentRef.setInput('value', '#ff0000');
+            bound.detectChanges();
+            await bound.whenStable();
+            expect([bound.componentInstance.currentColor(), bound.componentInstance.value(), boundEmitted]).toEqual(['#ff0000', '#ff0000', []]);
         });
 
         it('does not echo a written value back through onChange or colorChange, but still emits a later user pick', async () => {

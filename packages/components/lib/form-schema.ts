@@ -11,7 +11,7 @@
  * is erased at compile time.
  */
 import type { Type } from '@angular/core';
-import { compileQuery, MAX_QUERY_DEPTH, toQueryDay, validateQuery, type QueryField, type QueryGroup, type QueryRule } from './query';
+import { compileQuery, queryShapeProblem, toQueryDay, validateQuery, type QueryField, type QueryGroup, type QueryRule } from './query';
 
 /** The only schema version this module reads. */
 export const FORM_SCHEMA_VERSION = 1;
@@ -48,7 +48,7 @@ export type FormValidatorSpec =
     | (ValidatorBase & { readonly kind: 'required' })
     | (ValidatorBase & { readonly kind: 'email' | 'url' })
     | (ValidatorBase & { readonly kind: 'minLength' | 'maxLength' | 'minItems' | 'maxItems'; readonly value: number })
-    /** A number for numeric fields; an ISO `YYYY-MM-DD` (or `HH:mm`) string for date (time) fields. */
+    /** A number for numeric fields; an ISO `YYYY-MM-DD` (or `HH:mm` / `HH:mm:ss`) string for date (time) fields. */
     | (ValidatorBase & { readonly kind: 'min' | 'max'; readonly value: number | string })
     /** The whole value must match, as Angular's `Validators.pattern` does with a string. */
     | (ValidatorBase & { readonly kind: 'pattern'; readonly value: string; readonly flags?: string })
@@ -252,25 +252,34 @@ function interpolate(template: string, values: Readonly<Record<string, string | 
 
 const isFieldNode = (node: FormNode): node is FormFieldNode => node.kind === 'field';
 
+/** How deep sections may nest: deeper is no designer's form, and a walk would overflow the stack before it was read. */
+const MAX_SECTION_DEPTH = 32;
+
 /**
  * Every field among `nodes`, sections included, in document order. A schema
  * from storage may be any JSON, so what is not a node (`null`, a section
- * without a `nodes` list) holds no fields rather than throwing: the walkers
- * built on this one (`defaultFormValue`, `withFormDefaults`) never throw on a
- * schema `validateFormSchema` reports.
+ * without a `nodes` list, sections nested past `MAX_SECTION_DEPTH`) holds no
+ * fields rather than throwing: the walkers built on this one
+ * (`defaultFormValue`, `withFormDefaults`) never throw on a schema
+ * `validateFormSchema` reports.
  */
 export function collectFields(nodes: readonly FormNode[]): FormFieldNode[] {
-    if (!Array.isArray(nodes)) return [];
+    return fieldsIn(nodes, 1);
+}
+
+function fieldsIn(nodes: readonly FormNode[], depth: number): FormFieldNode[] {
+    if (!Array.isArray(nodes) || depth > MAX_SECTION_DEPTH) return [];
     return nodes.flatMap((node: unknown) => {
         if (!isRecord(node)) return [];
         const typed = node as unknown as FormNode;
         if (isFieldNode(typed)) return [typed];
-        return typed.kind === 'section' ? collectFields(typed.nodes) : [];
+        return typed.kind === 'section' ? fieldsIn(typed.nodes, depth + 1) : [];
     });
 }
 
-/** The node lists of a form — one per step, or the single page — with their paths. */
+/** The node lists of a form — one per step, or the single page — with their paths. Anything but an object (`null`) has none. */
 function pagesOf(schema: FormSchema): { readonly nodes: readonly FormNode[]; readonly path: string }[] {
+    if (!isRecord(schema)) return [];
     if (Array.isArray(schema.steps)) {
         return schema.steps.map((step: unknown, index) => ({ nodes: isRecord(step) ? (step['nodes'] as readonly FormNode[]) : [], path: `steps[${index}].nodes` }));
     }
@@ -696,16 +705,23 @@ function scalarParams(params: Readonly<Record<string, unknown>> | undefined): Pa
     return Object.fromEntries(Object.entries(params ?? {}).filter((entry): entry is [string, string | number] => typeof entry[1] === 'string' || typeof entry[1] === 'number'));
 }
 
+/** The function `validators` holds for `name`: an own entry that is a function, so a key left `undefined` counts as not supplied. */
+function suppliedValidator(validators: Readonly<Record<string, FormCustomValidator>> | undefined, name: string): FormCustomValidator | undefined {
+    const validate: unknown = validators !== undefined && Object.hasOwn(validators, name) ? validators[name] : undefined;
+    return typeof validate === 'function' ? (validate as FormCustomValidator) : undefined;
+}
+
 function runValidator(value: unknown, spec: FormValidatorSpec, context: FieldCheckContext): FormFieldError | null {
     const { options } = context;
     if (spec.kind === 'required') return null;
     if (spec.kind === 'custom') {
-        // A check that cannot run never reads as a pass: a renamed or missing validator fails its field.
-        const validators = options.validators ?? {};
-        if (!Object.hasOwn(validators, spec.name)) {
-            return makeError(spec.name, scalarParams(spec.params), spec.message, `No validator named "${spec.name}" was supplied`, options);
+        // A check that cannot run never reads as a pass: a renamed or missing validator fails its field. Its schema
+        // message describes the check, not the missing function, so the diagnostic is what the field shows.
+        const validate = suppliedValidator(options.validators, spec.name);
+        if (validate === undefined) {
+            return makeError(spec.name, scalarParams(spec.params), undefined, `No validator named "${spec.name}" was supplied`, options);
         }
-        const failure = validators[spec.name](value, { field: context.field, value: context.form(), params: spec.params ?? {} });
+        const failure = validate(value, { field: context.field, value: context.form(), params: spec.params ?? {} });
         return failure === null ? null : makeError(spec.name, scalarParams(spec.params), spec.message, failure, options);
     }
     const params = checkFailure(value, spec);
@@ -793,7 +809,7 @@ const VALIDATOR_KINDS: ReadonlySet<string> = new Set(['required', 'email', 'url'
 const BOUND_PAIRS: readonly (readonly [FormValidatorKind, FormValidatorKind])[] = [['min', 'max'], ['minLength', 'maxLength'], ['minItems', 'maxItems']];
 
 /** One node of {@link walkNodes}. */
-function walkNode(node: unknown, path: string, report: IssueSink, out: Located<FormFieldNode>[]): void {
+function walkNode(node: unknown, path: string, report: IssueSink, out: Located<FormFieldNode>[], depth: number): void {
     if (!isRecord(node)) {
         report(path, 'invalidShape', `${path} must be a node object, not ${JSON.stringify(node)}.`);
         return;
@@ -806,7 +822,7 @@ function walkNode(node: unknown, path: string, report: IssueSink, out: Located<F
         if (typed.columns !== undefined && !LAYOUT_SIZES.has(typed.columns)) {
             report(`${path}.columns`, 'invalidLayout', `Section columns must be 1, 2, 3 or 4, not ${String(typed.columns)}.`);
         }
-        walkNodes(typed.nodes, `${path}.nodes`, report, out);
+        walkNodes(typed.nodes, `${path}.nodes`, report, out, depth + 1);
     } else if (STATIC_KINDS.has(typed.kind)) {
         checkTexts(node, path, ['text'], report);
     } else {
@@ -820,16 +836,20 @@ function walkStep(step: unknown, path: string, report: IssueSink, out: Located<F
         return;
     }
     checkTexts(step, path, ['title', 'description'], report, 'title');
-    walkNodes(step['nodes'], `${path}.nodes`, report, out);
+    walkNodes(step['nodes'], `${path}.nodes`, report, out, 1);
 }
 
-/** Walks nodes with their paths, reporting structural mistakes, and collects the fields found. */
-function walkNodes(nodes: unknown, prefix: string, report: IssueSink, out: Located<FormFieldNode>[]): void {
+/** Walks nodes with their paths, reporting structural mistakes, and collects the fields found; `depth` counts the section levels. */
+function walkNodes(nodes: unknown, prefix: string, report: IssueSink, out: Located<FormFieldNode>[], depth: number): void {
     if (!Array.isArray(nodes)) {
         report(prefix, 'invalidShape', `${prefix} must be an array of nodes.`);
         return;
     }
-    nodes.forEach((node, index) => walkNode(node, `${prefix}[${index}]`, report, out));
+    if (depth > MAX_SECTION_DEPTH) {
+        report(prefix, 'invalidShape', `Sections nest at most ${MAX_SECTION_DEPTH} levels deep.`);
+        return;
+    }
+    nodes.forEach((node, index) => walkNode(node, `${prefix}[${index}]`, report, out, depth));
 }
 
 /** The fields of `schema` with paths, plus every structural issue. */
@@ -837,7 +857,7 @@ function locateFields(schema: FormSchema, report: IssueSink): Located<FormFieldN
     const out: Located<FormFieldNode>[] = [];
     const steps: unknown = schema.steps;
     if (steps === undefined) {
-        walkNodes(schema.nodes, 'nodes', report, out);
+        walkNodes(schema.nodes, 'nodes', report, out, 1);
     } else if (Array.isArray(steps)) {
         steps.forEach((step: unknown, index) => walkStep(step, `steps[${index}]`, report, out));
     } else {
@@ -846,11 +866,12 @@ function locateFields(schema: FormSchema, report: IssueSink): Located<FormFieldN
     return out;
 }
 
-/** A `QueryGroup` all the way down, at most `MAX_QUERY_DEPTH` levels: what `lib/query.ts` can read without throwing. */
-function isWellFormedGroup(group: unknown, depth = 1): group is QueryGroup {
-    if (!isRecord(group) || group['type'] !== 'group' || !Array.isArray(group['rules']) || depth > MAX_QUERY_DEPTH) return false;
-    return group['rules'].every((rule: unknown) => isRecord(rule) && (rule['type'] === 'condition' || isWellFormedGroup(rule, depth + 1)));
-}
+/**
+ * A query `lib/query.ts` can compile, by its own shape check (group types,
+ * combinators, `not`, depth): a rule that check refuses would throw when the
+ * form compiles, so it is reported instead.
+ */
+const isWellFormedGroup = (group: unknown): group is QueryGroup => queryShapeProblem(group as QueryGroup) === null;
 
 /** Every key reachable from `start` by following `deps`; `start` itself only through a cycle. */
 function reachableFrom(start: string, deps: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> {
@@ -961,7 +982,7 @@ function checkFieldShape({ node, path }: Located<FormFieldNode>, report: IssueSi
 const MIN_MAX_PROBLEMS: Readonly<Record<'number' | 'date' | 'time' | 'custom', (value: unknown) => string | null>> = {
     number: (value) => (isNumber(value) ? null : 'a number field takes a number bound'),
     date: (value) => (isIsoDay(value) ? null : 'a date field takes a YYYY-MM-DD bound'),
-    time: (value) => (typeof value === 'string' && TIME.test(value) ? null : 'a time field takes an HH:mm bound'),
+    time: (value) => (typeof value === 'string' && TIME.test(value) ? null : 'a time field takes an HH:mm or HH:mm:ss bound'),
     custom: (value) => (isNumber(value) || typeof value === 'string' ? null : 'a bound is a number or a string'),
 };
 
@@ -1012,7 +1033,7 @@ function checkValidatorTarget(typed: FormValidatorSpec, path: string, env: Field
             // The renderer would throw on this pattern; report it instead.
             env.report(`${path}.value`, 'invalidPattern', `Pattern "${typed.value}" with flags "${typed.flags ?? ''}" is not a valid regular expression.`);
         }
-    } else if (typed.kind === 'custom' && env.options.validators && !Object.hasOwn(env.options.validators, typed.name)) {
+    } else if (typed.kind === 'custom' && env.options.validators && suppliedValidator(env.options.validators, typed.name) === undefined) {
         env.report(`${path}.name`, 'unknownValidator', `No validator named "${typed.name}" was supplied — pass it in validators.`);
     }
 }

@@ -72,6 +72,8 @@ describe('T-3 validateFormValue', () => {
         expect(codes(validateFormValue(seats, withFormDefaults(seats, { seats: 0 })))).toEqual({ seats: ['min'] });
         // Anything but a plain object is an empty form.
         for (const notARecord of [null, 'seats', [3]]) expect(withFormDefaults(seats, notARecord)).toEqual({ seats: 2 });
+        // A schema that is no schema (a stored column holding null) has no defaults to add, and does not throw.
+        expect(withFormDefaults(null as unknown as FormSchema, { seats: 4 })).toEqual({ seats: 4 });
         // A custom type's own default fills its key too.
         const stars = single(field({ key: 'stars', type: 'stars' }));
         expect(withFormDefaults(stars, {}, [{ type: 'stars', component: class {}, defaultValue: 3 }])).toEqual({ stars: 3 });
@@ -194,10 +196,13 @@ describe('T-3 validateFormValue', () => {
             isbn: [{ code: 'isbn', message: 'Not an ISBN-13', params: {} }],
             confirm: [{ code: 'same', message: 'Type the same email twice', params: { other: 'email' } }],
         });
-        // A validator the caller did not supply (renamed, or a server checking without it) cannot run, so its field fails.
-        expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' }, { validators: { isbn } })).toEqual({
-            confirm: [{ code: 'same', message: 'Type the same email twice', params: { other: 'email' } }],
-        });
+        // A validator the caller did not supply (renamed, left undefined, or a server checking without it) cannot run, so its
+        // field fails, saying why: the schema message describes the check, not the missing function.
+        const missing = { code: 'same', message: 'No validator named "same" was supplied', params: { other: 'email' } };
+        expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' }, { validators: { isbn } })).toEqual({ confirm: [missing] });
+        const leftUndefined = { isbn, same: undefined } as unknown as Record<string, FormCustomValidator>;
+        expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' }, { validators: leftUndefined })).toEqual({ confirm: [missing] });
+        expect(validateFormSchema(schema, { validators: leftUndefined }).map((issue) => issue.code)).toEqual(['unknownValidator']);
         expect(validateFormValue(schema, { isbn: '9780262033848', email: 'a@b.co', confirm: 'a@b.co' })['isbn']).toEqual([{ code: 'isbn', message: 'No validator named "isbn" was supplied', params: {} }]);
     });
 

@@ -107,11 +107,17 @@ describe('item types', () => {
     it('T-7: form fields read and write the item\'s properties of the same key, at any depth', () => {
         expect(formFieldKeys(SHIFT_FORM)).toEqual(['workerId', 'role', 'breakMin']);
         expect(formFieldKeys(undefined)).toEqual([]);
+        // A stored form nested past what a designer builds is read only so far, never past the stack.
+        const deep = Array.from({ length: 20_000 }).reduce<object>((inner) => ({ kind: 'section', nodes: [inner] }), { kind: 'field', key: 'lost' });
+        expect(formFieldKeys({ version: 1, nodes: [deep] })).toEqual([]);
         // A stepped form holds its fields under steps: missing them, every form value would be written as a property.
         const stepped = { version: 1, steps: [{ title: 'Who', nodes: [{ kind: 'field', key: 'workerId' }] }, { title: 'Break', nodes: [{ kind: 'section', nodes: [{ kind: 'field', key: 'breakMin' }] }] }] };
         expect(formFieldKeys(stepped)).toEqual(['workerId', 'breakMin']);
         const steppedType = { ...shiftType, form: stepped };
         expect(applyFormValue(ROSTER_SHIFTS[0], { workerId: 'w09', breakMin: 15, wardId: 'ward-c' }, steppedType, shiftAdapter, ROSTER_ZONE)).toEqual({ ...ROSTER_SHIFTS[0], workerId: 'w09', breakMin: 15 });
+        // A form with no fields (headings only) writes nothing; only a type with no form at all takes every value.
+        const readOnly = { ...shiftType, form: { version: 1, nodes: [{ kind: 'heading', text: 'Published shift' }] } };
+        expect(applyFormValue(ROSTER_SHIFTS[0], { workerId: 'w09', wardId: 'ward-c' }, readOnly, shiftAdapter, ROSTER_ZONE)).toEqual(ROSTER_SHIFTS[0]);
         const shift = ROSTER_SHIFTS[0];
         expect(itemFormValue(shift, shiftType)).toEqual({ workerId: shift.workerId, role: shift.role, breakMin: shift.breakMin });
         // Keys that are not fields of the form are not written.
