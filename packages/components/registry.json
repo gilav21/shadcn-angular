@@ -638,6 +638,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "outside-click.ts",
       "overlay-stack.service.ts",
       "top-layer.ts"
     ],
@@ -1431,6 +1432,7 @@
       "a11y.ts",
       "ime.ts",
       "menu-activation.ts",
+      "outside-click.ts",
       "overlay-stack.service.ts",
       "touch.ts"
     ],
@@ -2027,6 +2029,7 @@
     "libFiles": [
       "a11y.ts",
       "ime.ts",
+      "outside-click.ts",
       "overlay-stack.service.ts",
       "theme-presets.ts"
     ],
@@ -2202,6 +2205,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "outside-click.ts",
       "overlay-stack.service.ts",
       "typeahead.ts"
     ],
@@ -2735,7 +2739,8 @@
       "i18n/i18n.token.ts",
       "i18n/i18n.types.ts",
       "i18n/i18n.utils.ts",
-      "i18n/index.ts"
+      "i18n/index.ts",
+      "outside-click.ts"
     ],
     "testFiles": [
       "speed-dial/speed-dial.component.spec.ts",
@@ -2798,6 +2803,7 @@
     "libFiles": [
       "a11y.ts",
       "ime.ts",
+      "outside-click.ts",
       "overlay-stack.service.ts",
       "top-layer.ts"
     ],
@@ -3597,6 +3603,7 @@
       "i18n/i18n.utils.ts",
       "i18n/index.ts",
       "ime.ts",
+      "outside-click.ts",
       "overlay-stack.service.ts"
     ],
     "dependencies": [

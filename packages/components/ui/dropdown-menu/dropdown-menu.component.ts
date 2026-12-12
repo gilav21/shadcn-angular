@@ -5,7 +5,6 @@ import {
     model,
     inject,
     ElementRef,
-    OnDestroy,
     Injectable,
     InjectionToken,
     forwardRef,
@@ -13,6 +12,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet, DOCUMENT } from '@angular/common';
 import { cn, isRtl } from '../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { DropdownMenuContentComponent } from './sub/dropdown-menu-content.component';
 import { DropdownMenuItemComponent } from './sub/dropdown-menu-item.component';
@@ -144,7 +144,7 @@ export const DROPDOWN_MENU = new InjectionToken<DropdownMenuComponent>('DROPDOWN
         '[attr.data-slot]': '"dropdown-menu"',
     },
 })
-export class DropdownMenuComponent implements OnDestroy {
+export class DropdownMenuComponent {
     /** Extra classes merged onto the host, after `relative inline-block`. */
     readonly class = input('');
     readonly classes = computed(() => cn('relative inline-block', this.class()));
@@ -169,20 +169,10 @@ export class DropdownMenuComponent implements OnDestroy {
     open = model(false);
 
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement), () => this.hide());
         this.service.registerRoot(this.el.nativeElement);
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), { modal: false, dismiss: () => this.hide() });
-    }
-
-    private readonly clickListener = (event: MouseEvent): void => {
-        if (!this.el.nativeElement.contains(event.target)) {
-            this.hide();
-        }
-    };
-
-    ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
     }
 
     /** Flips {@link open}. Ignores any disabled state — the trigger guards that. */
