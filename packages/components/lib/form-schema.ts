@@ -1051,9 +1051,17 @@ function checkFieldShape({ node, path }: Located<FormFieldNode>, report: IssueSi
     const options: unknown = node.options;
     if (Array.isArray(options) && options.every(isOption)) {
         // The controls tell options apart by their text (a radio's value attribute): 1 and "1" are one option to them.
-        const keys = options.map((option) => String(option.value));
-        const repeated = keys.findIndex((key, index) => keys.indexOf(key) !== index);
-        if (repeated >= 0) report(`${path}.options[${repeated}].value`, 'invalidShape', `Option value ${JSON.stringify(keys[repeated])} is already used by options[${keys.indexOf(keys[repeated])}] — give every option its own value.`);
+        const first = new Map<string, number>();
+        const repeated = options.findIndex((option, index) => {
+            const key = String(option.value);
+            if (first.has(key)) return true;
+            first.set(key, index);
+            return false;
+        });
+        if (repeated >= 0) {
+            const key = String(options[repeated].value);
+            report(`${path}.options[${repeated}].value`, 'invalidShape', `Option value ${JSON.stringify(key)} is already used by options[${first.get(key)}] — give every option its own value.`);
+        }
     } else if (options !== undefined) {
         report(`${path}.options`, 'invalidShape', 'options is an array of { value: string | number, label }.');
     }

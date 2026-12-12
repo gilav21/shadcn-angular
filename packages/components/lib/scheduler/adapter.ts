@@ -518,7 +518,26 @@ class ResolvedAdapter<T> implements SchedulerAdapter<T> {
         return this.timeZone(item) ?? zone ?? 'UTC';
     }
 
-    private toPatch(item: T, changes: SchedulerWrite<T>, zone: string): SchedulerPatch<T> {
+    /**
+     * A write that changes the item's zone keeps every stored time it does
+     * not move at the instant it holds now: those times are written again,
+     * in the new zone, so a floating or date-only value does not shift.
+     */
+    private withZoneMove(item: T, changes: SchedulerWrite<T>, zone: string): SchedulerWrite<T> {
+        if (changes.timeZone === undefined) return changes;
+        const held: SchedulerWrite<T> = { start: this.start(item, zone), end: this.end(item, zone) };
+        const series = this.recurrence(item, zone);
+        const accessors = this.config.recurrence;
+        if (series) {
+            if (read(accessors?.exdates, item)) held.exdates = series.exdates;
+            if (read(accessors?.rdates, item)) held.rdates = series.rdates;
+            if (series.recurrenceId !== undefined) held.recurrenceId = series.recurrenceId;
+        }
+        return { ...held, ...changes };
+    }
+
+    private toPatch(item: T, written: SchedulerWrite<T>, zone: string): SchedulerPatch<T> {
+        const changes = this.withZoneMove(item, written, zone);
         const patch: SchedulerPatch<T> = {};
         // Written in the zone the written item is read in: the zone this write gives it (null: none), else its own, so read(write(x)) is x.
         const itemZone = changes.timeZone === undefined ? this.timeZone(item) : (changes.timeZone ?? undefined);

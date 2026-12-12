@@ -110,6 +110,13 @@ describe('defineSchedulerAdapter', () => {
         const unzoned = SCHEDULER_EVENT_ADAPTER.write(meeting, { timeZone: null, start: berlinNine, end: berlinNine + HOUR }, 'Asia/Jerusalem');
         expect([toBerlin.start, unzoned.start]).toEqual(['2026-03-02T09:00:00', '2026-03-02T10:00:00']);
         expect([SCHEDULER_EVENT_ADAPTER.start(toBerlin, 'Asia/Jerusalem'), SCHEDULER_EVENT_ADAPTER.start(unzoned, 'Asia/Jerusalem')]).toEqual([berlinNine, berlinNine]);
+        // A zone change keeps every time the write does not move at its instant, rewritten in the new zone.
+        const series: SchedulerEvent = { ...meeting, rrule: 'FREQ=WEEKLY;BYDAY=MO', exdates: ['2026-03-09T09:00:00'] };
+        expect(SCHEDULER_EVENT_ADAPTER.write(series, { timeZone: 'Europe/Berlin' }, 'Asia/Jerusalem')).toEqual({
+            ...series, timeZone: 'Europe/Berlin', start: '2026-03-02T15:00:00', end: '2026-03-02T16:00:00', exdates: ['2026-03-09T14:00:00'],
+        });
+        const startOnly = SCHEDULER_EVENT_ADAPTER.write(meeting, { timeZone: 'Europe/Berlin', start: berlinNine }, 'Asia/Jerusalem');
+        expect([startOnly.start, SCHEDULER_EVENT_ADAPTER.end(startOnly, 'Asia/Jerusalem')]).toEqual(['2026-03-02T09:00:00', Date.parse('2026-03-02T15:00:00Z')]);
         const day: SchedulerEvent = { id: 'd', title: 'Offsite', start: '2026-03-02', end: '2026-03-03', timeZone: 'America/New_York' };
         expect(SCHEDULER_EVENT_ADAPTER.write(day, { start: SCHEDULER_EVENT_ADAPTER.start(day, 'Asia/Jerusalem') }, 'Asia/Jerusalem')).toEqual(day);
     });
@@ -256,7 +263,7 @@ describe('defineSchedulerAdapter', () => {
             seriesId: 'weekly', recurrenceId: tuesday, allDay: false, timeZone: 'America/Chicago',
         });
         expect(written).toEqual({
-            ...event, exdates: ['2026-03-09T08:00:00-05:00', '2026-03-23T08:00:00-05:00'], rdates: ['2026-03-17T08:00:00-05:00'],
+            ...event, start: '2026-03-02T08:00:00-06:00', end: '2026-03-02T08:15:00-06:00', exdates: ['2026-03-09T08:00:00-05:00', '2026-03-23T08:00:00-05:00'], rdates: ['2026-03-17T08:00:00-05:00'],
             seriesId: 'weekly', recurrenceId: '2026-03-17T08:00:00-05:00', allDay: false, timeZone: 'America/Chicago',
         });
         expect(SCHEDULER_EVENT_ADAPTER.write(written, { seriesId: null, recurrenceId: null, timeZone: null }))
