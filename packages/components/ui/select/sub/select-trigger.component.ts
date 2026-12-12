@@ -102,9 +102,9 @@ export class SelectTriggerComponent {
     );
 
     /**
-     * Toggles the parent select and stops propagation, so the select's
-     * document-level outside-click listener does not immediately close what
-     * this click just opened.
+     * Toggles the parent select and stops propagation, so an ancestor's click
+     * handler does not also run. The popups' outside-click listeners run in the
+     * capture phase, so they still see this click.
      */
     onClick(event: MouseEvent): void {
         event.stopPropagation();

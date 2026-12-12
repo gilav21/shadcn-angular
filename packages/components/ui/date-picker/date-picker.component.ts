@@ -13,9 +13,11 @@ import {
   ViewChild,
   OnDestroy,
 } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { cn, getClippingRect } from '../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { UI_LOCALE_ID, createLocaleSelector } from '../../lib/i18n';
 import { CALENDAR_LOCALE_EN, CALENDAR_LOCALES } from '../../lib/i18n/calendar.locales';
 import { anchorToTopLayer, type TopLayerAlign, type TopLayerHandle } from '../../lib/top-layer';
@@ -123,7 +125,6 @@ export function promotePopup(panel: HTMLElement, anchor: HTMLElement): TopLayerH
   styleUrl: './date-picker.component.css',
   host: {
     class: 'contents',
-    '(document:click)': 'onDocumentClick($event)',
   },
 })
 export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
@@ -186,6 +187,7 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private onTouched: () => void = () => { };
 
   private readonly el = inject(ElementRef);
+  private readonly document = inject(DOCUMENT);
 
   @ViewChild('popupEl') popupEl?: ElementRef<HTMLElement>;
   @ViewChild('triggerEl') triggerEl?: ElementRef<HTMLElement>;
@@ -198,6 +200,9 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
   private isFirstTimeInput = true;
 
   constructor() {
+    // Any click outside this picker's own element closes the popup (a click inside another picker included);
+    // closing this way does not touch the selected value.
+    listenForDocumentClicks(this.document, event => this.isOpen() && isOutsideClick(event, this.el.nativeElement), () => this.isOpen.set(false));
     // A disabled picker keeps no popup to pick from, whether the input or the form disabled it.
     effect(() => {
       if (!this.isDisabled()) return;
@@ -354,19 +359,6 @@ export class DatePickerComponent implements ControlValueAccessor, OnDestroy {
     this.timeValue.set(time);
     const day = this.internalValue();
     if (day) this.internalValue.set(atTime(day, time));
-  }
-
-  /**
-   * Document-level click-outside dismissal, bound on the host. Any click whose
-   * target is not inside `[data-slot="date-picker"]` closes the popup; clicks
-   * within the calendar stop propagating before they reach here. Closing this
-   * way does not touch the selected value.
-   */
-  onDocumentClick(event: MouseEvent): void {
-    // This picker's own wrapper, not any picker's: a click inside another picker is outside this one.
-    if (!this.el.nativeElement.contains(event.target)) {
-      this.isOpen.set(false);
-    }
   }
 
   /**

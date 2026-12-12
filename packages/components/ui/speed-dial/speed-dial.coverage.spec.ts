@@ -367,14 +367,16 @@ describe('SpeedDialContextTrigger component', () => {
 
 @Component({
     template: `
-    <ui-speed-dial #sd type="quarter-circle" direction="down-right">
-      <ui-speed-dial-menu>
-        <ui-speed-dial-item>
-          <button>Action</button>
-        </ui-speed-dial-item>
-      </ui-speed-dial-menu>
-    </ui-speed-dial>
-    <div [uiSpeedDialContextTrigger]="ref()!" data-test="surface">Surface</div>
+    <div [uiSpeedDialContextTrigger]="ref()!" data-test="surface">
+      Surface
+      <ui-speed-dial #sd type="quarter-circle" direction="down-right">
+        <ui-speed-dial-menu>
+          <ui-speed-dial-item>
+            <button>Action</button>
+          </ui-speed-dial-item>
+        </ui-speed-dial-menu>
+      </ui-speed-dial>
+    </div>
   `,
     imports: [
         SpeedDialComponent,
@@ -416,7 +418,7 @@ describe('SpeedDialContextTrigger directive', () => {
         expect(sd.contextPosition()).not.toBeNull();
     });
 
-    it('closes on a plain click while open, and does nothing on click while closed', () => {
+    it('closes on a plain click while open, even one inside the dial itself, and does nothing on click while closed', () => {
         surface.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(sd.open()).toBe(false);
 
@@ -424,7 +426,8 @@ describe('SpeedDialContextTrigger directive', () => {
         vi.advanceTimersByTime(0);
         expect(sd.open()).toBe(true);
 
-        surface.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        // Inside the dial, so the dial's own outside-click dismissal ignores it: the surface has to close it.
+        (surface.querySelector('ui-speed-dial-item button') as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(sd.open()).toBe(false);
     });
 

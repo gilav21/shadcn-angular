@@ -10,7 +10,6 @@ import {
     InjectionToken,
     input,
     model,
-    OnDestroy,
     computed,
     signal,
     Signal,
@@ -20,6 +19,7 @@ import { DOCUMENT } from '@angular/common';
 import { bindOverlayLayer } from '../../lib/overlay-stack.service';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { cn, isRtl } from '../../lib/utils';
+import { isOutsideClick, listenForDocumentClicks } from '../../lib/outside-click';
 import { createLocaleBindings, localeForChild, type LocaleInput } from '../../lib/i18n';
 import { SPINNER_LOCALES } from '../spinner';
 import { COMMON_LOCALES, type CommonLocale } from '../../lib/i18n/common.locales';
@@ -146,7 +146,7 @@ export function selectItemText(item: HTMLElement): string {
         { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SelectComponent), multi: true }
     ],
 })
-export class SelectComponent<T = string> implements OnDestroy, ControlValueAccessor {
+export class SelectComponent<T = string> implements ControlValueAccessor {
     /** Extra classes merged onto the element this component renders, after its built-in styling. */
     readonly class = input('');
     readonly classes = computed(() => cn('relative inline-block', this.class()));
@@ -307,14 +307,6 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
 
     @ViewChild('contentEl') contentEl?: ElementRef<HTMLElement>;
 
-    private readonly clickListener = (event: MouseEvent): void => {
-        // Only an open select reacts: closing marks the control touched, and a
-        // click elsewhere must not do that to a select nobody opened.
-        if (this.open() && !this.el.nativeElement.contains(event.target)) {
-            this.close();
-        }
-    };
-
     readonly triggerClasses = computed(() => cn(
         'border-input data-[placeholder]:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50',
         'flex w-full items-center justify-between rounded-md border bg-transparent text-sm',
@@ -331,7 +323,9 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
     ));
 
     constructor() {
-        this.document.addEventListener('click', this.clickListener);
+        // Only an open select reacts: closing marks the control touched, and a
+        // click elsewhere must not do that to a select nobody opened.
+        listenForDocumentClicks(this.document, event => this.open() && isOutsideClick(event, this.el.nativeElement), () => this.close());
 
         // Non-modal layer: the stack gives Escape to the innermost open layer.
         bindOverlayLayer(() => this.open(), {
@@ -400,10 +394,6 @@ export class SelectComponent<T = string> implements OnDestroy, ControlValueAcces
         } else {
             contentEl.focus({ preventScroll: true });
         }
-    }
-
-    ngOnDestroy(): void {
-        this.document.removeEventListener('click', this.clickListener);
     }
 
     /** Label shown for an option, via {@link displayWith}. */
