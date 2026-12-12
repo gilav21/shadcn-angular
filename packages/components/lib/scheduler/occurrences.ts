@@ -49,6 +49,8 @@ export interface OccurrenceResult<T> {
 
 interface Collected<T> {
     singles: Occurrence<T>[];
+    /** Every single item's id, in the range or not: the keys no series' occurrence may take. */
+    singleIds: Set<string>;
     sources: RecurrenceSource[];
     overrides: RecurrenceOverride[];
     series: Map<string, T>;
@@ -137,7 +139,7 @@ function collectSeries<T>(state: Collecting<T>, placed: Placed<T>, recurrence: I
  * series with one series id, two overrides of one occurrence.
  */
 function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: Interval, zone: string): Collected<T> {
-    const collected: Collected<T> = { singles: [], sources: [], overrides: [], series: new Map(), allDay: new Map() };
+    const collected: Collected<T> = { singles: [], singleIds: new Set(), sources: [], overrides: [], series: new Map(), allDay: new Map() };
     const state: Collecting<T> = { collected, adapter, zone, overridden: new Set() };
     const seen = new Set<string>();
     for (const item of items) {
@@ -151,7 +153,10 @@ function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: In
         const recurrence = adapter.recurrence(item, zone);
         if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) collectOverride(state, placed, recurrence.seriesId, recurrence.recurrenceId);
         else if (recurrence !== undefined && recurs(recurrence)) collectSeries(state, placed, recurrence);
-        else if (intersects(placed, range)) collected.singles.push({ ...base(item, adapter), key: id, start: placed.start, end: placed.end, isRecurring: false, isOverride: false });
+        else {
+            collected.singleIds.add(id);
+            if (intersects(placed, range)) collected.singles.push({ ...base(item, adapter), key: id, start: placed.start, end: placed.end, isRecurring: false, isOverride: false });
+        }
     }
     return collected;
 }
@@ -201,12 +206,11 @@ export function toOccurrences<T>(
     const earliest = expansion.occurrences.reduce((first, occurrence) => Math.min(first, occurrence.start), range.start);
     const skips = expandMarkings(markings.filter(marking => marking.effect === 'skip'), { start: earliest, end: range.end }, zone);
     const occurrences = [...collected.singles];
-    const singleKeys = new Set(collected.singles.map(single => single.key));
     const skippedOccurrences: Occurrence<T>[] = [];
     for (const expanded of expansion.occurrences) {
         const occurrence = fromExpanded(expanded, collected, adapter);
-        // Keys stay unique: an item whose id is the key an occurrence would get (`desk@12`) is shown, the occurrence not.
-        if (singleKeys.has(occurrence.key)) {
+        // Keys stay unique: an item whose id is the key an occurrence would get (`desk@12`) wins, in every range, shown or not.
+        if (collected.singleIds.has(occurrence.key)) {
             devWarn(`Item "${occurrence.key}" has the key of an occurrence of series "${expanded.seriesId}"; the item is shown and the occurrence ignored`);
             continue;
         }

@@ -118,6 +118,9 @@ describe('toOccurrences', () => {
             ['yoga-0302', `yoga@${Date.parse(weekly.start)}`],
             [mats.id, mats.id],
         ]);
+        // The same in a view that holds the occurrence's time but not the item: the occurrence stays hidden.
+        const atNine = { start: Date.parse('2026-03-09T16:30:00Z'), end: Date.parse('2026-03-09T18:30:00Z') };
+        expect(toOccurrences([weekly, mats], SCHEDULER_EVENT_ADAPTER, atNine, ROSTER_ZONE).occurrences).toEqual([]);
         expect(error).toHaveBeenCalledWith(expect.stringContaining('"yoga-copy"'));
         expect(error).toHaveBeenCalledWith(expect.stringContaining('"yoga-0302-b"'));
     });

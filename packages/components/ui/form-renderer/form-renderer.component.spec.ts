@@ -594,7 +594,7 @@ describe('T-7 steps', () => {
         // The step change is announced, and focus moves into the new step: the button pressed may be gone.
         expect(stepStatus()).toBe('Step 2 of 3: Details');
         expect(summaryText()).toBe('');
-        expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
+        expect(document.activeElement?.closest<HTMLElement>('[data-slot="form-renderer-field"]')?.dataset['key']).toBe('amount');
 
         await press('form-renderer-back');
         expect(nativeIn('policyNumber').value).toBe('hm-123456');
@@ -637,7 +637,7 @@ describe('T-7 steps', () => {
         await settle();
         expect(host.submitted).toEqual([]);
         expect(fieldOf('amount')).not.toBeNull();
-        expect(document.activeElement?.closest('[data-slot="form-renderer-field"]')?.getAttribute('data-key')).toBe('amount');
+        expect(document.activeElement?.closest<HTMLElement>('[data-slot="form-renderer-field"]')?.dataset['key']).toBe('amount');
         // amount and description here, signature and agree on the last step.
         expect(stepStatus()).toBe('Step 2 of 3: Details');
         expect(summaryText()).toBe('4 fields need attention');

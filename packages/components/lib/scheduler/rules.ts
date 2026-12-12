@@ -449,7 +449,8 @@ function defaultInstanceId<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, 
     return [rule.id, input.level?.index ?? '', input.key ?? '', start].join('|');
 }
 
-function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>): SchedulerViolation {
+/** `whole`: the occurrences `during` cut, by key, so a part's violation is known by its item's start, as every other part's is. */
+function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, whole?: ReadonlyMap<string, Occurrence<T>>): SchedulerViolation {
     const occurrences = input.occurrences ?? [];
     return {
         ruleId: rule.id,
@@ -466,7 +467,7 @@ function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>): Sch
         value: input.value,
         bound: input.bound,
         unit: input.unit,
-        instanceId: input.instanceId ?? defaultInstanceId(rule, input, occurrences),
+        instanceId: input.instanceId ?? defaultInstanceId(rule, input, occurrences.map(occurrence => whole?.get(occurrence.key) ?? occurrence)),
         penalty: input.penalty,
     };
 }
@@ -501,7 +502,7 @@ function createContext<T>(rule: SchedulerRule<T>, selection: Selection<T>, env: 
         during,
         keyData: (dimension, key) => env.keyData?.(dimension, key),
         measure: options => measurePerPeriod(occurrences, { ...options, zone: env.zone, weekStartsOn: env.weekStartsOn }),
-        violation: input => makeViolation(rule, input),
+        violation: input => makeViolation(rule, input, selection.whole),
     };
 }
 
@@ -528,11 +529,14 @@ interface Selection<T> {
     readonly occurrences: readonly Occurrence<T>[];
     readonly range: Interval;
     readonly during: readonly Interval[] | undefined;
+    /** The whole occurrences, by key, when `during` cut them into parts. */
+    readonly whole?: ReadonlyMap<string, Occurrence<T>>;
 }
 
 /** Runs one rule; `compared` limits a preview's re-run of a grouped rule to the keys a change touches. */
 function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>, compared?: ReadonlySet<string>): SchedulerViolation[] {
     let during: Interval[] | undefined;
+    let whole: Map<string, Occurrence<T>>;
     let selected: Occurrence<T>[];
     let violations: readonly SchedulerViolation[];
     // Everything the rule brings runs here: its lookaround, its `when`, its windows (a bad time or RRULE) and its check fail the rule alone.
@@ -540,19 +544,19 @@ function runRule<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[
         const range = readRange(rule, { range: env.visible, zone: env.zone, weekStartsOn: env.weekStartsOn });
         // Sorted by start, then key, so what a rule reports never depends on the order the occurrences came in.
         const inRange = occurrences.filter(occurrence => intersects(occurrence, range) && selects(rule, occurrence, env));
+        whole = new Map(inRange.map(occurrence => [occurrence.key, occurrence]));
         // Windows reach as far as the items do, so the parts of an item outside the view count as they would inside it.
         during = rule.during && expandWindows(rule.during, extent(range, inRange), env.zone);
         selected = (during ? clipToWindows(inRange, during) : inRange).sort(byStartThenKey);
-        violations = rule.check(createContext(rule, { occurrences: selected, range, during }, env, compared));
+        violations = rule.check(createContext(rule, { occurrences: selected, range, during, whole }, env, compared));
     } catch (error) {
         return [ruleFailure(rule, error, env)];
     }
     if (rule.groupBy !== undefined && violations.some(violation => violation.key === undefined)) {
         devWarn(`Rule "${rule.id}" groups by "${rule.groupBy}" but returned a violation without a key; previewChange cannot see it.`);
     }
-    const byKey = new Map(selected.map(occurrence => [occurrence.key, occurrence]));
-    // Parts merge before the view filters them, so an item's span does not depend on the view.
-    return (during ? mergeParts(violations) : violations).filter(violation => inView(violation, byKey, env.visible));
+    // Parts merge before the view filters them, so an item's span does not depend on the view; an item is in view while any of it is.
+    return (during ? mergeParts(violations) : violations).filter(violation => inView(violation, whole, env.visible));
 }
 
 /** `range` widened to every occurrence's whole span. */

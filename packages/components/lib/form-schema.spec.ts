@@ -303,6 +303,9 @@ describe('T-3 validateFormValue', () => {
         );
         const posted = { name: 42, tags: 'vip', qty: '9999', plan: 'enterprise', start: '14/02/2026' };
         expect(codes(validateFormValue(schema, posted))).toEqual({ name: ['invalidValue'], tags: ['invalidValue'], qty: ['invalidValue'], plan: ['invalidValue'], start: ['invalidValue'] });
+        // Empty is no excuse: a blank of the wrong kind is no answer the control gives. Its own blanks pass.
+        expect(codes(validateFormValue(schema, { name: [], tags: false, qty: '   ', plan: false, start: [] }))).toEqual({ name: ['invalidValue'], tags: ['invalidValue'], qty: ['invalidValue'], plan: ['invalidValue'], start: ['invalidValue'] });
+        expect(validateFormValue(schema, { name: '', tags: null, qty: null, plan: null, start: null })).toEqual({});
         // Values of the right kind are judged by their checks again.
         expect(codes(validateFormValue(schema, { name: 'aaa', tags: ['a', 'b'], qty: 130, plan: 'pro', start: '2026-02-14' }))).toEqual({ name: ['email'], qty: ['max'] });
     });

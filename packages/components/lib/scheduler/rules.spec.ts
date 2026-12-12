@@ -125,6 +125,12 @@ describe('evaluateRules', () => {
         expect(evaluateRules(occurrences, [longVisits], typed).violations.map(v => v.message)).toEqual(['long-visits', 'long-visits', 'long-visits', 'long-visits', 'long-visits']);
         const followUpsOnly = { ...options, itemTypes: [{ id: 'follow-up', label: 'Follow-up', rules: ['long-visits'] }] };
         expect(evaluateRules(occurrences, [longVisits], followUpsOnly).violations).toEqual([]);
+        // A night cut by `during` around midnight is in a Sunday view by its Sunday part, though its Monday part is the later one.
+        const night = toOccurrences([{ ...nurseShift('night', 'w01', 22), startsAt: berlin(22, 22), endsAt: berlin(22, 30) }], shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences;
+        const lateAndEarly = [berlin(16, 22), berlin(16, 0, 30)].map((start, index) => ({ start: Date.parse(start), end: Date.parse([berlin(16, 23, 30), berlin(16, 6)][index]), rrule: 'FREQ=DAILY', timeZone: ROSTER_ZONE }));
+        const nights: SchedulerRule<Shift> = { id: 'nights', perItem: true, during: lateAndEarly, check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o] })) };
+        const sunday = { start: Date.parse(berlin(22, 0)), end: Date.parse(berlin(23, 0)) };
+        expect(evaluateRules(night, [nights], { ...ROSTER_OPTIONS, markings: [], range: sunday }).violations.map(v => v.occurrenceKeys)).toEqual([['night']]);
     });
 });
 

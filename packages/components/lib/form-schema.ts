@@ -825,6 +825,9 @@ export interface FormFieldValidationInput {
 }
 
 /** `ui-rating` holds `0` until the user picks, so for a rating `0` is "not rated". */
+/** A value `field`'s control could not have given, empty ones too (`[]` for a date, `'  '` for a number): only "no value" (null, a missing key) suits every field. */
+const unsuitable = (field: FormFieldNode, value: unknown): boolean => value !== null && value !== undefined && !suitsFormField(field, value);
+
 function isEmptyFor(field: FormFieldNode, value: unknown): boolean {
     return isEmptyFormValue(value) || (field.type === 'rating' && value === 0);
 }
@@ -847,7 +850,7 @@ export function validateFieldValue(field: CompiledFormField, state: FormFieldSta
         errors.push(makeError('required', {}, declared?.message, builtInMessage('required', options), options));
     }
     // A value its control could not have produced (a server judging a posted record) fails before any check: those pass a value of the wrong kind.
-    if (!empty && !suitsFormField(field.node, value)) {
+    if (unsuitable(field.node, value)) {
         const template = options.messages?.['invalidValue'] ?? 'This value does not suit the field';
         return [makeError('invalidValue', {}, undefined, template, options)];
     }
