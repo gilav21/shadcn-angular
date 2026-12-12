@@ -7400,12 +7400,12 @@
       "lines": 27
     },
     "form-schema.spec.ts": {
-      "bytes": 45325,
-      "lines": 665
+      "bytes": 45564,
+      "lines": 667
     },
     "form-schema.ts": {
-      "bytes": 62161,
-      "lines": 1264
+      "bytes": 62326,
+      "lines": 1266
     },
     "grapheme.ts": {
       "bytes": 2422,
@@ -7916,12 +7916,12 @@
       "lines": 48
     },
     "scheduler/occurrences.spec.ts": {
-      "bytes": 15276,
+      "bytes": 15266,
       "lines": 179
     },
     "scheduler/occurrences.ts": {
-      "bytes": 10594,
-      "lines": 212
+      "bytes": 10682,
+      "lines": 213
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 29272,
@@ -7952,12 +7952,12 @@
       "lines": 165
     },
     "scheduler/rule-actions.spec.ts": {
-      "bytes": 51356,
-      "lines": 545
+      "bytes": 51898,
+      "lines": 550
     },
     "scheduler/rule-actions.ts": {
-      "bytes": 49611,
-      "lines": 955
+      "bytes": 49698,
+      "lines": 956
     },
     "scheduler/rule-changes.spec.ts": {
       "bytes": 20111,
@@ -7980,8 +7980,8 @@
       "lines": 163
     },
     "scheduler/rule-measures.ts": {
-      "bytes": 14991,
-      "lines": 331
+      "bytes": 15273,
+      "lines": 336
     },
     "scheduler/rule-pairs.spec.ts": {
       "bytes": 16469,

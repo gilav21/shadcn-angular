@@ -490,6 +490,11 @@ describe('hook timing (T-39)', () => {
         const ninthOff = { ...ward, exdates: [master.start.replace('07T', '09T')] };
         const cancelling = await applyWithRules([ward], { kind: 'batch', changes: [createChange(override), { kind: 'update', before: [ward], after: [ninthOff] }] }, events);
         expect([cancelling.allowed, cancelling.dropped.map(event => event.id), cancelling.items]).toEqual([true, ['row-3'], [ninthOff]]);
+        // Nor is a single item's whose id reads like one of the series' keys: a rename of the series in the same batch is kept.
+        const lookalike = rounds('uid-abc@12', 7, 15);
+        const renamed = { ...ward, title: 'Ward round (B)' };
+        const alike = await applyWithRules([ward], { kind: 'batch', changes: [createChange(lookalike), { kind: 'update', before: [ward], after: [renamed] }] }, events);
+        expect([alike.allowed, alike.dropped.map(event => event.id), alike.items]).toEqual([true, ['uid-abc@12'], [renamed]]);
         // The server decides the same, and writes the change without the dropped items.
         const server = await validateChange(half, batch, { ...partial, confirm: undefined });
         expect([server.allowed, server.dropped, server.refusedBy.length, applySchedulerChange(half, server.change, apptAdapter).length]).toEqual([true, kept.dropped, 25, 75]);

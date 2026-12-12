@@ -436,6 +436,7 @@ describe('T-12 validateFormSchema (unit)', () => {
                         { kind: 'section', columns: 6, nodes: [{ kind: 'banner' }] },
                         { kind: 'field', key: '__proto__', type: 'text', label: 'Prototype', validators: [{ kind: 'required' }] },
                         { kind: 'field', key: 'seats', type: 'radio', label: 'Seats', options: [{ value: 1, label: 'One' }, { value: '1', label: 'Uno' }] },
+                        { kind: 'field', key: 'voucher', type: 'text', label: 'Voucher', validators: [{ kind: 'pattern', value: '[A-Z0-9]+)|(.*' }] },
                     ],
                 },
             ],
@@ -456,6 +457,7 @@ describe('T-12 validateFormSchema (unit)', () => {
             { path: 'steps[1].nodes[8].nodes[0].kind', code: 'unknownNodeKind' },
             { path: 'steps[1].nodes[9].key', code: 'reservedKey' },
             { path: 'steps[1].nodes[10].options[1].value', code: 'invalidShape' },
+            { path: 'steps[1].nodes[11].validators[0].value', code: 'invalidPattern' },
         ]);
     });
 

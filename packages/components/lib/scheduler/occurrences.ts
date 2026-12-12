@@ -99,16 +99,17 @@ export const recurs = (recurrence: ItemRecurrence): boolean => !!recurrence.rrul
  * key's text: a single item's one key is its id (which may contain `@`), an
  * override's is its own `seriesId@recurrenceId`, and a series has
  * `seriesId@originalStart` (its series id, else its id) for every start but
- * those `overridden` replaces.
+ * the keys other items show (`taken`: their overrides, and the ids of single
+ * items such as `desk@12` beside a series `desk`).
  *
  * @example originalStartOf(standup, `standup@${Date.parse('2026-03-03T09:00:00+01:00')}`, SCHEDULER_EVENT_ADAPTER, 'Europe/Berlin') // Date.parse('2026-03-03T09:00:00+01:00')
  */
-export function originalStartOf<T>(item: T, key: string, adapter: SchedulerAdapter<T>, zone: string, overridden: ReadonlySet<string> = new Set()): number | undefined {
+export function originalStartOf<T>(item: T, key: string, adapter: SchedulerAdapter<T>, zone: string, taken: ReadonlySet<string> = new Set()): number | undefined {
     const recurrence = adapter.recurrence(item, zone);
     if (recurrence === undefined) return undefined;
     if (recurrence.recurrenceId !== undefined && recurrence.seriesId) return key === `${recurrence.seriesId}@${recurrence.recurrenceId}` ? recurrence.recurrenceId : undefined;
     const series = recurrence.seriesId ?? adapter.id(item);
-    if (!recurs(recurrence) || overridden.has(key) || !key.startsWith(`${series}@`)) return undefined;
+    if (!recurs(recurrence) || taken.has(key) || !key.startsWith(`${series}@`)) return undefined;
     const tail = key.slice(series.length + 1);
     return /^-?\d+$/.test(tail) ? Number(tail) : undefined;
 }

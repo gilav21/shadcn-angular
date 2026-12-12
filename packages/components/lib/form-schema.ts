@@ -718,7 +718,9 @@ const patternCache = new WeakMap<FormValidatorSpec, RegExp>();
 function patternOf(spec: FormValidatorSpec & { readonly kind: 'pattern' }): RegExp {
     let regex = patternCache.get(spec);
     if (!regex) {
-        regex = new RegExp(`^(?:${spec.value})$`, (spec.flags ?? '').replaceAll(/[gmy]/g, ''));
+        const flags = (spec.flags ?? '').replaceAll(/[gmy]/g, '');
+        // Compiled alone first: `a)|(b` balances only inside the wrapper, and would then escape its anchors.
+        regex = new RegExp(`^(?:${new RegExp(spec.value, flags).source})$`, flags);
         patternCache.set(spec, regex);
     }
     return regex;

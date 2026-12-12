@@ -163,8 +163,8 @@ describe('toOccurrences', () => {
         const room: SchedulerEvent = { id: 'room@101', title: 'Room 101', start: '2026-03-02T12:00:00+01:00', end: '2026-03-02T13:00:00+01:00', timeZone: zone };
         const items = [standup, later, room, { ...room, id: 'room', title: 'Room', start: '2026-03-02T14:00:00+01:00', end: '2026-03-02T15:00:00+01:00' }];
         const shown = toOccurrences(items, SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-03-01T00:00:00+01:00'), end: Date.parse('2026-03-08T00:00:00+01:00') }, zone).occurrences;
-        const overridden = new Set([`uid-abc@${tuesday}`]);
-        const owners = (key: string): string[] => items.filter(item => originalStartOf(item, key, SCHEDULER_EVENT_ADAPTER, zone, overridden) !== undefined).map(item => item.id);
+        const taken = new Set([`uid-abc@${tuesday}`]);
+        const owners = (key: string): string[] => items.filter(item => originalStartOf(item, key, SCHEDULER_EVENT_ADAPTER, zone, taken) !== undefined).map(item => item.id);
         expect(shown.map(occurrence => [occurrence.key, owners(occurrence.key)])).toEqual([
             [`uid-abc@${tuesday - DAY}`, ['row-1']], ['room@101', []], ['room', []], [`uid-abc@${tuesday}`, ['row-2']], [`uid-abc@${tuesday + DAY}`, ['row-1']], [`uid-abc@${tuesday + 2 * DAY}`, ['row-1']],
         ]);

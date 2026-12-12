@@ -237,11 +237,15 @@ export function daysOf<T>(parts: readonly Occurrence<T>[], zone: string): Window
     return { value: days.size, counted: parts };
 }
 
+/** The first start and the last end of `parts`; folded, as a spread of a key's every occurrence can overflow the stack. */
+function extentOf<T>(parts: readonly Occurrence<T>[]): { start: number; end: number } {
+    return parts.reduce((extent, part) => ({ start: Math.min(extent.start, part.start), end: Math.max(extent.end, part.end) }), { start: Infinity, end: -Infinity });
+}
+
 /** Minutes from the first start to the last end; none without parts. */
 export function spanOf<T>(parts: readonly Occurrence<T>[]): WindowValue<T> {
     if (parts.length === 0) return { value: 0, counted: parts };
-    const start = Math.min(...parts.map(part => part.start));
-    const end = Math.max(...parts.map(part => part.end));
+    const { start, end } = extentOf(parts);
     return { value: (end - start) / MINUTE, counted: parts };
 }
 
@@ -267,7 +271,8 @@ export type PeriodMeasure = 'minutes' | 'count';
  */
 function periodValues<T>(list: readonly Occurrence<T>[], period: RulePeriod, measure: PeriodMeasure, clock: PeriodClock): PeriodValue[] {
     // One past the last end, so an instant at the very end still has its period.
-    const span = { start: Math.min(...list.map(each => each.start)), end: Math.max(...list.map(each => each.end)) + 1 };
+    const extent = extentOf(list);
+    const span = { start: extent.start, end: extent.end + 1 };
     const read = partsReader(list);
     return periodsIn(span, period, clock)
         .map(range => ({ periodStart: range.start, ...totalOf(read(range, measure === 'count' ? 'start' : 'split'), measure) }))

@@ -646,14 +646,15 @@ interface Decided<T> {
     droppedBy: SchedulerViolation[];
 }
 
-/** Whether `key` is one of `item`'s occurrences, in a schedule where `overridden` keys are shown by overrides. */
-const ownsKey = <T>(item: T, key: string, options: RuleActionOptions<T>, overridden: ReadonlySet<string>): boolean =>
-    key === options.adapter.id(item) || originalStartOf(item, key, options.adapter, options.timeZone, overridden) !== undefined;
+/** Whether `key` is one of `item`'s occurrences, in a schedule where the `taken` keys are other items'. */
+const ownsKey = <T>(item: T, key: string, options: RuleActionOptions<T>, taken: ReadonlySet<string>): boolean =>
+    key === options.adapter.id(item) || originalStartOf(item, key, options.adapter, options.timeZone, taken) !== undefined;
 
-/** The occurrence keys overrides in `items` take over from their series. */
-function overriddenIn<T>(items: readonly T[], options: RuleActionOptions<T>): Set<string> {
+/** The keys `items` show that no series owns: their overrides' occurrences, and their ids (a single item's key, which may read like a series'). */
+function takenIn<T>(items: readonly T[], options: RuleActionOptions<T>): Set<string> {
     const keys = new Set<string>();
     for (const item of items) {
+        keys.add(options.adapter.id(item));
         const recurrence = options.adapter.recurrence(item, options.timeZone);
         if (recurrence?.recurrenceId !== undefined && recurrence.seriesId) keys.add(`${recurrence.seriesId}@${recurrence.recurrenceId}`);
     }
@@ -695,10 +696,10 @@ function withoutPiece<T>(leaves: readonly SchedulerItemChange<T>[], piece: Piece
 }
 
 /** Whether a refusing instance names the piece: one of its occurrences is of the piece's items, or is the occurrence the piece edits. */
-function names<T>(violation: SchedulerViolation, piece: Piece<T>, options: RuleActionOptions<T>, overridden: ReadonlySet<string>): boolean {
+function names<T>(violation: SchedulerViolation, piece: Piece<T>, options: RuleActionOptions<T>, taken: ReadonlySet<string>): boolean {
     const keys = violation.occurrenceKeys;
     const edited = piece.item === undefined ? piece.leaf.occurrenceKey : undefined;
-    return itemsOf(piece).some(item => keys.some(key => ownsKey(item, key, options, overridden))) || (edited !== undefined && keys.includes(edited));
+    return itemsOf(piece).some(item => keys.some(key => ownsKey(item, key, options, taken))) || (edited !== undefined && keys.includes(edited));
 }
 
 /** For a refusal that names no occurrence (a gap): whether the piece's items, as stored or as written, take time in its key and span. */
@@ -731,9 +732,9 @@ function lastOf<E>(list: readonly E[], test: (each: E) => boolean): E | undefine
 function nextDrop<T>(step: Step<T>, refusing: readonly SchedulerViolation[], leaves: readonly SchedulerItemChange<T>[], options: RuleActionOptions<T>): Drop<T> | undefined {
     const pieces = piecesOf(leaves);
     if (pieces.length < 2) return undefined;
-    // A series does not own the occurrences overrides show: a refused override names the override, not its series too.
-    const overridden = overriddenIn(step.items, options);
-    const tests = [(violation: SchedulerViolation, piece: Piece<T>) => names(violation, piece, options, overridden), (violation: SchedulerViolation, piece: Piece<T>) => touches(violation, piece, options)];
+    // A series does not own the keys other items show: a refused override, or a single item `desk@12`, names that item, not a series too.
+    const taken = takenIn(step.items, options);
+    const tests = [(violation: SchedulerViolation, piece: Piece<T>) => names(violation, piece, options, taken), (violation: SchedulerViolation, piece: Piece<T>) => touches(violation, piece, options)];
     for (const test of tests) {
         const piece = lastOf(pieces, each => refusing.some(violation => test(violation, each)));
         if (piece) return { piece, by: refusing.filter(violation => test(violation, piece)) };
