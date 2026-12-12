@@ -9,6 +9,7 @@ import {
     viewChild,
     model,
     output,
+    linkedSignal,
     effect,
     untracked,
     inject,
@@ -37,6 +38,8 @@ import {
     harmonyAnalogous,
     harmonyTriadic,
     harmonyTetradic,
+    type HSL,
+    type RGB,
     type RGBA,
 } from '../../lib/color';
 import {
@@ -68,6 +71,16 @@ interface HarmonyGroup {
 }
 
 const DEFAULT_RGBA: RGBA = { r: 0, g: 0, b: 0, a: 1 };
+
+type DraftField = 'hex' | 'r' | 'g' | 'b' | 'h' | 's' | 'l';
+
+/** What the user has typed into the panel field they are editing. */
+interface FieldDraft {
+    readonly field: DraftField;
+    readonly text: string;
+    /** HSL before the first keystroke: composing from it keeps the channels not being edited from drifting through RGB rounding. */
+    readonly base: HSL;
+}
 
 @Component({
     selector: 'ui-color-picker',
@@ -277,13 +290,16 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         return `linear-gradient(to right, rgba(${r},${g},${b},0), rgba(${r},${g},${b},1))`;
     });
 
-    /** What the user last typed into the hex field and the colour it produced; shown only while that is still the current colour. */
-    private readonly hexDraft = signal<{ readonly text: string; readonly color: string } | null>(null);
-    /** The hex field's text: the user's own draft while it still describes the current colour, otherwise the canonical hex. */
-    protected readonly hexFieldText = computed(() => {
-        const draft = this.hexDraft();
-        const canonical = this.currentColor();
-        return draft !== null && draft.color === canonical ? draft.text : canonical;
+    /** The field being edited. Discarded as soon as the colour changes from elsewhere or the popover opens or closes. */
+    private readonly draft = linkedSignal<{ readonly color: string; readonly open: boolean }, FieldDraft | null>({
+        source: () => ({ color: this.currentColor(), open: this.open() }),
+        computation: () => null,
+    });
+    /** The text of each panel field: the colour's canonical value, except in the field being edited, whose text is the user's. */
+    protected readonly fieldText = computed(() => {
+        const canonical = { hex: this.currentColor(), ...this.rgb(), ...this.hsl() };
+        const draft = this.draft();
+        return draft === null ? canonical : { ...canonical, [draft.field]: draft.text };
     });
 
     readonly formatValues = computed(() => ({
@@ -520,39 +536,47 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
 
     /**
      * Applies text typed into the hex field. Anything `parseColor` rejects is ignored silently, leaving the previous colour — so partially typed values do not flash. Accepts any CSS colour, not just hex.
-     * The typed text stays in the field until the colour changes from elsewhere or the field loses focus ({@link onHexBlur}): `#aab` is already a valid shorthand, and echoing its `#aaaabb` expansion back would rewrite the text under the caret mid-word.
+     * The text stays as typed until {@link commitField}. A 4-digit `#rgba` shorthand waits for it too: it is also the start of `#rrggbb`, and would send a transparent colour mid-word.
      */
     onHexInput(value: string): void {
-        const parsed = parseColor(value);
+        const parsed = /^#?[\da-f]{4}$/i.test(value.trim()) ? null : parseColor(value);
         if (parsed) this.applyRgba(parsed);
-        this.hexDraft.set({ text: value, color: this.currentColor() });
+        this.draft.set({ field: 'hex', text: value, base: this.hsl() });
     }
 
-    /** Ends hex-field editing: the field shows the canonical hex again. */
-    onHexBlur(): void {
-        this.hexDraft.set(null);
+    /** Ends the editing of a panel field: applies what the hex field holds, and every field shows the canonical value again. */
+    commitField(): void {
+        const draft = this.draft();
+        const parsed = draft?.field === 'hex' ? parseColor(draft.text) : null;
+        if (parsed) this.applyRgba(parsed);
+        this.draft.set(null);
     }
 
     /** Sets one RGB channel from the RGB tab, clamped to 0..255 and keeping the current alpha. Does not push to recents — only explicit swatch picks do. */
-    onRgbChange(channel: 'r' | 'g' | 'b', value: number): void {
-        const current = this.rgb();
-        const next = { ...current, [channel]: Math.max(0, Math.min(255, value)) };
-        this.applyRgba({ ...next, a: this.alphaValue() });
+    onRgbChange(channel: 'r' | 'g' | 'b', input: number | string): void {
+        this.editChannel(channel, input, 255, value => ({ ...this.rgb(), [channel]: value }));
     }
 
-    /** Sets HSL saturation or lightness, clamped to 0..100 and round-tripped through RGB. Hue is handled by {@link onHslHueChange} because it wraps at 360 instead. */
-    onHslChange(channel: 's' | 'l', input: number): void {
-        const current = this.hsl();
-        const next = { ...current, [channel]: Math.max(0, Math.min(100, input)) };
-        const rgb = hslToRgb(next);
-        this.applyRgba({ ...rgb, a: this.alphaValue() });
+    /** Sets HSL saturation or lightness, clamped to 0..100 and round-tripped through RGB. Hue is handled by {@link onHslHueChange}. */
+    onHslChange(channel: 's' | 'l', input: number | string): void {
+        this.editChannel(channel, input, 100, (value, base) => hslToRgb({ ...base, [channel]: value }));
     }
 
     /** Sets HSL hue, clamped to 0..360. At zero saturation the conversion back through RGB loses the hue, so the marker can appear not to move on greys. */
-    onHslHueChange(value: number): void {
-        const next = { ...this.hsl(), h: Math.max(0, Math.min(360, value)) };
-        const rgb = hslToRgb(next);
-        this.applyRgba({ ...rgb, a: this.alphaValue() });
+    onHslHueChange(input: number | string): void {
+        this.editChannel('h', input, 360, (value, base) => hslToRgb({ ...base, h: value }));
+    }
+
+    /** A number field that holds no number (emptied, or part-way through `-5`) changes nothing: read as 0 it would turn the colour black under the caret. */
+    private editChannel(field: DraftField, input: number | string, max: number, toRgb: (value: number, base: HSL) => RGB): void {
+        const previous = this.draft();
+        const base = previous?.field === field ? previous.base : this.hsl();
+        const text = String(input);
+        if (text !== '') {
+            const value = Math.max(0, Math.min(max, Number(text)));
+            this.applyRgba({ ...toRgb(value, base), a: this.alphaValue() });
+        }
+        this.draft.set({ field, text, base });
     }
 
     /**

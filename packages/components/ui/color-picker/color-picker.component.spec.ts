@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ColorPickerComponent } from './color-picker.component';
 import { EYEDROPPER_LOCALES } from '../eyedropper';
 import { keyboardStep, readRecents, writeRecents } from './color-picker.utils';
+import { formatHex, hslToRgb } from '../../lib/color';
 
 @Component({
     template: `
@@ -63,6 +64,40 @@ async function openAndGetPicker(
     return fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance as ColorPickerComponent;
 }
 
+// A write to a field lands a few change-detection passes after the keystroke, so each one settles fully.
+async function settle(fixture: ComponentFixture<ColorPickerTestHostComponent>): Promise<void> {
+    for (let pass = 0; pass < 3; pass++) {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+    }
+}
+
+/** Empties a panel field, then types `text` into it one key at a time. */
+async function retype(
+    fixture: ComponentFixture<ColorPickerTestHostComponent>,
+    field: HTMLInputElement,
+    text: string,
+): Promise<void> {
+    field.value = '';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(fixture);
+    for (const char of text) {
+        field.value += char;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle(fixture);
+    }
+}
+
+async function leave(fixture: ComponentFixture<ColorPickerTestHostComponent>, field: HTMLInputElement): Promise<void> {
+    field.dispatchEvent(new Event('focusout', { bubbles: true }));
+    await settle(fixture);
+}
+
+function panelField(name: string): HTMLInputElement {
+    return document.querySelector(name === 'hex' ? 'input[placeholder="#000000"]' : `input[aria-label="${name}"]`) as HTMLInputElement;
+}
+
 describe('ColorPickerComponent', () => {
     let fixture: ComponentFixture<ColorPickerTestHostComponent>;
     let host: ColorPickerTestHostComponent;
@@ -114,45 +149,88 @@ describe('ColorPickerComponent', () => {
     describe('Color selection', () => {
         it('keeps what is typed in the hex field until it loses focus, even where a prefix is a valid shorthand', async () => {
             host.inline.set(true);
-            fixture.detectChanges();
-            await fixture.whenStable();
-            const field = fixture.nativeElement.querySelector('input[placeholder="#000000"]') as HTMLInputElement;
-            // A write to the field lands a few change-detection passes after the keystroke, so each one settles fully.
-            const settle = async (): Promise<void> => {
-                for (let pass = 0; pass < 3; pass++) {
-                    fixture.detectChanges();
-                    await fixture.whenStable();
-                    await new Promise<void>(resolve => setTimeout(resolve, 0));
-                }
-            };
-            const type = async (text: string): Promise<void> => {
-                for (const char of text) {
-                    field.value += char;
-                    field.dispatchEvent(new Event('input', { bubbles: true }));
-                    await settle();
-                }
-            };
+            await settle(fixture);
+            const field = panelField('hex');
+            const picker = fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance as ColorPickerComponent;
 
-            field.value = '';
-            await type('#aabbcc');
+            await retype(fixture, field, '#aabbcc');
             expect(field.value).toBe('#aabbcc');
             expect(host.color()).toBe('#aabbcc');
 
             // `#f80` is already a whole colour (#ff8800): the expansion shows only once focus leaves.
-            field.value = '';
-            await type('#f80');
+            await retype(fixture, field, '#f80');
             expect(field.value).toBe('#f80');
             expect(host.color()).toBe('#ff8800');
-            field.dispatchEvent(new Event('focusout', { bubbles: true }));
-            await settle();
+            await leave(fixture, field);
             expect(field.value).toBe('#ff8800');
 
-            // A colour moved from elsewhere (a swatch, the area) while the field keeps focus replaces the typed text.
-            field.value = '';
-            await type('#f80');
-            fixture.debugElement.query(By.directive(ColorPickerComponent)).componentInstance.selectPreset('#ef4444');
-            await settle();
+            // `#ff00` is also a transparent `#rgba`: it must not reach the model on the way to `#ff0000`.
+            await retype(fixture, field, '#ff00');
+            expect(host.color()).toBe('#ffff00');
+            await retype(fixture, field, '#ff0000');
+            expect(host.color()).toBe('#ff0000');
+
+            // A shorthand that really is meant applies on Enter.
+            await retype(fixture, field, '#0f00');
+            field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            await settle(fixture);
+            expect(host.color()).toBe('#00ff0000');
+            expect(field.value).toBe('#00ff0000');
+
+            // A colour moved from elsewhere (a swatch, the area) replaces the typed text, for good.
+            await retype(fixture, field, '#f80');
+            picker.selectPreset('#ef4444');
+            await settle(fixture);
             expect(field.value).toBe('#ef4444');
+            picker.selectPreset('#ff8800');
+            await settle(fixture);
+            expect(field.value).toBe('#ff8800');
+        });
+
+        it('leaves a number field to the user while they retype it, without losing the hue', async () => {
+            host.inline.set(true);
+            host.formats.set(['hsl']);
+            await settle(fixture);
+            const lightness = panelField('Lightness');
+
+            await retype(fixture, lightness, '');
+            expect(host.color()).toBe('#3b82f6');
+            expect(lightness.value).toBe('');
+
+            // Each digit composes from the colour as it was, not from the near-black that `4` passed through.
+            await retype(fixture, lightness, '40');
+            expect(host.color()).toBe(formatHex({ ...hslToRgb({ h: 217, s: 91, l: 40 }), a: 1 }));
+            await leave(fixture, lightness);
+            expect(lightness.value).toBe('40');
+
+            await retype(fixture, lightness, '250');
+            expect(lightness.value).toBe('250');
+            expect(host.color()).toBe('#ffffff');
+            await leave(fixture, lightness);
+            expect(lightness.value).toBe('100');
+        });
+
+        it('shows the canonical colour again after the popover is closed in the middle of an edit', async () => {
+            const picker = await openAndGetPicker(fixture);
+            await settle(fixture);
+            await retype(fixture, panelField('hex'), '#f80');
+
+            picker.open.set(false);
+            await settle(fixture);
+            picker.open.set(true);
+            await settle(fixture);
+
+            expect(panelField('hex').value).toBe('#ff8800');
+        });
+
+        it('takes no input while disabled', async () => {
+            host.inline.set(true);
+            host.disabled.set(true);
+            await settle(fixture);
+
+            const controls = Array.from<Element>(fixture.nativeElement.querySelectorAll('ui-color-picker :is(input, button)'));
+            expect(controls.length).toBeGreaterThan(0);
+            expect(controls.filter(control => !control.matches(':disabled'))).toEqual([]);
         });
 
         it('writes a preset, a hex input and RGB channels to the bound model, and clamps RGB to 0..255', async () => {

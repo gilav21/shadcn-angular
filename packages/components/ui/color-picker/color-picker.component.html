@@ -1,5 +1,5 @@
 <ng-template #colorPanel>
-  <div class="flex flex-col gap-3">
+  <fieldset [disabled]="isDisabled()" class="flex flex-col gap-3 border-0 p-0 m-0 min-w-0">
 
       @if (enableEyedropper() || enableImagePick()) {
         <div class="flex items-center justify-end gap-1">
@@ -260,9 +260,10 @@
             <div class="flex items-center gap-1">
               <ui-input
                 type="text"
-                [ngModel]="hexFieldText()"
+                [ngModel]="fieldText().hex"
                 (ngModelChange)="onHexInput($event)"
-                (focusout)="onHexBlur()"
+                (focusout)="commitField()"
+                (keydown.enter)="commitField()"
                 placeholder="#000000"
                 class="h-8 text-xs font-mono flex-1"
               />
@@ -288,9 +289,10 @@
                     type="number"
                     min="0"
                     max="255"
-                    [ngModel]="rgb().r"
+                    [ngModel]="fieldText().r"
                     (ngModelChange)="onRgbChange('r', $event)"
-                    [attr.aria-label]="t().red"
+                    (focusout)="commitField()"
+                    [ariaLabel]="t().red"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -300,9 +302,10 @@
                     type="number"
                     min="0"
                     max="255"
-                    [ngModel]="rgb().g"
+                    [ngModel]="fieldText().g"
                     (ngModelChange)="onRgbChange('g', $event)"
-                    [attr.aria-label]="t().green"
+                    (focusout)="commitField()"
+                    [ariaLabel]="t().green"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -312,9 +315,10 @@
                     type="number"
                     min="0"
                     max="255"
-                    [ngModel]="rgb().b"
+                    [ngModel]="fieldText().b"
                     (ngModelChange)="onRgbChange('b', $event)"
-                    [attr.aria-label]="t().blue"
+                    (focusout)="commitField()"
+                    [ariaLabel]="t().blue"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -344,9 +348,10 @@
                     type="number"
                     min="0"
                     max="360"
-                    [ngModel]="hsl().h"
+                    [ngModel]="fieldText().h"
                     (ngModelChange)="onHslHueChange($event)"
-                    [attr.aria-label]="t().hue"
+                    (focusout)="commitField()"
+                    [ariaLabel]="t().hue"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -356,9 +361,10 @@
                     type="number"
                     min="0"
                     max="100"
-                    [ngModel]="hsl().s"
+                    [ngModel]="fieldText().s"
                     (ngModelChange)="onHslChange('s', $event)"
-                    [attr.aria-label]="t().saturation"
+                    (focusout)="commitField()"
+                    [ariaLabel]="t().saturation"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -368,9 +374,10 @@
                     type="number"
                     min="0"
                     max="100"
-                    [ngModel]="hsl().l"
+                    [ngModel]="fieldText().l"
                     (ngModelChange)="onHslChange('l', $event)"
-                    [attr.aria-label]="t().lightness"
+                    (focusout)="commitField()"
+                    [ariaLabel]="t().lightness"
                     class="h-8 text-xs"
                   />
                 </div>
@@ -406,7 +413,7 @@
           </ui-tabs-content>
         }
       </ui-tabs>
-  </div>
+  </fieldset>
 </ng-template>
 
 @if (inline()) {
