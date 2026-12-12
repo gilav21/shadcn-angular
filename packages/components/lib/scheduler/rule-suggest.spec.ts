@@ -115,6 +115,8 @@ describe('explainable violations, preferences and suggestions (T-40)', () => {
         expect([nearest([blocking]), nearest([blocking, elevenOClock])]).toEqual([[jerusalem(7, 11), jerusalem(7, 11, 30)], [jerusalem(7, 11, 30), jerusalem(7, 11)]]);
         // A level with no dimension has nothing to search; an item with no key of the dimension gets free keys only; no keys known, none offered.
         expect(suggestFixes({ state, occurrence, violation: { ...refused.refusedBy[0], dimension: undefined } })).toEqual({ times: [], keys: [] });
+        // A count of none asks for nothing; a fraction is rounded down.
+        expect([0, 1.5].map(n => suggestFixes({ state, occurrence, violation: refused.refusedBy[0], n, range: day }))).toEqual([{ times: [], keys: [] }, { times: [times[0]], keys: ['dr-c'] }]);
         const unassigned = { ...occurrence, dimensions: { doctor: [] } };
         expect(suggestFixes({ state, occurrence: unassigned, violation: refused.refusedBy[0], range: day })).toEqual({ times: [], keys: ['dr-c', 'dr-b'] });
         expect(suggestFixes({ state: clinicState([blocking]), occurrence, violation: refused.refusedBy[0], range: day }).keys).toEqual([]);

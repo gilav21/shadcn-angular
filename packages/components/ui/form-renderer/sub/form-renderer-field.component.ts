@@ -8,6 +8,7 @@ import {
     inject,
     input,
     reflectComponentType,
+    untracked,
     viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -99,6 +100,7 @@ export class FormRendererFieldComponent {
     private readonly form = inject(FORM_RENDERER);
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly chipList = viewChild(ChipListComponent);
+    private readonly fileUpload = viewChild(FileUploadComponent);
 
     protected readonly node = computed(() => this.model().field.node);
     protected readonly type = computed(() => this.node().type);
@@ -216,6 +218,18 @@ export class FormRendererFieldComponent {
     protected readonly writeChips = effect(() => {
         const chips = this.chipList();
         if (chips) chips.writeValue(this.list().map(String));
+    });
+    /** The file upload has no input for its files either: it lists the value's own, so what it shows is what the form submits. */
+    protected readonly writeFiles = effect(() => {
+        const upload = this.fileUpload();
+        if (!upload) return;
+        const held = this.list().filter((item): item is File => item instanceof File);
+        untracked(() => {
+            const shown = upload.files().map((item) => item.file);
+            // The files the user just picked are already listed, with their progress and preview: leave them.
+            if (shown.length === held.length && shown.every((file, index) => file === held[index])) return;
+            upload.files.set(held.map((file, index): FileUploadItem => ({ file, id: `${this.id()}-file-${index}`, progress: 0, status: 'pending' })));
+        });
     });
     /**
      * The controls do not all take an id or ARIA inputs, so the field writes them

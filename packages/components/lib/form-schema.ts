@@ -381,7 +381,7 @@ const SHAPE_TESTS: Readonly<Record<ValueShape, (value: unknown, field: FormField
     string: (value) => typeof value === 'string',
     number: (value) => typeof value === 'number' && Number.isFinite(value),
     boolean: (value) => typeof value === 'boolean',
-    list: (value, field) => Array.isArray(value) && value.every((item) => item !== null && isOptionValue(item, field)),
+    list: (value, field) => Array.isArray(value) && value.every((item) => item !== null && isListItem(item, field)),
     date: isIsoDay,
     time: (value) => typeof value === 'string' && TIME.test(value),
     option: (value, field) => isOptionValue(value, field),
@@ -401,6 +401,11 @@ function matchesShape(value: unknown, shape: ValueShape, field: FormFieldNode): 
 export function suitsFormField(field: FormFieldNode, value: unknown): boolean {
     const shape = shapeOf(field);
     return shape === null || matchesShape(value, shape, field);
+}
+
+/** A file field's list holds the files picked (never JSON, so a stored default is `[]`); any other list holds option values. */
+function isListItem(item: unknown, field: FormFieldNode): boolean {
+    return field.type === 'file' ? item instanceof Blob : isOptionValue(item, field);
 }
 
 function isOptionValue(value: unknown, field: FormFieldNode): boolean {

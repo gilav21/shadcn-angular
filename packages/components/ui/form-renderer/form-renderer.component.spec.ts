@@ -272,13 +272,23 @@ describe('T-2 value', () => {
         await settle();
         expect(host.value()).toEqual({ teamSize: 10, level: 2, days: [1, 2], keywords: ['angular'], cv: [cv] });
 
-        host.value.set({ teamSize: 5, level: 1, days: [2], keywords: ['css', 'html'], cv: [] });
+        // A restored draft: its file is listed although the user never picked it here.
+        const letter = new File(['%PDF'], 'cover-letter.pdf', { type: 'application/pdf' });
+        host.value.set({ teamSize: 5, level: 1, days: [2], keywords: ['css', 'html'], cv: [letter] });
         await settle();
         expect(controlIn('teamSize', RadioGroupComponent)[0].value()).toBe('5');
         expect(controlIn('level', SelectComponent)[0].value()).toBe(1);
         expect(controlIn('days', ToggleGroupComponent)[0].value()).toEqual(['2']);
         expect(controlIn('keywords', ChipListComponent)[0].chips()).toEqual(['css', 'html']);
-        expect(controlIn('cv', FileUploadComponent)[0].files()).toEqual([]);
+        expect(controlIn('cv', FileUploadComponent)[0].files().map((item) => item.file)).toEqual([letter]);
+
+        // A new schema keeps the files and drops tags it no longer allows; each control shows what the value holds.
+        const allowed = [{ value: 'react', label: 'React' }];
+        host.schema.set({ ...host.schema(), nodes: host.schema().nodes?.map((node) => (node.kind === 'field' && node.key === 'keywords' ? { ...node, options: allowed } : node)) });
+        await settle();
+        expect(host.value()).toMatchObject({ keywords: [], cv: [letter] });
+        expect(controlIn('keywords', ChipListComponent)[0].chips()).toEqual([]);
+        expect(controlIn('cv', FileUploadComponent)[0].files().map((item) => item.file)).toEqual([letter]);
     });
 
     it('a value missing keys, at creation or written later, is filled from defaults; keys the schema lacks are dropped once on a schema switch', async () => {
@@ -588,6 +598,8 @@ describe('T-7 steps', () => {
         await settle();
         expect(fieldOf('note')).not.toBeNull();
         expect(stepStatus()).toBe('');
+        // The last form's message is not the new one's.
+        expect(summaryText()).toBe('');
 
         // A key named after an Object.prototype member (here on a valid step) is not an error: submit goes to the step that has one.
         await render({ version: 1, steps: [

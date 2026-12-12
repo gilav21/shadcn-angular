@@ -473,8 +473,10 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         const current = this.value();
         const defaults = defaultFormValue(compiled.schema, this.fieldTypes());
         if (replaced) {
+            // A new form: its first step, and no message left from the last one.
             this.step.set(0);
             this.stepStatus.set('');
+            this.announcement.set('');
         }
         const next: FormValue = replaced ? {} : { ...current };
         for (const [key, fallback] of Object.entries(defaults)) {

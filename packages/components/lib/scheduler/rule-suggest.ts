@@ -21,7 +21,7 @@ export interface SuggestFixesOptions<T> {
     violation: SchedulerViolation;
     /** The keys that could take it instead; default the rules' `keys` for the dimension. */
     keys?: readonly string[];
-    /** How many of each kind of fix. Default 3. */
+    /** How many of each kind of fix, rounded down; below 1 asks for none. Default 3. */
     n?: number;
     /** Minutes between candidate starts. Default 30. */
     step?: number;
@@ -65,9 +65,11 @@ function withKey<T>(occurrence: Occurrence<T>, dimension: string, refused: strin
  * const { times, keys } = suggestFixes({ state, occurrence: dropped, violation: result.refusedBy[0] });
  */
 export function suggestFixes<T>(options: SuggestFixesOptions<T>): RuleSuggestions {
-    const { state, occurrence, violation, n = DEFAULT_COUNT } = options;
+    const { state, occurrence, violation } = options;
     const dimension = violation.dimension;
-    if (dimension === undefined) return { times: [], keys: [] };
+    // A count that is not a whole number above 0 (0, -1, NaN) asks for nothing; a fraction is rounded down.
+    const n = Math.floor(options.n ?? DEFAULT_COUNT);
+    if (dimension === undefined || Number.isNaN(n) || n < 1) return { times: [], keys: [] };
     const others = state.occurrences.filter(each => each.key !== occurrence.key);
     const judge = (moved: Occurrence<T>): Judged => {
         const diff = previewChange(state, { remove: [occurrence.key], add: [moved] });
