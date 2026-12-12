@@ -15,6 +15,7 @@ import {
     assertTarballContents,
     buildPackage,
     buildUsage,
+    checkAngularFreeEntry,
     checkLazyChunks,
     checkPackedManifest,
     countDynamicImports,
@@ -148,6 +149,34 @@ describe('checkPackedManifest (T-23)', () => {
         ],
     ])('rejects %s', (...[, manifest, pattern]) => {
         expect(() => checkPackedManifest('rte', manifest as never)).toThrow(pattern as RegExp);
+    });
+});
+
+const QUERY_BUNDLE = 'gilav21-shadcn-angular-data-table-query.mjs';
+const selfContained = 'function toSql(query) { return { sql: "", params: [] }; }\nexport { toSql };\n';
+
+/** A packed manifest for the package; data-table's carries its Angular-free `./query` export. */
+function manifestFor(id: PackageId) {
+    if (id === 'rte') return HEALTHY_MANIFEST;
+    const exports = { ...HEALTHY_MANIFEST.exports, './query': { default: `./fesm2022/${QUERY_BUNDLE}` } };
+    return { ...HEALTHY_MANIFEST, name: PACKAGE_NAMES[id], exports };
+}
+
+describe('checkAngularFreeEntry', () => {
+    const manifest = manifestFor('data-table');
+
+    it('accepts an exported query entry whose bundle imports nothing, and ignores a package without one', () => {
+        expect(() => checkAngularFreeEntry('data-table', manifest, new Map([[QUERY_BUNDLE, selfContained]]))).not.toThrow();
+        expect(() => checkAngularFreeEntry('rte', HEALTHY_MANIFEST, new Map())).not.toThrow();
+    });
+
+    it.each([
+        ['the export is missing', HEALTHY_MANIFEST, new Map([[QUERY_BUNDLE, selfContained]]), /"\.\/query" export is missing/],
+        ['no bundle was built', manifest, new Map(), /no gilav21-shadcn-angular-data-table-query\.mjs/],
+        ['the bundle imports Angular', manifest, new Map([[QUERY_BUNDLE, `import * as i0 from '@angular/core';\n${selfContained}`]]), /imports @angular\/core/],
+        ['the bundle imports the main entry', manifest, new Map([[QUERY_BUNDLE, `export * from './gilav21-shadcn-angular-data-table.mjs';\n`]]), /must load without Angular/],
+    ])('rejects a data-table build where %s', (...[, packedManifest, bundles, pattern]) => {
+        expect(() => checkAngularFreeEntry('data-table', packedManifest as never, bundles as BundleSources)).toThrow(pattern as RegExp);
     });
 });
 
@@ -415,14 +444,16 @@ describe('buildPackage', () => {
         expect(() => buildPackage('rte', fx)).toThrow(/not on disk/);
     });
 
-    // data-table ships no lazy parsers, so the gate must not read its bundles
-    // and must not fail it for lacking a chunk it never had.
-    it('skips the lazy-chunk gate entirely for data-table', () => {
-        const { calls, fx } = port({
-            readPackedManifest: () => ({ ...HEALTHY_MANIFEST, name: '@gilav21/shadcn-angular-data-table' }),
-        });
-        expect(() => buildPackage('data-table', fx)).not.toThrow();
-        expect(calls).not.toContain('readBundles');
+    // data-table ships no lazy parsers, so it must not fail for lacking a chunk
+    // it never had; its bundles are gated on the Angular-free query entry instead.
+    it('gates data-table on its query entry, not on lazy chunks', () => {
+        const readPackedManifest = () => manifestFor('data-table');
+        const clean = port({ readPackedManifest, readBundles: () => new Map([[QUERY_BUNDLE, selfContained]]) });
+        expect(() => buildPackage('data-table', clean.fx)).not.toThrow();
+        const angular = new Map([[QUERY_BUNDLE, `import * as i0 from '@angular/core';\n${selfContained}`]]);
+        const leaky = port({ readPackedManifest, readBundles: () => angular });
+        expect(() => buildPackage('data-table', leaky.fx)).toThrow(/must load without Angular/);
+        expect(leaky.calls).not.toContain('pack');
     });
 });
 
@@ -434,9 +465,9 @@ describe('memoisedBuilder', () => {
             stage: (id) => { builds.push(id); },
             compileStyles: () => {},
             ngBuild: () => {},
-            readBundles: () => healthyBundles(),
+            readBundles: (id) => (id === 'rte' ? healthyBundles() : new Map([[QUERY_BUNDLE, selfContained]])),
             fesmLabel: () => 'fesm2022',
-            readPackedManifest: (id) => ({ ...HEALTHY_MANIFEST, name: PACKAGE_NAMES[id] }),
+            readPackedManifest: manifestFor,
             ensurePacksDir: () => {},
             pack: () => JSON.stringify([{ filename: 'x.tgz', files: HEALTHY_FILES.map((p) => ({ path: p })) }]),
             tarballPath: (f) => `/packs/${f}`,

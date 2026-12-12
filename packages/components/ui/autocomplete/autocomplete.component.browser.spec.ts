@@ -192,13 +192,14 @@ describe('AutocompleteComponent — chip remove button', () => {
 
 @Component({
     template: `<ui-autocomplete [options]="options" [displayWith]="displayWith" valueAttribute="value"
-        [multiple]="true" [value]="options" [disabled]="disabled()" />`,
+        [multiple]="true" [value]="options" [disabled]="disabled()" [locale]="locale()" />`,
     imports: [AutocompleteComponent],
 })
 class FilledChipHost {
     readonly options = fruits;
     readonly displayWith = (opt: Fruit): string => opt.name;
     readonly disabled = signal(false);
+    readonly locale = signal('en');
 }
 
 /** Only a real browser clicks a button on Space release, which a focus move in between cancels. */
@@ -213,6 +214,17 @@ describe('AutocompleteComponent — keys on a chip remove button', () => {
             removers: () => root.querySelectorAll<HTMLButtonElement>('[data-slot="chip-remove"]'),
         };
     }
+
+    it.each([
+        { locale: 'en', labels: ['Delete Apple', 'Delete Banana'] },
+        { locale: 'he', labels: ['מחק Apple', 'מחק Banana'] },
+    ])('names each remove button after its chip, in the $locale words', async ({ locale, labels }) => {
+        const { fixture, removers } = await render();
+        fixture.componentInstance.locale.set(locale);
+        await fixture.whenStable();
+
+        expect(Array.from(removers(), (button) => button.getAttribute('aria-label'))).toEqual(labels);
+    });
 
     it.each(['{Enter}', ' '])('removes that chip on %j and returns focus to the text box', async (key) => {
         const { fixture, input, removers } = await render();

@@ -4252,7 +4252,7 @@
           "file": "packages/components/ui/command/sub/command-dialog.component.ts",
           "kind": "component",
           "selector": "ui-command-dialog",
-          "description": "",
+          "description": "A command palette in a dialog. Put a `<ui-command>` inside it: that is the form that reaches `shouldFilter`, `source`, `recentKey` and `pushPage()`, and the one the demo and recipes use. Rows projected straight into the dialog get filtering with the defaults only, because the dialog does not forward those inputs.",
           "inputs": [
             {
               "name": "class",
@@ -4265,6 +4265,12 @@
               "type": "boolean",
               "description": "Two-way open state of the underlying `ui-dialog`. Toggled by the global {@link shortcut}, and each transition to open focuses the projected `ui-command-input` on the next tick.",
               "default": "false"
+            },
+            {
+              "name": "resetOnClose",
+              "type": "boolean",
+              "description": "Empties the query, leaves any nested page and clears the highlight when the dialog closes, so reopening starts from the top like most palettes do. It resets the palette the projected `ui-command-input` belongs to. Set `false` to keep the last search and page for the next open.",
+              "default": "true"
             },
             {
               "name": "shortcut",
@@ -4395,7 +4401,7 @@
             {
               "name": "disabled",
               "type": "boolean",
-              "description": "Greys the row (50% opacity) and blocks pointer events, and suppresses {@link selectItem} on both click and Enter. It is *not* skipped by arrow-key navigation: a disabled row can still become the highlighted item, where Enter silently does nothing.",
+              "description": "Greys the row (50% opacity) and blocks pointer events, and suppresses {@link selectItem} on both click and Enter. Arrow-key navigation skips it, so the highlight never rests on a row Enter cannot run.",
               "default": "false"
             },
             {
@@ -5199,6 +5205,7 @@
         "input",
         "pagination",
         "popover",
+        "query-builder",
         "select",
         "skeleton",
         "table"
@@ -5218,8 +5225,8 @@
           "inputs": [
             {
               "name": "advancedFilter",
-              "type": "FilterGroup | null",
-              "description": "Advanced AND/OR filter tree (A5). Applied in addition to global/column filters.",
+              "type": "QueryGroup | null",
+              "description": "The advanced AND / OR / NOT filter, a `QueryGroup` whose field names are accessor keys. Applied on top of the global and column filters. Two-way, so a saved query can be set and the builder's edits read back.",
               "default": "null"
             },
             {
@@ -5301,7 +5308,7 @@
             {
               "name": "enableAdvancedFilter",
               "type": "boolean",
-              "description": "Show the advanced-filter builder button in the toolbar.",
+              "description": "Show the advanced-filter button, which opens a `ui-query-builder` over the columns, in the toolbar.",
               "default": "false"
             },
             {
@@ -5724,8 +5731,8 @@
           "outputs": [
             {
               "name": "advancedFilter",
-              "type": "FilterGroup | null",
-              "description": "Advanced AND/OR filter tree (A5). Applied in addition to global/column filters.",
+              "type": "QueryGroup | null",
+              "description": "The advanced AND / OR / NOT filter, a `QueryGroup` whose field names are accessor keys. Applied on top of the global and column filters. Two-way, so a saved query can be set and the builder's edits read back.",
               "default": "null"
             },
             {
@@ -5890,13 +5897,13 @@
           "methods": [
             {
               "name": "applyViewState",
-              "signature": "applyViewState(state: DataTableViewState | null | undefined)",
+              "signature": "applyViewState(state: DataTableViewState | DataTableViewStateV1 | null | undefined)",
               "returns": "boolean",
-              "description": "Restore a {@link getViewState} token. Returns whether it was applied. A token from an unknown version is **refused outright** rather than applied field by field. Half-restoring a saved view is worse than refusing it: the user gets a table that is nearly right and has no way to tell which parts are stale. The boolean is there so a consumer can drop a token it can no longer read instead of failing silently.",
+              "description": "Restore a {@link getViewState} token. Returns whether it was applied. A version-1 token ({@link DataTableViewStateV1}, written before the advanced filter became a `QueryGroup`) is applied with its filter migrated — each condition's `column` becomes `field` — because tokens are persisted data. One whose filter no version-1 build could have written is refused like any other unreadable token. A token from an unknown version is **refused outright** rather than applied field by field. Half-restoring a saved view is worse than refusing it: the user gets a table that is nearly right and has no way to tell which parts are stale. The boolean is there so a consumer can drop a token it can no longer read instead of failing silently.",
               "params": [
                 {
                   "name": "state",
-                  "type": "DataTableViewState | null | undefined",
+                  "type": "DataTableViewState | DataTableViewStateV1 | null | undefined",
                   "optional": false
                 }
               ]
@@ -6077,47 +6084,6 @@
               "name": "filterChange",
               "type": "DateRange | null",
               "description": "The completed range, or `null` when cleared. Only emitted once *both* endpoints exist — picking the first endpoint updates the calendar but stays silent — so a consumer never sees a half-open range from calendar clicks. Presets emit immediately. Pair with {@link dateRangeFilterFn}."
-            }
-          ],
-          "methods": []
-        },
-        {
-          "className": "DataTableFilterBuilderComponent",
-          "file": "packages/components/ui/data-table/sub/data-table-filter-builder.component.ts",
-          "kind": "component",
-          "selector": "ui-data-table-filter-builder",
-          "description": "Recursive AND/OR filter-tree editor (A5). Standalone — it lists itself in `imports` so nested groups render the same component.",
-          "inputs": [
-            {
-              "name": "class",
-              "type": "string",
-              "description": "Extra classes merged onto the host, after `block`. Applies to the outermost group only — nested groups render their own host.",
-              "default": "''"
-            },
-            {
-              "name": "columns",
-              "type": "FilterBuilderColumn[]",
-              "description": "The columns offered in each condition's first dropdown. A condition whose `column` is not in this list renders with no option selected — the tree is never rewritten to match. {@link addCondition} seeds new conditions with the first entry, so an empty array produces conditions with an empty key.",
-              "required": true
-            },
-            {
-              "name": "group",
-              "type": "FilterGroup",
-              "description": "The filter tree to render. Fully controlled: every edit emits a brand-new tree on {@link groupChange} and mutates nothing here, so the builder shows no change until you feed the emitted value back in.",
-              "required": true
-            },
-            {
-              "name": "labels",
-              "type": "FilterBuilderLabels",
-              "description": "Localized strings; defaults to the English {@link DEFAULT_FILTER_BUILDER_LABELS}.",
-              "default": "DEFAULT_FILTER_BUILDER_LABELS"
-            }
-          ],
-          "outputs": [
-            {
-              "name": "groupChange",
-              "type": "FilterGroup",
-              "description": "A complete replacement tree emitted on every edit (combinator toggle, add/remove, or any field change), including edits bubbled up from nested groups. The builder evaluates nothing — pass the tree to the data-table's advanced filter to actually filter rows."
             }
           ],
           "methods": []
@@ -6809,6 +6775,272 @@
               "type": "string",
               "description": "Extra classes for the element that wraps the projected trigger.",
               "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        }
+      ]
+    },
+    {
+      "name": "diff-viewer",
+      "description": "Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.",
+      "category": "editor",
+      "install": "npx @gilav21/shadcn-angular@latest add diff-viewer",
+      "importStatement": "import { DiffViewerComponent } from '@/components/ui/diff-viewer';",
+      "selector": "ui-diff-viewer",
+      "dependencies": [
+        "badge",
+        "button",
+        "checkbox",
+        "icon",
+        "toggle-group",
+        "tooltip",
+        "virtual-scroll"
+      ],
+      "npmDependencies": [],
+      "snippet": "<ui-diff-viewer>Content</ui-diff-viewer>",
+      "snippetSkipReason": "",
+      "demoRoute": "diff-viewer",
+      "demoFile": "demo/src/app/demos/data-display/diff-viewer-demo.component.ts",
+      "api": [
+        {
+          "className": "DiffViewerComponent",
+          "file": "packages/components/ui/diff-viewer/diff-viewer.component.ts",
+          "kind": "component",
+          "selector": "ui-diff-viewer",
+          "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker. Above 1,000 rendered lines the body is virtualized and takes a fixed height, `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or an ancestor to size a long diff.",
+          "inputs": [
+            {
+              "name": "autoUnifiedBelow",
+              "type": "number",
+              "description": "Below this host width (px) split mode renders as unified. `0` never falls back.",
+              "default": "640"
+            },
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes merged onto the viewer's frame.",
+              "default": "''"
+            },
+            {
+              "name": "collapsed",
+              "type": "unknown",
+              "description": "Start with the body folded away. The header's chevron folds and unfolds the file and emits {@link collapsedChange}, so `[(collapsed)]` keeps the reader's choice (or drives \"collapse all\").",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "collapseUnchanged",
+              "type": "unknown",
+              "description": "Hide unchanged runs longer than `2 × context` behind an expandable bar.",
+              "default": "true, { transform: booleanAttribute }"
+            },
+            {
+              "name": "context",
+              "type": "number",
+              "description": "Unchanged lines kept visible around each change.",
+              "default": "3"
+            },
+            {
+              "name": "diff",
+              "type": "TextDiff | undefined",
+              "description": "A precomputed diff from `computeTextDiff()`; wins over the texts. Folding follows {@link context}, so pass the context the diff was computed with."
+            },
+            {
+              "name": "ignoreCase",
+              "type": "unknown",
+              "description": "Lines differing only in case compare equal (each side still shows its own text).",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "ignoreWhitespace",
+              "type": "unknown",
+              "description": "Lines differing only in whitespace compare equal (each side still shows its own text).",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "language",
+              "type": "string | undefined",
+              "description": "Highlighting language: any built-in language or fence alias (`ts`, `json`, `yml`…). Unset (or `text`) means prose: no colours, and each line takes its own direction. An unknown language renders plain, never as a guess."
+            },
+            {
+              "name": "lineNumbers",
+              "type": "unknown",
+              "description": "Show the line-number gutters.",
+              "default": "true, { transform: booleanAttribute }"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<DiffViewerLocale>",
+              "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
+            },
+            {
+              "name": "maxCost",
+              "type": "unknown",
+              "description": "Search steps before the diff degrades to a block replacement (see `computeTextDiff`).",
+              "default": "DEFAULT_MAX_COST"
+            },
+            {
+              "name": "mode",
+              "type": "DiffViewerMode",
+              "description": "`split` (side by side) or `unified`. Two-way bindable; the header toggle writes it.",
+              "default": "'split'"
+            },
+            {
+              "name": "newLabel",
+              "type": "string",
+              "description": "Name shown for the changed side; defaults to the localized \"Modified\"."
+            },
+            {
+              "name": "newText",
+              "type": "string",
+              "description": "The changed text. Ignored when {@link diff} is set.",
+              "default": "''"
+            },
+            {
+              "name": "oldLabel",
+              "type": "string",
+              "description": "Name shown for the original side; defaults to the localized \"Original\"."
+            },
+            {
+              "name": "oldText",
+              "type": "string",
+              "description": "The original text. Ignored when {@link diff} is set.",
+              "default": "''"
+            },
+            {
+              "name": "reviewable",
+              "type": "unknown",
+              "description": "Show a \"Viewed\" checkbox in the header, for a page of several files (a pull request). Checking it folds the file and unchecking unfolds it; the chevron still opens a viewed file. Bind {@link reviewed} to count them.",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "reviewed",
+              "type": "boolean",
+              "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
+              "default": "false"
+            },
+            {
+              "name": "wordDiff",
+              "type": "unknown",
+              "description": "Emphasise the changed words inside a modified line.",
+              "default": "true, { transform: booleanAttribute }"
+            },
+            {
+              "name": "wrap",
+              "type": "unknown",
+              "description": "Wrap long lines instead of scrolling the body sideways. The header's toggle flips it and emits {@link wrapChange}, so `[(wrap)]` keeps the reader's choice.",
+              "default": "false, { transform: booleanAttribute }"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "changeFocus",
+              "type": "DiffChangeFocus",
+              "description": "Emitted whenever navigation focuses a change, including a press past the first or last change, which keeps focus (and emits) where it is."
+            },
+            {
+              "name": "collapsedChange",
+              "type": "boolean",
+              "description": "Emitted when the reader folds or unfolds the file with the header's chevron."
+            },
+            {
+              "name": "mode",
+              "type": "DiffViewerMode",
+              "description": "`split` (side by side) or `unified`. Two-way bindable; the header toggle writes it.",
+              "default": "'split'"
+            },
+            {
+              "name": "reviewed",
+              "type": "boolean",
+              "description": "The file is marked viewed, which folds it. Two-way bindable; the header checkbox writes it.",
+              "default": "false"
+            },
+            {
+              "name": "wrapChange",
+              "type": "boolean",
+              "description": "Emitted when the reader flips the header's wrap toggle."
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "DiffViewerHeaderComponent",
+          "file": "packages/components/ui/diff-viewer/sub/diff-viewer-header.component.ts",
+          "kind": "component",
+          "selector": "ui-diff-viewer-header",
+          "description": "Replaces the default header of `ui-diff-viewer`. Project plain content, or an `<ng-template>` to read the summary and navigation from the viewer: ```html <ui-diff-viewer-header> <ng-template let-summary let-next=\"nextChange\"> +{{ summary.added }} −{{ summary.removed }} </ng-template> </ui-diff-viewer-header> ```",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes merged onto the header bar.",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "DiffViewerRowComponent",
+          "file": "packages/components/ui/diff-viewer/sub/diff-viewer-row.component.ts",
+          "kind": "component",
+          "selector": "ui-diff-viewer-row",
+          "description": "One rendered line of `ui-diff-viewer`, in either layout. The host is the row: a grid whose columns the viewer sizes, so every row's gutters line up.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes merged onto the row.",
+              "default": "''"
+            },
+            {
+              "name": "current",
+              "type": "boolean",
+              "description": "The first line of the change navigation last went to. Marked whatever has focus: a tap on a touch screen moves focus without a focus ring, and the reader still needs to see where it landed.",
+              "default": "false"
+            },
+            {
+              "name": "line",
+              "type": "Exclude<DiffViewLine, { type: 'gap' }>",
+              "description": "The line to render.",
+              "required": true
+            },
+            {
+              "name": "lineNumbers",
+              "type": "boolean",
+              "description": "Show the line-number gutters.",
+              "default": "true"
+            },
+            {
+              "name": "patterns",
+              "type": "LanguagePattern | null",
+              "description": "Highlighting rules, or `null` to render plain text.",
+              "default": "null"
+            },
+            {
+              "name": "prose",
+              "type": "boolean",
+              "description": "Prose lines take their own direction (`dir=\"auto\"`); code is always left-to-right.",
+              "default": "false"
+            },
+            {
+              "name": "t",
+              "type": "DiffViewerLocale",
+              "description": "The resolved locale dictionary of the viewer.",
+              "required": true
+            },
+            {
+              "name": "wordDiff",
+              "type": "boolean",
+              "description": "Emphasise the changed words of a modified line.",
+              "default": "true"
+            },
+            {
+              "name": "wrap",
+              "type": "boolean",
+              "description": "Wrap long lines instead of scrolling them sideways.",
+              "default": "false"
             }
           ],
           "outputs": [],
@@ -8210,7 +8442,7 @@
             {
               "name": "cropImages",
               "type": "boolean",
-              "description": "Interposes an inline crop step before an image enters the queue: the file is held, the crop panel opens, and only {@link applyCrop} (or {@link skipCrop}) releases it. `false` (the default) queues every file straight away. Non-image files bypass the step entirely rather than erroring, so a mixed drop still works — and a batch is cropped one image at a time, in order.",
+              "description": "Interposes an inline crop step before an image enters the queue: the file is held, the crop panel opens, and only {@link applyCrop} (or {@link skipCrop}) releases it. `false` (the default) queues every file straight away. Non-image files, SVG (a vector a canvas would flatten to pixels, and the browser's bitmap decoder rejects) and an image whose cropped result could never meet {@link accept} (a GIF, BMP or AVIF comes back as PNG) bypass the step entirely rather than erroring, so a mixed drop still works — and a batch is cropped one image at a time, in order.",
               "default": "false"
             },
             {
@@ -10492,8 +10724,14 @@
             {
               "name": "mask",
               "type": "unknown",
-              "description": "The mask pattern, where `9` accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`.",
+              "description": "The mask pattern, where `9` (or `0`) accepts a digit, `a` a letter and `*` either — for example `(999) 999-9999`. Every other character is a literal. A `?` ends the required part: what follows it may be left empty (`(999) 999-9999? x99999`).",
               "default": "'', { alias: 'uiInputMask' }"
+            },
+            {
+              "name": "requireComplete",
+              "type": "boolean",
+              "description": "Make the control invalid (`maskIncomplete`) while the field holds some input but not every required slot is filled. An empty field stays valid: that is for `required` to judge.",
+              "default": "false"
             },
             {
               "name": "showMaskTyped",
@@ -10504,11 +10742,17 @@
             {
               "name": "slotChar",
               "type": "string",
-              "description": "Placeholder character shown for a slot that has not been filled yet.",
+              "description": "Placeholder character shown for a slot that has not been filled yet. Use one the slots do not accept: a `0` on a digit mask reads back as a typed zero.",
               "default": "'_'"
             }
           ],
-          "outputs": [],
+          "outputs": [
+            {
+              "name": "unmaskedChange",
+              "type": "string",
+              "description": "Emits the characters typed into the slots, without the literals, each time they change."
+            }
+          ],
           "methods": []
         }
       ]
@@ -13251,6 +13495,263 @@
               "type": "number",
               "description": "Current amount of progress, in the same units as {@link max}. The rendered fill is clamped to 0–100%, so out-of-range values are shown as empty or full — but they are still reported verbatim to assistive technology via the hidden native `<progress>`.",
               "default": "0"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        }
+      ]
+    },
+    {
+      "name": "query-builder",
+      "description": "Nested AND/OR/NOT query editor over typed fields, with an evaluator and safe SQL, MongoDB and JSON Logic export.",
+      "category": "form",
+      "install": "npx @gilav21/shadcn-angular@latest add query-builder",
+      "importStatement": "import { QueryBuilderComponent } from '@/components/ui/query-builder';",
+      "selector": "ui-query-builder",
+      "dependencies": [
+        "autocomplete",
+        "button",
+        "chip-list",
+        "date-picker",
+        "icon",
+        "input",
+        "number-input",
+        "select"
+      ],
+      "npmDependencies": [],
+      "snippet": "<ui-query-builder [fields]=\"[]\" />",
+      "snippetSkipReason": "",
+      "demoRoute": "query-builder",
+      "demoFile": "demo/src/app/demos/inputs/query-builder-demo.component.ts",
+      "api": [
+        {
+          "className": "QueryBuilderComponent",
+          "file": "packages/components/ui/query-builder/query-builder.component.ts",
+          "kind": "component",
+          "selector": "ui-query-builder",
+          "description": "A nested boolean query editor: groups of conditions joined by AND / OR, optionally negated, over typed fields. Operators and value editors follow each field's type. The query is plain JSON — evaluate it with `evaluateQuery`, or convert it with `toSql` / `toMongo` / `toJsonLogic`. ```html <ui-query-builder [fields]=\"fields\" [(query)]=\"query\" /> ```",
+          "inputs": [
+            {
+              "name": "allowGroups",
+              "type": "unknown",
+              "description": "Offers \"Add group\".",
+              "default": "true, { transform: booleanAttribute }"
+            },
+            {
+              "name": "allowNot",
+              "type": "unknown",
+              "description": "Offers the NOT toggle on each group.",
+              "default": "true, { transform: booleanAttribute }"
+            },
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes for the host.",
+              "default": "''"
+            },
+            {
+              "name": "combinators",
+              "type": "readonly QueryCombinator[]",
+              "description": "The combinators offered; with one, the AND / OR toggle is hidden.",
+              "default": "['and', 'or']"
+            },
+            {
+              "name": "disabled",
+              "type": "unknown",
+              "description": "Disables every control: the builder is `inert`. A disabled form control does the same.",
+              "default": "false, { transform: booleanAttribute }"
+            },
+            {
+              "name": "fields",
+              "type": "readonly QueryField[]",
+              "description": "The fields a condition can test. A condition on a field missing here renders as invalid, never dropped.",
+              "required": true
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<QueryBuilderLocale>",
+              "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID`."
+            },
+            {
+              "name": "maxDepth",
+              "type": "number",
+              "description": "The most levels of groups, the root included: at the limit \"Add group\" disappears. Capped at `MAX_QUERY_DEPTH`.",
+              "default": "3"
+            },
+            {
+              "name": "query",
+              "type": "QueryGroup",
+              "description": "The query, two-way. Every edit emits a new tree — rules off the edited path keep their identity — and gives each rule an `id` if it had none.",
+              "default": "this.unbound"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "query",
+              "type": "QueryGroup",
+              "description": "The query, two-way. Every edit emits a new tree — rules off the edited path keep their identity — and gives each rule an `id` if it had none.",
+              "default": "this.unbound"
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "QueryFieldLabelDirective",
+          "file": "packages/components/ui/query-builder/query-field-label.directive.ts",
+          "kind": "directive",
+          "selector": "ng-template[uiQueryFieldLabel]",
+          "description": "Renders each field in the field picker in place of its plain label — an icon, a type hint, a description. ```html <ng-template uiQueryFieldLabel let-field> <ui-icon [name]=\"iconFor(field)\" size=\"xs\" /> {{ field.label }} </ng-template> ```",
+          "inputs": [],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "QueryValueEditorDirective",
+          "file": "packages/components/ui/query-builder/query-value-editor.directive.ts",
+          "kind": "directive",
+          "selector": "ng-template[uiQueryValueEditor]",
+          "description": "Registers the value editor for every field of one type — typically a custom type such as `'rating'`. Wins over the built-in editor for that type. ```html <ui-query-builder [fields]=\"fields\" [(query)]=\"query\"> <ng-template uiQueryValueEditor=\"rating\" let-ctx> <ui-rating [value]=\"ctx.value\" (valueChange)=\"ctx.setValue($event)\" /> </ng-template> </ui-query-builder> ```",
+          "inputs": [
+            {
+              "name": "type",
+              "type": "string",
+              "description": "The field type this template edits.",
+              "required": true,
+              "default": "{ alias: 'uiQueryValueEditor' }"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "QueryConditionComponent",
+          "file": "packages/components/ui/query-builder/sub/query-condition.component.ts",
+          "kind": "component",
+          "selector": "ui-query-condition",
+          "description": "One condition row of a `<ui-query-builder>`: field, operator, value editor, remove.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes for the host.",
+              "default": "''"
+            },
+            {
+              "name": "condition",
+              "type": "QueryCondition",
+              "description": "The condition this row shows and edits.",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "name": "removed",
+              "type": "unknown",
+              "description": "The user asked to remove this condition."
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "QueryControlIssueDirective",
+          "file": "packages/components/ui/query-builder/sub/query-control-issue.directive.ts",
+          "kind": "directive",
+          "selector": "[uiQueryControlIssue]",
+          "description": "Ties a condition's issue message to the focusable controls inside the host (a select trigger's combobox, a text box, a picker's popup button): sets `aria-invalid` and `aria-describedby` there, so a screen reader voices the message when the control is focused. Re-applied when a control replaces its inner element; it removes only what it set, never a description the control set itself.",
+          "inputs": [
+            {
+              "name": "issueId",
+              "type": "string | null",
+              "description": "The id of the element holding the issue message, or `null` when the control is valid.",
+              "default": "null, { alias: 'uiQueryControlIssue' }"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "QueryControlNameDirective",
+          "file": "packages/components/ui/query-builder/sub/query-control-name.directive.ts",
+          "kind": "directive",
+          "selector": "[uiQueryControlName]",
+          "description": "Names the focusable element inside a library control that takes no `ariaLabel` of its own (`ui-number-input`, `ui-date-picker`, `ui-autocomplete`, `ui-chip-list`): its text box, or else its popup button. A popup button's name keeps its visible text — the picked date — after the label (\"Value for condition 3, Mar 14, 2027\"), so the value is announced and the visible text stays in the name (WCAG 2.5.3). Where a control binds its own `aria-label` (`ui-chip-list` names its text box after its placeholder), this one is re-applied over it.",
+          "inputs": [
+            {
+              "name": "name",
+              "type": "string",
+              "description": "",
+              "required": true,
+              "default": "{ alias: 'uiQueryControlName' }"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "QueryGroupComponent",
+          "file": "packages/components/ui/query-builder/sub/query-group.component.ts",
+          "kind": "component",
+          "selector": "ui-query-group",
+          "description": "One group of a `<ui-query-builder>`: its AND / OR and NOT toggles, its rules, and the add buttons. Renders nested groups recursively.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes for the host.",
+              "default": "''"
+            },
+            {
+              "name": "depth",
+              "type": "number",
+              "description": "The root is depth 1.",
+              "required": true
+            },
+            {
+              "name": "group",
+              "type": "QueryGroup",
+              "description": "The group this fieldset shows and edits.",
+              "required": true
+            },
+            {
+              "name": "groupKey",
+              "type": "string | null",
+              "description": "The group's id, or `null` for the root (whose id, if any, is the consumer's).",
+              "required": true
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "QueryValueEditorComponent",
+          "file": "packages/components/ui/query-builder/sub/query-value-editor.component.ts",
+          "kind": "component",
+          "selector": "ui-query-value-editor",
+          "description": "The value editor of one condition, matched to its field type and operator.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes for the host.",
+              "default": "''"
+            },
+            {
+              "name": "condition",
+              "type": "QueryCondition",
+              "description": "The condition whose value this editor shows and edits.",
+              "required": true
+            },
+            {
+              "name": "field",
+              "type": "QueryField",
+              "description": "`undefined` when the condition's field is not declared: edited as text."
+            },
+            {
+              "name": "issueId",
+              "type": "string | null",
+              "description": "The id of the condition's issue message when the issue is about the value, else `null`.",
+              "default": "null"
             }
           ],
           "outputs": [],
@@ -16451,7 +16952,7 @@
             {
               "name": "displayValue",
               "type": "string | undefined",
-              "description": "Renders this text instead of the parent select's raw value — use it to show a label for a value that stringifies badly (an id, an object). Overrides the value but not the empty state: when nothing is selected the placeholder still shows."
+              "description": "Renders this text instead of the selected item's own text — use it for a label that differs from what the row shows, or one that changes while the selection stays. Without it the trigger shows the text of the `ui-select-item` whose value is selected (or the raw value when no item has it). Overrides the value but not the empty state: when nothing is selected the placeholder still shows."
             },
             {
               "name": "placeholder",
@@ -20567,6 +21068,16 @@
           "description": "",
           "inputs": [
             {
+              "name": "ariaLabel",
+              "type": "string | undefined",
+              "description": "Accessible name of the built-in trigger. Falls back to a `<label>` that points at it, else to the placeholder; ignored when {@link ariaLabelledby} is set."
+            },
+            {
+              "name": "ariaLabelledby",
+              "type": "string | undefined",
+              "description": "Id of the element that names the built-in trigger, such as a visible \"Category\" label. Wins over {@link ariaLabel}."
+            },
+            {
               "name": "class",
               "type": "string",
               "description": "Extra classes merged onto the built-in combobox trigger button (data-driven mode only).",
@@ -20579,6 +21090,11 @@
               "default": "false"
             },
             {
+              "name": "elementId",
+              "type": "string | undefined",
+              "description": "Id of the built-in trigger button, so a `<label for>` outside the component reaches it; an `id` on the host does not. A label that points at the trigger names it in place of the placeholder."
+            },
+            {
               "name": "locale",
               "type": "LocaleInput<CommonLocale>",
               "description": "Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set."
@@ -20586,7 +21102,7 @@
             {
               "name": "nodes",
               "type": "TreeNode[]",
-              "description": "Tree data for the built-in popover. Passing a non-empty array switches the component into data-driven mode: it renders its own combobox trigger and a single-select `ui-tree` in the popover. Leave it empty to fall back to projected content: a `<ui-popover-trigger>` and a `<ui-popover-content>` (optionally wrapped in {@link TreeSelectTriggerComponent} / {@link TreeSelectContentComponent}) drive this component's popover, and you drive the selection yourself via {@link select}.",
+              "description": "Tree data for the built-in popover. The component is data-driven (its own combobox trigger and a single-select `ui-tree` in the popover) unless a `<ui-popover-trigger>` or `<ui-popover-content>` (optionally wrapped in {@link TreeSelectTriggerComponent} / {@link TreeSelectContentComponent}) is projected. The mode follows the projection, never the data, so an empty array (options still loading, a filter that matched nothing) renders a closed combobox with its placeholder. With projected content you drive the selection yourself via {@link select}.",
               "default": "[]"
             },
             {

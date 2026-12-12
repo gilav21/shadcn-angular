@@ -1,5 +1,5 @@
 import type { LocaleMeta } from '../../lib/i18n';
-import type { FilterBuilderLabels } from './sub/data-table-filter-builder.component';
+import type { QueryBuilderLocale } from '../query-builder';
 
 /**
  * Locale dictionary for `<ui-data-table>` and its filter / pagination
@@ -92,9 +92,22 @@ export interface DataTableLocale extends LocaleMeta {
     rangeChart?: string;
     /** Placeholder for the AI natural-language filter box (optional — falls back to English). */
     nlFilterPlaceholder?: string;
-    /** Localized strings for the advanced AND/OR filter builder (A5). Falls back to English when absent. */
-    advancedFilter?: FilterBuilderLabels;
+    /** The toolbar button that opens the advanced filter's query builder. */
+    advancedFilterButton?: string;
+    /** Below the query builder: drops the whole advanced filter. */
+    clearAdvancedFilter?: string;
+    /**
+     * Words for the advanced filter's query builder, laid over the builder's
+     * own dictionary for this locale's code. Needed only for a language the
+     * builder does not ship (it falls back to English); a shipped one is found by code.
+     */
+    queryBuilder?: QueryBuilderWords;
 }
+
+/** Any of the builder's words; a section (`operators`, `issues`…) may name only the entries it changes. */
+export type QueryBuilderWords = {
+    [K in Exclude<keyof QueryBuilderLocale, keyof LocaleMeta>]?: QueryBuilderLocale[K] extends string ? string : Partial<QueryBuilderLocale[K]>;
+};
 
 /**
  * The English dictionary, typed with every key present: what the component
@@ -133,33 +146,6 @@ export const DATA_TABLE_LOCALE_EN = {
     rangeMax: 'Max',
     rangeChart: 'Chart',
     nlFilterPlaceholder: 'Ask in plain English…',
-    advancedFilter: {
-        and: 'AND',
-        or: 'OR',
-        matchAll: 'match all of the rules below',
-        matchAny: 'match any of the rules below',
-        addCondition: '+ Condition',
-        addGroup: '+ Group',
-        removeGroup: 'Remove group',
-        removeCondition: 'Remove condition',
-        valuePlaceholder: 'value',
-        filterButton: 'Filter',
-        clearFilters: 'Clear all filters',
-        operators: {
-            contains: 'contains',
-            notContains: 'does not contain',
-            equals: 'equals',
-            notEquals: 'not equals',
-            startsWith: 'starts with',
-            endsWith: 'ends with',
-            gt: 'greater than',
-            gte: 'greater or equal',
-            lt: 'less than',
-            lte: 'less or equal',
-            isEmpty: 'is empty',
-            isNotEmpty: 'is not empty',
-        },
-    },
     selectRowAriaLabel: 'Select row',
     selectAllAriaLabel: 'Select all',
     expandRow: 'Expand row',
@@ -181,7 +167,10 @@ export const DATA_TABLE_LOCALE_EN = {
     collapseAllRows: 'Collapse all rows',
     expandGroup: 'Expand group',
     collapseGroup: 'Collapse group',
-} satisfies Required<DataTableLocale>;
+    advancedFilterButton: 'Filter',
+    clearAdvancedFilter: 'Clear all filters',
+    // `queryBuilder` is only for a language the builder does not ship; English is its own default.
+} satisfies Required<Omit<DataTableLocale, 'queryBuilder'>>;
 
 export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
     en: DATA_TABLE_LOCALE_EN,
@@ -218,33 +207,6 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         rangeMax: 'מקסימום',
         rangeChart: 'תרשים',
         nlFilterPlaceholder: '…שאל בשפה חופשית',
-        advancedFilter: {
-            and: 'וגם',
-            or: 'או',
-            matchAll: 'התאמה לכל הכללים הבאים',
-            matchAny: 'התאמה לאחד מהכללים הבאים',
-            addCondition: '+ תנאי',
-            addGroup: '+ קבוצה',
-            removeGroup: 'הסר קבוצה',
-            removeCondition: 'הסר תנאי',
-            valuePlaceholder: 'ערך',
-            filterButton: 'סינון',
-            clearFilters: 'נקה את כל הסינונים',
-            operators: {
-                contains: 'מכיל',
-                notContains: 'לא מכיל',
-                equals: 'שווה',
-                notEquals: 'לא שווה',
-                startsWith: 'מתחיל ב־',
-                endsWith: 'מסתיים ב־',
-                gt: 'גדול מ־',
-                gte: 'גדול או שווה',
-                lt: 'קטן מ־',
-                lte: 'קטן או שווה',
-                isEmpty: 'ריק',
-                isNotEmpty: 'לא ריק',
-            },
-        },
         selectRowAriaLabel: 'בחר שורה',
         selectAllAriaLabel: 'בחר הכל',
         expandRow: 'הרחב שורה',
@@ -266,6 +228,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'כווץ את כל השורות',
         expandGroup: 'הרחב קבוצה',
         collapseGroup: 'כווץ קבוצה',
+        advancedFilterButton: 'סינון',
+        clearAdvancedFilter: 'נקה את כל הסינונים',
     },
     ar: {
         code: 'ar',
@@ -314,6 +278,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'طي كل الصفوف',
         expandGroup: 'توسيع المجموعة',
         collapseGroup: 'طي المجموعة',
+        advancedFilterButton: 'تصفية',
+        clearAdvancedFilter: 'مسح كل عوامل التصفية',
     },
     de: {
         code: 'de',
@@ -361,6 +327,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'Alle Zeilen zuklappen',
         expandGroup: 'Gruppe aufklappen',
         collapseGroup: 'Gruppe zuklappen',
+        advancedFilterButton: 'Filter',
+        clearAdvancedFilter: 'Alle Filter löschen',
     },
     fr: {
         code: 'fr',
@@ -408,6 +376,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'Réduire toutes les lignes',
         expandGroup: 'Développer le groupe',
         collapseGroup: 'Réduire le groupe',
+        advancedFilterButton: 'Filtrer',
+        clearAdvancedFilter: 'Effacer tous les filtres',
     },
     es: {
         code: 'es',
@@ -455,6 +425,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'Contraer todas las filas',
         expandGroup: 'Expandir grupo',
         collapseGroup: 'Contraer grupo',
+        advancedFilterButton: 'Filtrar',
+        clearAdvancedFilter: 'Borrar todos los filtros',
     },
     ja: {
         code: 'ja',
@@ -502,6 +474,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'すべての行を折りたたむ',
         expandGroup: 'グループを展開',
         collapseGroup: 'グループを折りたたむ',
+        advancedFilterButton: 'フィルター',
+        clearAdvancedFilter: 'すべてのフィルターをクリア',
     },
     zh: {
         code: 'zh',
@@ -549,6 +523,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: '折叠所有行',
         expandGroup: '展开分组',
         collapseGroup: '折叠分组',
+        advancedFilterButton: '筛选',
+        clearAdvancedFilter: '清除所有筛选',
     },
     ru: {
         code: 'ru',
@@ -596,6 +572,8 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'Свернуть все строки',
         expandGroup: 'Развернуть группу',
         collapseGroup: 'Свернуть группу',
+        advancedFilterButton: 'Фильтр',
+        clearAdvancedFilter: 'Сбросить все фильтры',
     },
     pt: {
         code: 'pt',
@@ -643,5 +621,7 @@ export const DATA_TABLE_LOCALES: Record<string, DataTableLocale> = {
         collapseAllRows: 'Recolher todas as linhas',
         expandGroup: 'Expandir grupo',
         collapseGroup: 'Recolher grupo',
+        advancedFilterButton: 'Filtrar',
+        clearAdvancedFilter: 'Limpar todos os filtros',
     },
 };

@@ -17,7 +17,7 @@
  * CONTRACT, which the in-process `*-lib` unit tests cannot see.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,6 +63,20 @@ export function copyScripts(root: string, names: readonly string[]): void {
     mkdirSync(dir, { recursive: true });
     for (const name of names) {
         copyFileSync(path.join(SCRIPTS_DIR, name), path.join(dir, name));
+    }
+}
+
+/**
+ * Links the repo's installed packages into the fixture, for copied scripts that
+ * import one (`stage-package-lib` parses imports with `typescript`). A junction,
+ * so it needs no admin rights on Windows; {@link removeRepo} removes the link,
+ * never its target.
+ */
+export function linkPackages(root: string, names: readonly string[]): void {
+    const modules = path.join(root, 'node_modules');
+    mkdirSync(modules, { recursive: true });
+    for (const name of names) {
+        symlinkSync(path.join(SCRIPTS_DIR, '../../../node_modules', name), path.join(modules, name), 'junction');
     }
 }
 

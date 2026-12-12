@@ -110,8 +110,13 @@ describe('collectBreakingChanges (data-table context-menu migration)', () => {
     expect(changes.some(c => c.kind === 'input')).toBe(true);
     expect(changes.some(c => c.from.includes('rowActions'))).toBe(true);
     expect(changes.some(c => c.from.includes('enableColumnMenu'))).toBe(true);
-    // every note must point the dev at the migration (the uiDtContextMenu directive)
-    expect(changes.every(c => c.note.includes('uiDtContextMenu') || c.note.toLowerCase().includes('apply'))).toBe(true);
+    // every addon-migration note must point the dev at the migration (an `apply` or the uiDtContextMenu directive)
+    const addonMoves = changes.filter(c => c.to?.includes('uiDt'));
+    expect(addonMoves.length).toBeGreaterThan(0);
+    expect(addonMoves.every(c => c.note.includes('uiDtContextMenu') || c.note.toLowerCase().includes('apply'))).toBe(true);
+    // the advanced filter's move to ui-query-builder is announced too (query-builder spec UC-14)
+    expect(changes).toContainEqual(expect.objectContaining({ kind: 'selector', from: 'ui-data-table-filter-builder', to: 'ui-query-builder' }));
+    expect(changes.some(c => c.kind === 'type' && c.from.includes('FilterGroup') && c.to?.includes('QueryGroup'))).toBe(true);
   });
 
   it('returns [] for a component with no breaking changes', () => {

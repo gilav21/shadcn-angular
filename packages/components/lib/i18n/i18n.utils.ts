@@ -24,7 +24,7 @@ import type { LocaleInput, LocaleMeta } from './i18n.types';
  * Whatever was chosen is laid over `registry[fallback]`, so a key that a
  * partial dictionary omits (a hand-written custom locale, or one written
  * before the key existed) reads the English entry. The merge goes one level
- * into a section that is a plain object (`toolbar`, `advancedFilter`), so a
+ * into a section that is a plain object (`toolbar`, `operators`), so a
  * partial section falls back key by key too. This is the library's one
  * fallback path: a component does not guard keys with `??`. Arrays (month
  * names) and anything nested deeper are taken whole.

@@ -67,3 +67,4 @@ e2e/fixture-app/src/tailwind.css
 packages/*-package/src/
 packages/*-package/styles.css
 packages/*-package/schematics/
+packages/*-package/query/

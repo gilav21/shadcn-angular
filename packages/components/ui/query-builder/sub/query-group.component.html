@@ -1,0 +1,76 @@
+<fieldset
+  data-slot="query-group"
+  [attr.aria-label]="label()"
+  [attr.data-rule-id]="groupKey()"
+  [attr.data-negated]="group().not ? '' : null"
+  class="flex min-w-0 flex-col rounded-md border bg-background data-[negated]:border-dashed"
+>
+  <div data-slot="query-group-header" class="flex flex-wrap items-center">
+    @if (showCombinator()) {
+      <fieldset data-slot="query-combinator" [attr.aria-label]="t().combinator" class="inline-flex min-w-0 shrink-0 overflow-hidden rounded-md border">
+        @for (combinator of builder.combinators(); track combinator) {
+          <ui-button
+            size="sm"
+            [variant]="group().combinator === combinator ? 'secondary' : 'ghost'"
+            class="rounded-none pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            [aria-pressed]="group().combinator === combinator"
+            (clicked)="builder.setCombinator(groupKey(), combinator)"
+          >{{ combinatorLabel(combinator) }}</ui-button>
+        }
+      </fieldset>
+    }
+    @if (showNot()) {
+      <ui-button
+        size="sm"
+        data-slot="query-not"
+        [variant]="group().not ? 'secondary' : 'outline'"
+        class="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        [aria-pressed]="!!group().not"
+        (clicked)="builder.toggleNot(groupKey())"
+      >{{ t().not }}</ui-button>
+    }
+    <ng-content />
+  </div>
+
+  @if (group().rules.length === 0) {
+    <p data-slot="query-group-empty" class="text-sm text-muted-foreground">{{ t().emptyGroup }}</p>
+  }
+
+  @for (rule of group().rules; track rule.id) {
+    <!-- A rule is a group only by its type, as the evaluator reads it: a served condition may carry none. -->
+    @if (rule.type === 'group') {
+      <ui-query-group
+        class="ms-2 @sm:ms-4"
+        [group]="rule"
+        [groupKey]="rule.id ?? ''"
+        [depth]="depth() + 1"
+      >
+        <ui-button
+          size="sm"
+          variant="ghost"
+          class="ms-auto pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          data-slot="query-remove-group"
+          [ariaLabel]="nestedLabel(rule.id ?? '')"
+          (clicked)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
+        ><ui-icon name="x" size="xs" /></ui-button>
+      </ui-query-group>
+    } @else {
+      <ui-query-condition
+        [condition]="rule"
+        (removed)="builder.removeRule(groupKey(), group(), rule.id ?? '')"
+      />
+    }
+  }
+
+  <div data-slot="query-group-actions" class="flex flex-wrap">
+    <!-- With no field to pick, a new condition could never be completed. -->
+    <ui-button size="sm" variant="outline" class="pointer-coarse:min-h-11" [disabled]="builder.fields().length === 0" (clicked)="builder.addCondition(groupKey())">
+      <ui-icon name="plus" size="xs" />{{ t().addCondition }}
+    </ui-button>
+    @if (canAddGroup()) {
+      <ui-button size="sm" variant="ghost" class="pointer-coarse:min-h-11" (clicked)="builder.addGroup(groupKey())">
+        <ui-icon name="plus" size="xs" />{{ t().addGroup }}
+      </ui-button>
+    }
+  </div>
+</fieldset>

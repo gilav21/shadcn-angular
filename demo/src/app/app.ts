@@ -213,6 +213,7 @@ export class AppComponent {
     { id: 'toggle', name: 'Toggle', category: 'Inputs', icon: '🔀' },
     { id: 'toggle-group', name: 'Toggle Group', category: 'Inputs', icon: '🎛️' },
     { id: 'tree-select', name: 'Tree Select', category: 'Inputs', icon: '🌲' },
+    { id: 'query-builder', name: 'Query Builder', category: 'Inputs', icon: '🔎' },
 
     // Layout
     { id: 'aspect-ratio', name: 'Aspect Ratio', category: 'Layout', icon: '📐' },
@@ -315,6 +316,7 @@ export class AppComponent {
     { id: 'features', name: 'Features', category: 'Blocks', icon: '✨' },
     { id: 'faq', name: 'FAQ', category: 'Blocks', icon: '❓' },
     { id: 'pricing', name: 'Pricing', category: 'Blocks', icon: '💳' },
+    { id: 'diff-viewer', name: 'Diff Viewer', category: 'Data Display', icon: '🔀' },
   ];
 
   readonly categories = computed(() => {
