@@ -69,6 +69,11 @@ describe('T-3 validateFormValue', () => {
     it('judges the value as given: a missing key is empty until withFormDefaults fills its default', () => {
         const seats = single(field({ key: 'seats', type: 'number', defaultValue: 2, validators: [{ kind: 'required' }, { kind: 'min', value: 1 }] }));
         expect(codes(validateFormValue(seats, {}))).toEqual({ seats: ['required'] });
+        // A posted body that is no object holds no answers: checked as an empty form, never thrown on.
+        for (const body of [null, ['2'], '2']) {
+            expect(codes(validateFormValue(seats, body))).toEqual({ seats: ['required'] });
+            expect(pruneHiddenValues(seats, body)).toEqual({});
+        }
         expect(withFormDefaults(seats, {})).toEqual({ seats: 2 });
         // A key held as undefined, as a Partial<T> model holds it, is missing too.
         expect(withFormDefaults(seats, { seats: undefined })).toEqual({ seats: 2 });

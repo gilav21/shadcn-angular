@@ -6,7 +6,7 @@ import type { SchedulerChange, SchedulerScope } from './changes';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
 import type { SchedulerEvent } from './types';
-import { zonedParts } from './zoned';
+import { fromZoned, zonedParts } from './zoned';
 import { lectureAdapter, shiftAdapter } from './__fixtures__/adapters';
 import { ROSTER_SHIFTS, ROSTER_ZONE } from './__fixtures__/hospital-roster';
 import type { Shift } from './__fixtures__/hospital-roster';
@@ -230,6 +230,9 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         // An edit form re-sends the zone the series already has: that is no change.
         expect(updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: TIMETABLE_ZONE, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
             .toEqual([{ ...standup, title: 'Daily' }]);
+        const unzoned: SchedulerEvent = { ...standup, timeZone: undefined };
+        expect(updateChange([unzoned], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, scope: 'all', changes: { timeZone: null, values: { title: 'Daily' } } }, TIMETABLE_ZONE).after)
+            .toEqual([{ ...unzoned, title: 'Daily' }]);
         const renamed = applySchedulerChange([standup], updateChange([standup], SCHEDULER_EVENT_ADAPTER, { occurrence: march5, changes: { values: { title: 'Planning' } } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
         const override = occurrences(renamed).find(o => o.isOverride);
         if (!override) throw new Error('no override');
@@ -245,6 +248,33 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const [ended] = applySchedulerChange([rota], deleteChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: january19, scope: 'following' }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
         expect(ended.rrule).toBe('FREQ=WEEKLY;UNTIL=20260118');
         expect(toOccurrences([ended], SCHEDULER_EVENT_ADAPTER, winter, TIMETABLE_ZONE).occurrences.map(o => zonedParts(o.start, 'America/New_York').day)).toEqual([5, 12]);
+    });
+
+    it('an all-day item keeps whole days onto the 25-hour day: dragged alone, dragged for all, or split there', () => {
+        // In Berlin, Sunday 25 October 2026 lasts 25 hours.
+        const autumn = { start: Date.parse('2026-10-01T00:00:00+02:00'), end: Date.parse('2026-12-01T00:00:00+01:00') };
+        const occurrences = (items: SchedulerEvent[]): Occurrence<SchedulerEvent>[] => toOccurrences(items, SCHEDULER_EVENT_ADAPTER, autumn, TIMETABLE_ZONE).occurrences;
+        const midnight = (date: string): number => {
+            const [year, month, day] = date.split('-').map(Number);
+            return fromZoned({ year, month, day }, TIMETABLE_ZONE);
+        };
+        const span = ({ start, end }: SchedulerEvent): string => `${String(start)}..${String(end)}`;
+        const allDay = (id: string, start: string, end: string, rrule?: string): SchedulerEvent => ({ id, title: id, start, end, allDay: true, timeZone: TIMETABLE_ZONE, rrule });
+
+        const fair = allDay('fair', '2026-10-24', '2026-10-25');
+        const [moved] = updateChange([fair], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([fair])[0], changes: { start: midnight('2026-10-25') } }, TIMETABLE_ZONE).after;
+        expect(span(moved)).toBe('2026-10-25..2026-10-26');
+
+        // Its 31 October date dragged to Sunday 1 November moves the series' start onto 25 October.
+        const market = allDay('market', '2026-10-24', '2026-10-25', 'FREQ=WEEKLY');
+        const [, october31] = occurrences([market]);
+        const [shifted] = updateChange([market], SCHEDULER_EVENT_ADAPTER, { occurrence: october31, scope: 'all', changes: { start: midnight('2026-11-01') } }, TIMETABLE_ZONE).after;
+        expect(span(shifted)).toBe('2026-10-25..2026-10-26');
+
+        const club = allDay('club', '2026-10-18', '2026-10-19', 'FREQ=WEEKLY');
+        const [, october25] = occurrences([club]);
+        const split = updateChange([club], SCHEDULER_EVENT_ADAPTER, { occurrence: october25, scope: 'following', changes: { values: { title: 'Club (new venue)' } } }, TIMETABLE_ZONE).after;
+        expect(split.map(span)).toEqual(['2026-10-18..2026-10-19', '2026-10-25..2026-10-26']);
     });
 
     it('a series of RDATEs alone, with no rule, recurs on those dates and is split at one of them; its moved first class stays moved', () => {

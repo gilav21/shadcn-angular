@@ -168,12 +168,19 @@ function splitAt(source: SeriesSource, at: number, seriesId: string): { original
         const lone = (dates: readonly number[]): string | undefined => (dates.length > 0 ? undefined : 'FREQ=DAILY;COUNT=1');
         return {
             original: { ...source, rrule: lone(rdates), exdates: source.exdates.filter(before), rdates },
-            following: { ...source, seriesId, rrule: lone(laterDates), start: at, end: at + source.end - source.start, exdates: source.exdates.filter(from), rdates: laterDates },
+            following: { ...source, seriesId, rrule: lone(laterDates), start: at, end: endAfter(source, at), exdates: source.exdates.filter(from), rdates: laterDates },
         };
     }
     const { original, following } = splitSeries(source, at, seriesId);
-    const rrule = source.dateOnly && original.rrule ? dateUntil(original.rrule, source.timeZone) : original.rrule;
-    return { original: { ...original, rrule } as SeriesSource, following: following as SeriesSource };
+    if (!source.dateOnly) return { original: original as SeriesSource, following: following as SeriesSource };
+    const rrule = original.rrule ? dateUntil(original.rrule, source.timeZone) : original.rrule;
+    return { original: { ...original, rrule } as SeriesSource, following: { ...following, end: endAfter(source, following.start) } as SeriesSource };
+}
+
+/** The end of an occurrence of `source` starting at `start`: whole local days for an all-day series (a day lasts 23 to 25 hours), else its milliseconds. */
+function endAfter(source: SeriesSource, start: number): number {
+    if (!source.dateOnly) return start + source.end - source.start;
+    return addDays(start, daysBetween(source.start, source.end, source.timeZone), source.timeZone);
 }
 
 /** A UTC UNTIL as the series' local date it falls on: the last day an all-day series keeps. */
@@ -331,17 +338,19 @@ function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWri
     if (changes.start === undefined && changes.end === undefined) return changes;
     const newStart = changes.start ?? occurrence.start;
     const newEnd = changes.end ?? occurrence.end;
-    const length = series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
     const move = wallMove(occurrence.start, newStart, series.timeZone);
     const start = moveDate(move, series.start);
-    if (move.wall === 0) return { ...changes, start, end: start + length };
+    const end = series.dateOnly
+        ? addDays(start, daysBetween(series.start, series.end, series.timeZone) + daysBetween(newStart, newEnd, series.timeZone) - daysBetween(occurrence.start, occurrence.end, series.timeZone), series.timeZone)
+        : start + series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
+    if (move.wall === 0) return { ...changes, start, end };
     const moved = {
         // The following half of a split may be a single occurrence plus RDATEs, with no rule left.
         // A rule the edit writes itself replaces the series' rule, so there is nothing to move.
         ...(series.rrule && changes.rrule === undefined ? { rrule: movedRule(series, series.rrule, move) } : {}),
         ...datesWrite(adapter, { exdates: series.exdates.map(date => moveDate(move, date)), rdates: series.rdates.map(date => moveDate(move, date)) }),
     };
-    return { ...moved, ...changes, start, end: start + length };
+    return { ...moved, ...changes, start, end };
 }
 
 /**
@@ -385,10 +394,14 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
 }
 
 /** A start without an end is a move: the occurrence keeps its length. */
-function asMove<T>(edit: OccurrenceEdit<T>): OccurrenceEdit<T> {
+function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> {
     const { changes, occurrence } = edit;
     if (changes.start === undefined || changes.end !== undefined) return edit;
-    return { ...edit, changes: { ...changes, end: occurrence.end + (changes.start - occurrence.start) } };
+    // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours.
+    const end = occurrence.allDay
+        ? addDays(occurrence.end, daysBetween(occurrence.start, changes.start, dayZone), dayZone)
+        : occurrence.end + (changes.start - occurrence.start);
+    return { ...edit, changes: { ...changes, end } };
 }
 
 // ── Update ──
@@ -411,7 +424,7 @@ function asMove<T>(edit: OccurrenceEdit<T>): OccurrenceEdit<T> {
  * const change = updateChange(lectures, lectureAdapter, { occurrence, scope: 'following', changes: { start, end } }, 'Europe/Berlin');
  */
 export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string): SchedulerItemChange<T> {
-    const edit = asMove(request);
+    const edit = asMove(request, adapter.timeZone(request.occurrence.item) ?? zone);
     const { occurrence } = edit;
     const series = findSeries(items, adapter, occurrence, zone);
     const scope = effectiveScope(edit.scope, series);
@@ -421,8 +434,9 @@ export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
         return { ...base, before: [occurrence.item], after: [adapter.write(occurrence.item, changes, zone)] };
     }
     if (scope === 'this') return { ...base, before: [], after: [newOverride(series, occurrence, edit.changes, adapter, zone)] };
+    // `null` (no zone of its own) reads the series in the calendar's zone: only a change of the zone it is read in is refused.
     const newZone = edit.changes.timeZone;
-    if (newZone !== undefined && newZone !== series.source.timeZone) throw new RangeError(ZONE_REFUSED);
+    if (newZone !== undefined && (newZone ?? zone) !== series.source.timeZone) throw new RangeError(ZONE_REFUSED);
     if (scope === 'all') return { ...base, ...updateAll(series, edit, adapter, zone) };
     return { ...base, ...updateFollowing(series, edit, adapter, zone) };
 }

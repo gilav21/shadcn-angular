@@ -615,16 +615,22 @@ function schemaIssues(schema: FormSchema, fieldTypes: readonly FormFieldTypeDefi
  * issue hides nothing: every key of `value`, as the renderer refuses to render
  * it rather than guess.
  */
-export function visibleFieldKeys(schema: FormSchema, value: FormValue, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): ReadonlySet<string> {
-    if (schemaIssues(schema, fieldTypes).length > 0) return new Set(Object.keys(value));
-    const states = evaluateFormState(compileFormSchema(schema, fieldTypes), value);
+export function visibleFieldKeys(schema: FormSchema, value: unknown, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): ReadonlySet<string> {
+    const record = recordOf(value);
+    if (schemaIssues(schema, fieldTypes).length > 0) return new Set(Object.keys(record));
+    const states = evaluateFormState(compileFormSchema(schema, fieldTypes), record);
     return new Set([...states].filter(([, state]) => state.visible).map(([key]) => key));
 }
 
 /** `value` with only the keys of visible fields — what a form submits unless it keeps hidden values. */
-export function pruneHiddenValues(schema: FormSchema, value: FormValue, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormValue {
+export function pruneHiddenValues(schema: FormSchema, value: unknown, fieldTypes: readonly FormFieldTypeDefinition[] = NO_FIELD_TYPES): FormValue {
     const keep = visibleFieldKeys(schema, value, fieldTypes);
-    return Object.fromEntries(Object.entries(value).filter(([key]) => keep.has(key)));
+    return Object.fromEntries(Object.entries(recordOf(value)).filter(([key]) => keep.has(key)));
+}
+
+/** A posted body that is no object (null, an array, text) holds no answers: it is checked as an empty form, never read as one. */
+function recordOf(value: unknown): FormValue {
+    return isRecord(value) ? value : {};
 }
 
 // ── Value validation ──
@@ -851,12 +857,13 @@ export function validateFieldValue(field: CompiledFormField, state: FormFieldSta
  * {@link FORM_SCHEMA_ISSUES_KEY}, code `formSchemaIssues`, and no field is
  * judged.
  */
-export function validateFormValue(schema: FormSchema, value: FormValue, options: FormValidateOptions = {}): FormErrors {
+export function validateFormValue(schema: FormSchema, posted: unknown, options: FormValidateOptions = {}): FormErrors {
     const issues = schemaIssues(schema, options.fieldTypes ?? NO_FIELD_TYPES);
     if (issues.length > 0) {
         const template = options.messages?.['formSchemaIssues'] ?? 'This form cannot be checked: its schema has {count} problem(s)';
         return { [FORM_SCHEMA_ISSUES_KEY]: [makeError('formSchemaIssues', { count: issues.length }, undefined, template, options)] };
     }
+    const value = recordOf(posted);
     const compiled = compileFormSchema(schema, options.fieldTypes);
     const states = evaluateFormState(compiled, value);
     const errors: FormErrors = {};

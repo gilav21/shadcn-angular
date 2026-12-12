@@ -478,10 +478,11 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         const current = this.record();
         const defaults = defaultFormValue(compiled.schema, this.fieldTypes());
         if (replaced) {
-            // A new form: its first step, and no message left from the last one.
+            // A new form: its first step, no message left from the last one, and fresh controls (a radio never clears itself).
             this.step.set(0);
             this.stepStatus.set('');
             this.announcement.set('');
+            this.rebuilds.update((count) => count + 1);
         }
         const next: FormValue = replaced ? {} : { ...current };
         for (const [key, fallback] of Object.entries(defaults)) {

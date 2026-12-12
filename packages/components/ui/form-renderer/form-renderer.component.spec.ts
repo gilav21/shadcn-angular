@@ -291,6 +291,12 @@ describe('T-2 value', () => {
         expect(host.value()).toMatchObject({ keywords: [], cv: [letter] });
         expect(controlIn('keywords', ChipListComponent)[0].chips()).toEqual([]);
         expect(controlIn('cv', FileUploadComponent)[0].files().map((item) => item.file)).toEqual([letter]);
+        // The next respondent: schema and value replaced together. The radio, kept by its key, shows no choice from the last one.
+        host.schema.set({ ...host.schema(), title: 'Second round' });
+        host.value.set({});
+        await settle();
+        expect(host.value()).toMatchObject({ teamSize: null });
+        expect(controlIn('teamSize', RadioGroupComponent)[0].internalValue()).toBeNull();
 
         // With repeats allowed, removing one copy removes the one the user chose, and the order they built stays.
         const trip = await render({ version: 1, nodes: [{ kind: 'field', key: 'route', type: 'tags', label: 'Route', props: { allowDuplicates: true } }] }, { route: ['Haifa', 'Acre', 'Haifa'] });
