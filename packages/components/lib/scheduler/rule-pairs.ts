@@ -145,7 +145,7 @@ const overlapSpan = <T>([a, b]: Pair<T>): Interval => ({ start: Math.max(a.start
  * @example overlapPairs({ groupBy: 'machine', conflict: (a, b) => a.kind === 'maintenance' || b.kind === 'maintenance' })
  */
 export function overlapPairs<T>(options: OverlapPairsOptions<T>): SchedulerRule<T> {
-    return fromPreset('overlapPairs', options, overlapPairsRule(options));
+    return fromPreset('overlapPairs', options, overlapPairsRule);
 }
 
 function overlapPairsRule<T>(options: OverlapPairsOptions<T>): SchedulerRule<T> {
@@ -172,7 +172,7 @@ export interface ConsecutiveOptions<T> extends PairRuleOptions<T> {
  * @example consecutive({ groupBy: 'worker', forbid: (previous, next) => isLate(previous) && isEarly(next) })
  */
 export function consecutive<T>(options: ConsecutiveOptions<T>): SchedulerRule<T> {
-    return fromPreset('consecutive', options, consecutiveRule(options));
+    return fromPreset('consecutive', options, consecutiveRule);
 }
 
 function consecutiveRule<T>(options: ConsecutiveOptions<T>): SchedulerRule<T> {
@@ -224,7 +224,7 @@ function breaksLink<T>(options: LinkedOptions<T>, other: Occurrence<T>, occurren
  * @example linked({ link: appt => appt.parentId, gap: { atLeast: { days: 7 } }, order: 'after' })
  */
 export function linked<T>(options: LinkedOptions<T>): SchedulerRule<T> {
-    return fromPreset('linked', options, linkedRule(options));
+    return fromPreset('linked', options, linkedRule);
 }
 
 function linkedRule<T>(options: LinkedOptions<T>): SchedulerRule<T> {
@@ -268,7 +268,7 @@ export interface EligibleOptions<T> extends PairRuleOptions<T> {
  * @example eligible({ dimension: 'worker', allowed: (shift, worker, record) => !shift.icu || isIcuTrained(record) })
  */
 export function eligible<T>(options: EligibleOptions<T>): SchedulerRule<T> {
-    return fromPreset('eligible', options, eligibleRule(options));
+    return fromPreset('eligible', options, eligibleRule);
 }
 
 function eligibleRule<T>(options: EligibleOptions<T>): SchedulerRule<T> {
@@ -339,7 +339,7 @@ function fewestAtOnce(span: Interval, covers: readonly Interval[]): number {
  * @example coveredBy({ groupBy: 'theatre', items: b => b.kind === 'surgery', by: b => b.kind === 'anaesthesia' })
  */
 export function coveredBy<T>(options: CoveredByOptions<T>): SchedulerRule<T> {
-    return fromPreset('coveredBy', options, coveredByRule(options));
+    return fromPreset('coveredBy', options, coveredByRule);
 }
 
 function coveredByRule<T>(options: CoveredByOptions<T>): SchedulerRule<T> {

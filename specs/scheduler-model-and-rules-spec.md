@@ -2391,6 +2391,30 @@ The reviewer's mutation check: 10 probes, 1 killed. The 9 survivors are the
 items under point 5; two of them are equivalent or unspecified (the start
 check of a symmetric range, and the cap's exact size).
 
+**Follow-up, 2026-12-12 (lead, on the integration branch).**
+
+Fixed:
+
+- Point 1: a row's own fields are checked; another field is `unknown-field`.
+- Point 2: the untyped path applies `isMissing` as `validateQuery` does.
+- Point 3: an invalid `Date` is stored as `NaN` and then reported.
+- Point 4: a streak bound past a thousand years with no `reach`, and
+  `freezeBefore.hours` past one, are reported.
+- The `version: "1"` nit: it now reports "must be a number".
+- Point 5's test rows were added. They exposed a real bug: every preset built
+  its rule from the caller's options and snapshotted only `source`, so editing
+  a nested level after building changed the rule. `fromPreset` now builds from
+  the snapshot. The invariant is that a preset's rule shares no mutable option
+  with its caller.
+
+Mutation check: 9 breaks of these fixes, all killed.
+
+Still open:
+
+- `judgeChange` when every `judgesAhead` is dropped (an untested row).
+- Cyclic options in `snapshot`.
+- The pre-existing hand-written-rule items under point 6.
+
 #### Task 9 — perf T-21, §2.4 mutation check, barrel and JSDoc examples
 
 **Perf (T-21).** `rules.workload.spec.ts` (skipped unless `WORKLOAD=1`, like

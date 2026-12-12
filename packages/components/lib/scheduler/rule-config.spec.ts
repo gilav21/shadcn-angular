@@ -59,10 +59,11 @@ describe('rules as data (T-41)', () => {
 
     it('ruleToConfig → compileRules round-trips every data preset under its own name, and the compiled rule behaves as the original', async () => {
         const options = { dimension: 'worker', minutes: 660 };
+        const restLevels: { below: number; severity: 'warning' | 'error'; actions?: string[] }[] = [{ below: 660, severity: 'warning' }, { below: 480, severity: 'error', actions: ['block'] }];
         const presets: [SchedulerRule<Shift>, string][] = [
             [concurrency({ dimension: 'ward', levels: [{ atLeast: 3, severity: 'warning', label: 'crowded' }], combine: 'all' }), 'concurrency'],
             [noDoubleBooking({ dimension: 'worker', severity: 'error', id: 'double', label: 'Double booked' }), 'noDoubleBooking'],
-            [minGap({ dimension: 'worker', levels: [{ below: 660, severity: 'warning' }, { below: 480, severity: 'error', actions: ['block'] }] }), 'minGap'],
+            [minGap({ dimension: 'worker', levels: restLevels }), 'minGap'],
             [minGap(options), 'minGap'],
             [maxPerPeriod({ dimension: 'worker', period: 'day', max: 1, measure: 'count', types: ['nurse'] }), 'maxPerPeriod'],
             [maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60, message: 'Over the week' }), 'maxMinutesPerPeriod'],
@@ -78,14 +79,16 @@ describe('rules as data (T-41)', () => {
         ];
         // A later edit of the options object changes neither the rule nor what it says it was built from.
         options.minutes = 1;
+        restLevels[0].below = 1;
+        restLevels[1].actions?.push('notify');
         for (const [rule, name] of presets) {
             const { config, excluded } = ruleToConfig(rule);
             const rebuilt = compileRules<Shift>(config === undefined ? [] : [JSON.parse(JSON.stringify(config)) as RuleConfig]);
             expect([rule.id, config?.preset, excluded, rebuilt.issues, violationsOf(rebuilt.rules)]).toEqual([rule.id, name, [], [], violationsOf([rule])]);
             expect(ruleToConfig(rebuilt.rules[0]).config).toEqual(config);
         }
-        expect([ruleToConfig(presets[3][0]).config?.options, ruleToConfig(presets[6][0]).config?.options?.['during']])
-            .toEqual([{ dimension: 'worker', minutes: 660 }, [{ start: '2026-03-16T00:00:00.000Z', end: Date.parse('2026-03-23T00:00:00Z') }]]);
+        expect([ruleToConfig(presets[3][0]).config, ruleToConfig(presets[6][0]).config?.options?.['during']])
+            .toEqual([{ preset: 'minGap', options: { dimension: 'worker', minutes: 660 }, version: 1 }, [{ start: '2026-03-16T00:00:00.000Z', end: Date.parse('2026-03-23T00:00:00Z') }]]);
         // Change rules and query-built rules round-trip the same way.
         const kept: SchedulerRule<Shift>[] = [
             freezeBefore({ hours: 48, actions: ['override'] }),
@@ -179,6 +182,15 @@ describe('rules as data (T-41)', () => {
             { preset: 'defineRule', options: { id: 'nights', groupBy: 'worker', measure: { streak: { reach: { days: 7 } } }, levels: [] } },
             { preset: 'defineRule', options: { id: 'seniors', groupBy: 'ward', measure: { ratio: { numerator: DOCTORS } }, levels: [] } },
             { preset: 'concurrency', options: { dimension: 'ward', combine: 'max', levels: [] } },
+            // A misspelt or unknown field of the row itself would otherwise be ignored.
+            { preset: 'minGap', option: { dimension: 'worker', minutes: 660 } },
+            { preset: 'minGap', version: '1', options: { dimension: 'worker', minutes: 660 } },
+            // A bound or length the calendar cannot reach would fail every evaluation.
+            { preset: 'defineRule', options: { id: 'nights', groupBy: 'worker', measure: { streak: { unit: 'day' } }, levels: [{ above: 1e12, severity: 'warning' }] } },
+            { preset: 'freezeBefore', options: { hours: 1e15 } },
+            { preset: 'lockPast', options: { judgesAhead: { days: -1e12 } } },
+            { preset: 'requireDimension', options: { dimension: 'worker', when: DOCTORS.rules[0] } },
+            { preset: 'duration', options: { min: 240, during: [{ start: {}, end: '2026-03-16T08:00:00Z' }] } },
         ] as unknown as RuleConfig[];
         const { rules, issues } = compileRules<Shift>(rows, { fields: SHIFT_FIELDS });
         expect(issues.map(issue => [issue.index, issue.code, issue.path])).toEqual([
@@ -228,6 +240,13 @@ describe('rules as data (T-41)', () => {
             [40, 'invalid', 'measure.streak.unit'],
             [41, 'invalid', 'measure.ratio.denominator'],
             [42, 'invalid', 'combine'],
+            [43, 'unknown-field', 'option'],
+            [44, 'invalid', 'version'],
+            [45, 'invalid', 'levels'],
+            [46, 'invalid', 'hours'],
+            [47, 'invalid', 'judgesAhead'],
+            [48, 'invalid', 'when'],
+            [49, 'invalid', 'during[0].start'],
         ]);
         expect([issues[0].message, issues[15].message]).toEqual(['Unknown rule preset "noDoubleBookng".', '"when": Unknown field "wardId" — declared fields: role, breakMin, day.']);
         // Without the builder's fields a query's shape is checked, nested groups included: an operator an untyped field has no
@@ -241,6 +260,11 @@ describe('rules as data (T-41)', () => {
             untyped({ type: 'condition', field: 'role', operator: 'in', value: 'nurse' }),
             untyped({ type: 'condition', field: 'breakMin', operator: 'between', value: [15] }),
             untyped({ type: 'condition', field: 'grade', operator: 'isEmpty', value: 'senior' }),
+            // The builder's unfinished conditions complete nothing, as validateQuery holds them with fields.
+            untyped({ type: 'condition', field: 'role', operator: 'equals', value: null }),
+            untyped({ type: 'condition', field: 'role', operator: 'equals', value: '' }),
+            untyped({ type: 'condition', field: 'role', operator: 'in', value: [] }),
+            untyped({ type: 'condition', field: 'breakMin', operator: 'between', value: [null, null] }),
             { preset: 'requireDimension', options: { dimension: 'worker', when: deep } },
         ] as RuleConfig[];
         expect(compileRules<Shift>(shapes).issues.map(issue => [issue.code, issue.path])).toEqual(shapes.map(() => ['invalid', 'when']));
@@ -257,6 +281,9 @@ describe('rules as data (T-41)', () => {
         const registered = compileRules<Shift>([rows[3], rows[5]], { actions: defineRuleActions<Shift>({ 'page-the-manager': {} }) });
         const future = compileRules<Shift>([rows[5]], { schemaVersion: 2 });
         expect([registered.rules.length, registered.issues, future.issues.map(issue => issue.code)]).toEqual([2, [], ['unsupported-version']]);
+        // An invalid Date is stored as no time, and reported when compiled rather than thrown while storing.
+        const { config: badDate } = ruleToConfig(duration<Shift>({ min: 240, during: [{ start: new Date('nope'), end: Date.parse('2026-03-23T00:00:00Z') }] }));
+        expect(compileRules<Shift>(badDate === undefined ? [] : [badDate]).issues.map(issue => [issue.code, issue.path])).toEqual([['invalid', 'during[0].start']]);
         // A corrupt column that parses to something else entirely.
         expect(compileRules<Shift>(JSON.parse('{"rules": []}') as RuleConfig[])).toEqual({ rules: [], issues: [{ index: -1, code: 'invalid', message: 'Rule configs must be a list.' }] });
     });

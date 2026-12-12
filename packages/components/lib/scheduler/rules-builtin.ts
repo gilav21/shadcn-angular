@@ -283,7 +283,7 @@ function noteWithoutKeys<T>(ctx: RuleContext<T>, rule: RuleDefinitionBase<T>, gr
  *     levels: [{ atLeast: 44 * 60, severity: 'warning' }, { above: 48 * 60, severity: 'error', actions: ['block'] }] })
  */
 export function defineRule<T>(definition: RuleDefinition<T>): SchedulerRule<T> {
-    return fromPreset('defineRule', definition, defineRuleRule(definition));
+    return fromPreset('defineRule', definition, defineRuleRule);
 }
 
 function defineRuleRule<T>(definition: RuleDefinition<T>): SchedulerRule<T> {
@@ -499,7 +499,7 @@ function concurrentRule<T>(definition: Defined<T, ConcurrentShape<T>>): Schedule
  * concurrency({ dimension: 'room', weight: l => groupSize[l.groupId], levels: [{ atLeast: room => seats[room] + 1, severity: 'error' }] })
  */
 export function concurrency<T>(options: ConcurrencyOptions<T>): SchedulerRule<T> {
-    return fromPreset('concurrency', options, concurrencyRule(options));
+    return fromPreset('concurrency', options, concurrencyRule);
 }
 
 function concurrencyRule<T>(options: ConcurrencyOptions<T>): SchedulerRule<T> {
@@ -519,7 +519,7 @@ export interface NoDoubleBookingOptions<T> extends BuiltinRuleOptions<T> {
  * @example noDoubleBooking({ dimension: 'worker', severity: 'error' })
  */
 export function noDoubleBooking<T>(options: NoDoubleBookingOptions<T>): SchedulerRule<T> {
-    return fromPreset('noDoubleBooking', options, noDoubleBookingRule(options));
+    return fromPreset('noDoubleBooking', options, noDoubleBookingRule);
 }
 
 function noDoubleBookingRule<T>(options: NoDoubleBookingOptions<T>): SchedulerRule<T> {
@@ -720,7 +720,7 @@ function gapRule<T>(definition: Defined<T, GapShape<T>>): SchedulerRule<T> {
  * @example minGap({ dimension: 'worker', minutes: 11 * 60 })
  */
 export function minGap<T>(options: MinGapOptions<T>): SchedulerRule<T> {
-    return fromPreset('minGap', options, minGapRule(options));
+    return fromPreset('minGap', options, minGapRule);
 }
 
 function minGapRule<T>(options: MinGapOptions<T>): SchedulerRule<T> {
@@ -775,7 +775,7 @@ export type MaxPerPeriodOptions<T> = PerPeriodBase<T> & PerPeriodLimit & {
  * @example maxPerPeriod({ dimension: 'group', period: 'day', max: 1, measure: 'count' }) // one exam a day
  */
 export function maxPerPeriod<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<T> {
-    return fromPreset('maxPerPeriod', options, maxPerPeriodRule(options));
+    return fromPreset('maxPerPeriod', options, maxPerPeriodRule);
 }
 
 function maxPerPeriodRule<T>(options: MaxPerPeriodOptions<T>): SchedulerRule<T> {
@@ -1199,7 +1199,7 @@ export type MaxMinutesPerPeriodOptions<T> = PerPeriodBase<T> & PerPeriodLimit;
  * @example maxMinutesPerPeriod({ dimension: 'worker', period: 'week', max: 40 * 60 })
  */
 export function maxMinutesPerPeriod<T>(options: MaxMinutesPerPeriodOptions<T>): SchedulerRule<T> {
-    return fromPreset('maxMinutesPerPeriod', options, maxMinutesPerPeriodRule(options));
+    return fromPreset('maxMinutesPerPeriod', options, maxMinutesPerPeriodRule);
 }
 
 function maxMinutesPerPeriodRule<T>(options: MaxMinutesPerPeriodOptions<T>): SchedulerRule<T> {
@@ -1271,7 +1271,7 @@ function itemLengths<T>(occurrences: readonly Occurrence<T>[]): ItemLength<T>[] 
  * @example duration({ levels: [{ below: 15, severity: 'info', actions: ['notify'] }, { above: 8 * 60, severity: 'error', actions: ['block'] }] })
  */
 export function duration<T>(options: DurationOptions<T>): SchedulerRule<T> {
-    return fromPreset('duration', options, durationPreset(options));
+    return fromPreset('duration', options, durationPreset);
 }
 
 function durationPreset<T>(options: DurationOptions<T>): SchedulerRule<T> {
@@ -1318,7 +1318,7 @@ export interface WithinWindowsOptions<T> extends BuiltinRuleOptions<T> {
  * @example withinWindows({ dimension: 'doctor', windows: (doctor, range) => expandWindows(hours[doctor], range, zone) })
  */
 export function withinWindows<T>(options: WithinWindowsOptions<T>): SchedulerRule<T> {
-    return fromPreset('withinWindows', options, withinWindowsRule(options));
+    return fromPreset('withinWindows', options, withinWindowsRule);
 }
 
 function withinWindowsRule<T>(options: WithinWindowsOptions<T>): SchedulerRule<T> {
@@ -1359,7 +1359,7 @@ export interface RequireDimensionOptions<T> extends BuiltinRuleOptions<T> {
  * @example requireDimension({ dimension: 'worker', severity: 'info' })
  */
 export function requireDimension<T>(options: RequireDimensionOptions<T>): SchedulerRule<T> {
-    return fromPreset('requireDimension', options, requireDimensionRule(options));
+    return fromPreset('requireDimension', options, requireDimensionRule);
 }
 
 function requireDimensionRule<T>(options: RequireDimensionOptions<T>): SchedulerRule<T> {
@@ -1395,7 +1395,7 @@ function blockViolation<T>(ctx: RuleContext<T>, options: BuiltinRuleOptions<T>, 
  * @example respectBlocks()
  */
 export function respectBlocks<T>(options: BuiltinRuleOptions<T> = {}): SchedulerRule<T> {
-    return fromPreset('respectBlocks', options, respectBlocksRule(options));
+    return fromPreset('respectBlocks', options, respectBlocksRule);
 }
 
 function respectBlocksRule<T>(options: BuiltinRuleOptions<T> = {}): SchedulerRule<T> {
@@ -1569,7 +1569,7 @@ function insideRange(windows: readonly Interval[], range: Interval): Interval[] 
  * @example coverage({ dimension: 'ward', min: (ward, at) => (isNight(at) ? 3 : 2) })
  */
 export function coverage<T>(options: CoverageOptions<T>): SchedulerRule<T> {
-    return fromPreset('coverage', options, coverageRule(options));
+    return fromPreset('coverage', options, coverageRule);
 }
 
 function coverageRule<T>(options: CoverageOptions<T>): SchedulerRule<T> {

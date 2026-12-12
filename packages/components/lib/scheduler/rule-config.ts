@@ -7,7 +7,7 @@
  * a bad row costs one rule, not the calendar. `ruleToConfig` turns a rule a
  * preset built back into its config.
  */
-import { compileQuery, isQueryOperator, operatorsFor, validateQuery, valueKind } from '../query';
+import { compileQuery, isMissing, isQueryOperator, operatorsFor, validateQuery, valueKind } from '../query';
 import type { QueryField, QueryGroup, QueryOperator } from '../query';
 import { expandWindows } from './markings';
 import type { SchedulerWindow } from './markings';
@@ -146,12 +146,15 @@ const UNTYPED_OPERATORS: ReadonlySet<string> = new Set([...operatorsFor('text'),
 /** How deep groups may nest: deeper is no admin's query, and would overflow the stack before it was read. */
 const MAX_QUERY_DEPTH = 32;
 
-/** Whether a condition's value has the shape its operator reads: none, one plain value, a list, or a `[from, to]` pair. */
+/** A plain value a condition can compare with: an unfinished one (`null`, `''`) completes nothing, as `validateQuery` holds it. */
+const given = (value: unknown): boolean => isScalar(value) && !isMissing(value);
+
+/** Whether a condition's value has the shape its operator reads, every part given: none, one value, a list, or a `[from, to]` pair. */
 function fitsOperator(operator: QueryOperator, value: unknown): boolean {
     const shape = valueKind(operator);
     if (shape === 'none') return value === undefined || value === null;
-    if (shape === 'single') return isScalar(value);
-    return Array.isArray(value) && value.every(isScalar) && (shape === 'list' || value.length === 2);
+    if (shape === 'single') return given(value);
+    return Array.isArray(value) && value.length > 0 && value.every(given) && (shape === 'list' || value.length === 2);
 }
 
 /** Whether `rule` is a query group or condition by shape: nested groups of conditions whose operators are `known` and whose values fit them. */
@@ -189,6 +192,8 @@ const level = record({ atLeast: bound, atMost: bound, above: bound, below: bound
 const levels = list(level);
 const spanFields = record({ weeks: count, days: count, hours: count, minutes: count });
 const MAX_SPAN_MINUTES = 1000 * 366 * 24 * 60;
+const MAX_SPAN_HOURS = MAX_SPAN_MINUTES / 60;
+const MAX_SPAN_DAYS = MAX_SPAN_HOURS / 24;
 
 /** A length the calendar can add to a date: at most a thousand years either way, so a rule's range stays a time a `Date` can hold. */
 const span: Field = (value, path, env) => {
@@ -232,6 +237,11 @@ const PERIOD_WINDOW = record({ period, zone: oneOf('display'), attribute, averag
 const ROLLING_WINDOW = record({ rolling: span, attribute }, ['rolling']);
 /** Calendar periods or a rolling length: whichever the window names. */
 const calendarWindow: Field = (value, path, env) => (isRecord(value) && value['rolling'] !== undefined ? ROLLING_WINDOW : PERIOD_WINDOW)(value, path, env);
+/** A count of hours the rule adds to a date: at most a thousand years, as a span, or every evaluation would fail. */
+const hoursAhead: Field = (value, path, env) => {
+    const read = count(value, path, env);
+    return !read.ok || Math.abs(value as number) <= MAX_SPAN_HOURS ? read : fail('invalid', path, `"${path}" must be at most a thousand years of hours.`);
+};
 const instant: Field = (value, path) => (value === undefined || value === 'instant' ? ok(value) : fail('invalid', path, `"${path}" must be "instant" or left out for this measure.`));
 
 interface MeasureShape {
@@ -266,6 +276,19 @@ const DEFINITION = record(
     ['id', 'measure', 'levels'],
 );
 
+const LEVEL_BOUNDS = ['atLeast', 'atMost', 'above', 'below'] as const;
+
+/**
+ * A streak with no `reach` reads a day past its largest fixed bound either side
+ * of the view: a bound past a thousand years would make every evaluation fail.
+ */
+function streakReachProblem(options: Options): Read | undefined {
+    const { measure, levels: given } = options as { measure: { streak: { reach?: unknown } }; levels: Options[] };
+    if (measure.streak.reach !== undefined) return undefined;
+    const fixed = given.flatMap(entry => LEVEL_BOUNDS.map(key => entry[key]).filter(isNumber));
+    return fixed.some(bound => Math.abs(bound) > MAX_SPAN_DAYS) ? fail('invalid', 'levels', `"levels": a streak bound past a thousand years needs "measure.streak.reach".`) : undefined;
+}
+
 /** A `defineRule` definition: exactly one measure, with the `groupBy` and window that measure reads. */
 const definition: Field = (value, path, env) => {
     const read = DEFINITION(value, path, env);
@@ -280,7 +303,7 @@ const definition: Field = (value, path, env) => {
         if (!part.ok) return part;
         out[key] = part.value;
     }
-    return ok(out);
+    return (names[0] === 'streak' && streakReachProblem(out)) || ok(out);
 };
 
 // ── Presets ──
@@ -330,7 +353,7 @@ const PRESETS: Readonly<Record<string, Preset>> = {
     coverage: preset({ ...WITH_DURING, dimension: text, min: bound }, ['dimension', 'min'], options => coverage(typed(options))),
     defineRule: { options: definition, build: options => defineRule(typed(options)) },
     coveredBy: preset({ ...PAIR, groupBy: text, items: query, by: query, min: count }, ['items', 'by'], options => coveredBy(typed(options))),
-    freezeBefore: preset({ ...CHANGE, hours: count }, ['hours'], options => freezeBefore(typed(options))),
+    freezeBefore: preset({ ...CHANGE, hours: hoursAhead }, ['hours'], options => freezeBefore(typed(options))),
     lockPast: preset(CHANGE, [], options => lockPast(typed(options))),
     onlyWhen: preset({ ...CHANGE, allowed: query }, ['allowed'], ({ allowed, ...options }) => onlyWhen(typed(allowed), typed(options))),
 };
@@ -344,11 +367,17 @@ function problem(code: RuleConfigIssueCode, message: string, path?: string): Pro
     return path === undefined ? { code, message } : { code, path, message };
 }
 
-const readable = (version: unknown): boolean => typeof version === 'number' && Number.isInteger(version) && version >= 1 && version <= RULE_CONFIG_VERSION;
+const readable = (version: number): boolean => Number.isInteger(version) && version >= 1 && version <= RULE_CONFIG_VERSION;
+
+/** The fields of a stored row: any other is a misspelling (`option`) or a flag (`enabled`) this library would silently ignore. */
+const ROW_FIELDS: ReadonlySet<string> = new Set(['preset', 'options', 'version']);
 
 function compileOne<T>(config: unknown, env: Env, schemaVersion: number): { rule: SchedulerRule<T> } | { problem: Problem } {
     if (!isRecord(config) || typeof config['preset'] !== 'string') return { problem: problem('invalid', 'A rule config must be an object naming its preset.') };
+    const unknown = Object.keys(config).find(key => !ROW_FIELDS.has(key));
+    if (unknown !== undefined) return { problem: problem('unknown-field', `"${unknown}" is not a field of a rule config (preset, options, version).`, unknown) };
     const { preset: name, options = {}, version = schemaVersion } = config;
+    if (typeof version !== 'number') return { problem: problem('invalid', `The config version must be a number, not ${JSON.stringify(version)}.`, 'version') };
     if (!readable(version)) {
         return { problem: problem('unsupported-version', `Config version ${String(version)} is not one this library reads (1 to ${RULE_CONFIG_VERSION}).`) };
     }
@@ -389,13 +418,13 @@ export function compileRules<T>(configs: readonly RuleConfig[], options: Compile
 
 const OMIT = Symbol('omit');
 
-/** `value` as JSON data: a function is left out and its path recorded, a `Date` becomes its ISO time. */
+/** `value` as JSON data: a function is left out and its path recorded, a `Date` becomes its ISO time (an invalid one `NaN`, which `compileRules` then reports). */
 function asData(value: unknown, path: string, excluded: string[]): unknown {
     if (typeof value === 'function') {
         excluded.push(path);
         return OMIT;
     }
-    if (value instanceof Date) return value.toISOString();
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? Number.NaN : value.toISOString();
     if (Array.isArray(value)) return value.map((entry, index) => asData(entry, `${path}[${index}]`, excluded)).filter(entry => entry !== OMIT);
     if (!isRecord(value)) return value;
     const entries = Object.entries(value).map(([key, entry]) => [key, asData(entry, join(path, key), excluded)] as const);

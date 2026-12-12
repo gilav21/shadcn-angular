@@ -34,7 +34,7 @@ export interface ChangeRuleDefinition<T> extends ChangeRuleOptions<T> {
  * @example defineChangeRule<Shift>({ id: 'no-weekend-edits', check: ({ now }) => isWeekend(now) })
  */
 export function defineChangeRule<T>(definition: ChangeRuleDefinition<T>): SchedulerRule<T> {
-    return fromPreset('defineChangeRule', definition, defineChangeRuleRule(definition));
+    return fromPreset('defineChangeRule', definition, defineChangeRuleRule);
 }
 
 function defineChangeRuleRule<T>(definition: ChangeRuleDefinition<T>): SchedulerRule<T> {
@@ -75,7 +75,7 @@ export interface FreezeBeforeOptions<T> extends ChangeRuleOptions<T> {
  * @example freezeBefore<Shift>({ hours: 48, actions: ['override'] })
  */
 export function freezeBefore<T>(options: FreezeBeforeOptions<T>): SchedulerRule<T> {
-    return fromPreset('freezeBefore', options, freezeBeforeRule(options));
+    return fromPreset('freezeBefore', options, freezeBeforeRule);
 }
 
 function freezeBeforeRule<T>(options: FreezeBeforeOptions<T>): SchedulerRule<T> {
@@ -90,7 +90,7 @@ function freezeBeforeRule<T>(options: FreezeBeforeOptions<T>): SchedulerRule<T> 
  * @example lockPast<Shift>()
  */
 export function lockPast<T>(options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
-    return fromPreset('lockPast', options, lockPastRule(options));
+    return fromPreset('lockPast', options, lockPastRule);
 }
 
 function lockPastRule<T>(options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
@@ -104,7 +104,7 @@ function lockPastRule<T>(options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
  * @example onlyWhen<Shift>(shift => shift.status !== 'published')
  */
 export function onlyWhen<T>(allowed: (item: T) => boolean, options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
-    return fromPreset('onlyWhen', { ...options, allowed }, onlyWhenRule(allowed, options));
+    return fromPreset('onlyWhen', { ...options, allowed }, ({ allowed: test, ...rest }) => onlyWhenRule(test, rest));
 }
 
 function onlyWhenRule<T>(allowed: (item: T) => boolean, options: ChangeRuleOptions<T> = {}): SchedulerRule<T> {
