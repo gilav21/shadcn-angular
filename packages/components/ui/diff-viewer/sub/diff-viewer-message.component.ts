@@ -1,11 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, input, type TemplateRef, type Type } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, type TemplateRef, type Type } from '@angular/core';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import type { DiffMessage } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { BadgeComponent } from '../../badge';
+import { ButtonComponent } from '../../button';
+import { IconComponent } from '../../icon';
+import { TooltipDirective } from '../../tooltip';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffAvatarContext } from '../diff-viewer.types';
 import { DiffViewerAvatarComponent } from './diff-viewer-avatar.component';
+import { DiffViewerComposerComponent } from './diff-viewer-composer.component';
 
 /**
  * One message of a review thread: the author's avatar, name and kind (an agent with its product
@@ -15,7 +19,16 @@ import { DiffViewerAvatarComponent } from './diff-viewer-avatar.component';
 @Component({
     selector: 'ui-diff-viewer-message',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [NgComponentOutlet, NgTemplateOutlet, BadgeComponent, DiffViewerAvatarComponent],
+    imports: [
+        NgComponentOutlet,
+        NgTemplateOutlet,
+        BadgeComponent,
+        ButtonComponent,
+        IconComponent,
+        TooltipDirective,
+        DiffViewerAvatarComponent,
+        DiffViewerComposerComponent,
+    ],
     templateUrl: './diff-viewer-message.component.html',
     styleUrl: './diff-viewer-message.component.css',
     host: {
@@ -34,6 +47,30 @@ export class DiffViewerMessageComponent {
     readonly markdown = input<Type<unknown> | null>(null);
     /** The app's own avatar template (`uiDiffAvatar`), or `null` for the default. */
     readonly avatarTemplate = input<TemplateRef<DiffAvatarContext> | null>(null);
+    /** The reader may answer this message. */
+    readonly canReply = input(false);
+    /** The reader wrote this message, so may edit or delete it. */
+    readonly own = input(false);
+    /** The message is open in the editor. */
+    readonly editing = input(false);
+
+    /** Reply to this message. */
+    readonly replyTo = output<void>();
+    /** Open the editor on this message. */
+    readonly editStarted = output<void>();
+    /** The edited text was saved. */
+    readonly edited = output<string>();
+    readonly editCancelled = output<void>();
+    /** Delete was pressed. */
+    readonly removed = output<void>();
+
+    /** A message still being written, or a draft, takes no actions yet. */
+    protected readonly actionable = computed(() => {
+        const status = this.message().status;
+        return (this.canReply() || this.own()) && status !== 'streaming' && status !== 'pending';
+    });
+
+    protected readonly replyLabel = computed(() => interpolate(this.t().replyToMessage, { name: this.message().author.name }));
 
     protected readonly streaming = computed(() => this.message().status === 'streaming');
 

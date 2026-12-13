@@ -37,8 +37,58 @@
     }
     <div data-slot="diff-viewer-messages" class="diff-messages">
       @for (message of th.messages; track message.id) {
-        <ui-diff-viewer-message [message]="message" [t]="t()" [markdown]="markdown()" [avatarTemplate]="avatarTemplate()" />
+        <ui-diff-viewer-message
+          [message]="message"
+          [t]="t()"
+          [markdown]="markdown()"
+          [avatarTemplate]="avatarTemplate()"
+          [canReply]="context().canWrite"
+          [own]="own(message)"
+          [editing]="editing() === message.id"
+          (replyTo)="openReply(message)"
+          (editStarted)="editing.set(message.id)"
+          (edited)="saveEdit(message, $event)"
+          (editCancelled)="editing.set(null)"
+          (removed)="context().remove(message)"
+        />
       }
     </div>
+    @if (context().canWrite) {
+      <div data-slot="diff-viewer-thread-actions" class="diff-thread-actions flex flex-wrap items-center gap-2">
+        @if (resolved()) {
+          <ui-button data-slot="diff-viewer-reopen" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().reopen()">{{ t().reopen }}</ui-button>
+        } @else {
+          <ui-button data-slot="diff-viewer-resolve" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().resolve()">
+            <ui-icon name="check" size="xs" aria-hidden="true" />{{ t().resolve }}
+          </ui-button>
+        }
+      </div>
+      <div class="diff-thread-reply">
+        @if (replying()) {
+          @if (replyTarget()) {
+            <p data-slot="diff-viewer-reply-target" class="mb-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              <span dir="auto" class="max-w-[200px] truncate sm:max-w-[360px]">{{ replyTargetLabel() }}</span>
+              <ui-button variant="ghost" size="icon-sm" class="size-6 pointer-coarse:size-11" [ariaLabel]="t().cancelReplyTo" (click)="replyTarget.set(null)"><ui-icon name="x" size="xs" /></ui-button>
+            </p>
+          }
+          <ui-diff-viewer-composer
+            [t]="t()"
+            [label]="t().replyLabel"
+            [placeholder]="t().replyPlaceholder"
+            [submitLabel]="t().post"
+            (submitted)="postReply($event)"
+            (cancelled)="closeReply()"
+          />
+        } @else {
+          <ui-button
+            data-slot="diff-viewer-reply"
+            variant="outline"
+            size="sm"
+            class="w-full justify-start font-normal text-muted-foreground pointer-coarse:min-h-11"
+            (click)="openReply(null)"
+          >{{ t().replyPlaceholder }}</ui-button>
+        }
+      </div>
+    }
   }
 </section>

@@ -529,3 +529,26 @@ pictures, `uiDiffAvatar`, severity colours as computed style and header counts, 
 outdated, markdown through the real `rich-text-view`). Mutation: 15 mutants, all killed
 after two inputs were added (a side that ends before the last row; a thread on a new file's
 empty side).
+
+### 2026-12-13 — task 4: replies, resolve, edit and delete (implementation agent)
+
+- `ui-diff-viewer-composer` on `ui-textarea` (Ctrl/⌘+Enter posts, Escape cancels; text
+  trimmed, never empty). A thread with `commentable` + `currentUser` shows Resolve / Reopen
+  and a "Reply…" button that opens the composer; each delivered message has Reply (to that
+  message: `replyTo` is its id, shown as "Replying to Dana", removable), and the reader's own
+  messages Edit (inline composer, emits only a changed body) and Delete. Drafts and streaming
+  messages take no actions.
+- Payloads (no ids: the app assigns them, D2): `messageCreate {thread, message: {author,
+  body, createdAt, replyTo?, mentions?}}`, `messageEdit {thread, message, body}`,
+  `messageDelete {thread, message}`, `threadResolve {thread, state}` (the state it should
+  become). Nothing renders until the app passes new `[threads]`.
+- `commentable` gates every write action (reply, resolve, edit, delete, accept/decline).
+  Without `currentUser` nothing is writable and dev mode says why. ⚠️ Owner: should
+  Accept/Decline and Resolve have their own flags (D11, "each part behind its own flag")? An
+  app that only shows an agent's edits may want Accept without replies.
+
+Tests: 4 in `diff-viewer.review.spec.ts` (T-6). Mutation: 10 mutants, 7 killed. The three
+survivors are equivalent through the default UI. The composer already trims, and the
+thread already checks ownership before it shows Edit/Delete. The third mutant changed
+nothing. The viewer's own trim and ownership guards protect the context that task 11
+hands to projected templates; task 11's tests cover them.

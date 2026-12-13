@@ -1,5 +1,18 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, type TemplateRef, type Type } from '@angular/core';
-import type { DiffAnchor } from '../../../lib/diff-review';
+import {
+    afterNextRender,
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    ElementRef,
+    inject,
+    Injector,
+    input,
+    linkedSignal,
+    signal,
+    type TemplateRef,
+    type Type,
+} from '@angular/core';
+import type { DiffAnchor, DiffMessage } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
@@ -7,6 +20,7 @@ import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffAvatarContext, DiffThreadContext } from '../diff-viewer.types';
+import { DiffViewerComposerComponent, type DiffComposerSubmit } from './diff-viewer-composer.component';
 import { DiffViewerMessageComponent } from './diff-viewer-message.component';
 
 /**
@@ -18,7 +32,7 @@ import { DiffViewerMessageComponent } from './diff-viewer-message.component';
 @Component({
     selector: 'ui-diff-viewer-thread',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [BadgeComponent, ButtonComponent, IconComponent, DiffViewerMessageComponent],
+    imports: [BadgeComponent, ButtonComponent, IconComponent, DiffViewerComposerComponent, DiffViewerMessageComponent],
     templateUrl: './diff-viewer-thread.component.html',
     styleUrl: './diff-viewer-thread.component.css',
     host: {
@@ -87,6 +101,55 @@ export class DiffViewerThreadComponent {
     });
 
     protected readonly classes = computed(() => cn('diff-thread block min-w-0', this.class()));
+
+    /** The reply composer is open. */
+    protected readonly replying = signal(false);
+    /** The message the open reply answers, or `null` for the thread as a whole. */
+    protected readonly replyTarget = signal<DiffMessage | null>(null);
+    /** The id of the reader's message open in the editor. */
+    protected readonly editing = signal<string | null>(null);
+
+    protected readonly replyTargetLabel = computed(() => {
+        const target = this.replyTarget();
+        return target ? interpolate(this.t().replyTo, { name: target.author.name }) : '';
+    });
+
+    private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly injector = inject(Injector);
+
+    /** The reader wrote `message`. */
+    protected own(message: DiffMessage): boolean {
+        return this.context().canWrite && message.author.id === this.context().currentUser?.id;
+    }
+
+    protected openReply(target: DiffMessage | null): void {
+        this.replyTarget.set(target);
+        this.replying.set(true);
+    }
+
+    /** Post the reply. Nothing shows in the thread until the app passes it back (D2). */
+    protected postReply(posted: DiffComposerSubmit): void {
+        this.context().reply(posted.body, { replyTo: this.replyTarget()?.id, mentions: posted.mentions });
+        this.closeReply();
+    }
+
+    protected closeReply(): void {
+        this.replying.set(false);
+        this.replyTarget.set(null);
+        this.focusSlot('diff-viewer-reply');
+    }
+
+    protected saveEdit(message: DiffMessage, body: string): void {
+        if (body !== message.body) this.context().edit(message, body);
+        this.editing.set(null);
+    }
+
+    /** Give focus back to a control once it renders again, so the keyboard is not dropped to the page. */
+    private focusSlot(slot: string): void {
+        afterNextRender(() => this.element.nativeElement.querySelector<HTMLElement>(`[data-slot="${slot}"] button`)?.focus(), {
+            injector: this.injector,
+        });
+    }
 }
 
 /** "Person" or "Agent". */

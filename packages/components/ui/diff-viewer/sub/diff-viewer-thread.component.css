@@ -84,6 +84,10 @@
     .diff-messages > * {
         padding: calc(0.5rem * var(--_d, 1));
     }
+    .diff-thread-actions,
+    .diff-thread-reply {
+        padding: 0 calc(0.5rem * var(--_d, 1)) calc(0.5rem * var(--_d, 1));
+    }
     .diff-messages > * + * {
         border-block-start: 1px dashed var(--border);
     }

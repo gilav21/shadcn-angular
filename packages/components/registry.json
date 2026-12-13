@@ -6869,6 +6869,7 @@
       "diff-viewer/sub/diff-viewer-avatar.component.ts",
       "diff-viewer/sub/diff-viewer-avatar.directive.ts",
       "diff-viewer/sub/diff-viewer-change-actions.component.ts",
+      "diff-viewer/sub/diff-viewer-composer.component.ts",
       "diff-viewer/sub/diff-viewer-find.component.ts",
       "diff-viewer/sub/diff-viewer-header.component.css",
       "diff-viewer/sub/diff-viewer-header.component.ts",
@@ -6899,6 +6900,7 @@
       "checkbox",
       "icon",
       "input",
+      "textarea",
       "toggle-group",
       "tooltip",
       "virtual-scroll"

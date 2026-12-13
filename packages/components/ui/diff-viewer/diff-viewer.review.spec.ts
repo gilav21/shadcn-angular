@@ -1,10 +1,20 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
-import type { DiffViewerMode } from './diff-viewer.types';
+import type {
+    DiffAgentReplyRequest,
+    DiffMessageCreateEvent,
+    DiffMessageDeleteEvent,
+    DiffMessageEditEvent,
+    DiffSuggestionAcceptEvent,
+    DiffSuggestionDeclineEvent,
+    DiffThreadCreateEvent,
+    DiffThreadResolveEvent,
+    DiffViewerMode,
+} from './diff-viewer.types';
 
 /*
  * A real-shaped review of cart.service.ts (spec §2): a person-to-person conversation, an agent
@@ -375,3 +385,145 @@ describe('DiffViewerComponent review threads', () => {
     });
 });
 
+
+/** An app that owns the review (D2): it records every event and passes threads back when it chooses. */
+@Component({
+    imports: [DiffViewerComponent],
+    template: `
+        <ui-diff-viewer
+            [oldText]="old" [newText]="next" [threads]="threads()" [commentable]="commentable()" [currentUser]="user()"
+            [agents]="agents" [mode]="mode()" [autoUnifiedBelow]="0"
+            (threadCreate)="events.push(['threadCreate', $event])"
+            (messageCreate)="events.push(['messageCreate', $event])"
+            (messageEdit)="events.push(['messageEdit', $event])"
+            (messageDelete)="events.push(['messageDelete', $event])"
+            (threadResolve)="events.push(['threadResolve', $event])"
+            (suggestionAccept)="events.push(['suggestionAccept', $event])"
+            (suggestionDecline)="events.push(['suggestionDecline', $event])"
+            (agentReplyRequest)="events.push(['agentReplyRequest', $event])"
+        />
+    `,
+})
+class ReviewApp {
+    readonly old = CART_OLD;
+    next = CART_NEW;
+    readonly threads = signal<readonly DiffThread[]>(REVIEW);
+    readonly commentable = signal(true);
+    readonly user = signal<DiffAuthor | undefined>(GIL);
+    readonly mode = signal<DiffViewerMode>('unified');
+    readonly agents: readonly DiffAuthor[] = [BOT, GEMINI];
+    readonly events: [string, unknown][] = [];
+}
+
+type ReviewEvent =
+    | DiffThreadCreateEvent
+    | DiffMessageCreateEvent
+    | DiffMessageEditEvent
+    | DiffMessageDeleteEvent
+    | DiffThreadResolveEvent
+    | DiffSuggestionAcceptEvent
+    | DiffSuggestionDeclineEvent
+    | DiffAgentReplyRequest;
+
+function app(): { fixture: ComponentFixture<ReviewApp>; root: HTMLElement; events: () => [string, ReviewEvent][] } {
+    const fixture = TestBed.createComponent(ReviewApp);
+    fixture.detectChanges();
+    return { fixture, root: fixture.nativeElement as HTMLElement, events: () => fixture.componentInstance.events as [string, ReviewEvent][] };
+}
+
+/** Click the button in slot `slot` inside `scope`. */
+function press(fixture: ComponentFixture<unknown>, scope: Element | null | undefined, slot: string): void {
+    const button = scope?.querySelector<HTMLButtonElement>(`[data-slot="${slot}"] button, button[data-slot="${slot}"]`);
+    if (!button) throw new Error(`no button ${slot}`);
+    button.click();
+    fixture.detectChanges();
+}
+
+/** Type into the open composer in `scope` and post it with Ctrl+Enter. */
+function write(fixture: ComponentFixture<unknown>, scope: Element | null | undefined, text: string): void {
+    const field = scope?.querySelector<HTMLTextAreaElement>('[data-slot="diff-viewer-composer"] textarea');
+    if (!field) throw new Error('no composer');
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    fixture.detectChanges();
+}
+
+const messagesOf = (thread: HTMLElement | null): string[] =>
+    Array.from(thread?.querySelectorAll('[data-slot="diff-viewer-message-body"]') ?? [], (body) => body.textContent?.trim() ?? '');
+
+describe('DiffViewerComponent review actions (controlled)', () => {
+    /** T-6 */
+    it('posts a reply to the thread or to one message, and shows it only once the app passes it back', () => {
+        const { fixture, root, events } = app();
+        const thread = threadEl(root, 'people');
+        press(fixture, thread, 'diff-viewer-reply');
+        write(fixture, thread, '  It does now: see the pipe.  ');
+        // A message to one person: Dana's answer.
+        const dana = thread?.querySelectorAll('[data-slot="diff-viewer-message"]')[1];
+        press(fixture, dana, 'diff-viewer-reply-to-message');
+        expect(thread?.querySelector('[data-slot="diff-viewer-reply-target"]')?.textContent).toContain('Replying to Dana Levi');
+        write(fixture, thread, 'Which pipe?');
+
+        expect(events().map(([name, event]) => [name, (event as DiffMessageCreateEvent).thread.id, (event as DiffMessageCreateEvent).message])).toEqual([
+            ['messageCreate', 'people', { author: GIL, body: 'It does now: see the pipe.', createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) }],
+            ['messageCreate', 'people', { author: GIL, body: 'Which pipe?', createdAt: expect.any(String), replyTo: 'p2' }],
+        ]);
+        // Controlled: the thread still shows what the app gave it.
+        expect(messagesOf(thread)).toEqual(['Why did this never round?', 'It rounds in the template.']);
+        const posted = (events()[1][1] as DiffMessageCreateEvent).message;
+        fixture.componentInstance.threads.set([{ ...PEOPLE, messages: [...PEOPLE.messages, { ...posted, id: 'p3' }] }]);
+        fixture.detectChanges();
+        expect(messagesOf(threadEl(root, 'people'))).toEqual(['Why did this never round?', 'It rounds in the template.', 'Which pipe?']);
+    });
+
+    /** T-6 */
+    it('resolves and reopens through the app, never by itself', () => {
+        const { fixture, root, events } = app();
+        press(fixture, threadEl(root, 'people'), 'diff-viewer-resolve');
+        expect(threadEl(root, 'people')?.dataset['state']).toBe('open');
+        press(fixture, threadEl(root, 'clear'), 'diff-viewer-thread-toggle');
+        press(fixture, threadEl(root, 'clear'), 'diff-viewer-reopen');
+        expect(events().map(([name, event]) => [name, (event as DiffThreadResolveEvent).thread.id, (event as DiffThreadResolveEvent).state])).toEqual([
+            ['threadResolve', 'people', 'resolved'],
+            ['threadResolve', 'clear', 'open'],
+        ]);
+    });
+
+    /** T-6 */
+    it('edits and deletes only the reader\'s own messages', async () => {
+        const { fixture, root, events } = app();
+        const thread = threadEl(root, 'discount');
+        const editable = Array.from(thread?.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-message"]') ?? [])
+            .filter((msg) => msg.querySelector('[data-slot="diff-viewer-edit"]'))
+            .map((msg) => msg.dataset['message']);
+        expect(editable).toEqual(['d4']);
+        const own = thread?.querySelector('[data-message="d4"]');
+        press(fixture, own, 'diff-viewer-edit');
+        await settled(fixture);
+        expect(own?.querySelector('textarea')?.value).toBe('Good catch, applying it.');
+        write(fixture, own, 'Good catch, applied in 3f2c.');
+        press(fixture, own, 'diff-viewer-delete');
+        expect(events().map(([name, event]) => [name, (event as DiffMessageEditEvent).message.id, (event as DiffMessageEditEvent).body])).toEqual([
+            ['messageEdit', 'd4', 'Good catch, applied in 3f2c.'],
+            ['messageDelete', 'd4', undefined],
+        ]);
+        expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it.');
+    });
+
+    it('offers no writing without commentable or without a reader', () => {
+        const { fixture, root } = app();
+        const writable = (): number => root.querySelectorAll('[data-slot="diff-viewer-reply"], [data-slot="diff-viewer-resolve"], [data-slot="diff-viewer-edit"]').length;
+        expect(writable()).toBeGreaterThan(0);
+        fixture.componentInstance.commentable.set(false);
+        fixture.detectChanges();
+        expect(writable()).toBe(0);
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        fixture.componentInstance.commentable.set(true);
+        fixture.componentInstance.user.set(undefined);
+        fixture.detectChanges();
+        expect(writable()).toBe(0);
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('`commentable` needs `currentUser`'));
+    });
+});

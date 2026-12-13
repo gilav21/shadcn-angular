@@ -6582,6 +6582,65 @@
       "methods": []
     },
     {
+      "name": "DiffViewerComposerComponent",
+      "file": "packages/components/ui/diff-viewer/sub/diff-viewer-composer.component.ts",
+      "kind": "component",
+      "selector": "ui-diff-viewer-composer",
+      "description": "Where a review message is written: a reply, an edit of one's own message, or the first message of a new thread. Ctrl/⌘+Enter posts and Escape cancels. It only emits: the viewer turns a post into its own event, and the text shows in the thread once the app adds it.",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "class",
+          "type": "string",
+          "description": "Extra classes merged onto the composer.",
+          "default": "''"
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "description": "The accessible name of the text field.",
+          "required": true
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "description": "",
+          "default": "''"
+        },
+        {
+          "name": "submitLabel",
+          "type": "string",
+          "description": "The post button's text.",
+          "required": true
+        },
+        {
+          "name": "t",
+          "type": "DiffViewerLocale",
+          "description": "The resolved locale dictionary of the viewer.",
+          "required": true
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "description": "The text it opens with: an edited message's body, or empty.",
+          "default": "''"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cancelled",
+          "type": "void",
+          "description": "Cancel or Escape."
+        },
+        {
+          "name": "submitted",
+          "type": "DiffComposerSubmit",
+          "description": "Posted: the text, trimmed, never empty."
+        }
+      ],
+      "methods": []
+    },
+    {
       "name": "DiffViewerFindComponent",
       "file": "packages/components/ui/diff-viewer/sub/diff-viewer-find.component.ts",
       "kind": "component",
@@ -6702,6 +6761,18 @@
           "default": "null"
         },
         {
+          "name": "canReply",
+          "type": "boolean",
+          "description": "The reader may answer this message.",
+          "default": "false"
+        },
+        {
+          "name": "editing",
+          "type": "boolean",
+          "description": "The message is open in the editor.",
+          "default": "false"
+        },
+        {
           "name": "markdown",
           "type": "Type<unknown> | null",
           "description": "The component rendering markdown bodies, or `null` for plain text.",
@@ -6714,13 +6785,45 @@
           "required": true
         },
         {
+          "name": "own",
+          "type": "boolean",
+          "description": "The reader wrote this message, so may edit or delete it.",
+          "default": "false"
+        },
+        {
           "name": "t",
           "type": "DiffViewerLocale",
           "description": "The resolved locale dictionary of the viewer.",
           "required": true
         }
       ],
-      "outputs": [],
+      "outputs": [
+        {
+          "name": "editCancelled",
+          "type": "void",
+          "description": ""
+        },
+        {
+          "name": "edited",
+          "type": "string",
+          "description": "The edited text was saved."
+        },
+        {
+          "name": "editStarted",
+          "type": "void",
+          "description": "Open the editor on this message."
+        },
+        {
+          "name": "removed",
+          "type": "void",
+          "description": "Delete was pressed."
+        },
+        {
+          "name": "replyTo",
+          "type": "void",
+          "description": "Reply to this message."
+        }
+      ],
       "methods": []
     },
     {
