@@ -19,6 +19,16 @@ describe('diff-viewer mentions', () => {
         ].join('\n');
         expect(mentionedAgents(body, OFFERED)).toEqual(['claude-review', 'claude']);
         expect(mentionedAgents('Ask @Lint bot', OFFERED)).toEqual(['lint']);
+        // Any punctuation, in any script, around it: an Arabic comma, an apostrophe, markdown emphasis.
+        expect(mentionedAgents('راجع (@Lint bot، شكرًا', OFFERED)).toEqual(['lint']);
+        expect(mentionedAgents("**@Claude**'s call", OFFERED)).toEqual(['claude']);
+    });
+
+    it('does not count an @name the message quotes or shows as code', () => {
+        const body = ['> @Claude suggested clamping here.', '```ts', '// @Lint bot: ignore', '```', 'I disagree, `@Claude review` aside.'].join('\n');
+        expect(mentionedAgents(body, OFFERED)).toEqual([]);
+        // Right after a code span is still a mention.
+        expect(mentionedAgents('Set `retries`@Claude', OFFERED)).toEqual(['claude']);
     });
 
     it('reads the @ the caret is in, spaces included, but not an address or one on an earlier line', () => {
@@ -26,6 +36,7 @@ describe('diff-viewer mentions', () => {
         expect(mentionQuery(text, text.length)).toEqual({ start: 7, query: 'Claude re' });
         expect(mentionQuery(text, 7)).toBeNull();
         expect(mentionQuery('ops@cla', 7)).toBeNull();
+        expect(mentionQuery('(@cla', 5)).toEqual({ start: 1, query: 'cla' });
         expect(mentionQuery('@Claude\nthanks', 14)).toBeNull();
     });
 

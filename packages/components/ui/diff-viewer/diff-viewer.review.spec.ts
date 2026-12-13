@@ -503,7 +503,7 @@ describe('DiffViewerComponent review threads', () => {
     template: `
         <ui-diff-viewer
             [oldText]="old" [newText]="next()" [threads]="threads()" [commentable]="commentable()" [currentUser]="user()"
-            [agents]="agents" [mode]="mode()" [markdownRenderer]="renderer()" [autoUnifiedBelow]="0"
+            [agents]="agents()" [mode]="mode()" [markdownRenderer]="renderer()" [autoUnifiedBelow]="0"
             (threadCreate)="events.push(['threadCreate', $event])"
             (messageCreate)="events.push(['messageCreate', $event])"
             (messageEdit)="events.push(['messageEdit', $event])"
@@ -522,7 +522,7 @@ class ReviewApp {
     readonly commentable = signal(true);
     readonly user = signal<DiffAuthor | undefined>(GIL);
     readonly mode = signal<DiffViewerMode>('unified');
-    readonly agents: readonly DiffAuthor[] = [BOT, GEMINI];
+    readonly agents = signal<readonly DiffAuthor[]>([BOT, GEMINI]);
     readonly renderer = signal<DiffViewerMarkdownRenderer | null>(null);
     readonly events: [string, unknown][] = [];
 }
@@ -929,8 +929,8 @@ describe('DiffViewerComponent agent mentions', () => {
         fixture.detectChanges();
         return field;
     };
-    const key = (fixture: ComponentFixture<unknown>, field: HTMLTextAreaElement, name: string, ctrlKey = false): void => {
-        field.dispatchEvent(new KeyboardEvent('keydown', { key: name, ctrlKey, bubbles: true, cancelable: true }));
+    const key = (fixture: ComponentFixture<unknown>, field: HTMLTextAreaElement, name: string, modifiers: KeyboardEventInit = {}): void => {
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: name, ...modifiers, bubbles: true, cancelable: true }));
         fixture.detectChanges();
     };
     const listed = (scope: Element | null): string[] =>
@@ -944,16 +944,20 @@ describe('DiffViewerComponent agent mentions', () => {
         const { fixture, root, events } = app();
         const people = (): HTMLElement | null => threadEl(root, 'people');
         press(fixture, people(), 'diff-viewer-reply');
+        await settled(fixture);
         // Narrowed by what follows the @; the list is a named listbox and the arrows' agent is announced.
         let field = type(fixture, people(), 'Could @rev');
         expect(listed(people())).toEqual(['Review bot']);
         expect(people()?.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toBe('Agents to mention');
         expect(status(people())).toBe('Review bot, 1 of 1');
-        // Escape closes the list, not the reply, and that @ stays closed as it is edited.
+        // Escape closes the list, not the reply; it stays closed as the name is typed on, and opens
+        // again once the query is erased back past where it was closed.
         key(fixture, field, 'Escape');
         expect([listed(people()), field.isConnected]).toEqual([[], true]);
-        type(fixture, people(), 'Could @re');
+        type(fixture, people(), 'Could @revi');
         expect(listed(people())).toEqual([]);
+        type(fixture, people(), 'Could @r');
+        expect(listed(people())).toEqual(['Review bot']);
 
         field = type(fixture, people(), 'Could you @');
         expect(listed(people())).toEqual(['Review bot', 'Gemini review']);
@@ -963,9 +967,9 @@ describe('DiffViewerComponent agent mentions', () => {
         expect(status(people())).toBe('Review bot, 1 of 2');
         key(fixture, field, 'ArrowUp');
         expect(status(people())).toBe('Gemini review, 2 of 2');
-        type(fixture, people(), 'Could you @g check this', 12);
+        type(fixture, people(), 'Could you @Gemi check this', 13);
         expect(status(people())).toBe('Gemini review, 1 of 1');
-        // Picked inside the text: the name replaces what was typed, one space after it, the caret past that.
+        // Picked inside a word: the name replaces the whole word, one space after it, the caret past that.
         key(fixture, field, 'Enter');
         await settled(fixture);
         expect([field.value, field.selectionStart, listed(people())]).toEqual(['Could you @Gemini review check this', 25, []]);
@@ -973,9 +977,40 @@ describe('DiffViewerComponent agent mentions', () => {
 
         // A person named with @ is text: only the agent is mentioned and asked, in a thread that had none.
         type(fixture, people(), `${field.value}, the rounding? cc @Dana Levi`);
-        key(fixture, field, 'Enter', true);
+        key(fixture, field, 'Enter', { ctrlKey: true });
         expect(events().filter(([name]) => name === 'messageCreate').map(([, e]) => (e as DiffMessageCreateEvent).message.mentions)).toEqual([['gemini']]);
         expect(requests(events).map((r) => [r.thread?.id, r.agent.id])).toEqual([['people', 'gemini']]);
+    });
+
+    /** UC-20 */
+    it('keeps the list to the @ at the caret and to the agents offered now', async () => {
+        const { fixture, root } = app();
+        const people = (): HTMLElement | null => threadEl(root, 'people');
+        press(fixture, people(), 'diff-viewer-reply');
+        await settled(fixture);
+        const field = type(fixture, people(), 'See @');
+        // The caret moved off the @ (Home): the list goes, and Enter is the field's again.
+        field.setSelectionRange(0, 0);
+        field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Home', bubbles: true }));
+        fixture.detectChanges();
+        expect(listed(people())).toEqual([]);
+        key(fixture, field, 'Enter');
+        expect(field.value).toBe('See @');
+
+        // The agent the arrows were on is withdrawn: the list holds the rest and Enter picks one of them.
+        type(fixture, people(), 'See @');
+        key(fixture, field, 'ArrowDown');
+        fixture.componentInstance.agents.set([BOT]);
+        fixture.detectChanges();
+        expect(status(people())).toBe('Review bot, 1 of 1');
+        // Shift+Tab leaves the field rather than picking, and Enter ending an IME composition is the IME's.
+        key(fixture, field, 'Tab', { shiftKey: true });
+        key(fixture, field, 'Enter', { isComposing: true });
+        await settled(fixture);
+        expect(field.value).toBe('See @');
+        key(fixture, field, 'Tab');
+        await settled(fixture);
+        expect(field.value).toBe('See @Review bot ');
     });
 
     /** T-15 */
@@ -990,7 +1025,7 @@ describe('DiffViewerComponent agent mentions', () => {
         // Posted with the list open, a name half typed is text, not a mention.
         type(fixture, composer(), `${field.value}why start at zero? cc @Rev`);
         expect(listed(composer())).toEqual(['Review bot']);
-        key(fixture, field, 'Enter', true);
+        key(fixture, field, 'Enter', { ctrlKey: true });
         const anchor = { side: 'new', startLine: 6, endLine: 6, text: '    let sum = 0;' };
         expect(events().map(([name, e]) => [name, (e as DiffThreadCreateEvent).message.mentions, (e as DiffAgentReplyRequest).agent?.id, (e as { anchor?: unknown }).anchor])).toEqual([
             ['threadCreate', ['gemini'], undefined, anchor],

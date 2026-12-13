@@ -21,6 +21,8 @@ import { mentionedAgents, mentionOptions, mentionQuery, type DiffMentionQuery } 
 
 /** Keys that move the caret without an input event. */
 const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+/** The rest of the word the caret is in, which a pick replaces with the name. */
+const WORD_TAIL = /^[\p{L}\p{N}_]*/u;
 
 /** What the reader posted: the text, trimmed, and the agents they mentioned. */
 export interface DiffComposerSubmit {
@@ -113,17 +115,23 @@ export class DiffViewerComposerComponent {
 
     /** The `@` the caret is in, as last seen. */
     private readonly mention = signal<DiffMentionQuery | null>(null);
-    /** Where the last mention picked or dismissed starts: that `@` lists nothing until a new one is typed. */
-    private readonly settledAt = signal(-1);
-    /** The option the arrows are on. */
-    protected readonly active = signal(0);
+    /**
+     * The mention last picked (its name) or dismissed (its query): its `@` lists nothing while what
+     * follows still starts with that, so typing on after a pick or Escape keeps the list shut, and
+     * erasing back past it opens it again.
+     */
+    private readonly settled = signal<DiffMentionQuery | null>(null);
+    /** The option the arrows are on, as last moved. */
+    private readonly moved = signal(0);
     protected readonly options = computed(() => {
         const mention = this.mention();
-        return mention && mention.start !== this.settledAt() ? mentionOptions(mention.query, this.agents()) : [];
+        return mention && !this.isSettled(mention) ? mentionOptions(mention.query, this.agents()) : [];
     });
+    /** The option the arrows are on, within the list even after `[agents]` shrank under it. */
+    protected readonly active = computed(() => Math.min(this.moved(), this.options().length - 1));
     protected readonly announced = computed(() => {
         const options = this.options();
-        const agent = options[this.active()];
+        const agent = options.at(this.active());
         return agent ? interpolate(this.t().mentionActive, { name: agent.name, index: this.active() + 1, total: options.length }) : '';
     });
     protected readonly classes = computed(() => cn('block min-w-0', this.class()));
@@ -148,33 +156,37 @@ export class DiffViewerComposerComponent {
         const field = event.target;
         if (!(field instanceof HTMLTextAreaElement)) return;
         const mention = mentionQuery(field.value, field.selectionEnd);
-        if (mention?.start !== this.mention()?.start || mention?.query !== this.mention()?.query) this.active.set(0);
-        if (mention === null || mention.start !== this.settledAt()) this.settledAt.set(-1);
+        if (mention?.start !== this.mention()?.start || mention?.query !== this.mention()?.query) this.moved.set(0);
         this.mention.set(mention);
     }
 
-    /** Arrows and Home/End move the caret without an input event. */
+    /** Arrows, Home/End and Page keys move the caret without an input event (Up/Down only when the list is shut). */
     protected onKeyup(event: KeyboardEvent): void {
-        if (MOVES.has(event.key) && this.options().length === 0) this.follow(event);
+        if (MOVES.has(event.key)) this.follow(event);
     }
 
-    /** Replace the `@` being typed with the agent's name and a space (unless one follows), the caret after both. */
+    /**
+     * Replace the `@` being typed, and the rest of the word the caret is in, with the agent's name
+     * and a space (unless one follows), the caret after both.
+     */
     protected pick(agent: DiffAuthor): void {
         const mention = this.mention();
+        const field = this.element.nativeElement.querySelector('textarea');
         if (!mention) return;
-        const text = this.value();
-        const rest = text.slice(mention.start + 1 + mention.query.length);
+        // The field's own text: the offsets came from it, and the model can trail it (IME composition).
+        const text = field?.value ?? this.value();
+        const after = text.slice(mention.start + 1 + mention.query.length);
+        const rest = after.slice(WORD_TAIL.exec(after)?.[0].length ?? 0);
         const inserted = /^\s/.test(rest) ? `@${agent.name}` : `@${agent.name} `;
         const caret = mention.start + `@${agent.name} `.length;
-        const next = text.slice(0, mention.start) + inserted + rest;
-        this.value.set(next);
-        this.settledAt.set(mention.start);
+        this.value.set(text.slice(0, mention.start) + inserted + rest);
+        this.settled.set({ start: mention.start, query: agent.name });
+        this.mention.set({ start: mention.start, query: `${agent.name} ` });
         // ui-textarea writes through ngModel, from a promise its render queues, and that write puts the
         // caret at the end: place it after the render and after that promise.
         afterNextRender(
             () =>
                 void Promise.resolve().then(() => {
-                    const field = this.element.nativeElement.querySelector('textarea');
                     field?.focus();
                     field?.setSelectionRange(caret, caret);
                 }),
@@ -190,6 +202,8 @@ export class DiffViewerComposerComponent {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
+        // A key that ends an IME composition is the IME's, not the list's or the form's.
+        if (event.isComposing) return;
         if (this.options().length > 0 && this.onListKey(event)) {
             event.preventDefault();
             event.stopPropagation();
@@ -206,21 +220,28 @@ export class DiffViewerComposerComponent {
         const count = this.options().length;
         switch (event.key) {
             case 'ArrowDown':
-                this.active.update((index) => (index + 1) % count);
+                this.moved.set((this.active() + 1) % count);
                 return true;
             case 'ArrowUp':
-                this.active.update((index) => (index - 1 + count) % count);
+                this.moved.set((this.active() - 1 + count) % count);
                 return true;
             case 'Enter':
             case 'Tab':
-                if (event.ctrlKey || event.metaKey) return false;
+                // Ctrl/⌘+Enter still posts, and Shift+Tab still leaves the field.
+                if (event.ctrlKey || event.metaKey || event.shiftKey) return false;
                 this.pick(this.options()[this.active()]);
                 return true;
             case 'Escape':
-                this.settledAt.set(this.mention()?.start ?? -1);
+                this.settled.set(this.mention());
                 return true;
             default:
                 return false;
         }
+    }
+
+    /** `mention` still continues the one last picked or dismissed at its `@`. */
+    private isSettled(mention: DiffMentionQuery): boolean {
+        const settled = this.settled();
+        return settled !== null && settled.start === mention.start && mention.query.toLowerCase().startsWith(settled.query.toLowerCase());
     }
 }

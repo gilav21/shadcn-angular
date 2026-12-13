@@ -1107,3 +1107,37 @@ the field. It only spares a phone's keyboard a hide-and-show, which no test here
 
 ⚠️ The portable leg fails 8 layout tests in `diff-viewer.review.spec.ts` on HEAD before this
 task too (jsdom has no layout); the new tests pass in both legs.
+
+### 2026-12-13 — review after task 5c, round 1 (implementation agent)
+
+Correction to the task 5c entry: its mutation run was 22 mutants, not 23 (21 killed).
+
+`/code-review high` on 8366cce1 found 3 important issues and 7 nits. All were checked against the
+code; all were real. Nine are fixed:
+
+1. Moving the caret off the `@` (Left/Right, Home/End) left the list open, so Enter picked an
+   agent instead of breaking the line. Fixed: every caret key re-reads the `@` at the caret.
+2. When `[agents]` shrank under the option the arrows were on, Enter picked nothing and threw.
+   Fixed: the active option is kept within the list.
+3. A name followed by punctuation outside a short ASCII set (the Arabic comma `،`, an
+   apostrophe, `**`) was not a mention. Fixed: a name ends where no letter or digit (any script)
+   follows. Likewise (nit 5), an `@` counts unless a letter or digit comes before it, so
+   `(@Claude` is a mention and `a@b` an address.
+4. (nit) After a pick or Escape the `@` stayed closed for good. Fixed: it stays closed while the
+   text after it continues the picked name or dismissed query; erasing back past it reopens the list.
+6. (nit) A pick with the caret inside a word kept the word's tail (`@Claude a`). Fixed: the
+   rest of the word goes too.
+7. (nit) Shift+Tab picked. Fixed: it leaves the field.
+8. (nit) Enter ending an IME composition picked. Fixed: composition keys are the IME's, and a
+   pick reads the field's own text.
+9. (nit) An `@name` in a quoted line, fenced code or inline code counted as a new mention.
+   Fixed: those do not count (a line walk, not one regex, which ESLint flagged as super-linear).
+10. (nit) ⚠️ Left: the options are native `<button>`s, not `ui-button`. `role="option"` and
+    `aria-selected` must sit on the element that is the option, and `ui-button` renders its
+    button inside its host. This is the same accepted pattern as the rich-text-editor's mention list.
+
+Tests: the reply test now picks inside a word and reopens after erasing. A new test covers the list
+following the caret, a shrinking `[agents]`, Shift+Tab and IME Enter. The unit tests gain the
+Arabic comma, emphasis, `(@`, and quotes and code. Mutation: 14 mutants, 13 killed. The survivor
+(a code span blanked to nothing rather than a space) only differs for a word glued to the span's
+backtick, such as ``the`x`@Claude``.
