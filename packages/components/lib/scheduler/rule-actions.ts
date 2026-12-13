@@ -316,9 +316,12 @@ function hookJobs<T>(transitions: RuleTransitions, change: SchedulerChange<T>, d
 /**
  * The instances a change makes worse, whose gates decide it (UC-28: the
  * fourth booking is refused): one holding an item that no instance of its
- * rule and key held before, or one without items (a gap) reaching time that
- * no gap of its rule and key covered. Taking an item out of a conflict, or a
- * conflict falling to a lower level, makes nothing worse, so it is never refused.
+ * rule and key held before; one over the same items that went further than
+ * every instance it grew from (past a further level edge, or further past the
+ * same one: a day lengthened over its blocking cap); or one without items (a
+ * gap) reaching time that no gap of its rule and key covered. Taking an item
+ * out of a conflict, or a conflict falling to a lower level, makes nothing
+ * worse, so it is never refused.
  */
 function gated(before: readonly SchedulerViolation[], after: readonly SchedulerViolation[]): SchedulerViolation[] {
     const earlier = new Map<string, SchedulerViolation[]>();
@@ -333,9 +336,32 @@ function gated(before: readonly SchedulerViolation[], after: readonly SchedulerV
 const groupOf = (violation: SchedulerViolation): string => JSON.stringify([violation.ruleId, violation.key]);
 
 function worse(violation: SchedulerViolation, earlier: readonly SchedulerViolation[]): boolean {
-    if (violation.occurrenceKeys.length > 0) return violation.occurrenceKeys.some(key => !earlier.some(held => held.occurrenceKeys.includes(key)));
+    if (violation.occurrenceKeys.length > 0) {
+        const grewFrom = earlier.filter(held => held.occurrenceKeys.some(key => violation.occurrenceKeys.includes(key)));
+        const added = violation.occurrenceKeys.some(key => !grewFrom.some(held => held.occurrenceKeys.includes(key)));
+        return added || grewFrom.every(held => further(violation, held));
+    }
     // Without items or a span, only a new instance is worse.
     return !earlier.some(held => held.occurrenceKeys.length === 0 && (within(held.range, violation.range) || held.instanceId === violation.instanceId));
+}
+
+const SEVERITY_RANK: Readonly<Record<SchedulerViolation['severity'], number>> = { info: 0, warning: 1, error: 2 };
+
+/**
+ * Whether `violation` went further than `held`, an instance of its rule and
+ * key over some of the same items. A measured level's direction is read from
+ * its value: at or over its edge, a higher edge (or a higher value past the
+ * same edge) is further; under it (a rest below 8 h), a lower one is. A
+ * violation without a measure is further only at a graver severity.
+ */
+function further(violation: SchedulerViolation, held: SchedulerViolation): boolean {
+    const { value, bound } = violation;
+    if (value === undefined || bound === undefined || held.value === undefined || held.bound === undefined) {
+        return SEVERITY_RANK[violation.severity] > SEVERITY_RANK[held.severity];
+    }
+    const up = value >= bound;
+    if (bound !== held.bound) return up ? bound > held.bound : bound < held.bound;
+    return up ? value > held.value : value < held.value;
 }
 
 const within = (outer: Interval | undefined, inner: Interval | undefined): boolean =>

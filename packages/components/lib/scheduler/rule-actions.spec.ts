@@ -6,7 +6,7 @@ import type { RuleActionContext, RuleActionError, RuleActionOptions, RuleGateCon
 import { validateSchedule } from './rules';
 import type { SchedulerRule, SchedulerViolation } from './rules';
 import { lockPast } from './rule-changes';
-import { concurrency, coverage } from './rules-builtin';
+import { concurrency, coverage, maxMinutesPerPeriod } from './rules-builtin';
 import { SCHEDULER_EVENT_ADAPTER } from './adapter';
 import type { SchedulerEvent } from './types';
 import { apptAdapter } from './__fixtures__/adapters';
@@ -155,6 +155,25 @@ describe('rule actions (T-32)', () => {
         const edit = (minutes: number): SchedulerChange<Appt> => ({ kind: 'update', before: [shift], after: [{ ...shift, end: shift.start + minutes * MINUTE }] });
         const gaps = await Promise.all([30, 120].map(minutes => applyWithRules([shift], edit(minutes), { ...options, rules: [staffed] })));
         expect(gaps.map(result => result.allowed)).toEqual([false, true]);
+        // A day lengthened past its blocking cap is worse though it holds the same visits, and so is a blocked day lengthened further;
+        // a day still under the cap, or a blocked one shortened, is not.
+        const longDay = maxMinutesPerPeriod<Appt>({ dimension: 'doctor', period: 'day', levels: [{ atLeast: 60, severity: 'warning', actions: ['mark'] }, { atLeast: 90, severity: 'error', actions: ['mark', 'block'] }] });
+        const morning = visit('d1', 'dr-d', 9, 0);
+        const resized = (minutes: number): Appt => visit('d2', 'dr-d', 11, 0, minutes);
+        const resize = (from: number, to: number): Promise<boolean> => applyWithRules([morning, resized(from)], { kind: 'update', before: [resized(from)], after: [resized(to)] }, { ...options, rules: [longDay] }).then(result => result.allowed);
+        expect(await Promise.all([resize(40, 50), resize(40, 70), resize(70, 80), resize(70, 50)])).toEqual([true, false, false, true]);
+        // Without a measure, the same visits are worse only at a graver severity: renaming a patient asks nothing, marking one urgent blocks.
+        const busyDay: SchedulerRule<Appt> = {
+            id: 'busy-day', check: ctx => {
+                const visits = ctx.occurrences.filter(o => o.item.doctor === 'dr-e');
+                const urgent = visits.some(o => o.item.patientName.startsWith('Urgent'));
+                return visits.length > 1 ? [ctx.violation({ occurrences: visits, instanceId: 'busy-day', severity: urgent ? 'error' : 'warning', actions: [urgent ? 'block' : 'confirm'], message: 'dr-e is busy' })] : [];
+            },
+        };
+        const eDay = [visit('e1', 'dr-e', 9, 0), visit('e2', 'dr-e', 10, 0)];
+        const renamePatient = (patientName: string): Promise<boolean> => applyWithRules(eDay, { kind: 'update', before: [eDay[0]], after: [{ ...eDay[0], patientName }] }, { ...askOnce, rules: [busyDay] }).then(result => result.allowed);
+        questions.length = 0;
+        expect([await renamePatient('Patient E'), await renamePatient('Urgent E'), questions]).toEqual([true, false, []]);
         // An instance with neither items nor a span is worse only when it starts.
         const budget: SchedulerRule<Appt> = { id: 'budget', check: ctx => (ctx.occurrences.length > 4 ? [ctx.violation({ actions: ['block'], instanceId: 'budget' })] : []) };
         const visits = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].map((id, index) => visit(id, 'dr-c', 8 + index, 0));

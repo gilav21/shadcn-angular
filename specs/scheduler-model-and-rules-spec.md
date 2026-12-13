@@ -2864,3 +2864,15 @@ fields the adapter does not map.
   refused. It is then named by its first start.
 - The `toOccurrences` cap is documented as applying to recurring occurrences
   only.
+
+**Round 42: item 8 of "Pre-existing, left open" is fixed.** `worse()` was
+new on this branch, so the gap was this branch's own. An instance over the
+same items is worse when it went further than every instance it grew from:
+- past a further level edge, or further past the same edge, with the
+  direction read from its value (at or over its edge, higher is further;
+  under it, lower is);
+- for a violation without a measure, at a graver severity.
+
+So a day lengthened past its blocking cap, or a blocked day lengthened
+further, is gated. A shortened day, or a renamed patient in a busy day, is
+not.
