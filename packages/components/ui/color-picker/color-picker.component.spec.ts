@@ -790,6 +790,26 @@ describe('ColorPickerComponent', () => {
             bound.detectChanges();
             await bound.whenStable();
             expect([bound.componentInstance.currentColor(), bound.componentInstance.value(), boundEmitted]).toEqual(['#ff0000', '#ff0000', []]);
+            // A parent that answers a pick with its own colour, then later writes the picked one, is applied both times.
+            const snap = bound.componentInstance.value.subscribe((value: string) => {
+                if (value === '#00ff00') bound.componentRef.setInput('value', '#0000ff');
+            });
+            bound.componentInstance.selectPreset('#00ff00');
+            bound.detectChanges();
+            await bound.whenStable();
+            snap.unsubscribe();
+            expect(bound.componentInstance.currentColor()).toBe('#0000ff');
+            bound.componentRef.setInput('value', '#00ff00');
+            bound.detectChanges();
+            await bound.whenStable();
+            expect(bound.componentInstance.currentColor()).toBe('#00ff00');
+            // A later value that is no colour leaves green shown but held no more: re-picking green reaches the parent.
+            bound.componentRef.setInput('value', '#00ff0g');
+            bound.detectChanges();
+            await bound.whenStable();
+            bound.componentInstance.selectPreset('#00ff00');
+            await bound.whenStable();
+            expect([bound.componentInstance.currentColor(), bound.componentInstance.value(), boundEmitted]).toEqual(['#00ff00', '#00ff00', ['#00ff00', '#00ff00']]);
             // A bound black is held too: re-picking it changes nothing.
             const boundBlack = TestBed.createComponent(ColorPickerComponent);
             const blackEmitted: string[] = [];
@@ -842,6 +862,8 @@ describe('ColorPickerComponent', () => {
                 picker => { picker.setCompareSlot('b'); picker.onHexInput('#ffffff'); },
                 // A form reset (null) leaves red shown and held no more: re-picking red is a choice, after each reset.
                 picker => { picker.writeValue('#ff0000'); picker.writeValue(null); picker.selectPreset('#ff0000'); },
+                // So does a value the form writes that is no colour.
+                picker => { picker.writeValue('#ff0000'); picker.writeValue('reddish'); picker.selectPreset('#ff0000'); },
             ];
             const chosen: string[][] = [];
             for (const edit of edits) {
@@ -856,7 +878,7 @@ describe('ColorPickerComponent', () => {
                 await fresh.whenStable();
                 chosen.push(seen);
             }
-            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], [], [], ['#000000'], [], ['#00000080'], ['#ffffff'], ['#ff0000', '#ff0000']]);
+            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], [], [], ['#000000'], [], ['#00000080'], ['#ffffff'], ['#ff0000', '#ff0000'], ['#ff0000', '#ff0000']]);
         });
 
         it('does not echo a written value back through onChange or colorChange, but still emits a later user pick', async () => {

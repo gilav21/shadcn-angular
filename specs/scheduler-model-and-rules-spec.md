@@ -2976,3 +2976,12 @@ not.
   two-way `value` cleared by the parent (the choice now reaches it) and a
   colour written by a FormControl before the first change detection (the
   value effect's first '' is the model default, not a clear).
+
+### Review round 49 (2026-12-13)
+
+- Colour picker: a value the picker cannot parse, bound or written through `writeValue`, now releases the colour shown,
+  as a reset does. Before, re-picking it reported nothing and the form kept the bad value.
+- Colour picker: the picker's own echo is consumed by the next value written, whatever it is. A parent that answers a
+  pick with its own colour no longer leaves a stale echo that would later swallow its write of the picked colour.
+- Left as designed (pre-existing): on creation the picker writes its starting black into a `''` `[(value)]`. `value` is
+  documented to track the colour shown on every change so the two cannot drift; `colorChange` stays silent for it.

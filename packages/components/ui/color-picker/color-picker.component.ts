@@ -807,16 +807,20 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     private onValueWritten(written: string): void {
         const first = !this.valueEffectRan;
         this.valueEffectRan = true;
-        if (written !== '' && written === this.echoedColor) {
-            this.echoedColor = null;
-            return;
-        }
+        // Consumed whatever was written: a parent's write in the same tick replaces the echo, and a stale echo would
+        // later swallow that parent writing the same colour.
+        const echo = this.echoedColor;
+        this.echoedColor = null;
+        if (written !== '' && written === echo) return;
         if (!written) {
             if (!first) this.heldColor = null;
             return;
         }
         const parsed = parseColor(written);
-        if (!parsed) return;
+        if (!parsed) {
+            this.heldColor = null;
+            return;
+        }
         if (written !== this.currentColor()) {
             this.applyRgba(parsed);
             this.suppressedColor = this.currentColor();
@@ -838,7 +842,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
      * `ControlValueAccessor` hook — accepts any CSS colour string. The picker
      * has no blank state, so `null` and an empty string (a form reset) leave the
      * colour shown, but the field holds it no more: choosing it again emits it.
-     * Unparseable values are ignored.
+     * An unparseable value is not applied, and releases the colour shown the same way.
      *
      * The applied value is **not** echoed: it is marked programmatic, so the
      * colour effect skips {@link colorChange} and the registered `onChange` for
@@ -851,7 +855,10 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
             return;
         }
         const parsed = parseColor(value);
-        if (!parsed) return;
+        if (!parsed) {
+            this.heldColor = null;
+            return;
+        }
         const previous = this.currentColor();
         this.applyRgba(parsed);
         this.heldColor = this.currentColor();
