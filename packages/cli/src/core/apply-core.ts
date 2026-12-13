@@ -39,6 +39,8 @@ export interface AddonInfo {
     readonly selector: string;
     /** Whether `apply` wires the addon into templates or only reports its import. */
     readonly kind: AddonAttachKind;
+    /** For an import-only addon: how to use the symbol (`attach.snippet`), as the manifest wrote it. */
+    readonly usage?: string;
     readonly symbol: string;
     readonly module: string;
     readonly requiresBaseFiles: readonly string[];
@@ -80,6 +82,7 @@ export function resolveAddonInfo(addonName: string, uiAlias: string, prefix: str
     }
     return {
         kind: attachKind(addonName, entry.attach.kind),
+        usage: entry.attach.snippet,
         name: addonName as ComponentName,
         parent: entry.parent,
         tag: `${prefix}-${entry.parent}`,
@@ -260,10 +263,13 @@ export interface ApplyCoreResult {
 
 /**
  * Manual wiring: the import line, plus for a directive addon the attribute
- * (`selector`) to put on the base tag (`tag`). An import-only addon has neither.
+ * (`selector`) to put on the base tag (`tag`). An import-only addon has neither,
+ * and may say how to use the symbol (`usage`).
  */
 export interface ApplySnippet {
     readonly import: string;
+    /** Import-only addons that declare it: how to use the symbol once imported. */
+    readonly usage?: string;
     readonly selector?: string;
     readonly tag?: string;
 }
@@ -282,7 +288,7 @@ export async function applyCore(
     // An import-only addon's selector is no attribute: handing it out with the
     // tag would invite the very template edit apply refuses to make.
     const snippet: ApplySnippet = addon.kind === 'import'
-        ? { import: addonImportLine(addon) }
+        ? { import: addonImportLine(addon), ...(addon.usage === undefined ? {} : { usage: addon.usage }) }
         : { import: addonImportLine(addon), selector: addon.selector, tag: addon.tag };
     let installed = false;
     let mergeReport = emptyMergeReport();

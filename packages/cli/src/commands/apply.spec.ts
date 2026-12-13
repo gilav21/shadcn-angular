@@ -10,6 +10,7 @@ import { performInstall, type InstallFailure } from '../core/install.js';
 import { getDefaultConfig } from '../utils/config.js';
 import { emptyMergeReport, type MergeReport } from '../core/merge.js';
 import type { ApplyOptions } from '../core/apply-wire.js';
+import { registry, type ComponentDefinition } from '../registry/index.js';
 
 const { spinner } = vi.hoisted(() => {
     const s = { start: vi.fn(), succeed: vi.fn(), fail: vi.fn() };
@@ -199,6 +200,24 @@ describe('apply', () => {
         expect(await read(file)).toBe(original);
         expect(out()).toContain("import { GITHUB_REVIEW_FORMAT } from '@/components/ui/diff-viewer/addons/github';");
         expect(out()).toContain('diff-viewer/github is not wired into components; ignoring: ReviewComponent, --all');
+    });
+
+    it('prints how to use an import-only directive, escaping control characters from the manifest', async () => {
+        await scaffold();
+        const mutable = registry as unknown as Record<string, ComponentDefinition>;
+        const key = 'infinite-canvas/node-editor-context-menu';
+        const real = registry[key];
+        const usage = real.attach?.snippet ?? '';
+        mutable[key] = { ...real, attach: { import: real.attach?.import ?? '', selector: real.attach?.selector ?? '', kind: 'import', snippet: `${usage}\u001b[2J` } };
+        try {
+            await apply(key, [], { ...OPTS, yes: true });
+        } finally {
+            mutable[key] = real;
+        }
+
+        expect(out()).toContain('import { NodeEditorContextMenuDirective } from');
+        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
+        expect(out()).not.toContain('\u001b');
     });
 
     it('warns that --scan ignores the named component(s) and scans instead', async () => {

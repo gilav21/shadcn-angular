@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { registry, CATEGORIES, isComponentName, type ComponentName } from './index.js';
+import { parseAttachSymbol } from '../core/apply-wire.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -237,6 +238,18 @@ describe('addon attach kind matches what the addon ships', () => {
       const shipped = [def.files, ...(def.dependencies ?? []).filter(isComponentName).map(d => registry[d].files)].flat();
       const isDirective = declaredSelectors(shipped).some(s => wirable.includes(s));
       expect(attach.kind === 'import', `${def.name}: attach.kind`).toBe(!isDirective);
+    }
+  });
+
+  it('tells the consumer how to use an import-only addon whose symbol is a component or directive', () => {
+    for (const def of Object.values(registry)) {
+      if (def.attach?.kind !== 'import') continue;
+      const symbol = parseAttachSymbol(def.attach.import);
+      const declaring = def.files.filter(f => f.endsWith('.ts'))
+        .map(f => fs.readFileSync(path.join(REPO_ROOT, 'packages/components/ui', f), 'utf-8'))
+        .find(src => src.includes(`export class ${symbol} `));
+      const isAngularClass = declaring !== undefined && /@(?:Component|Directive)\(/.test(declaring);
+      expect(Boolean(def.attach.snippet), `${def.name}: attach.snippet`).toBe(isAngularClass);
     }
   });
 });

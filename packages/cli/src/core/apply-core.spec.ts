@@ -157,6 +157,10 @@ export class ReviewComponent {
     expect(result).toMatchObject({ kind: 'import', installed: true, targets: [], totalWired: 0 });
     // No selector/tag: they would read as "put GITHUB_REVIEW_FORMAT on <ui-diff-viewer>".
     expect(result.snippet).toEqual({ import: "import { GITHUB_REVIEW_FORMAT } from '@/components/ui/diff-viewer/addons/github';" });
+
+    // A component or directive addon also says where it goes, for the agent to act on.
+    const directive = await applyCore('infinite-canvas/node-editor-context-menu', [], { branch: 'master', dryRun: true }, dir, getDefaultConfig());
+    expect(directive.snippet.usage).toContain('[uiNodeEditorContextMenu]="menu" on <ui-node-editor>');
   });
 });
 

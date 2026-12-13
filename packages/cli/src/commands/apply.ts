@@ -7,6 +7,7 @@ import prompts from 'prompts';
 import { getConfig, getPrefix, type Config } from '../utils/config.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
 import { performInstall } from '../core/install.js';
+import { printable } from '../registry/load.js';
 import { resolveTestInstall } from '../utils/test-runner.js';
 import { reportMergeSummary, printUnchecked, printFailures, exitIfIncomplete, type RunOutcome } from './merge-report.js';
 import {
@@ -120,6 +121,7 @@ function printImportOnly(addon: AddonInfo, components: string[], options: ApplyO
     }
     console.log(`\n${addon.name} is imported where you use it — apply edits no template or imports[]. Add:`);
     console.log(chalk.cyan(`  ${addonImportLine(addon)}`));
+    if (addon.usage) console.log(chalk.dim(`  // ${printable(addon.usage)}`));
 }
 
 /** Choose the instances to wire in one component (flag / single / interactive / snippet). */

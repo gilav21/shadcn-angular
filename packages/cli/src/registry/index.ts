@@ -66,8 +66,10 @@ export interface AddonAttach {
    */
   readonly kind?: AddonAttachKind;
   /**
-   * Optional override for the paste-snippet shown when `apply` can't safely
-   * auto-edit. Defaults to a snippet derived from `import` + `selector`.
+   * For `kind: 'import'`: how to use the imported symbol, shown by `apply`
+   * after the import line (e.g. which `imports[]` it joins and where its tag
+   * goes). Plain text; control characters are escaped before printing.
+   * Unused for directive addons.
    */
   readonly snippet?: string;
 }
@@ -2140,6 +2142,7 @@ export const registry = defineRegistry({
       import: "NodeEditorContextMenuDirective from './ui/infinite-canvas/addons/node-editor-context-menu'",
       selector: 'uiNodeEditorContextMenu',
       kind: 'import',
+      snippet: 'add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>',
     },
   },
   'infinite-canvas/node-editor-groups': {
@@ -2156,6 +2159,7 @@ export const registry = defineRegistry({
       import: "NodeEditorGroupsComponent from './ui/infinite-canvas/addons/node-editor-groups'",
       selector: 'ui-node-editor-groups',
       kind: 'import',
+      snippet: 'add NodeEditorGroupsComponent to @Component imports, then place <ui-node-editor-groups> inside <ui-node-editor>',
     },
   },
   'infinite-canvas/node-editor-history': {
@@ -2172,6 +2176,7 @@ export const registry = defineRegistry({
       import: "NodeEditorHistoryComponent from './ui/infinite-canvas/addons/node-editor-history'",
       selector: 'ui-node-editor-history',
       kind: 'import',
+      snippet: 'add NodeEditorHistoryComponent to @Component imports, then place <ui-node-editor-history> in your template',
     },
   },
   'infinite-canvas/node-editor-layout': {
@@ -2203,6 +2208,7 @@ export const registry = defineRegistry({
       import: "NodeEditorMinimapComponent from './ui/infinite-canvas/addons/node-editor-minimap'",
       selector: 'ui-node-editor-minimap',
       kind: 'import',
+      snippet: 'add NodeEditorMinimapComponent to @Component imports, then place <ui-node-editor-minimap> in your template',
     },
   },
   'infinite-canvas/node-editor-palette': {
@@ -2219,6 +2225,7 @@ export const registry = defineRegistry({
       import: "NodeEditorPaletteComponent from './ui/infinite-canvas/addons/node-editor-palette'",
       selector: 'ui-node-editor-palette',
       kind: 'import',
+      snippet: 'add NodeEditorPaletteComponent to @Component imports, then place <ui-node-editor-palette> in your template',
     },
   },
   'infinite-canvas/node-editor-problems': {
@@ -2235,6 +2242,7 @@ export const registry = defineRegistry({
       import: "NodeEditorProblemsComponent from './ui/infinite-canvas/addons/node-editor-problems'",
       selector: 'ui-node-editor-problems',
       kind: 'import',
+      snippet: 'add NodeEditorProblemsComponent to @Component imports, then place <ui-node-editor-problems> in your template',
     },
   },
   'infinite-canvas/node-editor': {
@@ -2251,6 +2259,7 @@ export const registry = defineRegistry({
       import: "NodeEditorComponent from './ui/infinite-canvas/addons/node-editor'",
       selector: 'ui-node-editor',
       kind: 'import',
+      snippet: 'add NodeEditorComponent to @Component imports, then place <ui-node-editor> in your template',
     },
     addons: ['infinite-canvas/node-editor-stdlib', 'infinite-canvas/node-editor-text-output', 'infinite-canvas/node-editor-context-menu', 'infinite-canvas/node-editor-groups', 'infinite-canvas/node-editor-subgraph', 'infinite-canvas/node-editor-history', 'infinite-canvas/node-editor-layout', 'infinite-canvas/node-editor-minimap', 'infinite-canvas/node-editor-palette', 'infinite-canvas/node-editor-problems'],
   },
