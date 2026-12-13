@@ -7011,7 +7011,7 @@
             {
               "name": "suggestionAccept",
               "type": "DiffSuggestionAcceptEvent",
-              "description": "Accept was pressed on the actionable suggestion; carries the whole new text with it applied."
+              "description": "Accept was pressed on the actionable suggestion; carries the whole new text with it applied. Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so Accept is not offered."
             },
             {
               "name": "suggestionDecline",
@@ -7144,7 +7144,7 @@
             {
               "name": "placeholder",
               "type": "string",
-              "description": "",
+              "description": "Hint shown in the empty text field.",
               "default": "''"
             },
             {
@@ -7310,6 +7310,12 @@
               "default": "false"
             },
             {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes merged onto the message.",
+              "default": "''"
+            },
+            {
               "name": "editing",
               "type": "boolean",
               "description": "The message is open in the editor.",
@@ -7324,7 +7330,7 @@
             {
               "name": "message",
               "type": "DiffMessage",
-              "description": "",
+              "description": "The message to show.",
               "required": true
             },
             {
@@ -7350,7 +7356,7 @@
             {
               "name": "editCancelled",
               "type": "void",
-              "description": ""
+              "description": "The edit was cancelled."
             },
             {
               "name": "edited",

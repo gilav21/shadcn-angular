@@ -50,7 +50,7 @@
           (replyTo)="openReply(message)"
           (editStarted)="editing.set(message.id)"
           (edited)="saveEdit(message, $event)"
-          (editCancelled)="editing.set(null)"
+          (editCancelled)="closeEdit(message)"
           (removed)="context().remove(message)"
         />
       }
@@ -58,16 +58,19 @@
     @if (context().canWrite) {
       <div data-slot="diff-viewer-thread-actions" class="diff-thread-actions flex flex-wrap items-center gap-2">
         @if (context().suggestion) {
-          <span class="inline-flex" [uiTooltip]="canAccept() ? '' : t().suggestionStale">
+          @if (context().acceptBlock !== 'no-text') {
             <ui-button
               data-slot="diff-viewer-accept"
               variant="outline"
               size="sm"
               class="border-[color-mix(in_oklab,var(--_sev-resolved)_55%,var(--border))] bg-[color-mix(in_oklab,var(--_sev-resolved)_8%,var(--background))] text-[color-mix(in_oklab,var(--_sev-resolved)_70%,var(--foreground))] pointer-coarse:min-h-11"
-              [disabled]="!canAccept()"
+              [disabled]="acceptReason() !== ''"
               (click)="context().accept()"
             ><ui-icon name="check" size="xs" aria-hidden="true" />{{ t().acceptSuggestion }}</ui-button>
-          </span>
+            @if (acceptReason()) {
+              <span data-slot="diff-viewer-accept-reason" class="text-xs text-muted-foreground">{{ acceptReason() }}</span>
+            }
+          }
           <ui-button data-slot="diff-viewer-decline" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().decline()">{{ t().declineSuggestion }}</ui-button>
         }
         @if (resolved()) {

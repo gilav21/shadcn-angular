@@ -581,7 +581,7 @@ either way.
   actionable (the lib's reading of T-2, still flagged for the owner).
 - `suggestionAccept {thread, message, text}`: `text` is `applySuggestion(newText, thread)`,
   the whole new side patched (computed on first read, cached per thread and text).
-  `suggestionDecline {thread, message}`. Accept is disabled, with a tooltip, when the
+  `suggestionDecline {thread, message}`. Accept is disabled, with the reason beside it, when the
   suggestion no longer applies to the text on screen (outdated thread, old side, the
   anchored lines changed).
 - D13: Accept is an outline button with a green (`--diff-thread-resolved`) border, tint and
@@ -591,3 +591,31 @@ either way.
 Tests: 4 (T-9 and UC-19, the colours checked as computed style). Mutation: 7 mutants, 6
 killed. The survivor (Accept's `variant="default"`) is equivalent: the class overrides the
 variant's background, border and text.
+
+### 2026-12-13 — review after tasks 3–7, round 1 (implementation agent)
+
+`/code-review high` on the diff against 42ecfb5f found 9 issues. All 9 were checked against the code, and all were real:
+
+1. A thread arriving on a changed line folded back what the reader had expanded: `runs` had no
+   content equality, so the new array reset `expansions`. Fixed: `runs` compares by content.
+2. With only `[diff]`, Accept patched the text joined from the rows, which can be wrong when rows
+   are collapsed or the line endings differ. Fixed: there is no text to patch, so Accept is not
+   offered (Decline stays).
+3. A line inside a consumer's `collapsed` row mapped to no row. Fixed: `rowIndex` maps the `count`
+   lines it hides.
+4. A negative or fractional line was counted from the end of the side by `at()`. Fixed: such a
+   line maps to no row, and `lineMarks` goes through `anchorRows`.
+5. An old-side suggestion was disabled with the "no longer applies" reason. Fixed: it has its own
+   reason. The reason is now visible text next to the disabled button
+   (`diff-viewer-accept-reason`), not a tooltip, because a disabled button cannot take focus.
+6. Focus fell to the page when an action removed the pressed control (Resolve, Reopen, Delete,
+   and Save or Cancel in the editor). Fixed: once the app's update renders, the thread moves focus
+   to Resolve, Reopen, Show or Reply. After an edit closes, focus goes to that message's Edit
+   button. A control that lost focus some other way (the reader clicked away) is left alone.
+7. When every thread was resolved, the screen-reader count was empty. Fixed: it says "0 open".
+8. The message component had no `class` input. Fixed.
+9. JSDoc was missing on `message`, `editCancelled` and the composer's `placeholder`. Fixed.
+
+Tests: the existing tests gained one input class each, with no new test, except for the anchors cases. Mutation: 12 mutants,
+11 killed. The survivor is the message's `class` input, which the viewer never sets (it is a house
+convention, kept for projection in task 11).

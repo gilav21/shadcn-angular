@@ -18,16 +18,26 @@ export interface DiffAnchorRows {
     readonly end: number;
 }
 
-/** Index the rows of a diff by their line numbers on each side. */
+/**
+ * Index the rows of a diff by their line numbers on each side. A `collapsed` row (a consumer's
+ * placeholder in a precomputed diff) stands for `count` lines from its first, so every line it
+ * hides maps to it.
+ */
 export function rowIndex(rows: readonly DiffRow[]): DiffRowIndex {
     const old: number[] = [];
     const next: number[] = [];
     rows.forEach((row, i) => {
-        if (row.oldNo !== undefined) old[row.oldNo] = i;
-        if (row.newNo !== undefined) next[row.newNo] = i;
+        const span = row.kind === 'collapsed' ? Math.max(row.count ?? 1, 1) : 1;
+        for (let n = 0; n < span; n++) {
+            if (row.oldNo !== undefined) old[row.oldNo + n] = i;
+            if (row.newNo !== undefined) next[row.newNo + n] = i;
+        }
     });
     return { old, new: next };
 }
+
+/** A whole 1-based line number: `at()` would count a negative one from the end, and truncate a fraction. */
+const isLine = (line: number): boolean => Number.isInteger(line) && line >= 1;
 
 /**
  * The rows showing `anchor`'s lines, or `undefined` when its first line is not in the text
@@ -35,10 +45,11 @@ export function rowIndex(rows: readonly DiffRow[]): DiffRowIndex {
  */
 export function anchorRows(index: DiffRowIndex, anchor: Pick<DiffAnchor, 'side' | 'startLine' | 'endLine'>): DiffAnchorRows | undefined {
     const lines = index[anchor.side];
+    if (!isLine(anchor.startLine)) return undefined;
     const start = lines.at(anchor.startLine);
     if (start === undefined) return undefined;
-    const last = Math.min(Math.max(anchor.endLine, anchor.startLine), lines.length - 1);
-    return { start, end: lines.at(last) ?? start };
+    const end = isLine(anchor.endLine) ? Math.min(Math.max(anchor.endLine, anchor.startLine), lines.length - 1) : anchor.startLine;
+    return { start, end: lines.at(end) ?? start };
 }
 
 /**
@@ -79,12 +90,14 @@ export function lineMarks(index: DiffRowIndex, threads: readonly DiffThread[]): 
     const marks = new Map<string, DiffLineMark>();
     for (const thread of threads) {
         if (thread.outdated) continue;
-        const { side, startLine, endLine } = thread.anchor;
+        const rows = anchorRows(index, thread.anchor);
+        if (!rows) continue;
+        const { side, startLine } = thread.anchor;
         const lines = index[side];
         const mark: DiffLineMark = thread.state === 'resolved' ? 'resolved' : (thread.severity ?? 'none');
         // By line number, not by row range: a row between two anchored lines may hold only the other side.
-        for (let n = Math.max(startLine, 1); n <= Math.min(endLine, lines.length - 1); n++) {
-            const key = markKey(lines[n], side);
+        for (let n = startLine, row = lines.at(n); row !== undefined && row <= rows.end; n++, row = lines.at(n)) {
+            const key = markKey(row, side);
             marks.set(key, urgentMark(marks.get(key), mark) ?? mark);
         }
     }

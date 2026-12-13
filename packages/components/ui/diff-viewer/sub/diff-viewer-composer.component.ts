@@ -57,6 +57,7 @@ export class DiffViewerComposerComponent {
     readonly value = input('');
     /** The accessible name of the text field. */
     readonly label = input.required<string>();
+    /** Hint shown in the empty text field. */
     readonly placeholder = input('');
     /** The post button's text. */
     readonly submitLabel = input.required<string>();

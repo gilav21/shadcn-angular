@@ -2,7 +2,9 @@ import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
+import { computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
+import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import type {
     DiffAgentReplyRequest,
@@ -221,6 +223,16 @@ describe('DiffViewerComponent review threads', () => {
         // Context stays around it, and the rest still folds.
         expect(sequence(root)).toContain(`${long[26].trim()} | ${long[26].trim()}`);
         expect(root.querySelectorAll('[data-slot="diff-viewer-collapsed"]')).toHaveLength(2);
+
+        // What the reader expanded stays expanded when a thread on a changed line comes in.
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand"] button, button[data-slot="diff-viewer-expand"]')?.click();
+        fixture.detectChanges();
+        const expanded = sequence(root).filter((entry) => !entry.startsWith('#'));
+        const onChange: DiffThread = { ...PEOPLE, id: 'top', anchor: { side: 'new', startLine: 1, endLine: 1, text: changed[0] } };
+        fixture.componentRef.setInput('threads', [onUnchanged, onChange]);
+        fixture.detectChanges();
+        expect(sequence(root).filter((entry) => !entry.startsWith('#'))).toEqual(expanded);
+        expect(expanded.length).toBeGreaterThan(14);
     });
 
     /** T-8 */
@@ -346,6 +358,11 @@ describe('DiffViewerComponent review threads', () => {
         const counts = root.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-counts"]');
         expect(counts?.querySelector('.sr-only')?.textContent).toBe('Open threads: Error 1, Warning 1, Other 1');
         expect(counts?.querySelector('[data-slot="diff-viewer-open-threads"]')?.textContent?.trim()).toBe('3 open');
+
+        // Every thread resolved: the count still says so to a screen reader.
+        fixture.componentRef.setInput('threads', [CLEAR]);
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="diff-viewer-thread-counts"] .sr-only')?.textContent).toBe('0 open');
     });
 
     it('folds a resolved thread to its header until Show, and shows an outdated thread with the code it was written on', () => {
@@ -481,10 +498,22 @@ describe('DiffViewerComponent review actions (controlled)', () => {
     });
 
     /** T-6 */
-    it('resolves and reopens through the app, never by itself', () => {
+    it('resolves and reopens through the app, never by itself, and keeps focus in the thread when it folds', async () => {
         const { fixture, root, events } = app();
+        threadEl(root, 'people')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-resolve"] button')?.focus();
         press(fixture, threadEl(root, 'people'), 'diff-viewer-resolve');
         expect(threadEl(root, 'people')?.dataset['state']).toBe('open');
+        // The app resolves it: Resolve is gone, and focus moves to the folded thread's Show button.
+        fixture.componentInstance.threads.set(REVIEW.map((thread) => (thread.id === 'people' ? { ...thread, state: 'resolved' as const } : thread)));
+        await settled(fixture);
+        expect(document.activeElement).toBe(threadEl(root, 'people')?.querySelector('[data-slot="diff-viewer-thread-toggle"] button'));
+        // The reader clicks away onto page text: later updates leave focus where the reader put it.
+        (document.activeElement as HTMLElement).blur();
+        fixture.componentInstance.threads.set(fixture.componentInstance.threads().map((thread) => ({ ...thread })));
+        await settled(fixture);
+        expect(document.activeElement).toBe(document.body);
+        fixture.componentInstance.threads.set(REVIEW);
+        fixture.detectChanges();
         press(fixture, threadEl(root, 'clear'), 'diff-viewer-thread-toggle');
         press(fixture, threadEl(root, 'clear'), 'diff-viewer-reopen');
         expect(events().map(([name, event]) => [name, (event as DiffThreadResolveEvent).thread.id, (event as DiffThreadResolveEvent).state])).toEqual([
@@ -506,6 +535,9 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         await settled(fixture);
         expect(own?.querySelector('textarea')?.value).toBe('Good catch, applying it.');
         write(fixture, own, 'Good catch, applied in 3f2c.');
+        await settled(fixture);
+        // The editor closes: focus goes back to the message's Edit button.
+        expect(document.activeElement).toBe(own?.querySelector('[data-slot="diff-viewer-edit"] button'));
         press(fixture, own, 'diff-viewer-delete');
         expect(events().map(([name, event]) => [name, (event as DiffMessageEditEvent).message.id, (event as DiffMessageEditEvent).body])).toEqual([
             ['messageEdit', 'd4', 'Good catch, applied in 3f2c.'],
@@ -635,12 +667,31 @@ describe('DiffViewerComponent suggestions', () => {
         expect(threadEl(root, 'discount')?.querySelector('[data-slot="diff-viewer-accept"]')).toBeNull();
     });
 
-    it('disables Accept when the suggestion no longer applies to the text on screen', () => {
+    it('disables Accept and says why when the suggestion cannot apply, and offers none without the texts', () => {
+        const en = DIFF_VIEWER_LOCALES['en'];
         const { fixture, root } = app();
+        const blocked = (): [boolean | undefined, string | undefined] => {
+            const thread = threadEl(root, 'discount');
+            return [
+                thread?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-accept"] button')?.disabled,
+                thread?.querySelector('[data-slot="diff-viewer-accept-reason"]')?.textContent?.trim(),
+            ];
+        };
+        expect(blocked()).toEqual([false, undefined]);
         fixture.componentInstance.next.set(CART_NEW.replace('(1 - line.discount)', '(1 - line.rebate)'));
         fixture.detectChanges();
-        const accept = threadEl(root, 'discount')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-accept"] button');
-        expect(accept?.disabled).toBe(true);
+        expect(blocked()).toEqual([true, en.suggestionStale]);
+        // A suggestion on the old side would patch the text that is gone.
+        fixture.componentInstance.next.set(CART_NEW);
+        fixture.componentInstance.threads.set([{ ...DISCOUNT, anchor: { side: 'old', startLine: 8, endLine: 8, text: 'sum += line.quantity * line.unitPrice;' } }]);
+        fixture.detectChanges();
+        expect(blocked()).toEqual([true, en.suggestionOldSide]);
+
+        // A precomputed diff carries rows, not the file: there is no text to patch, so no Accept, but Decline stays.
+        const fromDiff = create({ diff: computeTextDiff(CART_OLD, CART_NEW), threads: [DISCOUNT], commentable: true, currentUser: GIL });
+        const thread = threadEl(fromDiff.nativeElement as HTMLElement, 'discount');
+        expect(thread?.querySelector('[data-slot="diff-viewer-accept"]')).toBeNull();
+        expect(thread?.querySelector('[data-slot="diff-viewer-decline"]')).not.toBeNull();
     });
 
     /** UC-19, D13 */

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, type Templ
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import type { DiffAnchor, DiffMessage } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
+import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
@@ -32,7 +33,7 @@ import { DiffViewerComposerComponent } from './diff-viewer-composer.component';
     templateUrl: './diff-viewer-message.component.html',
     styleUrl: './diff-viewer-message.component.css',
     host: {
-        class: 'diff-message grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-2',
+        '[class]': 'classes()',
         '[attr.data-slot]': '"diff-viewer-message"',
         '[attr.data-kind]': 'message().author.kind',
         '[attr.data-status]': 'message().status ?? "sent"',
@@ -40,7 +41,10 @@ import { DiffViewerComposerComponent } from './diff-viewer-composer.component';
     },
 })
 export class DiffViewerMessageComponent {
+    /** The message to show. */
     readonly message = input.required<DiffMessage>();
+    /** Extra classes merged onto the message. */
+    readonly class = input('');
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** The component rendering markdown bodies, or `null` for plain text. */
@@ -67,6 +71,7 @@ export class DiffViewerMessageComponent {
     readonly editStarted = output<void>();
     /** The edited text was saved. */
     readonly edited = output<string>();
+    /** The edit was cancelled. */
     readonly editCancelled = output<void>();
     /** Delete was pressed. */
     readonly removed = output<void>();
@@ -93,6 +98,8 @@ export class DiffViewerMessageComponent {
     });
 
     protected readonly replyLabel = computed(() => interpolate(this.t().replyToMessage, { name: this.message().author.name }));
+
+    protected readonly classes = computed(() => cn('diff-message grid min-w-0 grid-cols-[1.5rem_minmax(0,1fr)] gap-2', this.class()));
 
     protected readonly streaming = computed(() => this.message().status === 'streaming');
 

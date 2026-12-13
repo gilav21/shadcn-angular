@@ -51,6 +51,7 @@ import {
     type DiffReplyOptions,
     type DiffSuggestionAcceptEvent,
     type DiffSuggestionDeclineEvent,
+    type DiffAcceptBlock,
     type DiffAgentReplyRequest,
     type DiffThreadContext,
     type DiffThreadCounts,
@@ -225,7 +226,11 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly messageDelete = output<DiffMessageDeleteEvent>();
     /** Resolve or Reopen was pressed. */
     readonly threadResolve = output<DiffThreadResolveEvent>();
-    /** Accept was pressed on the actionable suggestion; carries the whole new text with it applied. */
+    /**
+     * Accept was pressed on the actionable suggestion; carries the whole new text with it applied.
+     * Needs the texts: with only a precomputed {@link diff} there is no exact text to patch, so
+     * Accept is not offered.
+     */
     readonly suggestionAccept = output<DiffSuggestionAcceptEvent>();
     /** Decline was pressed on the actionable suggestion. */
     readonly suggestionDecline = output<DiffSuggestionDeclineEvent>();
@@ -314,10 +319,17 @@ export class DiffViewerComponent implements DiffViewerHost {
         },
         { equal: (a, b) => a.length === b.length && a.every((row, i) => row === b[i]) },
     );
-    private readonly runs = computed(() => {
-        const rows = this.result().rows;
-        return this.collapseUnchanged() ? unchangedRuns(rows, wholeCount(this.context(), 3), new Set(this.pinnedRows())) : [];
-    });
+    /**
+     * Compared by content: a new thread on a changed line pins a row no run holds, and must not
+     * fold back what the reader has expanded (a new runs array resets {@link expansions}).
+     */
+    private readonly runs = computed(
+        () => {
+            const rows = this.result().rows;
+            return this.collapseUnchanged() ? unchangedRuns(rows, wholeCount(this.context(), 3), new Set(this.pinnedRows())) : [];
+        },
+        { equal: sameRuns },
+    );
     /**
      * What the reader has opened of each unchanged run, keyed by the run's first row. Reset
      * whenever the runs change (a new diff, `context` or `collapseUnchanged`): a precomputed
@@ -371,6 +383,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected readonly threadCountsText = computed(() => {
         const t = this.t();
         const counts = this.threadCounts();
+        if (counts.open === 0) return interpolate(t.openThreads, { count: 0 });
         const list = THREAD_COUNT_KEYS.filter((key) => counts[key] > 0)
             .map((key) => interpolate(t.threadCountItem, { severity: severityLabel(t, key), count: counts[key] }))
             .join(', ');
@@ -408,8 +421,12 @@ export class DiffViewerComponent implements DiffViewerHost {
         }
         return contexts;
     });
-    /** The new side as the app gave it, which an accepted suggestion patches. */
-    private readonly newSideText = computed(() => this.sideText('new'));
+    /**
+     * The new side as the app gave it, which an accepted suggestion patches; `null` with a
+     * precomputed {@link diff}, whose rows lose the line endings, final newline and BOM (and a
+     * consumer's collapsed rows the lines they hide): patching them would hand back a damaged file.
+     */
+    private readonly newSideText = computed(() => (this.diff() === undefined ? this.newText() : null));
     /** Contexts by thread, kept while the shared inputs they read stay the same. */
     private contextCache = new WeakMap<DiffThread, DiffThreadContext>();
     private contextInputs: ContextInputs | null = null;
@@ -854,7 +871,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         let patched: { text: string | undefined } | null = null;
         // Applied on first read only: a thread without its Accept button on screen never patches the file.
         const suggestedText = (): string | undefined => {
-            patched ??= { text: suggestion ? applySuggestion(shared.newText, thread) : undefined };
+            patched ??= { text: suggestion && shared.newText !== null ? applySuggestion(shared.newText, thread) : undefined };
             return patched.text;
         };
         return {
@@ -865,6 +882,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             get suggestedText() {
                 return suggestedText();
             },
+            acceptBlock: acceptBlock(thread, suggestion, shared.newText, suggestedText),
             canWrite: shared.canWrite,
             currentUser: shared.currentUser,
             reply: (body, options) => this.postReply(thread, agents, body, options),
@@ -1102,12 +1120,17 @@ function foldAfter(now: FoldInputs, before: FoldInputs | undefined): boolean {
     return now.reviewed === before.reviewed ? now.collapsed : now.reviewed;
 }
 
+/** Unchanged runs with the same bounds, in order. */
+function sameRuns(a: readonly UnchangedRun[], b: readonly UnchangedRun[]): boolean {
+    return a.length === b.length && a.every((run, i) => run.start === b[i].start && run.end === b[i].end);
+}
+
 /** What every thread context reads besides its thread. */
 interface ContextInputs {
     readonly known: readonly DiffAuthor[];
     readonly canWrite: boolean;
     readonly currentUser: DiffAuthor | undefined;
-    readonly newText: string;
+    readonly newText: string | null;
 }
 
 const CONTEXT_KEYS: readonly (keyof ContextInputs)[] = ['known', 'canWrite', 'currentUser', 'newText'];
@@ -1130,6 +1153,19 @@ function countThreads(threads: readonly DiffThread[]): DiffThreadCounts {
 function severityLabel(t: DiffViewerLocale, key: ThreadCountKey): string {
     if (key === 'none') return t.noSeverity;
     return severityName(t, key);
+}
+
+/** Why a suggestion cannot be accepted, or `null` when it can (or there is none). */
+function acceptBlock(
+    thread: DiffThread,
+    suggestion: DiffMessage | undefined,
+    newText: string | null,
+    patched: () => string | undefined,
+): DiffAcceptBlock | null {
+    if (!suggestion) return null;
+    if (newText === null) return 'no-text';
+    if (thread.anchor.side === 'old') return 'old-side';
+    return patched() === undefined ? 'stale' : null;
 }
 
 const otherSide = (side: 'old' | 'new'): 'old' | 'new' => (side === 'old' ? 'new' : 'old');

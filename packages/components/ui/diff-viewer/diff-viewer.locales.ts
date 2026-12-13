@@ -124,6 +124,7 @@ export interface DiffViewerLocale extends LocaleMeta {
     /** Screen-reader prefixes of the suggestion's lines. */
     suggestionRemoved: string;
     suggestionAdded: string;
+    suggestionOldSide: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -219,6 +220,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionStale: 'Cannot apply: the code it changes is different now',
         suggestionRemoved: 'Removed: ',
         suggestionAdded: 'Added: ',
+        suggestionOldSide: 'Cannot apply: a suggestion changes the new text, and this thread points at the original',
     },
     he: {
         code: 'he',
@@ -313,6 +315,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionStale: 'אי אפשר להחיל: הקוד שהשינוי נוגע בו השתנה',
         suggestionRemoved: 'הוסר: ',
         suggestionAdded: 'נוסף: ',
+        suggestionOldSide: 'אי אפשר להחיל: הצעה משנה את הטקסט החדש, והשרשור מצביע על המקור',
     },
     ar: {
         code: 'ar',
@@ -407,5 +410,6 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionStale: 'لا يمكن التطبيق: تغيّر الكود الذي يعدّله',
         suggestionRemoved: 'حُذف: ',
         suggestionAdded: 'أُضيف: ',
+        suggestionOldSide: 'لا يمكن التطبيق: الاقتراح يغيّر النص الجديد، وهذه السلسلة تشير إلى الأصل',
     },
 };

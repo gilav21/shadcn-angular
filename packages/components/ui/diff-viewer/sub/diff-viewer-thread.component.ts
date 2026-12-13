@@ -7,6 +7,7 @@ import {
     inject,
     Injector,
     input,
+    effect,
     linkedSignal,
     signal,
     type TemplateRef,
@@ -18,7 +19,6 @@ import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
-import { TooltipDirective } from '../../tooltip';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffAvatarContext, DiffThreadContext } from '../diff-viewer.types';
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './diff-viewer-composer.component';
@@ -33,7 +33,7 @@ import { DiffViewerMessageComponent, type DiffSuggestionView } from './diff-view
 @Component({
     selector: 'ui-diff-viewer-thread',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [BadgeComponent, ButtonComponent, IconComponent, TooltipDirective, DiffViewerComposerComponent, DiffViewerMessageComponent],
+    imports: [BadgeComponent, ButtonComponent, IconComponent, DiffViewerComposerComponent, DiffViewerMessageComponent],
     templateUrl: './diff-viewer-thread.component.html',
     styleUrl: './diff-viewer-thread.component.css',
     host: {
@@ -44,6 +44,8 @@ import { DiffViewerMessageComponent, type DiffSuggestionView } from './diff-view
         '[attr.data-outdated]': 'thread().outdated ? "" : null',
         '[attr.data-current]': 'current() ? "" : null',
         '[class]': 'classes()',
+        '(focusin)': 'onFocusIn()',
+        '(focusout)': 'onFocusOut($event)',
     },
 })
 export class DiffViewerThreadComponent {
@@ -118,6 +120,43 @@ export class DiffViewerThreadComponent {
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
 
+    /** Focus is in the thread: set on focus in, cleared when it moves to another element. */
+    private holdsFocus = false;
+    /** The control that lost focus to nowhere: removed by a re-render, or the window lost focus. */
+    private lostFrom: Element | null = null;
+
+    /**
+     * The app answers an action with new threads, which can remove the pressed control (Resolve
+     * folds the thread, Delete removes the message). Focus would fall to the page: put it on what
+     * the thread still shows, so the keyboard keeps its place.
+     */
+    protected readonly keepFocus = effect(() => {
+        this.context();
+        afterNextRender(() => this.restoreFocus(), { injector: this.injector });
+    });
+
+    protected onFocusIn(): void {
+        this.holdsFocus = true;
+        this.lostFrom = null;
+    }
+
+    protected onFocusOut(event: FocusEvent): void {
+        const next = event.relatedTarget;
+        if (next === null) this.lostFrom = event.target instanceof Element ? event.target : null;
+        else if (next instanceof Node && !this.element.nativeElement.contains(next)) this.holdsFocus = false;
+    }
+
+    private restoreFocus(): void {
+        const active = document.activeElement;
+        // A control still on the page lost focus to the window, not to this re-render: leave it.
+        if (!this.holdsFocus || this.lostFrom?.isConnected || (active !== null && active !== document.body)) return;
+        const root = this.element.nativeElement;
+        const target = ['diff-viewer-resolve', 'diff-viewer-reopen', 'diff-viewer-thread-toggle', 'diff-viewer-reply']
+            .map((slot) => root.querySelector<HTMLElement>(`[data-slot="${slot}"] button`))
+            .find((button) => button !== null);
+        target?.focus();
+    }
+
     /** Where a message's suggestion stands; only the thread's actionable one is `active`. */
     protected suggestionState(message: DiffMessage): DiffSuggestionView | null {
         const suggestion = message.suggestion;
@@ -126,8 +165,12 @@ export class DiffViewerThreadComponent {
         return message === this.context().suggestion ? 'active' : 'revised';
     }
 
-    /** Accept (D13: an outline button with a green accent, never the primary one) is enabled only when the suggestion still applies to the text on screen. */
-    protected readonly canAccept = computed(() => this.context().suggestedText !== undefined);
+    /** Why Accept (D13: an outline button with a green accent) is disabled, or `''` when it is not. */
+    protected readonly acceptReason = computed(() => {
+        const block = this.context().acceptBlock;
+        if (block === 'old-side') return this.t().suggestionOldSide;
+        return block === 'stale' ? this.t().suggestionStale : '';
+    });
 
     /** The reader wrote `message`. */
     protected own(message: DiffMessage): boolean {
@@ -153,7 +196,15 @@ export class DiffViewerThreadComponent {
 
     protected saveEdit(message: DiffMessage, body: string): void {
         if (body !== message.body) this.context().edit(message, body);
+        this.closeEdit(message);
+    }
+
+    protected closeEdit(message: DiffMessage): void {
         this.editing.set(null);
+        afterNextRender(
+            () => this.element.nativeElement.querySelector<HTMLElement>(`[data-message="${message.id}"] [data-slot="diff-viewer-edit"] button`)?.focus(),
+            { injector: this.injector },
+        );
     }
 
     /** Give focus back to a control once it renders again, so the keyboard is not dropped to the page. */

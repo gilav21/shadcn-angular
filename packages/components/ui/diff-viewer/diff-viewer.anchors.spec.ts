@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffThread } from '../../lib/diff-review';
-import { computeTextDiff } from '../../lib/text-diff';
+import { computeTextDiff, type DiffRow } from '../../lib/text-diff';
 import { anchorRows, lineMarks, markKey, rowIndex, threadRow } from './diff-viewer.anchors';
 
 /** A cart service before and after a review round: a line modified, two inserted, one removed. */
@@ -59,6 +59,17 @@ describe('anchor → rows', () => {
         const inserted = anchorRows(index, { side: 'new', startLine: 9, endLine: 40 });
         expect(textAt(inserted?.end ?? -1, 'new')).toBe('}');
         expect(anchorRows(index, { side: 'old', startLine: 11, endLine: 11 })).toBeUndefined();
+        // Not a line at all: no row, rather than a row counted from the end.
+        expect(anchorRows(index, { side: 'new', startLine: -1, endLine: -1 })).toBeUndefined();
+        expect(anchorRows(index, { side: 'new', startLine: 2.5, endLine: 3 })).toBeUndefined();
+        // A consumer's precomputed diff hides lines 3–7 behind one bar: a line inside it maps to the bar.
+        const folded: DiffRow[] = [
+            { kind: 'equal', oldNo: 1, newNo: 1, oldLine: 'a', newLine: 'a' },
+            { kind: 'equal', oldNo: 2, newNo: 2, oldLine: 'b', newLine: 'b' },
+            { kind: 'collapsed', oldNo: 3, newNo: 3, count: 5 },
+            { kind: 'modify', oldNo: 8, newNo: 8, oldLine: 'h', newLine: 'H' },
+        ];
+        expect(anchorRows(rowIndex(folded), { side: 'new', startLine: 5, endLine: 8 })).toEqual({ start: 2, end: 3 });
     });
 
     it('places a thread whose lines are gone after its side\'s last line, and one on an empty side after the last row', () => {

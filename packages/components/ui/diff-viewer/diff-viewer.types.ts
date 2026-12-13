@@ -183,6 +183,13 @@ export interface DiffAgentReplyRequest {
 /** Which threads the viewer shows and navigates. */
 export type DiffThreadFilter = 'all' | 'open' | 'resolved' | 'outdated' | DiffSeverity | 'people' | 'agents';
 
+/**
+ * Why a suggestion cannot be accepted: the viewer was given a precomputed `[diff]` rather than
+ * the texts (`no-text`: no exact text to patch), the thread is on the old side (`old-side`), or
+ * the anchored lines no longer read as written (`stale`).
+ */
+export type DiffAcceptBlock = 'no-text' | 'old-side' | 'stale';
+
 /** Options of a reply. */
 export interface DiffReplyOptions {
     /** The message this one answers. */
@@ -204,6 +211,8 @@ export interface DiffThreadContext {
     readonly suggestion: DiffMessage | undefined;
     /** The whole new text with that suggestion applied, or `undefined` when it cannot apply. */
     readonly suggestedText: string | undefined;
+    /** Why Accept cannot apply the suggestion, or `null` when it can (or there is none). */
+    readonly acceptBlock: DiffAcceptBlock | null;
     /** The reader may write: the viewer is `commentable` and has a `currentUser`. */
     readonly canWrite: boolean;
     readonly currentUser: DiffAuthor | undefined;
