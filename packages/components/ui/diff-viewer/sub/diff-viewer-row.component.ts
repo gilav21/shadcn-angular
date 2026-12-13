@@ -5,7 +5,7 @@ import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffLineSide, DiffRowKind, DiffViewLine } from '../diff-viewer.types';
-import { markPieces, type CellMark, type MarkedPiece } from '../diff-viewer.find';
+import { markPieces, type CellMark, type DiffFindMatch, type MarkedPiece } from '../diff-viewer.find';
 import { paintLine } from '../diff-viewer.utils';
 
 const SIGNS: Record<DiffLineSide, string> = { old: '−', new: '+', both: '' };
@@ -66,6 +66,8 @@ export class DiffViewerRowComponent {
     readonly current = input(false);
     /** Find matches on this line, per cell side, sorted; empty when nothing matches. */
     readonly marks = input<ReadonlyMap<DiffLineSide, readonly CellMark[]> | null>(null);
+    /** The current find match, when it is on this line. */
+    readonly currentMark = input<Pick<DiffFindMatch, 'side' | 'start'> | null>(null);
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** Extra classes merged onto the row. */
@@ -110,10 +112,18 @@ export class DiffViewerRowComponent {
             side,
             kind,
             number: side === 'new' ? row.newNo : row.oldNo,
-            pieces: text === undefined ? null : markPieces(paintLine(text, this.patterns(), sideWords ?? null), this.marks()?.get(side) ?? []),
+            pieces: text === undefined ? null : markPieces(paintLine(text, this.patterns(), sideWords ?? null), this.cellMarks(side)),
             prefix: this.prefixFor(kind, side === 'new' ? row.newNo : row.oldNo),
             sign: SIGNS[side],
         };
+    }
+
+    /** This cell's find marks, the current match flagged. */
+    private cellMarks(side: DiffLineSide): readonly CellMark[] {
+        const marks = this.marks()?.get(side) ?? [];
+        const current = this.currentMark();
+        if (current?.side !== side) return marks;
+        return marks.map((mark) => (mark.start === current.start ? { ...mark, current: true } : mark));
     }
 
     private prefixFor(kind: CellKind, number: number | undefined): string {

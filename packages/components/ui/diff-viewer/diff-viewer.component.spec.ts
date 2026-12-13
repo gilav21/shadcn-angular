@@ -731,6 +731,12 @@ describe('DiffViewerComponent', () => {
         const outside = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
         document.body.dispatchEvent(outside);
         expect(outside.defaultPrevented).toBe(false);
+        // …and so does a text field of the consumer's inside it.
+        const headerField = document.createElement('input');
+        root.querySelector('[data-slot="diff-viewer-header"]')!.append(headerField);
+        const inField = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+        headerField.dispatchEvent(inField);
+        expect([inField.defaultPrevented, field()]).toEqual([false, null]);
 
         body.focus();
         expect((await press('f', { ctrlKey: true })).defaultPrevented).toBe(true);
@@ -761,6 +767,17 @@ describe('DiffViewerComponent', () => {
         expect(status()).toBe('1 of 2');
         await press('Enter', { shiftKey: true });
         expect(status()).toBe('2 of 2');
+        // Enter that picks an IME candidate is the IME's.
+        await press('Enter', { isComposing: true });
+        expect(status()).toBe('2 of 2');
+
+        // A mode switch (the toggle, or a resize across the breakpoint) reorders the list, not the reader's place.
+        fixture.componentRef.setInput('mode', 'split');
+        await settle();
+        expect([status(), current()]).toEqual(['2 of 2', ['r40', 'retries40']]);
+        fixture.componentRef.setInput('mode', 'unified');
+        await settle();
+        expect([status(), current()]).toEqual(['2 of 2', ['n40', 'retries40']]);
 
         await type('retries99');
         expect(status()).toBe('No results');

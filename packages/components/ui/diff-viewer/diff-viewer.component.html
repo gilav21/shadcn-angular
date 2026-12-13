@@ -228,6 +228,7 @@
       [wrap]="wrapped()"
       [current]="line.change !== undefined && line.change === changeIndex()"
       [marks]="findMarks().get(line.id) ?? null"
+      [currentMark]="currentMatch()?.lineId === line.id ? currentMatch() : null"
       [t]="t()"
     />
   }

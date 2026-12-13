@@ -7142,6 +7142,12 @@
               "default": "false"
             },
             {
+              "name": "currentMark",
+              "type": "Pick<DiffFindMatch, 'side' | 'start'> | null",
+              "description": "The current find match, when it is on this line.",
+              "default": "null"
+            },
+            {
               "name": "line",
               "type": "Exclude<DiffViewLine, { type: 'gap' }>",
               "description": "The line to render.",

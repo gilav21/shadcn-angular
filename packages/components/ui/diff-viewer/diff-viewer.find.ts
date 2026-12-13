@@ -38,7 +38,11 @@ export interface CellMark {
     readonly current: boolean;
 }
 
-/** A search stops listing after this many matches: a one-letter query over a large file would otherwise build a huge list per keystroke. */
+/**
+ * A search stops listing after this many matches: a one-letter query over a large file would
+ * otherwise build a huge list per keystroke. The count then reads "N of 5000+", and matches past
+ * the cap are reached by narrowing the query.
+ */
 export const MAX_FIND_MATCHES = 5000;
 
 export const NO_MATCHES: DiffFindResult = { matches: [], capped: false };

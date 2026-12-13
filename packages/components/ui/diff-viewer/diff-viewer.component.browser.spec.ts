@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { computeTextDiff, type TextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
+import { selectedCode } from './diff-viewer.copy';
 import type { DiffViewerMode } from './diff-viewer.types';
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -288,6 +289,23 @@ describe('DiffViewerComponent (browser)', () => {
         gutter.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
         expect([userSelect('old'), userSelect('new')]).toEqual(['none', 'auto']);
         expect(copySelection(gutter, 0, line(2, 'new'), 12)).toBe(`${LONG_NEW[1]}\n${LONG_NEW[2].slice(0, 12)}`);
+
+        // A press on the copy bar above a change (it spans both columns) pins the column under the pointer.
+        const bar = root.querySelector<HTMLElement>('[data-slot="diff-viewer-change-actions"]')!;
+        const oldCell = row(1).querySelector('[data-slot="diff-viewer-cell"][data-side="old"]')!.getBoundingClientRect();
+        bar.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: oldCell.left + 10, clientY: bar.getBoundingClientRect().top + 2 }));
+        expect([userSelect('old'), userSelect('new')]).toEqual(['auto', 'none']);
+
+        // Firefox hands over one range per row where a selection crosses the unselectable column:
+        // each line is clipped against the range that covers it.
+        const rangeOver = (element: HTMLElement, from: number, to: number) => {
+            const range = document.createRange();
+            range.setStart(...textPoint(element, from));
+            range.setEnd(...textPoint(element, to));
+            return range;
+        };
+        const perRow = [rangeOver(line(0, 'old'), 7, LONG_OLD[0].length), rangeOver(line(1, 'old'), 0, LONG_OLD[1].length), rangeOver(line(2, 'old'), 0, 5)];
+        expect(selectedCode(perRow, body, 'old')).toBe([LONG_OLD[0].slice(7), LONG_OLD[1], LONG_OLD[2].slice(0, 5)].join('\n'));
 
         // Unified: removed and added lines alike, with no −/+ signs and no "Removed line 2:" prefix.
         host.mode.set('unified');

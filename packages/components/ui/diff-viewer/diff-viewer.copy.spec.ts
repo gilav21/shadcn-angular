@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { textPatch } from './diff-viewer.copy';
+import { computeHunks, computeTextDiff } from '../../lib/text-diff';
+import { formatPatch, textPatch } from './diff-viewer.copy';
 
 /** A service gaining a line in one method and changing another; the new file lost its final newline. */
 const CART_OLD = `import { Injectable } from '@angular/core';
@@ -66,9 +67,56 @@ describe('textPatch / formatPatch', () => {
         expect(patchOf(CART_OLD, CART_OLD)).toBe('');
     });
 
-    it('writes a hunk for a text that differs only in its final line break, as git does', () => {
+    /** Line breaks and a byte-order mark are bytes of the file: a patch that drops them does not apply. */
+    it('keeps each line break and a byte-order mark, so line-ending and final-newline changes are changes', () => {
+        const patch = (...lines: string[]) => ['--- a/x', '+++ b/x', ...lines, ''].join('\n');
         expect(patchOf('a\nb\n', 'a\nb', 'a/x', 'b/x')).toBe(
-            ['--- a/x', '+++ b/x', '@@ -1,2 +1,2 @@', ' a', '-b', '+b', String.raw`\ No newline at end of file`, ''].join('\n'),
+            patch('@@ -1,2 +1,2 @@', ' a', '-b', '+b', String.raw`\ No newline at end of file`),
         );
+        // A Windows file with a real edit: context and changed lines keep their CR.
+        expect(patchOf('a\r\nb\r\nc\r\n', 'a\r\nB\r\nc\r\n', 'a/x', 'b/x')).toBe(patch('@@ -1,3 +1,3 @@', ' a\r', '-b\r', '+B\r', ' c\r'));
+        // Converted to LF and nothing else: every line changes, as git shows it.
+        expect(patchOf('a\r\nb\r\n', 'a\nb\n', 'a/x', 'b/x')).toBe(patch('@@ -1,2 +1,2 @@', '-a\r', '-b\r', '+a', '+b'));
+        const bom = String.fromCodePoint(0xfeff);
+        expect(patchOf('x\n', `${bom}x\n`, 'a/x', 'b/x')).toBe(patch('@@ -1 +1 @@', '-x', `+${bom}x`));
+    });
+
+    /** A server may send a precomputed diff with its own `collapsed` placeholders: they hold no lines to write. */
+    it('cuts a hunk around a collapsed placeholder and counts each part from the rows it writes', () => {
+        const lines = Array.from({ length: 20 }, (...[, i]) => `line ${i + 1}`);
+        const edited = lines.map((line, i) => (i === 2 || i === 15 ? `${line} edited` : line));
+        const full = computeTextDiff(lines.join('\n'), edited.join('\n')).rows;
+        const rows = [...full.slice(0, 6), { kind: 'collapsed' as const, oldNo: 7, newNo: 7, count: 6 }, ...full.slice(12)];
+        expect(formatPatch(rows, computeHunks(rows, 10), { oldName: 'a/x', newName: 'b/x' })).toBe(
+            [
+                '--- a/x',
+                '+++ b/x',
+                '@@ -1,6 +1,6 @@',
+                ' line 1',
+                ' line 2',
+                '-line 3',
+                '+line 3 edited',
+                ' line 4',
+                ' line 5',
+                ' line 6',
+                '@@ -13,8 +13,8 @@',
+                ' line 13',
+                ' line 14',
+                ' line 15',
+                '-line 16',
+                '+line 16 edited',
+                ' line 17',
+                ' line 18',
+                ' line 19',
+                ' line 20',
+                '',
+            ].join('\n'),
+        );
+
+        // A pure insertion right below a placeholder starts after the last line the placeholder hides.
+        const inserted = [...lines.slice(0, 12), 'inserted', ...lines.slice(12)];
+        const insertRows = computeTextDiff(lines.join('\n'), inserted.join('\n')).rows;
+        const folded = [...insertRows.slice(0, 3), { kind: 'collapsed' as const, oldNo: 4, newNo: 4, count: 9 }, ...insertRows.slice(12)];
+        expect(formatPatch(folded, computeHunks(folded, 0), { oldName: 'a/x', newName: 'b/x' })).toBe('--- a/x\n+++ b/x\n@@ -12,0 +13 @@\n+inserted\n');
     });
 });

@@ -138,6 +138,8 @@ export class DiffViewerFindComponent {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
+        // Enter and Escape during IME composition pick or drop a candidate: they are the IME's.
+        if (event.isComposing) return;
         if (event.key === 'Escape') {
             // Escape is the bar's: a dialog around the viewer must not close with it.
             event.stopPropagation();

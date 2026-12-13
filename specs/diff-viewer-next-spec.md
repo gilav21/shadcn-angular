@@ -237,6 +237,20 @@ opened; the run find opened folds back when the search moves elsewhere; Ctrl+F
 also works on Hebrew/Arabic layouts (`code === 'KeyF'`); no boolean
 parameter. Ten more mutations, all killed.
 
+Review round 2 (10 findings; 8 fixed, 1 not valid, 1 documented): a split
+copy reads every selection range (Firefox splits one per row where it crosses
+the unselectable column); Copy as patch keeps each line's break and a BOM
+(a CRLF file's patch applies, a line-ending-only change is a change); a
+precomputed diff's `collapsed` placeholders cut a hunk and headers are counted
+from the rows written; a press on a bar spanning both columns pins the column
+under the pointer; a mode switch (also a resize across the breakpoint) keeps
+the current match; Enter/Escape during IME composition are the IME's; ⌘F
+only on Apple platforms, and a consumer's own text field keeps Ctrl+F; marks
+are built per search, so stepping repaints two rows. Not valid: the copy-bar
+labels are already `select-none` (ui-button). Documented, not fixed: past the
+5,000-match cap ("5000+") later matches are unreachable until the query is
+narrowed. Thirteen more mutations, all killed.
+
 Open for the owner: (1) Ctrl+F is taken over whenever focus is inside the
 viewer, not only when the body is virtualized as 0.2's F7 note proposed;
 (2) matches in folded runs are counted at once, but only the run holding the
