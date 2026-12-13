@@ -234,6 +234,8 @@
       [class.diff-selection-comment-rtl]="pick.rtl"
       [style.top.px]="pick.top"
       [style.left.px]="pick.left"
+      (pointerdown)="$event.preventDefault()"
+      (mousedown)="$event.preventDefault()"
     >
       <ui-button size="sm" class="shadow-md pointer-coarse:min-h-11 pointer-coarse:min-w-11" [ariaLabel]="t().commentOnSelection" (click)="commentOnSelection(pick.range)">{{ t().post }}</ui-button>
     </div>

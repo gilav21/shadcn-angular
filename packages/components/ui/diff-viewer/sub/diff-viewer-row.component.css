@@ -123,6 +123,11 @@
  * column's text, so it sits over the start of its own line (a tap, not a drag, reaches it).
  */
 @media (pointer: coarse) {
+    /* Only a row the reader tapped: a finger's "+" covers its line start and the line below. */
+    :host([data-current]:not([data-armed])) .diff-add-comment {
+        visibility: hidden;
+    }
+
     .diff-add-comment {
         inset-inline-end: auto;
         inset-inline-start: 0;

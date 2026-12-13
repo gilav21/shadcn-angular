@@ -148,7 +148,13 @@ const COPIED_MS = 2000;
     templateUrl: './diff-viewer.component.html',
     styleUrl: './diff-viewer.component.css',
     providers: [{ provide: DIFF_VIEWER, useExisting: forwardRef(() => DiffViewerComponent) }],
-    host: { class: 'block', '(keydown)': 'onKeydown($event)', '(document:selectionchange)': 'onSelectionChange()' },
+    host: {
+        class: 'block',
+        '(keydown)': 'onKeydown($event)',
+        '(document:selectionchange)': 'onSelectionChange()',
+        '(document:pointerup)': 'onPointerRelease()',
+        '(document:pointercancel)': 'onPointerRelease()',
+    },
 })
 export class DiffViewerComponent implements DiffViewerHost {
     /** The original text. Ignored when {@link diff} is set. */
@@ -491,8 +497,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
-    /** The shown threads in the order they render, which is the order navigation visits them. */
-    /** The threads in render order; a thread being started is no thread yet. */
+    /** The shown threads in the order they render, which is the order navigation visits them; a thread being started is no thread yet. */
     private readonly threadOrder = computed(() => this.lines().flatMap((line) => (line.type === 'thread' && line.id !== NEW_THREAD_LINE ? [line.thread] : [])));
     protected readonly threadsNavigable = computed(() => this.threadOrder().length > 0 && !this.folded());
     /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
@@ -796,8 +801,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         const anchor = this.canWrite() ? anchorOf(this.result().rows, range) : null;
         if (!anchor) return;
         const thread: DiffThread = { id: NEW_THREAD_LINE, anchor, state: 'open', messages: [] };
+        if (this.folded()) this.toggleCollapsed();
         this.newThread.set({ anchor, thread });
         this.selectionComment.set(null);
+        this.armedLine.set(null);
         const ticket = ++this.navigation;
         const lineIndex = this.lines().findIndex((line) => line.id === NEW_THREAD_LINE);
         // After the render: a composer that moves to another line loses focus as its element moves.
@@ -831,8 +838,26 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected closeNewThread(): void {
         this.newThread.set(null);
         this.newThreadText.set('');
-        afterNextRender(() => this.focusBody(), { injector: this.injector });
     }
+
+    /** The composer was open at the last check. */
+    private composerOpen = false;
+    /**
+     * When the composer goes while it holds focus (posted, cancelled, a new diff, writing
+     * revoked), focus goes back to the body: the reader keeps their place in the diff.
+     */
+    protected readonly keepComposerFocus = effect(() => {
+        const open = this.openNewThread() !== null;
+        const closed = this.composerOpen && !open;
+        this.composerOpen = open;
+        if (!closed) return;
+        afterNextRender(
+            () => {
+                if (document.activeElement === null || document.activeElement === document.body) this.focusBody();
+            },
+            { injector: this.injector },
+        );
+    });
 
     /** Focus the new thread's text field; `false` when it is not rendered yet. */
     private focusNewThread(): boolean {
@@ -845,7 +870,8 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Show the "Comment" button beside a selection of code the reader may comment on, else hide it. */
     protected onSelectionChange(): void {
-        const found = this.canWrite() ? this.selectedRange() : null;
+        // Not while a press is held: mid-drag the button would land under the pointer.
+        const found = this.canWrite() && !this.pointerHeld ? this.selectedRange() : null;
         const current = this.selectionComment();
         // Unchanged (a drag over the same text, or a selection elsewhere on the page): nothing to render.
         if (JSON.stringify(found) === JSON.stringify(current)) return;
@@ -858,18 +884,13 @@ export class DiffViewerComponent implements DiffViewerHost {
         const body = this.bodyRef()?.nativeElement;
         if (!selection || selection.rangeCount === 0 || selection.isCollapsed || !body) return null;
         const ranges = Array.from({ length: selection.rangeCount }, (...[, i]) => selection.getRangeAt(i));
-        // Both ends inside this body's rows. An end between rows is one a virtual body recycled
-        // the row of: the browser moved it to the list, and the anchor would silently shrink.
-        if (!ranges.every((range) => inRowOf(body, range.startContainer) && inRowOf(body, range.endContainer))) return null;
+        if (!ranges.some((range) => range.intersectsNode(body))) return null;
+        // A stranded end would silently shrink the anchor to the rows the range still covers.
+        if (ranges.some((range) => stranded(range.startContainer) || stranded(range.endContainer))) return null;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const range = selectionAnchor(ranges, body, column, (side, line) => this.lineText(side, line));
-        const end = ranges.at(-1)?.getClientRects();
-        const rect = end?.item(end.length - 1);
-        if (!range || !rect) return null;
-        const rtl = getComputedStyle(body).direction === 'rtl';
-        // Kept on screen: the button is about 6rem wide, and sits after the selection's end.
-        const left = rtl ? Math.max(rect.left, SELECTION_BUTTON_ROOM) : Math.min(rect.right, globalThis.innerWidth - SELECTION_BUTTON_ROOM);
-        return { range, top: rect.bottom + 4, left, rtl };
+        const place = range ? buttonPlace(body, ranges) : null;
+        return range && place ? { range, ...place } : null;
     }
 
     /** The text of line `line` on `side` as the diff holds it. */
@@ -878,9 +899,20 @@ export class DiffViewerComponent implements DiffViewerHost {
         return side === 'old' ? row?.oldLine : row?.newLine;
     }
 
+    /** A press that started in the body is held: a selection may still be growing. */
+    private pointerHeld = false;
+
+    /** The press ended: a selection made by dragging is final, so its button may show. */
+    protected onPointerRelease(): void {
+        if (!this.pointerHeld) return;
+        this.pointerHeld = false;
+        this.onSelectionChange();
+    }
+
     /** On a touch screen a tap chooses a row, so its "+" shows: there is no hover to reveal it. */
     protected onBodyPointerUp(event: PointerEvent): void {
-        if (event.pointerType !== 'touch' || !(event.target instanceof Element)) return;
+        // A long-press that selected text is a selection, not a tap on the row.
+        if (event.pointerType !== 'touch' || !(event.target instanceof Element) || document.getSelection()?.isCollapsed === false) return;
         if (event.target.closest('button, a, input, textarea, select, [data-slot="diff-viewer-thread-line"]')) return;
         this.armedLine.set(event.target.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'] ?? null);
     }
@@ -1150,6 +1182,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      * the selection, which would still meet the other column's user-select: none.
      */
     protected onPointerDown(event: PointerEvent): void {
+        this.pointerHeld = true;
         if (this.effectiveMode() !== 'split') return;
         const body = event.currentTarget as HTMLElement;
         // A press on a bar spanning both columns (a change's copy bar, a collapse bar) pins the
@@ -1595,6 +1628,23 @@ interface SelectionComment {
     readonly rtl: boolean;
 }
 
+/**
+ * Where the selection's button goes: just below the end of the selection, kept on screen. `null`
+ * when that end is out of the body's view (scrolled away inside it), or the browser cannot
+ * measure a range (jsdom, where a consumer's tests run).
+ */
+function buttonPlace(body: HTMLElement, ranges: readonly Range[]): Pick<SelectionComment, 'top' | 'left' | 'rtl'> | null {
+    const rects = ranges.at(-1)?.getClientRects?.();
+    const rect = rects?.item(rects.length - 1);
+    if (!rect) return null;
+    const view = (body.querySelector('[data-slot="virtual-scroll"]') ?? body).getBoundingClientRect();
+    if (rect.bottom < view.top || rect.top > view.bottom) return null;
+    const rtl = getComputedStyle(body).direction === 'rtl';
+    // The button is about 6rem wide and 2.75rem tall, and sits after the selection's end.
+    const left = rtl ? Math.max(rect.left, SELECTION_BUTTON_ROOM) : Math.min(rect.right, globalThis.innerWidth - SELECTION_BUTTON_ROOM);
+    return { top: Math.min(rect.bottom + 4, globalThis.innerHeight - 48), left, rtl };
+}
+
 /** Where a thread renders, as a key that sorts in render order (see `DiffViewerComponent.placeOf`). */
 type ThreadPlace = readonly number[];
 
@@ -1733,14 +1783,16 @@ function columnAt(body: HTMLElement, x: number): 'old' | 'new' | undefined {
     return x >= left && x <= right ? 'old' : 'new';
 }
 
-/** A node inside a review thread, whose text is a conversation, not code. */
-/** `node` sits inside one of `body`'s rows. */
-function inRowOf(body: HTMLElement, node: Node): boolean {
+/**
+ * A selection end a virtual body stranded: inside its scroll but in no rendered item. When the
+ * row holding an end is recycled, the browser moves the end to the list around it.
+ */
+function stranded(node: Node): boolean {
     const element = node instanceof Element ? node : node.parentElement;
-    const row = element?.closest('[data-slot="diff-viewer-row"]');
-    return !!row && body.contains(row);
+    return element?.closest('[data-slot="virtual-scroll"]') != null && element.closest('.virtual-item') === null;
 }
 
+/** A node inside a review thread, whose text is a conversation, not code. */
 function inThread(node: Node): boolean {
     const element = node instanceof Element ? node : node.parentElement;
     return element?.closest('[data-slot="diff-viewer-thread"]') != null;

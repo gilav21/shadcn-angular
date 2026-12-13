@@ -654,6 +654,11 @@ describe('DiffViewerComponent new threads (browser)', () => {
             text: `${LONG_NEW[3]}\n${LONG_NEW[4]}`,
         });
 
+        // A triple-click ends at the next block, here the bar above a change: still that line.
+        const bar = root.querySelector('[data-slot="diff-viewer-change-actions"]');
+        if (!bar) throw new Error('no change bar');
+        expect(await post(await select(line('new', 1), 0, bar, 0), 'Why this import?')).toEqual({ side: 'new', startLine: 1, endLine: 1, text: LONG_NEW[0] });
+
         // From an unchanged line into a removed one: the side the selection ends on.
         expect(await post(await select(line('old', 1), 0, line('old', 2), 10), 'Why remove it?')).toEqual({
             side: 'old',
@@ -667,7 +672,16 @@ describe('DiffViewerComponent new threads (browser)', () => {
         host.mode.set('split');
         await settle(fixture);
         line('old', 2).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-        expect(await post(await select(line('old', 2), 7, line('new', 3), 5), 'Was it const before?')).toEqual({
+        // Mid-drag no button: it would land under the pointer. It shows once the press ends.
+        expect(await select(line('old', 2), 7, line('new', 3), 5)).toBeNull();
+        document.dispatchEvent(new PointerEvent('pointerup'));
+        await settle(fixture);
+        const released = root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-selection-comment"] button');
+        // Pressing it keeps the selection it is about.
+        const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        released?.dispatchEvent(press);
+        expect(press.defaultPrevented).toBe(true);
+        expect(await post(released, 'Was it const before?')).toEqual({
             side: 'old',
             startLine: 2,
             endLine: 3,
@@ -722,6 +736,27 @@ describe('DiffViewerComponent new threads (browser)', () => {
         await settle(fixture);
         expect(await post(await select(line('new', 1), 0, line('new', 2), 0), 'Rename?')).toEqual({ side: 'new', startLine: 1, endLine: 1, text: 'alpha' });
 
+        // A selection ending at the bottom of the screen keeps its button on screen above that edge.
+        const above = document.createElement('div');
+        above.style.height = '2000px';
+        root.prepend(above);
+        await settle(fixture);
+        scrollBy(0, rectOf(line('new', 1)).bottom - innerHeight + 2);
+        expect(rectOf(await select(line('new', 1), 0, line('new', 1), 3)).bottom).toBeLessThanOrEqual(innerHeight);
+        above.remove();
+        scrollTo(0, 0);
+        document.getSelection()?.removeAllRanges();
+        await settle(fixture);
+
+        // A browser that cannot measure a range (jsdom, in a consumer's tests) shows no button, and does not throw.
+        const measure = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+        Object.defineProperty(Range.prototype, 'getClientRects', { value: undefined, configurable: true });
+        try {
+            expect(await select(line('new', 1), 0, line('new', 1), 3)).toBeNull();
+        } finally {
+            if (measure) Object.defineProperty(Range.prototype, 'getClientRects', measure);
+        }
+
         // Text outside the viewer is not code to comment on; nor is any without writing.
         const outside = document.createElement('p');
         outside.textContent = 'Release notes';
@@ -767,6 +802,16 @@ describe('DiffViewerComponent new threads (browser)', () => {
         expect(Math.min(rectOf(plusOf(4)).width, rectOf(plusOf(4)).height)).toBeGreaterThanOrEqual(44);
         // Over its own line, not the gutter or the column before it.
         expect(rectOf(plusOf(4)).left).toBeGreaterThanOrEqual(rectOf(plusOf(4)?.closest('[data-slot="diff-viewer-cell"]')).left - 0.5);
+        // A long-press that selected text chose no row; nor does navigating to a change.
+        await select(line('new', 3), 0, line('new', 3), 6);
+        line('new', 3).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+        await settle(fixture);
+        expect(shows(3)).toBe('hidden');
+        document.getSelection()?.removeAllRanges();
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')?.click();
+        await settle(fixture);
+        const current = line('old', 2).closest('[data-slot="diff-viewer-cell"]')?.querySelector('[data-slot="diff-viewer-add-comment"]');
+        expect(current && getComputedStyle(current).visibility).toBe('hidden');
         // Long-press selects a word: the "Comment" beside it takes a finger too.
         const comment = rectOf(await select(line('new', 3), 7, line('new', 3), 12));
         expect(Math.min(comment.width, comment.height)).toBeGreaterThanOrEqual(44);
@@ -776,6 +821,8 @@ describe('DiffViewerComponent new threads (browser)', () => {
 
         plusOf(4)?.click();
         await settle(fixture);
+        // The tap's row is done with once its thread starts.
+        expect(shows(4)).toBe('hidden');
         const viewer = rectOf(root.querySelector('[data-slot="diff-viewer"]'));
         const section = root.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"]');
         const box = rectOf(section);
@@ -791,12 +838,25 @@ describe('DiffViewerComponent new threads (browser)', () => {
             setup.oldText.set(long.join('\n'));
             setup.newText.set(long.map((text, i) => (i === 3 ? text.replace(';', ' * 2;') : text)).join('\n'));
         });
-        expect(await select(line('new', 3), 5, line('new', 28), 6)).not.toBeNull();
-        // Far enough that row 3 is recycled, near enough that the selection's end still shows.
         const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+        // An end on a rendered item that is no row (the bar above a change) is no stranded end.
+        const bar = root.querySelector('[data-slot="diff-viewer-change-actions"]');
+        if (!bar) throw new Error('no change bar');
+        expect(await select(line('new', 3), 0, bar, 0)).not.toBeNull();
+        // Selected text scrolled out of the body's view, though still rendered, takes its button along.
+        expect(await select(line('new', 3), 5, line('new', 4), 6)).not.toBeNull();
+        port?.scrollTo({ top: rectOf(line('new', 3)).height * 8 });
+        for (let frame = 0; frame < 3; frame++) await settle(fixture);
+        expect(root.querySelector('[data-new-line="4"]')).not.toBeNull();
+        expect(root.querySelector('[data-slot="diff-viewer-selection-comment"]')).toBeNull();
+        port?.scrollTo({ top: 0 });
+        for (let frame = 0; frame < 3; frame++) await settle(fixture);
+
+        expect(await select(line('new', 3), 5, line('new', 20), 6)).not.toBeNull();
+        // Far enough that row 3 is recycled, near enough that the selection's end still shows.
         port?.scrollTo({ top: rectOf(line('new', 3)).height * 15 });
         for (let frame = 0; frame < 3; frame++) await settle(fixture);
-        expect([root.querySelector('[data-new-line="3"]'), root.querySelector('[data-new-line="28"]') !== null]).toEqual([null, true]);
+        expect([root.querySelector('[data-new-line="3"]'), root.querySelector('[data-new-line="20"]') !== null]).toEqual([null, true]);
         // Its anchor would now be whatever rows the shrunk range still covers.
         expect(root.querySelector('[data-slot="diff-viewer-selection-comment"]')).toBeNull();
     });

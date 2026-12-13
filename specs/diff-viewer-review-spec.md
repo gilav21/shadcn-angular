@@ -875,3 +875,35 @@ numbers, the touch "+" inside its cell, a new diff with text typed, writing revo
 line opened by `startThread`, and navigation with a composer open. Mutation: 12 mutants, 11
 killed. The template's `canWrite` gate on the selection button survived because the per-render
 check already hides it, so the gate was removed.
+
+### 2026-12-13 — review after task 6, round 2 (implementation agent)
+
+`/code-review high` on 575d6feb found 10 issues. All 10 were checked against the code and are
+real, and all were fixed:
+
+1. The selection button showed while the mouse was still dragging, so it jumped along the drag.
+   Fixed: it is held while a pointer is down and checked again on `pointerup`/`pointercancel`.
+2. A browser without `Range.getClientRects` (jsdom) threw on every selection. Fixed: the
+   button needs that measure and is not shown without it.
+3. `startThread` on a line in a folded file showed nothing. Fixed: it unfolds the file first.
+4. Pressing the button collapsed the selection before the click. Fixed: the press is
+   prevented (`pointerdown` and `mousedown`).
+5. The check for an end moved off its row was too strict: an end on the bar above a change
+   (a rendered item, no row) also hid the button. Fixed: only an end inside the scroll but
+   outside every rendered item counts as stranded.
+6. A selection scrolled out of view kept its button floating over other content, and one
+   near the bottom put it below the screen. Fixed: out of view hides it; its top is clamped.
+7. Touch: a long-press (text selection) armed the row, the current row's "+" stayed over the
+   text on coarse pointers, and starting a thread left the row armed. Fixed: only a tap with
+   a collapsed selection arms; the current row shows no "+" on coarse pointers unless armed;
+   `startThread` clears the arm.
+8. Closing the composer by a new diff or revoked writing dropped focus to the page. Fixed:
+   focus goes back to the body when the composer leaves with focus nowhere.
+9. (nit) Two JSDoc blocks were stacked on one member. Fixed.
+10. (nit) A test title claimed more than it checked. Fixed.
+
+Tests: no test added; the cases join the existing selection, touch and new-thread tests
+(mid-drag hold and release, no `getClientRects`, folded `startThread`, the press keeping the
+selection, an end on a change bar in a virtual body, out of view, near the bottom, long-press,
+coarse current row, revoked writing). Mutation: 13 mutants, 13 killed (two survived the first
+pass and were killed by the change-bar end and the near-bottom case).

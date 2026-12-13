@@ -757,7 +757,7 @@ describe('DiffViewerComponent new threads', () => {
     });
 
     /** T-6 */
-    it('drops a thread being started on Escape or a new diff, and lets the keyboard reach the "+" of the current change', async () => {
+    it('drops a thread being started on Escape, a new diff or revoked writing, and keeps focus in the diff', async () => {
         const { fixture, root, events } = app();
         // Escape drops it, and posts nothing.
         plus(root, 'new', 14)?.click();
@@ -778,6 +778,8 @@ describe('DiffViewerComponent new threads', () => {
         fixture.componentInstance.next.set(`${CART_NEW}\n`);
         await settled(fixture);
         expect(composer(root)).toBeNull();
+        // It held focus: focus stays in the diff, not on the page.
+        expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
         plus(root, 'new', 14)?.click();
         await settled(fixture);
         expect(composer(root)?.querySelector('textarea')?.value).toBe('');
@@ -797,6 +799,14 @@ describe('DiffViewerComponent new threads', () => {
         await settled(fixture);
         expect(root.querySelector('[data-slot="diff-viewer-cell"][data-new-line="1"]')).not.toBeNull();
         expect(composer(root)?.previousElementSibling).toBeNull();
+        // A folded file unfolds for it, and its field takes focus.
+        press(fixture, root, 'diff-viewer-collapse');
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
+        viewer.startThread({ side: 'new', startLine: 14, endLine: 14 });
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(document.activeElement).toBe(composer(root)?.querySelector('textarea'));
+        });
         // It is no thread yet: navigation neither counts nor visits it.
         press(fixture, root, 'diff-viewer-next-thread');
         await settled(fixture);
