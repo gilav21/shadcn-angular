@@ -11,7 +11,7 @@ import { cn } from '../../lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 
 const toggleVariants = cva(
-    'inline-flex items-center justify-center rounded-md text-sm font-medium hover:bg-muted hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none transition-[color,box-shadow] whitespace-nowrap',
+    'inline-flex touch-manipulation items-center justify-center rounded-md text-sm font-medium hover:bg-muted hover:text-muted-foreground disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] outline-none transition-[color,box-shadow] whitespace-nowrap',
     {
         variants: {
             variant: {
@@ -77,34 +77,8 @@ export class ToggleComponent implements OnInit {
         )
     );
 
-    private touchToggled = false;
-
-    /**
-     * Touch handler that toggles immediately on release, avoiding the ~300ms
-     * delay before a synthesised click. The default is prevented and a flag set
-     * so the click that follows the tap is swallowed by {@link onClick} rather
-     * than toggling a second time.
-     */
-    onTouchEnd(event: TouchEvent): void {
-        if (!this.disabled()) {
-            event.preventDefault();
-            this.touchToggled = true;
-            const newState = !this.pressed();
-            this.pressed.set(newState);
-            this.pressedChange.emit(newState);
-        }
-    }
-
-    /**
-     * Click/keyboard-activation handler. Skips exactly one click after a touch
-     * already toggled the control (see {@link onTouchEnd}), so mouse, keyboard
-     * and touch all produce a single state change.
-     */
+    /** Click handler: a tap, a mouse click and keyboard activation all arrive here. */
     onClick(): void {
-        if (this.touchToggled) {
-            this.touchToggled = false;
-            return;
-        }
         if (!this.disabled()) {
             const newState = !this.pressed();
             this.pressed.set(newState);

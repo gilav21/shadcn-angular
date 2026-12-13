@@ -334,4 +334,13 @@ export default tseslint.config(
       '@angular-eslint/template/use-track-by-function': 'error',
     },
   },
+
+  // Shipped templates land inside consumers' forms, where an untyped <button> submits.
+  {
+    files: ['packages/components/ui/**/*.html'],
+    ignores: ['**/*.spec.ts/**', '**/*.stories.ts/**'],
+    rules: {
+      '@angular-eslint/template/button-has-type': 'error',
+    },
+  },
 );

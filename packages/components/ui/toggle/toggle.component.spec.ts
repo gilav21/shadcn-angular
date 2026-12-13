@@ -80,47 +80,19 @@ describe('ToggleComponent', () => {
         expect(button.nativeElement.disabled).toBe(true);
     });
 
-    it('should toggle on touchend and prevent default', () => {
+    // A scroll that starts on the toggle ends in a touchend too; only a real tap becomes a click.
+    it('leaves a touch to the browser, so only the click it turns into toggles', () => {
         const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-        const event = new TouchEvent('touchend', { bubbles: true, cancelable: true });
+        const touch = new TouchEvent('touchend', { bubbles: true, cancelable: true });
 
-        button.dispatchEvent(event);
+        button.dispatchEvent(touch);
         fixture.detectChanges();
+        expect(touch.defaultPrevented).toBe(false);
+        expect(button.getAttribute('aria-pressed')).toBe('false');
 
-        expect(event.defaultPrevented).toBe(true);
+        button.click();
+        fixture.detectChanges();
         expect(button.getAttribute('aria-pressed')).toBe('true');
-    });
-
-    it('should not toggle on touchend when disabled', () => {
-        fixture.componentRef.setInput('disabled', true);
-        fixture.detectChanges();
-
-        let preventedDefault = false;
-        const event = {
-            preventDefault: () => {
-                preventedDefault = true;
-            },
-        } as unknown as TouchEvent;
-
-        component.onTouchEnd(event);
-
-        expect(preventedDefault).toBe(false);
-        expect(component.pressed()).toBe(false);
-    });
-
-    it('should suppress the synthetic click that follows a touch toggle', () => {
-        const event = {
-            preventDefault: () => {
-                /* noop */
-            },
-        } as unknown as TouchEvent;
-
-        component.onTouchEnd(event);
-        expect(component.pressed()).toBe(true);
-
-        component.onClick();
-
-        expect(component.pressed()).toBe(true);
     });
 
     it('should not toggle on click when disabled', () => {

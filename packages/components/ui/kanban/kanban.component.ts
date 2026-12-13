@@ -229,6 +229,7 @@ export const KANBAN = new InjectionToken<KanbanComponent>('KANBAN');
                             }
                         </ui-button>
                         <button
+                            type="button"
                             class="absolute end-1 top-1 inline-flex items-center justify-center rounded-md p-1 pointer-coarse:end-0 pointer-coarse:top-0 pointer-coarse:size-11 text-foreground/50 opacity-0 transition-opacity hover:text-foreground focus:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                             (click)="dismissDeleteToast()"
                             [attr.aria-label]="resolvedLocale().close"

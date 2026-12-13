@@ -14,6 +14,7 @@ import { SPLIT_BUTTON } from '../split-button.component';
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
     <button
+      type="button"
       [class]="classes()"
       [attr.data-slot]="'split-button-item'"
       [disabled]="disabled()"
@@ -63,6 +64,7 @@ export class SplitButtonItemComponent {
      */
     onClick(): void {
         if (!this.disabled()) {
+            this.splitButton.releaseMenuFocus();
             this.splitButton.itemClick.emit({
                 label: '',
                 value: this.value()

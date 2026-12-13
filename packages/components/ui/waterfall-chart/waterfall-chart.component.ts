@@ -120,7 +120,7 @@ export class WaterfallChartComponent implements AfterViewInit {
     readonly dir = input<ChartDirection>('auto');
 
     /**
-     * Emitted when a bar is clicked or activated with Enter while focused. The
+     * Emitted when a bar is clicked or activated with Enter or Space while focused. The
      * payload's `point` carries the bar's `name` and its own `value` (the
      * delta, not the cumulative level) plus the {@link data} index; no
      * `MouseEvent` is forwarded.
@@ -290,7 +290,7 @@ export class WaterfallChartComponent implements AfterViewInit {
         this.setHover(null);
     }
 
-    /** Emits {@link barClick} for the bar at this {@link data} index; a no-op if the index no longer resolves. Bound to both `click` and `keydown.enter` on the bar rect. */
+    /** Emits {@link barClick} for the bar at this {@link data} index; a no-op if the index no longer resolves. Bound to the bar rect's `click`, `keydown.enter` and `keydown.space`. */
     onBarClick(index: number): void {
         const d = this.data()[index];
         if (d) this.barClick.emit({ point: { name: d.name, value: d.value }, index });

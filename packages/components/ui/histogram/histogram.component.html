@@ -67,7 +67,7 @@
           (blur)="onBarLeave()"
           (click)="onBarClick($event, bar)"
           (keydown.enter)="onBarClick($event, bar)"
-          (keydown.space)="onBarClick($event, bar)"
+          (keydown.space)="onBarClick($event, bar); $event.preventDefault()"
         >
           <rect
             [attr.x]="bar.x"

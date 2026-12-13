@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect } from 'vitest';
-import { TabsComponent } from './tabs.component';
+import { TabsComponent, type TabConfig } from './tabs.component';
 import { TabsListComponent } from './sub/tabs-list.component';
 import { TabsTriggerComponent } from './sub/tabs-trigger.component';
 import { TabsContentComponent } from './sub/tabs-content.component';
@@ -117,5 +117,103 @@ describe('TabsComponent density and keyboard (browser)', () => {
         fixture.detectChanges();
         expect(document.activeElement).toBe(triggers[1]);
         expect(triggers[1].getAttribute('aria-selected')).toBe('true');
+    });
+});
+
+@Component({
+    template: `
+        <ui-tabs>
+            <ui-tabs-list>
+                <ui-tabs-trigger value="account">Account</ui-tabs-trigger>
+                <ui-tabs-trigger value="password">Password</ui-tabs-trigger>
+            </ui-tabs-list>
+            <ui-tabs-content value="account">
+                <ui-tabs defaultValue="nested">
+                    <ui-tabs-list><ui-tabs-trigger value="nested">Nested</ui-tabs-trigger></ui-tabs-list>
+                </ui-tabs>
+            </ui-tabs-content>
+        </ui-tabs>
+        <ui-tabs [tabs]="later()" />
+    `,
+    imports: [TabsComponent, TabsListComponent, TabsTriggerComponent, TabsContentComponent],
+})
+class UnselectedHostComponent {
+    readonly later = signal<TabConfig[]>([]);
+}
+
+describe('TabsComponent with no selection at init (browser)', () => {
+    it('keeps every list reachable by keyboard, and links a late tab to its panel', async () => {
+        const fixture = TestBed.createComponent(UnselectedHostComponent);
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+        const triggers = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+        const tabindexes = (): (string | null)[] => triggers().map(t => t.getAttribute('tabindex'));
+
+        // Nothing is selected in the outer list; its hidden panel holds no list yet.
+        expect(tabindexes()).toEqual(['0', '0']);
+
+        fixture.componentInstance.later.set([
+            { value: 'off', label: 'Off', content: 'Content off', disabled: true },
+            { value: 'a', label: 'Alpha', content: 'Content A' },
+            { value: 'b', label: 'Beta', content: 'Content B' },
+        ]);
+        await fixture.whenStable();
+        expect(tabindexes().slice(2)).toEqual(['-1', '0', '-1']);
+
+        const alpha = triggers()[3];
+        alpha.click();
+        await fixture.whenStable();
+        const panel = root.querySelector<HTMLElement>(`#${alpha.getAttribute('aria-controls')}`);
+        expect(panel?.textContent?.trim()).toBe('Content A');
+        expect(panel?.getAttribute('aria-labelledby')).toBe(alpha.id);
+    });
+});
+
+@Component({
+    selector: 'app-wrapped-tab',
+    template: `<ui-tabs-trigger value="general settings">General</ui-tabs-trigger>`,
+    imports: [TabsTriggerComponent],
+})
+class WrappedTabComponent {}
+
+@Component({
+    template: `
+        <ui-tabs [defaultValue]="selected">
+            <ui-tabs-list>
+                @for (format of formats; track format) {
+                    <ui-tabs-trigger [value]="format">{{ format }}</ui-tabs-trigger>
+                }
+                <ui-tabs-trigger value="all">All</ui-tabs-trigger>
+                <app-wrapped-tab />
+            </ui-tabs-list>
+            <ui-tabs-content value="general settings">General panel</ui-tabs-content>
+        </ui-tabs>
+    `,
+    imports: [TabsComponent, TabsListComponent, TabsTriggerComponent, TabsContentComponent, WrappedTabComponent],
+})
+class GeneratedHostComponent {
+    selected = '';
+    readonly formats = ['hex', 'rgb'];
+}
+
+describe('TabsComponent with generated and wrapped triggers (browser)', () => {
+    it.each([
+        ['', ['0', '0', '0', '0']],
+        ['general settings', ['-1', '-1', '-1', '0']],
+    ])('with "%s" selected keeps the list reachable by keyboard', async (selected, tabindexes) => {
+        const fixture = TestBed.createComponent(GeneratedHostComponent);
+        fixture.componentInstance.selected = selected;
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+        const triggers = Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+
+        expect(triggers.map(t => t.getAttribute('tabindex'))).toEqual(tabindexes);
+
+        triggers[3].click();
+        await fixture.whenStable();
+        const panel = root.querySelector('[role="tabpanel"]')!;
+        expect(triggers[3].getAttribute('aria-controls')).toBe(panel.id);
+        expect(panel.id).not.toMatch(/\s/);
+        expect(panel.getAttribute('aria-labelledby')).toBe(triggers[3].id);
     });
 });

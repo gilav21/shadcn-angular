@@ -93,6 +93,7 @@
                                         {{ inputDef.label || inputDef.name }}
                                     </label>
                                     <button
+                                        type="button"
                                         class="text-[10px] text-muted-foreground hover:text-primary flex items-center gap-1 transition-colors"
                                         [class.text-primary]="hasBinding(inputDef.name)"
                                         (click)="toggleBinding(inputDef.name)"
@@ -165,6 +166,7 @@
 
                     <div class="pt-2">
                         <button
+                        type="button"
                         class="w-full flex items-center justify-center gap-2 h-10 rounded-md bg-destructive/5 text-destructive hover:bg-destructive/15 border border-destructive/20 hover:border-destructive/30 text-sm font-medium transition-all"
                         (click)="delete.emit()"
                         >

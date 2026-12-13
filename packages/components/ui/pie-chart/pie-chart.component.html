@@ -36,7 +36,7 @@
           (blur)="onSliceLeave()"
           (click)="onSliceClick($event, slice)"
           (keydown.enter)="onSliceClick($event, slice)"
-          (keydown.space)="onSliceClick($event, slice)"
+          (keydown.space)="onSliceClick($event, slice); $event.preventDefault()"
         >
           <path
             [attr.d]="slice.path"

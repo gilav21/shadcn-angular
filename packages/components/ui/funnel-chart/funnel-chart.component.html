@@ -21,6 +21,7 @@
         (blur)="onLeave()"
         (click)="onStageClick(stage.index)"
         (keydown.enter)="onStageClick(stage.index)"
+        (keydown.space)="onStageClick(stage.index); $event.preventDefault()"
       />
       @if (showValues() && stage.topWidth > 0) {
         <text

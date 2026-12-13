@@ -22,7 +22,7 @@ import { SkeletonComponent } from '../../skeleton';
       }
     } @else if (items().length > 0) {
       <!-- Simple mode: render from items array with auto-separators -->
-      @for (item of items(); track item.label; let isLast = $last) {
+      @for (item of items(); track $index; let isLast = $last) {
         <span class="inline-flex items-center gap-1.5" data-slot="breadcrumb-item">
           @if (item.isCurrentPage) {
             <span

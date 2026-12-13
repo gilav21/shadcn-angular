@@ -67,7 +67,7 @@
           (blur)="onBoxLeave()"
           (click)="onBoxClick($event, box)"
           (keydown.enter)="onBoxClick($event, box)"
-          (keydown.space)="onBoxClick($event, box)"
+          (keydown.space)="onBoxClick($event, box); $event.preventDefault()"
         >
           <line
             data-slot="boxplot-whisker"
@@ -143,7 +143,7 @@
               (blur)="onBoxLeave()"
               (click)="onBoxClick($event, box)"
               (keydown.enter)="onBoxClick($event, box)"
-              (keydown.space)="onBoxClick($event, box)"
+              (keydown.space)="onBoxClick($event, box); $event.preventDefault()"
             />
           }
         }

@@ -20,7 +20,7 @@ import { TABS } from '../tabs.component';
       [attr.aria-selected]="isActive()"
       [attr.aria-controls]="panelId()"
       [attr.data-state]="isActive() ? 'active' : 'inactive'"
-      [attr.tabindex]="isActive() ? 0 : -1"
+      [attr.tabindex]="isTabbable() ? 0 : -1"
       [class]="classes()"
       [attr.data-slot]="'tabs-trigger'"
       [attr.data-value]="value()"
@@ -46,6 +46,11 @@ export class TabsTriggerComponent {
   private readonly tabs = inject(TABS, { optional: true });
 
   readonly isActive = computed(() => this.tabs?.activeTab() === this.value());
+  /**
+   * With nothing selected every trigger is a tab stop, so the list stays reachable: which one is
+   * first on screen is the browser's to know, not ours.
+   */
+  readonly isTabbable = computed(() => this.isActive() || this.tabs?.activeTab() === '');
   readonly triggerId = computed(() => this.tabs?.getTriggerId(this.value()) ?? '');
   readonly panelId = computed(() => this.tabs?.getPanelId(this.value()) ?? '');
 

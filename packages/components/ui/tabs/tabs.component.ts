@@ -26,6 +26,12 @@ export const TABS = new InjectionToken<TabsComponent>('TABS');
 
 let tabsIdCounter = 0;
 
+/** ARIA id references are space-separated, so a tab value cannot go into an id as it is. */
+function idPart(value: string): string {
+  // Untyped data can hand over a number.
+  return String(value).replaceAll(/[%\s]/g, char => encodeURIComponent(char));
+}
+
 @Component({
   selector: 'ui-tabs',
   standalone: true,
@@ -41,9 +47,11 @@ let tabsIdCounter = 0;
             <button
               type="button"
               role="tab"
+              [attr.id]="getTriggerId(tab.value)"
               [attr.aria-selected]="activeTab() === tab.value"
+              [attr.aria-controls]="activeTab() === tab.value && tab.content ? getPanelId(tab.value) : null"
               [attr.data-state]="activeTab() === tab.value ? 'active' : 'inactive'"
-              [attr.tabindex]="activeTab() === tab.value ? 0 : -1"
+              [attr.tabindex]="tabbableValue() === tab.value ? 0 : -1"
               [attr.data-slot]="'tabs-trigger'"
               [attr.data-value]="tab.value"
               [disabled]="tab.disabled"
@@ -57,7 +65,13 @@ let tabsIdCounter = 0;
         </div>
         @for (tab of tabs(); track tab.value) {
           @if (activeTab() === tab.value && tab.content) {
-            <div role="tabpanel" class="mt-2 ring-offset-background focus-visible:outline-none">
+            <div
+              role="tabpanel"
+              tabindex="0"
+              [attr.id]="getPanelId(tab.value)"
+              [attr.aria-labelledby]="getTriggerId(tab.value)"
+              class="mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
               @if (isString(tab.content)) {
                 {{ tab.content }}
               } @else if (isTemplateRef(tab.content)) {
@@ -106,6 +120,16 @@ export class TabsComponent implements OnInit {
   tabChange = output<string>();
 
   classes = computed(() => cn('w-full', this.class()));
+
+  /**
+   * Simple mode's tab stop: the selected tab, or the first enabled one when the selection matches
+   * none, so the tab list can always be reached by keyboard.
+   */
+  protected readonly tabbableValue = computed(() => {
+    const active = this.activeTab();
+    const enabled = this.tabs().filter(tab => !tab.disabled).map(tab => tab.value);
+    return enabled.includes(active) ? active : enabled[0] ?? active;
+  });
 
   /**
    * Classes for a simple-mode trigger button, switching between the raised active look and the
@@ -188,15 +212,14 @@ export class TabsComponent implements OnInit {
 
   /**
    * The `id` given to that tab's trigger button, which its panel points `aria-labelledby` at.
-   * Namespaced per `<ui-tabs>` instance so several tab sets can reuse the same values. Used only
-   * in template mode — simple-mode buttons and panels are not id-linked.
+   * Namespaced per `<ui-tabs>` instance so several tab sets can reuse the same values.
    */
   getTriggerId(value: string): string {
-    return `${this.tabsId}-trigger-${value}`;
+    return `${this.tabsId}-trigger-${idPart(value)}`;
   }
 
   /** Counterpart to {@link getTriggerId} for the panel — the id a `<ui-tabs-trigger>` references via `aria-controls`. */
   getPanelId(value: string): string {
-    return `${this.tabsId}-panel-${value}`;
+    return `${this.tabsId}-panel-${idPart(value)}`;
   }
 }

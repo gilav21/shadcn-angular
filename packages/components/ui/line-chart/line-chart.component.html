@@ -87,6 +87,7 @@
             [attr.aria-label]="sp.name + ', ' + p.name + ': ' + p.value"
             (click)="onPointClick(si, p.index)"
             (keydown.enter)="onPointClick(si, p.index)"
+            (keydown.space)="onPointClick(si, p.index); $event.preventDefault()"
           />
         }
       }

@@ -14,6 +14,12 @@ export const ACCORDION = new InjectionToken<AccordionComponent>('ACCORDION');
 
 let accordionIdCounter = 0;
 
+/** ARIA id references are space-separated, so an item value cannot go into an id as it is. */
+function idPart(value: string): string {
+  // Untyped data can hand over a number.
+  return String(value).replaceAll(/[%\s]/g, char => encodeURIComponent(char));
+}
+
 @Component({
   selector: 'ui-accordion',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -104,11 +110,11 @@ export class AccordionComponent {
    * Wired up automatically by the sub-components — call it only when hand-rolling a trigger.
    */
   getTriggerId(value: string): string {
-    return `${this.accordionId}-trigger-${value}`;
+    return `${this.accordionId}-trigger-${idPart(value)}`;
   }
 
   /** Counterpart to {@link getTriggerId} for the content panel — the id the trigger's `aria-controls` references. */
   getPanelId(value: string): string {
-    return `${this.accordionId}-panel-${value}`;
+    return `${this.accordionId}-panel-${idPart(value)}`;
   }
 }
