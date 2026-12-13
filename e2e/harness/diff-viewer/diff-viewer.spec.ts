@@ -56,3 +56,34 @@ test('diff-viewer find reaches a folded line with Ctrl+F and walks the matches',
     // Focus goes back to where Ctrl+F was pressed: the first change.
     await expect(page.locator('[data-change="0"]')).toBeFocused();
 });
+
+test('diff-viewer review: comment on a line, reply in the thread, resolve it', async ({ page }) => {
+    await page.goto('/?review');
+    const changed = page.locator('[data-slot="diff-viewer-cell"][data-new-line="3"]');
+    await changed.hover();
+    await changed.locator('[data-slot="diff-viewer-add-comment"]').click();
+
+    const draft = page.locator('[data-slot="diff-viewer-new-thread"]');
+    await draft.locator('textarea').fill('Why double this setting?');
+    await draft.locator('[data-slot="diff-viewer-composer-submit"]').click();
+
+    // The app adds the thread to [threads]: it renders under line 3, and the draft is gone.
+    const thread = page.locator('[data-slot="diff-viewer-thread-frame"]');
+    await expect(thread).toHaveCount(1);
+    await expect(draft).toHaveCount(0);
+    await expect(thread.locator('[data-slot="diff-viewer-message-body"]')).toHaveText(['Why double this setting?']);
+    await expect(page.locator('[data-slot="diff-viewer-cell"][data-new-line="3"]')).toHaveAttribute('data-thread', /.+/);
+
+    await thread.locator('[data-slot="diff-viewer-reply"]').click();
+    await thread.locator('textarea').fill('The new limit needs it.');
+    await thread.locator('[data-slot="diff-viewer-composer-submit"]').click();
+    await expect(thread.locator('[data-slot="diff-viewer-message-body"]')).toHaveText(['Why double this setting?', 'The new limit needs it.']);
+
+    await thread.locator('[data-slot="diff-viewer-resolve"]').click();
+    // Resolved folds the thread to its header; Show opens it again.
+    await expect(thread.locator('[data-slot="diff-viewer-resolved"]')).toBeVisible();
+    await expect(thread.locator('[data-slot="diff-viewer-message-body"]')).toHaveCount(0);
+    await thread.locator('[data-slot="diff-viewer-thread-toggle"]').click();
+    await expect(thread.locator('[data-slot="diff-viewer-message-body"]')).toHaveCount(2);
+    await expect(thread.locator('[data-slot="diff-viewer-reopen"]')).toBeVisible();
+});
