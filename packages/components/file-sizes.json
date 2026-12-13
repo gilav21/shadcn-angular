@@ -1202,12 +1202,12 @@
       "lines": 470
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 56534,
-      "lines": 1238
+      "bytes": 57711,
+      "lines": 1259
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 35876,
-      "lines": 806
+      "bytes": 37104,
+      "lines": 834
     },
     "color-picker/color-picker.locales.ts": {
       "bytes": 30521,

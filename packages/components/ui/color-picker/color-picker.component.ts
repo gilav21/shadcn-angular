@@ -252,6 +252,8 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     private copyTimer: ReturnType<typeof setTimeout> | null = null;
     private suppressedColor: string | null = null;
     private hasEmittedInitialColor = false;
+    /** Set once the field holds a colour of its own: written, bound, or edited by the user. Until then the swatch shows only the starting black. */
+    private holdsColor = false;
 
     readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
 
@@ -400,6 +402,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
                 const parsed = parseColor(written);
                 if (!parsed) return;
                 this.applyRgba(parsed);
+                this.holdsColor = true;
                 this.suppressedColor = this.currentColor();
             });
         });
@@ -534,14 +537,19 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Set the alpha channel (0..1) and sync the canonical color. */
     setAlpha(a: number): void {
         const clamped = Math.max(0, Math.min(1, a));
+        const before = this.currentColor();
         this.alphaValue.set(clamped);
         this.rgba.update(prev => ({ ...prev, a: clamped }));
+        this.edited(before);
     }
 
     /** Applies a colour written as text. Anything `parseColor` rejects is ignored silently, leaving the previous colour. Accepts any CSS colour, not just hex. */
     onHexInput(value: string): void {
         const parsed = parseColor(value);
-        if (parsed) this.applyRgba(parsed);
+        if (!parsed) return;
+        const before = this.currentColor();
+        this.applyRgba(parsed);
+        this.edited(before);
     }
 
     /** Typing in the hex field: applies like {@link onHexInput}, and the text stays as typed until the edit ends. */
@@ -602,7 +610,9 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         const rgb = channel === 'r' || channel === 'g' || channel === 'b'
             ? { ...this.rgb(), [channel]: Math.round(held) }
             : hslToRgb({ ...base, [channel]: held });
+        const before = this.currentColor();
         this.applyRgba({ ...rgb, a: this.alphaValue() });
+        this.edited(before);
     }
 
     /**
@@ -617,6 +627,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         const before = this.currentColor();
         this.applyRgba(parsed);
         const picked = this.currentColor();
+        this.holdsColor = true;
         // Picking the colour already shown leaves the colour effect quiet, yet it is the user's choice: the
         // starting black of an empty field could never be chosen otherwise.
         if (picked === before) {
@@ -756,8 +767,24 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     }
 
     private commitHsv(): void {
+        const before = this.currentColor();
         const rgb = hsvToRgb({ h: this.hue(), s: this.saturation(), v: this.hsvValue() });
         this.rgba.set({ ...rgb, a: this.alphaValue() });
+        this.edited(before);
+    }
+
+    /**
+     * After a user edit. An edit that changes the colour is emitted by the colour effect; one that leaves an empty
+     * field's starting black in place changes nothing the effect can see, yet the user chose that colour, so it is
+     * emitted here: otherwise a required colour field stays empty under a black swatch.
+     */
+    private edited(before: string): void {
+        const color = this.currentColor();
+        const chosenAsShown = !this.holdsColor && color === before;
+        this.holdsColor = true;
+        if (!chosenAsShown) return;
+        this.onChange(color);
+        this.colorChange.emit(color);
     }
 
     private pushRecent(color: string): void {
@@ -785,6 +812,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         if (!parsed) return;
         const previous = this.currentColor();
         this.applyRgba(parsed);
+        this.holdsColor = true;
         const next = this.currentColor();
         if (next !== previous) this.suppressedColor = next;
     }

@@ -790,6 +790,27 @@ describe('ColorPickerComponent', () => {
             bound.detectChanges();
             await bound.whenStable();
             expect([bound.componentInstance.currentColor(), bound.componentInstance.value(), boundEmitted]).toEqual(['#ff0000', '#ff0000', []]);
+
+            // Every kind of edit that keeps the starting black chooses it, once; a field written that colour has nothing to choose.
+            const edits: ((picker: ColorPickerComponent) => void)[] = [
+                picker => picker.onHexInput('#000000'),
+                picker => picker.onRgbChange('r', 0),
+                picker => picker.onAreaKeyDown(new KeyboardEvent('keydown', { key: 'ArrowDown' })),
+                picker => { picker.writeValue('#000000'); picker.onHexInput('#000000'); },
+            ];
+            const chosen: string[][] = [];
+            for (const edit of edits) {
+                const fresh = TestBed.createComponent(ColorPickerComponent);
+                const seen: string[] = [];
+                fresh.componentInstance.colorChange.subscribe((value: string) => { seen.push(value); });
+                fresh.detectChanges();
+                await fresh.whenStable();
+                edit(fresh.componentInstance);
+                edit(fresh.componentInstance);
+                await fresh.whenStable();
+                chosen.push(seen);
+            }
+            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], []]);
         });
 
         it('does not echo a written value back through onChange or colorChange, but still emits a later user pick', async () => {
