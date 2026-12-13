@@ -14448,7 +14448,7 @@
             {
               "name": "defaultSize",
               "type": "number",
-              "description": "Starting size as a percentage of the group. Applied in a `setTimeout` after construction, so the panel renders at 50% for one frame first. Read once — changing it later does not resize the panel.",
+              "description": "Starting size as a percentage of the group. Read once, when the panel is created — changing it later does not resize the panel.",
               "default": "50"
             },
             {
@@ -19488,7 +19488,7 @@
             {
               "name": "activeStep",
               "type": "number",
-              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}.",
+              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}. A value equal to the number of steps is not clamped: it shows every step as complete with no current one.",
               "default": "0"
             },
             {
@@ -19526,7 +19526,7 @@
             {
               "name": "activeStep",
               "type": "number",
-              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}.",
+              "description": "Zero-based index of the current step. It is a two-way `model`, so the stepper owns it by default but a consumer can bind `[(activeStep)]` to drive it; every internal move goes through {@link goToStep}, which writes it and emits {@link stepChange}. A value equal to the number of steps is not clamped: it shows every step as complete with no current one.",
               "default": "0"
             },
             {

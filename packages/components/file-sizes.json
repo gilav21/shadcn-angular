@@ -494,8 +494,8 @@
       "lines": 164
     },
     "boxplot/boxplot.component.spec.ts": {
-      "bytes": 15182,
-      "lines": 371
+      "bytes": 15717,
+      "lines": 383
     },
     "boxplot/boxplot.component.ts": {
       "bytes": 16882,
@@ -2166,12 +2166,12 @@
       "lines": 63
     },
     "dropdown-menu/dropdown-menu.component.browser.spec.ts": {
-      "bytes": 5219,
+      "bytes": 5235,
       "lines": 111
     },
     "dropdown-menu/dropdown-menu.component.spec.ts": {
-      "bytes": 36720,
-      "lines": 876
+      "bytes": 37159,
+      "lines": 890
     },
     "dropdown-menu/dropdown-menu.component.ts": {
       "bytes": 7782,
@@ -2218,8 +2218,8 @@
       "lines": 143
     },
     "dropdown-menu/sub/dropdown-menu-sub.component.ts": {
-      "bytes": 2672,
-      "lines": 80
+      "bytes": 3156,
+      "lines": 94
     },
     "dropdown-menu/sub/dropdown-menu-trigger.component.ts": {
       "bytes": 2766,
@@ -3770,7 +3770,7 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 47012,
+      "bytes": 47041,
       "lines": 990
     },
     "magnetic.directive.spec.ts": {
@@ -3846,8 +3846,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 39745,
-      "lines": 955
+      "bytes": 40328,
+      "lines": 970
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3894,8 +3894,8 @@
       "lines": 153
     },
     "menubar/sub/menubar-sub.component.ts": {
-      "bytes": 3078,
-      "lines": 88
+      "bytes": 3510,
+      "lines": 102
     },
     "menubar/sub/menubar-trigger.component.css": {
       "bytes": 226,
@@ -4250,7 +4250,7 @@
       "lines": 15
     },
     "pagination/pagination.component.spec.ts": {
-      "bytes": 20721,
+      "bytes": 20720,
       "lines": 457
     },
     "pagination/pagination.component.ts": {
@@ -7460,12 +7460,12 @@
       "lines": 47
     },
     "menu-keys.spec.ts": {
-      "bytes": 3724,
-      "lines": 95
+      "bytes": 4023,
+      "lines": 102
     },
     "menu-keys.ts": {
-      "bytes": 2358,
-      "lines": 55
+      "bytes": 2997,
+      "lines": 69
     },
     "numeric-step.spec.ts": {
       "bytes": 3328,
@@ -7968,12 +7968,16 @@
       "lines": 987
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 24697,
-      "lines": 225
+      "bytes": 24342,
+      "lines": 221
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
       "lines": 112
+    },
+    "scheduler/rule-changes.workload.spec.ts": {
+      "bytes": 1870,
+      "lines": 24
     },
     "scheduler/rule-config.spec.ts": {
       "bytes": 24569,
