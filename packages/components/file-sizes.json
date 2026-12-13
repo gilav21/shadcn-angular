@@ -1430,8 +1430,8 @@
       "lines": 339
     },
     "context-menu/context-menu.component.spec.ts": {
-      "bytes": 29788,
-      "lines": 683
+      "bytes": 30121,
+      "lines": 690
     },
     "context-menu/context-menu.component.ts": {
       "bytes": 8693,
@@ -1462,8 +1462,8 @@
       "lines": 11
     },
     "context-menu/sub/context-menu-content.component.ts": {
-      "bytes": 10881,
-      "lines": 269
+      "bytes": 11068,
+      "lines": 272
     },
     "context-menu/sub/context-menu-item.component.ts": {
       "bytes": 3895,
@@ -1486,8 +1486,8 @@
       "lines": 306
     },
     "context-menu/sub/context-menu-sub-content.component.ts": {
-      "bytes": 13375,
-      "lines": 319
+      "bytes": 13439,
+      "lines": 320
     },
     "context-menu/sub/context-menu-sub-trigger.component.ts": {
       "bytes": 5485,
@@ -2170,12 +2170,12 @@
       "lines": 111
     },
     "dropdown-menu/dropdown-menu.component.spec.ts": {
-      "bytes": 37513,
-      "lines": 900
+      "bytes": 38720,
+      "lines": 928
     },
     "dropdown-menu/dropdown-menu.component.ts": {
-      "bytes": 7782,
-      "lines": 204
+      "bytes": 7947,
+      "lines": 205
     },
     "dropdown-menu/dropdown-menu.separator.browser.spec.ts": {
       "bytes": 1390,
@@ -2218,12 +2218,12 @@
       "lines": 143
     },
     "dropdown-menu/sub/dropdown-menu-sub.component.ts": {
-      "bytes": 3347,
-      "lines": 97
+      "bytes": 3498,
+      "lines": 101
     },
     "dropdown-menu/sub/dropdown-menu-trigger.component.ts": {
-      "bytes": 2766,
-      "lines": 84
+      "bytes": 3404,
+      "lines": 98
     },
     "duration-input/duration-input.component.browser.spec.ts": {
       "bytes": 5234,
@@ -3846,8 +3846,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 41838,
-      "lines": 1000
+      "bytes": 42712,
+      "lines": 1017
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3858,7 +3858,7 @@
       "lines": 154
     },
     "menubar/sub/menubar-content.component.ts": {
-      "bytes": 5217,
+      "bytes": 5239,
       "lines": 136
     },
     "menubar/sub/menubar-item.component.css": {
@@ -3882,8 +3882,8 @@
       "lines": 23
     },
     "menubar/sub/menubar-sub-content.component.ts": {
-      "bytes": 5525,
-      "lines": 150
+      "bytes": 5544,
+      "lines": 155
     },
     "menubar/sub/menubar-sub-trigger.component.css": {
       "bytes": 229,
@@ -7460,12 +7460,12 @@
       "lines": 47
     },
     "menu-keys.spec.ts": {
-      "bytes": 4469,
-      "lines": 111
+      "bytes": 4561,
+      "lines": 113
     },
     "menu-keys.ts": {
-      "bytes": 3452,
-      "lines": 73
+      "bytes": 3652,
+      "lines": 77
     },
     "numeric-step.spec.ts": {
       "bytes": 3328,
