@@ -625,6 +625,18 @@ describe('Menubar submenu', () => {
         expect(sub.isOpen()).toBe(false);
     });
 
+    it('closes the submenu along with its menu, so it does not come back already open', () => {
+        sub.enter();
+        fixture.detectChanges();
+
+        menuInstance(fixture).close();
+        fixture.detectChanges();
+        openFirstMenu(fixture);
+
+        expect(sub.isOpen()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-slot="menubar-sub-content"]')).toBeNull();
+    });
+
     it('ignores tap clicks on non-touch devices', () => {
         subTrigger.onClick();
         expect(sub.isOpen()).toBe(false);
@@ -653,6 +665,9 @@ describe('Menubar submenu', () => {
         const triggerEl = fixture.debugElement.query(By.directive(MenubarSubTriggerComponent)).nativeElement.querySelector('[role="menuitem"]') as HTMLElement;
         keydown(triggerEl, 'ArrowRight');
         expect(sub.isOpen()).toBe(false);
+        // ArrowRight moved on to the neighbouring menu, so come back to this one.
+        expect(menuInstance(fixture).isOpen()).toBe(false);
+        openFirstMenu(fixture);
         keydown(triggerEl, 'ArrowLeft');
         fixture.detectChanges();
         expect(sub.isOpen()).toBe(true);

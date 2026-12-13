@@ -38,7 +38,7 @@ class AlignHostComponent {
             <ui-dropdown-menu-trigger><button type="button" id="opener">Actions</button></ui-dropdown-menu-trigger>
             <ui-dropdown-menu-content>
                 <ui-dropdown-menu-item>Profile</ui-dropdown-menu-item>
-                <ui-dropdown-menu-item>Settings</ui-dropdown-menu-item>
+                <ui-dropdown-menu-item><a href="#docs">Docs</a></ui-dropdown-menu-item>
             </ui-dropdown-menu-content>
         </ui-dropdown-menu>
         <button type="button" id="after">Next control</button>

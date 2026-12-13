@@ -510,6 +510,20 @@ describe('DropdownMenu Submenu (LTR)', () => {
         }
     });
 
+    it('closes the submenu along with the menu, so it does not come back already open', () => {
+        const sub = subOf(fixture);
+        sub.enter();
+        flush(fixture, 1);
+
+        rootMenu(fixture).hide();
+        flush(fixture);
+        openRoot(fixture);
+        flush(fixture, 1);
+
+        expect(sub.isOpen()).toBe(false);
+        expect(document.querySelector('[data-slot="dropdown-menu-sub-content"]')).toBeNull();
+    });
+
     it('closes the submenu with ArrowLeft or Escape', () => {
         const sub = subOf(fixture);
         for (const k of ['ArrowLeft', 'Escape']) {

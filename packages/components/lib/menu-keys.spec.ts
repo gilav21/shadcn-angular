@@ -37,9 +37,11 @@ describe('bindMenuKeys', () => {
         onTab = vi.fn<() => void>();
         unbind = bindMenuKeys(host, onTab);
         item('New Tab').focus();
+        vi.useFakeTimers();
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         unbind();
         host.remove();
     });
@@ -83,13 +85,18 @@ describe('bindMenuKeys', () => {
         field.focus();
         expect(press('p').defaultPrevented).toBe(false);
         expect(press('Home').defaultPrevented).toBe(false);
-        press('Tab');
         expect(document.activeElement).toBe(field);
-        expect(onTab).not.toHaveBeenCalled();
     });
 
-    it('closes on Tab from an item and lets the browser move focus on', () => {
+    it('closes on Tab from an item or a field, the panel inert until the browser has moved focus on', () => {
+        const panel = host.querySelector('#root')!;
         expect(press('Tab').defaultPrevented).toBe(false);
-        expect(onTab).toHaveBeenCalledTimes(1);
+        expect(panel.hasAttribute('inert')).toBe(true);
+
+        vi.runAllTimers();
+        expect(panel.hasAttribute('inert')).toBe(false);
+        host.querySelector('input')!.focus();
+        press('Tab', { shiftKey: true });
+        expect(onTab).toHaveBeenCalledTimes(2);
     });
 });
