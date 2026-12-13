@@ -75,14 +75,6 @@ function formatPresets(presets: Readonly<Record<string, readonly string[]>>): st
 }
 
 /**
- * Addon-related lines for `why`, mirroring what MCP `get_component` surfaces: a
- * base lists its opt-in `addons` and any `presets` that bundle them; an `addon`
- * entry shows the parent it attaches to and how
- * (`Attach: <selector> (import <symbol>)`, or `Attach: import <symbol> (no
- * template wiring)` for an import-only addon). Returned uncolored so it is
- * unit-testable independent of the terminal styling.
- */
-/**
  * How `apply` treats the addon, in words. A kind this CLI does not know is one
  * `apply` refuses, so it must not read as an attribute to wire. The kind comes
  * from the untrusted live manifest, hence `printable`.
@@ -93,6 +85,14 @@ function attachDescription(kind: string | undefined, selector: string, symbol: s
     return `import ${symbol} (kind "${printable(kind)}" needs a newer CLI to apply)`;
 }
 
+/**
+ * Addon-related lines for `why`, mirroring what MCP `get_component` surfaces: a
+ * base lists its opt-in `addons` and any `presets` that bundle them; an `addon`
+ * entry shows the parent it attaches to and how
+ * (`Attach: <selector> (import <symbol>)`, or `Attach: import <symbol> (no
+ * template wiring)` for an import-only addon). Returned uncolored so it is
+ * unit-testable independent of the terminal styling.
+ */
 export function formatAddonMeta(def: ComponentDefinition): AddonMetaLine[] {
     const lines: AddonMetaLine[] = [];
     const addons = def.addons ?? [];

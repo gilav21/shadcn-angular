@@ -9,7 +9,8 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { registry, type AddonAttachKind, type ComponentName } from '../registry/index.js';
 import { getPrefix, type Config } from '../utils/config.js';
-import { DEFAULT_PREFIX } from '../utils/prefix.js';
+import { DEFAULT_PREFIX, rewriteTemplateTags } from '../utils/prefix.js';
+import { printable } from '../registry/load.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
 import { performInstall, type InstallFailure } from './install.js';
 import type { UncheckedComponent } from './plan.js';
@@ -82,7 +83,8 @@ export function resolveAddonInfo(addonName: string, uiAlias: string, prefix: str
     }
     return {
         kind: attachKind(addonName, entry.attach.kind),
-        usage: entry.attach.snippet,
+        // The installed files' tags carry the prefix; the manifest's usage text names `<ui-…>`.
+        usage: entry.attach.snippet === undefined ? undefined : rewriteTemplateTags(entry.attach.snippet, prefix),
         name: addonName as ComponentName,
         parent: entry.parent,
         tag: `${prefix}-${entry.parent}`,
@@ -102,7 +104,7 @@ function attachKind(addonName: string, kind: string | undefined): AddonAttachKin
     if (kind === undefined || kind === 'directive') return 'directive';
     if (kind === 'import') return 'import';
     throw new ApplyError(
-        `"${addonName}" needs a newer CLI: this version does not know how to apply an addon of kind "${kind}". ` +
+        `"${addonName}" needs a newer CLI: this version does not know how to apply an addon of kind "${printable(kind)}". ` +
         'Run `npx @gilav21/shadcn-angular@latest apply` instead.',
     );
 }

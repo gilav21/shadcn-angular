@@ -29,8 +29,14 @@ function isValidAddonEntry(entry: Record<string, unknown>): boolean {
     if (typeof entry['parent'] !== 'string') return false;
     const attach = entry['attach'];
     if (typeof attach !== 'object' || attach === null) return false;
-    const { import: imp, selector } = attach as Record<string, unknown>;
-    return typeof imp === 'string' && typeof selector === 'string';
+    const { import: imp, selector, kind, snippet } = attach as Record<string, unknown>;
+    // kind and snippet are optional, but code that reads them treats them as text.
+    return typeof imp === 'string' && typeof selector === 'string'
+        && isOptionalString(kind) && isOptionalString(snippet);
+}
+
+function isOptionalString(value: unknown): boolean {
+    return value === undefined || typeof value === 'string';
 }
 
 function isStringArray(value: unknown): boolean {

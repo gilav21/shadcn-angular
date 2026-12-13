@@ -44,10 +44,11 @@ describe('resolveAddonInfo', () => {
   it('refuses an addon whose attach kind this CLI does not know, without wiring it as a directive', () => {
     const mutable = registry as unknown as Record<string, ComponentDefinition>;
     const real = registry[STDLIB];
-    const attach = { ...real.attach, kind: 'route' } as unknown as AddonAttach;
+    const attach = { ...real.attach, kind: 'route\u001b[2J' } as unknown as AddonAttach;
     mutable[STDLIB] = { ...real, attach };
     try {
-      expect(() => resolveAddonInfo(STDLIB, 'src/app/ui')).toThrow(/needs a newer CLI.*"route"/);
+      // The kind comes from the untrusted live manifest: printed escaped, never raw.
+      expect(() => resolveAddonInfo(STDLIB, 'src/app/ui')).toThrow(String.raw`addon of kind "route\u001b[2J"`);
     } finally {
       mutable[STDLIB] = real;
     }
@@ -158,11 +159,16 @@ export class GraphComponent {}
     expect(result.ignored).toEqual(['GraphComponent', '--all', '--class']);
     // No selector/tag: they would read as "put STDLIB_NODE_TYPES on <ui-infinite-canvas>".
     expect(result.snippet).toEqual({ import: "import { STDLIB_NODE_TYPES } from '@/components/ui/infinite-canvas/addons/node-editor-stdlib';" });
+  });
 
-    // A component or directive addon also says where it goes, for the agent to act on.
-    const directive = await applyCore('infinite-canvas/node-editor-context-menu', [], { branch: 'master', dryRun: true }, dir, getDefaultConfig());
-    expect(directive.snippet.usage).toContain('[uiNodeEditorContextMenu]="menu" on <ui-node-editor>');
-    expect(directive).not.toHaveProperty('ignored');
+  it('says where an import-only component or directive goes, in the tags of the configured prefix', async () => {
+    const config = { ...getDefaultConfig(), prefix: 'acme' };
+
+    const result = await applyCore('infinite-canvas/node-editor-context-menu', [], { branch: 'master', dryRun: true }, dir, config);
+
+    // A prefixed install renames the tags but never the attribute selectors.
+    expect(result.snippet.usage).toBe('add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <acme-node-editor>');
+    expect(result).not.toHaveProperty('ignored');
   });
 });
 
