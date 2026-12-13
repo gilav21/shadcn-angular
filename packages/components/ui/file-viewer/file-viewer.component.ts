@@ -15,6 +15,7 @@ import {
     model,
     viewChild,
     type Type,
+    untracked,
 } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import { DomSanitizer, type SafeHtml, type SafeUrl } from '@angular/platform-browser';
@@ -64,8 +65,12 @@ export type FileViewerMarkdownRenderer = () => Promise<Type<unknown>>;
 const MARKDOWN_NAME = /\.(?:md|markdown)$/i;
 const MARKDOWN_MIME = new Set(['text/markdown', 'text/x-markdown']);
 
-function isMarkdownSource(name: string, mime: string): boolean {
-    return MARKDOWN_NAME.test(name) || MARKDOWN_MIME.has(mime.toLowerCase());
+/** The file and the shown name are both asked: a display `filename` must not hide README.md. */
+function isMarkdownSource(names: readonly string[], mime: string): boolean {
+    // Only the essence: a fetched type keeps its parameters ("text/markdown; charset=utf-8").
+    // Blob types are lower case already (File API).
+    const essence = mime.split(';')[0].trim();
+    return MARKDOWN_MIME.has(essence) || names.some(name => MARKDOWN_NAME.test(name));
 }
 
 // eslint-disable-next-line @angular-eslint/directive-selector -- element-selector projection slot; follows the ui- element convention
@@ -223,9 +228,12 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
 
     private readonly blobUrls: string[] = [];
 
-    /** Name and MIME type of the file being shown, the only marks markdown carries. */
-    private readonly sourceName = signal('');
-    private readonly sourceMime = signal('');
+    /**
+     * Name and MIME type of the file being shown, the only marks markdown carries.
+     * A new object per load, so whatever reads it hears every file, even a second
+     * README after a first one.
+     */
+    private readonly source = signal<{ readonly name: string; readonly mime: string }>({ name: '', mime: '' });
 
     /** The component {@link markdownRenderer} resolved to; null until it has. */
     protected readonly markdownComponent = signal<Type<unknown> | null>(null);
@@ -235,10 +243,11 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
 
     /** True when the loaded text file is markdown, by its name or its MIME type. */
     readonly isMarkdown = computed(() =>
-        this.detectedType() === 'text' && isMarkdownSource(this.filename() || this.sourceName(), this.sourceMime()));
+        this.detectedType() === 'text' && isMarkdownSource([this.filename(), this.source().name], this.source().mime));
 
-    /** The Rendered / Text toggle shows only once there is something to render with. */
-    readonly showMarkdownToggle = computed(() => this.isMarkdown() && this.markdownComponent() !== null);
+    /** The Rendered / Text toggle shows only for a shown markdown file, and once there is something to render it with. */
+    readonly showMarkdownToggle = computed(() =>
+        this.state() === 'loaded' && this.isMarkdown() && this.markdownComponent() !== null);
 
     readonly showRenderedMarkdown = computed(() => this.showMarkdownToggle() && this.markdownView() === 'rendered');
 
@@ -249,11 +258,13 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
             this.markdownComponent.set(null);
             return;
         }
+        // Read on every load, so a loader that failed is tried again by the next file.
+        this.source();
         // Fetched once per loader, and only when a markdown file needs it.
         if (!this.isMarkdown() || loader === this.requestedRenderer) return;
         this.requestedRenderer = loader;
         this.markdownComponent.set(null);
-        loader().then(
+        untracked(loader).then(
             component => {
                 if (this.requestedRenderer === loader) this.markdownComponent.set(component);
             },
@@ -496,8 +507,7 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
         try {
             const buffer = await file.arrayBuffer();
             const bytes = new Uint8Array(buffer);
-            this.sourceName.set(file instanceof File ? file.name : '');
-            this.sourceMime.set(file.type);
+            this.source.set({ name: file instanceof File ? file.name : '', mime: file.type });
 
             const typeResult = this.type()
                 ? { type: this.type() as FileViewerType, mimeType: '', extension: '' }

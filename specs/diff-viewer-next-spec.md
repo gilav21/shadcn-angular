@@ -209,5 +209,12 @@ Branch `file-viewer/markdown-toggle` (from `c5df389c`).
   and the fallback (no renderer / loader rejects / renderer removed while
   loading); browser, with the real `rich-text-view`, for sanitized untrusted
   markdown (`<script>`, `javascript:` link, `onerror`) and 44 px touch targets.
-  11 mutants of the change, all killed.
+  23 mutants of the change, all killed.
 - N9 (diff viewer) can reuse the same input shape for its own toggle.
+- Review round 1 fixed: a MIME type with parameters (`text/markdown; charset=utf-8`,
+  as a fetch returns it) is markdown; a display `filename` no longer hides the
+  file's own `.md` name; a loader that failed is tried again by the next
+  markdown file (the comment said so, the effect never re-ran); the toggle
+  shows only while the file is shown. Also fixed in `file-type-detector`:
+  UTF-8 text in any script is text (it counted only ASCII, so a Hebrew, CJK
+  or Cyrillic README was "unknown" and reached neither view).

@@ -2578,12 +2578,12 @@
       "lines": 231
     },
     "file-viewer/file-viewer.component.spec.ts": {
-      "bytes": 78927,
-      "lines": 1646
+      "bytes": 80549,
+      "lines": 1676
     },
     "file-viewer/file-viewer.component.ts": {
-      "bytes": 77581,
-      "lines": 1815
+      "bytes": 78229,
+      "lines": 1825
     },
     "file-viewer/file-viewer.locales.spec.ts": {
       "bytes": 1511,
@@ -7536,12 +7536,12 @@
       "lines": 501
     },
     "parsers/file-type-detector.spec.ts": {
-      "bytes": 12316,
-      "lines": 295
+      "bytes": 13218,
+      "lines": 304
     },
     "parsers/file-type-detector.ts": {
-      "bytes": 12327,
-      "lines": 319
+      "bytes": 13254,
+      "lines": 336
     },
     "parsers/fonts/NotoSans-Regular.ttf": {
       "bytes": 679893,
