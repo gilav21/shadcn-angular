@@ -498,9 +498,10 @@ function wholeDays(start: number, end: number | undefined, zone: string): { star
 /** The end of `occurrence` moved to `start`, as an all-day (`allDay`) or timed item. */
 function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, dayZone: string): number {
     if (!allDay) return occurrence.end + (start - occurrence.start);
-    // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours. One over times of day
-    // keeps its end's time.
-    return dayStep(occurrence.start, occurrence.end, dayZone)(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
+    // An all-day occurrence keeps its whole days: across a DST change a day is 23 or 25 hours.
+    if (isDayStart(occurrence.start, dayZone) && isDayStart(occurrence.end, dayZone)) return startOfDayAfter(occurrence.end, daysBetween(occurrence.start, start, dayZone), dayZone);
+    // One over times of day moves its end on the wall clock as its start moved, so it keeps its length in local time.
+    return moveDate(wallMove(occurrence.start, start, dayZone), occurrence.end);
 }
 
 /** How a span moves by days: from day start to day start when it lies on day starts (whole days), else keeping its times. */

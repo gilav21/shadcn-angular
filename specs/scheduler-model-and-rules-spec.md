@@ -2950,3 +2950,17 @@ not.
   schema and field types, so the compiled schema is the same object and the
   models stay; a test now holds that.
 - Colour picker: switching the contrast slot holds the colour it switched to.
+
+### Review round 47 (2026-12-13)
+
+- **`splitSeries` ends each half as the series' repeats end.** The public split
+  gave the following half the first occurrence's milliseconds, so a whole-day
+  series starting on a 23-hour day split into 23-hour days. Every half (at an
+  occurrence, at an extra date with or without the rule going on, after a day
+  that starts at 01:00) now ends by `occurrenceEnd`.
+- **An all-day item over times of day keeps its length when dragged to another
+  time.** Its end moves on the wall clock as its start did (`moveDate`), not by
+  whole days only.
+- **Colour picker.** A bound value that is no colour holds nothing; an emptied
+  field, or a form reset (`writeValue(null)`), releases the hold, so the colour
+  still shown can be chosen again.

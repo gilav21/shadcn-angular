@@ -436,7 +436,8 @@ export function splitSeries(
     const split = (dates: number[] | undefined, keep: (date: number) => boolean): number[] | undefined => dates?.filter(keep);
     const earlier = { exdates: split(source.exdates, date => date < at), rdates: split(source.rdates, date => date < at) };
     const later = { exdates: split(source.exdates, date => date >= at), rdates: split(source.rdates, date => date >= at) };
-    const duration = source.end - source.start;
+    // Each half ends as the series' own repeats do: whole days on day starts, else the first one's length.
+    const endOf = occurrenceEnd(source);
     const remaining = rule.count === undefined ? undefined : rule.count - before;
     // A rule with no occurrence left at `at` (`at` is an RDATE past its end) keeps its own end: an UNTIL just before `at` would extend it.
     const ruleEnded = next === undefined && !isOccurrence;
@@ -447,12 +448,12 @@ export function splitSeries(
         ...later,
         seriesId,
         start: at,
-        end: at + duration,
+        end: endOf(at),
         rrule: formatRRule({ ...rule, count: remaining }),
     };
     return {
         original,
-        following: source.allDay || sameWallTime(at, source.start, source.timeZone) ? following : startAfterGap(following, rule, remaining, next),
+        following: source.allDay || sameWallTime(at, source.start, source.timeZone) ? following : startAfterGap(following, { rule, remaining, next, endOf }),
     };
 }
 
@@ -474,24 +475,27 @@ function followingFromExtraDate(
     rest: { exdates?: number[]; rdates?: number[]; rule: RRule; remaining: number | undefined; next: number | undefined },
 ): RecurrenceSource {
     const { exdates, rdates = [], rule, remaining, next } = rest;
-    const duration = source.end - source.start;
+    const endOf = occurrenceEnd(source);
     if (next === undefined) {
-        return { ...source, seriesId, start: at, end: at + duration, rrule: undefined, exdates, rdates: rdates.filter(date => date !== at) };
+        return { ...source, seriesId, start: at, end: endOf(at), rrule: undefined, exdates, rdates: rdates.filter(date => date !== at) };
     }
-    const following: RecurrenceSource = { ...source, seriesId, start: next, end: next + duration, rrule: formatRRule({ ...rule, count: remaining }), exdates, rdates };
+    const following: RecurrenceSource = { ...source, seriesId, start: next, end: endOf(next), rrule: formatRRule({ ...rule, count: remaining }), exdates, rdates };
     if (source.allDay || sameWallTime(next, source.start, source.timeZone)) return following;
     // A DST gap moved that next occurrence too: the same remedy as a split at one.
-    return startAfterGap(following, rule, remaining, locate(source, formatRRule(rule), next).next);
+    return startAfterGap(following, { rule, remaining, next: locate(source, formatRRule(rule), next).next, endOf });
 }
 
 /** The following half of a split whose first occurrence a DST gap moved: start at the next one, keep `at` as an RDATE. */
-function startAfterGap(following: RecurrenceSource, rule: RRule, remaining: number | undefined, next: number | undefined): RecurrenceSource {
+function startAfterGap(
+    following: RecurrenceSource,
+    { rule, remaining, next, endOf }: { rule: RRule; remaining: number | undefined; next: number | undefined; endOf: (start: number) => number },
+): RecurrenceSource {
     if (next === undefined || remaining === 1) return { ...following, rrule: undefined };
     const at = following.start;
     return {
         ...following,
         start: next,
-        end: next + following.end - at,
+        end: endOf(next),
         rrule: formatRRule({ ...rule, count: remaining === undefined ? undefined : remaining - 1 }),
         rdates: [at, ...(following.rdates ?? [])],
     };

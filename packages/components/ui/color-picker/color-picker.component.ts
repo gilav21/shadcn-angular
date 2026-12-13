@@ -398,12 +398,18 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         // effect below writes the starting black back into `value` and loses it.
         effect(() => {
             const written = this.value();
-            if (!written) return;
             untracked(() => {
+                // An emptied field holds no colour: the one still shown can be chosen again.
+                if (!written) {
+                    this.holdsColor = false;
+                    return;
+                }
                 // A colour bound at creation is held even when it is the starting black: later runs that see the shown
                 // colour are the colour effect writing it back, and hold nothing.
-                if (!this.hasEmittedInitialColor) this.holdsColor = true;
-                if (written === this.currentColor()) return;
+                if (written === this.currentColor()) {
+                    if (!this.hasEmittedInitialColor) this.holdsColor = true;
+                    return;
+                }
                 const parsed = parseColor(written);
                 if (!parsed) return;
                 this.applyRgba(parsed);
@@ -812,16 +818,21 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     }
 
     /**
-     * `ControlValueAccessor` hook — accepts any CSS colour string. `null`, an
-     * empty string and unparseable values are ignored, so a form cannot reset
-     * the picker back to a blank state, only to another colour.
+     * `ControlValueAccessor` hook — accepts any CSS colour string. The picker
+     * has no blank state, so `null` and an empty string (a form reset) leave the
+     * colour shown, but the field holds it no more: choosing it again emits it.
+     * Unparseable values are ignored.
      *
      * The applied value is **not** echoed: it is marked programmatic, so the
      * colour effect skips {@link colorChange} and the registered `onChange` for
      * it and the control is not marked dirty by a write.
      */
     writeValue(value: string | null): void {
-        if (!value) return;
+        // A reset (null) leaves the colour shown but holds it no more: choosing it again is a change of the form's value.
+        if (!value) {
+            this.holdsColor = false;
+            return;
+        }
         const parsed = parseColor(value);
         if (!parsed) return;
         const previous = this.currentColor();

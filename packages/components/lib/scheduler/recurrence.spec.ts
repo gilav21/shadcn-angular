@@ -277,6 +277,23 @@ describe('splitSeries', () => {
         const { original, following } = splitSeries(allDay, Date.UTC(2026, 5, 22), 'A2');
         expect(original.rrule).toBe('FREQ=WEEKLY;UNTIL=20260621');
         expect(following).toMatchObject({ start: Date.UTC(2026, 5, 22), end: Date.UTC(2026, 5, 23), rrule: 'FREQ=WEEKLY' });
+        // Whole local days that start on the 23-hour 8 March in New York: the following half is whole days too.
+        const zonedDays = series('FREQ=DAILY', at('2026-03-08', NY), { end: at('2026-03-09', NY), wholeDays: true });
+        // So is a half split at an extra date, with the rule going on or already ended, and one that starts after a day
+        // beginning at 01:00 (Cairo skips 24 April's midnight).
+        const sundays = series('FREQ=WEEKLY;COUNT=2', at('2026-03-08', NY), { end: at('2026-03-09', NY), wholeDays: true, rdates: [at('2026-03-10', NY), at('2026-03-20', NY)] });
+        const cairoDays = series('FREQ=DAILY', at('2026-04-20', 'Africa/Cairo'), { end: at('2026-04-21', 'Africa/Cairo'), wholeDays: true, timeZone: 'Africa/Cairo' });
+        expect([
+            splitSeries(zonedDays, at('2026-03-11', NY), 'Z2').following,
+            splitSeries(sundays, at('2026-03-10', NY), 'Z3').following,
+            splitSeries(sundays, at('2026-03-20', NY), 'Z4').following,
+            splitSeries(cairoDays, at('2026-04-24', 'Africa/Cairo'), 'Z5').following,
+        ].map(({ start, end }) => [start, end])).toEqual([
+            [at('2026-03-11', NY), at('2026-03-12', NY)],
+            [at('2026-03-15', NY), at('2026-03-16', NY)],
+            [at('2026-03-20', NY), at('2026-03-21', NY)],
+            [at('2026-04-25', 'Africa/Cairo'), at('2026-04-26', 'Africa/Cairo')],
+        ]);
 
         expect(() => splitSeries(allDay, Date.UTC(2026, 5, 23), 'A2')).toThrow(RangeError);
         expect(() => splitSeries(allDay, allDay.start, 'A2')).toThrow(RangeError);

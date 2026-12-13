@@ -1202,12 +1202,12 @@
       "lines": 470
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 58971,
-      "lines": 1276
+      "bytes": 60235,
+      "lines": 1294
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 38164,
-      "lines": 848
+      "bytes": 38633,
+      "lines": 859
     },
     "color-picker/color-picker.locales.ts": {
       "bytes": 30521,
@@ -7852,12 +7852,12 @@
       "lines": 748
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 63932,
-      "lines": 603
+      "bytes": 64375,
+      "lines": 607
     },
     "scheduler/changes.ts": {
-      "bytes": 46913,
-      "lines": 827
+      "bytes": 47109,
+      "lines": 828
     },
     "scheduler/civil.ts": {
       "bytes": 750,
@@ -7924,12 +7924,12 @@
       "lines": 223
     },
     "scheduler/recurrence.spec.ts": {
-      "bytes": 29272,
-      "lines": 443
+      "bytes": 30684,
+      "lines": 460
     },
     "scheduler/recurrence.ts": {
-      "bytes": 24359,
-      "lines": 498
+      "bytes": 24538,
+      "lines": 502
     },
     "scheduler/recurrence.workload.spec.ts": {
       "bytes": 3627,

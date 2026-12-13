@@ -394,6 +394,10 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const splitCongress = updateChange([congress], SCHEDULER_EVENT_ADAPTER, { occurrence: congressDays[1], scope: 'following', changes: { dimensions: { calendar: ['hall'] } } }, TIMETABLE_ZONE).after;
         const laterCongress = updateChange([congress], SCHEDULER_EVENT_ADAPTER, { occurrence: congressDays[0], scope: 'all', changes: { start: congressDays[0].start + 24 * HOUR } }, TIMETABLE_ZONE).after;
         expect([lengths(splitCongress), lengths(laterCongress)]).toEqual([[28, 28, 28], [28, 28, 28]]);
+        // One of them dragged to another time of day keeps its 28 hours.
+        const [noonDrill] = updateChange([congress], SCHEDULER_EVENT_ADAPTER, { occurrence: congressDays[0], scope: 'this', changes: { start: Date.parse('2026-11-03T12:00:00+01:00') } }, TIMETABLE_ZONE).after
+            .filter(item => item.id !== 'congress');
+        expect((Date.parse(String(noonDrill.end)) - Date.parse(String(noonDrill.start))) / HOUR).toBe(28);
 
         // A timed override of an all-day series, dragged two hours later for all: the series stays at midnight.
         const watch = allDay('watch', '2026-10-24T00:00:00+02:00', '2026-10-25T00:00:00+02:00', 'FREQ=DAILY;COUNT=3');
