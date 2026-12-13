@@ -2936,3 +2936,17 @@ not.
   with it, and the series is checked as the scheduler shows it
   (`wholeDays`). A split there was already right: its following half starts
   the next day and carries the 24th as an extra date.
+
+### Review round 46 (2026-12-13)
+
+- **An all-day series' end moves by the days its start did.** A split's
+  following half (`endAfter`) and a series moved for all (`shiftedForSeries`)
+  rebuilt the end as "start plus the series' days", which takes the start's
+  time of day: a series flagged all-day over 10:00 to 14:00 the next day
+  shrank from 28 to 24 hours. The end itself now moves by the same days, from
+  day start to day start on whole days (`dayStep`), keeping its time otherwise.
+- **Checked and rejected:** new form-renderer `validators` were said to rebuild
+  the field models and hide the errors shown. `compileFormSchema` is cached per
+  schema and field types, so the compiled schema is the same object and the
+  models stay; a test now holds that.
+- Colour picker: switching the contrast slot holds the colour it switched to.

@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { formSchemaValidator } from '../../lib/form-schema-reactive';
-import { defaultFormValue, pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormFieldTypeDefinition, type FormSchema, type FormValue } from '../../lib/form-schema';
+import { defaultFormValue, pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormCustomValidator, type FormFieldTypeDefinition, type FormSchema, type FormValue } from '../../lib/form-schema';
 import { CheckboxComponent } from '../checkbox';
 import { ChipListComponent } from '../chip-list';
 import { ColorPickerComponent } from '../color-picker';
@@ -44,6 +44,7 @@ import { JOB_APPLICATION } from './__fixtures__/job-application';
             [(value)]="value"
             [fieldTypes]="fieldTypes()"
             [keepHiddenValues]="keepHiddenValues()"
+            [validators]="validators()"
             (formSubmit)="submitted.push($event)"
         />
     `,
@@ -51,6 +52,7 @@ import { JOB_APPLICATION } from './__fixtures__/job-application';
 class Host {
     readonly schema = signal<FormSchema>(JOB_APPLICATION);
     readonly fieldTypes = signal<readonly FormFieldTypeDefinition[]>([]);
+    readonly validators = signal<Readonly<Record<string, FormCustomValidator>>>({});
     readonly value = signal<FormValue>({});
     readonly keepHiddenValues = signal(false);
     readonly submitted: FormValue[] = [];
@@ -730,6 +732,12 @@ describe('T-8 submit, reset, focus', () => {
         await settle();
         expect(shownErrors()).toBe(Object.keys(renderer().errors()).length);
         expect(summaryText()).toBe('');
+        // New validators (a check loaded later) keep the fields as the user left them: the compiled schema is cached per
+        // schema and field types, so the field models are not rebuilt and the errors stay shown.
+        const shown = shownErrors();
+        host.validators.set({ unused: () => null });
+        await settle();
+        expect([shown > 0, shownErrors()]).toEqual([true, shown]);
 
         const filled = { ...host.value(), firstName: 'Ada', lastName: 'Lovelace', email: 'ada@ada.dev', cv: [new File(['x'], 'cv.pdf')], skills: ['angular', 'css'] };
         host.value.set(filled);

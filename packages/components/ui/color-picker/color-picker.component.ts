@@ -336,7 +336,9 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         if (this.compareActive() === slot) return;
         this.compareActive.set(slot);
         const next = slot === 'a' ? this.compareA() : this.compareB();
+        const before = this.currentColor();
         this.applyRgba(next);
+        this.moved(before);
     }
 
     readonly contrastRatioDisplay = computed(() => this.contrastRatioValue().toFixed(2));
@@ -779,7 +781,7 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         this.edited(before);
     }
 
-    /** After a hue or alpha move: one that changed the colour has chosen it (the colour effect emits it); one over black chose nothing. */
+    /** After a hue or alpha move, or a switch of contrast slot: one that changed the colour has chosen it (the colour effect emits it); one over black chose nothing. */
     private moved(before: string): void {
         if (this.currentColor() !== before) this.holdsColor = true;
     }

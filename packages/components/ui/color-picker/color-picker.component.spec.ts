@@ -812,6 +812,7 @@ describe('ColorPickerComponent', () => {
                 picker => { picker.writeValue('#000000'); picker.selectPreset('#000000'); },
                 // An alpha move that changes the colour has chosen it: typing that colour then is no second choice.
                 picker => { picker.onAlphaChange(rangeEvent(50, 100)); picker.onHexInput('#00000080'); },
+                picker => { picker.setCompareSlot('b'); picker.onHexInput('#ffffff'); },
             ];
             const chosen: string[][] = [];
             for (const edit of edits) {
@@ -826,7 +827,7 @@ describe('ColorPickerComponent', () => {
                 await fresh.whenStable();
                 chosen.push(seen);
             }
-            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], [], [], ['#000000'], [], ['#00000080']]);
+            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], [], [], ['#000000'], [], ['#00000080'], ['#ffffff']]);
         });
 
         it('does not echo a written value back through onChange or colorChange, but still emits a later user pick', async () => {

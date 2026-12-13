@@ -1202,12 +1202,12 @@
       "lines": 470
     },
     "color-picker/color-picker.component.spec.ts": {
-      "bytes": 58869,
-      "lines": 1275
+      "bytes": 58971,
+      "lines": 1276
     },
     "color-picker/color-picker.component.ts": {
-      "bytes": 38062,
-      "lines": 846
+      "bytes": 38164,
+      "lines": 848
     },
     "color-picker/color-picker.locales.ts": {
       "bytes": 30521,
@@ -2658,8 +2658,8 @@
       "lines": 72
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 63723,
-      "lines": 1164
+      "bytes": 64275,
+      "lines": 1172
     },
     "form-renderer/form-renderer.component.ts": {
       "bytes": 27688,
@@ -7852,12 +7852,12 @@
       "lines": 748
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 62860,
-      "lines": 596
+      "bytes": 63932,
+      "lines": 603
     },
     "scheduler/changes.ts": {
-      "bytes": 46784,
-      "lines": 826
+      "bytes": 46913,
+      "lines": 827
     },
     "scheduler/civil.ts": {
       "bytes": 750,

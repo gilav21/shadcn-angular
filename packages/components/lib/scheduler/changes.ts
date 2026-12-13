@@ -196,7 +196,8 @@ function cutAt(source: SeriesSource, at: number, seriesId: string): { original: 
 /** The end of an occurrence of `source` starting at `start`: whole local days for an all-day series (a day lasts 23 to 25 hours), else its milliseconds. */
 function endAfter(source: SeriesSource, start: number): number {
     if (!source.dateOnly) return start + source.end - source.start;
-    return addDays(start, daysBetween(source.start, source.end, source.timeZone), source.timeZone);
+    // The end moves by the days the start did: whole days end on a day start, a span over times of day keeps its end's time.
+    return dayStep(source.start, source.end, source.timeZone)(source.end, daysBetween(source.start, start, source.timeZone), source.timeZone);
 }
 
 /** A UTC UNTIL as the series' local date it falls on: the last day an all-day series keeps. */
@@ -386,7 +387,7 @@ function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWri
     // Only an all-day occurrence stretches an all-day series: a timed override's end crossing midnight is no day more.
     const stretched = occurrence.allDay ? daysBetween(newStart, newEnd, series.timeZone) - daysBetween(occurrence.start, occurrence.end, series.timeZone) : 0;
     const end = series.dateOnly
-        ? dayStep(series.start, series.end, series.timeZone)(start, daysBetween(series.start, series.end, series.timeZone) + stretched, series.timeZone)
+        ? dayStep(series.start, series.end, series.timeZone)(series.end, move.days + stretched, series.timeZone)
         : start + series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
     if (move.wall === 0) return { ...changes, start, end };
     const moved = {

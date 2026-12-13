@@ -387,6 +387,13 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         const [draggedDrill] = updateChange([drill], SCHEDULER_EVENT_ADAPTER, { occurrence: occurrences([drill])[0], changes: { start: Date.parse('2026-11-05T09:00:00+01:00') } }, TIMETABLE_ZONE).after;
         const [copiedDrill] = copyRange([drill], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-11-04T00:00:00+01:00'), end: Date.parse('2026-11-05T00:00:00+01:00') }, Date.parse('2026-11-11T00:00:00+01:00'), { zone: TIMETABLE_ZONE }).changes.flatMap(part => ('after' in part ? part.after : []));
         expect([span(draggedDrill), span(copiedDrill)]).toEqual(['2026-11-05T09:00:00+01:00..2026-11-05T17:00:00+01:00', '2026-11-11T09:00:00+01:00..2026-11-11T17:00:00+01:00']);
+        // A series of them, split or moved a day for all, keeps those times too: 28 hours from 10:00 to 14:00 the next day.
+        const congress: SchedulerEvent = { id: 'congress', title: 'Congress', start: '2026-11-02T10:00:00+01:00', end: '2026-11-03T14:00:00+01:00', allDay: true, timeZone: TIMETABLE_ZONE, rrule: 'FREQ=WEEKLY;COUNT=3' };
+        const lengths = (items: readonly SchedulerEvent[]): number[] => occurrences([...items]).map(occurrence => (occurrence.end - occurrence.start) / HOUR);
+        const congressDays = occurrences([congress]);
+        const splitCongress = updateChange([congress], SCHEDULER_EVENT_ADAPTER, { occurrence: congressDays[1], scope: 'following', changes: { dimensions: { calendar: ['hall'] } } }, TIMETABLE_ZONE).after;
+        const laterCongress = updateChange([congress], SCHEDULER_EVENT_ADAPTER, { occurrence: congressDays[0], scope: 'all', changes: { start: congressDays[0].start + 24 * HOUR } }, TIMETABLE_ZONE).after;
+        expect([lengths(splitCongress), lengths(laterCongress)]).toEqual([[28, 28, 28], [28, 28, 28]]);
 
         // A timed override of an all-day series, dragged two hours later for all: the series stays at midnight.
         const watch = allDay('watch', '2026-10-24T00:00:00+02:00', '2026-10-25T00:00:00+02:00', 'FREQ=DAILY;COUNT=3');
