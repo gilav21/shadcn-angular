@@ -4,14 +4,16 @@ import {
   input,
   computed,
   inject,
+  forwardRef,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
-import { TABS } from '../tabs.component';
+import { TABS, TABS_TRIGGER } from '../tabs.component';
 
 @Component({
   selector: 'ui-tabs-trigger',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './tabs-trigger.component.css',
+  providers: [{ provide: TABS_TRIGGER, useExisting: forwardRef(() => TabsTriggerComponent) }],
   template: `
     <button
       type="button"
@@ -20,7 +22,7 @@ import { TABS } from '../tabs.component';
       [attr.aria-selected]="isActive()"
       [attr.aria-controls]="panelId()"
       [attr.data-state]="isActive() ? 'active' : 'inactive'"
-      [attr.tabindex]="isActive() ? 0 : -1"
+      [attr.tabindex]="isTabbable() ? 0 : -1"
       [class]="classes()"
       [attr.data-slot]="'tabs-trigger'"
       [attr.data-value]="value()"
@@ -43,9 +45,11 @@ export class TabsTriggerComponent {
    */
   class = input('');
 
-  private readonly tabs = inject(TABS, { optional: true });
+  /** The owning `<ui-tabs>`, which reads it to tell its own triggers from a nested set's. */
+  readonly tabs = inject(TABS, { optional: true });
 
   readonly isActive = computed(() => this.tabs?.activeTab() === this.value());
+  readonly isTabbable = computed(() => this.tabs?.tabbableValue() === this.value());
   readonly triggerId = computed(() => this.tabs?.getTriggerId(this.value()) ?? '');
   readonly panelId = computed(() => this.tabs?.getPanelId(this.value()) ?? '');
 

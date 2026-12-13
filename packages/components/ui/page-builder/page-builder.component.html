@@ -56,6 +56,7 @@
             <div class="flex items-center gap-2">
                 <div class="flex items-center bg-muted/50 rounded-lg p-1 mr-2 border border-border/50">
                     <button
+                        type="button"
                         (click)="toggleSimulatedData()"
                         class="h-7 px-3 rounded-md flex items-center gap-2 text-[11px] font-medium transition-all"
                         [class.bg-primary]="simulatingData()"
@@ -69,6 +70,7 @@
                 </div>
 
                 <button
+                    type="button"
                     (click)="toggleViewMode()"
                     class="h-9 px-3 rounded-md hover:bg-accent hover:text-accent-foreground flex items-center gap-2 text-sm transition-colors"
                     [class.bg-accent]="viewMode() === 'preview'"
@@ -79,6 +81,7 @@
                 </button>
                 <div class="h-4 w-px bg-border mx-2"></div>
                 <button
+                    type="button"
                     (click)="clearBoard()"
                     class="h-9 px-3 rounded-md hover:bg-destructive/10 hover:text-destructive flex items-center gap-2 text-sm transition-colors"
                     [title]="t().clearBoardTitle"
@@ -87,6 +90,7 @@
                     <span>{{ t().clear }}</span>
                 </button>
                 <button
+                    type="button"
                     (click)="importJson()"
                     class="h-9 px-3 rounded-md hover:bg-accent hover:text-accent-foreground flex items-center gap-2 text-sm transition-colors mr-2"
                     [title]="t().importLayoutTitle"
@@ -96,6 +100,7 @@
                 </button>
                 @if (enableSave()) {
                     <button
+                        type="button"
                         (click)="saveJson()"
                         class="h-9 px-4 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-2 text-sm font-medium transition-colors shadow-sm"
                         [title]="t().saveLayoutTitle"
@@ -106,6 +111,7 @@
                 }
                 @if (enableExport()) {
                     <button
+                        type="button"
                         (click)="exportJson()"
                         class="h-9 px-4 rounded-md border border-border bg-background hover:bg-accent hover:text-accent-foreground flex items-center gap-2 text-sm font-medium transition-colors shadow-sm"
                         [title]="t().exportLayoutTitle"
@@ -300,9 +306,9 @@
                                              [placeholder]="example('0.75rem')"
                                          >
                                          <div class="flex gap-1">
-                                             <button (click)="gridBorderRadius.set('0px')" class="h-6 w-6 pointer-coarse:size-11 rounded border text-[10px] flex items-center justify-center hover:bg-accent">0</button>
-                                             <button (click)="gridBorderRadius.set('0.75rem')" class="h-6 w-6 pointer-coarse:size-11 rounded-md border text-[10px] flex items-center justify-center hover:bg-accent">M</button>
-                                             <button (click)="gridBorderRadius.set('1.5rem')" class="h-6 w-6 pointer-coarse:size-11 rounded-lg border text-[10px] flex items-center justify-center hover:bg-accent">L</button>
+                                             <button type="button" (click)="gridBorderRadius.set('0px')" class="h-6 w-6 pointer-coarse:size-11 rounded border text-[10px] flex items-center justify-center hover:bg-accent">0</button>
+                                             <button type="button" (click)="gridBorderRadius.set('0.75rem')" class="h-6 w-6 pointer-coarse:size-11 rounded-md border text-[10px] flex items-center justify-center hover:bg-accent">M</button>
+                                             <button type="button" (click)="gridBorderRadius.set('1.5rem')" class="h-6 w-6 pointer-coarse:size-11 rounded-lg border text-[10px] flex items-center justify-center hover:bg-accent">L</button>
                                          </div>
                                      </div>
                                  </div>
@@ -319,7 +325,7 @@
                                             class="flex-1 h-8 px-2 rounded-md border bg-background text-sm focus:ring-1 focus:ring-primary outline-none"
                                             [placeholder]="example('1rem')"
                                         >
-                                        <button (click)="gridItemPadding.set('0px')" class="h-8 px-2 rounded border text-[10px] hover:bg-accent">{{ t().none }}</button>
+                                        <button type="button" (click)="gridItemPadding.set('0px')" class="h-8 px-2 rounded border text-[10px] hover:bg-accent">{{ t().none }}</button>
                                     </div>
                                     <p class="text-[10px] text-muted-foreground">{{ t().itemPaddingHint }}</p>
                                  </div>

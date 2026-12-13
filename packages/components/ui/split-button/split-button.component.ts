@@ -113,6 +113,7 @@ export interface SplitButtonItem {
           @if (items().length > 0) {
             @for (item of items(); track item.label) {
               <button
+                type="button"
                 [class]="itemClasses(item)"
                 [disabled]="item.disabled"
                 (click)="onItemClick(item, $event)"
@@ -219,7 +220,7 @@ export class SplitButtonComponent {
         bindOverlayLayer(() => this.isOpen(), {
             modal: false,
             dismiss: () => {
-                this.el.nativeElement.querySelector('[aria-haspopup="menu"]')?.focus();
+                this.focusToggle();
                 this.isOpen.set(false);
             },
         });
@@ -290,13 +291,36 @@ export class SplitButtonComponent {
      */
     toggleMenu(event: MouseEvent): void {
         event.stopPropagation();
-        const opening = !this.isOpen();
-        if (opening) {
-            const rect = this.group().nativeElement.getBoundingClientRect();
-            const spaceBelow = globalThis.innerHeight - rect.bottom;
-            this.menuPosition.set(spaceBelow < 150 ? 'above' : 'below');
+        if (this.isOpen()) {
+            this.isOpen.set(false);
+            return;
         }
-        this.isOpen.set(opening);
+        this.openMenu();
+    }
+
+    private openMenu(): void {
+        const rect = this.group().nativeElement.getBoundingClientRect();
+        const spaceBelow = globalThis.innerHeight - rect.bottom;
+        this.menuPosition.set(spaceBelow < 150 ? 'above' : 'below');
+        this.isOpen.set(true);
+    }
+
+    private focusToggle(): void {
+        this.el.nativeElement.querySelector('[aria-haspopup="menu"]')?.focus();
+    }
+
+    /**
+     * Moves focus to the dropdown toggle if it is inside the menu, which is about to be removed.
+     * Called before `itemClick` is emitted, so a handler that opens a dialog gets a return target
+     * that still exists, and one that focuses something else keeps its choice.
+     */
+    releaseMenuFocus(): void {
+        const menu: HTMLElement | null = this.el.nativeElement.querySelector('[role="menu"]');
+        if (menu?.contains(this.document.activeElement)) this.focusToggle();
+    }
+
+    private enabledItems(): HTMLElement[] {
+        return Array.from(this.el.nativeElement.querySelectorAll('[role="menuitem"]:not([disabled])'));
     }
 
     /**
@@ -308,6 +332,7 @@ export class SplitButtonComponent {
     onItemClick(item: SplitButtonItem, event: MouseEvent): void {
         event.stopPropagation();
         if (!item.disabled) {
+            this.releaseMenuFocus();
             this.itemClick.emit(item);
             item.click?.(item);
             this.isOpen.set(false);
@@ -315,24 +340,19 @@ export class SplitButtonComponent {
     }
 
     /**
-     * Keyboard handler on the dropdown toggle. Enter, Space and ArrowDown all
-     * *open* the menu (they never close it — the toggle only closes by mouse
-     * via {@link toggleMenu}) and move focus to the first `role="menuitem"` in
-     * DOM order on the next macrotask, once the menu has rendered. The query is
-     * not filtered by `disabled`, so when the first entry is disabled the
-     * `focus()` call is a no-op and focus stays on the toggle — the disabled
-     * skipping in {@link onMenuKeydown} only covers later arrow steps. Other keys
-     * are left to the browser, so Tab still moves on normally.
+     * Keyboard handler on the dropdown toggle. Enter, Space and ArrowDown *open* the menu and
+     * focus its first enabled entry; ArrowUp focuses the last. They never close it — Escape,
+     * Tab and {@link toggleMenu} do. Focus moves on the next macrotask, once the menu has
+     * rendered. Other keys are left to the browser, so Tab still moves on normally.
      */
     onDropdownKeydown(event: KeyboardEvent): void {
-        if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
-            event.preventDefault();
-            this.isOpen.set(true);
-            setTimeout(() => {
-                const firstItem = this.el.nativeElement.querySelector('[role="menuitem"]');
-                firstItem?.focus();
-            });
-        }
+        if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        this.openMenu();
+        setTimeout(() => {
+            const items = this.enabledItems();
+            items.at(event.key === 'ArrowUp' ? -1 : 0)?.focus();
+        });
     }
 
     /**
@@ -346,9 +366,7 @@ export class SplitButtonComponent {
      * button, which activates the entry.
      */
     onMenuKeydown(event: KeyboardEvent): void {
-        const items: HTMLElement[] = Array.from(
-            this.el.nativeElement.querySelectorAll('[role="menuitem"]:not([disabled])')
-        );
+        const items = this.enabledItems();
         const currentIndex = items.indexOf(document.activeElement as HTMLElement);
 
         switch (event.key) {

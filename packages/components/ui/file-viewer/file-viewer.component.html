@@ -11,7 +11,7 @@
       </div>
       <div class="flex items-center gap-1 shrink-0">
         @if (isPaginated()) {
-          <button class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
+          <button type="button" class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
                   [attr.aria-label]="t().previousPage"
                   [disabled]="currentPage() <= 1"
                   (click)="prevPage()">
@@ -20,7 +20,7 @@
           <span class="text-xs text-muted-foreground tabular-nums min-w-[60px] text-center">
             {{ currentPage() }} / {{ totalPages() }}
           </span>
-          <button class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
+          <button type="button" class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
                   [attr.aria-label]="t().nextPage"
                   [disabled]="currentPage() >= totalPages()"
                   (click)="nextPage()">
@@ -28,7 +28,7 @@
           </button>
         }
         @if (isZoomable()) {
-          <button class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
+          <button type="button" class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
                   [attr.aria-label]="t().zoomOut"
                   [disabled]="currentZoom() <= 0.25"
                   (click)="zoomOut()">
@@ -37,7 +37,7 @@
           <span class="text-xs text-muted-foreground tabular-nums min-w-[40px] text-center">
             {{ zoomPercent() }}%
           </span>
-          <button class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
+          <button type="button" class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
                   [attr.aria-label]="t().zoomIn"
                   [disabled]="currentZoom() >= 3"
                   (click)="zoomIn()">
@@ -127,7 +127,7 @@
                 @if (xlsxSheetNames().length > 1) {
                   <div class="flex items-center gap-0.5 border-t bg-muted/30 px-2 py-1 overflow-x-auto" [attr.data-slot]="'file-viewer-sheet-tabs'">
                     @for (name of xlsxSheetNames(); track $index) {
-                      <button class="px-3 py-1 text-xs rounded-t whitespace-nowrap transition-colors"
+                      <button type="button" class="px-3 py-1 text-xs rounded-t whitespace-nowrap transition-colors"
                               [class]="$index === activeSheetIndex() ? 'bg-background text-foreground font-medium border border-b-0 border-border' : 'text-muted-foreground hover:text-foreground'"
                               (click)="setActiveSheet($index)">
                         {{ name }}

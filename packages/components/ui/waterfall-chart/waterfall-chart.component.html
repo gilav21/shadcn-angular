@@ -53,6 +53,7 @@
         [attr.aria-label]="barLabel(bar)"
         (click)="onBarClick(i)"
         (keydown.enter)="onBarClick(i)"
+        (keydown.space)="onBarClick(i); $event.preventDefault()"
       />
       @if (showValues()) {
         <text [attr.x]="bar.centerX" [attr.y]="bar.y - 4" text-anchor="middle"

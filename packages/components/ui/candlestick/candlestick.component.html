@@ -68,7 +68,7 @@
           (blur)="onCandleLeave()"
           (click)="onCandleClick($event, candle)"
           (keydown.enter)="onCandleClick($event, candle)"
-          (keydown.space)="onCandleClick($event, candle)"
+          (keydown.space)="onCandleClick($event, candle); $event.preventDefault()"
         >
           <line
             data-slot="candlestick-wick"

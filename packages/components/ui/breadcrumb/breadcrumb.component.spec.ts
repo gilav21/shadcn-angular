@@ -254,6 +254,7 @@ describe('BreadcrumbComponent — i18n integration', () => {
         fixture.detectChanges();
         const srOnly = fixture.nativeElement.querySelector('[data-slot="breadcrumb-ellipsis"] .sr-only');
         expect(srOnly.textContent.trim()).toBe('Plus');
+        expect(srOnly.closest('[aria-hidden="true"]')).toBeNull();
     });
 
     it('falls back to UI_LOCALE_ID when no locale input is set', async () => {

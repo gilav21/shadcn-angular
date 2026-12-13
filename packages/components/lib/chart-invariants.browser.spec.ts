@@ -363,13 +363,13 @@ const CHARTS: ChartCase[] = [
         label: 'radar',
         type: RadarChartComponent,
         inputs: c => ({ series: seriesOf(c) }),
-        marks: [{ selector: 'circle[role="button"]', mode: 'center' }], plot: 'radar',
+        marks: [{ selector: 'circle[role="img"]', mode: 'center' }], plot: 'radar',
     },
     {
         label: 'radar (explicit maxValue below the data)',
         type: RadarChartComponent,
         inputs: c => ({ series: seriesOf(c), maxValueInput: 1 }),
-        marks: [{ selector: 'circle[role="button"]', mode: 'center' }], plot: 'radar',
+        marks: [{ selector: 'circle[role="img"]', mode: 'center' }], plot: 'radar',
     },
     {
         label: 'gauge',
@@ -533,6 +533,41 @@ describe('every chart renders every finite data class with marks inside the plot
             expect(found.join('\n'), `values ${JSON.stringify(cls.values)}`).toBe('');
         });
     }
+});
+
+describe('keyboard and missing values', () => {
+    it('every mark that is a button takes Space without scrolling the page', async () => {
+        const checked: string[] = [];
+        const scrolling: string[] = [];
+        for (const chart of CHARTS) {
+            const fixture = await render(chart, dataClasses(1)[0]);
+            const mark = rootSvg(fixture).querySelector('[role="button"]');
+            if (!mark) continue;
+            checked.push(chart.label);
+            const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+            mark.dispatchEvent(space);
+            if (!space.defaultPrevented) scrolling.push(chart.label);
+        }
+        expect(checked.length).toBeGreaterThan(10);
+        expect(scrolling).toEqual([]);
+    });
+
+    it.each([
+        ['gauge', GaugeChartComponent, { value: Number.NaN }],
+        [
+            'waterfall',
+            WaterfallChartComponent,
+            { data: [{ name: 'A', value: 5 }, { name: 'B', value: Number.NaN }, { name: 'C', value: 3 }] },
+        ],
+    ] as [string, Type<unknown>, Record<string, unknown>][])('%s draws no NaN geometry for a missing value', async (...[, type, inputs]) => {
+        const fixture = TestBed.createComponent(type);
+        for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+        await fixture.whenStable();
+        const paths = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('path, rect, line'));
+        expect(paths.length).toBeGreaterThan(0);
+        const attributes = paths.flatMap(el => ['d', 'x', 'y', 'height', 'y1', 'y2'].map(name => el.getAttribute(name) ?? ''));
+        expect(attributes.filter(v => v.includes('NaN'))).toEqual([]);
+    });
 });
 
 // ---------------------------------------------------------------------------

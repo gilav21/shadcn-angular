@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect } from 'vitest';
-import { TabsComponent } from './tabs.component';
+import { TabsComponent, type TabConfig } from './tabs.component';
 import { TabsListComponent } from './sub/tabs-list.component';
 import { TabsTriggerComponent } from './sub/tabs-trigger.component';
 import { TabsContentComponent } from './sub/tabs-content.component';
@@ -117,5 +117,49 @@ describe('TabsComponent density and keyboard (browser)', () => {
         fixture.detectChanges();
         expect(document.activeElement).toBe(triggers[1]);
         expect(triggers[1].getAttribute('aria-selected')).toBe('true');
+    });
+});
+
+@Component({
+    template: `
+        <ui-tabs>
+            <ui-tabs-list>
+                <ui-tabs-trigger value="account">Account</ui-tabs-trigger>
+                <ui-tabs-trigger value="password">Password</ui-tabs-trigger>
+            </ui-tabs-list>
+            <ui-tabs-content value="account">
+                <ui-tabs defaultValue="nested">
+                    <ui-tabs-list><ui-tabs-trigger value="nested">Nested</ui-tabs-trigger></ui-tabs-list>
+                </ui-tabs>
+            </ui-tabs-content>
+        </ui-tabs>
+        <ui-tabs [tabs]="later()" />
+    `,
+    imports: [TabsComponent, TabsListComponent, TabsTriggerComponent, TabsContentComponent],
+})
+class UnselectedHostComponent {
+    readonly later = signal<TabConfig[]>([]);
+}
+
+describe('TabsComponent with no selection at init (browser)', () => {
+    it('keeps one trigger in the tab order, and selects the first tab that arrives late', async () => {
+        const fixture = TestBed.createComponent(UnselectedHostComponent);
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+        const triggers = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
+
+        expect(triggers().map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
+
+        fixture.componentInstance.later.set([
+            { value: 'a', label: 'Alpha', content: 'Content A' },
+            { value: 'b', label: 'Beta', content: 'Content B' },
+        ]);
+        await fixture.whenStable();
+
+        const alpha = triggers()[2];
+        expect(alpha.getAttribute('aria-selected')).toBe('true');
+        const panel = root.querySelector<HTMLElement>(`#${alpha.getAttribute('aria-controls')}`);
+        expect(panel?.textContent?.trim()).toBe('Content A');
+        expect(panel?.getAttribute('aria-labelledby')).toBe(alpha.id);
     });
 });

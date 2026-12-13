@@ -59,7 +59,7 @@ export class GaugeChartComponent {
 
     readonly ratio = computed(() => {
         const span = this.max() - this.min();
-        if (span <= 0) return 0;
+        if (span <= 0 || Number.isNaN(this.value())) return 0;
         return Math.max(0, Math.min(1, (this.value() - this.min()) / span));
     });
 

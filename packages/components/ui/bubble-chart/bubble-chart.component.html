@@ -64,6 +64,7 @@
         [attr.aria-label]="b.seriesName + ': (' + b.datum.x + ', ' + b.datum.y + ', ' + b.datum.z + ')'"
         (click)="onPointClick(b.seriesIndex, b.pointIndex)"
         (keydown.enter)="onPointClick(b.seriesIndex, b.pointIndex)"
+        (keydown.space)="onPointClick(b.seriesIndex, b.pointIndex); $event.preventDefault()"
       />
     }
   </svg>

@@ -13,6 +13,7 @@ import { ALERT_DIALOG } from '../alert-dialog.component';
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
     <button
+      type="button"
       [class]="classes()"
       (click)="onClick()"
       [attr.data-slot]="'alert-dialog-cancel'"

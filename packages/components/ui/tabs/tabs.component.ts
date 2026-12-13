@@ -7,6 +7,9 @@ import {
   signal,
   InjectionToken,
   forwardRef,
+  contentChildren,
+  effect,
+  untracked,
   TemplateRef,
   Type,
   OnInit,
@@ -23,6 +26,14 @@ export interface TabConfig {
 }
 
 export const TABS = new InjectionToken<TabsComponent>('TABS');
+
+/** What `<ui-tabs>` needs from a projected trigger; a token keeps the two files free of an import cycle. */
+export interface TabsTriggerRef {
+  value(): string;
+  readonly tabs: TabsComponent | null;
+}
+
+export const TABS_TRIGGER = new InjectionToken<TabsTriggerRef>('TABS_TRIGGER');
 
 let tabsIdCounter = 0;
 
@@ -41,9 +52,11 @@ let tabsIdCounter = 0;
             <button
               type="button"
               role="tab"
+              [attr.id]="getTriggerId(tab.value)"
               [attr.aria-selected]="activeTab() === tab.value"
+              [attr.aria-controls]="activeTab() === tab.value && tab.content ? getPanelId(tab.value) : null"
               [attr.data-state]="activeTab() === tab.value ? 'active' : 'inactive'"
-              [attr.tabindex]="activeTab() === tab.value ? 0 : -1"
+              [attr.tabindex]="tabbableValue() === tab.value ? 0 : -1"
               [attr.data-slot]="'tabs-trigger'"
               [attr.data-value]="tab.value"
               [disabled]="tab.disabled"
@@ -57,7 +70,13 @@ let tabsIdCounter = 0;
         </div>
         @for (tab of tabs(); track tab.value) {
           @if (activeTab() === tab.value && tab.content) {
-            <div role="tabpanel" class="mt-2 ring-offset-background focus-visible:outline-none">
+            <div
+              role="tabpanel"
+              tabindex="0"
+              [attr.id]="getPanelId(tab.value)"
+              [attr.aria-labelledby]="getTriggerId(tab.value)"
+              class="mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
               @if (isString(tab.content)) {
                 {{ tab.content }}
               } @else if (isTemplateRef(tab.content)) {
@@ -106,6 +125,28 @@ export class TabsComponent implements OnInit {
   tabChange = output<string>();
 
   classes = computed(() => cn('w-full', this.class()));
+
+  private readonly projectedTriggers = contentChildren(TABS_TRIGGER, { descendants: true });
+
+  /**
+   * The value whose trigger is in the page's tab order: the active one, or the first enabled
+   * trigger when no trigger matches it, so the tab list can always be reached by keyboard.
+   */
+  readonly tabbableValue = computed(() => {
+    const values = this.tabs().length > 0
+      ? this.tabs().filter(tab => !tab.disabled).map(tab => tab.value)
+      : this.projectedTriggers().filter(trigger => trigger.tabs === this).map(trigger => trigger.value());
+    const active = this.activeTab();
+    return values.includes(active) ? active : values[0] ?? active;
+  });
+
+  /** Selects the first tab when {@link tabs} arrives after init, as it would have at init. */
+  protected readonly selectFirstLateTab = effect(() => {
+    const first = this.tabs()[0];
+    if (first && !untracked(this.activeTab)) {
+      this.activeTab.set(untracked(this.defaultValue) || first.value);
+    }
+  });
 
   /**
    * Classes for a simple-mode trigger button, switching between the raised active look and the
@@ -188,8 +229,7 @@ export class TabsComponent implements OnInit {
 
   /**
    * The `id` given to that tab's trigger button, which its panel points `aria-labelledby` at.
-   * Namespaced per `<ui-tabs>` instance so several tab sets can reuse the same values. Used only
-   * in template mode — simple-mode buttons and panels are not id-linked.
+   * Namespaced per `<ui-tabs>` instance so several tab sets can reuse the same values.
    */
   getTriggerId(value: string): string {
     return `${this.tabsId}-trigger-${value}`;

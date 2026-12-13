@@ -36,3 +36,48 @@ describe('SplitButtonComponent — menu placement', () => {
         fixture.nativeElement.remove();
     });
 });
+
+@Component({
+    template: `
+        <div style="position: fixed; left: 16px; bottom: 16px">
+            <ui-split-button label="Save" [items]="items" />
+        </div>
+    `,
+    imports: [SplitButtonComponent],
+})
+class KeyboardHost {
+    readonly items = [
+        { label: 'Locked', disabled: true },
+        { label: 'Edit' },
+        { label: 'Delete' },
+    ];
+}
+
+describe('SplitButtonComponent — keyboard', () => {
+    it.each([
+        ['ArrowDown', 'Edit'],
+        ['ArrowUp', 'Delete'],
+    ])('%s opens above, focuses %s, and activating it returns focus to the toggle', async (key, label) => {
+        const fixture = TestBed.createComponent(KeyboardHost);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+
+        const toggle = fixture.nativeElement.querySelectorAll('ui-button button')[1] as HTMLButtonElement;
+        toggle.focus();
+        toggle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+        await new Promise(resolve => setTimeout(resolve));
+
+        const menu = fixture.nativeElement.querySelector('[role="menu"]') as HTMLElement;
+        expect(menu.getBoundingClientRect().bottom).toBeLessThanOrEqual(toggle.getBoundingClientRect().top);
+        const focused = document.activeElement as HTMLElement;
+        expect(focused.textContent?.trim()).toBe(label);
+
+        focused.click();
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(toggle);
+
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+});

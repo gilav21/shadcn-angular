@@ -14,8 +14,8 @@ import { BREADCRUMB_LOCALES, type BreadcrumbLocale } from '../breadcrumb.locales
   selector: 'ui-breadcrumb-ellipsis',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span role="presentation" aria-hidden="true" [class]="classes()">
-      <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+    <span role="presentation" [class]="classes()">
+      <svg aria-hidden="true" class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
         <circle cx="12" cy="12" r="1" />
         <circle cx="19" cy="12" r="1" />
         <circle cx="5" cy="12" r="1" />

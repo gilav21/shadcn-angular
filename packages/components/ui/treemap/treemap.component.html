@@ -36,7 +36,7 @@
           (blur)="onCellLeave()"
           (click)="onCellClick($event, cell)"
           (keydown.enter)="onCellClick($event, cell)"
-          (keydown.space)="onCellClick($event, cell)"
+          (keydown.space)="onCellClick($event, cell); $event.preventDefault()"
         >
           <rect
             [attr.x]="cell.x"

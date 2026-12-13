@@ -68,7 +68,7 @@
             (blur)="onSegmentLeave()"
             (click)="onSegmentClick(segment, bar)"
             (keydown.enter)="onSegmentClick(segment, bar)"
-            (keydown.space)="onSegmentClick(segment, bar)"
+            (keydown.space)="onSegmentClick(segment, bar); $event.preventDefault()"
           >
             <rect
               [attr.x]="segment.x"

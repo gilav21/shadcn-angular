@@ -151,12 +151,14 @@ export class WaterfallChartComponent implements AfterViewInit {
     private readonly levels = computed(() => {
         let running = 0;
         return this.data().map(bar => {
+            // A missing value counts as no change, or every later bar would be NaN.
+            const value = Number.isFinite(bar.value) ? bar.value : 0;
             if (bar.type === 'total') {
-                running = bar.value;
-                return { from: 0, to: bar.value };
+                running = value;
+                return { from: 0, to: value };
             }
             const from = running;
-            running += bar.value;
+            running += value;
             return { from, to: running };
         });
     });

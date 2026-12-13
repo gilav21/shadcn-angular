@@ -86,16 +86,16 @@
       "lines": 10
     },
     "alert-dialog/sub/alert-dialog-action.component.ts": {
-      "bytes": 1628,
-      "lines": 50
+      "bytes": 1648,
+      "lines": 51
     },
     "alert-dialog/sub/alert-dialog-cancel.component.css": {
       "bytes": 270,
       "lines": 10
     },
     "alert-dialog/sub/alert-dialog-cancel.component.ts": {
-      "bytes": 1634,
-      "lines": 50
+      "bytes": 1654,
+      "lines": 51
     },
     "alert-dialog/sub/alert-dialog-content.component.css": {
       "bytes": 399,
@@ -346,7 +346,7 @@
       "lines": 154
     },
     "bar-chart-drilldown/bar-chart-drilldown.component.html": {
-      "bytes": 4581,
+      "bytes": 4606,
       "lines": 132
     },
     "bar-chart-drilldown/bar-chart-drilldown.component.spec.ts": {
@@ -374,7 +374,7 @@
       "lines": 29
     },
     "bar-chart/bar-chart.component.html": {
-      "bytes": 5747,
+      "bytes": 5772,
       "lines": 173
     },
     "bar-chart/bar-chart.component.spec.ts": {
@@ -434,7 +434,7 @@
       "lines": 26
     },
     "bento-grid/bento-grid.component.html": {
-      "bytes": 12677,
+      "bytes": 12691,
       "lines": 191
     },
     "bento-grid/bento-grid.component.spec.ts": {
@@ -490,7 +490,7 @@
       "lines": 1
     },
     "boxplot/boxplot.component.html": {
-      "bytes": 5057,
+      "bytes": 5107,
       "lines": 164
     },
     "boxplot/boxplot.component.spec.ts": {
@@ -530,8 +530,8 @@
       "lines": 49
     },
     "breadcrumb/breadcrumb.component.spec.ts": {
-      "bytes": 13854,
-      "lines": 309
+      "bytes": 13921,
+      "lines": 310
     },
     "breadcrumb/breadcrumb.component.ts": {
       "bytes": 1322,
@@ -566,7 +566,7 @@
       "lines": 32
     },
     "breadcrumb/sub/breadcrumb-list.component.ts": {
-      "bytes": 3239,
+      "bytes": 3235,
       "lines": 88
     },
     "breadcrumb/sub/breadcrumb-page.component.ts": {
@@ -578,8 +578,8 @@
       "lines": 45
     },
     "bubble-chart/bubble-chart.component.html": {
-      "bytes": 2528,
-      "lines": 90
+      "bytes": 2621,
+      "lines": 91
     },
     "bubble-chart/bubble-chart.component.spec.ts": {
       "bytes": 12003,
@@ -706,7 +706,7 @@
       "lines": 30
     },
     "calendar-heatmap/calendar-heatmap.component.html": {
-      "bytes": 1760,
+      "bytes": 1757,
       "lines": 54
     },
     "calendar-heatmap/calendar-heatmap.component.spec.ts": {
@@ -766,7 +766,7 @@
       "lines": 2
     },
     "candlestick/candlestick.component.html": {
-      "bytes": 3387,
+      "bytes": 3412,
       "lines": 109
     },
     "candlestick/candlestick.component.spec.ts": {
@@ -1230,7 +1230,7 @@
       "lines": 53
     },
     "column-range-chart/column-range-chart.component.html": {
-      "bytes": 3763,
+      "bytes": 3788,
       "lines": 117
     },
     "column-range-chart/column-range-chart.component.spec.ts": {
@@ -1754,8 +1754,8 @@
       "lines": 148
     },
     "data-table/data-table.component.html": {
-      "bytes": 70453,
-      "lines": 1543
+      "bytes": 70549,
+      "lines": 1545
     },
     "data-table/data-table.component.spec.ts": {
       "bytes": 345355,
@@ -2574,7 +2574,7 @@
       "lines": 31
     },
     "file-viewer/file-viewer.component.html": {
-      "bytes": 12271,
+      "bytes": 12341,
       "lines": 216
     },
     "file-viewer/file-viewer.component.spec.ts": {
@@ -2634,8 +2634,8 @@
       "lines": 32
     },
     "funnel-chart/funnel-chart.component.html": {
-      "bytes": 1515,
-      "lines": 46
+      "bytes": 1592,
+      "lines": 47
     },
     "funnel-chart/funnel-chart.component.spec.ts": {
       "bytes": 13502,
@@ -2666,7 +2666,7 @@
       "lines": 84
     },
     "gauge-chart/gauge-chart.component.ts": {
-      "bytes": 5160,
+      "bytes": 5190,
       "lines": 98
     },
     "gauge-chart/gauge-chart.locales.ts": {
@@ -2710,7 +2710,7 @@
       "lines": 34
     },
     "heatmap/heatmap.component.html": {
-      "bytes": 2290,
+      "bytes": 2287,
       "lines": 72
     },
     "heatmap/heatmap.component.spec.ts": {
@@ -2734,7 +2734,7 @@
       "lines": 2
     },
     "histogram/histogram.component.html": {
-      "bytes": 3134,
+      "bytes": 3159,
       "lines": 106
     },
     "histogram/histogram.component.spec.ts": {
@@ -2778,12 +2778,12 @@
       "lines": 108
     },
     "hover-card/hover-card.component.spec.ts": {
-      "bytes": 18433,
-      "lines": 498
+      "bytes": 19978,
+      "lines": 541
     },
     "hover-card/hover-card.component.ts": {
-      "bytes": 4574,
-      "lines": 142
+      "bytes": 5069,
+      "lines": 151
     },
     "hover-card/hover-card.stories.ts": {
       "bytes": 4023,
@@ -3566,8 +3566,8 @@
       "lines": 1248
     },
     "kanban/kanban.component.ts": {
-      "bytes": 51715,
-      "lines": 1061
+      "bytes": 51757,
+      "lines": 1062
     },
     "kanban/kanban.locales.ts": {
       "bytes": 27759,
@@ -3666,8 +3666,8 @@
       "lines": 31
     },
     "line-chart/line-chart.component.html": {
-      "bytes": 3050,
-      "lines": 115
+      "bytes": 3131,
+      "lines": 116
     },
     "line-chart/line-chart.component.spec.ts": {
       "bytes": 13955,
@@ -4066,8 +4066,8 @@
       "lines": 46
     },
     "page-builder/page-builder.component.html": {
-      "bytes": 22235,
-      "lines": 338
+      "bytes": 22507,
+      "lines": 344
     },
     "page-builder/page-builder.component.spec.ts": {
       "bytes": 38187,
@@ -4094,8 +4094,8 @@
       "lines": 10
     },
     "page-builder/sub/property-editor.component.html": {
-      "bytes": 12773,
-      "lines": 188
+      "bytes": 12865,
+      "lines": 190
     },
     "page-builder/sub/property-editor.component.spec.ts": {
       "bytes": 14517,
@@ -4282,7 +4282,7 @@
       "lines": 55
     },
     "pie-chart-drilldown/pie-chart-drilldown.component.html": {
-      "bytes": 4946,
+      "bytes": 4971,
       "lines": 122
     },
     "pie-chart-drilldown/pie-chart-drilldown.component.spec.ts": {
@@ -4306,7 +4306,7 @@
       "lines": 2
     },
     "pie-chart/pie-chart.component.html": {
-      "bytes": 3655,
+      "bytes": 3680,
       "lines": 100
     },
     "pie-chart/pie-chart.component.spec.ts": {
@@ -4490,7 +4490,7 @@
       "lines": 2
     },
     "radar-chart/radar-chart.component.html": {
-      "bytes": 2279,
+      "bytes": 2276,
       "lines": 85
     },
     "radar-chart/radar-chart.component.spec.ts": {
@@ -5562,8 +5562,8 @@
       "lines": 41
     },
     "scatter-chart/scatter-chart.component.html": {
-      "bytes": 2441,
-      "lines": 88
+      "bytes": 2534,
+      "lines": 89
     },
     "scatter-chart/scatter-chart.component.spec.ts": {
       "bytes": 8941,
@@ -6214,16 +6214,16 @@
       "lines": 5
     },
     "split-button/split-button.component.browser.spec.ts": {
-      "bytes": 1384,
-      "lines": 38
+      "bytes": 2986,
+      "lines": 83
     },
     "split-button/split-button.component.spec.ts": {
       "bytes": 10498,
       "lines": 244
     },
     "split-button/split-button.component.ts": {
-      "bytes": 14399,
-      "lines": 371
+      "bytes": 14849,
+      "lines": 389
     },
     "split-button/split-button.coverage.spec.ts": {
       "bytes": 8293,
@@ -6238,8 +6238,8 @@
       "lines": 137
     },
     "split-button/sub/split-button-item.component.ts": {
-      "bytes": 2479,
-      "lines": 73
+      "bytes": 2548,
+      "lines": 75
     },
     "split-button/sub/split-button-menu.component.ts": {
       "bytes": 335,
@@ -6258,7 +6258,7 @@
       "lines": 2
     },
     "stacked-bar-chart/stacked-bar-chart.component.html": {
-      "bytes": 4397,
+      "bytes": 4422,
       "lines": 129
     },
     "stacked-bar-chart/stacked-bar-chart.component.spec.ts": {
@@ -6526,16 +6526,16 @@
       "lines": 9
     },
     "tabs/sub/tabs-trigger.component.ts": {
-      "bytes": 2677,
-      "lines": 76
+      "bytes": 2973,
+      "lines": 80
     },
     "tabs/tabs-simple.component.spec.ts": {
       "bytes": 8204,
       "lines": 222
     },
     "tabs/tabs.component.browser.spec.ts": {
-      "bytes": 5608,
-      "lines": 121
+      "bytes": 7498,
+      "lines": 165
     },
     "tabs/tabs.component.css": {
       "bytes": 222,
@@ -6546,8 +6546,8 @@
       "lines": 181
     },
     "tabs/tabs.component.ts": {
-      "bytes": 8317,
-      "lines": 202
+      "bytes": 9957,
+      "lines": 242
     },
     "tabs/tabs.stories.ts": {
       "bytes": 5301,
@@ -6718,8 +6718,8 @@
       "lines": 179
     },
     "toast/toast.component.html": {
-      "bytes": 2581,
-      "lines": 45
+      "bytes": 2619,
+      "lines": 47
     },
     "toast/toast.component.spec.ts": {
       "bytes": 8094,
@@ -6758,12 +6758,12 @@
       "lines": 78
     },
     "toggle-group/toggle-group.component.html": {
-      "bytes": 515,
-      "lines": 21
+      "bytes": 609,
+      "lines": 24
     },
     "toggle-group/toggle-group.component.spec.ts": {
-      "bytes": 13197,
-      "lines": 340
+      "bytes": 13644,
+      "lines": 349
     },
     "toggle-group/toggle-group.component.ts": {
       "bytes": 10586,
@@ -6786,16 +6786,16 @@
       "lines": 23
     },
     "toggle/toggle.component.html": {
-      "bytes": 296,
-      "lines": 13
+      "bytes": 262,
+      "lines": 12
     },
     "toggle/toggle.component.spec.ts": {
-      "bytes": 6147,
-      "lines": 193
+      "bytes": 5516,
+      "lines": 165
     },
     "toggle/toggle.component.ts": {
-      "bytes": 4831,
-      "lines": 125
+      "bytes": 3984,
+      "lines": 99
     },
     "toggle/toggle.stories.ts": {
       "bytes": 2863,
@@ -6990,7 +6990,7 @@
       "lines": 46
     },
     "treemap/treemap.component.html": {
-      "bytes": 2477,
+      "bytes": 2502,
       "lines": 79
     },
     "treemap/treemap.component.spec.ts": {
@@ -7094,16 +7094,16 @@
       "lines": 43
     },
     "waterfall-chart/waterfall-chart.component.html": {
-      "bytes": 2369,
-      "lines": 76
+      "bytes": 2434,
+      "lines": 77
     },
     "waterfall-chart/waterfall-chart.component.spec.ts": {
       "bytes": 13433,
       "lines": 350
     },
     "waterfall-chart/waterfall-chart.component.ts": {
-      "bytes": 12914,
-      "lines": 298
+      "bytes": 13057,
+      "lines": 300
     },
     "waterfall-chart/waterfall-chart.locales.ts": {
       "bytes": 3297,
@@ -7220,8 +7220,8 @@
       "lines": 125
     },
     "chart-invariants.browser.spec.ts": {
-      "bytes": 39102,
-      "lines": 745
+      "bytes": 40866,
+      "lines": 780
     },
     "chart-path.spec.ts": {
       "bytes": 6875,
