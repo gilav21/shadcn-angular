@@ -652,3 +652,29 @@ convention, kept for projection in task 11).
 
 Tests: 3 added (clock, width, kept draft). The rest add an input class to existing tests.
 Mutation: 14 mutants, all killed.
+
+### 2026-12-13 — review after tasks 3–7, round 3 (implementation agent)
+
+`/code-review high` on 10a82c47 found 8 issues. All 8 were checked against the code, and all were real:
+
+1. Every viewer ran a 60-second interval from its constructor, even with no threads. In a zone app
+   that keeps the app from ever becoming stable (SSR, hydration, `whenStable`). Fixed: the clock
+   runs only in the browser, only while there are threads, and outside the zone.
+2. Each `[threads]` update (a streaming reply sends many) rebuilt every view line and repainted
+   every row. Fixed: `keepLines` keeps the object of every line that reads the same, and a row
+   reads its thread mark outside `cells`, so only the thread itself re-renders.
+3. `carryExpansions` cannot keep what was opened in the middle of two runs that a freed row joins
+   (a `GapExpansion` opens a run only from its ends). Its doc comment claimed it could; the comment
+   now says what it does. ⚠️ Left as is: covering it would need a gap model with holes.
+4. Thread lines counted toward virtualizing, so a thread could swap the body and lose the reader's
+   place. Fixed: only code and gap lines count.
+5. A markdown loader that failed was retried on every threads update. Fixed: it is retried only
+   when threads come back or the loader changes.
+6. A thread with no messages was announced as "Thread by : …". Fixed: it gets its own label,
+   `threadLabelNoAuthor`, in en, he and ar.
+7. A JSDoc comment was attached to the wrong declaration. Fixed.
+8. The `'old' | 'new'` and severity unions were repeated inline. Fixed: the code uses
+   `DiffAnchorSide` and `DiffSeverity`.
+
+Tests: 1 added (`keepLines`). The rest add an input class to existing tests. Mutation: 7
+mutants, all killed. This was the third and last round at this review point.

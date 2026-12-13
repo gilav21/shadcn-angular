@@ -1,9 +1,10 @@
+import type { DiffAnchorSide } from '../../lib/diff-review';
 import { tokenizeLine, type LanguagePattern } from '../../lib/code-highlight';
 import { changeBlocks, isChange, type DiffRow, type DiffWord } from '../../lib/text-diff';
 import type { DiffGap, DiffThreadLine, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
 
 /** A thread line, and the side whose line it follows in a unified view. */
-export type DiffRowThread = DiffThreadLine & { readonly side: 'old' | 'new' };
+export type DiffRowThread = DiffThreadLine & { readonly side: DiffAnchorSide };
 
 /** Thread lines to render after each row, keyed by row index. */
 export type DiffRowThreads = ReadonlyMap<number, readonly DiffRowThread[]>;
@@ -76,10 +77,11 @@ export function collapsedGaps(
 }
 
 /**
- * The expansions of `runs` that keep open every row the reader had opened of `before`. A
- * thread coming or going pins or frees a row, which splits or joins runs: what was read must not
- * fold back. A run is opened from each end as far as rows were showing; one with no row hidden
- * before is opened whole.
+ * The expansions of `runs` that keep open what the reader had opened of `before`. A thread
+ * coming or going pins or frees a row, which splits or joins runs: what was read must not fold
+ * back. A run is opened from each end as far as rows were showing, and one with no row hidden
+ * before is opened whole. An expansion opens a run only from its ends, so when a freed row joins
+ * two runs that both still hid rows, what was opened between those hidden parts folds again.
  */
 export function carryExpansions(
     before: readonly UnchangedRun[],
@@ -98,6 +100,23 @@ export function carryExpansions(
         if (top > 0 || bottom > 0) carried.set(run.start, { top, bottom });
     }
     return carried;
+}
+
+/**
+ * `next`, with each line that reads the same as the line of that id in `previous` replaced by
+ * the previous object, so a component given it sees no change.
+ */
+export function keepLines(next: DiffViewLine[], previous: readonly DiffViewLine[]): DiffViewLine[] {
+    const before = new Map(previous.map((line) => [line.id, line]));
+    return next.map((line) => {
+        const old = before.get(line.id);
+        return old && sameFields(old, line) ? old : line;
+    });
+}
+
+function sameFields(a: object, b: object): boolean {
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((key) => Object.is(Reflect.get(a, key), Reflect.get(b, key)));
 }
 
 /** The index of the change block each block's first row starts, keyed by row index. */
@@ -155,7 +174,7 @@ function pushUnifiedBlock(
 ): number {
     let end = start;
     while (end < rows.length && isChange(rows[end])) end++;
-    const sides: ['old' | 'new', number][] = [];
+    const sides: [DiffAnchorSide, number][] = [];
     for (let i = start; i < end; i++) if (rows[i].oldNo !== undefined) sides.push(['old', i]);
     for (let i = start; i < end; i++) if (rows[i].newNo !== undefined) sides.push(['new', i]);
     sides.forEach(([side, i], n) => {
@@ -166,7 +185,7 @@ function pushUnifiedBlock(
 }
 
 /** Append the threads of row `row`: all of them, or (a unified change line) those on `side`. */
-function pushThreads(threads: DiffRowThreads, row: number, side: 'old' | 'new' | null, lines: DiffViewLine[]): void {
+function pushThreads(threads: DiffRowThreads, row: number, side: DiffAnchorSide | null, lines: DiffViewLine[]): void {
     for (const line of threads.get(row) ?? []) {
         if (side === null || line.side === side) lines.push({ type: 'thread', id: line.id, thread: line.thread });
     }

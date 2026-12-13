@@ -11,6 +11,8 @@ import {
     forwardRef,
     inject,
     Injector,
+    NgZone,
+    PLATFORM_ID,
     input,
     isDevMode,
     linkedSignal,
@@ -21,8 +23,8 @@ import {
     untracked,
     viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
-import { activeSuggestion, applySuggestion, threadAgents, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
+import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
+import { activeSuggestion, applySuggestion, threadAgents, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { changeBlocks, computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type DiffRow, type TextDiff } from '../../lib/text-diff';
@@ -61,10 +63,12 @@ import {
     type DiffViewerHost,
     type DiffViewerMarkdownRenderer,
     type DiffViewerMode,
+    type DiffViewLine,
 } from './diff-viewer.types';
 import {
     carryExpansions,
     changeStarts,
+    keepLines,
     collapsedGaps,
     EXPAND_STEP,
     unchangedRuns,
@@ -362,15 +366,20 @@ export class DiffViewerComponent implements DiffViewerHost {
         }
         return byRow;
     });
-    protected readonly lines = computed(() =>
-        viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts(), this.rowThreads()),
-    );
+    /**
+     * The rendered lines. A thread change (a streaming reply sends many) rebuilds them, but a line
+     * that reads the same keeps its object, so its row is not painted again.
+     */
+    protected readonly lines = linkedSignal<DiffViewLine[], DiffViewLine[]>({
+        source: () => viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts(), this.rowThreads()),
+        computation: (next, previous) => (previous ? keepLines(next, previous.value) : next),
+    });
     /** The mark of every anchored line, keyed by row and side. */
     protected readonly threadMarks = computed(() => lineMarks(this.rowsByLine(), this.threads()));
     /** The thread marks of each rendered code line, keyed by line id; only lines a thread points at. */
     protected readonly lineThreadMarks = computed(() => {
         const marks = this.threadMarks();
-        const byLine = new Map<string, Partial<Record<'old' | 'new', DiffLineMark>>>();
+        const byLine = new Map<string, Partial<Record<DiffAnchorSide, DiffLineMark>>>();
         if (marks.size === 0) return byLine;
         const indexOf = new Map(this.result().rows.map((row, i) => [row, i]));
         for (const line of this.lines()) {
@@ -432,7 +441,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Contexts by thread, kept while the shared inputs they read stay the same. */
     private contextCache = new WeakMap<DiffThread, DiffThreadContext>();
     private contextInputs: ContextInputs | null = null;
-    protected readonly virtual = computed(() => this.lines().length > VIRTUALIZE_ABOVE);
+    /** Threads do not count: one coming or going must not swap the body and drop the reader's place. */
+    protected readonly virtual = computed(() => this.lines().filter((line) => line.type !== 'thread').length > VIRTUALIZE_ABOVE);
     protected readonly expandStep = EXPAND_STEP;
 
     protected readonly changeTotal = computed(() => this.starts().size);
@@ -621,6 +631,7 @@ export class DiffViewerComponent implements DiffViewerHost {
      * Fetches {@link markdownRenderer} once per loader, and only when a thread shows. A loader
      * that fails leaves bodies as text and is tried again by the next change of threads.
      */
+    private readonly hasThreads = computed(() => this.threads().length > 0);
     protected readonly markdownRendererLoad = effect(() => {
         const loader = this.markdownRenderer();
         if (!loader) {
@@ -628,7 +639,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             this.markdownComponent.set(null);
             return;
         }
-        if (this.threads().length === 0 || loader === this.requestedRenderer) return;
+        if (!this.hasThreads() || loader === this.requestedRenderer) return;
         this.requestedRenderer = loader;
         this.markdownComponent.set(null);
         untracked(loader).then(
@@ -636,8 +647,8 @@ export class DiffViewerComponent implements DiffViewerHost {
                 if (this.requestedRenderer === loader) this.markdownComponent.set(component);
             },
             () => {
-                // Plain text stays. Forget the loader so the next threads try again: a chunk that
-                // failed on a flaky network may load later.
+                // Plain text stays. Forget the loader so threads coming again, or a new loader,
+                // try again; a streamed reply's every chunk would otherwise retry a 404.
                 if (this.requestedRenderer === loader) this.requestedRenderer = null;
             },
         );
@@ -655,6 +666,17 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** The time messages are dated against, moved on every minute so "2 minutes ago" keeps up. */
     protected readonly now = signal(Date.now());
+    private readonly zone = inject(NgZone);
+    private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
+    /**
+     * Ticks only in the browser and only while there are threads, outside the zone: a timer that
+     * never stops would keep a zone app from ever becoming stable (SSR, hydration, whenStable).
+     */
+    protected readonly clock = effect((onCleanup) => {
+        if (!this.browser || !this.hasThreads()) return;
+        const timer = this.zone.runOutsideAngular(() => setInterval(() => this.now.set(Date.now()), 60_000));
+        onCleanup(() => clearInterval(timer));
+    });
     /** A thread's open composers, kept here because a virtualized thread is destroyed when it scrolls away. */
     protected readonly drafts = new Map<string, DiffThreadDraft>();
 
@@ -700,10 +722,6 @@ export class DiffViewerComponent implements DiffViewerHost {
     constructor() {
         const destroyRef = inject(DestroyRef);
         destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
-        const clock = setInterval(() => {
-            if (this.threads().length > 0) this.now.set(Date.now());
-        }, 60_000);
-        destroyRef.onDestroy(() => clearInterval(clock));
         afterNextRender(() => {
             // Measured now, not on the first observer callback, so a narrow host never paints a split frame.
             // Both reads are the untransformed border box, so the first frame and the observer agree.
@@ -1159,7 +1177,6 @@ function foldAfter(now: FoldInputs, before: FoldInputs | undefined): boolean {
     return now.reviewed === before.reviewed ? now.collapsed : now.reviewed;
 }
 
-/** Unchanged runs with the same bounds, in order. */
 /** What {@link DiffViewerComponent.expansions} follows: the runs, the rows they index, and the settings that shape them. */
 interface ExpansionSource {
     readonly runs: readonly UnchangedRun[];
@@ -1167,6 +1184,7 @@ interface ExpansionSource {
     readonly layout: string;
 }
 
+/** Unchanged runs with the same bounds, in order. */
 function sameRuns(a: readonly UnchangedRun[], b: readonly UnchangedRun[]): boolean {
     return a.length === b.length && a.every((run, i) => run.start === b[i].start && run.end === b[i].end);
 }
@@ -1214,10 +1232,10 @@ function acceptBlock(
     return patched() === undefined ? 'stale' : null;
 }
 
-const otherSide = (side: 'old' | 'new'): 'old' | 'new' => (side === 'old' ? 'new' : 'old');
+const otherSide = (side: DiffAnchorSide): DiffAnchorSide => (side === 'old' ? 'new' : 'old');
 
 /** The marks of a row's two sides, or `null` when no thread points at it. */
-function rowMarks(marks: ReadonlyMap<string, DiffLineMark>, row: number): Partial<Record<'old' | 'new', DiffLineMark>> | null {
+function rowMarks(marks: ReadonlyMap<string, DiffLineMark>, row: number): Partial<Record<DiffAnchorSide, DiffLineMark>> | null {
     const old = marks.get(markKey(row, 'old'));
     const next = marks.get(markKey(row, 'new'));
     if (old === undefined && next === undefined) return null;

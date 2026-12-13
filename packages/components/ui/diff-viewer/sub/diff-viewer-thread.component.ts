@@ -14,7 +14,7 @@ import {
     type TemplateRef,
     type Type,
 } from '@angular/core';
-import type { DiffAnchor, DiffMessage } from '../../../lib/diff-review';
+import type { DiffAnchor, DiffMessage, DiffSeverity } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
@@ -98,10 +98,8 @@ export class DiffViewerThreadComponent implements OnInit {
             this.resolved() ? t.resolved : t.open,
             thread.outdated ? t.outdated : '',
         ].filter(Boolean);
-        return interpolate(t.threadLabel, {
-            author: first ? `${first.name} (${authorKind(t, first.kind)})` : '',
-            details: details.join(', '),
-        });
+        if (!first) return interpolate(t.threadLabelNoAuthor, { details: details.join(', ') });
+        return interpolate(t.threadLabel, { author: `${first.name} (${authorKind(t, first.kind)})`, details: details.join(', ') });
     });
 
     protected readonly classes = computed(() => cn('diff-thread block min-w-0', this.class()));
@@ -280,7 +278,7 @@ export interface DiffThreadDraft {
 const authorKind = (t: DiffViewerLocale, kind: 'person' | 'agent'): string => (kind === 'agent' ? t.agent : t.person);
 
 /** The localized name of a severity. */
-export function severityName(t: DiffViewerLocale, severity: 'error' | 'warning' | 'info'): string {
+export function severityName(t: DiffViewerLocale, severity: DiffSeverity): string {
     if (severity === 'error') return t.severityError;
     return severity === 'warning' ? t.severityWarning : t.severityInfo;
 }

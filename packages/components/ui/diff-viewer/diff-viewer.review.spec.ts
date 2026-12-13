@@ -211,6 +211,13 @@ describe('DiffViewerComponent review threads', () => {
         fixture.detectChanges();
         expect(root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('data-virtual')).toBe(true);
         expect(lineBefore(root, 'virtual')).toBe('export const setting2 = 20;');
+        // Threads do not count: 1,000 code lines stay one plain body however many threads come.
+        fixture.componentRef.setInput('oldText', long.slice(0, 999).join('\n'));
+        fixture.componentRef.setInput('newText', changed.slice(0, 999).join('\n'));
+        fixture.componentRef.setInput('threads', [virtualThread, { ...virtualThread, id: 'second' }, { ...virtualThread, id: 'third' }]);
+        fixture.detectChanges();
+        expect(root.querySelectorAll('[data-slot="diff-viewer-thread"]')).toHaveLength(3);
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('data-virtual')).toBe(false);
     });
 
     it('keeps a line a thread points at visible when unchanged runs fold', () => {
@@ -294,6 +301,10 @@ describe('DiffViewerComponent review threads', () => {
         expect(threadEl(root, 'discount')?.querySelector('section')?.getAttribute('aria-label')).toBe(
             'Thread by Review bot (Agent): Error, new line 8, Open',
         );
+        // No messages yet: no author to name.
+        fixture.componentRef.setInput('threads', [{ ...PEOPLE, messages: [] }]);
+        fixture.detectChanges();
+        expect(threadEl(root, 'people')?.querySelector('section')?.getAttribute('aria-label')).toBe('Thread: old line 8, Open');
     });
 
     /** T-8: the four D14 avatar classes, a picture that fails, and the app's own template. */
@@ -438,6 +449,18 @@ describe('DiffViewerComponent review threads', () => {
         fixture.componentRef.setInput('threads', [DISCOUNT, PEOPLE]);
         await settled(fixture);
         expect(loader).toHaveBeenCalledTimes(1);
+
+        // A loader that fails leaves plain text, and is not tried again on every threads update
+        // (a streamed reply sends many).
+        const failing = vi.fn(() => Promise.reject(new Error('chunk 404')));
+        fixture.componentRef.setInput('markdownRenderer', failing);
+        await settled(fixture);
+        fixture.componentRef.setInput('threads', [DISCOUNT]);
+        await settled(fixture);
+        fixture.componentRef.setInput('threads', [DISCOUNT, PEOPLE]);
+        await settled(fixture);
+        expect(failing).toHaveBeenCalledTimes(1);
+        expect(firstBody()?.textContent).toBe('A discount above 1 makes the line **negative**. Clamp it.');
     });
 });
 

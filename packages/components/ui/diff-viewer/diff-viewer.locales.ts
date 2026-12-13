@@ -125,6 +125,8 @@ export interface DiffViewerLocale extends LocaleMeta {
     suggestionRemoved: string;
     suggestionAdded: string;
     suggestionOldSide: string;
+    /** A thread with no messages yet: its details only. */
+    threadLabelNoAuthor: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -221,6 +223,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionRemoved: 'Removed: ',
         suggestionAdded: 'Added: ',
         suggestionOldSide: 'Cannot apply: a suggestion changes the new text, and this thread points at the original',
+        threadLabelNoAuthor: 'Thread: {details}',
     },
     he: {
         code: 'he',
@@ -316,6 +319,7 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionRemoved: 'הוסר: ',
         suggestionAdded: 'נוסף: ',
         suggestionOldSide: 'אי אפשר להחיל: הצעה משנה את הטקסט החדש, והשרשור מצביע על המקור',
+        threadLabelNoAuthor: 'שרשור: {details}',
     },
     ar: {
         code: 'ar',
@@ -411,5 +415,6 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionRemoved: 'حُذف: ',
         suggestionAdded: 'أُضيف: ',
         suggestionOldSide: 'لا يمكن التطبيق: الاقتراح يغيّر النص الجديد، وهذه السلسلة تشير إلى الأصل',
+        threadLabelNoAuthor: 'سلسلة: {details}',
     },
 };

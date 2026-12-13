@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import type { DiffAnchorSide } from '../../../lib/diff-review';
 import { NgTemplateOutlet } from '@angular/common';
 import type { LanguagePattern } from '../../../lib/code-highlight';
 import { interpolate } from '../../../lib/i18n';
@@ -24,8 +25,6 @@ interface RowCell {
     readonly prefix: string;
     /** The unified sign column: − for an old line, + for a new one, nothing for an unchanged one. */
     readonly sign: string;
-    /** How a review thread marks this cell's line, or `null` when none points at it. */
-    readonly thread: DiffLineMark | null;
 }
 
 /**
@@ -72,7 +71,7 @@ export class DiffViewerRowComponent {
     /** The current find match, when it is on this line. */
     readonly currentMark = input<Pick<DiffFindMatch, 'side' | 'start'> | null>(null);
     /** How review threads mark this row's lines, per side; `null` when no thread points at it. */
-    readonly threadMarks = input<Partial<Record<'old' | 'new', DiffLineMark>> | null>(null);
+    readonly threadMarks = input<Partial<Record<DiffAnchorSide, DiffLineMark>> | null>(null);
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** Extra classes merged onto the row. */
@@ -120,12 +119,15 @@ export class DiffViewerRowComponent {
             pieces: text === undefined ? null : markPieces(paintLine(text, this.patterns(), sideWords ?? null), this.cellMarks(side)),
             prefix: this.prefixFor(kind, side === 'new' ? row.newNo : row.oldNo),
             sign: SIGNS[side],
-            thread: this.threadMark(side),
         };
     }
 
-    /** An unchanged unified line shows both sides' numbers, so a thread on either marks it. */
-    private threadMark(side: DiffLineSide): DiffLineMark | null {
+    /**
+     * How a review thread marks a cell's line, or `null` when none points at it. Read apart from
+     * {@link cells}, so a thread change does not paint the line again. An unchanged unified line
+     * shows both sides' numbers, so a thread on either marks it.
+     */
+    protected threadMark(side: DiffLineSide): DiffLineMark | null {
         const marks = this.threadMarks();
         if (!marks) return null;
         return (side === 'both' ? urgentMark(marks.old, marks.new) : marks[side]) ?? null;

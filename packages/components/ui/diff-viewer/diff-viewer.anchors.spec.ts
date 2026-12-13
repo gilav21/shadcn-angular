@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiffThread } from '../../lib/diff-review';
 import { computeTextDiff, type DiffRow } from '../../lib/text-diff';
 import { anchorRows, lineMarks, markKey, rowIndex, threadRow } from './diff-viewer.anchors';
+import { changeStarts, keepLines, viewLines, type DiffRowThreads } from './diff-viewer.utils';
 
 /** A cart service before and after a review round: a line modified, two inserted, one removed. */
 const OLD = [
@@ -99,5 +100,23 @@ describe('anchor → rows', () => {
         const removal = computeTextDiff('const a = 1;\nconst legacy = 0;\nconst b = 2;', 'const a = 1;\nconst b = 2;').rows;
         const spanning = lineMarks(rowIndex(removal), [thread('span', { side: 'new', startLine: 1, endLine: 2 })]);
         expect([...spanning.keys()]).toEqual([markKey(0, 'new'), markKey(2, 'new')]);
+    });
+});
+
+describe('view lines across a thread change', () => {
+    it('keeps every line that reads the same, and replaces the thread that changed', () => {
+        const starts = changeStarts(rows);
+        const modified = anchorRows(index, { side: 'new', startLine: 5, endLine: 5 })?.start ?? -1;
+        const streaming = thread('bot', { side: 'new', startLine: 5, endLine: 5 }, { messages: [] });
+        const placed = (t: DiffThread): DiffRowThreads => new Map([[modified, [{ type: 'thread', id: `t:${t.id}`, thread: t, side: 'new' }]]]);
+        const before = viewLines(rows, [], 'unified', starts, placed(streaming));
+        // The next chunk of the reply: a new thread object.
+        const chunk = { ...streaming, state: 'open' as const };
+        const after = keepLines(viewLines(rows, [], 'unified', starts, placed(chunk)), before);
+        const code = (lines: typeof before): typeof before => lines.filter((line) => line.type !== 'thread');
+        expect(code(after)).toHaveLength(code(before).length);
+        code(after).forEach((line, i) => expect(line).toBe(code(before)[i]));
+        const threadLine = after.find((line) => line.type === 'thread');
+        expect(threadLine?.type === 'thread' && threadLine.thread).toBe(chunk);
     });
 });

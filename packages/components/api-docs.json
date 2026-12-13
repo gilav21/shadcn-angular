@@ -6943,7 +6943,7 @@
         },
         {
           "name": "threadMarks",
-          "type": "Partial<Record<'old' | 'new', DiffLineMark>> | null",
+          "type": "Partial<Record<DiffAnchorSide, DiffLineMark>> | null",
           "description": "How review threads mark this row's lines, per side; `null` when no thread points at it.",
           "default": "null"
         },
