@@ -3,11 +3,8 @@ import { tokenizeLine, type LanguagePattern } from '../../lib/code-highlight';
 import { changeBlocks, isChange, type DiffRow, type DiffWord } from '../../lib/text-diff';
 import type { DiffGap, DiffThreadLine, DiffViewLine, DiffViewerMode } from './diff-viewer.types';
 
-/** A thread line, and the side whose line it follows in a unified view. */
-export type DiffRowThread = DiffThreadLine & { readonly side: DiffAnchorSide };
-
 /** Thread lines to render after each row, keyed by row index. */
-export type DiffRowThreads = ReadonlyMap<number, readonly DiffRowThread[]>;
+export type DiffRowThreads = ReadonlyMap<number, readonly DiffThreadLine[]>;
 
 const NO_THREADS: DiffRowThreads = new Map();
 
@@ -187,7 +184,7 @@ function pushUnifiedBlock(
 /** Append the threads of row `row`: all of them, or (a unified change line) those on `side`. */
 function pushThreads(threads: DiffRowThreads, row: number, side: DiffAnchorSide | null, lines: DiffViewLine[]): void {
     for (const line of threads.get(row) ?? []) {
-        if (side === null || line.side === side) lines.push({ type: 'thread', id: line.id, thread: line.thread });
+        if (side === null || line.side === side) lines.push(line);
     }
 }
 

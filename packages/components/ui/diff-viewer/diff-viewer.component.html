@@ -201,25 +201,39 @@
       data-slot="diff-viewer-body"
       [class]="bodyClasses()"
       [attr.tabindex]="virtual() ? null : 0"
-      [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null"
+      [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null" [attr.data-rail]="railed() ? '' : null"
       (pointerdown)="onPointerDown($event)"
       (focusin)="onBodyFocusIn($event)"
       (focusout)="onBodyFocusOut($event)"
       (pointerup)="onBodyPointerUp($event)"
       (copy)="onCopy($event)">
       @if (virtual()) {
-        <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full' : 'h-full overflow-x-auto'">
+        <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full min-w-0' : 'h-full min-w-0 overflow-x-auto'">
           <ng-template uiVirtualItem let-line>
             <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
           </ng-template>
         </ui-virtual-scroll>
       } @else {
-        <div data-slot="diff-viewer-lines" [class]="wrapped() ? 'grid' : 'grid w-max min-w-full'">
+        <div data-slot="diff-viewer-lines" [class]="linesClasses()">
           @for (line of lines(); track line.id) {
             <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
           } @empty {
             <p data-slot="diff-viewer-empty" class="diff-viewer-empty text-sm text-muted-foreground">{{ t().noChanges }}</p>
           }
+        </div>
+      }
+      @if (railed()) {
+        <div data-slot="diff-viewer-rail" class="diff-rail" [style.min-height.px]="virtual() ? null : railExtent()">
+          <div #railTrack class="diff-rail-track">
+            @for (entry of railShown(); track entry.line.id) {
+              <div data-slot="diff-viewer-rail-thread" class="diff-rail-thread" [attr.data-rail-line]="entry.line.id" [style.top.px]="entry.top">
+                @if (entry.number !== null) {
+                  <span data-slot="diff-viewer-rail-number" class="diff-rail-number" aria-hidden="true">{{ entry.number }}</span>
+                }
+                <ng-container *ngTemplateOutlet="threadTemplate; context: { $implicit: entry.line }" />
+              </div>
+            }
+          </div>
         </div>
       }
     </section>
@@ -246,35 +260,9 @@
 
 <ng-template #lineTemplate let-line>
   @if (line.type === 'thread') {
-    @if (line.thread === newThread()?.thread) {
-      <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
-        <section data-slot="diff-viewer-new-thread" class="diff-new-thread grid gap-2 text-sm" [attr.aria-label]="newThreadLabel()">
-          <p class="text-xs text-muted-foreground">{{ newThreadLabel() }}</p>
-          <ui-diff-viewer-composer
-            [t]="t()"
-            [(value)]="newThreadText"
-            [focusOnOpen]="false"
-            [label]="t().newThreadField"
-            [placeholder]="t().newThreadPlaceholder"
-            [submitLabel]="t().post"
-            (submitted)="createThread($event)"
-            (cancelled)="closeNewThread()"
-          />
-        </section>
-      </div>
-    } @else if (threadContexts().get(line.thread); as context) {
-      <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
-        <ui-diff-viewer-thread
-          [context]="context"
-          [t]="t()"
-          [markdown]="markdownComponent()"
-          [avatarTemplate]="avatarTemplate()"
-          [drafts]="drafts"
-          [now]="now()"
-          [current]="currentThread()?.thread.id === line.thread.id"
-        />
-      </div>
-    }
+    <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
+      <ng-container *ngTemplateOutlet="threadTemplate; context: { $implicit: line }" />
+    </div>
   } @else if (line.type === 'gap') {
     @let hidden = line.gap.end - line.gap.start;
     <div data-slot="diff-viewer-collapsed" [attr.data-gap]="line.gap.key" class="diff-collapsed flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -333,10 +321,40 @@
       [marks]="findMarks().get(line.id) ?? null"
       [currentMark]="currentMatch()?.lineId === line.id ? currentMatch() : null"
       [threadMarks]="lineThreadMarks().get(line.id) ?? null"
+      [railMarks]="railMarks().get(line.id) ?? null"
       [commentable]="canWrite()"
       [armed]="armedLine() === line.id"
       [t]="t()"
       (commentLine)="commentOnLine($event)"
+    />
+  }
+</ng-template>
+
+<!-- A thread, or the composer of one being started: the same inline and in the rail. -->
+<ng-template #threadTemplate let-line>
+  @if (line.thread === newThread()?.thread) {
+    <section data-slot="diff-viewer-new-thread" class="diff-new-thread grid gap-2 text-sm" [attr.aria-label]="newThreadLabel()">
+      <p class="text-xs text-muted-foreground">{{ newThreadLabel() }}</p>
+      <ui-diff-viewer-composer
+        [t]="t()"
+        [(value)]="newThreadText"
+        [focusOnOpen]="false"
+        [label]="t().newThreadField"
+        [placeholder]="t().newThreadPlaceholder"
+        [submitLabel]="t().post"
+        (submitted)="createThread($event)"
+        (cancelled)="closeNewThread()"
+      />
+    </section>
+  } @else if (threadContexts().get(line.thread); as context) {
+    <ui-diff-viewer-thread
+      [context]="context"
+      [t]="t()"
+      [markdown]="markdownComponent()"
+      [avatarTemplate]="avatarTemplate()"
+      [drafts]="drafts"
+      [now]="now()"
+      [current]="currentThread()?.thread.id === line.thread.id"
     />
   }
 </ng-template>

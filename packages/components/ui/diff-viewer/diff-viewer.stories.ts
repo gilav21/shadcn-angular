@@ -330,6 +330,7 @@ const AGENT_ANSWER = 'Good point. The clamp keeps a **bad** discount from turnin
             newLabel="cart.service.ts"
             [mode]="mode()"
             [locale]="locale()"
+            [threadLayout]="layout()"
             [threads]="threads()"
             [(threadFilter)]="filter"
             [commentable]="commentable()"
@@ -349,6 +350,7 @@ const AGENT_ANSWER = 'Good point. The clamp keeps a **bad** discount from turnin
 })
 class DiffViewerReviewStoryComponent {
     readonly mode = input<'split' | 'unified'>('unified');
+    readonly layout = input<'inline' | 'rail'>('inline');
     readonly locale = input('en');
     readonly commentable = input(true);
 
@@ -437,6 +439,20 @@ export const ReviewThreads: Story = {
 export const ReviewThreadsSplit: Story = {
     ...ReviewThreads,
     args: { mode: 'split' },
+};
+
+/**
+ * The review in a rail: each thread beside the line it points at, numbered like the marker in
+ * that line, and pushed down rather than overlapping the one above. On a host narrower than
+ * `autoInlineBelow` (900 px) the threads render inline.
+ */
+export const ReviewThreadsRail: Story = {
+    render: (args) => ({
+        props: args,
+        moduleMetadata: { imports: [DiffViewerReviewStoryComponent] },
+        template: `<diff-viewer-review-story [mode]="mode" layout="rail" [locale]="locale" />`,
+    }),
+    args: { mode: 'unified' },
 };
 
 /** Hebrew: thread chrome, dates and announcements follow the locale, right to left. */

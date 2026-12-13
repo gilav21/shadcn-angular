@@ -2,11 +2,11 @@ import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
-import type { DiffAuthor } from '../../lib/diff-review';
+import type { DiffAuthor, DiffThread } from '../../lib/diff-review';
 import { computeTextDiff, type TextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { selectedCode } from './diff-viewer.copy';
-import type { DiffThreadCreateEvent, DiffViewerMode } from './diff-viewer.types';
+import type { DiffThreadCreateEvent, DiffThreadLayout, DiffViewerMode } from './diff-viewer.types';
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -878,5 +878,172 @@ describe('DiffViewerComponent new threads (browser)', () => {
         expect([root.querySelector('[data-new-line="3"]'), root.querySelector('[data-new-line="20"]') !== null]).toEqual([null, true]);
         // Its anchor would now be whatever rows the shrunk range still covers.
         expect(root.querySelector('[data-slot="diff-viewer-selection-comment"]')).toBeNull();
+    });
+});
+
+const DANA: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person' };
+
+/** An open thread on new line `line` of `lines`, one message per body. */
+function railThread(id: string, lines: readonly string[], line: number, bodies: readonly string[]): DiffThread {
+    return {
+        id,
+        anchor: { side: 'new', startLine: line, endLine: line, text: lines[line - 1] },
+        state: 'open',
+        messages: bodies.map((body, i) => ({ id: `${id}-${i}`, author: DANA, body, createdAt: '2026-12-10T09:00:00Z' })),
+    };
+}
+
+/** A review in the rail layout, at a width the test sets. */
+@Component({
+    imports: [DiffViewerComponent],
+    template: `
+        <div [attr.dir]="dir()" [style.width.px]="width()">
+            <ui-diff-viewer
+                [oldText]="oldText()"
+                [newText]="newText()"
+                language="typescript"
+                [mode]="mode()"
+                [collapseUnchanged]="false"
+                [threads]="threads()"
+                [threadLayout]="layout()"
+                commentable
+                [currentUser]="reader"
+            />
+        </div>
+    `,
+})
+class RailHost {
+    readonly dir = signal<'ltr' | 'rtl'>('ltr');
+    readonly width = signal(1200);
+    readonly layout = signal<DiffThreadLayout>('rail');
+    readonly mode = signal<DiffViewerMode>('unified');
+    readonly oldText = signal(LONG_OLD.slice(0, 14).join('\n'));
+    readonly newText = signal(LONG_NEW.slice(0, 14).join('\n'));
+    readonly threads = signal<readonly DiffThread[]>([
+        railThread('rename', LONG_NEW, 2, ['Doubling here changes every caller.']),
+        railThread('caller', LONG_NEW, 3, ['This one reads setting1.', 'It still does, after the change.']),
+        railThread('later', LONG_NEW, 10, ['Unrelated: could this be a constant?']),
+    ]);
+    readonly reader: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
+}
+
+describe('DiffViewerComponent rail (browser)', () => {
+    let initialViewport: readonly [number, number] = [0, 0];
+
+    beforeEach(async () => {
+        initialViewport = [innerWidth, innerHeight];
+        await page.viewport(1400, 900);
+    });
+
+    afterEach(async () => {
+        await page.viewport(...initialViewport);
+    });
+
+    async function renderRail(setup: (host: RailHost) => void = () => undefined) {
+        const fixture = TestBed.createComponent(RailHost);
+        setup(fixture.componentInstance);
+        await settle(fixture);
+        await settle(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        const row = (n: number): Element | null => root.querySelector(`[data-slot="diff-viewer-cell"][data-new-line="${n}"]`)?.closest('[data-slot="diff-viewer-row"]') ?? null;
+        const railed = (id: string): Element | null =>
+            root.querySelector(`[data-slot="diff-viewer-thread"][data-thread="${id}"]`)?.closest('[data-slot="diff-viewer-rail-thread"]') ?? null;
+        return { fixture, host: fixture.componentInstance, root, row, railed };
+    }
+
+    /** T-14, UC-18 */
+    it('puts threads beside their lines, numbered as their lines\' markers, stacked without overlap, and inline below autoInlineBelow', async () => {
+        const { fixture, host, root, row, railed } = await renderRail();
+        const code = rectOf(root.querySelector('[data-slot="diff-viewer-lines"]'));
+        expect(root.querySelector('[data-slot="diff-viewer-thread-line"]')).toBeNull();
+        // Beside its line: level with it, in a column after the code.
+        expect(Math.abs(rectOf(railed('rename')).top - rectOf(row(2)).top)).toBeLessThanOrEqual(1);
+        expect(rectOf(railed('rename')).left).toBeGreaterThanOrEqual(code.right - 0.5);
+        // The next line's thread would overlap it: it is pushed down below it.
+        expect(rectOf(railed('caller')).top).toBeGreaterThan(rectOf(row(3)).top + 1);
+        expect(rectOf(railed('caller')).top).toBeGreaterThanOrEqual(rectOf(railed('rename')).bottom + 7.5);
+        expect(rectOf(railed('later')).top).toBeGreaterThanOrEqual(Math.max(rectOf(row(10)).top, rectOf(railed('caller')).bottom + 7.5) - 0.5);
+        // Each line's marker carries its thread's number; the body grows to hold the last thread.
+        const marker = (n: number) => row(n)?.querySelector('[data-slot="diff-viewer-rail-marker"]')?.textContent;
+        expect([marker(2), marker(3), marker(10), marker(4)]).toEqual(['1', '2', '3', undefined]);
+        expect(['rename', 'caller', 'later'].map((id) => railed(id)?.querySelector('[data-slot="diff-viewer-rail-number"]')?.textContent)).toEqual(['1', '2', '3']);
+        expect(rectOf(root.querySelector('[data-slot="diff-viewer-body"]')).bottom).toBeGreaterThanOrEqual(rectOf(railed('later')).bottom - 0.5);
+        // The taller rail does not stretch the lines beside it.
+        expect(rectOf(row(13)).height).toBe(rectOf(row(1)).height);
+
+        // A reply grows a thread: the ones below it move down with it.
+        const before = rectOf(railed('later')).top;
+        const [rename, caller, later] = host.threads();
+        host.threads.set([{ ...rename, messages: [...rename.messages, ...caller.messages] }, caller, later]);
+        await settle(fixture);
+        await settle(fixture);
+        expect(rectOf(railed('caller')).top).toBeGreaterThanOrEqual(rectOf(railed('rename')).bottom + 7.5);
+        expect(rectOf(railed('later')).top).toBeGreaterThan(before);
+
+        // A thread being started opens in the rail, beside its line, unnumbered, its field focused.
+        row(6)?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-add-comment"]')?.click();
+        await settle(fixture);
+        await settle(fixture);
+        const composer = root.querySelector('[data-slot="diff-viewer-new-thread"]');
+        expect(composer?.closest('[data-slot="diff-viewer-rail"]')).not.toBeNull();
+        expect(document.activeElement).toBe(composer?.querySelector('textarea'));
+        expect(rectOf(composer).top).toBeGreaterThanOrEqual(rectOf(row(6)).top - 0.5);
+        expect(composer?.closest('[data-slot="diff-viewer-rail-thread"]')?.querySelector('[data-slot="diff-viewer-rail-number"]')).toBeNull();
+        expect(marker(6)).toBeUndefined();
+        composer?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+        // Split: the marker is in the column of the thread's side only.
+        host.mode.set('split');
+        await settle(fixture);
+        await settle(fixture);
+        expect(Array.from(row(2)?.querySelectorAll('[data-slot="diff-viewer-rail-marker"]') ?? []).map((mark) => mark.closest<HTMLElement>('[data-slot="diff-viewer-cell"]')?.dataset['side'])).toEqual(['new']);
+        host.mode.set('unified');
+
+        // Right to left, the rail is on the left of the code.
+        host.dir.set('rtl');
+        await settle(fixture);
+        await settle(fixture);
+        expect(rectOf(railed('rename')).right).toBeLessThanOrEqual(rectOf(root.querySelector('[data-slot="diff-viewer-lines"]')).left + 0.5);
+        expect(Math.abs(rectOf(railed('rename')).top - rectOf(row(2)).top)).toBeLessThanOrEqual(1);
+
+        // Narrower than autoInlineBelow (900): the threads render inline, under their lines.
+        host.width.set(800);
+        await settle(fixture);
+        await settle(fixture);
+        expect(root.querySelector('[data-slot="diff-viewer-rail"]')).toBeNull();
+        expect(root.querySelectorAll('[data-slot="diff-viewer-thread-line"] [data-slot="diff-viewer-thread"]')).toHaveLength(3);
+        expect(root.querySelector('[data-slot="diff-viewer-rail-marker"]')).toBeNull();
+    });
+
+    /** T-14 */
+    it('places only the threads of the rendered lines of a virtual body, moves them as it scrolls, and navigates to one far down', async () => {
+        const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
+        const changed = long.map((text, i) => (i === 2 || i === 1099 ? text.replace(';', ' * 2;') : text));
+        const { fixture, root, row, railed } = await renderRail((host) => {
+            host.oldText.set(long.join('\n'));
+            host.newText.set(changed.join('\n'));
+            host.threads.set([railThread('near', changed, 3, ['Why double it?']), railThread('far', changed, 1100, ['And here?'])]);
+        });
+        const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+        if (!port) throw new Error('not virtual');
+        expect([railed('near') !== null, railed('far')]).toEqual([true, null]);
+        expect(Math.abs(rectOf(railed('near')).top - rectOf(row(3)).top)).toBeLessThanOrEqual(1);
+        // Scrolled, it stays beside its line.
+        // In the same frame: the rail moves with the scroll, not a render later.
+        port.scrollTop = 30;
+        port.dispatchEvent(new Event('scroll'));
+        expect(Math.abs(rectOf(railed('near')).top - rectOf(row(3)).top)).toBeLessThanOrEqual(1);
+        // And it never shows outside the body.
+        const rail = rectOf(root.querySelector('[data-slot="diff-viewer-rail"]'));
+        expect(rail.bottom).toBeLessThanOrEqual(rectOf(port).bottom + 0.5);
+
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
+        await settle(fixture);
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
+        for (let frame = 0; frame < 6 && document.activeElement?.closest('[data-thread="far"]') == null; frame++) await settle(fixture);
+        expect(document.activeElement).toBe(railed('far')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        expect(Math.abs(rectOf(railed('far')).top - rectOf(row(1100)).top)).toBeLessThanOrEqual(1);
+        expect(railed('near')).toBeNull();
+        expect(row(1100)?.querySelector('[data-slot="diff-viewer-rail-marker"]')?.textContent).toBe('2');
     });
 });

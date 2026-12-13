@@ -67,6 +67,8 @@ import {
     type DiffViewerHeaderContext,
     type DiffViewerHost,
     type DiffViewerMarkdownRenderer,
+    type DiffThreadLayout,
+    type DiffThreadLine,
     type DiffViewerMode,
     type DiffViewLine,
 } from './diff-viewer.types';
@@ -78,7 +80,6 @@ import {
     EXPAND_STEP,
     unchangedRuns,
     viewLines,
-    type DiffRowThread,
     type DiffRowThreads,
     type GapExpansion,
     type UnchangedRun,
@@ -88,7 +89,7 @@ import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actio
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './sub/diff-viewer-composer.component';
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
-import { DiffViewerRowComponent, type DiffLineAt } from './sub/diff-viewer-row.component';
+import { DiffViewerRowComponent, type DiffLineAt, type DiffRailMark } from './sub/diff-viewer-row.component';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { anchorLabel, DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
 
@@ -208,6 +209,13 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly newLabel = input<string>();
     /** Below this host width (px) split mode renders as unified. `0` never falls back. */
     readonly autoUnifiedBelow = input(640);
+    /**
+     * Where review threads render: `inline` (default) under the lines they point at, or `rail`
+     * in a column beside the code, each beside its line, with a numbered marker in the line.
+     */
+    readonly threadLayout = input<DiffThreadLayout>('inline');
+    /** Below this host width (px) a rail renders inline, as split renders unified. `0` never falls back. */
+    readonly autoInlineBelow = input(900);
     /** Search steps before the diff degrades to a block replacement (see `computeTextDiff`). */
     readonly maxCost = input(DEFAULT_MAX_COST);
     /** Locale dictionary or registry key. Falls back to `UI_LOCALE_ID` when not set. */
@@ -323,6 +331,11 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     /** The mode rendered: split falls back to unified on a host narrower than {@link autoUnifiedBelow}. */
     protected readonly effectiveMode = computed<DiffViewerMode>(() => (this.narrow() ? 'unified' : this.mode()));
+    /** Threads render in the rail: asked for, on a host as wide as {@link autoInlineBelow} (or not measured yet). */
+    protected readonly railed = computed(() => {
+        const width = this.hostWidth();
+        return this.threadLayout() === 'rail' && (width === null || width >= this.autoInlineBelow());
+    });
 
     /** The threads the filter lets through. */
     private readonly shownThreads = computed(() => {
@@ -380,7 +393,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     private readonly rowThreads = computed<DiffRowThreads>(() => {
         const rows = this.result().rows;
         const index = this.rowsByLine();
-        const byRow = new Map<number, DiffRowThread[]>();
+        const byRow = new Map<number, DiffThreadLine[]>();
         // A new thread's composer follows the threads already on its line.
         const fresh = this.newThread();
         const threads = fresh ? [...this.shownThreads(), fresh.thread] : this.shownThreads();
@@ -398,12 +411,67 @@ export class DiffViewerComponent implements DiffViewerHost {
         return byRow;
     });
     /**
-     * The rendered lines. A thread change (a streaming reply sends many) rebuilds them, but a line
-     * that reads the same keeps its object, so its row is not painted again.
+     * Every line in render order, threads included. A thread change (a streaming reply sends many)
+     * rebuilds them, but a line that reads the same keeps its object, so its row is not painted again.
      */
-    protected readonly lines = linkedSignal<DiffViewLine[], DiffViewLine[]>({
+    private readonly allLines = linkedSignal<DiffViewLine[], DiffViewLine[]>({
         source: () => viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts(), this.rowThreads()),
         computation: (next, previous) => (previous ? keepLines(next, previous.value) : next),
+    });
+    /** The lines the body renders: in the rail layout, without the threads, which the rail renders. */
+    protected readonly lines = computed(() => (this.railed() ? this.allLines().filter((line) => line.type !== 'thread') : this.allLines()));
+    /** The rail's threads in render order, each with the line it follows and its number; none inline. */
+    protected readonly railEntries = computed<readonly RailEntry[]>(() => {
+        if (!this.railed()) return [];
+        const entries: RailEntry[] = [];
+        let row = '';
+        let count = 0;
+        for (const line of this.allLines()) {
+            if (line.type !== 'thread') row = line.id;
+            else if (line.id === NEW_THREAD_LINE) entries.push({ line, row, number: null });
+            else entries.push({ line, row, number: ++count });
+        }
+        return entries;
+    });
+    /** The rail numbers each code line shows, keyed by line id. */
+    protected readonly railMarks = computed(() => {
+        const marks = new Map<string, DiffRailMark[]>();
+        for (const { line, row, number } of this.railEntries()) {
+            if (number === null) continue;
+            marks.set(row, [...(marks.get(row) ?? []), { side: line.side, number }]);
+        }
+        return marks;
+    });
+    /**
+     * Where each rail thread sits, by line id: beside the line it follows, pushed down below the
+     * one above when they would overlap. A thread whose line is not rendered (a virtual body
+     * scrolled away from it) has no place and does not render.
+     */
+    private readonly railTops = signal<ReadonlyMap<string, number>>(new Map(), { equal: sameTops });
+    /** How far down the rail's lowest thread ends; a body that does not scroll grows to hold it. */
+    protected readonly railExtent = signal(0);
+    /** The rail threads that have a place, with it. */
+    protected readonly railShown = computed(() => {
+        const tops = this.railTops();
+        return this.railEntries().flatMap((entry) => {
+            const top = tops.get(entry.line.id);
+            return top === undefined ? [] : [{ ...entry, top }];
+        });
+    });
+    private readonly railTrack = viewChild<ElementRef<HTMLElement>>('railTrack');
+    /**
+     * After each render the rail measures its lines and threads again: rows wrap, density and
+     * replies change heights, and a virtual body renders other rows. A placement that changes
+     * renders once more, which measures the threads it placed.
+     */
+    protected readonly placeRail = afterEveryRender({ read: () => this.measureRail() });
+    /** A virtual body scrolls its rows inside itself: the rail moves with them, in the same frame. */
+    protected readonly followRail = effect((onCleanup) => {
+        const body = this.bodyRef()?.nativeElement;
+        if (!body || !this.railed()) return;
+        const follow = (): void => this.shiftRail();
+        body.addEventListener('scroll', follow, { capture: true, passive: true });
+        onCleanup(() => body.removeEventListener('scroll', follow, { capture: true }));
     });
     /** The mark of every anchored line, keyed by row and side. */
     protected readonly threadMarks = computed(() => {
@@ -495,7 +563,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
     /** The shown threads in the order they render, which is the order navigation visits them; a thread being started is no thread yet. */
-    private readonly threadOrder = computed(() => this.lines().flatMap((line) => (line.type === 'thread' && line.id !== NEW_THREAD_LINE ? [line.thread] : [])));
+    private readonly threadOrder = computed(() => this.allLines().flatMap((line) => (line.type === 'thread' && line.id !== NEW_THREAD_LINE ? [line.thread] : [])));
     protected readonly threadsNavigable = computed(() => this.threadOrder().length > 0 && !this.folded());
     /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
     private readonly rows = computed(() => this.result().rows);
@@ -618,6 +686,11 @@ export class DiffViewerComponent implements DiffViewerHost {
             !this.virtual() && !this.wrapped() && 'overflow-x-auto',
         ),
     );
+    /** The lines' grid: as wide as the longest line, and beside a rail a scroller of its own. */
+    protected readonly linesClasses = computed(() => {
+        if (this.wrapped()) return 'grid';
+        return this.railed() ? 'diff-rail-lines grid min-w-0 overflow-x-auto' : 'grid w-max min-w-full';
+    });
 
     protected readonly classes = computed(() =>
         cn('diff-viewer flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border border-border bg-background', this.class()),
@@ -818,7 +891,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.selectionComment.set(null);
         this.armedLine.set(null);
         const ticket = ++this.navigation;
-        const lineIndex = this.lines().findIndex((line) => line.id === NEW_THREAD_LINE);
+        const lineIndex = this.lineIndexOf(NEW_THREAD_LINE);
         // After the render: a composer that moves to another line loses focus as its element moves.
         afterNextRender(() => this.landWhenRendered(ticket, lineIndex, FOCUS_ATTEMPTS, () => this.focusNewThread(), () => this.newThread()?.thread === thread), {
             injector: this.injector,
@@ -927,7 +1000,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     protected onBodyPointerUp(event: PointerEvent): void {
         // A long-press that selected text is a selection, not a tap on the row.
         if (event.pointerType !== 'touch' || !(event.target instanceof Element) || document.getSelection()?.isCollapsed === false) return;
-        if (event.target.closest('button, a, input, textarea, select, [data-slot="diff-viewer-thread-line"]')) return;
+        if (event.target.closest('button, a, input, textarea, select, [data-slot="diff-viewer-thread-line"], [data-slot="diff-viewer-rail"]')) return;
         this.armedLine.set(event.target.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'] ?? null);
     }
 
@@ -1439,7 +1512,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!thread || !this.threadsNavigable()) return;
         this.currentThread.set(this.hold(thread));
         this.status.set(threadAnnouncement(this.t(), thread, index, order.length));
-        const lineIndex = this.lines().findIndex((line) => line.id === `t:${thread.id}`);
+        const lineIndex = this.lineIndexOf(`t:${thread.id}`);
         this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusThread(thread.id), () => this.currentThread()?.thread.id === thread.id);
     }
 
@@ -1497,6 +1570,43 @@ export class DiffViewerComponent implements DiffViewerHost {
             return;
         }
         this.goToThread(this.nearPlace(this.placeOf(held), 1));
+    }
+
+    /** Where a thread's line renders in {@link lines}: its own line inline, the line it follows in the rail. */
+    private lineIndexOf(threadLine: string): number {
+        const target = this.railEntries().find((entry) => entry.line.id === threadLine)?.row ?? threadLine;
+        return this.lines().findIndex((line) => line.id === target);
+    }
+
+    /** Place each rail thread whose line is rendered, top to bottom, none overlapping the one above. */
+    private measureRail(): void {
+        const track = this.railTrack()?.nativeElement;
+        if (!track) return;
+        this.shiftRail();
+        const rows = new Map<string, HTMLElement>();
+        for (const row of this.element.nativeElement.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]')) rows.set(row.dataset['line'] ?? '', row);
+        const heights = new Map<string, number>();
+        for (const item of track.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-rail-thread"]')) heights.set(item.dataset['railLine'] ?? '', item.offsetHeight);
+        const origin = track.getBoundingClientRect().top;
+        const tops = new Map<string, number>();
+        let floor = 0;
+        for (const entry of untracked(this.railEntries)) {
+            const row = rows.get(entry.row);
+            if (!row) continue;
+            const top = Math.max(row.getBoundingClientRect().top - origin, floor);
+            tops.set(entry.line.id, top);
+            floor = top + (heights.get(entry.line.id) ?? 0) + RAIL_GAP;
+        }
+        this.railTops.set(tops);
+        // Whole pixels: a fractional height the body grows to can come back a fraction off, and re-place forever.
+        this.railExtent.set(Math.ceil(floor));
+    }
+
+    /** Move the rail's threads by the virtual body's scroll, so they stay beside their lines. */
+    private shiftRail(): void {
+        const track = this.railTrack()?.nativeElement;
+        const port = this.bodyRef()?.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+        if (track) track.style.translate = port ? `0 ${-port.scrollTop}px` : '';
     }
 
     /** Focus the body's scroll region, where the keyboard reads the diff from. */
@@ -1626,6 +1736,19 @@ const SELECTION_BUTTON_ROOM = 104;
 
 /** The line id of the new thread's composer, and the id of the thread standing in for it. */
 const NEW_THREAD_LINE = 'new-thread';
+/** The space between two rail threads, in px. */
+const RAIL_GAP = 8;
+
+/** A thread in the rail: its line, the line it follows, and its number (none for a thread being started). */
+interface RailEntry {
+    readonly line: DiffThreadLine;
+    readonly row: string;
+    readonly number: number | null;
+}
+
+function sameTops(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean {
+    return a.size === b.size && [...a].every(([id, top]) => Math.abs((b.get(id) ?? Number.NaN) - top) < 0.5);
+}
 
 /** The thread being started, and the stand-in thread that places its composer among the lines. */
 interface NewThread {

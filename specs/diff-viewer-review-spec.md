@@ -943,3 +943,37 @@ returning on scroll, off-screen in a non-virtual body, the coarse current "+" hi
 focused, `user-select`). Mutation: 14 mutants, 12 killed. Survivors: re-checking on render
 only while the button shows (equivalent here: the scroll listener brings it back) and focus
 without `preventScroll` (Chrome does not scroll to a body already on screen).
+
+### 2026-12-13 — task 5b: the rail layout (implementation agent)
+
+Delivered (T-14, UC-18):
+
+- `threadLayout: 'inline' | 'rail'` (default `inline`, type `DiffThreadLayout`) and
+  `autoInlineBelow` (default 900; `0` never falls back). A rail on a narrower host renders
+  inline, as split renders unified below `autoUnifiedBelow`; an unmeasured host counts as wide.
+- The rail is a second grid column of the body (`--diff-rail-width`, default 22rem). Each
+  thread sits level with the line its anchor ends on, the line an inline thread follows. A
+  thread that would overlap the one above is pushed below it (8 px apart), in one pass in render
+  order. Rows and threads are measured after each render, so wrap, density, replies and a
+  lazily loaded markdown renderer are honoured; a placement that changes renders once more.
+  Extents are rounded to whole pixels: a fractional one re-placed forever (a test catches it).
+- A non-virtual body grows to hold the rail's last thread. A virtual body places only the
+  threads whose lines are rendered, and the rail clips to the body: a scroll moves the rail in
+  the same frame (a capture listener translates it), then the next render re-places it.
+- Markers: each line a rail thread follows shows that thread's number in the gutter, in the
+  column of the thread's side in split; the thread in the rail carries the same number. A thread
+  being started opens its composer in the rail, beside its line, unnumbered.
+- Thread navigation and `startThread` scroll a virtual body to the line a rail thread follows,
+  then focus it once the rail has placed it. The thread template is shared by both layouts.
+- `DiffThreadLine` gains `side` (the side of the line it follows).
+- Story: `ReviewThreadsRail`.
+
+Tests: 2 browser tests in `diff-viewer.component.browser.spec.ts`: placement beside lines,
+stacking (and re-stacking after a reply), markers and numbers (unified and split), the composer
+in the rail, RTL, the inline fallback at 800 px, rows not stretched; a virtual body placing only
+rendered threads, moving with its scroll in the same frame, and navigation to a thread 1,100
+lines down. Mutation: 15 mutants, 14 killed after a second pass. One rule found inert by its
+survivor (keeping the lines from stretching beside a taller rail) was removed; the body's
+sideways scroll guard was equivalent and removed. ⚠️ jsdom (portable leg) reports failures in
+`diff-viewer.component.spec.ts` that read computed CSS variables jsdom cannot resolve; none
+touch the rail.

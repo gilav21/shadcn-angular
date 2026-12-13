@@ -1,5 +1,5 @@
 import { InjectionToken, type Signal, type Type } from '@angular/core';
-import type { DiffAnchor, DiffAuthor, DiffMessage, DiffSeverity, DiffThread, DiffThreadState } from '../../lib/diff-review';
+import type { DiffAnchor, DiffAnchorSide, DiffAuthor, DiffMessage, DiffSeverity, DiffThread, DiffThreadState } from '../../lib/diff-review';
 import type { DiffRow, DiffSummary } from '../../lib/text-diff';
 
 export type {
@@ -30,6 +30,12 @@ export type {
 
 /** `split` shows old and new side by side; `unified` shows one column, removed lines above their replacements. */
 export type DiffViewerMode = 'split' | 'unified';
+
+/**
+ * Where review threads render: `inline` under the lines they point at, or `rail` in a column
+ * beside the code, each beside its line, with a numbered marker in the line.
+ */
+export type DiffThreadLayout = 'inline' | 'rail';
 
 /** Which text a unified line comes from: the old one, the new one, or both (an unchanged line). */
 export type DiffLineSide = 'old' | 'new' | 'both';
@@ -80,11 +86,13 @@ export type DiffViewLine =
 /** A line of code: one row in split mode, one side of a row in unified mode. */
 export type DiffCodeLine = Extract<DiffViewLine, { readonly type: 'split' | 'unified' }>;
 
-/** A review thread rendered inline, under the line its anchor ends on. */
+/** A review thread, rendered under (or, in the rail, beside) the line its anchor ends on. */
 export interface DiffThreadLine {
     readonly type: 'thread';
     readonly id: string;
     readonly thread: DiffThread;
+    /** The side of the line it follows: the anchor's, or the other where that row lacks it. */
+    readonly side: DiffAnchorSide;
 }
 
 /**

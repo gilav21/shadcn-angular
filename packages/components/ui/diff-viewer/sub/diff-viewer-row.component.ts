@@ -38,6 +38,12 @@ export interface DiffLineAt {
     readonly line: number;
 }
 
+/** A rail thread on this row: the side of the line it follows, and its number in the rail. */
+export interface DiffRailMark {
+    readonly side: DiffAnchorSide;
+    readonly number: number;
+}
+
 /**
  * One rendered line of `ui-diff-viewer`, in either layout. The host is the row:
  * a grid whose columns the viewer sizes, so every row's gutters line up.
@@ -84,6 +90,8 @@ export class DiffViewerRowComponent {
     readonly currentMark = input<Pick<DiffFindMatch, 'side' | 'start'> | null>(null);
     /** How review threads mark this row's lines, per side; `null` when no thread points at it. */
     readonly threadMarks = input<Partial<Record<DiffAnchorSide, DiffLineMark>> | null>(null);
+    /** The rail threads that follow this row, numbered as the rail numbers them. */
+    readonly railMarks = input<readonly DiffRailMark[] | null>(null);
     /** The reader may start a thread: each line gets a "+" that does. */
     readonly commentable = input(false);
     /** A tap on a touch screen chose this row: its "+" shows, sized for a finger. */
@@ -155,6 +163,15 @@ export class DiffViewerRowComponent {
         const marks = this.threadMarks();
         if (!marks) return null;
         return (side === 'both' ? urgentMark(marks.old, marks.new) : marks[side]) ?? null;
+    }
+
+    /** The rail numbers a cell's line shows: the threads on its side, or on either when it shows both. */
+    protected railNumbers(side: DiffLineSide): string {
+        const marks = this.railMarks() ?? [];
+        return marks
+            .filter((mark) => side === 'both' || mark.side === side)
+            .map((mark) => mark.number)
+            .join(' ');
     }
 
     /** This cell's find marks, the current match flagged. */

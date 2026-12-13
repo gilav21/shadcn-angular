@@ -6277,6 +6277,12 @@
           "default": "[]"
         },
         {
+          "name": "autoInlineBelow",
+          "type": "number",
+          "description": "Below this host width (px) a rail renders inline, as split renders unified. `0` never falls back.",
+          "default": "900"
+        },
+        {
           "name": "autoUnifiedBelow",
           "type": "number",
           "description": "Below this host width (px) split mode renders as unified. `0` never falls back.",
@@ -6409,6 +6415,12 @@
           "default": "'all'"
         },
         {
+          "name": "threadLayout",
+          "type": "DiffThreadLayout",
+          "description": "Where review threads render: `inline` (default) under the lines they point at, or `rail` in a column beside the code, each beside its line, with a numbered marker in the line.",
+          "default": "'inline'"
+        },
+        {
           "name": "threads",
           "type": "readonly DiffThread[]",
           "description": "Review threads to show (D2: the app owns them; the viewer only renders and emits). Each shows under the line its anchor ends on, on its side; the lines it points at stay visible when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change.",
@@ -6517,6 +6529,12 @@
           "type": "boolean",
           "description": "",
           "default": "true"
+        },
+        {
+          "name": "layout",
+          "type": "\"inline\" | \"rail\"",
+          "description": "",
+          "default": "'inline'"
         },
         {
           "name": "locale",
@@ -6988,6 +7006,12 @@
           "type": "boolean",
           "description": "Prose lines take their own direction (`dir=\"auto\"`); code is always left-to-right.",
           "default": "false"
+        },
+        {
+          "name": "railMarks",
+          "type": "readonly DiffRailMark[] | null",
+          "description": "The rail threads that follow this row, numbered as the rail numbers them.",
+          "default": "null"
         },
         {
           "name": "t",
