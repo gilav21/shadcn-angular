@@ -11,11 +11,12 @@ import {
 } from '../../../../../packages/components/ui';
 import { interpolate, UI_LOCALE_ID } from '../../../../../packages/components/lib/i18n';
 import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
+import { DiffViewerReviewDemoComponent } from './diff-viewer-review-demo.component';
 
 @Component({
   selector: 'app-diff-viewer-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DiffViewerComponent, DiffViewerHeaderComponent, BadgeComponent, ButtonComponent, CodeBlockComponent],
+  imports: [DiffViewerComponent, DiffViewerHeaderComponent, DiffViewerReviewDemoComponent, BadgeComponent, ButtonComponent, CodeBlockComponent],
   template: `
     <section class="space-y-4">
       <h2 id="diff-viewer" class="text-2xl font-semibold scroll-m-20">{{ t().heading }}</h2>
@@ -112,6 +113,8 @@ import { DIFF_VIEWER_DEMO_LOCALES } from './diff-viewer-demo.locales';
         </ui-diff-viewer-header>
       </ui-diff-viewer>
       <ui-code-block [code]="snippets.customHeader" language="html" />
+
+      <app-diff-viewer-review-demo [before]="serviceBefore" [after]="serviceAfter" />
 
       <h3 class="mt-4 font-semibold">{{ t().labelUsage }}</h3>
       <ui-code-block [code]="usage" language="html" />
