@@ -1173,3 +1173,34 @@ sides (a blank line ends a quote; an indented paragraph line is not code), and t
 code or a quote. The component tests gain the caret before a line break, two `@`s at one offset,
 focusout, Safari's IME order, and a tap on the shorter of two names sharing a start. Mutation:
 18 mutants, 16 killed on the first pass and the last 2 after adding the positive cases.
+
+### 2026-12-13 — review after task 5c, round 3 (implementation agent)
+
+`/code-review high` on 62e38fcb found 7 important issues and 1 nit. All were checked against the
+code; all were real. The 7 are fixed:
+
+1. A line opening with ```` ```npm ci``` ```` (inline code) was read as a fence, which dropped every
+   mention below it. Fixed: a backtick fence's info string holds no backtick (CommonMark).
+2. A caret moved with no key the list follows (⌘←, Ctrl+A/E, a touch handle) left the list open,
+   so Enter picked. Fixed: every keydown re-reads the caret while a list may show.
+3. A pick applied at every `@` in the message, even after it was erased. Fixed: a pick belongs to
+   its `@`, and holds only while the text before that `@` is unchanged and the name is still there.
+4. An `@` closed with Escape, erased and typed again in the same place stayed closed. Fixed:
+   leaving the closed `@` forgets it.
+5. A composition ended with no key (a clicked candidate) left the next key ignored. Fixed: the
+   skip lapses a task later.
+6. A code span paired backticks across paragraphs, so a stray one swallowed a later mention. Fixed:
+   spans end with their paragraph.
+7. With the caret inside a closed code span, the picker listed agents that a post would not count.
+   Fixed: the picker blanks the whole text, then reads up to the caret.
+8. (nit) ⚠️ Owner: editing a message neither offers the `@` list nor re-reads mentions
+   (`messageEdit` carries the body only), so fixing a mistyped `@Claud` in an edit asks no one.
+   Should an edit ask the agents it newly mentions? D15 speaks of posting only.
+
+Tests: the unit tests gain inline triple backticks, a stray backtick across paragraphs, a pick
+bound to its `@`, and the picker in a closed span. The component tests gain a caret moved with
+no key, an `@` erased and retyped, a composition ended by a click, and a pick whose lead was
+rewritten. Mutation: 9 mutants, 8 killed on the first pass and the last after the rewritten-lead
+case was added.
+
+This was the third and last review round for task 5c.

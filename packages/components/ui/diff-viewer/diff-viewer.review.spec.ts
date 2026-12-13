@@ -985,7 +985,7 @@ describe('DiffViewerComponent agent mentions', () => {
 
     /** UC-20 */
     it('keeps the list to the @ at the caret and to the agents offered now', async () => {
-        const { fixture, root } = app();
+        const { fixture, root, events } = app();
         const people = (): HTMLElement | null => threadEl(root, 'people');
         press(fixture, people(), 'diff-viewer-reply');
         await settled(fixture);
@@ -996,6 +996,12 @@ describe('DiffViewerComponent agent mentions', () => {
         fixture.detectChanges();
         expect(listed(people())).toEqual([]);
         key(fixture, field, 'Enter');
+        expect(field.value).toBe('See @');
+        // Moved with no key the list follows (⌘← sends no keyup): Enter still is the field's.
+        type(fixture, people(), 'See @');
+        field.setSelectionRange(0, 0);
+        key(fixture, field, 'Enter');
+        await settled(fixture);
         expect(field.value).toBe('See @');
 
         // The agent the arrows were on is withdrawn: the list holds the rest and Enter picks one of them.
@@ -1012,7 +1018,9 @@ describe('DiffViewerComponent agent mentions', () => {
         key(fixture, field, 'Enter');
         await settled(fixture);
         expect(field.value).toBe('See @');
-        field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+        // A composition ended with no key (a candidate clicked): the next key is the list's again.
+        field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve));
         key(fixture, field, 'Tab');
         await settled(fixture);
         expect(field.value).toBe('See @Review bot ');
@@ -1027,9 +1035,25 @@ describe('DiffViewerComponent agent mentions', () => {
         key(fixture, field, 'Escape');
         type(fixture, people(), 'Yes, @');
         expect(listed(people())).toEqual(['Review bot']);
+        // Nor does it stay closed once erased and typed again in the same place.
+        key(fixture, field, 'Escape');
+        type(fixture, people(), 'Yes, ');
+        type(fixture, people(), 'Yes, @');
+        expect(listed(people())).toEqual(['Review bot']);
         field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         fixture.detectChanges();
         expect(listed(people())).toEqual([]);
+
+        // A pick holds only while the text before its @ stands: rewritten, another @ there is read anew.
+        fixture.componentInstance.agents.set([BOT, GEMINI, GEMINI_LITE]);
+        type(fixture, people(), 'cc, @Gem');
+        key(fixture, field, 'ArrowDown');
+        key(fixture, field, 'Enter');
+        await settled(fixture);
+        expect(field.value).toBe('cc, @Gemini ');
+        type(fixture, people(), 'Hey @Gemini review the rounding');
+        key(fixture, field, 'Enter', { ctrlKey: true });
+        expect(events().filter(([name]) => name === 'messageCreate').map(([, e]) => (e as DiffMessageCreateEvent).message.mentions)).toEqual([['gemini']]);
     });
 
     /** T-15 */

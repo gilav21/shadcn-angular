@@ -24,8 +24,9 @@ describe('diff-viewer mentions', () => {
         expect(mentionedAgents("**@Claude**'s call", OFFERED)).toEqual(['claude']);
         // Letters outside the BMP are letters too, on either side.
         expect(mentionedAgents('ops𠮷@Claude, @Claude𞤀𞤁, 𠮷 @Lint bot', OFFERED)).toEqual(['lint']);
-        // An agent picked from the list wins over a longer name that the text after it completes.
-        expect(mentionedAgents('@Claude review the loop', OFFERED, new Set(['claude']))).toEqual(['claude']);
+        // An agent picked from the list at an @ wins there over a longer name the text after it
+        // completes, and only there: a longer name typed in full at another @ is that agent.
+        expect(mentionedAgents('@Claude review the loop, then @Claude review it', OFFERED, new Map([[0, 'claude']]))).toEqual(['claude', 'claude-review']);
     });
 
     it('does not count an @name the message quotes or shows as code', () => {
@@ -43,6 +44,10 @@ describe('diff-viewer mentions', () => {
             'I disagree, `@Claude review` and ``@Claude`` aside.',
         ].join('\n');
         expect(mentionedAgents(body, OFFERED)).toEqual([]);
+        // Triple backticks inside a line are inline code, not a fence; a code span ends with its
+        // paragraph, so a stray backtick does not swallow the next one.
+        expect(mentionedAgents('```npm ci``` fails here\n@Claude please look', OFFERED)).toEqual(['claude']);
+        expect(mentionedAgents("Don`t merge yet.\n\n@Lint bot, check `foo`", OFFERED)).toEqual(['lint']);
         // A blank line ends a quote, and an indented line inside a paragraph is still the paragraph.
         expect(mentionedAgents('> quoted\n\n@Lint bot, please look,\n    and @Claude too.', OFFERED)).toEqual(['lint', 'claude']);
         // Right after a code span is still a mention.
@@ -56,7 +61,7 @@ describe('diff-viewer mentions', () => {
         expect(mentionQuery('ops@cla', 7)).toBeNull();
         expect(mentionQuery('(@cla', 5)).toEqual({ start: 1, query: 'cla' });
         // Nor one in a quote or code, which would not count on post.
-        expect([mentionQuery('> @cla', 6), mentionQuery('```\n@cla', 8)]).toEqual([null, null]);
+        expect([mentionQuery('> @cla', 6), mentionQuery('```\n@cla', 8), mentionQuery('run `@cla` now', 9)]).toEqual([null, null, null]);
         expect(mentionQuery('@Claude\nthanks', 14)).toBeNull();
     });
 

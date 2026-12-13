@@ -60,7 +60,7 @@ export interface DiffComposerSubmit {
                 (click)="follow($event)"
                 (keyup)="onKeyup($event)"
                 (focusout)="closeList()"
-                (compositionend)="composed = true"
+                (compositionend)="onCompositionEnd()"
             />
             @if (options().length > 0) {
                 <div data-slot="diff-viewer-mentions" role="listbox" [attr.aria-label]="t().mentionList" class="grid max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground">
@@ -127,10 +127,10 @@ export class DiffViewerComposerComponent {
      * or Escape keeps the list shut, and erasing back past it opens it again.
      */
     private readonly settled = signal<CaretMention | null>(null);
-    /** A composition just ended, and the key that ended it is not yet up. */
-    protected composed = false;
-    /** The agents picked from the list: where two names fit one `@`, the picked one is meant. */
-    private readonly picked = new Set<string>();
+    /** A composition just ended, and the key that ended it (if any) has not yet been handled. */
+    private composed = false;
+    /** The agents picked from the list, by their `@`: where two names fit that `@`, the picked one is meant. */
+    private readonly picks = new Map<number, { readonly id: string; readonly name: string; readonly lead: string }>();
     /** The option the arrows are on, as last moved. */
     private readonly moved = signal(0);
     protected readonly options = computed(() => {
@@ -157,8 +157,9 @@ export class DiffViewerComposerComponent {
 
     protected submit(event: Event): void {
         event.preventDefault();
-        const body = this.value().trim();
-        if (body) this.submitted.emit({ body, mentions: mentionedAgents(body, this.agents(), this.picked) });
+        const text = this.value();
+        const body = text.trim();
+        if (body) this.submitted.emit({ body, mentions: mentionedAgents(text, this.agents(), this.livePicks(text)) });
     }
 
     /** Track the `@` at the caret as the reader types or moves it. */
@@ -168,7 +169,18 @@ export class DiffViewerComposerComponent {
         const found = mentionQuery(field.value, field.selectionEnd);
         const mention = found && { ...found, lead: field.value.slice(0, found.start) };
         if (mention?.start !== this.mention()?.start || mention?.query !== this.mention()?.query) this.moved.set(0);
+        // Leaving the closed @ (or erasing it) forgets it: an @ typed there again lists anew.
+        if (mention?.start !== this.settled()?.start) this.settled.set(null);
         this.mention.set(mention);
+    }
+
+    /**
+     * A composition ended. Safari sends the key that ended it right after, no longer composing, so
+     * that one key is skipped; one ended by a click sends none, so the skip lapses a task later.
+     */
+    protected onCompositionEnd(): void {
+        this.composed = true;
+        setTimeout(() => (this.composed = false));
     }
 
     /** Focus left the field: the list goes with it (a tap on an option keeps focus, so it still picks). */
@@ -199,7 +211,7 @@ export class DiffViewerComposerComponent {
         const caret = mention.start + `@${agent.name} `.length;
         this.value.set(text.slice(0, mention.start) + inserted + rest);
         const lead = text.slice(0, mention.start);
-        this.picked.add(agent.id);
+        this.picks.set(mention.start, { id: agent.id, name: agent.name, lead });
         this.settled.set({ start: mention.start, query: agent.name, lead });
         this.mention.set({ start: mention.start, query: `${agent.name} `, lead });
         // ui-textarea writes through ngModel, from a promise its render queues, and that write puts the
@@ -225,6 +237,8 @@ export class DiffViewerComposerComponent {
         // A key that ends an IME composition is the IME's, not the list's or the form's. Safari fires
         // that keydown after compositionend, when isComposing is already false.
         if (event.isComposing || this.composed) return;
+        // The caret may have moved with no key we follow (⌘←, Ctrl+A, a touch handle): read it again.
+        if (this.mention() !== null) this.follow(event);
         if (this.options().length > 0 && this.onListKey(event)) {
             event.preventDefault();
             event.stopPropagation();
@@ -258,6 +272,15 @@ export class DiffViewerComposerComponent {
             default:
                 return false;
         }
+    }
+
+    /** The picks still standing in `text`: the text before their `@` unchanged, and their name still there. */
+    private livePicks(text: string): Map<number, string> {
+        const live = new Map<number, string>();
+        for (const [start, pick] of this.picks) {
+            if (text.slice(0, start) === pick.lead && text.startsWith(`@${pick.name}`, start)) live.set(start, pick.id);
+        }
+        return live;
     }
 
     /** `mention` still continues the one last picked or dismissed at its `@`. */

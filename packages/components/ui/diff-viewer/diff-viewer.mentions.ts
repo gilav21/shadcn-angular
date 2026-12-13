@@ -8,8 +8,10 @@ export interface DiffMentionQuery {
 
 /** A letter, digit or `_` in any script. */
 const WORD = /^[\p{L}\p{N}_]$/u;
-/** A line opening a fenced code block: its fence. */
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+/** A line opening a fenced code block: its fence. A backtick fence's info string holds no backtick (that is inline code). */
+const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+/** A blank line, which ends a paragraph and so any code span in it. */
+const PARAGRAPH_BREAK = /(\n[ \t]*\n)/;
 /** A line that can close a fenced code block: a bare fence. */
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 /** A line starting a quote. */
@@ -23,7 +25,8 @@ const INDENTED = /^(?: {4}|\t)/;
  * in code or a quote is no mention, as on post.
  */
 export function mentionQuery(text: string, caret: number): DiffMentionQuery | null {
-    const before = said(text.slice(0, caret));
+    // The whole text: a code span closed after the caret still holds it.
+    const before = said(text).slice(0, caret);
     const start = before.lastIndexOf('@');
     if (start < 0 || wordBefore(before, start)) return null;
     const query = text.slice(start + 1, caret);
@@ -39,19 +42,18 @@ export function mentionOptions(query: string, agents: readonly DiffAuthor[]): Di
 /**
  * Ids of the agents `body` mentions as `@<name>`, ignoring case, in the order first mentioned.
  * An `@` after a letter or digit is an address; a name ends where no letter or digit (any
- * script) follows it (`@Claude،`, `@Claude's`). Where several names fit one `@`, an agent the
- * reader `picked` from the list wins, then the longest name. Code and quotes do not count, and
- * people are never mentioned agents, even when listed.
+ * script) follows it (`@Claude،`, `@Claude's`). Where several names fit one `@`, the agent
+ * the reader picked from the list at that `@` (`picks`: offset to agent id) wins, then the
+ * longest name. Code and quotes do not count, and people are never mentioned agents, even when listed.
  */
-export function mentionedAgents(body: string, agents: readonly DiffAuthor[], picked: ReadonlySet<string> = new Set()): string[] {
-    const named = agents
-        .filter((agent) => agent.kind === 'agent')
-        .sort((a, b) => Number(picked.has(b.id)) - Number(picked.has(a.id)) || b.name.length - a.name.length);
+export function mentionedAgents(body: string, agents: readonly DiffAuthor[], picks: ReadonlyMap<number, string> = new Map()): string[] {
+    const named = agents.filter((agent) => agent.kind === 'agent').sort((a, b) => b.name.length - a.name.length);
     const text = said(body).toLowerCase();
     const found = new Set<string>();
     for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
         if (wordBefore(text, at)) continue;
-        const agent = named.find((candidate) => namedAt(text, at + 1, candidate.name.toLowerCase()));
+        const fits = (candidate: DiffAuthor): boolean => namedAt(text, at + 1, candidate.name.toLowerCase());
+        const agent = named.find((candidate) => candidate.id === picks.get(at) && fits(candidate)) ?? named.find(fits);
         if (agent) found.add(agent.id);
     }
     return [...found];
@@ -97,7 +99,7 @@ function said(body: string): string {
         walk.blank = blank;
         return own ? line : ' '.repeat(line.length);
     });
-    return blankCodeSpans(lines.join('\n'));
+    return lines.join('\n').split(PARAGRAPH_BREAK).map(blankCodeSpans).join('');
 }
 
 /** Whether `line` is the message's own words; moves `walk` past it. */
