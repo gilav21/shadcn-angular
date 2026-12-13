@@ -2,8 +2,8 @@
   "version": 1,
   "ui": {
     "accordion/accordion.component.browser.spec.ts": {
-      "bytes": 3976,
-      "lines": 95
+      "bytes": 4841,
+      "lines": 117
     },
     "accordion/accordion.component.html": {
       "bytes": 81,
@@ -526,8 +526,8 @@
       "lines": 4
     },
     "breadcrumb/breadcrumb.component.browser.spec.ts": {
-      "bytes": 2246,
-      "lines": 49
+      "bytes": 3343,
+      "lines": 73
     },
     "breadcrumb/breadcrumb.component.spec.ts": {
       "bytes": 13921,
@@ -2666,8 +2666,8 @@
       "lines": 84
     },
     "gauge-chart/gauge-chart.component.ts": {
-      "bytes": 5488,
-      "lines": 104
+      "bytes": 5160,
+      "lines": 98
     },
     "gauge-chart/gauge-chart.locales.ts": {
       "bytes": 1752,
@@ -6214,8 +6214,8 @@
       "lines": 5
     },
     "split-button/split-button.component.browser.spec.ts": {
-      "bytes": 2986,
-      "lines": 83
+      "bytes": 4233,
+      "lines": 115
     },
     "split-button/split-button.component.spec.ts": {
       "bytes": 10498,
@@ -6546,8 +6546,8 @@
       "lines": 181
     },
     "tabs/tabs.component.ts": {
-      "bytes": 11056,
-      "lines": 262
+      "bytes": 11098,
+      "lines": 263
     },
     "tabs/tabs.stories.ts": {
       "bytes": 5301,
@@ -7094,7 +7094,7 @@
       "lines": 43
     },
     "waterfall-chart/waterfall-chart.component.html": {
-      "bytes": 2445,
+      "bytes": 2434,
       "lines": 77
     },
     "waterfall-chart/waterfall-chart.component.spec.ts": {
@@ -7102,8 +7102,8 @@
       "lines": 350
     },
     "waterfall-chart/waterfall-chart.component.ts": {
-      "bytes": 13374,
-      "lines": 305
+      "bytes": 12934,
+      "lines": 298
     },
     "waterfall-chart/waterfall-chart.locales.ts": {
       "bytes": 3297,
@@ -7220,8 +7220,8 @@
       "lines": 125
     },
     "chart-invariants.browser.spec.ts": {
-      "bytes": 41847,
-      "lines": 799
+      "bytes": 39900,
+      "lines": 763
     },
     "chart-path.spec.ts": {
       "bytes": 6875,

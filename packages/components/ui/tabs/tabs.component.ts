@@ -201,7 +201,8 @@ export class TabsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.activeTab.set(this.defaultSelection());
+    const initial = this.defaultSelection();
+    if (initial) this.activeTab.set(initial);
   }
 
   /**

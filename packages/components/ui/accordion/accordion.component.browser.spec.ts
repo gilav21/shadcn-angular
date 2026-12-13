@@ -93,3 +93,25 @@ describe('Accordion density (browser)', () => {
         expect(Array.from(triggers, t => getComputedStyle(t).paddingTop)).toEqual(['24px', '24px']);
     });
 });
+
+@Component({
+    template: `
+        <ui-accordion [openValues]="['billing address']">
+            <ui-accordion-item value="billing address" title="Billing address" content="Street and city" />
+        </ui-accordion>
+    `,
+    imports: [AccordionComponent, AccordionItemComponent],
+})
+class SpacedValueHostComponent {}
+
+describe('Accordion with a value that contains a space (browser)', () => {
+    it('still points its trigger at its panel', async () => {
+        const fixture = TestBed.createComponent(SpacedValueHostComponent);
+        await fixture.whenStable();
+        const root = fixture.nativeElement as HTMLElement;
+
+        const controls = root.querySelector('button')!.getAttribute('aria-controls')!;
+        expect(controls).not.toMatch(/\s/);
+        expect(root.querySelector('[data-slot="accordion-content"]')!.id).toBe(controls);
+    });
+});

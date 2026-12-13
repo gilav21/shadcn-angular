@@ -6,7 +6,7 @@ import {
 } from '@angular/core';
 import { cn } from '../../lib/utils';
 import { ChartDirection, GaugeThreshold } from '../../lib/chart.types';
-import { describeArc, formatChartValue, withChartTitle, getChartColor, MISSING_VALUE_LABEL } from '../../lib/chart.utils';
+import { describeArc, formatChartValue, withChartTitle, getChartColor } from '../../lib/chart.utils';
 import { createLocaleSelector, type LocaleInput } from '../../lib/i18n';
 import { GAUGE_CHART_LOCALES, type GaugeChartLocale } from './gauge-chart.locales';
 
@@ -59,10 +59,8 @@ export class GaugeChartComponent {
 
     readonly ratio = computed(() => {
         const span = this.max() - this.min();
-        const share = (this.value() - this.min()) / span;
-        // A missing value reads as a dash, so it draws no arc; a missing min or max makes the share NaN.
-        if (span <= 0 || !Number.isFinite(this.value()) || Number.isNaN(share)) return 0;
-        return Math.max(0, Math.min(1, share));
+        if (span <= 0) return 0;
+        return Math.max(0, Math.min(1, (this.value() - this.min()) / span));
     });
 
     readonly center = computed(() => this.size() / 2);
@@ -90,15 +88,11 @@ export class GaugeChartComponent {
         return color;
     });
 
-    private withUnit(value: number): string {
-        return Number.isFinite(value) ? `${formatChartValue(value)}${this.unit()}` : MISSING_VALUE_LABEL;
-    }
-
-    readonly displayValue = computed(() => this.withUnit(this.value()));
+    readonly displayValue = computed(() => `${formatChartValue(this.value())}${this.unit()}`);
 
     readonly ariaLabel = computed(() => {
         const lbl = this.label() ? `${this.label()}: ` : '';
-        const max = this.withUnit(this.max());
+        const max = `${formatChartValue(this.max())}${this.unit()}`;
         return withChartTitle(this.t().summary(`${lbl}${this.displayValue()}`, max), this.title());
     });
 }

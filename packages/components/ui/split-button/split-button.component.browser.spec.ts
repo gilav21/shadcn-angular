@@ -2,6 +2,8 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect } from 'vitest';
 import { SplitButtonComponent } from './split-button.component';
+import { SplitButtonItemComponent } from './sub/split-button-item.component';
+import { SplitButtonMenuComponent } from './sub/split-button-menu.component';
 
 @Component({
     template: `
@@ -53,6 +55,18 @@ class KeyboardHost {
     ];
 }
 
+@Component({
+    template: `
+        <ui-split-button label="Save">
+            <ui-split-button-menu>
+                <ui-split-button-item value="draft">Save as draft</ui-split-button-item>
+            </ui-split-button-menu>
+        </ui-split-button>
+    `,
+    imports: [SplitButtonComponent, SplitButtonMenuComponent, SplitButtonItemComponent],
+})
+class ProjectedHost {}
+
 describe('SplitButtonComponent — keyboard', () => {
     it.each([
         ['ArrowDown', 'Edit'],
@@ -77,6 +91,24 @@ describe('SplitButtonComponent — keyboard', () => {
         fixture.detectChanges();
         expect(document.activeElement).toBe(toggle);
 
+        fixture.destroy();
+        fixture.nativeElement.remove();
+    });
+
+    it('returns focus to the toggle after a projected entry is activated', () => {
+        const fixture = TestBed.createComponent(ProjectedHost);
+        document.body.appendChild(fixture.nativeElement);
+        fixture.detectChanges();
+
+        const toggle = fixture.nativeElement.querySelector('[aria-haspopup="menu"]') as HTMLButtonElement;
+        toggle.click();
+        fixture.detectChanges();
+        const entry = fixture.nativeElement.querySelector('[role="menuitem"]') as HTMLButtonElement;
+        entry.focus();
+        entry.click();
+        fixture.detectChanges();
+
+        expect(document.activeElement).toBe(toggle);
         fixture.destroy();
         fixture.nativeElement.remove();
     });

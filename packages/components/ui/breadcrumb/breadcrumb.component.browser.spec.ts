@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { BreadcrumbComponent, BreadcrumbListComponent, BreadcrumbItemComponent, BreadcrumbLinkComponent, BreadcrumbPageComponent, BreadcrumbSeparatorComponent } from './index';
 
 /** Browser-only: the separator's RTL mirroring is asserted as resolved rotation, which jsdom cannot compute. */
@@ -45,5 +45,29 @@ describe('Breadcrumb separator direction (browser)', () => {
         fixture.componentInstance.dir.set('rtl');
         fixture.detectChanges();
         expect(Math.abs(rotationOf(svg()))).toBe(180);
+    });
+});
+
+@Component({
+    template: `<ui-breadcrumb><ui-breadcrumb-list [items]="items()" /></ui-breadcrumb>`,
+    imports: [BreadcrumbComponent, BreadcrumbListComponent],
+})
+class RepeatedLabelHostComponent {
+    readonly items = signal([{ label: 'docs' }, { label: 'docs' }, { label: 'api' }]);
+}
+
+describe('Breadcrumb with repeated labels (browser)', () => {
+    it('renders every crumb and reports no duplicate track key', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const fixture = TestBed.createComponent(RepeatedLabelHostComponent);
+        await fixture.whenStable();
+        // Angular reports a duplicate key only when it reconciles against existing rows.
+        fixture.componentInstance.items.update(items => [...items]);
+        await fixture.whenStable();
+
+        const crumbs = (fixture.nativeElement as HTMLElement).querySelectorAll('[data-slot="breadcrumb-item"]');
+        expect(crumbs).toHaveLength(3);
+        expect(warn.mock.calls.flat().join(' ')).not.toContain('NG0955');
+        warn.mockRestore();
     });
 });

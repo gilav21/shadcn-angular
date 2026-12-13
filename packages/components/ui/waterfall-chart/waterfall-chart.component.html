@@ -57,7 +57,7 @@
       />
       @if (showValues()) {
         <text [attr.x]="bar.centerX" [attr.y]="bar.y - 4" text-anchor="middle"
-          class="pointer-events-none fill-foreground text-[10px]">{{ valueText(bar.value) }}</text>
+          class="pointer-events-none fill-foreground text-[10px]">{{ bar.value }}</text>
       }
       <text [attr.x]="bar.centerX" [attr.y]="height() - 10" text-anchor="middle"
         class="fill-muted-foreground text-[10px]">{{ bar.name }}</text>
