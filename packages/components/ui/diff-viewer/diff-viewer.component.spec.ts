@@ -684,6 +684,16 @@ describe('DiffViewerComponent', () => {
             [formatPatch(exact.rows, exact.hunks, { oldName: 'a/config.json', newName: 'b/config.json' })],
         ]);
         expect(writeText.mock.calls[2][0]).toContain('+    "port": 8080,');
+
+        // Identical texts have no patch: the clipboard keeps what it held, and the viewer says why.
+        fixture.componentRef.setInput('newText', CONFIG_V1);
+        fixture.detectChanges();
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-patch"] button')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(writeText).toHaveBeenCalledTimes(3);
+        expect(root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('No changes');
+        expect(root.querySelector('[data-slot="diff-viewer-copy-patch"] button')!.getAttribute('aria-label')).toBe('Copy as patch');
     });
 
     /** T-F1: Ctrl+F inside the viewer opens find; matches in folded runs are counted, opened and marked. */
@@ -693,6 +703,7 @@ describe('DiffViewerComponent', () => {
         const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), mode: 'unified', context: 3 });
         const root = fixture.nativeElement as HTMLElement;
         const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+        const bars = () => root.querySelectorAll('[data-slot="diff-viewer-collapsed"]').length;
         const field = () => root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-find"] input');
         const status = () => root.querySelector('[data-slot="diff-viewer-find-status"]')!.textContent!.trim();
         const current = () => {
@@ -736,12 +747,14 @@ describe('DiffViewerComponent', () => {
         await settle();
         expect(status()).toBe('1 of 1');
         expect(current()).toEqual(['b1', 'retries1']);
-        expect(root.querySelectorAll('[data-slot="diff-viewer-collapsed"]')).toHaveLength(1);
+        expect(bars()).toBe(1);
 
         // A match on the change: the removed line, then the added one, then round to the first.
+        // Leaving the run find opened folds it back, so typing never unfolds run after run.
         await type('retries40');
         expect(status()).toBe('1 of 2');
         expect(current()).toEqual(['o40', 'retries40']);
+        expect(bars()).toBe(2);
         await press('Enter');
         expect([status(), current()]).toEqual(['2 of 2', ['n40', 'retries40']]);
         await press('Enter');
@@ -752,11 +765,20 @@ describe('DiffViewerComponent', () => {
         await type('retries99');
         expect(status()).toBe('No results');
 
-        // Escape closes the bar, clears the marks, and gives focus back to the search button.
+        // Escape closes the bar, clears the marks, and gives focus back to where find was opened.
+        await type('retries1');
         await press('Escape');
         expect(field()).toBeNull();
         expect(root.querySelector('[data-match]')).toBeNull();
-        expect(document.activeElement?.closest('[data-slot="diff-viewer-find-toggle"]')).not.toBeNull();
+        expect(document.activeElement).toBe(body);
+
+        // New texts fold every run again; reopening (Ctrl+F on a Hebrew layout reads as כ) goes back to
+        // the match and opens its run, rather than counting "1 of 1" with nothing shown.
+        fixture.componentRef.setInput('newText', after.map((line, i) => (i === 70 ? `${line} // tuned` : line)).join('\n'));
+        await settle();
+        expect(current()).toBeNull();
+        expect((await press('כ', { code: 'KeyF', ctrlKey: true })).defaultPrevented).toBe(true);
+        expect([status(), current()]).toEqual(['1 of 1', ['b1', 'retries1']]);
     });
 });
 

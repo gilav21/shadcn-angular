@@ -1,4 +1,4 @@
-import { isChange, type DiffHunk, type DiffRow } from '../../lib/text-diff';
+import { computeHunks, computeTextDiff, isChange, type DiffHunk, type DiffRow } from '../../lib/text-diff';
 
 /** File names and final-newline facts {@link formatPatch} cannot read from rows. */
 export interface DiffPatchOptions {
@@ -97,6 +97,44 @@ class PatchWriter {
     }
 }
 
+/** What {@link textPatch} needs besides the texts. */
+export interface DiffTextPatchOptions {
+    readonly oldName: string;
+    readonly newName: string;
+    /** Unchanged lines around each change. */
+    readonly context: number;
+    /** Search budget, as `computeTextDiff` takes it. */
+    readonly maxCost?: number;
+}
+
+/**
+ * The unified patch of two texts, compared exactly (no ignore options), as `git diff` writes it.
+ * A text that differs only in its final line break still gets a hunk: the last line written as
+ * removed and added, with the "No newline at end of file" note on the side that lacks one.
+ */
+export function textPatch(oldText: string, newText: string, options: DiffTextPatchOptions): string {
+    const exact = computeTextDiff(oldText, newText, { wordDiff: false, maxCost: options.maxCost });
+    const oldEndsWithNewline = endsWithNewline(oldText);
+    const newEndsWithNewline = endsWithNewline(newText);
+    const last = exact.rows.at(-1);
+    // An equal last row whose final line breaks differ is a change to a patch, though not to the view.
+    const rows =
+        last?.kind === 'equal' && oldEndsWithNewline !== newEndsWithNewline
+            ? [...exact.rows.slice(0, -1), { ...last, kind: 'modify' as const }]
+            : exact.rows;
+    return formatPatch(rows, computeHunks(rows, options.context), {
+        oldName: options.oldName,
+        newName: options.newName,
+        oldEndsWithNewline,
+        newEndsWithNewline,
+    });
+}
+
+/** A text ends with a line break (an empty text has no line to end). */
+function endsWithNewline(text: string): boolean {
+    return text.length === 0 || text.endsWith('\n') || text.endsWith('\r');
+}
+
 /** A hunk header's `start,count`, with the count left out when it is 1, as `git diff` writes it. */
 function hunkRange(start: number, count: number): string {
     return count === 1 ? String(start) : `${start},${count}`;
@@ -115,14 +153,13 @@ export function sideLines(rows: readonly DiffRow[], start: number, end: number, 
 /**
  * The code a selection inside a diff body covers: the text of each line element it touches,
  * clipped to the selection at either end, joined by `\n`. Line numbers, +/− signs and the
- * screen-reader prefixes sit outside the line elements, so none of them is copied. In split
- * mode only one column counts: the one the selection started in, else (a selection started on a
- * collapse bar) the new one. `null` when the selection touches no line.
+ * screen-reader prefixes sit outside the line elements, so none of them is copied. A split
+ * view passes the `column` to read (see {@link selectionColumn}); unified passes `null` for all.
+ * `null` when the selection touches no line.
  */
-export function selectedCode(selection: Selection, body: HTMLElement, split: boolean): string | null {
+export function selectedCode(selection: Selection, body: HTMLElement, column: 'old' | 'new' | null): string | null {
     if (selection.rangeCount === 0 || selection.isCollapsed) return null;
     const range = selection.getRangeAt(0);
-    const column = split ? (cellSide(selection.anchorNode) ?? 'new') : null;
     const selector = column
         ? `[data-slot="diff-viewer-cell"][data-side="${column}"] [data-slot="diff-viewer-line"]`
         : '[data-slot="diff-viewer-line"]';
@@ -138,11 +175,22 @@ export function selectedCode(selection: Selection, body: HTMLElement, split: boo
     return parts.length === 0 ? null : parts.join('\n');
 }
 
-/** The split column (`old` or `new`) a node sits in, if it sits in a cell. */
+/**
+ * The column a split selection copies: the one it started in (a cell or its line number), else
+ * the one the last press pinned (`pinned`, the body's `data-select-side`), else the new one.
+ */
+export function selectionColumn(selection: Selection, pinned: string | undefined): 'old' | 'new' {
+    return cellSide(selection.anchorNode) ?? asSide(pinned) ?? 'new';
+}
+
+function asSide(value: string | undefined): 'old' | 'new' | undefined {
+    return value === 'old' || value === 'new' ? value : undefined;
+}
+
+/** The split column (`old` or `new`) a node sits in: in a cell, or on a cell's line number. */
 export function cellSide(node: Node | null): 'old' | 'new' | undefined {
     const element = node instanceof Element ? node : node?.parentElement;
-    const side = element?.closest<HTMLElement>('[data-slot="diff-viewer-cell"]')?.dataset['side'];
-    return side === 'old' || side === 'new' ? side : undefined;
+    return asSide(element?.closest<HTMLElement>('[data-slot="diff-viewer-cell"], [data-slot="diff-viewer-line-number"]')?.dataset['side']);
 }
 
 /** The part of `line` inside `range`. */

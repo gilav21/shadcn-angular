@@ -17,6 +17,7 @@ import {
     model,
     output,
     signal,
+    untracked,
     viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -31,7 +32,7 @@ import { IconComponent } from '../icon';
 import { ToggleGroupComponent, ToggleGroupItemComponent } from '../toggle-group';
 import { TooltipDirective } from '../tooltip';
 import { VirtualItemDirective, VirtualScrollComponent } from '../virtual-scroll';
-import { cellSide, formatPatch, selectedCode, sideLines } from './diff-viewer.copy';
+import { cellSide, formatPatch, selectedCode, selectionColumn, sideLines, textPatch } from './diff-viewer.copy';
 import { findMatches, NO_MATCHES, type CellMark, type DiffFindResult } from './diff-viewer.find';
 import { DIFF_VIEWER_LOCALES, type DiffViewerLocale } from './diff-viewer.locales';
 import {
@@ -191,6 +192,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     private readonly modeToggle = viewChild(ToggleGroupComponent);
     private readonly virtualScroll = viewChild(VirtualScrollComponent);
     private readonly findBar = viewChild(DiffViewerFindComponent);
+    private readonly bodyRef = viewChild<ElementRef<HTMLElement>>('body');
 
     /**
      * The diff of the texts, without {@link context}: context only shapes the hunks, so a new
@@ -284,8 +286,6 @@ export class DiffViewerComponent implements DiffViewerHost {
             return { old: rows.some((row) => row.oldNo !== undefined), new: rows.some((row) => row.newNo !== undefined) };
         }),
     );
-    /** The split column a pointer last went down in: a selection started there stays in it. */
-    protected readonly selectSide = signal<'old' | 'new' | null>(null);
 
     /** The find bar is open. */
     protected readonly findOpen = signal(false);
@@ -386,12 +386,38 @@ export class DiffViewerComponent implements DiffViewerHost {
     }));
 
     private warnedBoth = false;
+    /** Where focus was when find opened, to give it back on close. */
+    private findReturn: HTMLElement | null = null;
+    /**
+     * The unchanged run find opened to show the current match, and what of it was open before:
+     * moving on to a match elsewhere folds it back, so typing a search does not unfold run after run.
+     */
+    private findOpened: { readonly runs: readonly UnchangedRun[]; readonly key: number; readonly before: GapExpansion | undefined } | null = null;
     private copiedTimer: ReturnType<typeof setTimeout> | undefined;
     /** Bumped by every navigation, so a retry still waiting for an older target gives up. */
     private navigation = 0;
 
     // The dev-mode notices below use console.error, not the spec's console.warn:
     // the library's lint allows no other console method in shipped code.
+
+    /**
+     * Goes to the first match whenever the search itself changes: the bar opens, its text or an
+     * option changes, or the mode reorders the matches. New texts only reset the position.
+     */
+    protected readonly landOnSearch = effect(() => {
+        if (!this.findOpen()) return;
+        this.findQuery();
+        this.findCase();
+        this.findWord();
+        this.effectiveMode();
+        untracked(() => this.goToMatch(0));
+    });
+
+    /** A split column pinned for selection means nothing in unified, where it would block half the lines. */
+    protected readonly unpinOutsideSplit = effect(() => {
+        const body = this.bodyRef()?.nativeElement;
+        if (body && this.effectiveMode() !== 'split') delete body.dataset['selectSide'];
+    });
 
     /** Says once, in dev mode, that the texts are ignored when a diff is given. */
     protected readonly warnBothInputs = effect(() => {
@@ -458,27 +484,47 @@ export class DiffViewerComponent implements DiffViewerHost {
     /**
      * Put the original text, the modified text, or a unified patch of the two on the clipboard.
      * A side is the input text verbatim; the patch compares the texts exactly (the ignore options
-     * shape only what is shown) and names the sides by {@link oldLabel} and {@link newLabel}.
+     * shape only what is shown) and names the sides by {@link oldLabel} and {@link newLabel}. A
+     * precomputed {@link diff} is written as it was computed, ignore options included. Texts
+     * without a difference put nothing on the clipboard and announce "No changes".
      */
     copy(target: DiffCopyTarget): void {
-        this.writeClipboard(target === 'patch' ? this.patchText() : this.sideText(target), target);
+        const text = target === 'patch' ? this.patchText() : this.sideText(target);
+        if (target === 'patch' && text === '') {
+            this.copied.set(null);
+            this.status.set(this.t().noChanges);
+            return;
+        }
+        this.writeClipboard(text, target);
     }
 
     /** Open the find bar (or return to it) with its text selected. */
     openFind(): void {
+        if (!this.findOpen()) {
+            const root = this.element.nativeElement;
+            const active = document.activeElement;
+            this.findReturn = active instanceof HTMLElement && root.contains(active) ? active : null;
+        }
         this.findOpen.set(true);
         afterNextRender(() => this.findBar()?.focus(), { injector: this.injector });
     }
 
-    /** Close the find bar and give focus back to where find was opened from. */
+    /**
+     * Close the find bar and give focus back to where find was opened from (else the search
+     * button, else the body). The run showing the last match stays open: the reader is on it.
+     */
     closeFind(): void {
         this.findOpen.set(false);
+        this.findOpened = null;
+        const back = this.findReturn;
+        this.findReturn = null;
         afterNextRender(
             () => {
                 const root = this.element.nativeElement;
                 const toggle = root.querySelector<HTMLElement>('[data-slot="diff-viewer-find-toggle"] button');
                 const body = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]');
-                (toggle ?? body)?.focus();
+                const opener = back?.isConnected && root.contains(back) ? back : null;
+                (opener ?? toggle ?? body)?.focus();
             },
             { injector: this.injector },
         );
@@ -551,20 +597,18 @@ export class DiffViewerComponent implements DiffViewerHost {
         return copied === `${index}:new` ? 'new' : null;
     }
 
-    protected onFindQuery(query: string): void {
-        this.findQuery.set(query);
-        this.goToMatch(0);
-    }
-
-    protected onFindOption(option: 'case' | 'word', on: boolean): void {
-        (option === 'case' ? this.findCase : this.findWord).set(on);
-        this.goToMatch(0);
-    }
-
-    /** Remember the split column a selection may start in, before the selection starts. */
+    /**
+     * Pin a split selection to the column the press went down in (a cell or its line number);
+     * a press elsewhere (a collapse bar) leaves both columns selectable. Written straight to the
+     * body, not through a binding: without zone.js a binding lands after the mousedown that starts
+     * the selection, which would still meet the other column's user-select: none.
+     */
     protected onPointerDown(event: PointerEvent): void {
+        if (this.effectiveMode() !== 'split') return;
+        const body = event.currentTarget as HTMLElement;
         const side = cellSide(event.target as Node | null);
-        if (side) this.selectSide.set(side);
+        if (side) body.dataset['selectSide'] = side;
+        else delete body.dataset['selectSide'];
     }
 
     /** A selection inside the body copies as code: no signs, numbers or prefixes, one split column. */
@@ -574,7 +618,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!selection || selection.rangeCount === 0 || !event.clipboardData) return;
         // A selection reaching outside the body is the page's: copy it as the browser would.
         if (!body.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
-        const text = selectedCode(selection, body, this.effectiveMode() === 'split');
+        const column = this.effectiveMode() === 'split' ? selectionColumn(selection, body.dataset['selectSide']) : null;
+        const text = selectedCode(selection, body, column);
         if (text === null) return;
         event.clipboardData.setData('text/plain', text);
         event.preventDefault();
@@ -615,13 +660,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const oldName = this.oldLabel() ?? 'a';
         const newName = this.newLabel() ?? 'b';
         if (given) return formatPatch(given.rows, given.hunks, { oldName, newName });
-        const exact = computeTextDiff(this.oldText(), this.newText(), { wordDiff: false, maxCost: this.maxCost(), context: this.context() });
-        return formatPatch(exact.rows, exact.hunks, {
-            oldName,
-            newName,
-            oldEndsWithNewline: endsWithNewline(this.oldText()),
-            newEndsWithNewline: endsWithNewline(this.newText()),
-        });
+        return textPatch(this.oldText(), this.newText(), { oldName, newName, context: this.context(), maxCost: this.maxCost() });
     }
 
     /**
@@ -636,8 +675,12 @@ export class DiffViewerComponent implements DiffViewerHost {
         const match = matches[wrapped];
         this.findIndex.set(wrapped);
         if (this.folded()) this.toggleCollapsed();
+        this.foldBackFindRun(match.row);
         const gap = this.gaps().find((g) => match.row >= g.start && match.row < g.end);
-        if (gap) this.openGap(gap, gap.end - gap.start, 0);
+        if (gap) {
+            this.findOpened = { runs: this.runs(), key: gap.key, before: this.expansions().get(gap.key) };
+            this.openGap(gap, gap.end - gap.start, 0);
+        }
         const lineIndex = this.lines().findIndex((line) => line.id === match.lineId);
         const ticket = ++this.navigation;
         // Wait one render: the mark of the new match is painted then, not before.
@@ -645,6 +688,20 @@ export class DiffViewerComponent implements DiffViewerHost {
             () => this.landWhenRendered(ticket, lineIndex, FOCUS_ATTEMPTS, () => this.showMatch(match.lineId), () => this.findIndex() === wrapped),
             { injector: this.injector },
         );
+    }
+
+    /** Fold back the run find opened for the last match, unless row `row` is in it. */
+    private foldBackFindRun(row: number): void {
+        const opened = this.findOpened;
+        // A new diff (new runs) dropped every opening already.
+        if (!opened || opened.runs !== this.runs()) return;
+        const run = opened.runs.find((r) => r.start === opened.key);
+        if (run && row >= run.start && row < run.end) return;
+        const next = new Map(this.expansions());
+        if (opened.before) next.set(opened.key, opened.before);
+        else next.delete(opened.key);
+        this.expansions.set(next);
+        this.findOpened = null;
     }
 
     /** Bring the current match on line `lineId` into view; `false` when it is not rendered yet. */
@@ -761,14 +818,14 @@ function columns(line: string | undefined): number {
     return width;
 }
 
-/** Ctrl+F, or ⌘F on a Mac: the browser's find, taken over while focus is inside the viewer. */
+/**
+ * Ctrl+F, or ⌘F on a Mac: the browser's find, taken over while focus is inside the viewer. On a
+ * layout without Latin letters (Hebrew, Arabic) the key reads as that layout's letter, so the
+ * physical F key counts there, as it does for the browser's own shortcut.
+ */
 function isFindShortcut(event: KeyboardEvent): boolean {
-    return (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f';
-}
-
-/** A text ends with a line break (an empty text has no line to end). */
-function endsWithNewline(text: string): boolean {
-    return text.length === 0 || text.endsWith('\n') || text.endsWith('\r');
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false;
+    return event.key.toLowerCase() === 'f' || (event.code === 'KeyF' && !/^[a-z]$/i.test(event.key));
 }
 
 /** Controls that use Alt+arrows themselves: text fields, native selects, and ARIA comboboxes and listboxes (a `ui-select`). */

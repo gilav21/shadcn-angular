@@ -276,16 +276,18 @@ describe('DiffViewerComponent (browser)', () => {
 
         // Split: pressed in the old column, the new one can no longer be selected, and a drag that
         // ends over the new column still copies only old lines.
+        // No change detection in between: without zone.js it runs after the mousedown that starts
+        // the selection, so the column must be pinned by the press itself.
         line(0, 'old').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-        await settle(fixture);
         const userSelect = (side: string) => getComputedStyle(row(1).querySelector(`[data-slot="diff-viewer-cell"][data-side="${side}"]`)!).userSelect;
         expect([userSelect('old'), userSelect('new')]).toEqual(['auto', 'none']);
         expect(copySelection(line(0, 'old'), 7, line(2, 'new'), 5)).toBe([LONG_OLD[0].slice(7), LONG_OLD[1], LONG_OLD[2]].join('\n'));
 
-        line(1, 'new').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-        await settle(fixture);
+        // A press on the new side's line number pins the new column, and a selection anchored there copies it.
+        const gutter = row(1).querySelector<HTMLElement>('[data-slot="diff-viewer-line-number"][data-side="new"]')!;
+        gutter.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
         expect([userSelect('old'), userSelect('new')]).toEqual(['none', 'auto']);
-        expect(copySelection(line(1, 'new'), 0, line(2, 'new'), 12)).toBe(`${LONG_NEW[1]}\n${LONG_NEW[2].slice(0, 12)}`);
+        expect(copySelection(gutter, 0, line(2, 'new'), 12)).toBe(`${LONG_NEW[1]}\n${LONG_NEW[2].slice(0, 12)}`);
 
         // Unified: removed and added lines alike, with no −/+ signs and no "Removed line 2:" prefix.
         host.mode.set('unified');

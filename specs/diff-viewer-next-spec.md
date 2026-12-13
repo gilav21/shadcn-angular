@@ -226,8 +226,19 @@ Mutation check: 35 breaks, all killed after adding four input classes the
 first round missed (ignore-case spelling, whole word preceded by a letter, the
 capped count, Shift+Enter with three or more matches).
 
+Review round 1 (`/code-review high`, 9 findings, all fixed): the split column
+is now pinned on the body directly at pointer down (zoneless change detection
+ran after the mousedown that starts the selection) and a line-number press
+pins its column too; one source for the copied column; reopening find, or a
+mode switch, lands on the first match; Copy as patch with nothing to patch
+writes nothing and announces "No changes", and a final-newline-only
+difference gets its hunk (`textPatch`); focus returns to where find was
+opened; the run find opened folds back when the search moves elsewhere; Ctrl+F
+also works on Hebrew/Arabic layouts (`code === 'KeyF'`); no boolean
+parameter. Ten more mutations, all killed.
+
 Open for the owner: (1) Ctrl+F is taken over whenever focus is inside the
 viewer, not only when the body is virtualized as 0.2's F7 note proposed;
-(2) matches in folded runs are counted at once but a run opens only when the
-reader goes to a match in it; (3) the change bar adds one short row above every
+(2) matches in folded runs are counted at once, but only the run holding the
+current match is open (find folds it back when it moves on); (3) the change bar adds one short row above every
 change.

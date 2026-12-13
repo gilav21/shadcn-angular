@@ -128,11 +128,11 @@
     <ui-diff-viewer-find
       [t]="t()"
       [query]="findQuery()"
-      (queryChange)="onFindQuery($event)"
+      (queryChange)="findQuery.set($event)"
       [matchCase]="findCase()"
-      (matchCaseChange)="onFindOption('case', $event)"
+      (matchCaseChange)="findCase.set($event)"
       [wholeWord]="findWord()"
-      (wholeWordChange)="onFindOption('word', $event)"
+      (wholeWordChange)="findWord.set($event)"
       [status]="findStatus()"
       [navigable]="findResult().matches.length > 0"
       (next)="nextMatch()"
@@ -143,11 +143,11 @@
 
   @if (!folded()) {
     <section
+      #body
       data-slot="diff-viewer-body"
       [class]="bodyClasses()"
       [attr.tabindex]="virtual() ? null : 0"
       [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null"
-      [attr.data-select-side]="effectiveMode() === 'split' ? selectSide() : null"
       (pointerdown)="onPointerDown($event)"
       (copy)="onCopy($event)">
       @if (virtual()) {

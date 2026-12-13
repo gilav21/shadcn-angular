@@ -53,5 +53,6 @@ test('diff-viewer find reaches a folded line with Ctrl+F and walks the matches',
 
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-slot="diff-viewer-find"]')).toHaveCount(0);
-    await expect(page.locator('[data-slot="diff-viewer-find-toggle"] button')).toBeFocused();
+    // Focus goes back to where Ctrl+F was pressed: the first change.
+    await expect(page.locator('[data-change="0"]')).toBeFocused();
 });

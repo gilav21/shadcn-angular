@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeTextDiff } from '../../lib/text-diff';
-import { formatPatch } from './diff-viewer.copy';
+import { textPatch } from './diff-viewer.copy';
 
 /** A service gaining a line in one method and changing another; the new file lost its final newline. */
 const CART_OLD = `import { Injectable } from '@angular/core';
@@ -52,17 +51,10 @@ const CART_PATCH = [
     '',
 ].join('\n');
 
-const patchOf = (oldText: string, newText: string, oldName = 'a/cart.service.ts', newName = 'b/cart.service.ts') => {
-    const diff = computeTextDiff(oldText, newText, { wordDiff: false });
-    return formatPatch(diff.rows, diff.hunks, {
-        oldName,
-        newName,
-        oldEndsWithNewline: oldText === '' || oldText.endsWith('\n'),
-        newEndsWithNewline: newText === '' || newText.endsWith('\n'),
-    });
-};
+const patchOf = (oldText: string, newText: string, oldName = 'a/cart.service.ts', newName = 'b/cart.service.ts') =>
+    textPatch(oldText, newText, { oldName, newName, context: 3 });
 
-describe('formatPatch', () => {
+describe('textPatch / formatPatch', () => {
     /** T-F6, Copy as patch: the text git prints, hunk by hunk, including the final-newline note. */
     it('writes what git diff writes: separate hunks, removed before added, and the missing final newline', () => {
         expect(patchOf(CART_OLD, CART_NEW)).toBe(CART_PATCH);
@@ -72,5 +64,11 @@ describe('formatPatch', () => {
         expect(patchOf('', 'a\nb\n', '/dev/null', 'b/notes.txt')).toBe('--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n');
         expect(patchOf('v1\n', 'v2\n', 'a/VERSION', 'b/VERSION')).toBe('--- a/VERSION\n+++ b/VERSION\n@@ -1 +1 @@\n-v1\n+v2\n');
         expect(patchOf(CART_OLD, CART_OLD)).toBe('');
+    });
+
+    it('writes a hunk for a text that differs only in its final line break, as git does', () => {
+        expect(patchOf('a\nb\n', 'a\nb', 'a/x', 'b/x')).toBe(
+            ['--- a/x', '+++ b/x', '@@ -1,2 +1,2 @@', ' a', '-b', '+b', String.raw`\ No newline at end of file`, ''].join('\n'),
+        );
     });
 });

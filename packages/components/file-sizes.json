@@ -1982,32 +1982,32 @@
       "lines": 63
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 28177,
-      "lines": 499
+      "bytes": 28503,
+      "lines": 501
     },
     "diff-viewer/diff-viewer.component.css": {
       "bytes": 3184,
       "lines": 71
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 10243,
+      "bytes": 10159,
       "lines": 234
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
-      "bytes": 48235,
-      "lines": 890
+      "bytes": 49602,
+      "lines": 912
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 36983,
-      "lines": 779
+      "bytes": 40031,
+      "lines": 836
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
-      "bytes": 2903,
-      "lines": 76
+      "bytes": 2926,
+      "lines": 74
     },
     "diff-viewer/diff-viewer.copy.ts": {
-      "bytes": 7120,
-      "lines": 155
+      "bytes": 9244,
+      "lines": 203
     },
     "diff-viewer/diff-viewer.find.spec.ts": {
       "bytes": 4027,
