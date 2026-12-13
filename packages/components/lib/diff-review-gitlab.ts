@@ -19,7 +19,9 @@ import {
     hostNumbers,
     readMarkdown,
     roundTripDrops,
+    unchangedLinePairs,
     writeMarkdown,
+    type DiffLinePairs,
     type DiffReviewContext,
     type DiffReviewFormat,
     type DiffReviewRead,
@@ -74,7 +76,8 @@ export interface GitLabNote {
     readonly id: number;
     readonly type?: 'DiffNote' | 'DiscussionNote' | null;
     readonly body: string;
-    readonly author: GitLabUser;
+    /** Missing only on a note from a deleted account. */
+    readonly author?: GitLabUser | null;
     readonly created_at: string;
     /** GitLab's own notes ("changed this line"), not a comment anyone wrote. */
     readonly system?: boolean;
@@ -100,6 +103,9 @@ type AgentOf = (user: GitLabUser) => DiffAgentIdentity | undefined;
 
 const defaultAgent: AgentOf = (user) => (user.bot ? { product: user.name } : undefined);
 
+/** GitLab's stand-in for a deleted user, for a note that names no author. */
+const GHOST: GitLabUser = { username: 'ghost', name: 'Ghost User' };
+
 interface Placement {
     readonly side: DiffAnchorSide;
     readonly startLine: number;
@@ -110,20 +116,22 @@ interface Placement {
 const lineOn = (point: GitLabLinePoint | GitLabPosition, side: DiffAnchorSide): number | null | undefined =>
     side === 'new' ? point.new_line : point.old_line;
 
-/** The anchor of a diff note, or why it has none. */
 /** A note's anchor, or the reason it has none. */
 type Placed = { readonly anchor: Placement; readonly reason?: never } | { readonly anchor?: never; readonly reason: string };
 
+/**
+ * The side both ends of a note have a line on, the new one first: an
+ * unchanged line has both, so a range from removed lines down to an unchanged
+ * one is on the old side.
+ */
 function placement(position: GitLabPosition): Placed {
-    const side: DiffAnchorSide = position.new_line == null ? 'old' : 'new';
-    const endLine = lineOn(position, side);
-    if (typeof endLine !== 'number') return { reason: 'the note has no line' };
-    const start = position.line_range?.start;
-    if (!start) return { anchor: { side, startLine: endLine, endLine } };
-    const startLine = lineOn(start, side);
-    return typeof startLine === 'number' && startLine <= endLine
-        ? { anchor: { side, startLine, endLine } }
-        : { reason: 'a range from the old side to the new one fits no single-side anchor' };
+    if (position.new_line == null && position.old_line == null) return { reason: 'the note has no line' };
+    const start = position.line_range?.start ?? position;
+    const side = (['new', 'old'] as const).find((candidate) => lineOn(position, candidate) != null && lineOn(start, candidate) != null);
+    if (!side) return { reason: 'a range from the old side to the new one fits no single-side anchor' };
+    const startLine = lineOn(start, side) ?? 0;
+    const endLine = lineOn(position, side) ?? 0;
+    return startLine <= endLine ? { anchor: { side, startLine, endLine } } : { reason: `lines ${startLine}..${endLine} run backwards` };
 }
 
 /** Whether a discussion is about `path` at all: general comments and other files are not this file's review. */
@@ -155,11 +163,11 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
     const fits = !!fence && anchor.endLine - fence.linesAbove === anchor.startLine && fence.linesBelow === 0;
     const applied = note.suggestions?.at(-1)?.applied === true;
     const suggestion: DiffSuggestion | undefined = fits ? { text: fence.text, state: applied ? 'accepted' : 'open' } : undefined;
-    const user = note.author;
+    const user = note.author ?? GHOST;
     return {
         id: String(note.id),
         author: buildAuthor({ id: user.username, name: user.name, avatarUrl: user.avatar_url, agent: agentOf(user) }),
-        body: fence && !fits ? plainBody(note.body) : parts.body,
+        body: fence && !fits ? plainBody(note.body ?? '') : parts.body,
         createdAt: note.created_at,
         ...(rootId ? { replyTo: rootId } : {}),
         ...(parts.mentions ? { mentions: parts.mentions } : {}),
@@ -168,6 +176,7 @@ function readNote(note: GitLabNote, rootId: string | undefined, anchor: Placemen
 }
 
 function readDiscussion(discussion: GitLabDiscussion, ctx: DiffReviewContext, agentOf: AgentOf): DiffThread | DiffReviewSkip {
+    if (discussion.notes.some((note) => typeof note?.id !== 'number')) return { item: discussion, reason: 'a note of the discussion has no id' };
     const notes = discussion.notes.filter((note) => !note.system);
     const root = notes[0];
     if (typeof discussion.id !== 'string' || discussion.id === '' || !root) return { item: discussion, reason: 'the discussion has no id or no notes' };
@@ -199,21 +208,32 @@ function readDiscussions(data: readonly GitLabDiscussion[], ctx: DiffReviewConte
     return { threads, skipped };
 }
 
-/** The position GitLab holds for an anchor: the last line, and the range when there is one. */
-function writePosition(thread: DiffThread, path: string): GitLabPosition {
+/**
+ * The position GitLab holds for an anchor: the last line, and the range when
+ * there is one. An unchanged line (`unchanged`, from the context's texts)
+ * has both numbers, as GitLab requires.
+ */
+function writePosition(thread: DiffThread, path: string, unchanged: DiffLinePairs): GitLabPosition {
     const { side, startLine, endLine } = thread.anchor;
-    const point = (line: number): GitLabLinePoint => (side === 'new' ? { type: 'new', new_line: line } : { type: 'old', old_line: line });
+    const point = (line: number): GitLabLinePoint => {
+        const other = unchanged[side].get(line);
+        const own = side === 'new' ? { new_line: line } : { old_line: line };
+        if (other === undefined) return { type: side, ...own };
+        // GitLab's `type` is `new` only for an added line: an unchanged one is `old`.
+        return { type: 'old', ...own, ...(side === 'new' ? { old_line: other } : { new_line: other }) };
+    };
+    const { type, ...end } = point(endLine);
     return {
         position_type: 'text',
         old_path: path,
         new_path: path,
-        ...(side === 'new' ? { new_line: endLine } : { old_line: endLine }),
-        ...(startLine === endLine ? {} : { line_range: { start: point(startLine), end: point(endLine) } }),
+        ...end,
+        ...(startLine === endLine ? {} : { line_range: { start: point(startLine), end: { type, ...end } } }),
     };
 }
 
-function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number>, path: string): GitLabDiscussion {
-    const position = writePosition(thread, path);
+function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number>, path: string, unchanged: DiffLinePairs): GitLabDiscussion {
+    const position = writePosition(thread, path, unchanged);
     const lines = thread.anchor.endLine - thread.anchor.startLine;
     return {
         id: thread.id,
@@ -265,8 +285,9 @@ export function gitlabReviewFormat(options: GitLabFormatOptions = {}): DiffRevie
     const agentOf = options.agent ?? defaultAgent;
     const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => readDiscussions(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GitLabDiscussion[]> => {
-        const numbers = hostNumbers(threads.flatMap((thread) => thread.messages.map((m) => m.id)));
-        const data = threads.map((thread) => writeDiscussion(thread, numbers, ctx.path));
+        const numbers = hostNumbers(threads);
+        const unchanged = unchangedLinePairs(ctx);
+        const data = threads.map((thread, i) => writeDiscussion(thread, numbers[i], ctx.path, unchanged));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: 'gitlab', read, write };

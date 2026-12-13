@@ -26,6 +26,9 @@ const comment = (fields: Partial<BitbucketDcComment> & Pick<BitbucketDcComment, 
     ...fields,
 });
 
+/** A draft in GitLab's suggestion form: Bitbucket shows the block as code. */
+const DRAFT = 'Draft: maybe both.\n\n```suggestion:-1+0\n    remove(id: string): void {\n```';
+
 /** A real-shaped review: nested replies, a draft, an agent's two suggestions, a resolved removed line, an orphaned comment, and four that cannot be read. */
 const COMMENTS: BitbucketDcComment[] = [
     comment({
@@ -40,9 +43,9 @@ const COMMENTS: BitbucketDcComment[] = [
                 text: 'Yes: a line can carry a discount.',
                 author: BOT,
                 createdDate: ms(4),
-                comments: [comment({ id: 603, text: 'Which one?', author: DANA, createdDate: ms(6) })],
+                comments: [comment({ id: 603, text: 'Which one, @"jane.doe@corp.com"?', author: DANA, createdDate: ms(6) })],
             }),
-            comment({ id: 604, text: 'Draft: maybe both.', author: DANA, createdDate: ms(9), state: 'PENDING' }),
+            comment({ id: 604, text: DRAFT, author: DANA, createdDate: ms(9), state: 'PENDING' }),
             comment({
                 id: 641,
                 text: 'No time.',
@@ -85,9 +88,10 @@ describe('Bitbucket Data Center review format', () => {
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions, m.status, m.createdAt])).toEqual([
             ['601', 'person', undefined, ['review-bot'], undefined, '2026-12-11T10:01:00.000Z'],
             ['602', 'agent', '601', undefined, undefined, '2026-12-11T10:04:00.000Z'],
-            ['603', 'person', '602', undefined, undefined, '2026-12-11T10:06:00.000Z'],
+            ['603', 'person', '602', ['jane.doe@corp.com'], undefined, '2026-12-11T10:06:00.000Z'],
             ['604', 'person', '601', undefined, 'pending', '2026-12-11T10:09:00.000Z'],
         ]);
+        expect([talk.messages[3].body, talk.messages[3].suggestion]).toEqual([DRAFT, undefined]);
         expect(talk.messages[1].author).toEqual({ id: 'review-bot', name: 'Review bot', kind: 'agent', agent: { product: 'Review bot' } });
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));
         // Two suggestions in one comment: the last is the suggestion, the first stays in the body.
@@ -119,6 +123,10 @@ describe('Bitbucket Data Center review format', () => {
         expect(money.comments?.map((reply) => [reply.author.name, reply.comments?.map((nested) => nested.author.name)])).toEqual([['dana', ['review-bot']]]);
         expect(qty).toMatchObject({ threadResolved: true, anchor: { line: 6, lineType: 'REMOVED', fileType: 'FROM' }, text: '`qty` was unclear; thanks for renaming it.\n\n@review-bot' });
         expect(count.anchor).toMatchObject({ orphaned: true });
+        // A user name that is an e-mail address is mentioned in quotes, so Bitbucket notifies them.
+        const quoted = { ...VIEWER_THREADS[1], messages: VIEWER_THREADS[1].messages.map((m) => ({ ...m, mentions: ['jane.doe@corp.com'] })) };
+        const [written] = BITBUCKET_DC_REVIEW_FORMAT.write!([quoted], CART_CTX).data;
+        expect(written.text).toBe('`qty` was unclear; thanks for renaming it.\n\n@"jane.doe@corp.com"');
     });
 
     it('keeps an agent and its model when the app says which user is which agent', () => {

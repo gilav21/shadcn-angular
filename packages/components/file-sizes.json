@@ -7404,52 +7404,52 @@
       "lines": 65
     },
     "diff-review-bitbucket-cloud.spec.ts": {
-      "bytes": 6059,
-      "lines": 100
+      "bytes": 6595,
+      "lines": 106
     },
     "diff-review-bitbucket-cloud.ts": {
-      "bytes": 9991,
-      "lines": 210
+      "bytes": 10273,
+      "lines": 214
     },
     "diff-review-bitbucket-dc.spec.ts": {
-      "bytes": 7810,
-      "lines": 128
+      "bytes": 8537,
+      "lines": 136
     },
     "diff-review-bitbucket-dc.ts": {
-      "bytes": 13688,
-      "lines": 298
+      "bytes": 13558,
+      "lines": 297
     },
     "diff-review-format.spec.ts": {
-      "bytes": 32802,
-      "lines": 548
+      "bytes": 34427,
+      "lines": 570
     },
     "diff-review-format.ts": {
-      "bytes": 45355,
-      "lines": 985
+      "bytes": 48720,
+      "lines": 1055
     },
     "diff-review-gitea.spec.ts": {
-      "bytes": 6073,
-      "lines": 90
+      "bytes": 6483,
+      "lines": 95
     },
     "diff-review-gitea.ts": {
-      "bytes": 10276,
-      "lines": 221
+      "bytes": 10385,
+      "lines": 223
     },
     "diff-review-github.spec.ts": {
-      "bytes": 8848,
-      "lines": 157
+      "bytes": 9101,
+      "lines": 162
     },
     "diff-review-github.ts": {
-      "bytes": 14297,
-      "lines": 308
+      "bytes": 14285,
+      "lines": 309
     },
     "diff-review-gitlab.spec.ts": {
-      "bytes": 8494,
-      "lines": 131
+      "bytes": 9816,
+      "lines": 151
     },
     "diff-review-gitlab.ts": {
-      "bytes": 12407,
-      "lines": 276
+      "bytes": 13504,
+      "lines": 297
     },
     "diff-review-host-fixtures.ts": {
       "bytes": 4439,

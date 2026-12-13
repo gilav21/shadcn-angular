@@ -24,6 +24,7 @@ import {
     anchoredText,
     buildAuthor,
     hostNumbers,
+    PLAIN_FENCE,
     readMarkdown,
     roundTripDrops,
     writeMarkdown,
@@ -82,7 +83,6 @@ interface Placement {
     readonly endLine: number;
 }
 
-/** Where a comment points, or why it points nowhere. */
 /** A comment's anchor, or the reason it has none. */
 type Placed = { readonly anchor: Placement; readonly reason?: never } | { readonly anchor?: never; readonly reason: string };
 
@@ -126,7 +126,7 @@ function conversations(comments: readonly GiteaReviewComment[], skipped: DiffRev
 
 function readComment(comment: GiteaReviewComment, rootId: string | undefined, agentOf: AgentOf): DiffMessage {
     const user = comment.user ?? GHOST;
-    const { body, suggestion, mentions } = readMarkdown(comment.body ?? '', AT_USERNAME);
+    const { body, suggestion, mentions } = readMarkdown(comment.body ?? '', AT_USERNAME, PLAIN_FENCE);
     return {
         id: String(comment.id),
         author: buildAuthor({ id: user.login, name: user.full_name || user.login, avatarUrl: user.avatar_url, agent: agentOf(user) }),
@@ -163,9 +163,11 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
     const { side, startLine, endLine } = thread.anchor;
     // One line only on Gitea: the last, where GitHub-shaped readers expect the comment.
     const line = ranges ? startLine : endLine;
+    // A suggestion for several lines would replace only the one Gitea keeps.
+    const narrowed = !ranges && startLine !== endLine;
     return thread.messages.map((message, i) => ({
         id: numbers.get(message.id) ?? 0,
-        body: writeMarkdown(message, AT_USERNAME),
+        body: writeMarkdown(narrowed ? { ...message, suggestion: undefined } : message, AT_USERNAME),
         user: {
             login: message.author.id,
             full_name: message.author.name,
@@ -207,8 +209,8 @@ export function giteaReviewFormat(options: GiteaFormatOptions = {}): DiffReviewF
     const ranges = options.ranges ?? false;
     const read = (data: readonly GiteaReviewComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GiteaReviewComment[]> => {
-        const numbers = hostNumbers(threads.flatMap((thread) => thread.messages.map((m) => m.id)));
-        const data = threads.flatMap((thread) => writeComments(thread, numbers, ctx.path, ranges));
+        const numbers = hostNumbers(threads);
+        const data = threads.flatMap((thread, i) => writeComments(thread, numbers[i], ctx.path, ranges));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: ranges ? 'forgejo' : 'gitea', read, write };

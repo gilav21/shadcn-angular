@@ -29,13 +29,16 @@ const comment = (fields: Partial<BitbucketCloudComment> & Pick<BitbucketCloudCom
 });
 const raw = (text: string) => ({ raw: text, markup: 'markdown' as const });
 
-/** A real-shaped review: a nested conversation, an agent's suggestion, a resolved old-side comment, a draft, and two that cannot be read. */
+/** A draft in GitLab's suggestion form: Bitbucket shows the block as code. */
+const DRAFT = 'Draft: maybe both.\n\n```suggestion:-1+0\n    remove(id: string): void {\n```';
+
+/** A real-shaped review: a nested conversation, an agent's suggestion, a resolved old-side comment, a draft, and three that cannot be read. */
 const COMMENTS: BitbucketCloudComment[] = [
     comment({ id: 401, inline: right(19), content: raw('Should `remove` also clear the discount? @{712020:review-bot}'), user: DANA, created_on: at(1) }),
     comment({ id: 402, inline: right(16, 15), content: raw('Floating-point money.\n\n```suggestion\n' + CENTS + '\n```'), user: BOT, created_on: at(2) }),
     comment({ id: 403, parent: { id: 401 }, inline: right(19), content: raw('Yes: a line can carry a discount.'), user: BOT, created_on: at(4) }),
     comment({ id: 404, parent: { id: 403 }, inline: right(19), content: raw('Which discount, @{712020:review-bot}?'), user: DANA, created_on: at(6) }),
-    comment({ id: 405, parent: { id: 401 }, inline: right(19), content: raw('Draft: maybe both.'), user: DANA, created_on: at(9), pending: true }),
+    comment({ id: 405, parent: { id: 401 }, inline: right(19), content: raw(DRAFT), user: DANA, created_on: at(9), pending: true }),
     comment({
         id: 406,
         inline: { path: CART_PATH, from: 6, to: null },
@@ -47,6 +50,7 @@ const COMMENTS: BitbucketCloudComment[] = [
     comment({ id: 407, parent: { id: 999 }, inline: right(13), content: raw('Reply to a deleted comment.'), user: DANA, created_on: at(8) }),
     comment({ id: 408, inline: right(400), content: raw('Past the end.'), user: BOT, created_on: at(8) }),
     comment({ id: 409, content: raw('Looks good overall.'), user: DANA, created_on: at(8) }),
+    comment({ id: 410, inline: { path: CART_PATH, from: null, to: 16, start_from: 14, start_to: null }, content: raw('From the old lines to the new.'), user: DANA, created_on: at(8) }),
 ];
 
 describe('Bitbucket Cloud review format', () => {
@@ -64,6 +68,7 @@ describe('Bitbucket Cloud review format', () => {
             ['404', 'person', '403', ['712020:review-bot'], undefined],
             ['405', 'person', '401', undefined, 'pending'],
         ]);
+        expect([talk.messages[3].body, talk.messages[3].suggestion]).toEqual([DRAFT, undefined]);
         expect(talk.messages[0].author).toEqual({ id: DANA.account_id, name: 'Dana Levi', kind: 'person', avatarUrl: DANA.links?.avatar?.href });
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));
         expect(money.messages[0]).toMatchObject({ body: 'Floating-point money.', suggestion: { text: CENTS, state: 'open' } });
@@ -71,11 +76,12 @@ describe('Bitbucket Cloud review format', () => {
         expect(skipped.map((s) => [(s.item as BitbucketCloudComment).id, s.reason])).toEqual([
             [407, 'reply to unknown comment 999'],
             [408, 'lines 400..400 are not in src/app/cart.service.ts'],
+            [410, 'a range from the old side to the new one fits no single-side anchor'],
         ]);
     });
 
     it('passes the contract checker', () => {
-        expect(checkReviewFormat(BITBUCKET_CLOUD_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 3, skipped: 2 }])).toEqual([]);
+        expect(checkReviewFormat(BITBUCKET_CLOUD_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 3, skipped: 3 }])).toEqual([]);
     });
 
     it('writes viewer threads, listing what Bitbucket Cloud cannot hold', () => {

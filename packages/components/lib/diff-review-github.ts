@@ -18,6 +18,7 @@ import {
     buildAuthor,
     buildReplyChains,
     hostNumbers,
+    PLAIN_FENCE,
     readMarkdown,
     roundTripDrops,
     writeMarkdown,
@@ -179,7 +180,7 @@ type AgentOf = (user: GitHubUser) => DiffAgentIdentity | undefined;
 function readMessage(link: DiffReplyLink<GitHubReviewComment>, agentOf: AgentOf): DiffMessage {
     const comment = link.item;
     const user = comment.user ?? GHOST;
-    const { body, suggestion, mentions } = readMarkdown(comment.body ?? '', GITHUB_MENTION);
+    const { body, suggestion, mentions } = readMarkdown(comment.body ?? '', GITHUB_MENTION, PLAIN_FENCE);
     return {
         id: link.id,
         author: buildAuthor({ id: user.login, name: user.name ?? user.login, avatarUrl: user.avatar_url, agent: agentOf(user) }),
@@ -221,13 +222,13 @@ function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf
 }
 
 function writeReview(threads: readonly DiffThread[], ctx: DiffReviewContext): GitHubReview {
-    const numbers = hostNumbers(threads.flatMap((thread) => thread.messages.map((m) => m.id)));
+    const numbers = hostNumbers(threads);
     return {
-        comments: threads.flatMap((thread) => threadComments(thread, numbers, ctx.path)),
-        threads: threads.map((thread) => ({
+        comments: threads.flatMap((thread, i) => threadComments(thread, numbers[i], ctx.path)),
+        threads: threads.map((thread, i) => ({
             isResolved: thread.state === 'resolved',
             isOutdated: thread.outdated === true,
-            comments: { nodes: thread.messages.map((m) => ({ databaseId: numbers.get(m.id) })) },
+            comments: { nodes: thread.messages.map((m) => ({ databaseId: numbers[i].get(m.id) })) },
         })),
     };
 }

@@ -18,6 +18,7 @@ import {
     buildAuthor,
     buildReplyChains,
     hostNumbers,
+    PLAIN_FENCE,
     readMarkdown,
     roundTripDrops,
     writeMarkdown,
@@ -100,14 +101,17 @@ function placement(inline: BitbucketCloudInline): Placed {
     const side: DiffAnchorSide = typeof inline.to === 'number' ? 'new' : 'old';
     const endLine = side === 'new' ? inline.to : inline.from;
     if (typeof endLine !== 'number' || endLine < 1) return { reason: 'the comment has no line' };
-    const startLine = (side === 'new' ? inline.start_to : inline.start_from) ?? endLine;
+    const [start, otherStart] = side === 'new' ? [inline.start_to, inline.start_from] : [inline.start_from, inline.start_to];
+    // A range that starts on the other side spans both files: one side cannot hold it.
+    if (start == null && otherStart != null) return { reason: 'a range from the old side to the new one fits no single-side anchor' };
+    const startLine = start ?? endLine;
     return startLine <= endLine ? { anchor: { side, startLine, endLine } } : { reason: `lines ${startLine}..${endLine} run backwards` };
 }
 
 function readMessage(link: DiffReplyLink<BitbucketCloudComment>, agentOf: AgentOf): DiffMessage {
     const comment = link.item;
     const account = comment.user ?? { display_name: 'Former user' };
-    const { body, suggestion, mentions } = readMarkdown(comment.content?.raw ?? '', BITBUCKET_CLOUD_MENTION);
+    const { body, suggestion, mentions } = readMarkdown(comment.content?.raw ?? '', BITBUCKET_CLOUD_MENTION, PLAIN_FENCE);
     return {
         id: link.id,
         author: buildAuthor({ id: accountId(account), name: accountName(account), avatarUrl: account.links?.avatar?.href, agent: agentOf(account) }),
@@ -199,8 +203,8 @@ export function bitbucketCloudReviewFormat(options: BitbucketCloudFormatOptions 
     const agentOf = options.agent ?? defaultAgent;
     const read = (data: readonly BitbucketCloudComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketCloudComment[]> => {
-        const numbers = hostNumbers(threads.flatMap((thread) => thread.messages.map((m) => m.id)));
-        const data = threads.flatMap((thread) => writeComments(thread, numbers, ctx.path));
+        const numbers = hostNumbers(threads);
+        const data = threads.flatMap((thread, i) => writeComments(thread, numbers[i], ctx.path));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: 'bitbucket-cloud', read, write };

@@ -18,6 +18,9 @@ const comment = (fields: Partial<GiteaReviewComment> & Pick<GiteaReviewComment, 
     ...fields,
 });
 
+/** A reply in GitLab's suggestion form, which Gitea shows as code. */
+const AGREED = 'Agreed, adding it:\n\n```suggestion:-0+1\n    remove(id: string): void {\n```';
+
 /**
  * A real-shaped review as Forgejo returns it (Gitea's JSON plus
  * `extra_lines_count`): a conversation across two reviews, an agent's range
@@ -27,7 +30,7 @@ const COMMENTS: GiteaReviewComment[] = [
     comment({ id: 501, position: 19, body: 'Should `remove` also clear the discount? @review-bot', user: DANA, created_at: at(1) }),
     comment({ id: 502, position: 15, extra_lines_count: 1, body: 'Floating-point money.\n\n```suggestion\n' + CENTS + '\n```', user: BOT, created_at: at(2) }),
     comment({ id: 503, original_position: 6, body: '`qty` is unclear.', user: DANA, created_at: at(3), resolver: DANA }),
-    comment({ id: 511, pull_request_review_id: 13, position: 19, body: 'Agreed, adding it.', user: DANA, created_at: at(9) }),
+    comment({ id: 511, pull_request_review_id: 13, position: 19, body: AGREED, user: DANA, created_at: at(9) }),
     comment({ id: 510, pull_request_review_id: 13, position: 19, body: 'Yes: a line can carry a discount.', user: BOT, created_at: at(4) }),
     comment({ id: 520, body: 'No line.', user: DANA, created_at: at(8) }),
     comment({ id: 521, position: 400, body: 'Past the end.', user: BOT, created_at: at(8) }),
@@ -49,6 +52,7 @@ describe('Gitea / Forgejo review format', () => {
             ['510', 'review-bot', '501', undefined],
             ['511', 'Dana Levi', '501', undefined],
         ]);
+        expect([talk.messages[2].body, talk.messages[2].suggestion]).toEqual([AGREED, undefined]);
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));
         expect(money.messages[0]).toMatchObject({ body: 'Floating-point money.', suggestion: { text: CENTS, state: 'open' } });
         expect(qty.anchor.text).toBe(OLD_CART[5]);
@@ -77,7 +81,8 @@ describe('Gitea / Forgejo review format', () => {
 
         const gitea = GITEA_REVIEW_FORMAT.write!(VIEWER_THREADS, CART_CTX);
         expect(byThread(gitea.dropped)['t-total']).toEqual(['id', 'anchor.lines', 'anchor.columns', 'anchor.text', ...total.slice(2)]);
-        expect(gitea.data[0]).toMatchObject({ position: 16 });
+        // Gitea keeps the last line only: a two-line suggestion there would replace one line with two.
+        expect(gitea.data[0]).toMatchObject({ position: 16, body: 'Floating-point money. @dana, integer cents?' });
         expect(gitea.data[0].extra_lines_count).toBeUndefined();
     });
 

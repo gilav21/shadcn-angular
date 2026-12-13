@@ -21,7 +21,7 @@ import {
     type DiffSeverity,
     type DiffThread,
 } from './diff-review';
-import { splitLines } from './text-diff';
+import { computeTextDiff, splitLines } from './text-diff';
 
 /** What a converter knows besides the host's JSON: the file and, when the app has them, its two texts. */
 export interface DiffReviewContext {
@@ -128,6 +128,26 @@ export function anchoredText(text: string | undefined, startLine: number, endLin
     return lines.slice(startLine - 1, endLine).join('\n');
 }
 
+/** The lines both texts share: each side's line number mapped to the other side's. */
+export interface DiffLinePairs {
+    readonly old: ReadonlyMap<number, number>;
+    readonly new: ReadonlyMap<number, number>;
+}
+
+/**
+ * The unchanged lines of the context's diff, for a host that gives such a
+ * line both numbers. Empty unless the context has both texts.
+ */
+export function unchangedLinePairs(ctx: DiffReviewContext): DiffLinePairs {
+    if (ctx.oldText === undefined || ctx.newText === undefined) return { old: new Map(), new: new Map() };
+    const equal = computeTextDiff(ctx.oldText, ctx.newText, { wordDiff: false }).rows.filter((row) => row.kind === 'equal');
+    const pairs = equal.flatMap((row) => (row.oldNo !== undefined && row.newNo !== undefined ? [[row.oldNo, row.newNo] as const] : []));
+    return {
+        old: new Map(pairs),
+        new: new Map(pairs.map(([oldNo, newNo]) => [newNo, oldNo])),
+    };
+}
+
 // ---------------------------------------------------------------------------
 // Suggestion fences
 // ---------------------------------------------------------------------------
@@ -157,6 +177,20 @@ export interface DiffSuggestionFenceOptions {
 
 const LINE_BREAK = /\r\n|\r|\n/;
 const SUGGESTION_INFO = /^suggestion(?::-(\d+)\+(\d+))?$/;
+const PLAIN_SUGGESTION_INFO = /^suggestion$/;
+
+/** Options for {@link parseSuggestionFence}. */
+export interface DiffSuggestionParseOptions {
+    /**
+     * Whether `suggestion:-N+M` is a suggestion (default `true`). Only GitLab
+     * reads the offsets; on another host the block is plain code, and a
+     * reader that took it would apply it to the wrong lines.
+     */
+    readonly offsets?: boolean;
+}
+
+/** Suggestion fences as every host but GitLab reads them: `suggestion` only. */
+export const PLAIN_FENCE: DiffSuggestionParseOptions = { offsets: false };
 
 interface FenceOpening {
     readonly indent: number;
@@ -245,14 +279,14 @@ interface SuggestionBlock {
 }
 
 /** The last closed suggestion block of `lines`, other fenced blocks skipped whole. */
-function lastSuggestionBlock(lines: readonly string[]): SuggestionBlock | undefined {
+function lastSuggestionBlock(lines: readonly string[], infoPattern: RegExp): SuggestionBlock | undefined {
     let found: SuggestionBlock | undefined;
     let i = 0;
     while (i < lines.length) {
         const opening = fenceOpening(lines[i]);
         const end = opening ? fenceEnd(lines, i, opening.marker) : i;
         if (end < 0) break;
-        const info = opening && SUGGESTION_INFO.exec(opening.info);
+        const info = opening && infoPattern.exec(opening.info);
         if (opening && info) found = { start: i, end, opening, info };
         i = end + 1;
     }
@@ -269,10 +303,11 @@ function lastSuggestionBlock(lines: readonly string[]): SuggestionBlock | undefi
  * in the body. With several suggestion blocks the last one is the suggestion,
  * as a later suggestion revises an earlier one, and the others stay in the
  * body: a writer appending its block after the body then reads back the same.
+ * With `offsets: false` a `suggestion:-N+M` block is plain code.
  */
-export function parseSuggestionFence(markdown: string): DiffSuggestionBody {
+export function parseSuggestionFence(markdown: string, options: DiffSuggestionParseOptions = {}): DiffSuggestionBody {
     const lines = markdown.split(LINE_BREAK);
-    const block = lastSuggestionBlock(lines);
+    const block = lastSuggestionBlock(lines, options.offsets === false ? PLAIN_SUGGESTION_INFO : SUGGESTION_INFO);
     if (!block) return { body: withoutBlankEdges(lines) };
     const { start, end, opening, info } = block;
     const content = lines.slice(start + 1, end).map((line) => unindent(line, opening.indent));
@@ -318,7 +353,10 @@ export function fenceSuggestion(text: string, options: DiffSuggestionFenceOption
 
 /** How a host spells an @mention in a message body. */
 export interface DiffMentionSyntax {
-    /** Matches one mention; its first group is the mentioned author's id. Needs the `g` flag. */
+    /**
+     * Matches one mention; its first group that matched is the mentioned
+     * author's id (alternatives, such as a quoted form, use one group each).
+     */
     readonly pattern: RegExp;
     /** The text that mentions `id`. */
     write(id: string): string;
@@ -362,7 +400,7 @@ function proseOnly(markdown: string): string {
  */
 export function parseMentions(markdown: string, syntax: DiffMentionSyntax): string[] {
     const pattern = new RegExp(syntax.pattern.source, syntax.pattern.flags.includes('g') ? syntax.pattern.flags : syntax.pattern.flags + 'g');
-    const ids = [...proseOnly(markdown).matchAll(pattern)].map((match) => match[1]);
+    const ids = [...proseOnly(markdown).matchAll(pattern)].flatMap((match) => match.slice(1).find(Boolean) ?? []);
     return [...new Set(ids)];
 }
 
@@ -387,9 +425,12 @@ export interface DiffMarkdownParts {
     readonly mentions?: readonly string[];
 }
 
-/** Split a host comment into body, suggestion ({@link parseSuggestionFence}) and mentions ({@link parseMentions}). */
-export function readMarkdown(markdown: string, syntax: DiffMentionSyntax): DiffMarkdownParts {
-    const { body, suggestion } = parseSuggestionFence(markdown);
+/**
+ * Split a host comment into body, suggestion ({@link parseSuggestionFence},
+ * which `fence` configures) and mentions ({@link parseMentions}).
+ */
+export function readMarkdown(markdown: string, syntax: DiffMentionSyntax, fence?: DiffSuggestionParseOptions): DiffMarkdownParts {
+    const { body, suggestion } = parseSuggestionFence(markdown, fence);
     const mentions = parseMentions(body, syntax);
     return { body, ...(suggestion ? { suggestion } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
 }
@@ -414,18 +455,27 @@ export function writeMarkdown(message: DiffMessage, syntax: DiffMentionSyntax, f
 const DECIMAL_ID = /^[1-9]\d*$/;
 
 /**
- * Numbers for ids a host keeps as integers: an id that is already a decimal
- * number keeps it, any other gets the next number above every one in use, in
- * order, so written comments never collide.
+ * Numbers for the message ids of `threads`, for a host that keeps ids as
+ * integers: one map per thread, as a message id need only be unique in its
+ * thread. An id that is a decimal number keeps it unless an earlier thread
+ * took it; any other gets the next number above every one in use, in order, so
+ * written comments never collide.
  */
-export function hostNumbers(ids: readonly string[]): Map<string, number> {
+export function hostNumbers(threads: readonly DiffThread[]): Map<string, number>[] {
     const numeric = (id: string): boolean => DECIMAL_ID.test(id) && Number.isSafeInteger(Number(id));
+    const ids = threads.flatMap((thread) => thread.messages.map((message) => message.id));
     let next = Math.max(0, ...ids.filter(numeric).map(Number)) + 1;
-    const numbers = new Map<string, number>();
-    for (const id of ids) {
-        if (!numbers.has(id)) numbers.set(id, numeric(id) ? Number(id) : next++);
-    }
-    return numbers;
+    const taken = new Set<number>();
+    return threads.map((thread) => {
+        const numbers = new Map<string, number>();
+        for (const { id } of thread.messages) {
+            if (numbers.has(id)) continue;
+            const number = numeric(id) && !taken.has(Number(id)) ? Number(id) : next++;
+            taken.add(number);
+            numbers.set(id, number);
+        }
+        return numbers;
+    });
 }
 
 /** A Unix time in milliseconds as ISO 8601, `undefined` when it is not a time. */
@@ -839,16 +889,36 @@ function changedFields(before: DiffThread, after: DiffThread): DiffReviewField[]
  * The `dropped` list of a write, measured instead of predicted: `after` is
  * what reading the written data gives back, and every field a thread does not
  * keep, compared as {@link checkReviewFormat} compares them, is listed. A
- * thread is matched by id, else by anchor and first message (a host that
- * renumbers), else by position; a thread with no counterpart lists every field.
- * A format computing `dropped` this way cannot lose a field silently.
+ * thread is matched to the re-read one sharing most of its id, its anchor's
+ * side and lines, and its first message's time (a host may renumber ids, move
+ * the anchor or rewrite the body, rarely all three); each re-read thread
+ * matches once, and a thread sharing none lists every field. A format
+ * computing `dropped` this way cannot lose a field silently.
  */
 export function roundTripDrops(before: readonly DiffThread[], after: readonly DiffThread[]): DiffReviewDrop[] {
-    return before.flatMap((thread, i) => {
-        const other = after.find((candidate) => candidate.id === thread.id) ?? counterpart(thread, after) ?? after[i];
+    const unmatched = new Set(after);
+    return before.flatMap((thread) => {
+        const other = matchOf(thread, [...unmatched]);
+        if (other) unmatched.delete(other);
         const fields = other ? changedFields(thread, other) : DIFF_REVIEW_FIELDS;
         return fields.map((field) => ({ threadId: thread.id, field }));
     });
+}
+
+/** The re-read thread `thread` became: the first sharing the most of id, place and start time, none when it shares none. */
+function matchOf(thread: DiffThread, candidates: readonly DiffThread[]): DiffThread | undefined {
+    const { side, startLine, endLine } = thread.anchor;
+    const score = (candidate: DiffThread): number =>
+        Number(candidate.id === thread.id) +
+        Number(candidate.anchor.side === side && candidate.anchor.startLine === startLine && candidate.anchor.endLine === endLine) +
+        Number(candidate.messages[0]?.createdAt === thread.messages[0]?.createdAt);
+    let best: DiffThread | undefined;
+    let bestScore = 0;
+    for (const candidate of candidates) {
+        const candidateScore = score(candidate);
+        if (candidateScore > bestScore) [best, bestScore] = [candidate, candidateScore];
+    }
+    return best;
 }
 
 /** What calling `read` gave: its result, or the problem with it. */

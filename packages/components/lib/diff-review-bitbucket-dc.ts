@@ -18,23 +18,25 @@
 
 import type { DiffAgentIdentity, DiffAnchorSide, DiffMessage, DiffThread } from './diff-review';
 import {
-    AT_USERNAME,
     anchoredText,
     buildAuthor,
     buildReplyChains,
     hostNumbers,
     isoTime,
+    PLAIN_FENCE,
     readMarkdown,
     roundTripDrops,
+    unchangedLinePairs,
     writeMarkdown,
     type DiffReplyLink,
+    type DiffLinePairs,
+    type DiffMentionSyntax,
     type DiffReviewContext,
     type DiffReviewFormat,
     type DiffReviewRead,
     type DiffReviewSkip,
     type DiffReviewWrite,
 } from './diff-review-format';
-import { computeTextDiff } from './text-diff';
 
 /** A `RestApplicationUser`. `SERVICE` is an account for an app, not a person. */
 export interface BitbucketDcUser {
@@ -48,6 +50,17 @@ export interface BitbucketDcUser {
 }
 
 export type BitbucketDcLineType = 'ADDED' | 'CONTEXT' | 'REMOVED';
+
+const PLAIN_USERNAME = /^\w(?:[\w.-]*\w)?$/;
+
+/**
+ * Bitbucket Data Center's mentions: `@name`, or `@"name"` for a user name
+ * with other characters, such as an e-mail address.
+ */
+export const BITBUCKET_DC_MENTION: DiffMentionSyntax = {
+    pattern: /(?<![\w.+-])@(?:"([^"\r\n]+)"|(\w(?:[\w.-]*\w)?)(?![\w@/]))/g,
+    write: (id) => (PLAIN_USERNAME.test(id) ? `@${id}` : `@"${id}"`),
+};
 
 /**
  * A comment's anchor in a file's diff: `line` in the file `fileType` names
@@ -135,7 +148,7 @@ function placement(anchor: BitbucketDcAnchor): Placed {
 function readMessage(link: DiffReplyLink<BitbucketDcComment>, agentOf: AgentOf): DiffMessage {
     const comment = link.item;
     const user = comment.author;
-    const { body, suggestion, mentions } = readMarkdown(comment.text ?? '', AT_USERNAME);
+    const { body, suggestion, mentions } = readMarkdown(comment.text ?? '', BITBUCKET_DC_MENTION, PLAIN_FENCE);
     return {
         id: link.id,
         author: buildAuthor({ id: user.name, name: user.displayName ?? user.name, avatarUrl: user.avatarUrl, agent: agentOf(user) }),
@@ -190,22 +203,8 @@ function readComments(data: readonly BitbucketDcComment[], ctx: DiffReviewContex
     return { threads, skipped };
 }
 
-/** The unchanged lines of each side, when the context has both texts: those anchor as `CONTEXT`. */
-interface UnchangedLines {
-    readonly old: ReadonlySet<number>;
-    readonly new: ReadonlySet<number>;
-}
-
-function unchangedLines(ctx: DiffReviewContext): UnchangedLines {
-    if (ctx.oldText === undefined || ctx.newText === undefined) return { old: new Set(), new: new Set() };
-    const equal = computeTextDiff(ctx.oldText, ctx.newText, { wordDiff: false }).rows.filter((row) => row.kind === 'equal');
-    return {
-        old: new Set(equal.map((row) => row.oldNo ?? 0)),
-        new: new Set(equal.map((row) => row.newNo ?? 0)),
-    };
-}
-
-function writeAnchor(thread: DiffThread, path: string, unchanged: UnchangedLines): BitbucketDcAnchor {
+/** The anchor of a thread; an unchanged line (`unchanged`, from the context's texts) anchors as `CONTEXT`. */
+function writeAnchor(thread: DiffThread, path: string, unchanged: DiffLinePairs): BitbucketDcAnchor {
     const { side, startLine, endLine } = thread.anchor;
     const lineType = (line: number): BitbucketDcLineType => {
         if (unchanged[side].has(line)) return 'CONTEXT';
@@ -244,7 +243,7 @@ function writeComment(message: DiffMessage, numbers: ReadonlyMap<string, number>
     const { author } = message;
     return {
         id: numbers.get(message.id) ?? 0,
-        text: writeMarkdown(message, AT_USERNAME),
+        text: writeMarkdown(message, BITBUCKET_DC_MENTION),
         author: {
             name: author.id,
             displayName: author.name,
@@ -286,9 +285,9 @@ export function bitbucketDcReviewFormat(options: BitbucketDcFormatOptions = {}):
     const agentOf = options.agent ?? defaultAgent;
     const read = (data: readonly BitbucketDcComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketDcComment[]> => {
-        const numbers = hostNumbers(threads.flatMap((thread) => thread.messages.map((m) => m.id)));
-        const unchanged = unchangedLines(ctx);
-        const data = threads.map((thread) => writeThread(thread, numbers, writeAnchor(thread, ctx.path, unchanged)));
+        const numbers = hostNumbers(threads);
+        const unchanged = unchangedLinePairs(ctx);
+        const data = threads.map((thread, i) => writeThread(thread, numbers[i], writeAnchor(thread, ctx.path, unchanged)));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: 'bitbucket-dc', read, write };

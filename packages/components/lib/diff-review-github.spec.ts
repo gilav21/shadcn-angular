@@ -26,6 +26,9 @@ const on = (line: number, start?: number) => ({
     ...(start ? { start_line: start, original_start_line: start, start_side: 'RIGHT' as const } : {}),
 });
 
+/** A reply quoting GitLab's suggestion form: on GitHub the block is code, not a suggestion. */
+const GITLAB_FORM = 'Why not a Decimal type, @review-bot[bot]? GitLab would read this:\n\n```suggestion:-1+0\nreadonly total = 0;\n```';
+
 /** A real-shaped review: a conversation, an agent's revised suggestion, a resolved thread on the old side, an outdated one, and two comments that cannot be read. */
 const REVIEW: GitHubReview = {
     comments: [
@@ -39,7 +42,7 @@ const REVIEW: GitHubReview = {
             created_at: at(2),
         }),
         comment({ id: 102, in_reply_to_id: 101, ...on(19), body: 'Yes: a line can carry a discount. `@Injectable` services own it.', user: BOT, created_at: at(4) }),
-        comment({ id: 202, in_reply_to_id: 201, ...on(16, 15), body: 'Why not a Decimal type, @review-bot[bot]?', user: DANA, created_at: at(5) }),
+        comment({ id: 202, in_reply_to_id: 201, ...on(16, 15), body: GITLAB_FORM, user: DANA, created_at: at(5) }),
         comment({
             id: 203,
             in_reply_to_id: 201,
@@ -94,7 +97,7 @@ describe('GitHub review format', () => {
         expect(money.anchor.text).toBe(CART.slice(14, 16).join('\n'));
         expect(money.messages.map((m) => [m.id, m.replyTo, m.body, m.suggestion?.text])).toEqual([
             ['201', undefined, 'Floating-point money.', CENTS],
-            ['202', '201', 'Why not a Decimal type, @review-bot[bot]?', undefined],
+            ['202', '201', GITLAB_FORM, undefined],
             ['203', '201', 'A dependency for one sum. Revised:', CART[14] + '\n        sumCents(this.lines()),'],
         ]);
         expect(qty.anchor.text).toBe(OLD_CART[5]);

@@ -14,6 +14,7 @@ import {
     isoTime,
     parseMentions,
     parseSuggestionFence,
+    PLAIN_FENCE,
     readMarkdown,
     roundTripDrops,
     withMentions,
@@ -419,6 +420,14 @@ describe('suggestion fences', () => {
         expect(() => fenceSuggestion('x', { linesAbove: -1 })).toThrow(RangeError);
         expect(() => fenceSuggestion('x', { linesBelow: 1.5 })).toThrow(RangeError);
     });
+
+    it('reads GitLab offsets as plain code on the other hosts', () => {
+        const body = 'Option A:\n```suggestion\na\n```\nGitLab form:\n```suggestion:-1+0\nb\n```';
+        expect(parseSuggestionFence(body, PLAIN_FENCE)).toEqual({
+            body: 'Option A:\n\nGitLab form:\n```suggestion:-1+0\nb\n```',
+            suggestion: { text: 'a', linesAbove: 0, linesBelow: 0 },
+        });
+    });
 });
 
 describe('severity maps', () => {
@@ -516,9 +525,14 @@ describe('mentions', () => {
 });
 
 describe('host ids and times', () => {
-    it('keeps numeric ids and numbers the others above every one in use', () => {
-        expect([...hostNumbers(['t-1', '42', 'm-2', '7', '42', '007'])]).toEqual([['t-1', 43], ['42', 42], ['m-2', 44], ['7', 7], ['007', 45]]);
-        expect([...hostNumbers(['a'])]).toEqual([['a', 1]]);
+    it('keeps numeric ids and numbers the others above every one in use, per thread', () => {
+        const thread = (...ids: string[]): DiffThread => ({ ...AGENT_THREAD, messages: ids.map((id) => ({ ...AGENT_THREAD.messages[0], id })) });
+        const numbers = hostNumbers([thread('t-1', '42', 'm-2', '7', '42', '007'), thread('m-2', '42', '8')]);
+        expect(numbers.map((map) => [...map])).toEqual([
+            [['t-1', 43], ['42', 42], ['m-2', 44], ['7', 7], ['007', 45]],
+            // Ids need only be unique in their thread: the second thread's are numbered apart.
+            [['m-2', 46], ['42', 47], ['8', 8]],
+        ]);
     });
 
     it('turns epoch milliseconds into ISO 8601 and refuses anything else', () => {
@@ -546,5 +560,11 @@ describe('roundTripDrops', () => {
             'messages.id', 'messages.author', 'messages.body', 'messages.createdAt', 'messages.replyTo', 'messages.mentions', 'messages.suggestion',
         ]);
         expect(roundTripDrops([AGENT_THREAD], []).map((d) => d.field)).toEqual([...DIFF_REVIEW_FIELDS]);
+        // Not its id, place or start time: the thread was lost, whatever sits at its position.
+        const stranger: DiffThread = { ...other, messages: other.messages.map((m) => ({ ...m, createdAt: at(30) })) };
+        expect(roundTripDrops([AGENT_THREAD], [stranger]).map((d) => d.field)).toEqual([...DIFF_REVIEW_FIELDS]);
+        // Two threads cannot both have become the one re-read thread.
+        const twin: DiffThread = { ...AGENT_THREAD, id: 't-twin' };
+        expect(roundTripDrops([AGENT_THREAD, twin], [renumbered]).filter((d) => d.threadId === 't-twin').map((d) => d.field)).toEqual([...DIFF_REVIEW_FIELDS]);
     });
 });
