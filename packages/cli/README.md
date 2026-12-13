@@ -206,6 +206,12 @@ This adds the addon's directive to your `<ui-data-table>` tags (the
 live without hand-editing templates. Pass component class name(s) to target
 specific instances, or `--scan` to search the whole app and choose interactively.
 
+Some addons are code you call or place yourself rather than an attribute on the
+base tag — the `diff-viewer` review-format converters (`diff-viewer/github`, …)
+and the `infinite-canvas` node-editor addons. For those, `apply` installs the
+files and prints the import line to add, and edits no template or `imports`
+array. `why <addon>` shows which kind an addon is.
+
 Related `add` flags:
 
 - **`add --with <parent/addon>`** — install the addon's files alongside the base

@@ -6,6 +6,7 @@ import { ApplyError, resolveAddonInfo, wireAddonCore, applyCore } from './apply-
 import { getDefaultConfig } from '../utils/config.js';
 import { emptyMergeReport } from './merge.js';
 import { performInstall } from './install.js';
+import { registry, type AddonAttach, type ComponentDefinition } from '../registry/index.js';
 
 // The real installer, except where a test scripts its result.
 vi.mock('./install.js', async (importOriginal) => {
@@ -36,6 +37,18 @@ describe('resolveAddonInfo', () => {
 
   it('throws ApplyError (not process.exit) for a non-addon component', () => {
     expect(() => resolveAddonInfo('button', 'src/app/ui')).toThrow(ApplyError);
+  });
+
+  it('refuses an addon whose attach kind this CLI does not know, without wiring it as a directive', () => {
+    const mutable = registry as unknown as Record<string, ComponentDefinition>;
+    const real = registry['diff-viewer/github'];
+    const attach = { ...real.attach, kind: 'route' } as unknown as AddonAttach;
+    mutable['diff-viewer/github'] = { ...real, attach };
+    try {
+      expect(() => resolveAddonInfo('diff-viewer/github', 'src/app/ui')).toThrow(/needs a newer CLI.*"route"/);
+    } finally {
+      mutable['diff-viewer/github'] = real;
+    }
   });
 });
 
@@ -108,6 +121,38 @@ export class ${className} {}
 
     expect(second.totalWired).toBe(0);
     expect(await fs.readFile(file, 'utf-8')).toBe(afterFirst);
+  });
+});
+
+describe('applyCore on an import-only addon', () => {
+  let dir: string;
+  beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'apply-core-import-')); });
+  afterEach(async () => { await fs.remove(dir); });
+
+  it('leaves every usage of the parent untouched and returns the import line', async () => {
+    const file = path.join(dir, 'review.component.ts');
+    const original = `import { Component } from '@angular/core';
+import { DiffViewerComponent } from './ui/diff-viewer';
+
+@Component({
+  selector: 'app-review',
+  standalone: true,
+  imports: [DiffViewerComponent],
+  template: \`<ui-diff-viewer [oldText]="before" [newText]="after" />\`,
+})
+export class ReviewComponent {
+  before = 'a';
+  after = 'b';
+}
+`;
+    await fs.writeFile(file, original);
+
+    const result = await applyCore('diff-viewer/github', [], { branch: 'master', dryRun: true }, dir, getDefaultConfig());
+
+    expect(await fs.readFile(file, 'utf-8')).toBe(original);
+    expect(result.kind).toBe('import');
+    expect(result.targets).toEqual([]);
+    expect(result.snippet.import).toBe("import { GITHUB_REVIEW_FORMAT } from '@/components/ui/diff-viewer/addons/github';");
   });
 });
 

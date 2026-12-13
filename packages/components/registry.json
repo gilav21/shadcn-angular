@@ -6415,7 +6415,8 @@
     ],
     "attach": {
       "import": "subgraphNodeType from './ui/infinite-canvas/addons/node-editor-subgraph'",
-      "selector": "subgraphNodeType"
+      "selector": "subgraphNodeType",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-context-menu": {
@@ -6446,7 +6447,8 @@
     ],
     "attach": {
       "import": "NodeEditorContextMenuDirective from './ui/infinite-canvas/addons/node-editor-context-menu'",
-      "selector": "uiNodeEditorContextMenu"
+      "selector": "uiNodeEditorContextMenu",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-groups": {
@@ -6484,7 +6486,8 @@
     ],
     "attach": {
       "import": "NodeEditorGroupsComponent from './ui/infinite-canvas/addons/node-editor-groups'",
-      "selector": "ui-node-editor-groups"
+      "selector": "ui-node-editor-groups",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-history": {
@@ -6520,7 +6523,8 @@
     ],
     "attach": {
       "import": "NodeEditorHistoryComponent from './ui/infinite-canvas/addons/node-editor-history'",
-      "selector": "ui-node-editor-history"
+      "selector": "ui-node-editor-history",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-layout": {
@@ -6545,7 +6549,8 @@
     ],
     "attach": {
       "import": "layoutGraph from './ui/infinite-canvas/addons/node-editor-layout'",
-      "selector": "layoutGraph"
+      "selector": "layoutGraph",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-minimap": {
@@ -6580,7 +6585,8 @@
     ],
     "attach": {
       "import": "NodeEditorMinimapComponent from './ui/infinite-canvas/addons/node-editor-minimap'",
-      "selector": "ui-node-editor-minimap"
+      "selector": "ui-node-editor-minimap",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-palette": {
@@ -6617,7 +6623,8 @@
     ],
     "attach": {
       "import": "NodeEditorPaletteComponent from './ui/infinite-canvas/addons/node-editor-palette'",
-      "selector": "ui-node-editor-palette"
+      "selector": "ui-node-editor-palette",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-problems": {
@@ -6650,7 +6657,8 @@
     ],
     "attach": {
       "import": "NodeEditorProblemsComponent from './ui/infinite-canvas/addons/node-editor-problems'",
-      "selector": "ui-node-editor-problems"
+      "selector": "ui-node-editor-problems",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor": {
@@ -6704,7 +6712,8 @@
     ],
     "attach": {
       "import": "NodeEditorComponent from './ui/infinite-canvas/addons/node-editor'",
-      "selector": "ui-node-editor"
+      "selector": "ui-node-editor",
+      "kind": "import"
     },
     "addons": [
       "infinite-canvas/node-editor-stdlib",
@@ -6812,7 +6821,8 @@
     ],
     "attach": {
       "import": "STDLIB_NODE_TYPES from './ui/infinite-canvas/addons/node-editor-stdlib'",
-      "selector": "STDLIB_NODE_TYPES"
+      "selector": "STDLIB_NODE_TYPES",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-text-output": {
@@ -6840,7 +6850,8 @@
     ],
     "attach": {
       "import": "TEXT_OUTPUT_NODE from './ui/infinite-canvas/addons/node-editor-text-output'",
-      "selector": "TEXT_OUTPUT_NODE"
+      "selector": "TEXT_OUTPUT_NODE",
+      "kind": "import"
     }
   },
   "diff-viewer": {
@@ -6928,7 +6939,8 @@
     ],
     "attach": {
       "import": "GITHUB_REVIEW_FORMAT from './ui/diff-viewer/addons/github'",
-      "selector": "GITHUB_REVIEW_FORMAT"
+      "selector": "GITHUB_REVIEW_FORMAT",
+      "kind": "import"
     }
   },
   "diff-viewer/gitlab": {
@@ -6955,7 +6967,8 @@
     ],
     "attach": {
       "import": "GITLAB_REVIEW_FORMAT from './ui/diff-viewer/addons/gitlab'",
-      "selector": "GITLAB_REVIEW_FORMAT"
+      "selector": "GITLAB_REVIEW_FORMAT",
+      "kind": "import"
     }
   },
   "diff-viewer/gitea": {
@@ -6982,7 +6995,8 @@
     ],
     "attach": {
       "import": "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
-      "selector": "GITEA_REVIEW_FORMAT"
+      "selector": "GITEA_REVIEW_FORMAT",
+      "kind": "import"
     }
   },
   "diff-viewer/bitbucket-cloud": {
@@ -7009,7 +7023,8 @@
     ],
     "attach": {
       "import": "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
-      "selector": "BITBUCKET_CLOUD_REVIEW_FORMAT"
+      "selector": "BITBUCKET_CLOUD_REVIEW_FORMAT",
+      "kind": "import"
     }
   },
   "diff-viewer/bitbucket-dc": {
@@ -7036,7 +7051,8 @@
     ],
     "attach": {
       "import": "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
-      "selector": "BITBUCKET_DC_REVIEW_FORMAT"
+      "selector": "BITBUCKET_DC_REVIEW_FORMAT",
+      "kind": "import"
     }
   },
   "diff-viewer/azure-devops": {
@@ -7064,7 +7080,8 @@
     ],
     "attach": {
       "import": "azureDevOpsFormat from './ui/diff-viewer/addons/azure-devops'",
-      "selector": "azureDevOpsFormat"
+      "selector": "azureDevOpsFormat",
+      "kind": "import"
     }
   },
   "diff-viewer/gerrit": {
@@ -7092,7 +7109,8 @@
     ],
     "attach": {
       "import": "gerritFormat from './ui/diff-viewer/addons/gerrit'",
-      "selector": "gerritFormat"
+      "selector": "gerritFormat",
+      "kind": "import"
     }
   },
   "diff-viewer/sarif": {
@@ -7120,7 +7138,8 @@
     ],
     "attach": {
       "import": "sarifFormat from './ui/diff-viewer/addons/sarif'",
-      "selector": "sarifFormat"
+      "selector": "sarifFormat",
+      "kind": "import"
     }
   },
   "diff-viewer/rdjson": {
@@ -7148,7 +7167,8 @@
     ],
     "attach": {
       "import": "rdjsonFormat from './ui/diff-viewer/addons/rdjson'",
-      "selector": "rdjsonFormat"
+      "selector": "rdjsonFormat",
+      "kind": "import"
     }
   },
   "query-builder": {

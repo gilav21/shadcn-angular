@@ -185,6 +185,22 @@ describe('apply', () => {
         expect(await read(bar)).not.toContain(addonInfo.selector);
     });
 
+    it('installs an import-only addon and prints its import, editing no component that uses the parent', async () => {
+        await scaffold();
+        const file = appFile('review.component.ts');
+        const original = inlineComponent('<ui-diff-viewer [oldText]="before" [newText]="after" />', 'ReviewComponent');
+        await fs.outputFile(file, original);
+        writeSpy.mockClear();
+
+        await apply('diff-viewer/github', ['ReviewComponent'], { ...OPTS, yes: true });
+
+        expect(installMock).toHaveBeenCalledOnce();
+        expect(writeSpy).not.toHaveBeenCalled();
+        expect(await read(file)).toBe(original);
+        expect(out()).toContain("import { GITHUB_REVIEW_FORMAT } from '@/components/ui/diff-viewer/addons/github';");
+        expect(out()).toContain('diff-viewer/github is not wired into components; ignoring: ReviewComponent');
+    });
+
     it('warns that --scan ignores the named component(s) and scans instead', async () => {
         await scaffold();
         const bar = appFile('bar.component.ts');

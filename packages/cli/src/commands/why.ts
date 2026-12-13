@@ -77,7 +77,8 @@ function formatPresets(presets: Readonly<Record<string, readonly string[]>>): st
  * Addon-related lines for `why`, mirroring what MCP `get_component` surfaces: a
  * base lists its opt-in `addons` and any `presets` that bundle them; an `addon`
  * entry shows the parent it attaches to and how
- * (`Attach: <selector> (import <symbol>)`). Returned uncolored so it is
+ * (`Attach: <selector> (import <symbol>)`, or `Attach: import <symbol> (apply
+ * wires nothing)` for an import-only addon). Returned uncolored so it is
  * unit-testable independent of the terminal styling.
  */
 export function formatAddonMeta(def: ComponentDefinition): AddonMetaLine[] {
@@ -89,7 +90,10 @@ export function formatAddonMeta(def: ComponentDefinition): AddonMetaLine[] {
         lines.push({ label: 'Addon of', value: def.parent });
         if (def.attach) {
             const symbol = parseAttachSymbol(def.attach.import);
-            lines.push({ label: 'Attach', value: `${def.attach.selector} (import ${symbol})` });
+            const value = def.attach.kind === 'import'
+                ? `import ${symbol} (apply wires nothing)`
+                : `${def.attach.selector} (import ${symbol})`;
+            lines.push({ label: 'Attach', value });
         }
     }
     return lines;

@@ -7,7 +7,7 @@
  */
 import path from 'node:path';
 import fs from 'fs-extra';
-import { registry, type ComponentName } from '../registry/index.js';
+import { registry, type AddonAttachKind, type ComponentName } from '../registry/index.js';
 import { getPrefix, type Config } from '../utils/config.js';
 import { DEFAULT_PREFIX } from '../utils/prefix.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
@@ -37,6 +37,8 @@ export interface AddonInfo {
     readonly parent: string;
     readonly tag: string;
     readonly selector: string;
+    /** Whether `apply` wires the addon into templates or only reports its import. */
+    readonly kind: AddonAttachKind;
     readonly symbol: string;
     readonly module: string;
     readonly requiresBaseFiles: readonly string[];
@@ -77,6 +79,7 @@ export function resolveAddonInfo(addonName: string, uiAlias: string, prefix: str
         throw new ApplyError(`"${addonName}" is not an addon. Available addons: ${available.join(', ') || '(none)'}`);
     }
     return {
+        kind: attachKind(addonName, entry.attach.kind),
         name: addonName as ComponentName,
         parent: entry.parent,
         tag: `${prefix}-${entry.parent}`,
@@ -85,6 +88,25 @@ export function resolveAddonInfo(addonName: string, uiAlias: string, prefix: str
         module: addonImportModule(uiAlias, entry.parent, addonName),
         requiresBaseFiles: entry.requiresBaseFiles ?? [],
     };
+}
+
+/**
+ * The attach kind of a manifest entry. The live manifest can name a kind a
+ * newer CLI introduced; this one must not guess how to wire it, so it refuses
+ * the addon (and only the addon: the registry stays loadable).
+ */
+function attachKind(addonName: string, kind: string | undefined): AddonAttachKind {
+    if (kind === undefined || kind === 'directive') return 'directive';
+    if (kind === 'import') return 'import';
+    throw new ApplyError(
+        `"${addonName}" needs a newer CLI: this version does not know how to apply an addon of kind "${kind}". ` +
+        'Run `npx @gilav21/shadcn-angular@latest apply` instead.',
+    );
+}
+
+/** The line a consumer adds to use the addon's exported symbol. */
+export function addonImportLine(addon: AddonInfo): string {
+    return `import { ${addon.symbol} } from '${addon.module}';`;
 }
 
 /**
@@ -222,6 +244,8 @@ export async function wireAddonCore(
 
 export interface ApplyCoreResult {
     readonly addon: string;
+    /** `'import'`: nothing was wired (by design); `snippet.import` is the line to add. */
+    readonly kind: AddonAttachKind;
     readonly installed: boolean;
     readonly targets: WiredTarget[];
     readonly totalWired: number;
@@ -246,7 +270,7 @@ export async function applyCore(
     const addon = resolveAddonInfo(addonName, uiAlias, getPrefix(config));
 
     const snippet = {
-        import: `import { ${addon.symbol} } from '${addon.module}';`,
+        import: addonImportLine(addon),
         selector: addon.selector,
         tag: addon.tag,
     };
@@ -266,7 +290,7 @@ export async function applyCore(
         if (failures.length > 0 || unchecked.length > 0) {
             // Wiring an addon that is only partly on disk would break the app, and the
             // missing-contract check below would blame the base for what is a failed write.
-            return { addon: addon.name, installed: false, targets: [], totalWired: 0, mergeReport, failures, unchecked, snippet };
+            return { addon: addon.name, kind: addon.kind, installed: false, targets: [], totalWired: 0, mergeReport, failures, unchecked, snippet };
         }
 
         const uiDir = resolveProjectPath(cwd, aliasToProjectPath(uiAlias));
@@ -279,19 +303,17 @@ export async function applyCore(
         }
     }
 
-    const managed = [config.aliases.ui, config.aliases.blocks]
+    // An import-only addon has no tag to wire; snippet.import is the whole answer.
+    const result: WireResult = addon.kind === 'import'
+        ? { targets: [], totalWired: 0 }
+        : await wireAddonCore(addon, components, options, cwd, managedDirs(config, cwd));
+
+    return { addon: addon.name, kind: addon.kind, installed, ...result, mergeReport, failures, unchecked, snippet };
+}
+
+/** The ui/blocks folders the CLI manages, which are never wiring targets. */
+function managedDirs(config: Config, cwd: string): string[] {
+    return [config.aliases.ui, config.aliases.blocks]
         .filter((a): a is string => Boolean(a))
         .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    const result = await wireAddonCore(addon, components, options, cwd, managed);
-
-    return {
-        addon: addon.name,
-        installed,
-        targets: result.targets,
-        totalWired: result.totalWired,
-        mergeReport,
-        failures,
-        unchecked,
-        snippet,
-    };
 }

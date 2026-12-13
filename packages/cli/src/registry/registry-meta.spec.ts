@@ -207,3 +207,36 @@ describe('data-table context menu is a single addon', () => {
     expect(addon.obsoleteFiles).toEqual(['data-table-context-menu.directive.ts', 'data-table-context-menu.directive.spec.ts']);
   });
 });
+
+/**
+ * `apply` writes a directive addon's `attach.selector` onto `<ui-{parent}>` and
+ * its symbol into `imports`. That is only correct when the addon ships a
+ * directive matching that attribute on that tag; for anything else (a constant,
+ * a function, a component used under another tag) it breaks or silently
+ * misleads the consumer's build, so the entry must say `kind: 'import'`.
+ */
+describe('addon attach kind matches what the addon ships', () => {
+  const DECLARED_SELECTOR = /selector:\s*'([^']+)'/g;
+
+  /** Every selector a `.ts` file of the addon declares, split at commas. */
+  function declaredSelectors(files: readonly string[]): string[] {
+    return files
+      .filter(f => f.endsWith('.ts'))
+      .flatMap(f => [...fs.readFileSync(path.join(REPO_ROOT, 'packages/components/ui', f), 'utf-8').matchAll(DECLARED_SELECTOR)])
+      .flatMap(m => m[1].split(',').map(s => s.trim()));
+  }
+
+  it('marks every addon import-only unless it ships an attribute directive for its parent tag', () => {
+    const addons = Object.values(registry).flatMap(def =>
+      def.type === 'addon' && def.attach && def.parent ? [{ def, attach: def.attach, parent: def.parent }] : []);
+    expect(addons.length).toBeGreaterThan(0);
+    for (const { def, attach, parent } of addons) {
+      const wirable = [`[${attach.selector}]`, `ui-${parent}[${attach.selector}]`];
+      // A composite (rich-text-editor/full) re-exports its dependencies' directives,
+      // whose selectors list its marker too.
+      const shipped = [def.files, ...(def.dependencies ?? []).filter(isComponentName).map(d => registry[d].files)].flat();
+      const isDirective = declaredSelectors(shipped).some(s => wirable.includes(s));
+      expect(attach.kind === 'import', `${def.name}: attach.kind`).toBe(!isDirective);
+    }
+  });
+});

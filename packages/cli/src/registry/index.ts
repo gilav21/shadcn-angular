@@ -28,6 +28,19 @@ export interface OptionalDependency {
 }
 
 /**
+ * What `apply` does with an addon once it is installed.
+ *
+ * - `'directive'` — the addon is an attribute directive on the parent's tag:
+ *   `apply` adds `selector` to the chosen `<ui-{parent}>` usages and the symbol
+ *   to that component's `imports`.
+ * - `'import'` — the addon is code the consumer calls or places themselves (a
+ *   constant, a function, a component used under another tag), so no template
+ *   edit is correct: `apply` installs it and prints the import line, and edits
+ *   no template and no `imports` array.
+ */
+export type AddonAttachKind = 'directive' | 'import';
+
+/**
  * How `apply` wires an addon into a consumer's `<ui-{parent}>` usage. The CLI
  * never reads or edits app code on `add` — only `apply` consumes this.
  */
@@ -40,9 +53,18 @@ export interface AddonAttach {
   readonly import: string;
   /**
    * The attribute added to the base usage tag to activate the addon
-   * (e.g. `dtExport` → `<ui-data-table dtExport>`).
+   * (e.g. `dtExport` → `<ui-data-table dtExport>`). Unused for `kind: 'import'`,
+   * where it conventionally repeats the imported symbol.
    */
   readonly selector: string;
+  /**
+   * See {@link AddonAttachKind}; absent means `'directive'`. Additive on
+   * purpose: an older CLI ignores the field, and its validator still needs
+   * `import` and `selector` on every addon, so an import-only addon keeps
+   * both. A CLI that meets a kind it does not know refuses to wire that
+   * addon instead of rejecting the registry.
+   */
+  readonly kind?: AddonAttachKind;
   /**
    * Optional override for the paste-snippet shown when `apply` can't safely
    * auto-edit. Defaults to a snippet derived from `import` + `selector`.
@@ -2101,6 +2123,7 @@ export const registry = defineRegistry({
     attach: {
       import: "subgraphNodeType from './ui/infinite-canvas/addons/node-editor-subgraph'",
       selector: 'subgraphNodeType',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-context-menu': {
@@ -2116,6 +2139,7 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorContextMenuDirective from './ui/infinite-canvas/addons/node-editor-context-menu'",
       selector: 'uiNodeEditorContextMenu',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-groups': {
@@ -2131,6 +2155,7 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorGroupsComponent from './ui/infinite-canvas/addons/node-editor-groups'",
       selector: 'ui-node-editor-groups',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-history': {
@@ -2146,6 +2171,7 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorHistoryComponent from './ui/infinite-canvas/addons/node-editor-history'",
       selector: 'ui-node-editor-history',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-layout': {
@@ -2160,6 +2186,7 @@ export const registry = defineRegistry({
     attach: {
       import: "layoutGraph from './ui/infinite-canvas/addons/node-editor-layout'",
       selector: 'layoutGraph',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-minimap': {
@@ -2175,6 +2202,7 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorMinimapComponent from './ui/infinite-canvas/addons/node-editor-minimap'",
       selector: 'ui-node-editor-minimap',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-palette': {
@@ -2190,6 +2218,7 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorPaletteComponent from './ui/infinite-canvas/addons/node-editor-palette'",
       selector: 'ui-node-editor-palette',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-problems': {
@@ -2205,6 +2234,7 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorProblemsComponent from './ui/infinite-canvas/addons/node-editor-problems'",
       selector: 'ui-node-editor-problems',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor': {
@@ -2220,6 +2250,7 @@ export const registry = defineRegistry({
     attach: {
       import: "NodeEditorComponent from './ui/infinite-canvas/addons/node-editor'",
       selector: 'ui-node-editor',
+      kind: 'import',
     },
     addons: ['infinite-canvas/node-editor-stdlib', 'infinite-canvas/node-editor-text-output', 'infinite-canvas/node-editor-context-menu', 'infinite-canvas/node-editor-groups', 'infinite-canvas/node-editor-subgraph', 'infinite-canvas/node-editor-history', 'infinite-canvas/node-editor-layout', 'infinite-canvas/node-editor-minimap', 'infinite-canvas/node-editor-palette', 'infinite-canvas/node-editor-problems'],
   },
@@ -2256,6 +2287,7 @@ export const registry = defineRegistry({
     attach: {
       import: "STDLIB_NODE_TYPES from './ui/infinite-canvas/addons/node-editor-stdlib'",
       selector: 'STDLIB_NODE_TYPES',
+      kind: 'import',
     },
   },
   'infinite-canvas/node-editor-text-output': {
@@ -2270,6 +2302,7 @@ export const registry = defineRegistry({
     attach: {
       import: "TEXT_OUTPUT_NODE from './ui/infinite-canvas/addons/node-editor-text-output'",
       selector: 'TEXT_OUTPUT_NODE',
+      kind: 'import',
     },
   },
   'diff-viewer': {
@@ -2294,6 +2327,7 @@ export const registry = defineRegistry({
     attach: {
       import: "GITHUB_REVIEW_FORMAT from './ui/diff-viewer/addons/github'",
       selector: 'GITHUB_REVIEW_FORMAT',
+      kind: 'import',
     },
   },
   'diff-viewer/gitlab': {
@@ -2308,6 +2342,7 @@ export const registry = defineRegistry({
     attach: {
       import: "GITLAB_REVIEW_FORMAT from './ui/diff-viewer/addons/gitlab'",
       selector: 'GITLAB_REVIEW_FORMAT',
+      kind: 'import',
     },
   },
   'diff-viewer/gitea': {
@@ -2322,6 +2357,7 @@ export const registry = defineRegistry({
     attach: {
       import: "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
       selector: 'GITEA_REVIEW_FORMAT',
+      kind: 'import',
     },
   },
   'diff-viewer/bitbucket-cloud': {
@@ -2336,6 +2372,7 @@ export const registry = defineRegistry({
     attach: {
       import: "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
       selector: 'BITBUCKET_CLOUD_REVIEW_FORMAT',
+      kind: 'import',
     },
   },
   'diff-viewer/bitbucket-dc': {
@@ -2350,6 +2387,7 @@ export const registry = defineRegistry({
     attach: {
       import: "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
       selector: 'BITBUCKET_DC_REVIEW_FORMAT',
+      kind: 'import',
     },
   },
   'diff-viewer/azure-devops': {
@@ -2364,6 +2402,7 @@ export const registry = defineRegistry({
     attach: {
       import: "azureDevOpsFormat from './ui/diff-viewer/addons/azure-devops'",
       selector: 'azureDevOpsFormat',
+      kind: 'import',
     },
   },
   'diff-viewer/gerrit': {
@@ -2378,6 +2417,7 @@ export const registry = defineRegistry({
     attach: {
       import: "gerritFormat from './ui/diff-viewer/addons/gerrit'",
       selector: 'gerritFormat',
+      kind: 'import',
     },
   },
   'diff-viewer/sarif': {
@@ -2392,6 +2432,7 @@ export const registry = defineRegistry({
     attach: {
       import: "sarifFormat from './ui/diff-viewer/addons/sarif'",
       selector: 'sarifFormat',
+      kind: 'import',
     },
   },
   'diff-viewer/rdjson': {
@@ -2406,6 +2447,7 @@ export const registry = defineRegistry({
     attach: {
       import: "rdjsonFormat from './ui/diff-viewer/addons/rdjson'",
       selector: 'rdjsonFormat',
+      kind: 'import',
     },
   },
   'query-builder': {
