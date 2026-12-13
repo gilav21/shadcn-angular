@@ -1,0 +1,97 @@
+import type { DiffAnchor, DiffAnchorSide } from '../../lib/diff-review';
+import type { DiffRow } from '../../lib/text-diff';
+import type { DiffAnchorRange } from './diff-viewer.types';
+
+/** One line element a selection covers: the line numbers its cell shows and the covered offsets. */
+interface CoveredLine {
+    readonly old: number | undefined;
+    readonly new: number | undefined;
+    /** UTF-16 offset in the line's text where the covered part starts. */
+    readonly from: number;
+    /** UTF-16 offset in the line's text where the covered part ends, exclusive. */
+    readonly to: number;
+    readonly length: number;
+}
+
+/**
+ * The anchor a text selection inside a diff body points at: one side, the first and last line
+ * it covers on that side, and the columns where it starts and ends. Columns are offsets in the
+ * line's text (what the pieces of its line element spell), never DOM positions, so syntax spans,
+ * find marks and `dir="auto"` prose do not move them. A selection covering its lines whole has
+ * no columns. A split view passes the `column` it reads; unified passes `null` and the side is
+ * the first covered line's (an unchanged line shows both: then the last line's, else new).
+ * `null` when no range covers a line.
+ */
+export function selectionAnchor(ranges: readonly Range[], body: HTMLElement, column: DiffAnchorSide | null): DiffAnchorRange | null {
+    const live = ranges.filter((range) => !range.collapsed);
+    if (live.length === 0) return null;
+    const covered: CoveredLine[] = [];
+    // A split cell shows one side's number, so keeping the lines on the anchor's side keeps one column.
+    for (const line of Array.from(body.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]'))) {
+        const part = coveredLine(line, live);
+        if (part) covered.push(part);
+    }
+    const side = column ?? anchorSide(covered);
+    const onSide = covered.filter((line) => line[side] !== undefined);
+    const first = onSide.at(0);
+    const last = onSide.at(-1);
+    if (!first || !last) return null;
+    const whole = first.from === 0 && last.to === last.length;
+    const columns = whole ? {} : { startColumn: first.from, endColumn: last.to };
+    return { side, startLine: first[side] ?? 0, endLine: last[side] ?? 0, ...columns };
+}
+
+/** The side a unified selection anchors on: the first line's; for an unchanged first line, the last line's, else new. */
+function anchorSide(covered: readonly CoveredLine[]): DiffAnchorSide {
+    const first = covered.at(0);
+    if (first?.new === undefined) return 'old';
+    if (first.old === undefined) return 'new';
+    const last = covered.at(-1);
+    return last?.new === undefined ? 'old' : 'new';
+}
+
+/** What `ranges` cover of one line element, or `null` when none reaches into its text. */
+function coveredLine(line: HTMLElement, ranges: readonly Range[]): CoveredLine | null {
+    const cell = line.closest<HTMLElement>('[data-slot="diff-viewer-cell"]');
+    const length = line.textContent?.length ?? 0;
+    for (const range of ranges) {
+        if (!range.intersectsNode(line)) continue;
+        const whole = document.createRange();
+        whole.selectNodeContents(line);
+        const from = range.compareBoundaryPoints(Range.START_TO_START, whole) > 0 ? offsetIn(line, range.startContainer, range.startOffset) : 0;
+        const to = range.compareBoundaryPoints(Range.END_TO_END, whole) < 0 ? offsetIn(line, range.endContainer, range.endOffset) : length;
+        // A range merely touching the line's edge covers none of it; a wholly covered empty line counts.
+        if (to > from || (from === 0 && to === length)) {
+            return { old: lineNumber(cell?.dataset['oldLine']), new: lineNumber(cell?.dataset['newLine']), from, to, length };
+        }
+    }
+    return null;
+}
+
+/** The UTF-16 offset of a boundary point in the text of `line`. */
+function offsetIn(line: HTMLElement, container: Node, offset: number): number {
+    const before = document.createRange();
+    before.selectNodeContents(line);
+    before.setEnd(container, offset);
+    return before.toString().length;
+}
+
+function lineNumber(value: string | undefined): number | undefined {
+    const number = Number(value);
+    return value === undefined || value === '' || !Number.isInteger(number) ? undefined : number;
+}
+
+/**
+ * The anchor `range` points at, with its `text`: lines `startLine..endLine` of its side as the
+ * rows hold them, joined by `\n`. `null` when the rows do not hold every one of those lines.
+ */
+export function anchorOf(rows: readonly DiffRow[], range: DiffAnchorRange): DiffAnchor | null {
+    const lines: string[] = [];
+    for (const row of rows) {
+        const number = range.side === 'old' ? row.oldNo : row.newNo;
+        const text = range.side === 'old' ? row.oldLine : row.newLine;
+        if (number !== undefined && number >= range.startLine && number <= range.endLine && text !== undefined) lines.push(text);
+    }
+    if (range.endLine < range.startLine || lines.length !== range.endLine - range.startLine + 1) return null;
+    return { ...range, text: lines.join('\n') };
+}

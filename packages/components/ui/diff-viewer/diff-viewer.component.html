@@ -205,6 +205,7 @@
       (pointerdown)="onPointerDown($event)"
       (focusin)="onBodyFocusIn($event)"
       (focusout)="onBodyFocusOut($event)"
+      (pointerup)="onBodyPointerUp($event)"
       (copy)="onCopy($event)">
       @if (virtual()) {
         <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full' : 'h-full overflow-x-auto'">
@@ -224,12 +225,42 @@
     </section>
   }
 
+  @if (selectionComment(); as pick) {
+    <div
+      #selectionPopover
+      data-slot="diff-viewer-selection-comment"
+      popover="manual"
+      class="diff-selection-comment"
+      [class.diff-selection-comment-rtl]="pick.rtl"
+      [style.top.px]="pick.top"
+      [style.left.px]="pick.left"
+    >
+      <ui-button size="sm" class="shadow-md pointer-coarse:min-h-11 pointer-coarse:min-w-11" [ariaLabel]="t().commentOnSelection" (click)="commentOnSelection(pick.range)">{{ t().post }}</ui-button>
+    </div>
+  }
+
   <div data-slot="diff-viewer-status" class="sr-only" aria-live="polite" aria-atomic="true">{{ status() }}</div>
 </div>
 
 <ng-template #lineTemplate let-line>
   @if (line.type === 'thread') {
-    @if (threadContexts().get(line.thread); as context) {
+    @if (line.thread === newThread()?.thread) {
+      <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
+        <section data-slot="diff-viewer-new-thread" class="diff-new-thread grid gap-2 text-sm" [attr.aria-label]="newThreadLabel()">
+          <p class="text-xs text-muted-foreground">{{ newThreadLabel() }}</p>
+          <ui-diff-viewer-composer
+            [t]="t()"
+            [(value)]="newThreadText"
+            [focusOnOpen]="false"
+            [label]="t().newThreadField"
+            [placeholder]="t().newThreadPlaceholder"
+            [submitLabel]="t().post"
+            (submitted)="createThread($event)"
+            (cancelled)="closeNewThread()"
+          />
+        </section>
+      </div>
+    } @else if (threadContexts().get(line.thread); as context) {
       <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
         <ui-diff-viewer-thread
           [context]="context"
@@ -300,7 +331,10 @@
       [marks]="findMarks().get(line.id) ?? null"
       [currentMark]="currentMatch()?.lineId === line.id ? currentMatch() : null"
       [threadMarks]="lineThreadMarks().get(line.id) ?? null"
+      [commentable]="canWrite()"
+      [armed]="armedLine() === line.id"
       [t]="t()"
+      (commentLine)="commentOnLine($event)"
     />
   }
 </ng-template>

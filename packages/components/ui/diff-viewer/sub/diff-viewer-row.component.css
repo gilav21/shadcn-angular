@@ -57,8 +57,57 @@
 }
 
 .diff-cell {
+    position: relative;
     min-width: 0;
     min-height: 1.25rem;
+}
+
+/*
+ * A line's "+" sits over the gutter just before its text, never over the text: a selection
+ * started at a line's first character must not land on it. Hidden (and so not focusable) until
+ * the pointer is over the row, the row is the current change, or a tap chose it.
+ */
+.diff-add-comment {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 100%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 0.25rem;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    visibility: hidden;
+}
+
+:host(:hover) .diff-add-comment,
+:host([data-current]) .diff-add-comment,
+:host([data-armed]) .diff-add-comment {
+    visibility: visible;
+}
+
+.diff-add-comment:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+/* A touch screen has no hover: a tap chooses the row, and its "+" takes a finger. */
+@media (hover: none) {
+    :host(:hover:not([data-armed]):not([data-current])) .diff-add-comment {
+        visibility: hidden;
+    }
+}
+
+@media (pointer: coarse) {
+    .diff-add-comment {
+        width: 2.75rem;
+        height: 2.75rem;
+    }
 }
 
 /* The split's two halves read as two panes. */

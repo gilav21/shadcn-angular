@@ -675,11 +675,16 @@ describe('DiffViewerComponent review actions (controlled)', () => {
 
     it('offers no writing without commentable or without a reader', () => {
         const { fixture, root } = app();
-        const writable = (): number => root.querySelectorAll('[data-slot="diff-viewer-reply"], [data-slot="diff-viewer-resolve"], [data-slot="diff-viewer-edit"]').length;
+        const writable = (): number =>
+            root.querySelectorAll('[data-slot="diff-viewer-reply"], [data-slot="diff-viewer-resolve"], [data-slot="diff-viewer-edit"], [data-slot="diff-viewer-add-comment"]').length;
         expect(writable()).toBeGreaterThan(0);
         fixture.componentInstance.commentable.set(false);
         fixture.detectChanges();
         expect(writable()).toBe(0);
+        const viewer = fixture.debugElement.query((node) => node.componentInstance instanceof DiffViewerComponent).componentInstance as DiffViewerComponent;
+        viewer.startThread({ side: 'new', startLine: 6, endLine: 6 });
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="diff-viewer-new-thread"]')).toBeNull();
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
         fixture.componentInstance.commentable.set(true);
         fixture.componentInstance.user.set(undefined);
@@ -692,6 +697,111 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         fixture.detectChanges();
         expect(console.error).toHaveBeenCalledOnce();
         expect(console.error).toHaveBeenCalledWith(expect.stringContaining('`commentable` needs the author'));
+    });
+});
+
+describe('DiffViewerComponent new threads', () => {
+    /** The "+" of the line `n` on `side` shows; `both` is an unchanged unified line, which shows both numbers. */
+    const plus = (root: HTMLElement, side: 'old' | 'new' | 'both', n: number): HTMLButtonElement | null => {
+        const cell = {
+            old: `[data-old-line="${n}"]:not([data-new-line])`,
+            new: `[data-new-line="${n}"]:not([data-old-line])`,
+            both: `[data-old-line][data-new-line="${n}"]`,
+        }[side];
+        return root.querySelector<HTMLButtonElement>(`[data-slot="diff-viewer-cell"]${cell} [data-slot="diff-viewer-add-comment"]`);
+    };
+    const composer = (root: HTMLElement): HTMLElement | null => root.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"]');
+
+    /** T-6, UC-2 */
+    it('starts a thread from a line\'s "+", on the side the line shows, and posts it through the app', async () => {
+        const { fixture, root, events } = app();
+        const removed = plus(root, 'old', 8);
+        expect(removed?.getAttribute('aria-label')).toBe('Comment on line 8 of the original');
+        removed?.click();
+        await settled(fixture);
+        // Below the threads already on the line, before the added line's thread.
+        const order = Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-thread"], [data-slot="diff-viewer-new-thread"]'), (el) => el.dataset['thread'] ?? 'new');
+        expect(order.slice(0, 3)).toEqual(['people', 'new', 'discount']);
+        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on old line 8');
+        expect(document.activeElement).toBe(composer(root)?.querySelector('textarea'));
+
+        // Text typed moves to a line the reader picks instead: an unchanged line, on its current side.
+        const field = composer(root)?.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        field.value = 'Does this start at zero on purpose?';
+        field.dispatchEvent(new Event('input'));
+        plus(root, 'both', 6)?.click();
+        await settled(fixture);
+        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on new line 6');
+        expect(document.activeElement).toBe(composer(root)?.querySelector('textarea'));
+        // The line being commented on is marked, as a thread's line is.
+        expect(plus(root, 'both', 6)?.closest('[data-slot="diff-viewer-cell"]')?.hasAttribute('data-thread')).toBe(true);
+        // Posted as it stands: the text it carried over, not typed again.
+        composer(root)?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        fixture.detectChanges();
+        expect(events()).toEqual([
+            [
+                'threadCreate',
+                {
+                    anchor: { side: 'new', startLine: 6, endLine: 6, text: '    let sum = 0;' },
+                    message: { author: GIL, body: 'Does this start at zero on purpose?', createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) },
+                },
+            ],
+        ]);
+        // Controlled: no thread shows until the app adds it; focus stays in the diff.
+        await settled(fixture);
+        expect(composer(root)).toBeNull();
+        expect(root.querySelectorAll('[data-slot="diff-viewer-thread"]')).toHaveLength(REVIEW.length);
+        expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
+
+    });
+
+    /** T-6 */
+    it('drops a thread being started on Escape or a new diff, and lets the keyboard reach the "+" of the current change', async () => {
+        const { fixture, root, events } = app();
+        // Escape drops it, and posts nothing.
+        plus(root, 'new', 14)?.click();
+        await settled(fixture);
+        composer(root)?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await settled(fixture);
+        expect(composer(root)).toBeNull();
+        expect(events()).toEqual([]);
+        expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
+
+        // A new diff drops a thread being started, as it drops the reader's place.
+        plus(root, 'new', 14)?.click();
+        await settled(fixture);
+        fixture.componentInstance.next.set(`${CART_NEW}\n`);
+        await settled(fixture);
+        expect(composer(root)).toBeNull();
+
+        // The keyboard reaches the "+" of the change it navigated to, and only that one.
+        press(fixture, root, 'diff-viewer-next');
+        const reachable = Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-add-comment"]')).filter((button) => button.tabIndex === 0);
+        expect(reachable.map((button) => button.getAttribute('aria-label'))).toEqual(['Comment on line 8 of the original']);
+    });
+
+    /** F2 groundwork: an app opens the composer on a range of its own. */
+    it('opens a new thread on a range the app names, far down a virtualized body, and keeps its text while it scrolls away', async () => {
+        const { fixture, root, scroll } = await virtualReview();
+        // A range the diff does not hold opens nothing.
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1199, endLine: 1201 });
+        await settled(fixture);
+        expect(composer(root)).toBeNull();
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1192, startColumn: 13, endColumn: 4 });
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(document.activeElement).toBe(composer(root)?.querySelector('textarea'));
+        });
+        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on new lines 1190–1192');
+        const field = composer(root)?.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        field.value = 'These three could be one table.';
+        field.dispatchEvent(new Event('input'));
+        await scroll('start');
+        expect(composer(root)).toBeNull();
+        await scroll('end');
+        expect(composer(root)?.querySelector('textarea')?.value).toBe('These three could be one table.');
     });
 });
 

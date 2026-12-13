@@ -6862,6 +6862,7 @@
       "diff-viewer/diff-viewer.copy.ts",
       "diff-viewer/diff-viewer.find.ts",
       "diff-viewer/diff-viewer.locales.ts",
+      "diff-viewer/diff-viewer.selection.ts",
       "diff-viewer/diff-viewer.types.ts",
       "diff-viewer/diff-viewer.utils.ts",
       "diff-viewer/index.ts",

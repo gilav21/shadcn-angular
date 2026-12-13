@@ -778,3 +778,61 @@ were missing cases, now added; the "thread leaving" check was dead code and was 
 guard it shadowed is now killed.
 
 ⚠️ Still open from round 2: thread and change navigation keep separate positions (UC-13).
+
+### 2026-12-13 — task 6: new threads from the gutter and from a selection (implementation agent)
+
+Delivered (T-6, T-10, T-11):
+
+- **Gutter "+"**: with `commentable` and a `currentUser`, every line with text gets a "+",
+  over the gutter just before its text (never over the text, so a drag from a line's first
+  character still selects). It shows on hover for a mouse and on the change navigation is at.
+  It is in the tab order only on that change, so a long diff does not add a tab stop per
+  line. On a touch screen a tap chooses a row: its "+" shows at 44×44. It is a plain
+  `<button>`, not `ui-button`: there is one per line of a long diff. Labels: "Comment on line
+  {n}", and "Comment on line {n} of the original" for a removed or split-original line. An
+  unchanged unified line is commented on its new side, as hosts do.
+- **Selection → "Comment"**: a selection of code shows a "Comment" button just below its end, in
+  the top layer (`popover="manual"`). It follows the text when anything scrolls, and is kept
+  on screen (6rem of room, mirrored for RTL). The anchor comes from `selectionAnchor`
+  (`diff-viewer.selection.ts`). Columns are offsets in the line's text, counted from the
+  line element's text nodes, so token spans, find marks and `dir="auto"` prose do not move
+  them. A selection of whole lines has no columns. Split anchors on the column the press
+  pinned (as copy does). Unified anchors on the first line's side, and for an unchanged first
+  line on the last line's side. Long-press on touch is the platform's own selection, so it
+  takes the same path. The button is 44 px tall under `pointer: coarse`.
+- **Composer**: one new thread at a time. It renders as a thread line after the threads already
+  on its anchor's row, so virtualization and ordering come free, framed as the thread it
+  becomes. Its name is "New comment on {anchorLabel}". Its lines are marked as a thread's
+  are. Text typed moves with it when the reader picks another line, and survives scrolling
+  out of a virtual body. Post emits `(threadCreate)` `{anchor: DiffAnchor (with text, from
+  the diff), message: DiffNewMessage}`, and asks the agents the message mentions (5c fills
+  in the picker). It closes, and focus goes back to the body. Escape or Cancel closes it with
+  nothing emitted. A new diff drops it.
+- **`startThread(range: DiffAnchorRange)`** (public; `DiffAnchorRange = Omit<DiffAnchor,
+  'text'>`): opens the composer on any range, reads the text from the diff, and scrolls a
+  virtual body to it and focuses it. A range the diff does not hold, or a reader who may not
+  write, opens nothing. This is the entry point the F2 line-selection model will call.
+- Locales en/he/ar: `commentOnNewLine`, `commentOnOldLine`, `commentOnSelection`,
+  `newThreadOn`, `newThreadField`, `newThreadPlaceholder`.
+- Stories: `ReviewThreads`, `ReviewThreadsSplit` and `ReviewThreadsHebrew`. Each is a
+  controlled app that applies every event, accepts suggestions into the text, and streams an
+  agent's answer.
+
+Tests: 3 in `diff-viewer.review.spec.ts` (the "+" on removed, unchanged and current-change
+lines through post; Escape, new diff and keyboard reach; `startThread` far down a virtual
+body). 2 in `diff-viewer.component.browser.spec.ts` (selection columns across highlighted
+lines, one split column, whole lines and RTL prose, with the button following a scroll; hover,
+touch tap, 44 px and 320 px). The "no writing" test gained the "+" and `startThread`.
+
+Mutation: 26 breaks across 2 passes, 21 killed. The first pass's 5 survivors were handled:
+a missing case added (a selection from an unchanged line into a removed one), a clamp only a
+320 px viewport reaches (now tested), and two guards that never changed the result, now
+deleted. The deleted guards are the split selector's column clause (the side filter already
+keeps one column) and a "press under way" flag (a real click does not collapse the selection
+first). Left: "text dropped on retarget" is equivalent: the composer keeps its own text while
+it moves, because the parent binding never re-renders `''`. "Post skips agents" waits for 5c's
+mentions.
+
+⚠️ The selection button was checked in Chromium with touch emulation, not on a real phone. If
+iOS clears the selection on the tap before the click, the button goes before it is pressed.
+Task 12's device pass should check it.

@@ -1,11 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cdp, page } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { cdp, page, userEvent } from 'vitest/browser';
+import type { DiffAuthor } from '../../lib/diff-review';
 import { computeTextDiff, type TextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { selectedCode } from './diff-viewer.copy';
-import type { DiffViewerMode } from './diff-viewer.types';
+import type { DiffThreadCreateEvent, DiffViewerMode } from './diff-viewer.types';
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -515,5 +516,225 @@ describe('DiffViewerComponent (browser)', () => {
         // (This theme defines no --success, so the added tints use the same fallback in both.)
         expect(defaults['dark'][1]).not.toBe(defaults['light'][1]);
         expect(defaults['dark'][3]).not.toBe(defaults['light'][3]);
+    });
+});
+
+/** A reader who may comment on a highlighted module or on prose, and the threads they post. */
+@Component({
+    imports: [DiffViewerComponent],
+    template: `
+        <div [attr.dir]="dir()" [style.width.px]="width()">
+            <ui-diff-viewer
+                [oldText]="oldText()"
+                [newText]="newText()"
+                [language]="language()"
+                [collapseUnchanged]="false"
+                [mode]="mode()"
+                [commentable]="commentable()"
+                [currentUser]="reader"
+                (threadCreate)="created.push($event)"
+            />
+        </div>
+    `,
+})
+class CommentHost {
+    readonly dir = signal<'ltr' | 'rtl'>('ltr');
+    readonly width = signal<number | null>(null);
+    readonly oldText = signal(LONG_OLD.slice(0, 6).join('\n'));
+    readonly newText = signal(LONG_NEW.slice(0, 6).join('\n'));
+    readonly language = signal<string | undefined>('typescript');
+    readonly mode = signal<DiffViewerMode>('unified');
+    readonly commentable = signal(true);
+    readonly reader: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
+    readonly created: DiffThreadCreateEvent[] = [];
+}
+
+/** Where `element` is on screen; it must be rendered. */
+function rectOf(element: Element | null | undefined): DOMRect {
+    if (!element) throw new Error('not rendered');
+    return element.getBoundingClientRect();
+}
+
+/** The text node and offset `offset` characters into a line painted as several token spans. */
+function textPoint(element: Element, offset: number): [Node, number] {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let left = offset;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const length = node.textContent?.length ?? 0;
+        if (left <= length) return [node, left];
+        left -= length;
+    }
+    throw new Error(`offset ${offset} is past the line`);
+}
+
+describe('DiffViewerComponent new threads (browser)', () => {
+    let initialViewport: readonly [number, number] = [0, 0];
+
+    beforeEach(async () => {
+        initialViewport = [innerWidth, innerHeight];
+        await page.viewport(1024, 768);
+    });
+
+    afterEach(async () => {
+        await emulateTouch(false);
+        document.getSelection()?.removeAllRanges();
+        await page.viewport(initialViewport[0], initialViewport[1]);
+    });
+
+    async function renderComments(setup: (host: CommentHost) => void = () => undefined) {
+        const fixture = TestBed.createComponent(CommentHost);
+        setup(fixture.componentInstance);
+        await settle(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        /** The code of line `n` on `side`, in the cell that shows it. */
+        const line = (side: 'old' | 'new', n: number): Element => {
+            const found = root.querySelector(`[data-slot="diff-viewer-cell"][data-${side}-line="${n}"] [data-slot="diff-viewer-line"]`);
+            if (!found) throw new Error(`no ${side} line ${n}`);
+            return found;
+        };
+        /** Select as a reader drags, then wait for the selection's "Comment" button. */
+        const select = async (from: Element, offset: number, to: Element, endOffset: number): Promise<HTMLButtonElement | null> => {
+            document.getSelection()?.setBaseAndExtent(...textPoint(from, offset), ...textPoint(to, endOffset));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await settle(fixture);
+            return root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-selection-comment"] button');
+        };
+        /** Press "Comment", write, and post with Ctrl+Enter; returns the anchor posted. */
+        const post = async (button: HTMLButtonElement | null, text: string) => {
+            if (!button) throw new Error('no Comment button');
+            await userEvent.click(button);
+            await settle(fixture);
+            const field = root.querySelector<HTMLTextAreaElement>('[data-slot="diff-viewer-new-thread"] textarea');
+            if (!field) throw new Error('no composer');
+            expect(document.activeElement).toBe(field);
+            field.value = text;
+            field.dispatchEvent(new Event('input'));
+            field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+            await settle(fixture);
+            return fixture.componentInstance.created.at(-1)?.anchor;
+        };
+        return { fixture, host: fixture.componentInstance, root, line, select, post };
+    }
+
+    /** T-10, UC-3 */
+    it('anchors a thread to exactly the selected text: columns from the line\'s text, across lines, in one split column, and in RTL prose', async () => {
+        const { fixture, host, root, line, select, post } = await renderComments();
+        // Highlighted code, from inside the added line to inside the unchanged line below it.
+        const spacer = document.createElement('div');
+        spacer.style.height = '3000px';
+        document.body.append(spacer);
+        onTestFinished(() => spacer.remove());
+        const button = await select(line('new', 2), 13, line('new', 3), 12);
+        const end = (): number => document.getSelection()?.getRangeAt(0).getBoundingClientRect().bottom ?? 0;
+        // Beside the selection's end, below its last line, and still there once the page scrolls.
+        expect(rectOf(button).top - end()).toBeGreaterThanOrEqual(-1);
+        expect(rectOf(button).top - end()).toBeLessThanOrEqual(12);
+        const [buttonBefore, textBefore] = [rectOf(button).top, end()];
+        scrollBy(0, 40);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await settle(fixture);
+        const moved = textBefore - end();
+        expect(moved).toBeGreaterThan(0);
+        expect(Math.abs(buttonBefore - rectOf(root.querySelector('[data-slot="diff-viewer-selection-comment"] button')).top - moved)).toBeLessThanOrEqual(1);
+        scrollTo(0, 0);
+        expect(await post(button, 'Rename both?')).toEqual({ side: 'new', startLine: 2, endLine: 3, startColumn: 13, endColumn: 12, text: `${LONG_NEW[1]}\n${LONG_NEW[2]}` });
+        expect(document.getSelection()?.isCollapsed).toBe(true);
+
+        // Whole lines carry no columns.
+        expect(await post(await select(line('new', 4), 0, line('new', 5), LONG_NEW[4].length), 'Both unused.')).toEqual({
+            side: 'new',
+            startLine: 4,
+            endLine: 5,
+            text: `${LONG_NEW[3]}\n${LONG_NEW[4]}`,
+        });
+
+        // From an unchanged line into a removed one: the side the selection ends on.
+        expect(await post(await select(line('old', 1), 0, line('old', 2), 10), 'Why remove it?')).toEqual({
+            side: 'old',
+            startLine: 1,
+            endLine: 2,
+            startColumn: 0,
+            endColumn: 10,
+            text: `${LONG_OLD[0]}\n${LONG_OLD[1]}`,
+        });
+
+        // Split: the original column, even where the drag ends over the other one.
+        host.mode.set('split');
+        await settle(fixture);
+        line('old', 2).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        expect(await post(await select(line('old', 2), 7, line('new', 3), 5), 'Was it const before?')).toEqual({
+            side: 'old',
+            startLine: 2,
+            endLine: 3,
+            startColumn: 7,
+            endColumn: LONG_OLD[2].length,
+            text: `${LONG_OLD[1]}\n${LONG_OLD[2]}`,
+        });
+
+        // RTL prose: offsets count the text as stored, whatever order it shows in.
+        host.oldText.set(NOTES_OLD);
+        host.newText.set(NOTES_NEW);
+        host.language.set(undefined);
+        host.mode.set('unified');
+        host.dir.set('rtl');
+        await settle(fixture);
+        const first = NOTES_NEW.split('\n')[0];
+        const from = first.indexOf('ותיקוני');
+        const rtlButton = await select(line('new', 1), from, line('new', 1), first.length - 1);
+        expect(rectOf(rtlButton).left).toBeGreaterThanOrEqual(0);
+        expect(rectOf(rtlButton).right).toBeLessThanOrEqual(innerWidth);
+        expect(await post(rtlButton, 'Which bugs?')).toEqual({ side: 'new', startLine: 1, endLine: 1, startColumn: from, endColumn: first.length - 1, text: first });
+
+        // Text outside the viewer is not code to comment on; nor is any without writing.
+        const outside = document.createElement('p');
+        outside.textContent = 'Release notes';
+        root.prepend(outside);
+        expect(await select(outside, 0, outside, 7)).toBeNull();
+        host.commentable.set(false);
+        expect(await select(line('new', 1), 0, line('new', 1), 5)).toBeNull();
+    });
+
+    /** T-10, T-11 */
+    it('shows a line\'s "+" on hover for a mouse, on a tap for a finger at 44 px, and fits the composer in 320 px', async () => {
+        const { fixture, root, line, select } = await renderComments((host) => host.width.set(320));
+        const plusOf = (n: number): HTMLElement | null =>
+            line('new', n).closest('[data-slot="diff-viewer-cell"]')?.querySelector<HTMLElement>('[data-slot="diff-viewer-add-comment"]') ?? null;
+        const shows = (n: number): string | undefined => {
+            const button = plusOf(n);
+            return button ? getComputedStyle(button).visibility : undefined;
+        };
+        expect(shows(4)).toBe('hidden');
+        await userEvent.hover(line('new', 4));
+        expect(shows(4)).toBe('visible');
+        expect([rectOf(plusOf(4)).width, rectOf(plusOf(4)).height]).toEqual([20, 20]);
+        await userEvent.unhover(line('new', 4));
+        // A mouse release chooses no row: the "+" is the pointer's to show.
+        line('new', 3).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
+        await settle(fixture);
+        expect(shows(3)).toBe('hidden');
+
+        await emulateTouch(true);
+        await page.viewport(320, 640);
+        await settle(fixture);
+        line('new', 4).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+        await settle(fixture);
+        expect([shows(3), shows(4)]).toEqual(['hidden', 'visible']);
+        expect(Math.min(rectOf(plusOf(4)).width, rectOf(plusOf(4)).height)).toBeGreaterThanOrEqual(44);
+        // Long-press selects a word: the "Comment" beside it takes a finger too.
+        const comment = rectOf(await select(line('new', 3), 7, line('new', 3), 12));
+        expect(Math.min(comment.width, comment.height)).toBeGreaterThanOrEqual(44);
+        // A selection ending past the screen's edge keeps its button on screen.
+        expect(rectOf(await select(line('new', 2), 0, line('new', 2), LONG_NEW[1].length)).right).toBeLessThanOrEqual(innerWidth);
+        document.getSelection()?.removeAllRanges();
+
+        plusOf(4)?.click();
+        await settle(fixture);
+        const viewer = rectOf(root.querySelector('[data-slot="diff-viewer"]'));
+        const section = root.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"]');
+        const box = rectOf(section);
+        expect([box.left >= viewer.left - 0.5, box.right <= viewer.right + 0.5]).toEqual([true, true]);
+        expect(section?.scrollWidth).toBeLessThanOrEqual(section?.clientWidth ?? 0);
+        const small = Array.from(section?.querySelectorAll('button') ?? []).filter((button) => button.getBoundingClientRect().height < 44);
+        expect(small).toEqual([]);
     });
 });

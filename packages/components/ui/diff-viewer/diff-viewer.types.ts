@@ -124,6 +124,9 @@ export interface DiffNewMessage {
     readonly mentions?: readonly string[];
 }
 
+/** Where a new thread points, without its text: the viewer reads that from the diff (see `startThread`). */
+export type DiffAnchorRange = Omit<DiffAnchor, 'text'>;
+
 /** Payload of `(threadCreate)`: a new thread on `anchor`, opened with `message`. */
 export interface DiffThreadCreateEvent {
     readonly anchor: DiffAnchor;

@@ -1990,24 +1990,24 @@
       "lines": 105
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 29849,
-      "lines": 519
+      "bytes": 41370,
+      "lines": 740
     },
     "diff-viewer/diff-viewer.component.css": {
-      "bytes": 4757,
-      "lines": 117
+      "bytes": 5575,
+      "lines": 148
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 13896,
-      "lines": 306
+      "bytes": 15308,
+      "lines": 340
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
       "bytes": 53033,
       "lines": 973
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 78170,
-      "lines": 1568
+      "bytes": 87003,
+      "lines": 1724
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2026,20 +2026,24 @@
       "lines": 128
     },
     "diff-viewer/diff-viewer.locales.ts": {
-      "bytes": 19640,
-      "lines": 465
+      "bytes": 21339,
+      "lines": 495
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 65940,
-      "lines": 1138
+      "bytes": 72571,
+      "lines": 1248
+    },
+    "diff-viewer/diff-viewer.selection.ts": {
+      "bytes": 5085,
+      "lines": 97
     },
     "diff-viewer/diff-viewer.stories.ts": {
-      "bytes": 10694,
-      "lines": 246
+      "bytes": 20192,
+      "lines": 450
     },
     "diff-viewer/diff-viewer.types.ts": {
-      "bytes": 10802,
-      "lines": 281
+      "bytes": 10968,
+      "lines": 284
     },
     "diff-viewer/diff-viewer.utils.ts": {
       "bytes": 9634,
@@ -2094,16 +2098,16 @@
       "lines": 168
     },
     "diff-viewer/sub/diff-viewer-row.component.css": {
-      "bytes": 4346,
-      "lines": 175
+      "bytes": 5605,
+      "lines": 224
     },
     "diff-viewer/sub/diff-viewer-row.component.html": {
-      "bytes": 1782,
-      "lines": 45
+      "bytes": 2302,
+      "lines": 64
     },
     "diff-viewer/sub/diff-viewer-row.component.ts": {
-      "bytes": 7542,
-      "lines": 160
+      "bytes": 9332,
+      "lines": 196
     },
     "diff-viewer/sub/diff-viewer-thread.component.css": {
       "bytes": 2851,

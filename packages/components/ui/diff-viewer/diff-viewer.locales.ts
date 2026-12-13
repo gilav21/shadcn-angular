@@ -139,6 +139,18 @@ export interface DiffViewerLocale extends LocaleMeta {
     threadsShownOne: string;
     threadsShown: string;
     threadsNone: string;
+    /** Accessible name of a line's "+"; `{n}` is the line number. */
+    commentOnNewLine: string;
+    /** Accessible name of an original line's "+"; `{n}` is the line number. */
+    commentOnOldLine: string;
+    /** Accessible name of the button beside selected code. */
+    commentOnSelection: string;
+    /** Name of a new thread's composer; `{lines}` is `lineOne` or `lineRange`. */
+    newThreadOn: string;
+    /** Accessible name of a new thread's text field. */
+    newThreadField: string;
+    /** Hint in a new thread's empty text field. */
+    newThreadPlaceholder: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -247,6 +259,12 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         threadsShownOne: '1 thread shown',
         threadsShown: '{count} threads shown',
         threadsNone: 'No threads match',
+        commentOnNewLine: 'Comment on line {n}',
+        commentOnOldLine: 'Comment on line {n} of the original',
+        commentOnSelection: 'Comment on the selected text',
+        newThreadOn: 'New comment on {lines}',
+        newThreadField: 'Write a comment',
+        newThreadPlaceholder: 'Leave a comment…',
     },
     he: {
         code: 'he',
@@ -354,6 +372,12 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         threadsShownOne: 'מוצג שרשור אחד',
         threadsShown: 'מוצגים {count} שרשורים',
         threadsNone: 'אין שרשורים מתאימים',
+        commentOnNewLine: 'הוספת תגובה לשורה {n}',
+        commentOnOldLine: 'הוספת תגובה לשורה {n} במקור',
+        commentOnSelection: 'הוספת תגובה על הטקסט שנבחר',
+        newThreadOn: 'תגובה חדשה על {lines}',
+        newThreadField: 'כתיבת תגובה',
+        newThreadPlaceholder: 'כתבו תגובה…',
     },
     ar: {
         code: 'ar',
@@ -461,5 +485,11 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         threadsShownOne: 'سلسلة واحدة معروضة',
         threadsShown: '{count} سلاسل معروضة',
         threadsNone: 'لا توجد سلاسل مطابقة',
+        commentOnNewLine: 'أضف تعليقًا على السطر {n}',
+        commentOnOldLine: 'أضف تعليقًا على السطر {n} في الأصل',
+        commentOnSelection: 'أضف تعليقًا على النص المحدد',
+        newThreadOn: 'تعليق جديد على {lines}',
+        newThreadField: 'اكتب تعليقًا',
+        newThreadPlaceholder: 'اترك تعليقًا…',
     },
 };

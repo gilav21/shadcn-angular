@@ -25,7 +25,7 @@ import {
 } from '@angular/core';
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { activeSuggestion, applySuggestion, threadAgents, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
+import { activeSuggestion, applySuggestion, threadAgents, type DiffAnchor, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { changeBlocks, computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type DiffRow, type TextDiff } from '../../lib/text-diff';
@@ -44,6 +44,7 @@ import { findMatches, NO_MATCHES, type CellMark, type DiffFindMatch, type DiffFi
 import { DIFF_VIEWER_LOCALES, type DiffViewerLocale } from './diff-viewer.locales';
 import {
     DIFF_VIEWER,
+    type DiffAnchorRange,
     type DiffChangeFocus,
     type DiffCopyTarget,
     type DiffGap,
@@ -81,12 +82,14 @@ import {
     type GapExpansion,
     type UnchangedRun,
 } from './diff-viewer.utils';
+import { anchorOf, selectionAnchor } from './diff-viewer.selection';
 import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actions.component';
+import { DiffViewerComposerComponent, type DiffComposerSubmit } from './sub/diff-viewer-composer.component';
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
-import { DiffViewerRowComponent } from './sub/diff-viewer-row.component';
+import { DiffViewerRowComponent, type DiffLineAt } from './sub/diff-viewer-row.component';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
-import { DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
+import { anchorLabel, DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
 
 /** Above this many rendered lines the body is virtualized; below it, a plain list has no measuring jitter. */
 const VIRTUALIZE_ABOVE = 1000;
@@ -135,6 +138,7 @@ const COPIED_MS = 2000;
         VirtualScrollComponent,
         VirtualItemDirective,
         DiffViewerChangeActionsComponent,
+        DiffViewerComposerComponent,
         DiffViewerFindComponent,
         DiffViewerHeaderComponent,
         DiffViewerRowComponent,
@@ -143,7 +147,7 @@ const COPIED_MS = 2000;
     templateUrl: './diff-viewer.component.html',
     styleUrl: './diff-viewer.component.css',
     providers: [{ provide: DIFF_VIEWER, useExisting: forwardRef(() => DiffViewerComponent) }],
-    host: { class: 'block', '(keydown)': 'onKeydown($event)' },
+    host: { class: 'block', '(keydown)': 'onKeydown($event)', '(document:selectionchange)': 'onSelectionChange()' },
 })
 export class DiffViewerComponent implements DiffViewerHost {
     /** The original text. Ignored when {@link diff} is set. */
@@ -371,7 +375,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         const rows = this.result().rows;
         const index = this.rowsByLine();
         const byRow = new Map<number, DiffRowThread[]>();
-        for (const thread of this.shownThreads()) {
+        // A new thread's composer follows the threads already on its line.
+        const fresh = this.newThread();
+        const threads = fresh ? [...this.shownThreads(), fresh.thread] : this.shownThreads();
+        for (const thread of threads) {
             const row = threadRow(index, rows.length, thread.anchor);
             if (row === undefined) continue;
             const { side } = thread.anchor;
@@ -379,7 +386,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             const holds = side === 'old' ? rows[row].oldNo !== undefined : rows[row].newNo !== undefined;
             const shown = holds ? side : otherSide(side);
             const list = byRow.get(row) ?? [];
-            list.push({ type: 'thread', id: `t:${thread.id}`, thread, side: shown });
+            list.push({ type: 'thread', id: thread === fresh?.thread ? NEW_THREAD_LINE : `t:${thread.id}`, thread, side: shown });
             byRow.set(row, list);
         }
         return byRow;
@@ -393,7 +400,11 @@ export class DiffViewerComponent implements DiffViewerHost {
         computation: (next, previous) => (previous ? keepLines(next, previous.value) : next),
     });
     /** The mark of every anchored line, keyed by row and side. */
-    protected readonly threadMarks = computed(() => lineMarks(this.rowsByLine(), this.shownThreads()));
+    protected readonly threadMarks = computed(() => {
+        // The lines a new thread is being written on are marked as a thread's are.
+        const fresh = this.newThread()?.thread;
+        return lineMarks(this.rowsByLine(), fresh ? [...this.shownThreads(), fresh] : this.shownThreads());
+    });
     /** The thread marks of each rendered code line, keyed by line id; only lines a thread points at. */
     protected readonly lineThreadMarks = computed(() => {
         const marks = this.threadMarks();
@@ -731,6 +742,125 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     /** A thread's open composers, kept here because a virtualized thread is destroyed when it scrolls away. */
     protected readonly drafts = new Map<string, DiffThreadDraft>();
+
+    /** The thread being started: where it points, and the stand-in that places its composer. Gone with a new diff. */
+    protected readonly newThread = linkedSignal<readonly DiffRow[], NewThread | null>({ source: this.rows, computation: () => null });
+    /** The new thread's text, kept while its composer scrolls out of a virtualized body and back. */
+    protected readonly newThreadText = signal('');
+    /** Where the new thread points, for its composer's name: "New comment on new lines 8–10". */
+    protected readonly newThreadLabel = computed(() => {
+        const anchor = this.newThread()?.anchor;
+        if (!anchor) return '';
+        const t = this.t();
+        return interpolate(t.newThreadOn, { lines: anchorLabel(t, anchor) });
+    });
+    /** The "Comment" button beside a selection: what the selection anchors and where the button sits. */
+    protected readonly selectionComment = signal<SelectionComment | null>(null);
+    /** The row a tap on a touch screen chose, by line id, so its "+" shows. */
+    protected readonly armedLine = linkedSignal<readonly DiffRow[], string | null>({ source: this.rows, computation: () => null });
+    private readonly selectionPopover = viewChild<ElementRef<HTMLElement>>('selectionPopover');
+    /** The selection's button lives in the top layer, above whatever clips the viewer. */
+    protected readonly showSelectionPopover = effect(() => {
+        const popover = this.selectionPopover()?.nativeElement;
+        // Optional call: jsdom, where a consumer's tests run, has no popover API.
+        if (popover?.isConnected && !popover.matches(':popover-open')) popover.showPopover?.();
+    });
+    /** While the selection's button shows, a scroll anywhere moves it with the text. */
+    protected readonly followSelection = effect((onCleanup) => {
+        if (!this.selectionComment()) return;
+        const follow = (): void => this.onSelectionChange();
+        document.addEventListener('scroll', follow, { capture: true, passive: true });
+        onCleanup(() => document.removeEventListener('scroll', follow, { capture: true }));
+    });
+
+    /**
+     * Open the composer for a new thread on `range`, below its last line, and focus it. The text
+     * comes from the diff. Text typed for an earlier new thread moves with it. Does nothing when
+     * the reader may not write or the diff does not hold every line of the range.
+     */
+    startThread(range: DiffAnchorRange): void {
+        const anchor = this.canWrite() ? anchorOf(this.result().rows, range) : null;
+        if (!anchor) return;
+        const thread: DiffThread = { id: NEW_THREAD_LINE, anchor, state: 'open', messages: [] };
+        this.newThread.set({ anchor, thread });
+        this.selectionComment.set(null);
+        const ticket = ++this.navigation;
+        const lineIndex = this.lines().findIndex((line) => line.id === NEW_THREAD_LINE);
+        // After the render: a composer that moves to another line loses focus as its element moves.
+        afterNextRender(() => this.landWhenRendered(ticket, lineIndex, FOCUS_ATTEMPTS, () => this.focusNewThread(), () => this.newThread()?.thread === thread), {
+            injector: this.injector,
+        });
+    }
+
+    /** The "+" of a line: a new thread on that whole line. */
+    protected commentOnLine(at: DiffLineAt): void {
+        this.startThread({ side: at.side, startLine: at.line, endLine: at.line });
+    }
+
+    /** The selection's "Comment": a new thread on exactly the selected text. */
+    protected commentOnSelection(range: DiffAnchorRange): void {
+        document.getSelection()?.removeAllRanges();
+        this.startThread(range);
+    }
+
+    /** Post the new thread: the app adds it to `[threads]`; agents it mentions are asked to answer. */
+    protected createThread(submit: DiffComposerSubmit): void {
+        const fresh = this.newThread();
+        const message = fresh ? this.draftMessage(submit.body, { mentions: submit.mentions }) : null;
+        if (!fresh || !message) return;
+        this.threadCreate.emit({ anchor: fresh.anchor, message });
+        this.requestAgents(undefined, fresh.anchor, message, []);
+        this.closeNewThread();
+    }
+
+    /** Close the new thread's composer (it held focus: it was posted or cancelled); focus goes back to the body, not the page. */
+    protected closeNewThread(): void {
+        this.newThread.set(null);
+        this.newThreadText.set('');
+        afterNextRender(() => this.focusBody(), { injector: this.injector });
+    }
+
+    /** Focus the new thread's text field; `false` when it is not rendered yet. */
+    private focusNewThread(): boolean {
+        const field = this.element.nativeElement.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"] textarea');
+        field?.focus({ preventScroll: true });
+        // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
+        field?.scrollIntoView?.({ block: 'nearest' });
+        return field !== null;
+    }
+
+    /** Show the "Comment" button beside a selection of code the reader may comment on, else hide it. */
+    protected onSelectionChange(): void {
+        const found = this.canWrite() ? this.selectedRange() : null;
+        const current = this.selectionComment();
+        if (found === null && current === null) return;
+        this.selectionComment.set(found);
+    }
+
+    /** What the document's selection anchors in this body, and where its end is on screen; `null` when not code here. */
+    private selectedRange(): SelectionComment | null {
+        const selection = document.getSelection();
+        const body = this.bodyRef()?.nativeElement;
+        if (!selection || selection.rangeCount === 0 || selection.isCollapsed || !body) return null;
+        // Only this body's code lines count: text in a thread or outside the viewer anchors nothing.
+        const ranges = Array.from({ length: selection.rangeCount }, (...[, i]) => selection.getRangeAt(i));
+        const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
+        const range = selectionAnchor(ranges, body, column);
+        const end = ranges.at(-1)?.getClientRects();
+        const rect = end?.item(end.length - 1);
+        if (!range || !rect) return null;
+        const rtl = getComputedStyle(body).direction === 'rtl';
+        // Kept on screen: the button is about 6rem wide, and sits after the selection's end.
+        const left = rtl ? Math.max(rect.left, SELECTION_BUTTON_ROOM) : Math.min(rect.right, globalThis.innerWidth - SELECTION_BUTTON_ROOM);
+        return { range, top: rect.bottom + 4, left, rtl };
+    }
+
+    /** On a touch screen a tap chooses a row, so its "+" shows: there is no hover to reveal it. */
+    protected onBodyPointerUp(event: PointerEvent): void {
+        if (event.pointerType !== 'touch' || !(event.target instanceof Element)) return;
+        if (event.target.closest('button, a, input, textarea, select, [data-slot="diff-viewer-thread-line"]')) return;
+        this.armedLine.set(event.target.closest<HTMLElement>('[data-slot="diff-viewer-row"]')?.dataset['line'] ?? null);
+    }
 
     /**
      * The width the body shows lines in: its scroll container's, less a vertical scrollbar. An
@@ -1293,10 +1423,15 @@ export class DiffViewerComponent implements DiffViewerHost {
         const order = this.threadOrder();
         if (order.length === 0) {
             this.status.set(this.t().threadsNone);
-            this.element.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]')?.focus();
+            this.focusBody();
             return;
         }
         this.goToThread(this.nearPlace(this.placeOf(held), 1));
+    }
+
+    /** Focus the body's scroll region, where the keyboard reads the diff from. */
+    private focusBody(): void {
+        this.element.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]')?.focus();
     }
 
     /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
@@ -1414,6 +1549,27 @@ function acceptBlock(
     if (newText === null) return 'no-text';
     if (thread.anchor.side === 'old') return 'old-side';
     return patched() === undefined ? 'stale' : null;
+}
+
+/** Room kept between the selection's button and the viewport's edge, in px. */
+const SELECTION_BUTTON_ROOM = 104;
+
+/** The line id of the new thread's composer, and the id of the thread standing in for it. */
+const NEW_THREAD_LINE = 'new-thread';
+
+/** The thread being started, and the stand-in thread that places its composer among the lines. */
+interface NewThread {
+    readonly anchor: DiffAnchor;
+    readonly thread: DiffThread;
+}
+
+/** The "Comment" button beside a selection: what it anchors, and the viewport point at the selection's end. */
+interface SelectionComment {
+    readonly range: DiffAnchorRange;
+    readonly top: number;
+    readonly left: number;
+    /** The body reads right to left: the button sits to the left of that point. */
+    readonly rtl: boolean;
 }
 
 /** Where a thread renders, as a key that sorts in render order (see `DiffViewerComponent.placeOf`). */
