@@ -75,6 +75,31 @@ export function collapsedGaps(
     return gaps;
 }
 
+/**
+ * The expansions of `runs` that keep open every row the reader had opened of `before`. A
+ * thread coming or going pins or frees a row, which splits or joins runs: what was read must not
+ * fold back. A run is opened from each end as far as rows were showing; one with no row hidden
+ * before is opened whole.
+ */
+export function carryExpansions(
+    before: readonly UnchangedRun[],
+    opened: ReadonlyMap<number, GapExpansion>,
+    rowCount: number,
+    runs: readonly UnchangedRun[],
+): Map<number, GapExpansion> {
+    const hiddenBefore = collapsedGaps(before, rowCount, opened);
+    const carried = new Map<number, GapExpansion>();
+    for (const run of runs) {
+        const hidden = hiddenBefore.filter((gap) => gap.start < run.end && gap.end > run.start);
+        const first = hidden.at(0);
+        const last = hidden.at(-1);
+        const top = first ? Math.max(first.start - run.start, 0) : run.end - run.start;
+        const bottom = last ? Math.max(run.end - last.end, 0) : 0;
+        if (top > 0 || bottom > 0) carried.set(run.start, { top, bottom });
+    }
+    return carried;
+}
+
 /** The index of the change block each block's first row starts, keyed by row index. */
 export function changeStarts(rows: readonly DiffRow[]): ReadonlyMap<number, number> {
     return new Map(changeBlocks(rows).map((block, index) => [block.start, index]));

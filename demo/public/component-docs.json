@@ -7136,6 +7136,12 @@
               "default": "''"
             },
             {
+              "name": "focusOnOpen",
+              "type": "boolean",
+              "description": "Take focus when it opens: off when it comes back with a kept draft as its thread scrolls into view.",
+              "default": "true"
+            },
+            {
               "name": "label",
               "type": "string",
               "description": "The accessible name of the text field.",
@@ -7162,7 +7168,7 @@
             {
               "name": "value",
               "type": "string",
-              "description": "The text it opens with: an edited message's body, or empty.",
+              "description": "The text: what it opens with (an edited message's body, a kept draft, or empty) and what the reader types.",
               "default": "''"
             }
           ],
@@ -7176,6 +7182,12 @@
               "name": "submitted",
               "type": "DiffComposerSubmit",
               "description": "Posted: the text, trimmed, never empty."
+            },
+            {
+              "name": "value",
+              "type": "string",
+              "description": "The text: what it opens with (an edited message's body, a kept draft, or empty) and what the reader types.",
+              "default": "''"
             }
           ],
           "methods": []
@@ -7316,10 +7328,22 @@
               "default": "''"
             },
             {
+              "name": "draft",
+              "type": "string | null",
+              "description": "The editor's kept text, or `null` to open on the body.",
+              "default": "null"
+            },
+            {
               "name": "editing",
               "type": "boolean",
               "description": "The message is open in the editor.",
               "default": "false"
+            },
+            {
+              "name": "focusEdit",
+              "type": "boolean",
+              "description": "The editor takes focus when it opens.",
+              "default": "true"
             },
             {
               "name": "markdown",
@@ -7334,6 +7358,12 @@
               "required": true
             },
             {
+              "name": "now",
+              "type": "unknown",
+              "description": "The time the message is dated against.",
+              "default": "Date.now()"
+            },
+            {
               "name": "own",
               "type": "boolean",
               "description": "The reader wrote this message, so may edit or delete it.",
@@ -7342,7 +7372,7 @@
             {
               "name": "suggestionState",
               "type": "DiffSuggestionView | null",
-              "description": "Where this message's suggestion stands: `active` (the thread's actionable one), `revised` (an open one a later suggestion replaced), `accepted` or `declined`; `null` without one.",
+              "description": "Where this message's suggestion stands: `active` (the thread's actionable one), `revised` (an open one a later suggestion replaced), `pending` (still being written), `accepted` or `declined`; `null` without one.",
               "default": "null"
             },
             {
@@ -7353,6 +7383,11 @@
             }
           ],
           "outputs": [
+            {
+              "name": "draftChange",
+              "type": "string",
+              "description": "The reader typed in the editor."
+            },
             {
               "name": "editCancelled",
               "type": "void",
@@ -7496,10 +7531,22 @@
               "default": "false"
             },
             {
+              "name": "drafts",
+              "type": "Map<string, DiffThreadDraft>",
+              "description": "Open composers by thread id, kept by the viewer so they outlive this component.",
+              "default": "new Map()"
+            },
+            {
               "name": "markdown",
               "type": "Type<unknown> | null",
               "description": "The component rendering markdown bodies, or `null` for plain text.",
               "default": "null"
+            },
+            {
+              "name": "now",
+              "type": "unknown",
+              "description": "The time messages are dated against.",
+              "default": "Date.now()"
             },
             {
               "name": "t",

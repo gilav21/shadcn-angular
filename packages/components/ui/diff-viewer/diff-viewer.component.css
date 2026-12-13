@@ -86,8 +86,8 @@
     position: sticky;
     inset-inline-start: 0;
     box-sizing: border-box;
-    /* The viewer's border box less its two borders: the width the body shows. */
-    width: min(100%, calc(var(--diff-viewport-width, 100%) - 2px));
+    /* The body's scroll container, less its vertical scrollbar: the width it shows. */
+    width: min(100%, var(--diff-viewport-width, 100%));
     min-width: 0;
 }
 

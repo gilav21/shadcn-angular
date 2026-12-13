@@ -63,6 +63,7 @@ import {
     type DiffViewerMode,
 } from './diff-viewer.types';
 import {
+    carryExpansions,
     changeStarts,
     collapsedGaps,
     EXPAND_STEP,
@@ -78,7 +79,7 @@ import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import { DiffViewerRowComponent } from './sub/diff-viewer-row.component';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
-import { DiffViewerThreadComponent, severityName } from './sub/diff-viewer-thread.component';
+import { DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
 
 /** Above this many rendered lines the body is virtualized; below it, a plain list has no measuring jitter. */
 const VIRTUALIZE_ABOVE = 1000;
@@ -319,10 +320,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         },
         { equal: (a, b) => a.length === b.length && a.every((row, i) => row === b[i]) },
     );
-    /**
-     * Compared by content: a new thread on a changed line pins a row no run holds, and must not
-     * fold back what the reader has expanded (a new runs array resets {@link expansions}).
-     */
+    /** Compared by content, so a thread on a changed line, which pins a row no run holds, changes nothing. */
     private readonly runs = computed(
         () => {
             const rows = this.result().rows;
@@ -331,13 +329,17 @@ export class DiffViewerComponent implements DiffViewerHost {
         { equal: sameRuns },
     );
     /**
-     * What the reader has opened of each unchanged run, keyed by the run's first row. Reset
-     * whenever the runs change (a new diff, `context` or `collapseUnchanged`): a precomputed
-     * `[diff]` keeps its result when `context` changes, and old keys would open the wrong rows.
+     * What the reader has opened of each unchanged run, keyed by the run's first row. A new diff,
+     * `context` or `collapseUnchanged` closes it all (a precomputed `[diff]` keeps its result
+     * when `context` changes, and old keys would open the wrong rows). A thread coming or going
+     * reshapes the runs too, but the reader is mid-read: every row that was showing stays showing.
      */
-    private readonly expansions = linkedSignal<readonly UnchangedRun[], ReadonlyMap<number, GapExpansion>>({
-        source: this.runs,
-        computation: () => new Map(),
+    private readonly expansions = linkedSignal<ExpansionSource, ReadonlyMap<number, GapExpansion>>({
+        source: () => ({ runs: this.runs(), rows: this.result().rows, layout: `${this.collapseUnchanged()}|${wholeCount(this.context(), 3)}` }),
+        computation: (source, previous) =>
+            previous?.source.rows === source.rows && previous.source.layout === source.layout
+                ? carryExpansions(previous.source.runs, previous.value, source.rows.length, source.runs)
+                : new Map(),
     });
     private readonly gaps = computed(() => collapsedGaps(this.runs(), this.result().rows.length, this.expansions()));
     /** The change index of each change block's first row, keyed by row index. */
@@ -643,9 +645,38 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Says, in dev mode, that writing needs a reader: `commentable` without `currentUser` shows no composer. */
     protected readonly warnNoUser = effect(() => {
-        if (isDevMode() && this.commentable() && this.currentUser() === undefined) {
-            console.error('[diff-viewer] `commentable` needs `currentUser`, the author of what the reader posts.');
+        // An app that loads its user asynchronously passes none at first: say it once.
+        if (isDevMode() && !this.warnedNoUser && this.commentable() && this.currentUser() === undefined) {
+            this.warnedNoUser = true;
+            console.error('[diff-viewer] writing stays hidden until `currentUser` is set: `commentable` needs the author of what the reader posts.');
         }
+    });
+    private warnedNoUser = false;
+
+    /** The time messages are dated against, moved on every minute so "2 minutes ago" keeps up. */
+    protected readonly now = signal(Date.now());
+    /** A thread's open composers, kept here because a virtualized thread is destroyed when it scrolls away. */
+    protected readonly drafts = new Map<string, DiffThreadDraft>();
+
+    /**
+     * The width the body shows lines in: its scroll container's, less a vertical scrollbar. An
+     * inline thread is this wide, so its end never slides under the scrollbar.
+     */
+    protected readonly scrollportWidth = signal<number | null>(null);
+    protected readonly watchScrollport = effect((onCleanup) => {
+        const body = this.bodyRef()?.nativeElement;
+        this.virtualScroll();
+        if (!body || typeof ResizeObserver !== 'function') return;
+        const port = body.querySelector<HTMLElement>('[data-slot="virtual-scroll"]') ?? body;
+        const measure = (): void => this.scrollportWidth.set(port.clientWidth);
+        // Measured once the body has laid out, not on the observer's first callback, which comes a frame late.
+        const first = afterNextRender(measure, { injector: this.injector });
+        const observer = new ResizeObserver(measure);
+        observer.observe(port);
+        onCleanup(() => {
+            first.destroy();
+            observer.disconnect();
+        });
     });
 
     /** Says once, in dev mode, that the texts are ignored when a diff is given. */
@@ -669,6 +700,10 @@ export class DiffViewerComponent implements DiffViewerHost {
     constructor() {
         const destroyRef = inject(DestroyRef);
         destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
+        const clock = setInterval(() => {
+            if (this.threads().length > 0) this.now.set(Date.now());
+        }, 60_000);
+        destroyRef.onDestroy(() => clearInterval(clock));
         afterNextRender(() => {
             // Measured now, not on the first observer callback, so a narrow host never paints a split frame.
             // Both reads are the untransformed border box, so the first frame and the observer agree.
@@ -869,6 +904,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const suggestion = activeSuggestion(thread);
         const agents = threadAgents(thread, shared.known);
         let patched: { text: string | undefined } | null = null;
+        let blocked: { value: DiffAcceptBlock | null } | null = null;
         // Applied on first read only: a thread without its Accept button on screen never patches the file.
         const suggestedText = (): string | undefined => {
             patched ??= { text: suggestion && shared.newText !== null ? applySuggestion(shared.newText, thread) : undefined };
@@ -882,7 +918,10 @@ export class DiffViewerComponent implements DiffViewerHost {
             get suggestedText() {
                 return suggestedText();
             },
-            acceptBlock: acceptBlock(thread, suggestion, shared.newText, suggestedText),
+            get acceptBlock() {
+                blocked ??= { value: acceptBlock(thread, suggestion, shared.newText, suggestedText) };
+                return blocked.value;
+            },
             canWrite: shared.canWrite,
             currentUser: shared.currentUser,
             reply: (body, options) => this.postReply(thread, agents, body, options),
@@ -1121,6 +1160,13 @@ function foldAfter(now: FoldInputs, before: FoldInputs | undefined): boolean {
 }
 
 /** Unchanged runs with the same bounds, in order. */
+/** What {@link DiffViewerComponent.expansions} follows: the runs, the rows they index, and the settings that shape them. */
+interface ExpansionSource {
+    readonly runs: readonly UnchangedRun[];
+    readonly rows: readonly DiffRow[];
+    readonly layout: string;
+}
+
 function sameRuns(a: readonly UnchangedRun[], b: readonly UnchangedRun[]): boolean {
     return a.length === b.length && a.every((run, i) => run.start === b[i].start && run.end === b[i].end);
 }

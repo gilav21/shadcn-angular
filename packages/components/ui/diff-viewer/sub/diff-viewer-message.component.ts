@@ -57,11 +57,18 @@ export class DiffViewerMessageComponent {
     readonly own = input(false);
     /** The message is open in the editor. */
     readonly editing = input(false);
+    /** The editor's kept text, or `null` to open on the body. */
+    readonly draft = input<string | null>(null);
+    /** The editor takes focus when it opens. */
+    readonly focusEdit = input(true);
+    /** The time the message is dated against. */
+    readonly now = input(Date.now());
     /** The anchor of the thread, which a suggestion replaces. */
     readonly anchor = input<DiffAnchor | null>(null);
     /**
      * Where this message's suggestion stands: `active` (the thread's actionable one), `revised`
-     * (an open one a later suggestion replaced), `accepted` or `declined`; `null` without one.
+     * (an open one a later suggestion replaced), `pending` (still being written), `accepted` or
+     * `declined`; `null` without one.
      */
     readonly suggestionState = input<DiffSuggestionView | null>(null);
 
@@ -73,6 +80,8 @@ export class DiffViewerMessageComponent {
     readonly edited = output<string>();
     /** The edit was cancelled. */
     readonly editCancelled = output<void>();
+    /** The reader typed in the editor. */
+    readonly draftChange = output<string>();
     /** Delete was pressed. */
     readonly removed = output<void>();
 
@@ -111,7 +120,7 @@ export class DiffViewerMessageComponent {
         return [t.agent, author.agent?.product, author.agent?.model].filter(Boolean).join(' · ');
     });
 
-    protected readonly time = computed(() => relativeTime(this.message().createdAt, this.t().code, Date.now()));
+    protected readonly time = computed(() => relativeTime(this.message().createdAt, this.t().code, this.now()));
 
     protected readonly replying = computed(() => interpolate(this.t().replying, { name: this.message().author.name }));
 
@@ -122,7 +131,7 @@ export class DiffViewerMessageComponent {
 }
 
 /** How a message's suggestion shows. */
-export type DiffSuggestionView = 'active' | 'revised' | 'accepted' | 'declined';
+export type DiffSuggestionView = 'active' | 'revised' | 'pending' | 'accepted' | 'declined';
 
 /**
  * The lines a suggestion takes out and puts in. A line anchor swaps whole lines; a column anchor

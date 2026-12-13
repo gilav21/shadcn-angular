@@ -19,7 +19,9 @@
     <ui-diff-viewer-composer
       class="mt-1"
       [t]="t()"
-      [value]="msg.body"
+      [value]="draft() ?? msg.body"
+      [focusOnOpen]="focusEdit()"
+      (valueChange)="draftChange.emit($event)"
       [label]="t().editLabel"
       [submitLabel]="t().save"
       (submitted)="edited.emit($event.body)"

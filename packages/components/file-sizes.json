@@ -1994,11 +1994,11 @@
       "lines": 519
     },
     "diff-viewer/diff-viewer.component.css": {
-      "bytes": 4763,
+      "bytes": 4757,
       "lines": 117
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 11493,
+      "bytes": 11531,
       "lines": 257
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
@@ -2006,8 +2006,8 @@
       "lines": 973
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 62578,
-      "lines": 1268
+      "bytes": 65184,
+      "lines": 1314
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2030,8 +2030,8 @@
       "lines": 415
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 40515,
-      "lines": 718
+      "bytes": 46220,
+      "lines": 811
     },
     "diff-viewer/diff-viewer.stories.ts": {
       "bytes": 10694,
@@ -2042,8 +2042,8 @@
       "lines": 267
     },
     "diff-viewer/diff-viewer.utils.ts": {
-      "bytes": 7610,
-      "lines": 183
+      "bytes": 8712,
+      "lines": 208
     },
     "diff-viewer/index.ts": {
       "bytes": 688,
@@ -2066,8 +2066,8 @@
       "lines": 85
     },
     "diff-viewer/sub/diff-viewer-composer.component.ts": {
-      "bytes": 3652,
-      "lines": 96
+      "bytes": 3831,
+      "lines": 99
     },
     "diff-viewer/sub/diff-viewer-find.component.ts": {
       "bytes": 6802,
@@ -2086,12 +2086,12 @@
       "lines": 51
     },
     "diff-viewer/sub/diff-viewer-message.component.html": {
-      "bytes": 4292,
-      "lines": 77
+      "bytes": 4384,
+      "lines": 79
     },
     "diff-viewer/sub/diff-viewer-message.component.ts": {
-      "bytes": 7266,
-      "lines": 159
+      "bytes": 7696,
+      "lines": 168
     },
     "diff-viewer/sub/diff-viewer-row.component.css": {
       "bytes": 4346,
@@ -2110,12 +2110,12 @@
       "lines": 102
     },
     "diff-viewer/sub/diff-viewer-thread.component.html": {
-      "bytes": 5532,
-      "lines": 112
+      "bytes": 5781,
+      "lines": 118
     },
     "diff-viewer/sub/diff-viewer-thread.component.ts": {
-      "bytes": 10997,
-      "lines": 246
+      "bytes": 13422,
+      "lines": 307
     },
     "dock/dock.component.browser.spec.ts": {
       "bytes": 9407,

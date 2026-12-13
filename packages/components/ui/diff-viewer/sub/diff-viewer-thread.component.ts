@@ -10,6 +10,7 @@ import {
     effect,
     linkedSignal,
     signal,
+    type OnInit,
     type TemplateRef,
     type Type,
 } from '@angular/core';
@@ -48,7 +49,7 @@ import { DiffViewerMessageComponent, type DiffSuggestionView } from './diff-view
         '(focusout)': 'onFocusOut($event)',
     },
 })
-export class DiffViewerThreadComponent {
+export class DiffViewerThreadComponent implements OnInit {
     /** The thread and its actions, as the viewer builds them. */
     readonly context = input.required<DiffThreadContext>();
     /** The resolved locale dictionary of the viewer. */
@@ -105,12 +106,36 @@ export class DiffViewerThreadComponent {
 
     protected readonly classes = computed(() => cn('diff-thread block min-w-0', this.class()));
 
+    /** Open composers by thread id, kept by the viewer so they outlive this component. */
+    readonly drafts = input<Map<string, DiffThreadDraft>>(new Map());
+    /** The time messages are dated against. */
+    readonly now = input(Date.now());
+
     /** The reply composer is open. */
     protected readonly replying = signal(false);
     /** The message the open reply answers, or `null` for the thread as a whole. */
     protected readonly replyTarget = signal<DiffMessage | null>(null);
     /** The id of the reader's message open in the editor. */
     protected readonly editing = signal<string | null>(null);
+    protected readonly replyText = signal('');
+    /** The editor's text once the reader types, `null` while it shows the body. */
+    protected readonly editText = signal<string | null>(null);
+    /** A composer takes focus when the reader opens it, not when it comes back with a kept draft. */
+    protected readonly focusComposer = signal(true);
+
+    /** Keep what is open and typed, for when a virtualized body destroys this thread and builds it again. */
+    protected readonly keepDraft = effect(() => {
+        const id = this.context().thread.id;
+        const draft: DiffThreadDraft = {
+            replying: this.replying(),
+            replyTo: this.replyTarget()?.id ?? null,
+            replyText: this.replyText(),
+            editing: this.editing(),
+            editText: this.editText(),
+        };
+        if (draft.replying || draft.editing !== null) this.drafts().set(id, draft);
+        else this.drafts().delete(id);
+    });
 
     protected readonly replyTargetLabel = computed(() => {
         const target = this.replyTarget();
@@ -120,10 +145,8 @@ export class DiffViewerThreadComponent {
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
 
-    /** Focus is in the thread: set on focus in, cleared when it moves to another element. */
+    /** Focus is in the thread: set on focus in, cleared when the reader moves it elsewhere. */
     private holdsFocus = false;
-    /** The control that lost focus to nowhere: removed by a re-render, or the window lost focus. */
-    private lostFrom: Element | null = null;
 
     /**
      * The app answers an action with new threads, which can remove the pressed control (Resolve
@@ -135,21 +158,39 @@ export class DiffViewerThreadComponent {
         afterNextRender(() => this.restoreFocus(), { injector: this.injector });
     });
 
+    ngOnInit(): void {
+        const draft = this.drafts().get(this.context().thread.id);
+        if (!draft) return;
+        this.focusComposer.set(false);
+        this.replying.set(draft.replying);
+        this.replyTarget.set(this.context().thread.messages.find((message) => message.id === draft.replyTo) ?? null);
+        this.replyText.set(draft.replyText);
+        this.editing.set(draft.editing);
+        this.editText.set(draft.editText);
+    }
+
     protected onFocusIn(): void {
         this.holdsFocus = true;
-        this.lostFrom = null;
     }
 
     protected onFocusOut(event: FocusEvent): void {
         const next = event.relatedTarget;
-        if (next === null) this.lostFrom = event.target instanceof Element ? event.target : null;
-        else if (next instanceof Node && !this.element.nativeElement.contains(next)) this.holdsFocus = false;
+        if (next instanceof Node && this.element.nativeElement.contains(next)) return;
+        const from = event.target;
+        if (next !== null || !(from instanceof Element)) {
+            this.holdsFocus = false;
+            return;
+        }
+        // Focus went nowhere: the reader clicked page text, or a re-render removed the focused
+        // control. Only the second leaves the thread its claim on focus.
+        queueMicrotask(() => {
+            if (from.isConnected) this.holdsFocus = false;
+        });
     }
 
     private restoreFocus(): void {
         const active = document.activeElement;
-        // A control still on the page lost focus to the window, not to this re-render: leave it.
-        if (!this.holdsFocus || this.lostFrom?.isConnected || (active !== null && active !== document.body)) return;
+        if (!this.holdsFocus || (active !== null && active !== document.body)) return;
         const root = this.element.nativeElement;
         const target = ['diff-viewer-resolve', 'diff-viewer-reopen', 'diff-viewer-thread-toggle', 'diff-viewer-reply']
             .map((slot) => root.querySelector<HTMLElement>(`[data-slot="${slot}"] button`))
@@ -162,6 +203,7 @@ export class DiffViewerThreadComponent {
         const suggestion = message.suggestion;
         if (!suggestion) return null;
         if (suggestion.state !== 'open') return suggestion.state;
+        if (message.status !== undefined && message.status !== 'sent') return 'pending';
         return message === this.context().suggestion ? 'active' : 'revised';
     }
 
@@ -178,8 +220,15 @@ export class DiffViewerThreadComponent {
     }
 
     protected openReply(target: DiffMessage | null): void {
+        this.focusComposer.set(true);
         this.replyTarget.set(target);
         this.replying.set(true);
+    }
+
+    protected startEdit(message: DiffMessage): void {
+        this.focusComposer.set(true);
+        this.editText.set(null);
+        this.editing.set(message.id);
     }
 
     /** Post the reply. Nothing shows in the thread until the app passes it back (D2). */
@@ -191,16 +240,19 @@ export class DiffViewerThreadComponent {
     protected closeReply(): void {
         this.replying.set(false);
         this.replyTarget.set(null);
+        this.replyText.set('');
         this.focusSlot('diff-viewer-reply');
     }
 
     protected saveEdit(message: DiffMessage, body: string): void {
-        if (body !== message.body) this.context().edit(message, body);
+        // The composer trims what it posts: an untouched body with a trailing newline is no edit.
+        if (body !== message.body.trim()) this.context().edit(message, body);
         this.closeEdit(message);
     }
 
     protected closeEdit(message: DiffMessage): void {
         this.editing.set(null);
+        this.editText.set(null);
         afterNextRender(
             () => this.element.nativeElement.querySelector<HTMLElement>(`[data-message="${message.id}"] [data-slot="diff-viewer-edit"] button`)?.focus(),
             { injector: this.injector },
@@ -213,6 +265,15 @@ export class DiffViewerThreadComponent {
             injector: this.injector,
         });
     }
+}
+
+/** A thread's open composers and their text. */
+export interface DiffThreadDraft {
+    readonly replying: boolean;
+    readonly replyTo: string | null;
+    readonly replyText: string;
+    readonly editing: string | null;
+    readonly editText: string | null;
 }
 
 /** "Person" or "Agent". */

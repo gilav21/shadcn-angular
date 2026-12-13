@@ -5,7 +5,7 @@
   [attr.dir]="dir()"
   [style.--diff-gutter-width]="gutterWidth()"
   [style.--diff-line-chars]="lineChars()"
-  [style.--diff-viewport-width.px]="hostWidth()"
+  [style.--diff-viewport-width.px]="scrollportWidth()"
 >
   @if (hasCustomHeader()) {
     <ng-content select="ui-diff-viewer-header" />
@@ -190,7 +190,7 @@
   @if (line.type === 'thread') {
     @if (threadContexts().get(line.thread); as context) {
       <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
-        <ui-diff-viewer-thread [context]="context" [t]="t()" [markdown]="markdownComponent()" [avatarTemplate]="avatarTemplate()" />
+        <ui-diff-viewer-thread [context]="context" [t]="t()" [markdown]="markdownComponent()" [avatarTemplate]="avatarTemplate()" [drafts]="drafts" [now]="now()" />
       </div>
     }
   } @else if (line.type === 'gap') {

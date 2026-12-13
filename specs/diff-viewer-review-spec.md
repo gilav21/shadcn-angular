@@ -619,3 +619,36 @@ variant's background, border and text.
 Tests: the existing tests gained one input class each, with no new test, except for the anchors cases. Mutation: 12 mutants,
 11 killed. The survivor is the message's `class` input, which the viewer never sets (it is a house
 convention, kept for projection in task 11).
+
+### 2026-12-13 — review after tasks 3–7, round 2 (implementation agent)
+
+`/code-review high` on 3ea0365d found 9 issues. All 9 were checked against the code, and all were real:
+
+1. A thread on an unchanged line pins its row and splits the run, so everything the reader had
+   opened folded back. Fixed: when only the threads reshape the runs, `carryExpansions` keeps
+   every row that was showing. A new diff, `context` or `collapseUnchanged` still closes it all,
+   as before.
+2. A virtualized thread that scrolls out of view is destroyed, and its open reply or edit was lost.
+   Fixed: the viewer keeps each thread's open composers and their text (`DiffThreadDraft`). A
+   composer that comes back with its thread does not take focus.
+3. A reader who clicked page text, after which an update removed the control they had left, got
+   focus pulled back into the thread. Fixed: focus lost to nowhere keeps the thread's claim only
+   when the control was removed.
+4. Each open suggestion was applied to the whole file while its context was built. Fixed:
+   `acceptBlock` is read lazily, like `suggestedText`. There is no test for this; it changes cost,
+   not output.
+5. A revised suggestion still being written (streaming) read "Revised below". Fixed: its state is
+   `pending`, with no label.
+6. The dev message about a missing `currentUser` repeated on every change, which wrongly flags an
+   app that loads its user asynchronously. Fixed: it is said once per viewer.
+7. Message times never moved on. Fixed: a clock in the viewer ticks every minute while there are
+   threads.
+8. Saving an untouched body that ends in a newline sent an edit. Fixed: the comparison uses the
+   trimmed body.
+9. An inline thread sized to the host could slide under a vertical scrollbar. Fixed: it takes the
+   scroll container's client width, measured once after render and then by a ResizeObserver.
+   Headless Chromium hides scrollbars, so the test narrows the body with a border, which has the
+   same effect.
+
+Tests: 3 added (clock, width, kept draft). The rest add an input class to existing tests.
+Mutation: 14 mutants, all killed.

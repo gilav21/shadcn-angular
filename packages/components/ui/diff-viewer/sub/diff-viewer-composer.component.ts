@@ -6,7 +6,7 @@ import {
     ElementRef,
     inject,
     input,
-    linkedSignal,
+    model,
     output,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
@@ -32,7 +32,7 @@ export interface DiffComposerSubmit {
     template: `
         <form class="grid gap-2" (submit)="submit($event)">
             <ui-textarea
-                [(value)]="text"
+                [(value)]="value"
                 [rows]="3"
                 [ariaLabel]="label()"
                 [placeholder]="placeholder()"
@@ -53,8 +53,10 @@ export interface DiffComposerSubmit {
 export class DiffViewerComposerComponent {
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
-    /** The text it opens with: an edited message's body, or empty. */
-    readonly value = input('');
+    /** The text: what it opens with (an edited message's body, a kept draft, or empty) and what the reader types. */
+    readonly value = model('');
+    /** Take focus when it opens: off when it comes back with a kept draft as its thread scrolls into view. */
+    readonly focusOnOpen = input(true);
     /** The accessible name of the text field. */
     readonly label = input.required<string>();
     /** Hint shown in the empty text field. */
@@ -69,19 +71,20 @@ export class DiffViewerComposerComponent {
     /** Cancel or Escape. */
     readonly cancelled = output<void>();
 
-    protected readonly text = linkedSignal(() => this.value());
-    protected readonly empty = computed(() => this.text().trim() === '');
+    protected readonly empty = computed(() => this.value().trim() === '');
     protected readonly classes = computed(() => cn('block min-w-0', this.class()));
 
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
 
     constructor() {
-        afterNextRender(() => this.element.nativeElement.querySelector('textarea')?.focus());
+        afterNextRender(() => {
+            if (this.focusOnOpen()) this.element.nativeElement.querySelector('textarea')?.focus();
+        });
     }
 
     protected submit(event: Event): void {
         event.preventDefault();
-        const body = this.text().trim();
+        const body = this.value().trim();
         if (body) this.submitted.emit({ body, mentions: [] });
     }
 

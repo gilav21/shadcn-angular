@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
 import { computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
@@ -224,7 +224,8 @@ describe('DiffViewerComponent review threads', () => {
         expect(sequence(root)).toContain(`${long[26].trim()} | ${long[26].trim()}`);
         expect(root.querySelectorAll('[data-slot="diff-viewer-collapsed"]')).toHaveLength(2);
 
-        // What the reader expanded stays expanded when a thread on a changed line comes in.
+        // What the reader expanded stays expanded when threads come in: on a changed line, and on
+        // an unchanged one inside what was opened, which splits the run.
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-expand"] button, button[data-slot="diff-viewer-expand"]')?.click();
         fixture.detectChanges();
         const expanded = sequence(root).filter((entry) => !entry.startsWith('#'));
@@ -232,7 +233,44 @@ describe('DiffViewerComponent review threads', () => {
         fixture.componentRef.setInput('threads', [onUnchanged, onChange]);
         fixture.detectChanges();
         expect(sequence(root).filter((entry) => !entry.startsWith('#'))).toEqual(expanded);
+        const inOpened: DiffThread = { ...PEOPLE, id: 'opened', anchor: { side: 'new', startLine: 12, endLine: 12, text: long[11] } };
+        fixture.componentRef.setInput('threads', [onUnchanged, onChange, inOpened]);
+        fixture.detectChanges();
+        expect(sequence(root).filter((entry) => !entry.startsWith('#'))).toEqual(expanded);
         expect(expanded.length).toBeGreaterThan(14);
+    });
+
+    it('dates messages relative to now, and keeps the dates current while the page stays open', () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: Date.parse('2026-12-13T08:01:10Z') });
+        try {
+            const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [PEOPLE] });
+            const root = fixture.nativeElement as HTMLElement;
+            const time = (): string | undefined => threadEl(root, 'people')?.querySelector('[data-slot="diff-viewer-time"]')?.textContent?.trim();
+            expect(time()).toBe('1 minute ago');
+            vi.advanceTimersByTime(3 * 60_000);
+            fixture.detectChanges();
+            expect(time()).toBe('4 minutes ago');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('sizes an inline thread to what the body shows: its client width, less a scrollbar or border', async () => {
+        // Headless Chromium hides scrollbars; a border narrows the client area the same way a classic scrollbar does.
+        const scrollbars = document.createElement('style');
+        scrollbars.textContent = '[data-slot="diff-viewer-body"] { border-inline: 10px solid; }';
+        document.head.append(scrollbars);
+        onTestFinished(() => scrollbars.remove());
+        const wide = `\n// ${'a long trailing comment '.repeat(30)}`;
+        const fixture = create({ oldText: CART_OLD + wide, newText: CART_NEW + wide, threads: [DISCOUNT], mode: 'unified' });
+        await settled(fixture);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]');
+        expect((body?.offsetWidth ?? 0) - (body?.clientWidth ?? 0)).toBe(20);
+        expect(body?.scrollWidth).toBeGreaterThan(body?.clientWidth ?? 0);
+        expect(root.querySelector('.diff-thread-line')?.getBoundingClientRect().width).toBe(body?.clientWidth);
     });
 
     /** T-8 */
@@ -509,11 +547,11 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         expect(document.activeElement).toBe(threadEl(root, 'people')?.querySelector('[data-slot="diff-viewer-thread-toggle"] button'));
         // The reader clicks away onto page text: later updates leave focus where the reader put it.
         (document.activeElement as HTMLElement).blur();
-        fixture.componentInstance.threads.set(fixture.componentInstance.threads().map((thread) => ({ ...thread })));
+        await settled(fixture);
+        // ...even an update that removes the control the reader left (reopened, the Show button goes).
+        fixture.componentInstance.threads.set(REVIEW);
         await settled(fixture);
         expect(document.activeElement).toBe(document.body);
-        fixture.componentInstance.threads.set(REVIEW);
-        fixture.detectChanges();
         press(fixture, threadEl(root, 'clear'), 'diff-viewer-thread-toggle');
         press(fixture, threadEl(root, 'clear'), 'diff-viewer-reopen');
         expect(events().map(([name, event]) => [name, (event as DiffThreadResolveEvent).thread.id, (event as DiffThreadResolveEvent).state])).toEqual([
@@ -525,6 +563,10 @@ describe('DiffViewerComponent review actions (controlled)', () => {
     /** T-6 */
     it('edits and deletes only the reader\'s own messages', async () => {
         const { fixture, root, events } = app();
+        // Bodies from an API often end in a newline.
+        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, body: 'Good catch, applying it.\n' } : m));
+        fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: withNewline }]);
+        fixture.detectChanges();
         const thread = threadEl(root, 'discount');
         const editable = Array.from(thread?.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-message"]') ?? [])
             .filter((msg) => msg.querySelector('[data-slot="diff-viewer-edit"]'))
@@ -533,7 +575,12 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         const own = thread?.querySelector('[data-message="d4"]');
         press(fixture, own, 'diff-viewer-edit');
         await settled(fixture);
-        expect(own?.querySelector('textarea')?.value).toBe('Good catch, applying it.');
+        expect(own?.querySelector('textarea')?.value).toBe('Good catch, applying it.\n');
+        // Saved untouched: no edit.
+        own?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        fixture.detectChanges();
+        press(fixture, own, 'diff-viewer-edit');
+        await settled(fixture);
         write(fixture, own, 'Good catch, applied in 3f2c.');
         await settled(fixture);
         // The editor closes: focus goes back to the message's Edit button.
@@ -544,6 +591,43 @@ describe('DiffViewerComponent review actions (controlled)', () => {
             ['messageDelete', 'd4', undefined],
         ]);
         expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it.');
+    });
+
+    it('keeps an open reply and its text when a virtualized thread scrolls away and back, without taking focus', async () => {
+        const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
+        const changed = long.map((line, i) => (i === 2 ? 'export const setting2 = 20;' : line));
+        const virtualThread: DiffThread = { ...PEOPLE, id: 'virtual', anchor: { side: 'new', startLine: 3, endLine: 3, text: changed[2] } };
+        const fixture = create({
+            oldText: long.join('\n'),
+            newText: changed.join('\n'),
+            collapseUnchanged: false,
+            threads: [virtualThread],
+            commentable: true,
+            currentUser: GIL,
+        });
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        press(fixture, threadEl(root, 'virtual'), 'diff-viewer-reply');
+        const field = threadEl(root, 'virtual')?.querySelector('textarea');
+        if (!field) throw new Error('no composer');
+        field.value = 'Half a thought';
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        const port = root.querySelector<HTMLElement>('[data-slot="virtual-scroll"]');
+        const scrollTo = async (top: number): Promise<void> => {
+            port?.scrollTo({ top });
+            port?.dispatchEvent(new Event('scroll'));
+            for (let frame = 0; frame < 3; frame++) {
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+                await settled(fixture);
+            }
+        };
+        await scrollTo(port?.scrollHeight ?? 0);
+        expect(threadEl(root, 'virtual')).toBeNull();
+        (document.activeElement as HTMLElement | null)?.blur();
+        await scrollTo(0);
+        expect(threadEl(root, 'virtual')?.querySelector('textarea')?.value).toBe('Half a thought');
+        expect(document.activeElement).toBe(document.body);
     });
 
     it('offers no writing without commentable or without a reader', () => {
@@ -558,7 +642,13 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         fixture.componentInstance.user.set(undefined);
         fixture.detectChanges();
         expect(writable()).toBe(0);
-        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('`commentable` needs `currentUser`'));
+        // Once: an app loading its user asynchronously is not told again on every change.
+        fixture.componentInstance.commentable.set(false);
+        fixture.detectChanges();
+        fixture.componentInstance.commentable.set(true);
+        fixture.detectChanges();
+        expect(console.error).toHaveBeenCalledOnce();
+        expect(console.error).toHaveBeenCalledWith(expect.stringContaining('`commentable` needs the author'));
     });
 });
 
@@ -648,13 +738,16 @@ describe('DiffViewerComponent suggestions', () => {
             messages: [
                 ...DISCOUNT.messages,
                 message('d5', BOT, 'Or keep it in range both ways.', { suggestion: { text: '* (1 - Math.max(0, Math.min(line.discount, 1)))', state: 'open' } }),
+                // A further revision still being written: not actionable, and not "revised" either.
+                message('d6', GEMINI, 'Or round it too', { status: 'streaming', suggestion: { text: '* (1 - Math.round(', state: 'open' } }),
             ],
         };
         fixture.componentInstance.threads.set([revised]);
         fixture.detectChanges();
         const thread = threadEl(root, 'discount');
         const state = (id: string): string | undefined => thread?.querySelector<HTMLElement>(`[data-message="${id}"] [data-slot="diff-viewer-suggestion"]`)?.dataset['state'];
-        expect([state('d1'), state('d5')]).toEqual(['revised', 'active']);
+        expect([state('d1'), state('d5'), state('d6')]).toEqual(['revised', 'active', 'pending']);
+        expect(thread?.querySelector('[data-message="d6"] [data-slot="diff-viewer-suggestion-state"]')).toBeNull();
         expect(thread?.querySelector('[data-message="d1"] [data-slot="diff-viewer-suggestion-state"]')?.textContent).toContain('Revised below');
         press(fixture, thread, 'diff-viewer-accept');
         expect((events()[0][1] as DiffSuggestionAcceptEvent).message.id).toBe('d5');
