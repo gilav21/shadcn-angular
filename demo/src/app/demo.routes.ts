@@ -182,6 +182,7 @@ export const DEMO_ROUTES: Routes = [
   },
 
   { path: 'diff-viewer', loadComponent: () => import('./demos/data-display/diff-viewer-demo.component').then(m => m.DiffViewerDemoComponent) },
+  { path: 'form-renderer', loadComponent: () => import('./demos/inputs/form-renderer-demo.component').then(m => m.FormRendererDemoComponent) },
 
   // Wildcard
   { path: '**', redirectTo: '' },

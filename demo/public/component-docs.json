@@ -8681,6 +8681,295 @@
       ]
     },
     {
+      "name": "form-renderer",
+      "description": "Renders a JSON form schema as a working form: library controls per field type, validation, conditional fields, sections and steps.",
+      "category": "form",
+      "install": "npx @gilav21/shadcn-angular@latest add form-renderer",
+      "importStatement": "import { FormRendererComponent } from '@/components/ui/form-renderer';",
+      "selector": "ui-form-renderer",
+      "dependencies": [
+        "button",
+        "checkbox",
+        "chip-list",
+        "color-picker",
+        "component-outlet",
+        "currency-input",
+        "date-picker",
+        "duration-input",
+        "field",
+        "file-upload",
+        "input",
+        "input-otp",
+        "number-input",
+        "phone-input",
+        "radio-group",
+        "rating",
+        "select",
+        "separator",
+        "signature-pad",
+        "slider",
+        "stepper",
+        "switch",
+        "textarea",
+        "time-picker",
+        "toggle-group"
+      ],
+      "npmDependencies": [],
+      "snippet": null,
+      "snippetSkipReason": "required input `schema: FormSchema` needs application data",
+      "demoRoute": "form-renderer",
+      "demoFile": "demo/src/app/demos/inputs/form-renderer-demo.component.ts",
+      "api": [
+        {
+          "className": "FormRendererComponent",
+          "file": "packages/components/ui/form-renderer/form-renderer.component.ts",
+          "kind": "component",
+          "selector": "ui-form-renderer",
+          "description": "Renders a {@link FormSchema} with the library's own controls, owns the form's value and validation, and emits the submission. ```html <ui-form-renderer [schema]=\"schema\" [(value)]=\"answers\" (formSubmit)=\"save($event)\" /> ``` `value` is a `model()`, which makes the renderer a Signal Forms `FormValueControl` without importing `@angular/forms/signals`.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes for the `<form>`.",
+              "default": "''"
+            },
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "description": "Disables every control.",
+              "default": "false"
+            },
+            {
+              "name": "fieldTypes",
+              "type": "readonly FormFieldTypeDefinition[]",
+              "description": "Custom field types, rendered through `UiComponentOutletDirective`.",
+              "default": "NO_FIELD_TYPES"
+            },
+            {
+              "name": "keepHiddenValues",
+              "type": "boolean",
+              "description": "Submit hidden fields' values too, instead of only the visible fields'.",
+              "default": "false"
+            },
+            {
+              "name": "locale",
+              "type": "LocaleInput<FormRendererLocale>",
+              "description": "The renderer's words, and the language `LocalizedText` in the schema resolves to. RTL locales mirror the form."
+            },
+            {
+              "name": "schema",
+              "type": "FormSchema",
+              "description": "The form to render. A schema with mistakes shows the dev panel listing them instead of the form. A new schema object is a new form, even when equal: a stepped form returns to its first step and fields are untouched again. For labels in several languages, give `LocalizedText` and switch `locale`: that needs no new schema.",
+              "required": true
+            },
+            {
+              "name": "showReset",
+              "type": "boolean",
+              "description": "Show a reset button beside submit.",
+              "default": "false"
+            },
+            {
+              "name": "submitLabel",
+              "type": "string",
+              "description": "The submit button's text; the locale's word by default."
+            },
+            {
+              "name": "validators",
+              "type": "Readonly<Record<string, FormCustomValidator>>",
+              "description": "Named functions for the schema's `custom` validators.",
+              "default": "NO_VALIDATORS"
+            },
+            {
+              "name": "value",
+              "type": "FormValue",
+              "description": "The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults.",
+              "default": "{}"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "formSubmit",
+              "type": "FormValue",
+              "description": "A valid submission: the visible fields' values (all values with `keepHiddenValues`)."
+            },
+            {
+              "name": "validityChange",
+              "type": "boolean",
+              "description": "Emits whenever the form turns valid or invalid."
+            },
+            {
+              "name": "value",
+              "type": "FormValue",
+              "description": "The form's value, keyed by field `key`. Missing keys are filled with the fields' defaults.",
+              "default": "{}"
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "FormFieldTemplateDirective",
+          "file": "packages/components/ui/form-renderer/form-renderer.directives.ts",
+          "kind": "directive",
+          "selector": "ng-template[uiFormField]",
+          "description": "Renders every field of one type with your template instead of the built-in control. The renderer keeps the label, description and error; the template draws the control and wires it through `ctx`. ```html <ng-template uiFormField=\"text\" let-ctx> <input [id]=\"ctx.id\" [value]=\"ctx.value\" [attr.aria-describedby]=\"ctx.describedBy\" [attr.aria-invalid]=\"ctx.invalid\" (input)=\"ctx.setValue($any($event.target).value)\" /> </ng-template> ```",
+          "inputs": [
+            {
+              "name": "type",
+              "type": "string",
+              "description": "The field type this template renders, built-in or custom.",
+              "required": true,
+              "default": "{ alias: 'uiFormField' }"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "FormRendererActionsComponent",
+          "file": "packages/components/ui/form-renderer/sub/form-renderer-actions.component.ts",
+          "kind": "component",
+          "selector": "ui-form-renderer-actions",
+          "description": "Replaces the submit and reset buttons of `<ui-form-renderer>` with your own. A `type=\"submit\"` button inside submits the form (validating it first), a `type=\"reset\"` one resets it. On a stepped form, Back and Next stay; these actions show on the last step, and the built-in Reset (`showReset`) on the steps before it. Zero-box: it renders no element of its own, so it has no `class` input; style the buttons you project.",
+          "inputs": [],
+          "outputs": [],
+          "methods": []
+        },
+        {
+          "className": "FormRendererFieldComponent",
+          "file": "packages/components/ui/form-renderer/sub/form-renderer-field.component.ts",
+          "kind": "component",
+          "selector": "ui-form-renderer-field",
+          "description": "One field of `<ui-form-renderer>`: its label, control, description and errors, wired for assistive technology. Rendered by the form; not used on its own.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes for the field's box.",
+              "default": "''"
+            },
+            {
+              "name": "disabled",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "errors",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "generation",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "id",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "model",
+              "type": "FormFieldModel",
+              "description": "The field's live state, built by the form.",
+              "required": true
+            },
+            {
+              "name": "node",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "required",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "showErrors",
+              "type": "unknown",
+              "description": "A submit touches every field, hidden ones too, so a field revealed after it shows its errors at once."
+            },
+            {
+              "name": "value",
+              "type": "unknown",
+              "description": ""
+            }
+          ],
+          "outputs": [
+            {
+              "name": "disabled",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "errors",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "generation",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "id",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "node",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "required",
+              "type": "unknown",
+              "description": ""
+            },
+            {
+              "name": "showErrors",
+              "type": "unknown",
+              "description": "A submit touches every field, hidden ones too, so a field revealed after it shows its errors at once."
+            },
+            {
+              "name": "value",
+              "type": "unknown",
+              "description": ""
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "FormRendererSectionComponent",
+          "file": "packages/components/ui/form-renderer/sub/form-renderer-section.component.ts",
+          "kind": "component",
+          "selector": "ui-form-renderer-section",
+          "description": "A schema `section`: a `<fieldset>` whose legend is the section title. The form projects the section's column grid into it.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes for the `<fieldset>`.",
+              "default": "''"
+            },
+            {
+              "name": "description",
+              "type": "string",
+              "description": "The resolved section description, shown under the legend.",
+              "default": "''"
+            },
+            {
+              "name": "title",
+              "type": "string",
+              "description": "The resolved section title; no legend when empty.",
+              "default": "''"
+            }
+          ],
+          "outputs": [],
+          "methods": []
+        }
+      ]
+    },
+    {
       "name": "funnel-chart",
       "description": "Conversion funnel of narrowing stages with per-stage percentages and tooltips.",
       "category": "charts",

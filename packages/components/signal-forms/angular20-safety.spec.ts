@@ -56,6 +56,11 @@ describe('T-7: the library still builds on Angular 20', () => {
         expect(paths.length).toBeGreaterThan(100);
         expect(paths.some(p => p.includes('select/select.component.ts'))).toBe(true);
         expect(paths.some(p => p.includes('input-otp/input-otp.component.ts'))).toBe(true);
+        // The form renderer is a structural FormValueControl plus a CVA: it and its reactive helper must stay in the scan.
+        expect(paths.some(p => p.endsWith('form-renderer/form-renderer.component.ts'))).toBe(true);
+        expect(paths.some(p => p.endsWith('form-renderer/sub/form-renderer-field.component.ts'))).toBe(true);
+        expect(paths.some(p => p.endsWith('lib/form-schema.ts'))).toBe(true);
+        expect(paths.some(p => p.endsWith('lib/form-schema-reactive.ts'))).toBe(true);
     });
 
     it('no file under ui/ or lib/ imports the Angular-21-only signals entrypoint', () => {

@@ -252,6 +252,15 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     private copyTimer: ReturnType<typeof setTimeout> | null = null;
     private suppressedColor: string | null = null;
     private hasEmittedInitialColor = false;
+    /**
+     * The colour the field's value holds as far as the picker knows: written or bound by the parent, or reported to it.
+     * `null` while it holds none (nothing bound yet, or cleared), though a colour is still shown: choosing that colour
+     * then is a change of the value.
+     */
+    private heldColor: string | null = null;
+    /** The colour the picker last wrote into `value` itself, until the value effect sees it come back: not a parent's write. */
+    private echoedColor: string | null = null;
+    private valueEffectRan = false;
 
     readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
 
@@ -334,7 +343,9 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         if (this.compareActive() === slot) return;
         this.compareActive.set(slot);
         const next = slot === 'a' ? this.compareA() : this.compareB();
+        const before = this.currentColor();
         this.applyRgba(next);
+        this.moved(before);
     }
 
     readonly contrastRatioDisplay = computed(() => this.contrastRatioValue().toFixed(2));
@@ -390,24 +401,20 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     );
 
     constructor() {
+        // Created first, so it runs first: a colour bound at creation is applied before the colour
+        // effect below writes the starting black back into `value` and loses it.
         effect(() => {
-            const color = this.currentColor();
-            this.value.set(color);
-            if (this.isProgrammatic(color)) return;
-            this.onChange(color);
-            this.colorChange.emit(color);
+            const written = this.value();
+            untracked(() => this.onValueWritten(written));
         });
 
         effect(() => {
-            const written = this.value();
-            if (!written) return;
-            untracked(() => {
-                if (written === this.currentColor()) return;
-                const parsed = parseColor(written);
-                if (!parsed) return;
-                this.applyRgba(parsed);
-                this.suppressedColor = this.currentColor();
-            });
+            const color = this.currentColor();
+            untracked(() => this.writeModel(color));
+            if (this.isProgrammatic(color)) return;
+            this.heldColor = color;
+            this.onChange(color);
+            this.colorChange.emit(color);
         });
 
         effect(() => {
@@ -519,8 +526,10 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Handler for the hue slider's `input` event. Hue is held separately from the colour so it survives greys, where HSV hue is undefined and would otherwise reset to 0. */
     onHueChange(event: Event): void {
         const v = +(event.target as HTMLInputElement).value;
+        const before = this.currentColor();
         this.hue.set(v);
-        this.commitHsv();
+        this.rgba.set({ ...hsvToRgb({ h: v, s: this.saturation(), v: this.hsvValue() }), a: this.alphaValue() });
+        this.moved(before);
     }
 
     /** Handler for the alpha slider's `input` event; the 0..100 slider value is rescaled to the 0..1 channel via {@link setAlpha}. */
@@ -532,14 +541,19 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     /** Set the alpha channel (0..1) and sync the canonical color. */
     setAlpha(a: number): void {
         const clamped = Math.max(0, Math.min(1, a));
+        const before = this.currentColor();
         this.alphaValue.set(clamped);
         this.rgba.update(prev => ({ ...prev, a: clamped }));
+        this.moved(before);
     }
 
     /** Applies a colour written as text. Anything `parseColor` rejects is ignored silently, leaving the previous colour. Accepts any CSS colour, not just hex. */
     onHexInput(value: string): void {
         const parsed = parseColor(value);
-        if (parsed) this.applyRgba(parsed);
+        if (!parsed) return;
+        const before = this.currentColor();
+        this.applyRgba(parsed);
+        this.chosen(before);
     }
 
     /** Typing in the hex field: applies like {@link onHexInput}, and the text stays as typed until the edit ends. */
@@ -600,7 +614,9 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
         const rgb = channel === 'r' || channel === 'g' || channel === 'b'
             ? { ...this.rgb(), [channel]: Math.round(held) }
             : hslToRgb({ ...base, [channel]: held });
+        const before = this.currentColor();
         this.applyRgba({ ...rgb, a: this.alphaValue() });
+        this.chosen(before);
     }
 
     /**
@@ -612,8 +628,11 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     selectPreset(color: string): void {
         const parsed = parseColor(color);
         if (!parsed) return;
+        const before = this.currentColor();
         this.applyRgba(parsed);
-        this.pushRecent(this.currentColor());
+        const picked = this.currentColor();
+        this.chosen(before);
+        this.pushRecent(picked);
         this.onTouched();
     }
 
@@ -746,8 +765,67 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     }
 
     private commitHsv(): void {
+        const before = this.currentColor();
         const rgb = hsvToRgb({ h: this.hue(), s: this.saturation(), v: this.hsvValue() });
         this.rgba.set({ ...rgb, a: this.alphaValue() });
+        this.chosen(before);
+    }
+
+    /** After a hue or alpha move, or a switch of contrast slot: one that changed the colour is reported by the colour effect; one over black chose nothing. */
+    private moved(before: string): void {
+        if (this.currentColor() !== before) this.heldColor = this.currentColor();
+    }
+
+    /**
+     * After a user choice of a colour (a swatch, text, a channel, the SV area). One that changes the colour is reported
+     * by the colour effect. One that leaves the colour shown in place changes nothing the effect can see, yet the user
+     * chose that colour: when the value does not hold it (the starting black of an empty field, or a colour left on screen
+     * by a reset), it is reported here, or a required colour field stays empty under the swatch. The hue and alpha
+     * sliders do not come here: moving one over black chooses nothing.
+     */
+    private chosen(before: string): void {
+        const color = this.currentColor();
+        const unreported = color === before && this.heldColor !== color;
+        this.heldColor = color;
+        if (!unreported) return;
+        this.writeModel(color);
+        this.onChange(color);
+        this.colorChange.emit(color);
+    }
+
+    /** Writes `color` into `value`, noting it so the value effect does not take it for a parent's write. */
+    private writeModel(color: string): void {
+        if (this.value() !== color) this.echoedColor = color;
+        this.value.set(color);
+    }
+
+    /**
+     * A write to `value`: the picker's own coming back, or a parent's. A parent's colour is applied, without an echo,
+     * and held; an empty one clears the hold, except on the first run, where '' is the model's default and a colour
+     * written through {@link writeValue} before it must stay held.
+     */
+    private onValueWritten(written: string): void {
+        const first = !this.valueEffectRan;
+        this.valueEffectRan = true;
+        // Consumed whatever was written: a parent's write in the same tick replaces the echo, and a stale echo would
+        // later swallow that parent writing the same colour.
+        const echo = this.echoedColor;
+        this.echoedColor = null;
+        if (written !== '' && written === echo) return;
+        if (!written) {
+            if (!first) this.heldColor = null;
+            return;
+        }
+        const parsed = parseColor(written);
+        if (!parsed) {
+            this.heldColor = null;
+            return;
+        }
+        if (written !== this.currentColor()) {
+            this.applyRgba(parsed);
+            this.suppressedColor = this.currentColor();
+        }
+        this.heldColor = this.currentColor();
     }
 
     private pushRecent(color: string): void {
@@ -761,20 +839,29 @@ export class ColorPickerComponent implements ControlValueAccessor, OnDestroy {
     }
 
     /**
-     * `ControlValueAccessor` hook — accepts any CSS colour string. `null`, an
-     * empty string and unparseable values are ignored, so a form cannot reset
-     * the picker back to a blank state, only to another colour.
+     * `ControlValueAccessor` hook — accepts any CSS colour string. The picker
+     * has no blank state, so `null` and an empty string (a form reset) leave the
+     * colour shown, but the field holds it no more: choosing it again emits it.
+     * An unparseable value is not applied, and releases the colour shown the same way.
      *
      * The applied value is **not** echoed: it is marked programmatic, so the
      * colour effect skips {@link colorChange} and the registered `onChange` for
      * it and the control is not marked dirty by a write.
      */
     writeValue(value: string | null): void {
-        if (!value) return;
+        // A reset (null) leaves the colour shown but holds it no more: choosing it again is a change of the form's value.
+        if (!value) {
+            this.heldColor = null;
+            return;
+        }
         const parsed = parseColor(value);
-        if (!parsed) return;
+        if (!parsed) {
+            this.heldColor = null;
+            return;
+        }
         const previous = this.currentColor();
         this.applyRgba(parsed);
+        this.heldColor = this.currentColor();
         const next = this.currentColor();
         if (next !== previous) this.suppressedColor = next;
     }

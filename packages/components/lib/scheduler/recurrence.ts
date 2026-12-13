@@ -11,7 +11,7 @@ import type {
     TimeWindow,
     ZonedParts,
 } from './types';
-import { assertTimeZone, daysInMonth, fromZoned, weekdayOf, zonedParts } from './zoned';
+import { assertTimeZone, daysInMonth, fromZoned, isDayStart, startOfDayAfter, weekdayOf, zonedParts } from './zoned';
 
 const SECOND = 1000;
 const DAY = 86_400_000;
@@ -131,9 +131,9 @@ function periodIndexOf(plan: Pick<Plan, 'rule' | 'anchor' | 'interval'>, dayNo: 
 }
 
 function planOf(source: RecurrenceSource, rrule: string, range: TimeWindow): Plan {
-    const zone = source.allDay ? 'UTC' : source.timeZone;
+    const zone = expansionZone(source);
     assertTimeZone(zone);
-    const first = zonedParts(source.start, zone);
+    const first = repeatClock(source, zone);
     const parsed = parseRRule(rrule);
     const rule = withStartDefaults(parsed, first);
     const interval = rule.interval ?? 1;
@@ -261,9 +261,9 @@ function expandSource(
     cap: number,
     overridden: ReadonlySet<number> | undefined,
 ): ExpansionResult {
-    const duration = source.end - source.start;
+    const endOf = occurrenceEnd(source);
     const excluded = new Set(source.exdates);
-    const keep = (start: number): boolean => overlaps(start, start + duration, range) && !excluded.has(start) && !overridden?.has(start);
+    const keep = (start: number): boolean => overlaps(start, endOf(start), range) && !excluded.has(start) && !overridden?.has(start);
     const found = new Map<number, ExpandedOccurrence>();
     const state: Walk = { capped: false };
     let truncated = false;
@@ -274,12 +274,40 @@ function expandSource(
             truncated = true;
             break;
         }
-        found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: start + duration });
+        found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: endOf(start) });
     }
     for (const start of source.rdates ?? []) {
-        if (keep(start) && !found.has(start)) found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: start + duration });
+        if (keep(start) && !found.has(start)) found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: endOf(start) });
     }
     return { occurrences: [...found.values()], truncated: truncated || state.capped };
+}
+
+/** The zone `source`'s wall clock is read in: UTC for a zone-less all-day series. */
+const expansionZone = (source: RecurrenceSource): string => (source.allDay ? 'UTC' : source.timeZone);
+
+/** Whether `source` repeats as whole local days: flagged so, and spanning from one local day's start to another's. */
+function spansWholeDays(source: RecurrenceSource, zone: string): boolean {
+    // An all-day flag over times of day keeps those times' length.
+    return source.wholeDays === true && isDayStart(source.start, zone) && isDayStart(source.end, zone);
+}
+
+/**
+ * The wall clock each repeat starts at: the first start's, or a day's start for a whole-day series. A day can start
+ * after midnight (Cairo skips 00:00 into 01:00), and the next days start at midnight again.
+ */
+function repeatClock(source: RecurrenceSource, zone: string): ZonedParts {
+    const first = zonedParts(source.start, zone);
+    return spansWholeDays(source, zone) ? { ...first, hour: 0, minute: 0, second: 0, millisecond: 0 } : first;
+}
+
+/** Where an occurrence of `source` starting at `start` ends: as many whole local days as the first, or its milliseconds. */
+function occurrenceEnd(source: RecurrenceSource): (start: number) => number {
+    const duration = source.end - source.start;
+    const zone = expansionZone(source);
+    if (!spansWholeDays(source, zone)) return start => start + duration;
+    // Rounded: a first day of 23 or 25 hours is still one day. The end is that later day's start, wherever it falls.
+    const days = Math.round(duration / DAY);
+    return start => startOfDayAfter(start, days, zone);
 }
 
 /** By start, then series; the sort is stable, so ties keep generated-before-override order. */
@@ -372,6 +400,14 @@ function sameWallTime(a: number, b: number, zone: string): boolean {
 }
 
 /**
+ * Whether a series of `source`'s rule starting at `start` repeats on `source`'s clock, so no DST gap moved `start`.
+ * A whole-day series always does: it repeats at each day's start, though its first day began after a skipped midnight.
+ */
+function keepsClock(source: RecurrenceSource, start: number): boolean {
+    return source.allDay || spansWholeDays(source, expansionZone(source)) || sameWallTime(start, source.start, source.timeZone);
+}
+
+/**
  * Splits a series at one of its occurrences ("this and following"). The
  * original ends just before `at` (UNTIL, or a recomputed COUNT when it was
  * counted); the following series starts at `at` with the same rule (COUNT
@@ -408,7 +444,8 @@ export function splitSeries(
     const split = (dates: number[] | undefined, keep: (date: number) => boolean): number[] | undefined => dates?.filter(keep);
     const earlier = { exdates: split(source.exdates, date => date < at), rdates: split(source.rdates, date => date < at) };
     const later = { exdates: split(source.exdates, date => date >= at), rdates: split(source.rdates, date => date >= at) };
-    const duration = source.end - source.start;
+    // Each half ends as the series' own repeats do: whole days on day starts, else the first one's length.
+    const endOf = occurrenceEnd(source);
     const remaining = rule.count === undefined ? undefined : rule.count - before;
     // A rule with no occurrence left at `at` (`at` is an RDATE past its end) keeps its own end: an UNTIL just before `at` would extend it.
     const ruleEnded = next === undefined && !isOccurrence;
@@ -419,12 +456,12 @@ export function splitSeries(
         ...later,
         seriesId,
         start: at,
-        end: at + duration,
+        end: endOf(at),
         rrule: formatRRule({ ...rule, count: remaining }),
     };
     return {
         original,
-        following: source.allDay || sameWallTime(at, source.start, source.timeZone) ? following : startAfterGap(following, rule, remaining, next),
+        following: keepsClock(source, at) ? following : startAfterGap(following, { rule, remaining, next, endOf }),
     };
 }
 
@@ -446,24 +483,27 @@ function followingFromExtraDate(
     rest: { exdates?: number[]; rdates?: number[]; rule: RRule; remaining: number | undefined; next: number | undefined },
 ): RecurrenceSource {
     const { exdates, rdates = [], rule, remaining, next } = rest;
-    const duration = source.end - source.start;
+    const endOf = occurrenceEnd(source);
     if (next === undefined) {
-        return { ...source, seriesId, start: at, end: at + duration, rrule: undefined, exdates, rdates: rdates.filter(date => date !== at) };
+        return { ...source, seriesId, start: at, end: endOf(at), rrule: undefined, exdates, rdates: rdates.filter(date => date !== at) };
     }
-    const following: RecurrenceSource = { ...source, seriesId, start: next, end: next + duration, rrule: formatRRule({ ...rule, count: remaining }), exdates, rdates };
-    if (source.allDay || sameWallTime(next, source.start, source.timeZone)) return following;
+    const following: RecurrenceSource = { ...source, seriesId, start: next, end: endOf(next), rrule: formatRRule({ ...rule, count: remaining }), exdates, rdates };
+    if (keepsClock(source, next)) return following;
     // A DST gap moved that next occurrence too: the same remedy as a split at one.
-    return startAfterGap(following, rule, remaining, locate(source, formatRRule(rule), next).next);
+    return startAfterGap(following, { rule, remaining, next: locate(source, formatRRule(rule), next).next, endOf });
 }
 
 /** The following half of a split whose first occurrence a DST gap moved: start at the next one, keep `at` as an RDATE. */
-function startAfterGap(following: RecurrenceSource, rule: RRule, remaining: number | undefined, next: number | undefined): RecurrenceSource {
+function startAfterGap(
+    following: RecurrenceSource,
+    { rule, remaining, next, endOf }: { rule: RRule; remaining: number | undefined; next: number | undefined; endOf: (start: number) => number },
+): RecurrenceSource {
     if (next === undefined || remaining === 1) return { ...following, rrule: undefined };
     const at = following.start;
     return {
         ...following,
         start: next,
-        end: next + following.end - at,
+        end: endOf(next),
         rrule: formatRRule({ ...rule, count: remaining === undefined ? undefined : remaining - 1 }),
         rdates: [at, ...(following.rdates ?? [])],
     };

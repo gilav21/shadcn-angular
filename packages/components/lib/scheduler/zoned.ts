@@ -220,6 +220,25 @@ export function fromZoned(parts: WallTimeInput, zone: string): number {
     return valid.length > 0 ? Math.min(...valid) : local - before;
 }
 
+/** Whether `instant` is where its local day in `zone` starts: midnight, or the first instant after a skipped one. */
+export function isDayStart(instant: InstantInput, zone: string): boolean {
+    const at = toEpoch(instant);
+    return startOfDay(at, zone) === at;
+}
+
+/**
+ * The start of the local day `days` days after the one `instant` falls in.
+ * Unlike {@link addDays} it keeps no time of day: where a day starts after a
+ * skipped midnight (Cairo goes from 23:59 to 01:00), stepping on from that
+ * 01:00 still reaches the next day's 00:00.
+ *
+ * @example startOfDayAfter('2026-04-23T22:00:00Z', 1, 'Africa/Cairo') // Date.parse('2026-04-24T21:00:00Z'), 23 hours on
+ */
+export function startOfDayAfter(instant: InstantInput, days: number, zone: string): number {
+    const { year, month, day } = zonedParts(instant, zone);
+    return fromZoned({ year, month, day: day + days }, zone);
+}
+
 /**
  * Adds calendar days in `zone`, keeping the wall-clock time: "same time
  * tomorrow" stays 09:00 across a DST change, so the result may be 23 or 25

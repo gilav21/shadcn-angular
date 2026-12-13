@@ -98,6 +98,17 @@ function panelField(name: string): HTMLInputElement {
     return document.querySelector(name === 'hex' ? 'input[placeholder="#000000"]' : `input[aria-label="${name}"]`) as HTMLInputElement;
 }
 
+function rangeEvent(value: number, max = 360): Event {
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = '0';
+    input.max = String(max);
+    input.value = String(value);
+    const ev = new Event('input');
+    Object.defineProperty(ev, 'target', { value: input });
+    return ev;
+}
+
 describe('ColorPickerComponent', () => {
     let fixture: ComponentFixture<ColorPickerTestHostComponent>;
     let host: ColorPickerTestHostComponent;
@@ -572,17 +583,6 @@ describe('ColorPickerComponent', () => {
     });
 
     describe('Hue and alpha sliders', () => {
-        function rangeEvent(value: number, max = 360): Event {
-            const input = document.createElement('input');
-            input.type = 'range';
-            input.min = '0';
-            input.max = String(max);
-            input.value = String(value);
-            const ev = new Event('input');
-            Object.defineProperty(ev, 'target', { value: input });
-            return ev;
-        }
-
         it('onHueChange updates hue and recomputes the color', async () => {
             const picker = await openAndGetPicker(fixture);
             picker.applyRgba({ r: 255, g: 0, b: 0, a: 1 });
@@ -767,7 +767,7 @@ describe('ColorPickerComponent', () => {
             expect(picker.currentColor()).toBe('#00ff00');
         });
 
-        it('does not emit its initial colour before any interaction', async () => {
+        it('does not emit its initial colour before any interaction, shows a bound one, and emits a pick of the colour shown', async () => {
             const solo = TestBed.createComponent(ColorPickerComponent);
             const emitted: string[] = [];
             const changes: string[] = [];
@@ -777,6 +777,108 @@ describe('ColorPickerComponent', () => {
             await solo.whenStable();
             expect(emitted).toEqual([]);
             expect(changes).toEqual([]);
+            // Picking the colour already shown is still the user's choice: an empty field's starting black can be chosen.
+            solo.componentInstance.selectPreset('#000000');
+            await solo.whenStable();
+            expect([emitted, changes]).toEqual([['#000000'], ['#000000']]);
+
+            // A colour bound at creation is the one shown, and stays the bound value: the starting black does not overwrite it.
+            const bound = TestBed.createComponent(ColorPickerComponent);
+            const boundEmitted: string[] = [];
+            bound.componentInstance.colorChange.subscribe((value: string) => { boundEmitted.push(value); });
+            bound.componentRef.setInput('value', '#ff0000');
+            bound.detectChanges();
+            await bound.whenStable();
+            expect([bound.componentInstance.currentColor(), bound.componentInstance.value(), boundEmitted]).toEqual(['#ff0000', '#ff0000', []]);
+            // A parent that answers a pick with its own colour, then later writes the picked one, is applied both times.
+            const snap = bound.componentInstance.value.subscribe((value: string) => {
+                if (value === '#00ff00') bound.componentRef.setInput('value', '#0000ff');
+            });
+            bound.componentInstance.selectPreset('#00ff00');
+            bound.detectChanges();
+            await bound.whenStable();
+            snap.unsubscribe();
+            expect(bound.componentInstance.currentColor()).toBe('#0000ff');
+            bound.componentRef.setInput('value', '#00ff00');
+            bound.detectChanges();
+            await bound.whenStable();
+            expect(bound.componentInstance.currentColor()).toBe('#00ff00');
+            // A later value that is no colour leaves green shown but held no more: re-picking green reaches the parent.
+            bound.componentRef.setInput('value', '#00ff0g');
+            bound.detectChanges();
+            await bound.whenStable();
+            bound.componentInstance.selectPreset('#00ff00');
+            await bound.whenStable();
+            expect([bound.componentInstance.currentColor(), bound.componentInstance.value(), boundEmitted]).toEqual(['#00ff00', '#00ff00', ['#00ff00', '#00ff00']]);
+            // A bound black is held too: re-picking it changes nothing.
+            const boundBlack = TestBed.createComponent(ColorPickerComponent);
+            const blackEmitted: string[] = [];
+            boundBlack.componentInstance.colorChange.subscribe((value: string) => { blackEmitted.push(value); });
+            boundBlack.componentRef.setInput('value', '#000000');
+            boundBlack.detectChanges();
+            await boundBlack.whenStable();
+            boundBlack.componentInstance.selectPreset('#000000');
+            await boundBlack.whenStable();
+            expect(blackEmitted).toEqual([]);
+            // A bound value that is no colour holds nothing: the black shown can still be chosen. Emptied later, the
+            // field lets the colour shown be chosen again.
+            const boundTypo = TestBed.createComponent(ColorPickerComponent);
+            const typoEmitted: string[] = [];
+            boundTypo.componentInstance.colorChange.subscribe((value: string) => { typoEmitted.push(value); });
+            boundTypo.componentRef.setInput('value', '#00000g');
+            boundTypo.detectChanges();
+            await boundTypo.whenStable();
+            boundTypo.componentInstance.selectPreset('#000000');
+            await boundTypo.whenStable();
+            boundBlack.componentRef.setInput('value', '');
+            boundBlack.detectChanges();
+            await boundBlack.whenStable();
+            boundBlack.componentInstance.selectPreset('#000000');
+            await boundBlack.whenStable();
+            // The choice reaches a two-way `value` too, not only the outputs.
+            expect([typoEmitted, blackEmitted, boundBlack.componentInstance.value()]).toEqual([['#000000'], ['#000000'], '#000000']);
+            // A colour written before the first change detection (a FormControl's own) stays held: re-picking it reports nothing.
+            const early = TestBed.createComponent(ColorPickerComponent);
+            const earlyChanges: string[] = [];
+            early.componentInstance.registerOnChange((value: string) => { earlyChanges.push(value); });
+            early.componentInstance.writeValue('#ff0000');
+            early.detectChanges();
+            await early.whenStable();
+            early.componentInstance.selectPreset('#ff0000');
+            await early.whenStable();
+            expect(earlyChanges).toEqual([]);
+
+            // Every kind of edit that keeps the starting black chooses it, once; a field written that colour has nothing to choose.
+            const edits: ((picker: ColorPickerComponent) => void)[] = [
+                picker => picker.onHexInput('#000000'),
+                picker => picker.onRgbChange('r', 0),
+                picker => picker.onAreaKeyDown(new KeyboardEvent('keydown', { key: 'ArrowDown' })),
+                picker => { picker.writeValue('#000000'); picker.onHexInput('#000000'); },
+                picker => { picker.onHueChange(rangeEvent(200)); picker.onAlphaChange(rangeEvent(100, 100)); },
+                picker => { picker.onHueChange(rangeEvent(200)); picker.onHexInput('#000000'); },
+                picker => { picker.writeValue('#000000'); picker.selectPreset('#000000'); },
+                // An alpha move that changes the colour has chosen it: typing that colour then is no second choice.
+                picker => { picker.onAlphaChange(rangeEvent(50, 100)); picker.onHexInput('#00000080'); },
+                picker => { picker.setCompareSlot('b'); picker.onHexInput('#ffffff'); },
+                // A form reset (null) leaves red shown and held no more: re-picking red is a choice, after each reset.
+                picker => { picker.writeValue('#ff0000'); picker.writeValue(null); picker.selectPreset('#ff0000'); },
+                // So does a value the form writes that is no colour.
+                picker => { picker.writeValue('#ff0000'); picker.writeValue('reddish'); picker.selectPreset('#ff0000'); },
+            ];
+            const chosen: string[][] = [];
+            for (const edit of edits) {
+                const fresh = TestBed.createComponent(ColorPickerComponent);
+                const seen: string[] = [];
+                fresh.componentInstance.colorChange.subscribe((value: string) => { seen.push(value); });
+                fresh.componentRef.setInput('alpha', true);
+                fresh.detectChanges();
+                await fresh.whenStable();
+                edit(fresh.componentInstance);
+                edit(fresh.componentInstance);
+                await fresh.whenStable();
+                chosen.push(seen);
+            }
+            expect(chosen).toEqual([['#000000'], ['#000000'], ['#000000'], [], [], ['#000000'], [], ['#00000080'], ['#ffffff'], ['#ff0000', '#ff0000'], ['#ff0000', '#ff0000']]);
         });
 
         it('does not echo a written value back through onChange or colorChange, but still emits a later user pick', async () => {
@@ -800,6 +902,12 @@ describe('ColorPickerComponent', () => {
             await fixture.whenStable();
 
             expect(changes).toEqual(['#ff0000']);
+            // A colour set through the public applyRgba is reported once, and held: picking it again reports nothing.
+            picker.applyRgba({ r: 0, g: 0, b: 255, a: 1 });
+            await fixture.whenStable();
+            picker.selectPreset('#0000ff');
+            await fixture.whenStable();
+            expect(changes).toEqual(['#ff0000', '#0000ff']);
         });
     });
 

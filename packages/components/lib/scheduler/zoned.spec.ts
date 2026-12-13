@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readTime } from './adapter';
 import { TimeZoneError } from './types';
 import {
     addDays,
@@ -8,6 +9,7 @@ import {
     fromZoned,
     isoWeek,
     startOfDay,
+    startOfDayAfter,
     startOfWeek,
     toEpoch,
     zonedParts,
@@ -120,6 +122,10 @@ describe('zoned calendar arithmetic', () => {
         expect(addDays('2026-10-31T13:00:00Z', 1, NY)).toBe(utc('2026-11-01T14:00:00Z'));
         expect(addDays('2026-11-01T14:00:00Z', -1, NY)).toBe(utc('2026-10-31T13:00:00Z'));
         expect(addDays('2026-03-26T07:00:00Z', 2, 'Asia/Jerusalem')).toBe(utc('2026-03-28T06:00:00Z'));
+        // Cairo skips 00:00 on 24 April 2026, so that day starts at 01:00: the day after it starts at 00:00 again, which
+        // addDays, keeping the 01:00, misses. The day before steps onto the 01:00.
+        expect([startOfDayAfter('2026-04-23T22:00:00Z', 1, 'Africa/Cairo'), addDays('2026-04-23T22:00:00Z', 1, 'Africa/Cairo'), startOfDayAfter('2026-04-22T22:00:00Z', 1, 'Africa/Cairo')])
+            .toEqual([utc('2026-04-24T21:00:00Z'), utc('2026-04-24T22:00:00Z'), utc('2026-04-23T22:00:00Z')]);
 
         // 31 Jan + 1 month clamps to the last day of February, leap year or not.
         expect(addMonths('2026-01-31T14:00:00Z', 1, NY)).toBe(utc('2026-02-28T14:00:00Z'));
@@ -129,6 +135,9 @@ describe('zoned calendar arithmetic', () => {
         expect(addMonths('2100-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('2100-02-28T12:00:00Z'));
         expect(addMonths('2000-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('2000-02-29T12:00:00Z'));
         expect(addMonths('0050-01-31T12:00:00Z', 1, 'UTC')).toBe(utc('0050-02-28T12:00:00Z'));
+        // A stored time is read in its own year too: in UTC, at an offset, or floating in a zone.
+        expect(['0050-03-01T10:00:00Z', '0050-03-01T12:00:00+02:00'].map(text => readTime(text))).toEqual([utc('0050-03-01T10:00:00Z'), utc('0050-03-01T10:00:00Z')]);
+        expect(readTime('0050-03-01T10:00:00', 'Etc/GMT-2')).toBe(utc('0050-03-01T08:00:00Z'));
         // Backwards across a year boundary and a DST change: 09:00 EDT → 09:00 EST.
         expect(addMonths('2026-04-30T13:00:00Z', -5, NY)).toBe(utc('2025-11-30T14:00:00Z'));
         // A month outside 1-12 is a caller's bug, not a length.

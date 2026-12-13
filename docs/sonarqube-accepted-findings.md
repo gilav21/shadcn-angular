@@ -395,6 +395,16 @@ highlighted row, and cancelling one with Escape would also close the dialog or
 list. The matching ESLint rule is switched off for that file in
 `eslint.config.mjs`. Scoped to that one file.
 
+## `typescript:S7741` — `typeof ngDevMode` in the scheduler model
+
+`lib/scheduler/dev.ts` (`schedulerDevMode`) reads Angular's `ngDevMode` as a
+bare global with `typeof ngDevMode !== 'undefined'`. The rule's fix,
+`ngDevMode !== undefined`, throws a ReferenceError wherever the global was never
+declared: the scheduler model is plain TypeScript, also run on a Node server
+without Angular. Reading `globalThis.ngDevMode` instead would avoid both, but a
+production build replaces only the bare identifier with `false`, so the dev
+checks would no longer be stripped from the bundle. Scoped to that one file.
+
 ## `Web:S6842` — `role="grid"` on the calendar's `<table>`
 
 `calendar.component.html` is a `<table role="grid">`, the markup the WAI-ARIA
