@@ -2801,3 +2801,12 @@ fields the adapter does not map.
   series' RDATEs and EXDATEs, since an RDATE would still repeat it.
 - A real rule or dates change for `this` is refused (`RULE_REFUSED`) rather
   than dropped; re-sent as stored it is no change.
+
+**Round 37.**
+- Only an all-day occurrence stretches an all-day series. A timed override
+  dragged so its end crosses midnight changes neither the series' days nor
+  its length, so the overrides stay.
+- An `all` or `following` edit that changes only the dates (a new EXDATE, a
+  removed RDATE) drops each override whose date the written series no longer
+  generates, as a `this` delete does. Otherwise it would still show the date
+  the edit took away.

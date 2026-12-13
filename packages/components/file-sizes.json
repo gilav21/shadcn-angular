@@ -7852,12 +7852,12 @@
       "lines": 748
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 56635,
-      "lines": 551
+      "bytes": 57366,
+      "lines": 558
     },
     "scheduler/changes.ts": {
-      "bytes": 43654,
-      "lines": 777
+      "bytes": 45033,
+      "lines": 795
     },
     "scheduler/civil.ts": {
       "bytes": 750,

@@ -276,9 +276,16 @@ describe('T-18: changes to the timetable apply, show in the occurrences, and inv
         if (!briefingOccurrence) throw new Error('no briefing');
         expect(updateChange(withBriefing, SCHEDULER_EVENT_ADAPTER, { occurrence: briefingOccurrence, scope: 'all', changes: { allDay: false, values: { title: 'Duty' } } }, TIMETABLE_ZONE).after
             .map(item => [item.title, item.allDay])).toContainEqual(['Duty', true]);
-        // Dragged an hour later for all: the rota's days do not move, so it is written as it was and the briefing stays its override, an hour later.
-        const briefingLater = updateChange(withBriefing, SCHEDULER_EVENT_ADAPTER, { occurrence: briefingOccurrence, scope: 'all', changes: { start: briefingOccurrence.start + HOUR, end: briefingOccurrence.end + HOUR } }, TIMETABLE_ZONE).after;
-        expect(briefingLater.map(item => [item.id, item.start, item.end])).toEqual([['rota', '2026-03-02', '2026-03-03'], [briefing.id, '2026-03-03T10:00:00', '2026-03-03T11:00:00']]);
+        // Dragged to 23:30 for all, its end past midnight: the rota's days neither move nor grow, so it is written as it was and the briefing stays its override, moved.
+        const lateShift = 14.5 * HOUR;
+        const briefingLater = updateChange(withBriefing, SCHEDULER_EVENT_ADAPTER, { occurrence: briefingOccurrence, scope: 'all', changes: { start: briefingOccurrence.start + lateShift, end: briefingOccurrence.end + lateShift } }, TIMETABLE_ZONE).after;
+        expect(briefingLater.map(item => [item.id, item.start, item.end])).toEqual([['rota', '2026-03-02', '2026-03-03'], [briefing.id, '2026-03-03T23:30:00', '2026-03-04T00:30:00']]);
+        // Its date cancelled for all, or from there on: the briefing goes with it, or it would still show the date.
+        const cancelled = SCHEDULER_EVENT_ADAPTER.recurrence(briefing, TIMETABLE_ZONE)?.recurrenceId ?? Number.NaN;
+        for (const scope of ['all', 'following'] as const) {
+            const withoutTuesday = applySchedulerChange(withBriefing, updateChange(withBriefing, SCHEDULER_EVENT_ADAPTER, { occurrence: briefingOccurrence, scope, changes: { exdates: [cancelled] } }, TIMETABLE_ZONE), SCHEDULER_EVENT_ADAPTER);
+            expect(occurrences(withoutTuesday).map(o => zonedParts(o.start, TIMETABLE_ZONE).day)).toEqual([2, 4]);
+        }
         // A rule is the series': changed for one occurrence it is refused, not dropped; re-sent as stored it is no change.
         expect(() => updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { rrule: 'FREQ=WEEKLY;COUNT=3' } }, TIMETABLE_ZONE)).toThrow('A repeat rule and its dates belong to the whole series');
         expect(updateChange([rota], SCHEDULER_EVENT_ADAPTER, { occurrence: rotaTuesday, changes: { rrule: rota.rrule, values: { title: 'Duty' } } }, TIMETABLE_ZONE).after.map(item => item.title)).toEqual(['Duty']);

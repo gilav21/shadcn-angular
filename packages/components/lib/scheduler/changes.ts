@@ -365,8 +365,10 @@ function shiftedForSeries<T>(adapter: SchedulerAdapter<T>, changes: SchedulerWri
     const move = series.dateOnly ? { ...shown, wall: shown.days * DAY } : shown;
     // A resize leaves the start where it is stored: a round trip through the wall clock picks the first of a repeated hour.
     const start = move.wall === 0 ? series.start : moveDate(move, series.start);
+    // Only an all-day occurrence stretches an all-day series: a timed override's end crossing midnight is no day more.
+    const stretched = occurrence.allDay ? daysBetween(newStart, newEnd, series.timeZone) - daysBetween(occurrence.start, occurrence.end, series.timeZone) : 0;
     const end = series.dateOnly
-        ? addDays(start, daysBetween(series.start, series.end, series.timeZone) + daysBetween(newStart, newEnd, series.timeZone) - daysBetween(occurrence.start, occurrence.end, series.timeZone), series.timeZone)
+        ? addDays(start, daysBetween(series.start, series.end, series.timeZone) + stretched, series.timeZone)
         : start + series.end - series.start + (newEnd - newStart) - (occurrence.end - occurrence.start);
     if (move.wall === 0) return { ...changes, start, end };
     const moved = {
@@ -411,6 +413,20 @@ const reshapes = <T>(write: SchedulerWrite<T>, source: SeriesSource): boolean =>
     (write.start !== undefined && write.start !== source.start)
     || (write.end !== undefined && write.end !== source.end)
     || write.rrule !== undefined;
+
+/**
+ * Whether the series, as `write` leaves its dates, still generates the
+ * occurrence that starts at `at`: an override of one it no longer generates
+ * (a new EXDATE, a removed RDATE) would show a date the edit took away. Only
+ * a dates change can stop that without a reshape, so others are not checked.
+ */
+function stillGenerates<T>(source: SeriesSource, write: SchedulerWrite<T>, at: number): boolean {
+    if (write.exdates === undefined && write.rdates === undefined) return true;
+    const written = { ...source, exdates: [...(write.exdates ?? source.exdates)], rdates: [...(write.rdates ?? source.rdates)] };
+    const { occurrences, truncated } = expandRecurrence([written], [], { start: at, end: at + 1 });
+    // A walk cut short cannot say: the override is kept, as it was before the edit.
+    return truncated || occurrences.some(occurrence => occurrence.originalStart === at);
+}
 
 /** The series write of an edit. A series told not to repeat keeps none of its dates either: an RDATE would still repeat it. */
 function seriesEdit<T>(adapter: SchedulerAdapter<T>, edit: OccurrenceEdit<T>, source: SeriesSource): SchedulerWrite<T> {
@@ -641,9 +657,10 @@ function updateAll<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: Sched
     const rewritten = adapter.write(series.item, write, zone);
     // Decided by what the series is written, not by the drag: an all-day series moved a few hours (from a timed override) keeps its days.
     if (reshapes(write, series.source)) return { before: [series.item, ...series.overrides.map(override => override.item)], after: [rewritten] };
+    const orphans = series.overrides.filter(override => !stillGenerates(series.source, write, override.recurrenceId)).map(override => override.item);
     // A value edit started from an override shows on that override too; the other overrides keep their own values.
-    const acted = edit.occurrence.isOverride ? [edit.occurrence.item] : [];
-    return { before: [series.item, ...acted], after: [rewritten, ...acted.map(item => adapter.write(item, withoutSeriesFields(edit.changes), zone))] };
+    const acted = edit.occurrence.isOverride && !orphans.includes(edit.occurrence.item) ? [edit.occurrence.item] : [];
+    return { before: [series.item, ...orphans, ...acted], after: [rewritten, ...acted.map(item => adapter.write(item, withoutSeriesFields(edit.changes), zone))] };
 }
 
 function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter: SchedulerAdapter<T>, zone: string): Sides<T> {
@@ -658,7 +675,8 @@ function updateFollowing<T>(series: Series<T>, edit: OccurrenceEdit<T>, adapter:
     const moved = adapter.write(split, write, zone);
     const later = series.overrides.filter(override => override.recurrenceId >= at);
     const acted = (item: T): SchedulerWrite<T> => (edit.occurrence.isOverride && adapter.id(item) === edit.occurrence.id ? withoutSeriesFields(edit.changes) : {});
-    const repointed = reshapes(write, following) ? [] : later.map(({ item }) => adapter.write(item, { ...acted(item), ...ownSeries }, zone));
+    const live = reshapes(write, following) ? [] : later.filter(override => stillGenerates(following, write, override.recurrenceId));
+    const repointed = live.map(({ item }) => adapter.write(item, { ...acted(item), ...ownSeries }, zone));
     return { before: [series.item, ...later.map(override => override.item)], after: [kept, moved, ...repointed] };
 }
 
