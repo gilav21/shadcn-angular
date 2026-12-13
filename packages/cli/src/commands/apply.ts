@@ -21,7 +21,7 @@ import {
 import {
     ApplyError,
     addonImportLine,
-    ignoredTargeting,
+    ignoredOptions,
     managedDirs,
     resolveAddonInfo,
     collectComponentFiles,
@@ -115,11 +115,11 @@ function printSnippet(addon: AddonInfo, className: string): void {
  * on the parent's tag, so the only thing to hand over is its import line.
  */
 function printImportOnly(addon: AddonInfo, components: string[], options: ApplyOptions): void {
-    const ignored = ignoredTargeting(components, options);
+    const ignored = [...components, ...ignoredOptions(options).map(f => `--${f}`)];
     if (ignored.length > 0) {
         console.log(chalk.yellow(`${addon.name} is not wired into components; ignoring: ${ignored.join(', ')}`));
     }
-    const dryRun = options.dryRun ? '[dry-run] would install; ' : '';
+    const dryRun = options.dryRun ? '[dry-run] would install if missing; ' : '';
     console.log(`\n${dryRun}${addon.name} is imported where you use it — apply edits no template or imports[]. Add:`);
     console.log(chalk.cyan(`  ${addonImportLine(addon)}`));
     if (addon.usage) console.log(chalk.dim(`  // ${printable(addon.usage)}`));

@@ -211,7 +211,7 @@ describe('apply', () => {
         await apply(STDLIB, [], { ...OPTS, dryRun: true });
 
         expect(installMock).not.toHaveBeenCalled();
-        expect(out()).toContain(`[dry-run] would install; ${STDLIB} is imported where you use it`);
+        expect(out()).toContain(`[dry-run] would install if missing; ${STDLIB} is imported where you use it`);
     });
 
     it('prints how to use an import-only directive, escaping control characters from the manifest', async () => {
@@ -228,7 +228,7 @@ describe('apply', () => {
         }
 
         expect(out()).toContain('import { NodeEditorContextMenuDirective } from');
-        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
+        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> (ContextMenuComponent and its parts in imports too) and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
         expect(out()).not.toContain('\u001b');
     });
 

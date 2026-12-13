@@ -104,6 +104,18 @@ export class ${className} {}
     expect(await fs.readFile(file, 'utf-8')).toContain('uiDtContextMenu');
   });
 
+  it('wires nothing for an import-only addon, even when called directly', async () => {
+    const file = path.join(dir, 'graph.component.ts');
+    const original = COMPONENT('<ui-infinite-canvas class="h-96" />', 'GraphComponent');
+    await fs.writeFile(file, original);
+
+    const addon = resolveAddonInfo(STDLIB, 'src/app/ui');
+    const result = await wireAddonCore(addon, ['GraphComponent'], { branch: 'master', all: true }, dir, []);
+
+    expect(result).toEqual({ targets: [], totalWired: 0 });
+    expect(await fs.readFile(file, 'utf-8')).toBe(original);
+  });
+
   it('dry-run reports the wiring count without touching the file', async () => {
     const file = path.join(dir, 'foo.component.ts');
     const original = COMPONENT('<ui-data-table></ui-data-table>');
@@ -159,7 +171,7 @@ export class GraphComponent {}
     expect(await fs.readFile(file, 'utf-8')).toBe(original);
     expect(result).toMatchObject({ kind: 'import', installed: true, targets: [], totalWired: 0 });
     // An MCP caller cannot see a console warning: the result names what had no effect.
-    expect(result.ignored).toEqual(['GraphComponent', '--all', '--class']);
+    expect(result.ignored).toEqual(['GraphComponent', 'all', 'class']);
     // No selector/tag: they would read as "put STDLIB_NODE_TYPES on <ui-infinite-canvas>".
     expect(result.snippet).toEqual({ import: "import { STDLIB_NODE_TYPES } from '@/components/ui/infinite-canvas/addons/node-editor-stdlib';" });
   });
@@ -170,7 +182,7 @@ export class GraphComponent {}
     const result = await applyCore('infinite-canvas/node-editor-context-menu', [], { branch: 'master', dryRun: true }, dir, config);
 
     // A prefixed install renames the tags but never the attribute selectors.
-    expect(result.snippet.usage).toBe('add NodeEditorContextMenuDirective to @Component imports, then add a <acme-context-menu #menu> and put [uiNodeEditorContextMenu]="menu" on <acme-node-editor>');
+    expect(result.snippet.usage).toBe('add NodeEditorContextMenuDirective to @Component imports, then add a <acme-context-menu #menu> (ContextMenuComponent and its parts in imports too) and put [uiNodeEditorContextMenu]="menu" on <acme-node-editor>');
     expect(result).not.toHaveProperty('ignored');
   });
 });

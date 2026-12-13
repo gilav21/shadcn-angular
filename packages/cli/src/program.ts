@@ -69,7 +69,7 @@ function registerInstallCommands(program: Command): void {
 function registerApplyCommand(program: Command): void {
     program
         .command('apply')
-        .description('Install an addon (if missing) and wire it into your component(s)')
+        .description('Install an addon (if missing) and wire it into your component(s); an import-only addon prints its import line instead')
         .argument('<addon>', 'Addon key, e.g. data-table/context-menu')
         .argument('[components...]', 'Component class name(s) to wire (else: current dir or scan)')
         .option('-y, --yes', 'Non-interactive: wire all found, snippet-fallback when ambiguous')

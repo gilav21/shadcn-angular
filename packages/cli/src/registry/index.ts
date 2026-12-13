@@ -2140,7 +2140,7 @@ export const registry = defineRegistry({
       import: "NodeEditorContextMenuDirective from './ui/infinite-canvas/addons/node-editor-context-menu'",
       selector: 'uiNodeEditorContextMenu',
       kind: 'import',
-      snippet: 'add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>',
+      snippet: 'add NodeEditorContextMenuDirective to @Component imports, then add a <ui-context-menu #menu> (ContextMenuComponent and its parts in imports too) and put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>',
     },
   },
   'infinite-canvas/node-editor-groups': {

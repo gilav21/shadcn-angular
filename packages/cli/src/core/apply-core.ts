@@ -109,14 +109,16 @@ function attachKind(addonName: string, kind: string | undefined): AddonAttachKin
     );
 }
 
+/** An apply option that only selects where a directive addon is wired. */
+export type TargetingOption = 'scan' | 'all' | 'class' | 'id';
+
 /**
- * The targeting inputs an import-only addon ignores, as the user typed them
- * (component class names, then `--flag`s): it is wired into no component, so
- * naming one is a mistake worth reporting rather than silently dropping.
+ * The targeting options an import-only addon ignores: it is wired into no
+ * component, so setting one is a mistake worth reporting rather than silently
+ * dropping. Bare option names; the CLI prints them as `--flag`s.
  */
-export function ignoredTargeting(components: readonly string[], options: Pick<ApplyOptions, 'scan' | 'all' | 'class' | 'id'>): string[] {
-    const flags = (['scan', 'all', 'class', 'id'] as const).filter(f => options[f]).map(f => `--${f}`);
-    return [...components, ...flags];
+export function ignoredOptions(options: Pick<ApplyOptions, TargetingOption>): TargetingOption[] {
+    return (['scan', 'all', 'class', 'id'] as const).filter(f => options[f]);
 }
 
 /** The line a consumer adds to use the addon's exported symbol. */
@@ -246,6 +248,8 @@ async function wireOneTarget(addon: AddonInfo, target: Target, options: ApplyOpt
 export async function wireAddonCore(
     addon: AddonInfo, components: string[], options: ApplyOptions, root: string, managed: string[],
 ): Promise<WireResult> {
+    // Whatever the caller: an import-only symbol on the parent tag breaks the build.
+    if (addon.kind === 'import') return { targets: [], totalWired: 0 };
     const targets = await selectTargetsSilent(addon, components, root, managed);
     const wired: WiredTarget[] = [];
     let totalWired = 0;
@@ -261,7 +265,7 @@ export interface ApplyCoreResult {
     readonly addon: string;
     /** `'import'`: nothing was wired (by design); `snippet.import` is the line to add. */
     readonly kind: AddonAttachKind;
-    /** Import-only addons: the `components` / `all` / `class` / `id` inputs that were ignored, if any. */
+    /** Import-only addons: the component names, then the `all` / `class` / `id` option names, that were ignored, if any. */
     readonly ignored?: readonly string[];
     readonly installed: boolean;
     readonly targets: WiredTarget[];
@@ -301,9 +305,7 @@ export async function applyCore(
 
     // An import-only addon's selector is no attribute: handing it out with the
     // tag would invite the very template edit apply refuses to make.
-    const snippet: ApplySnippet = addon.kind === 'import'
-        ? { import: addonImportLine(addon), ...(addon.usage === undefined ? {} : { usage: addon.usage }) }
-        : { import: addonImportLine(addon), selector: addon.selector, tag: addon.tag };
+    const snippet = applySnippet(addon);
     let installed = false;
     let mergeReport = emptyMergeReport();
     let failures: InstallFailure[] = [];
@@ -335,7 +337,7 @@ export async function applyCore(
 
     // An import-only addon has no tag to wire; snippet.import is the whole answer.
     if (addon.kind === 'import') {
-        const ignored = ignoredTargeting(components, options);
+        const ignored = [...components, ...ignoredOptions(options)];
         return {
             addon: addon.name, kind: addon.kind, ...(ignored.length > 0 ? { ignored } : {}),
             installed, targets: [], totalWired: 0, mergeReport, failures, unchecked, snippet,
@@ -343,6 +345,17 @@ export async function applyCore(
     }
     const result = await wireAddonCore(addon, components, options, cwd, managedDirs(config, cwd));
     return { addon: addon.name, kind: addon.kind, installed, ...result, mergeReport, failures, unchecked, snippet };
+}
+
+/**
+ * The manual-wiring snippet. An import-only addon's selector is no attribute:
+ * handing it out with the tag would invite the very template edit apply
+ * refuses to make.
+ */
+function applySnippet(addon: AddonInfo): ApplySnippet {
+    const line = addonImportLine(addon);
+    if (addon.kind === 'directive') return { import: line, selector: addon.selector, tag: addon.tag };
+    return addon.usage === undefined ? { import: line } : { import: line, usage: addon.usage };
 }
 
 /** The ui/blocks folders the CLI manages, which are never wiring targets. */
