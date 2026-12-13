@@ -2030,16 +2030,16 @@
       "lines": 505
     },
     "diff-viewer/diff-viewer.mentions.spec.ts": {
-      "bytes": 2963,
-      "lines": 48
+      "bytes": 4063,
+      "lines": 68
     },
     "diff-viewer/diff-viewer.mentions.ts": {
-      "bytes": 3397,
-      "lines": 80
+      "bytes": 6376,
+      "lines": 161
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 83559,
-      "lines": 1425
+      "bytes": 85087,
+      "lines": 1448
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 6706,
@@ -2078,8 +2078,8 @@
       "lines": 85
     },
     "diff-viewer/sub/diff-viewer-composer.component.ts": {
-      "bytes": 11462,
-      "lines": 247
+      "bytes": 12738,
+      "lines": 273
     },
     "diff-viewer/sub/diff-viewer-find.component.ts": {
       "bytes": 6802,

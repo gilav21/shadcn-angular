@@ -1141,3 +1141,35 @@ following the caret, a shrinking `[agents]`, Shift+Tab and IME Enter. The unit t
 Arabic comma, emphasis, `(@`, and quotes and code. Mutation: 14 mutants, 13 killed. The survivor
 (a code span blanked to nothing rather than a space) only differs for a word glued to the span's
 backtick, such as ``the`x`@Claude``.
+
+### 2026-12-13 — review after task 5c, round 2 (implementation agent)
+
+`/code-review high` on 293410d9 found 6 important issues and 2 nits. All were checked against the
+code; all were real, and all are fixed:
+
+1. A pick before a line break put the caret on the next line. Fixed: only a space or tab already
+   there replaces the inserted one, so the caret stays after the name.
+2. Picking a shorter name and typing on into a longer agent's name asked the longer agent. Fixed:
+   the composer remembers the agents picked, and where several names fit one `@`, a picked one
+   wins (`mentionedAgents(body, agents, picked)`).
+3. Code and quotes that markdown shows as such still counted. Fixed: one length-keeping pass
+   (`said`) blanks fenced code (closed only by a bare fence of the same kind), indented code (after
+   a blank line), quotes with their lazy continuation lines (until a blank line), and code spans of
+   any backtick run length. The picker uses the same pass, so (nit 7) it no longer lists agents
+   inside code or a quote, where a pick would not count.
+4. The closed `@` was known by its offset alone, so another `@` at the same offset stayed closed.
+   Fixed: it is also known by the text before it.
+5. Safari's IME confirm Enter (sent after `compositionend`, not composing) picked. Fixed: a
+   keydown between `compositionend` and the next keyup is the IME's. (`keyCode === 229` is
+   deprecated, which ESLint flags.)
+6. Letters outside the BMP were read half at a time at a name's edges. Fixed: boundaries read
+   whole code points.
+8. (nit) The list stayed open after focus left the field. Fixed: it closes on `focusout`. A tap on
+   an option keeps focus, so it still picks.
+
+Tests: the unit tests gain astral letters, a picked name, the full code and quote set (lazy
+continuation, an info-string line inside a fence, indented code, double backticks), the positive
+sides (a blank line ends a quote; an indented paragraph line is not code), and the picker inside
+code or a quote. The component tests gain the caret before a line break, two `@`s at one offset,
+focusout, Safari's IME order, and a tap on the shorter of two names sharing a start. Mutation:
+18 mutants, 16 killed on the first pass and the last 2 after adding the positive cases.

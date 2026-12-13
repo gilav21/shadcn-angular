@@ -74,6 +74,7 @@ const DANA: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person', avatar
 const GIL: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
 const BOT: DiffAuthor = { id: 'review-bot', name: 'Review bot', kind: 'agent', agent: { product: 'Claude Code', model: 'Opus 5.5' } };
 const GEMINI: DiffAuthor = { id: 'gemini', name: 'Gemini review', kind: 'agent', agent: { product: 'Gemini Carbon' }, avatarUrl: PHOTO };
+const GEMINI_LITE: DiffAuthor = { id: 'gemini-lite', name: 'Gemini', kind: 'agent', agent: { product: 'Gemini Carbon Lite' } };
 const BROKEN_AGENT: DiffAuthor = { id: 'lint-bot', name: 'Lint bot', kind: 'agent', agent: { product: 'Lint' }, avatarUrl: BROKEN };
 const BROKEN_PERSON: DiffAuthor = { id: 'noa', name: 'Noa Peretz', kind: 'person', avatarUrl: BROKEN };
 
@@ -1003,33 +1004,55 @@ describe('DiffViewerComponent agent mentions', () => {
         fixture.componentInstance.agents.set([BOT]);
         fixture.detectChanges();
         expect(status(people())).toBe('Review bot, 1 of 1');
-        // Shift+Tab leaves the field rather than picking, and Enter ending an IME composition is the IME's.
+        // Shift+Tab leaves the field rather than picking. Enter ending an IME composition is the IME's,
+        // as Chrome sends it (composing) and as Safari does (after compositionend), until its key is up.
         key(fixture, field, 'Tab', { shiftKey: true });
         key(fixture, field, 'Enter', { isComposing: true });
+        field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+        key(fixture, field, 'Enter');
         await settled(fixture);
         expect(field.value).toBe('See @');
+        field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
         key(fixture, field, 'Tab');
         await settled(fixture);
         expect(field.value).toBe('See @Review bot ');
+
+        // Picked before a line break: the caret stays on its line, after the name.
+        type(fixture, people(), 'Hi @Rev\nthanks', 7);
+        key(fixture, field, 'Enter');
+        await settled(fixture);
+        expect([field.value, field.selectionStart]).toEqual(['Hi @Review bot \nthanks', 15]);
+        // A list closed at one @ does not close another at the same place, and leaving the field closes it.
+        type(fixture, people(), 'Hey, @');
+        key(fixture, field, 'Escape');
+        type(fixture, people(), 'Yes, @');
+        expect(listed(people())).toEqual(['Review bot']);
+        field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        fixture.detectChanges();
+        expect(listed(people())).toEqual([]);
     });
 
     /** T-15 */
     it('addresses a new thread to an agent picked with a tap', async () => {
         const { fixture, root, events } = app();
+        // Two agents whose names share a start: the one tapped is the one asked, whatever follows its name.
+        fixture.componentInstance.agents.set([BOT, GEMINI, GEMINI_LITE]);
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-cell"][data-new-line="6"] [data-slot="diff-viewer-add-comment"]')?.click();
         await settled(fixture);
         const composer = (): HTMLElement | null => root.querySelector('[data-slot="diff-viewer-new-thread"]');
         const field = type(fixture, composer(), '@Gem');
-        composer()?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-mention"]')?.click();
+        expect(listed(composer())).toEqual(['Gemini review', 'Gemini']);
+        composer()?.querySelectorAll<HTMLButtonElement>('[data-slot="diff-viewer-mention"]')[1]?.click();
         await settled(fixture);
+        expect(field.value).toBe('@Gemini ');
         // Posted with the list open, a name half typed is text, not a mention.
-        type(fixture, composer(), `${field.value}why start at zero? cc @Rev`);
+        type(fixture, composer(), `${field.value}review: why start at zero? cc @Rev`);
         expect(listed(composer())).toEqual(['Review bot']);
         key(fixture, field, 'Enter', { ctrlKey: true });
         const anchor = { side: 'new', startLine: 6, endLine: 6, text: '    let sum = 0;' };
         expect(events().map(([name, e]) => [name, (e as DiffThreadCreateEvent).message.mentions, (e as DiffAgentReplyRequest).agent?.id, (e as { anchor?: unknown }).anchor])).toEqual([
-            ['threadCreate', ['gemini'], undefined, anchor],
-            ['agentReplyRequest', ['gemini'], 'gemini', anchor],
+            ['threadCreate', ['gemini-lite'], undefined, anchor],
+            ['agentReplyRequest', ['gemini-lite'], 'gemini-lite', anchor],
         ]);
         expect(requests(events)[0].thread).toBeUndefined();
     });

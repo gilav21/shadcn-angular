@@ -21,6 +21,10 @@ import { mentionedAgents, mentionOptions, mentionQuery, type DiffMentionQuery } 
 
 /** Keys that move the caret without an input event. */
 const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+/** The `@` at the caret, with the text before it (which tells one `@` at an offset from another). */
+interface CaretMention extends DiffMentionQuery {
+    readonly lead: string;
+}
 /** The rest of the word the caret is in, which a pick replaces with the name. */
 const WORD_TAIL = /^[\p{L}\p{N}_]*/u;
 
@@ -55,6 +59,8 @@ export interface DiffComposerSubmit {
                 (input)="follow($event)"
                 (click)="follow($event)"
                 (keyup)="onKeyup($event)"
+                (focusout)="closeList()"
+                (compositionend)="composed = true"
             />
             @if (options().length > 0) {
                 <div data-slot="diff-viewer-mentions" role="listbox" [attr.aria-label]="t().mentionList" class="grid max-h-48 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground">
@@ -114,13 +120,17 @@ export class DiffViewerComposerComponent {
     protected readonly empty = computed(() => this.value().trim() === '');
 
     /** The `@` the caret is in, as last seen. */
-    private readonly mention = signal<DiffMentionQuery | null>(null);
+    private readonly mention = signal<CaretMention | null>(null);
     /**
-     * The mention last picked (its name) or dismissed (its query): its `@` lists nothing while what
-     * follows still starts with that, so typing on after a pick or Escape keeps the list shut, and
-     * erasing back past it opens it again.
+     * The mention last picked (its name) or dismissed (its query): its `@` lists nothing while the
+     * text before it is unchanged and what follows still starts with that, so typing on after a pick
+     * or Escape keeps the list shut, and erasing back past it opens it again.
      */
-    private readonly settled = signal<DiffMentionQuery | null>(null);
+    private readonly settled = signal<CaretMention | null>(null);
+    /** A composition just ended, and the key that ended it is not yet up. */
+    protected composed = false;
+    /** The agents picked from the list: where two names fit one `@`, the picked one is meant. */
+    private readonly picked = new Set<string>();
     /** The option the arrows are on, as last moved. */
     private readonly moved = signal(0);
     protected readonly options = computed(() => {
@@ -148,20 +158,27 @@ export class DiffViewerComposerComponent {
     protected submit(event: Event): void {
         event.preventDefault();
         const body = this.value().trim();
-        if (body) this.submitted.emit({ body, mentions: mentionedAgents(body, this.agents()) });
+        if (body) this.submitted.emit({ body, mentions: mentionedAgents(body, this.agents(), this.picked) });
     }
 
     /** Track the `@` at the caret as the reader types or moves it. */
     protected follow(event: Event): void {
         const field = event.target;
         if (!(field instanceof HTMLTextAreaElement)) return;
-        const mention = mentionQuery(field.value, field.selectionEnd);
+        const found = mentionQuery(field.value, field.selectionEnd);
+        const mention = found && { ...found, lead: field.value.slice(0, found.start) };
         if (mention?.start !== this.mention()?.start || mention?.query !== this.mention()?.query) this.moved.set(0);
         this.mention.set(mention);
     }
 
+    /** Focus left the field: the list goes with it (a tap on an option keeps focus, so it still picks). */
+    protected closeList(): void {
+        this.mention.set(null);
+    }
+
     /** Arrows, Home/End and Page keys move the caret without an input event (Up/Down only when the list is shut). */
     protected onKeyup(event: KeyboardEvent): void {
+        this.composed = false;
         if (MOVES.has(event.key)) this.follow(event);
     }
 
@@ -177,11 +194,14 @@ export class DiffViewerComposerComponent {
         const text = field?.value ?? this.value();
         const after = text.slice(mention.start + 1 + mention.query.length);
         const rest = after.slice(WORD_TAIL.exec(after)?.[0].length ?? 0);
-        const inserted = /^\s/.test(rest) ? `@${agent.name}` : `@${agent.name} `;
+        // A space or tab already there serves; a line break keeps the caret on this line, after a space.
+        const inserted = /^[ \t]/.test(rest) ? `@${agent.name}` : `@${agent.name} `;
         const caret = mention.start + `@${agent.name} `.length;
         this.value.set(text.slice(0, mention.start) + inserted + rest);
-        this.settled.set({ start: mention.start, query: agent.name });
-        this.mention.set({ start: mention.start, query: `${agent.name} ` });
+        const lead = text.slice(0, mention.start);
+        this.picked.add(agent.id);
+        this.settled.set({ start: mention.start, query: agent.name, lead });
+        this.mention.set({ start: mention.start, query: `${agent.name} `, lead });
         // ui-textarea writes through ngModel, from a promise its render queues, and that write puts the
         // caret at the end: place it after the render and after that promise.
         afterNextRender(
@@ -202,8 +222,9 @@ export class DiffViewerComposerComponent {
     }
 
     protected onKeydown(event: KeyboardEvent): void {
-        // A key that ends an IME composition is the IME's, not the list's or the form's.
-        if (event.isComposing) return;
+        // A key that ends an IME composition is the IME's, not the list's or the form's. Safari fires
+        // that keydown after compositionend, when isComposing is already false.
+        if (event.isComposing || this.composed) return;
         if (this.options().length > 0 && this.onListKey(event)) {
             event.preventDefault();
             event.stopPropagation();
@@ -240,8 +261,13 @@ export class DiffViewerComposerComponent {
     }
 
     /** `mention` still continues the one last picked or dismissed at its `@`. */
-    private isSettled(mention: DiffMentionQuery): boolean {
+    private isSettled(mention: CaretMention): boolean {
         const settled = this.settled();
-        return settled !== null && settled.start === mention.start && mention.query.toLowerCase().startsWith(settled.query.toLowerCase());
+        return (
+            settled !== null &&
+            settled.start === mention.start &&
+            settled.lead === mention.lead &&
+            mention.query.toLowerCase().startsWith(settled.query.toLowerCase())
+        );
     }
 }
