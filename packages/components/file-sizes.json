@@ -6214,16 +6214,16 @@
       "lines": 5
     },
     "split-button/split-button.component.browser.spec.ts": {
-      "bytes": 4233,
-      "lines": 115
+      "bytes": 4827,
+      "lines": 128
     },
     "split-button/split-button.component.spec.ts": {
       "bytes": 10498,
       "lines": 244
     },
     "split-button/split-button.component.ts": {
-      "bytes": 14849,
-      "lines": 389
+      "bytes": 14996,
+      "lines": 391
     },
     "split-button/split-button.coverage.spec.ts": {
       "bytes": 8293,
@@ -7220,8 +7220,8 @@
       "lines": 125
     },
     "chart-invariants.browser.spec.ts": {
-      "bytes": 39900,
-      "lines": 763
+      "bytes": 40666,
+      "lines": 778
     },
     "chart-path.spec.ts": {
       "bytes": 6875,
