@@ -6883,7 +6883,8 @@
     "addons": [
       "diff-viewer/azure-devops",
       "diff-viewer/gerrit",
-      "diff-viewer/sarif"
+      "diff-viewer/sarif",
+      "diff-viewer/rdjson"
     ]
   },
   "diff-viewer/azure-devops": {
@@ -6968,6 +6969,34 @@
     "attach": {
       "import": "sarifFormat from './ui/diff-viewer/addons/sarif'",
       "selector": "sarifFormat"
+    }
+  },
+  "diff-viewer/rdjson": {
+    "name": "diff-viewer/rdjson",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.",
+    "tags": [
+      "reviewdog",
+      "rdjson",
+      "linter",
+      "review",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/rdjson/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-rdjson.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "rdjsonFormat from './ui/diff-viewer/addons/rdjson'",
+      "selector": "rdjsonFormat"
     }
   },
   "query-builder": {

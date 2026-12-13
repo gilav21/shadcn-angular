@@ -12,6 +12,7 @@ import {
     fenceSuggestion,
     parseSuggestionFence,
     rangeAnchor,
+    utf16Column,
     type DiffReviewContext,
     type DiffReviewDrop,
     type DiffReviewFormat,
@@ -551,5 +552,17 @@ describe('editSuggestion and fitEdits', () => {
         const dropNext = { range: { startLine: 16, startColumn: 0, endLine: 17, endColumn: 0 }, text: '' };
         const onTotal: DiffAnchor = { side: 'new', startLine: 15, endLine: 15, startColumn: 13, endColumn: 18, text: CART[14] };
         expect(fitEdits(CTX.newText, onTotal, [dropNext])).toEqual({ anchor: lines, suggestion: CART[14] });
+    });
+});
+
+describe('utf16Column', () => {
+    it('converts code point and UTF-8 byte columns, refusing one inside a character or past the line', () => {
+        const line = 'café € 🛒 x';
+        expect(utf16Column(line, 10, 'utf16')).toBe(10);
+        expect(utf16Column(line, 9, 'codePoint')).toBe(10);
+        expect(utf16Column(line, 15, 'utf8')).toBe(10);
+        expect(utf16Column(line, 4, 'utf8')).toBeUndefined();
+        expect(utf16Column(line, 12, 'utf16')).toBeUndefined();
+        expect(utf16Column(line, 11, 'codePoint')).toBeUndefined();
     });
 });

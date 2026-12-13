@@ -2277,7 +2277,7 @@ export const registry = defineRegistry({
     files: ['diff-viewer/diff-viewer.component.css', 'diff-viewer/diff-viewer.component.html', 'diff-viewer/diff-viewer.component.ts', 'diff-viewer/diff-viewer.locales.ts', 'diff-viewer/diff-viewer.types.ts', 'diff-viewer/diff-viewer.utils.ts', 'diff-viewer/index.ts', 'diff-viewer/sub/diff-viewer-header.component.css', 'diff-viewer/sub/diff-viewer-header.component.ts', 'diff-viewer/sub/diff-viewer-row.component.css', 'diff-viewer/sub/diff-viewer-row.component.html', 'diff-viewer/sub/diff-viewer-row.component.ts'],
     libFiles: ['code-highlight.ts', 'diff-review-format.ts', 'diff-review.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'text-diff.ts'],
     dependencies: ['badge', 'button', 'checkbox', 'icon', 'toggle-group', 'tooltip', 'virtual-scroll'],
-    addons: ['diff-viewer/azure-devops', 'diff-viewer/gerrit', 'diff-viewer/sarif'],
+    addons: ['diff-viewer/azure-devops', 'diff-viewer/gerrit', 'diff-viewer/sarif', 'diff-viewer/rdjson'],
   },
   'diff-viewer/azure-devops': {
     name: 'diff-viewer/azure-devops',
@@ -2319,6 +2319,20 @@ export const registry = defineRegistry({
     attach: {
       import: "sarifFormat from './ui/diff-viewer/addons/sarif'",
       selector: 'sarifFormat',
+    },
+  },
+  'diff-viewer/rdjson': {
+    name: 'diff-viewer/rdjson',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: 'Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.',
+    tags: ['reviewdog', 'rdjson', 'linter', 'review', 'converter', 'addon'],
+    files: ['diff-viewer/addons/rdjson/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-rdjson.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "rdjsonFormat from './ui/diff-viewer/addons/rdjson'",
+      selector: 'rdjsonFormat',
     },
   },
   'query-builder': {

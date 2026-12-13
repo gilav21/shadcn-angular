@@ -7079,6 +7079,21 @@
       "api": []
     },
     {
+      "name": "diff-viewer/rdjson",
+      "description": "Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.",
+      "category": "editor",
+      "install": "npx @gilav21/shadcn-angular@latest add diff-viewer/rdjson",
+      "importStatement": null,
+      "selector": null,
+      "dependencies": [],
+      "npmDependencies": [],
+      "snippet": null,
+      "snippetSkipReason": "no element or attribute selector in the registry source",
+      "demoRoute": null,
+      "demoFile": null,
+      "api": []
+    },
+    {
       "name": "diff-viewer/sarif",
       "description": "Import SARIF 2.1.0 static-analysis results as diff-viewer review threads: the tool as an agent, severity, regions, fixes as suggestions.",
       "category": "editor",

@@ -1989,6 +1989,10 @@
       "bytes": 259,
       "lines": 6
     },
+    "diff-viewer/addons/rdjson/index.ts": {
+      "bytes": 296,
+      "lines": 6
+    },
     "diff-viewer/addons/sarif/index.ts": {
       "bytes": 270,
       "lines": 6
@@ -7408,8 +7412,8 @@
       "lines": 46
     },
     "diff-review-format.spec.ts": {
-      "bytes": 34081,
-      "lines": 555
+      "bytes": 34662,
+      "lines": 568
     },
     "diff-review-format.ts": {
       "bytes": 49357,
@@ -7422,6 +7426,14 @@
     "diff-review-gerrit.ts": {
       "bytes": 15126,
       "lines": 322
+    },
+    "diff-review-rdjson.spec.ts": {
+      "bytes": 7382,
+      "lines": 130
+    },
+    "diff-review-rdjson.ts": {
+      "bytes": 10184,
+      "lines": 230
     },
     "diff-review-sarif.spec.ts": {
       "bytes": 10458,
