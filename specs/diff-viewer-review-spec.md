@@ -6,8 +6,10 @@
 > including the wrap toggle, the "Viewed" checkbox and the per-file fold added
 > 2026-12-11 (`e2013a9d`, `7ac79039`). Do not start before Wave 0 is on master.
 
-**Status:** 📝 decisions taken (2026-12-11); open: a confirmation of how D6 was
-read (0.3). Wireframes: `specs/diff-viewer-review-wireframes.html`.
+**Status:** 🚧 building. Decisions D1–D15 taken (D6 decided 2026-12-11, see the
+build log); tasks 1, 2 and 9 (the library) done 2026-12-13; open: 0.2, and the
+suggestion reading flagged in the 2026-12-13 log. Wireframes:
+`specs/diff-viewer-review-wireframes.html`.
 **Scope:** review conversations on lines or selected text, suggested changes
 with accept/decline, and reviews written by agents, on `ui-diff-viewer`.
 **Source:** owner's request 2026-12-11: "modern diff viewers also have an
@@ -409,3 +411,56 @@ new hosts; unconfirmed fields are marked and each converter task re-checks them.
 
 From the owner's agent-age list: `@` brings an agent into any thread. The
 rest of that list is `diff-viewer-next-spec.md`.
+
+### 2026-12-13 — tasks 1, 2 and 9: the library (implementation agent)
+
+Branch `diff-review/lib` from `c5df389c`. Pure TypeScript, no UI.
+
+- **Task 1** `lib/diff-review.ts`: the §3.1 types (all fields `readonly`;
+  `DiffAnchorSide`, `DiffAuthorKind`, `DiffSuggestion`, … named),
+  `DIFF_SEVERITIES`, `indexText`, `anchorThread(thread, text | index)`,
+  `anchorThreads(threads, { oldText?, newText? })` (indexes each side once:
+  500 threads on 20,000 lines ≈ 3 ms incl. the index, budget 20 ms),
+  `threadAgents(thread, knownAgents?)`.
+- **Task 2** `applySuggestion(text, thread)` and `activeSuggestion(thread)`.
+- **Task 9** `lib/diff-review-format.ts`: `DiffReviewFormat` and its result
+  types, `DiffReviewField` / `DIFF_REVIEW_FIELDS`, `anchoredText`,
+  `parseSuggestionFence` / `fenceSuggestion`, `severityMap` with
+  `SARIF_SEVERITY` / `RDJSON_SEVERITY`, `buildAuthor`, `buildReplyChains`,
+  `checkReviewFormat(format, samples)`.
+- Both files are hand-added to `diff-viewer`'s `libFiles` in the CLI literal
+  (`sync-registry` only finds lib files a component imports).
+
+Readings taken while building (each documented in the JSDoc):
+
+- `anchor.text` holds the anchored **lines in full**, joined by `\n`; the
+  columns select inside them. That is what an outdated thread shows, and what
+  re-anchoring compares.
+- Re-anchoring: lines unchanged in place → kept (same object); found at
+  exactly one other place → moved, columns kept; else → `outdated`, the anchor
+  left where it was written. `outdated` is sticky: an outdated thread is never
+  re-anchored or un-outdated, its anchor describes a text that is gone. Limit:
+  without the old text there is no diff, so lines that now read the same at
+  the old position are taken as unchanged.
+- The actionable suggestion is the **newest delivered** one (`pending` and
+  `streaming` messages do not count), and only while it is open: when it is
+  declined, an older open suggestion it revised does not come back. ⚠️ T-2
+  says "the newest open suggestion wins", which could also mean "the newest
+  among the open ones"; the two readings differ only in that case. Owner to
+  confirm.
+- `applySuggestion` returns `undefined` rather than guess: no open suggestion,
+  an outdated thread, an old-side anchor, or anchored lines that no longer
+  read as written. An empty suggestion on a line anchor deletes the lines.
+- `threadAgents` counts an agent mentioned with `@` (D15) as in the thread,
+  resolved against the agents the app offers.
+- `dropped[].field` is the typed `DiffReviewField` rather than `string`.
+  Samples given to `checkReviewFormat` say how many threads and skips a read
+  must yield, which is how the checker knows malformed items were skipped.
+- Not verified here: GitHub's suggestion syntax and outdated fields against
+  current docs (task 10a). The fences follow CommonMark.
+
+Tests: `diff-review.spec.ts` 20, `diff-review-format.spec.ts` 38 (T-1, T-2,
+T-3 plus the helpers). Mutation check: 62 mutants across the three tasks, all
+killed but one: choosing the anchor's rarest line as the search pivot only
+saves time, so it cannot change a result; the budget belongs to T-13. A
+bounds guard that no mutant could reach was removed as redundant.
