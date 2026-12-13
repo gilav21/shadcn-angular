@@ -43,6 +43,45 @@
             }
           </span>
         }
+        @if (threads().length > 0) {
+          <span data-slot="diff-viewer-thread-nav" class="inline-flex flex-wrap items-center gap-1">
+            <span data-slot="diff-viewer-thread-filter" class="inline-flex">
+              <ui-native-select size="sm" class="pointer-coarse:min-h-11" [ariaLabel]="t().threadFilter" [ngModel]="threadFilter()" (ngModelChange)="setThreadFilter($event)">
+                <option value="all">{{ t().filterAll }}</option>
+                <option value="open">{{ t().open }}</option>
+                <option value="resolved">{{ t().resolved }}</option>
+                <option value="outdated">{{ t().outdated }}</option>
+                <option value="error">{{ t().severityError }}</option>
+                <option value="warning">{{ t().severityWarning }}</option>
+                <option value="info">{{ t().severityInfo }}</option>
+                <option value="people">{{ t().filterPeople }}</option>
+                <option value="agents">{{ t().filterAgents }}</option>
+              </ui-native-select>
+            </span>
+            <span class="inline-flex" [uiTooltip]="t().previousThread">
+              <ui-button
+                data-slot="diff-viewer-previous-thread"
+                variant="ghost"
+                size="icon-sm"
+                class="pointer-coarse:size-11"
+                [ariaLabel]="t().previousThread"
+                [disabled]="!threadsNavigable()"
+                (click)="previousThread()"
+              ><ui-icon name="message-square" size="xs" /><ui-icon name="chevron-up" size="xs" /></ui-button>
+            </span>
+            <span class="inline-flex" [uiTooltip]="t().nextThread">
+              <ui-button
+                data-slot="diff-viewer-next-thread"
+                variant="ghost"
+                size="icon-sm"
+                class="pointer-coarse:size-11"
+                [ariaLabel]="t().nextThread"
+                [disabled]="!threadsNavigable()"
+                (click)="nextThread()"
+              ><ui-icon name="message-square" size="xs" /><ui-icon name="chevron-down" size="xs" /></ui-button>
+            </span>
+          </span>
+        }
         @if (degraded()) {
           <span data-slot="diff-viewer-degraded" class="text-xs text-muted-foreground">{{ t().degraded }}</span>
         }
@@ -190,7 +229,15 @@
   @if (line.type === 'thread') {
     @if (threadContexts().get(line.thread); as context) {
       <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
-        <ui-diff-viewer-thread [context]="context" [t]="t()" [markdown]="markdownComponent()" [avatarTemplate]="avatarTemplate()" [drafts]="drafts" [now]="now()" />
+        <ui-diff-viewer-thread
+          [context]="context"
+          [t]="t()"
+          [markdown]="markdownComponent()"
+          [avatarTemplate]="avatarTemplate()"
+          [drafts]="drafts"
+          [now]="now()"
+          [current]="currentThread() === line.thread.id"
+        />
       </div>
     }
   } @else if (line.type === 'gap') {

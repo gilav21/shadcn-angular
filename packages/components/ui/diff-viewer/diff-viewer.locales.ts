@@ -127,6 +127,18 @@ export interface DiffViewerLocale extends LocaleMeta {
     suggestionOldSide: string;
     /** A thread with no messages yet: its details only. */
     threadLabelNoAuthor: string;
+    /** Thread navigation (UC-13): buttons, the filter and what moving to a thread says. */
+    previousThread: string;
+    nextThread: string;
+    threadPosition: string;
+    threadBy: string;
+    threadFilter: string;
+    filterAll: string;
+    filterPeople: string;
+    filterAgents: string;
+    threadsShownOne: string;
+    threadsShown: string;
+    threadsNone: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -224,6 +236,17 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionAdded: 'Added: ',
         suggestionOldSide: 'Cannot apply: a suggestion changes the new text, and this thread points at the original',
         threadLabelNoAuthor: 'Thread: {details}',
+        previousThread: 'Previous thread',
+        nextThread: 'Next thread',
+        threadPosition: 'Thread {index} of {total}',
+        threadBy: 'by {name}',
+        threadFilter: 'Show threads',
+        filterAll: 'All threads',
+        filterPeople: 'Opened by people',
+        filterAgents: 'Opened by agents',
+        threadsShownOne: '1 thread shown',
+        threadsShown: '{count} threads shown',
+        threadsNone: 'No threads match',
     },
     he: {
         code: 'he',
@@ -320,6 +343,17 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionAdded: 'נוסף: ',
         suggestionOldSide: 'אי אפשר להחיל: הצעה משנה את הטקסט החדש, והשרשור מצביע על המקור',
         threadLabelNoAuthor: 'שרשור: {details}',
+        previousThread: 'השרשור הקודם',
+        nextThread: 'השרשור הבא',
+        threadPosition: 'שרשור {index} מתוך {total}',
+        threadBy: 'מאת {name}',
+        threadFilter: 'הצגת שרשורים',
+        filterAll: 'כל השרשורים',
+        filterPeople: 'נפתחו על ידי אנשים',
+        filterAgents: 'נפתחו על ידי סוכנים',
+        threadsShownOne: 'מוצג שרשור אחד',
+        threadsShown: 'מוצגים {count} שרשורים',
+        threadsNone: 'אין שרשורים מתאימים',
     },
     ar: {
         code: 'ar',
@@ -416,5 +450,16 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         suggestionAdded: 'أُضيف: ',
         suggestionOldSide: 'لا يمكن التطبيق: الاقتراح يغيّر النص الجديد، وهذه السلسلة تشير إلى الأصل',
         threadLabelNoAuthor: 'سلسلة: {details}',
+        previousThread: 'السلسلة السابقة',
+        nextThread: 'السلسلة التالية',
+        threadPosition: 'السلسلة {index} من {total}',
+        threadBy: 'من {name}',
+        threadFilter: 'عرض السلاسل',
+        filterAll: 'كل السلاسل',
+        filterPeople: 'فتحها أشخاص',
+        filterAgents: 'فتحها وكلاء',
+        threadsShownOne: 'سلسلة واحدة معروضة',
+        threadsShown: '{count} سلاسل معروضة',
+        threadsNone: 'لا توجد سلاسل مطابقة',
     },
 };

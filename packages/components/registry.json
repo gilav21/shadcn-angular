@@ -6900,6 +6900,7 @@
       "checkbox",
       "icon",
       "input",
+      "native-select",
       "textarea",
       "toggle-group",
       "tooltip",

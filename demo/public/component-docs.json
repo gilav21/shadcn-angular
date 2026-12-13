@@ -6796,6 +6796,7 @@
         "checkbox",
         "icon",
         "input",
+        "native-select",
         "textarea",
         "toggle-group",
         "tooltip",
@@ -6947,6 +6948,12 @@
               "default": "false"
             },
             {
+              "name": "threadFilter",
+              "type": "DiffThreadFilter",
+              "description": "Which threads show, and which thread navigation visits: `all`, `open`, `resolved`, `outdated`, one severity, or those a person (`people`) or an agent (`agents`) opened. The header's filter sets it; bind `[(threadFilter)]` to keep it.",
+              "default": "'all'"
+            },
+            {
               "name": "threads",
               "type": "readonly DiffThread[]",
               "description": "Review threads to show (D2: the app owns them; the viewer only renders and emits). Each shows under the line its anchor ends on, on its side; the lines it points at stay visible when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change.",
@@ -7022,6 +7029,12 @@
               "name": "threadCreate",
               "type": "DiffThreadCreateEvent",
               "description": "A new thread was posted. Nothing renders until the app adds it to {@link threads}."
+            },
+            {
+              "name": "threadFilter",
+              "type": "DiffThreadFilter",
+              "description": "Which threads show, and which thread navigation visits: `all`, `open`, `resolved`, `outdated`, one severity, or those a person (`people`) or an agent (`agents`) opened. The header's filter sets it; bind `[(threadFilter)]` to keep it.",
+              "default": "'all'"
             },
             {
               "name": "threadResolve",

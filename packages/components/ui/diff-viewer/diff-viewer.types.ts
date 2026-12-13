@@ -256,6 +256,14 @@ export interface DiffViewerHeaderContext {
     readonly copy: (target: DiffCopyTarget) => void;
     /** Open the find bar, as the default header's search button and Ctrl/⌘+F do. */
     readonly openFind: () => void;
+    /** Which threads show and navigation visits. */
+    readonly threadFilter: DiffThreadFilter;
+    /** Show other threads, as the default header's filter does. */
+    readonly setThreadFilter: (filter: DiffThreadFilter) => void;
+    /** Focus and announce the next shown thread, as the default header's button does. */
+    readonly nextThread: () => void;
+    /** Focus and announce the previous shown thread. */
+    readonly previousThread: () => void;
 }
 
 /** What a projected header reads from its viewer. */

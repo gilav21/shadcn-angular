@@ -832,3 +832,81 @@ describe('DiffViewerComponent suggestions', () => {
         expect(decline.color).toBe(colourOf('var(--foreground)'));
     });
 });
+
+describe('DiffViewerComponent thread navigation and filter', () => {
+    const status = (root: HTMLElement): string | undefined => root.querySelector('[data-slot="diff-viewer-status"]')?.textContent?.trim();
+    const shown = (root: HTMLElement): string[] =>
+        Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-thread"]'), (thread) => thread.dataset['thread'] ?? '');
+    const pick = (fixture: ComponentFixture<unknown>, filter: string): void => {
+        const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('[data-slot="diff-viewer-thread-filter"] select');
+        if (!select) throw new Error('no filter');
+        select.value = filter;
+        select.dispatchEvent(new Event('change'));
+        fixture.detectChanges();
+    };
+
+    /** T-12, UC-13 */
+    it('moves between threads in the order they show, focusing and announcing each', async () => {
+        const { fixture, root } = app();
+        const visit = async (slot: string): Promise<string | undefined> => {
+            press(fixture, root, slot);
+            await settled(fixture);
+            return status(root);
+        };
+        // Unified lists the removed line before the added one: the old-side thread comes first.
+        // Either button starts at the first thread.
+        expect(await visit('diff-viewer-previous-thread')).toBe('Thread 1 of 4, by Gil Avraham');
+        expect(document.activeElement).toBe(threadEl(root, 'people')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        expect(threadEl(root, 'people')?.hasAttribute('data-current')).toBe(true);
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 2 of 4, Error, by Review bot');
+        expect(threadEl(root, 'people')?.hasAttribute('data-current')).toBe(false);
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 4 of 4, Warning, Outdated, by Dana Levi');
+        // Past the last: it stays there.
+        expect(await visit('diff-viewer-next-thread')).toBe('Thread 4 of 4, Warning, Outdated, by Dana Levi');
+        expect(await visit('diff-viewer-previous-thread')).toBe('Thread 3 of 4, Info, Resolved, by Gemini review');
+        expect(document.activeElement).toBe(threadEl(root, 'clear')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+    });
+
+    /** T-12, UC-13, D6 */
+    it('shows and visits only the threads the filter lets through, says how many, and still counts them all', async () => {
+        const { fixture, root } = app();
+        pick(fixture, 'agents');
+        expect(shown(root)).toEqual(['discount', 'clear']);
+        expect(status(root)).toBe('2 threads shown');
+        // A hidden thread's line is not marked either; the header still counts every open thread.
+        const removed = Array.from(root.querySelectorAll('[data-slot="diff-viewer-line"]')).find(
+            (line) => line.textContent?.trim() === 'sum += line.quantity * line.unitPrice;',
+        );
+        expect(removed?.closest<HTMLElement>('[data-slot="diff-viewer-cell"]')?.hasAttribute('data-thread')).toBe(false);
+        expect(root.querySelector('[data-slot="diff-viewer-open-threads"]')?.textContent?.trim()).toBe('3 open');
+        press(fixture, root, 'diff-viewer-next-thread');
+        await settled(fixture);
+        expect(status(root)).toBe('Thread 1 of 2, Error, by Review bot');
+
+        const each: [string, string[]][] = [
+            ['open', ['people', 'discount', 'checkout']],
+            ['resolved', ['clear']],
+            ['outdated', ['checkout']],
+            ['warning', ['checkout']],
+            ['people', ['people', 'checkout']],
+            ['all', ['people', 'discount', 'clear', 'checkout']],
+        ];
+        for (const [filter, ids] of each) {
+            pick(fixture, filter);
+            expect([filter, shown(root)]).toEqual([filter, ids]);
+        }
+        expect(status(root)).toBe('4 threads shown');
+
+        // Nothing matches: nothing to visit.
+        fixture.componentInstance.threads.set([PEOPLE]);
+        fixture.detectChanges();
+        pick(fixture, 'agents');
+        expect(status(root)).toBe('No threads match');
+        expect(root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.disabled).toBe(true);
+
+        // An app sets the filter itself.
+        const preset = create({ oldText: CART_OLD, newText: CART_NEW, threads: REVIEW, threadFilter: 'resolved' });
+        expect(shown(preset.nativeElement as HTMLElement)).toEqual(['clear']);
+    });
+});

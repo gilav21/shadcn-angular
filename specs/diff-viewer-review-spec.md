@@ -678,3 +678,26 @@ Mutation: 14 mutants, all killed.
 
 Tests: 1 added (`keepLines`). The rest add an input class to existing tests. Mutation: 7
 mutants, all killed. This was the third and last round at this review point.
+
+### 2026-12-13 — task 8: thread navigation and filter (implementation agent)
+
+- `[(threadFilter)]`, a `DiffThreadFilter`: `all` (the default), `open`, `resolved`, `outdated`,
+  `error` / `warning` / `info`, `people`, `agents`. People and agents go by who opened the thread
+  (its first message). The filter decides which threads render, mark their lines and pin their
+  rows. The header's counts still count every thread. The default header has a `ui-native-select`
+  for it; choosing a filter announces "N threads shown" or "No threads match".
+- "Previous thread" and "Next thread" buttons next to change navigation visit the shown threads
+  in the order they render: in unified mode an old-side thread comes before a new-side one on the
+  same change. They stop at either end, as change navigation does, and either button starts at
+  the first thread. A visit focuses the thread's region (`tabindex="-1"`), scrolls it to the
+  centre (in a virtual body too, through the same landing loop as changes), marks it
+  `data-current`, and announces "Thread 2 of 4, Error, Resolved, Outdated, by Review bot" in the
+  live region.
+- `nextThread()` and `previousThread()` are public, and a projected header gets `threadFilter`,
+  `setThreadFilter`, `nextThread` and `previousThread` in its context.
+- Locales: `previousThread`, `nextThread`, `threadPosition`, `threadBy`, `threadFilter`,
+  `filterAll`, `filterPeople`, `filterAgents`, `threadsShownOne`, `threadsShown`, `threadsNone`
+  (en, he, ar). The registry gains the `native-select` dependency.
+
+Tests: 2 (T-12). Mutation: 11 mutants, all killed. Starting with Previous before any navigation
+needed its own assertion, because the mutant `at(-2)` landed on the second-to-last thread.

@@ -24,6 +24,7 @@ import {
     viewChild,
 } from '@angular/core';
 import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { activeSuggestion, applySuggestion, threadAgents, type DiffAnchorSide, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
@@ -33,6 +34,7 @@ import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
 import { CheckboxComponent } from '../checkbox';
 import { IconComponent } from '../icon';
+import { NativeSelectComponent } from '../native-select';
 import { ToggleGroupComponent, ToggleGroupItemComponent } from '../toggle-group';
 import { TooltipDirective } from '../tooltip';
 import { VirtualItemDirective, VirtualScrollComponent } from '../virtual-scroll';
@@ -58,6 +60,7 @@ import {
     type DiffThreadContext,
     type DiffThreadCounts,
     type DiffThreadCreateEvent,
+    type DiffThreadFilter,
     type DiffThreadResolveEvent,
     type DiffViewerHeaderContext,
     type DiffViewerHost,
@@ -120,10 +123,12 @@ const COPIED_MS = 2000;
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         NgTemplateOutlet,
+        FormsModule,
         BadgeComponent,
         ButtonComponent,
         CheckboxComponent,
         IconComponent,
+        NativeSelectComponent,
         ToggleGroupComponent,
         ToggleGroupItemComponent,
         TooltipDirective,
@@ -208,6 +213,12 @@ export class DiffViewerComponent implements DiffViewerHost {
      * when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change.
      */
     readonly threads = input<readonly DiffThread[]>([]);
+    /**
+     * Which threads show, and which thread navigation visits: `all`, `open`, `resolved`,
+     * `outdated`, one severity, or those a person (`people`) or an agent (`agents`) opened. The
+     * header's filter sets it; bind `[(threadFilter)]` to keep it.
+     */
+    readonly threadFilter = model<DiffThreadFilter>('all');
     /**
      * Loads the component that renders message bodies as markdown, e.g. `rich-text-view`, whose
      * sanitizer is the only thing that turns an agent's markdown into HTML (D9). Unset: bodies
@@ -305,6 +316,13 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The mode rendered: split falls back to unified on a host narrower than {@link autoUnifiedBelow}. */
     protected readonly effectiveMode = computed<DiffViewerMode>(() => (this.narrow() ? 'unified' : this.mode()));
 
+    /** The threads the filter lets through. */
+    private readonly shownThreads = computed(() => {
+        const filter = this.threadFilter();
+        const threads = this.threads();
+        return filter === 'all' ? threads : threads.filter((thread) => threadShown(thread, filter));
+    });
+
     /** The diff's rows by line number on each side: the one anchor → rows mapping. */
     private readonly rowsByLine = computed(() => rowIndex(this.result().rows));
     /**
@@ -316,7 +334,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         () => {
             const index = this.rowsByLine();
             const pinned = new Set<number>();
-            for (const thread of this.threads()) {
+            for (const thread of this.shownThreads()) {
                 const rows = anchorRows(index, thread.anchor);
                 if (rows) for (let row = rows.start; row <= rows.end; row++) pinned.add(row);
             }
@@ -353,7 +371,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const rows = this.result().rows;
         const index = this.rowsByLine();
         const byRow = new Map<number, DiffRowThread[]>();
-        for (const thread of this.threads()) {
+        for (const thread of this.shownThreads()) {
             const row = threadRow(index, rows.length, thread.anchor);
             if (row === undefined) continue;
             const { side } = thread.anchor;
@@ -375,7 +393,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         computation: (next, previous) => (previous ? keepLines(next, previous.value) : next),
     });
     /** The mark of every anchored line, keyed by row and side. */
-    protected readonly threadMarks = computed(() => lineMarks(this.rowsByLine(), this.threads()));
+    protected readonly threadMarks = computed(() => lineMarks(this.rowsByLine(), this.shownThreads()));
     /** The thread marks of each rendered code line, keyed by line id; only lines a thread points at. */
     protected readonly lineThreadMarks = computed(() => {
         const marks = this.threadMarks();
@@ -459,6 +477,11 @@ export class DiffViewerComponent implements DiffViewerHost {
     });
     /** A folded body has no change on screen to go to. */
     protected readonly navigable = computed(() => this.changeTotal() > 0 && !this.folded());
+    /** The shown threads in the order they render, which is the order navigation visits them. */
+    private readonly threadOrder = computed(() => this.lines().flatMap((line) => (line.type === 'thread' ? [line.thread] : [])));
+    /** The id of the thread navigation last went to. */
+    protected readonly currentThread = signal<string | null>(null);
+    protected readonly threadsNavigable = computed(() => this.threadOrder().length > 0 && !this.folded());
     /** The diff's rows: a new [context] reshapes only the hunks, so the reader's place survives it. */
     private readonly rows = computed(() => this.result().rows);
     /** The focused change, 0-based; -1 until the reader navigates, and again after the diff changes. */
@@ -578,6 +601,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         toggleCollapsed: () => this.toggleCollapsed(),
         copy: (target) => this.copy(target),
         openFind: () => this.openFind(),
+        threadFilter: this.threadFilter(),
+        setThreadFilter: (filter) => this.setThreadFilter(filter),
+        nextThread: () => this.nextThread(),
+        previousThread: () => this.previousThread(),
     }));
 
     private warnedBoth = false;
@@ -742,6 +769,28 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** Focus and scroll to the previous change; stays on the first one. */
     previousChange(): void {
         this.goToChange(Math.max(this.changeIndex() - 1, 0));
+    }
+
+    /** Focus and announce the next shown thread; stays on the last one. */
+    nextThread(): void {
+        const order = this.threadOrder();
+        const at = order.findIndex((thread) => thread.id === this.currentThread());
+        this.goToThread(Math.min(at + 1, order.length - 1));
+    }
+
+    /** Focus and announce the previous shown thread; stays on the first one. */
+    previousThread(): void {
+        const at = this.threadOrder().findIndex((thread) => thread.id === this.currentThread());
+        this.goToThread(Math.max(at - 1, 0));
+    }
+
+    /** Show other threads, and say how many now show. */
+    setThreadFilter(filter: DiffThreadFilter): void {
+        this.threadFilter.set(filter);
+        const count = this.shownThreads().length;
+        const t = this.t();
+        if (count === 0) this.status.set(t.threadsNone);
+        else this.status.set(count === 1 ? t.threadsShownOne : interpolate(t.threadsShown, { count }));
     }
 
     /** Switch between wrapping long lines and scrolling them sideways, and emit {@link wrapChange}. */
@@ -1127,6 +1176,26 @@ export class DiffViewerComponent implements DiffViewerHost {
         (bar ?? body)?.focus();
     }
 
+    private goToThread(index: number): void {
+        const order = this.threadOrder();
+        const thread = order.at(index);
+        if (!thread || !this.threadsNavigable()) return;
+        this.currentThread.set(thread.id);
+        this.status.set(threadAnnouncement(this.t(), thread, index, order.length));
+        const lineIndex = this.lines().findIndex((line) => line.type === 'thread' && line.thread.id === thread.id);
+        this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusThread(thread.id), () => this.currentThread() === thread.id);
+    }
+
+    /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
+    private focusThread(id: string): boolean {
+        const frame = this.element.nativeElement.querySelector<HTMLElement>(
+            `[data-slot="diff-viewer-thread"][data-thread="${CSS.escape(id)}"] [data-slot="diff-viewer-thread-frame"]`,
+        );
+        frame?.focus({ preventScroll: true });
+        frame?.scrollIntoView?.({ block: 'center', inline: 'start' });
+        return frame !== null;
+    }
+
     private goToChange(index: number): void {
         const total = this.changeTotal();
         if (!this.navigable()) return;
@@ -1230,6 +1299,37 @@ function acceptBlock(
     if (newText === null) return 'no-text';
     if (thread.anchor.side === 'old') return 'old-side';
     return patched() === undefined ? 'stale' : null;
+}
+
+/** The thread passes `filter` (other than `all`). People and agents go by who opened the thread. */
+function threadShown(thread: DiffThread, filter: Exclude<DiffThreadFilter, 'all'>): boolean {
+    switch (filter) {
+        case 'open':
+        case 'resolved':
+            return thread.state === filter;
+        case 'outdated':
+            return thread.outdated === true;
+        case 'people':
+            return thread.messages[0]?.author.kind === 'person';
+        case 'agents':
+            return thread.messages[0]?.author.kind === 'agent';
+        default:
+            return thread.severity === filter;
+    }
+}
+
+/** "Thread 2 of 5, Error, Resolved, by Review bot": what navigating to a thread says. */
+function threadAnnouncement(t: DiffViewerLocale, thread: DiffThread, index: number, total: number): string {
+    const author = thread.messages[0]?.author;
+    return [
+        interpolate(t.threadPosition, { index: index + 1, total }),
+        thread.severity ? severityName(t, thread.severity) : '',
+        thread.state === 'resolved' ? t.resolved : '',
+        thread.outdated ? t.outdated : '',
+        author ? interpolate(t.threadBy, { name: author.name }) : '',
+    ]
+        .filter(Boolean)
+        .join(', ');
 }
 
 const otherSide = (side: DiffAnchorSide): DiffAnchorSide => (side === 'old' ? 'new' : 'old');

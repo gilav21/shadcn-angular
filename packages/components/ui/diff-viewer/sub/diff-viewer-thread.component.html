@@ -1,5 +1,5 @@
 @let th = thread();
-<section data-slot="diff-viewer-thread-frame" class="diff-thread-frame" [attr.aria-label]="label()">
+<section data-slot="diff-viewer-thread-frame" class="diff-thread-frame" tabindex="-1" [attr.aria-label]="label()">
   <div data-slot="diff-viewer-thread-header" class="diff-thread-header flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
     @if (resolved()) {
       <span data-slot="diff-viewer-resolved" class="diff-resolved inline-flex items-center gap-1 font-medium">
