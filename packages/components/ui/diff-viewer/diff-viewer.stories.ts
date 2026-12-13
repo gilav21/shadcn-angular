@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
 import { GITHUB_REVIEW_FORMAT, type GitHubReview } from '../../lib/diff-review-github';
 import { computeTextDiff, DEFAULT_MAX_COST } from '../../lib/text-diff';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
+import { RichTextViewComponent } from '../rich-text-view';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
 import type {
@@ -17,7 +18,6 @@ import type {
     DiffThreadFilter,
     DiffViewerMarkdownRenderer,
 } from './diff-viewer.types';
-import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
 
@@ -369,6 +369,11 @@ class DiffViewerReviewStoryComponent {
     private ids = 0;
     /** The id create() gave the latest thread: an agent asked into a new thread answers there. */
     private created: string | undefined;
+    private readonly timers = new Set<ReturnType<typeof setInterval>>();
+
+    constructor() {
+        inject(DestroyRef).onDestroy(() => this.timers.forEach((timer) => clearInterval(timer)));
+    }
 
     protected create(event: DiffThreadCreateEvent): void {
         const id = `new-${++this.ids}`;
@@ -410,8 +415,12 @@ class DiffViewerReviewStoryComponent {
             words++;
             const done = words >= AGENT_ANSWER.length;
             this.setMessage(thread, id, (message) => ({ ...message, body: AGENT_ANSWER.slice(0, words).join(' '), status: done ? 'sent' : 'streaming' }));
-            if (done) clearInterval(timer);
+            if (done) {
+                clearInterval(timer);
+                this.timers.delete(timer);
+            }
         }, 120);
+        this.timers.add(timer);
     }
 
     /** The app's current copy of `thread`: an event carries the one the viewer showed. */
@@ -499,10 +508,10 @@ export const ReviewThreadsReadOnly: Story = {
     args: { mode: 'unified' },
 };
 
-/** The same app, rendering every thread and avatar its own way: custom mode (UC-17). */
+/** The same app, rendering every thread its own way: custom mode (UC-17). */
 @Component({
     selector: 'diff-viewer-custom-thread-story',
-    imports: [DiffViewerComponent, DiffThreadTemplateDirective, DiffAvatarTemplateDirective, BadgeComponent, ButtonComponent],
+    imports: [DiffViewerComponent, DiffThreadTemplateDirective, BadgeComponent, ButtonComponent, RichTextViewComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <ui-diff-viewer
@@ -523,9 +532,6 @@ export const ReviewThreadsReadOnly: Story = {
             (suggestionDecline)="decide($event.thread, $event.message, 'declined')"
             (agentReplyRequest)="answer($event)"
         >
-            <ng-template uiDiffAvatar let-author>
-                <span class="inline-flex size-6 items-center justify-center rounded-md bg-muted text-xs font-semibold">{{ author.kind === 'agent' ? '✦' : author.name[0] }}</span>
-            </ng-template>
             <ng-template
                 uiDiffThread
                 let-thread
@@ -548,7 +554,13 @@ export const ReviewThreadsReadOnly: Story = {
                         }
                     </div>
                     @for (message of thread.messages; track message.id) {
-                        <p class="m-0 break-words"><b>{{ message.author.name }}:</b> {{ message.body }}</p>
+                        <div class="flex min-w-0 gap-2">
+                            <span class="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold" aria-hidden="true">{{ message.author.kind === 'agent' ? '✦' : message.author.name[0] }}</span>
+                            <div class="min-w-0">
+                                <b>{{ message.author.name }}</b>
+                                <ui-rich-text-view [value]="message.body" />
+                            </div>
+                        </div>
                     }
                     @if (canWrite) {
                         <div class="flex flex-wrap gap-2">
@@ -575,8 +587,8 @@ class DiffViewerCustomThreadStoryComponent extends DiffViewerReviewStoryComponen
  * Custom mode: project `<ng-template uiDiffThread>` to render each thread your own way. The
  * template gets the thread and the same actions the default uses (`reply`, `resolve`, `reopen`,
  * `accept`, `decline`, `edit`, `remove`), so the app's own card posts, resolves and applies fixes
- * through the same events. `uiDiffAvatar` draws the avatars. Placement, line marks and thread
- * navigation stay the viewer's.
+ * through the same events. The card draws its own avatars and renders the markdown bodies with
+ * `ui-rich-text-view`. Placement, line marks and thread navigation stay the viewer's.
  */
 export const ReviewThreadsCustom: Story = {
     render: (args) => ({

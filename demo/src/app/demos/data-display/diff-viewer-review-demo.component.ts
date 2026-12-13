@@ -5,6 +5,7 @@ import {
   CodeBlockComponent,
   DiffThreadTemplateDirective,
   DiffViewerComponent,
+  RichTextViewComponent,
   type DiffAgentReplyRequest,
   type DiffAuthor,
   type DiffMessage,
@@ -135,7 +136,7 @@ const GITHUB_JSON: GitHubReview = {
 @Component({
   selector: 'app-diff-viewer-review-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DiffViewerComponent, DiffThreadTemplateDirective, BadgeComponent, ButtonComponent, CodeBlockComponent],
+  imports: [DiffViewerComponent, DiffThreadTemplateDirective, BadgeComponent, ButtonComponent, CodeBlockComponent, RichTextViewComponent],
   template: `
     <h3 class="mt-4 font-semibold">{{ t().labelReview }}</h3>
     <p class="text-sm text-muted-foreground">{{ t().reviewHint }}</p>
@@ -225,7 +226,10 @@ const GITHUB_JSON: GitHubReview = {
             <span class="text-muted-foreground">{{ thread.state === 'open' ? t().cardOpen : t().cardResolved }}{{ thread.outdated ? ' · ' + t().cardOutdated : '' }}</span>
           </div>
           @for (message of thread.messages; track message.id) {
-            <p class="m-0 break-words"><b>{{ message.author.name }}:</b> {{ message.body }}</p>
+            <div class="min-w-0">
+              <b>{{ message.author.name }}</b>
+              <ui-rich-text-view [value]="message.body" />
+            </div>
           }
           @if (canWrite) {
             <div class="flex flex-wrap gap-2">
@@ -426,7 +430,8 @@ export class ReviewPage {
     <div class="grid gap-2 rounded-lg border bg-card p-3 text-sm">
       <ui-badge variant="outline">{{ thread.severity ?? 'note' }}</ui-badge>
       @for (message of thread.messages; track message.id) {
-        <p><b>{{ message.author.name }}:</b> {{ message.body }}</p>
+        <b>{{ message.author.name }}</b>
+        <ui-rich-text-view [value]="message.body" />
       }
       @if (canWrite) {
         @if (suggestion && acceptBlock === null) {

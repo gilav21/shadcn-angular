@@ -1481,8 +1481,8 @@ emits nothing, and a reply asks the agents in the thread or mentioned. Placement
 (`tabindex="-1"`), and when a projected control the app removed held the focus, focus falls back to
 the frame.
 
-**Stories.** `ReviewThreadsReadOnly`, `ReviewThreadsCustom` (an app card built from `ui-badge` and
-`ui-button`, with `uiDiffAvatar`) and `ReviewFromGitHub` (`GITHUB_REVIEW_FORMAT.read` from the
+**Stories.** `ReviewThreadsReadOnly`, `ReviewThreadsCustom` (an app card built from `ui-badge`,
+`ui-button` and `ui-rich-text-view`, with its own avatars) and `ReviewFromGitHub` (`GITHUB_REVIEW_FORMAT.read` from the
 `diff-viewer/github` addon) join the earlier review stories.
 
 **Demo.** A new `diff-viewer-review-demo.component.ts` on the diff viewer page shows:

@@ -6521,7 +6521,7 @@
       "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
       "kind": "component",
       "selector": "diff-viewer-custom-thread-story",
-      "description": "The same app, rendering every thread and avatar its own way: custom mode (UC-17).",
+      "description": "The same app, rendering every thread its own way: custom mode (UC-17).",
       "projectsContent": false,
       "inputs": [
         {

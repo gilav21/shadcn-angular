@@ -200,6 +200,7 @@ const BASELINE_CHECKS: readonly BaselineCheck[] = [
             'packages/components/ui',
             ':(exclude)packages/components/ui/**/*.spec.ts',
             ':(exclude)packages/components/ui/**/*.stories.ts',
+            ':(exclude)packages/components/ui/**/*-fixtures.ts',
         ],
     },
     {
