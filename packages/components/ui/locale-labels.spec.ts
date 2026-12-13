@@ -561,7 +561,7 @@ interface ChartTextRow {
     readonly expected: string[];
 }
 
-const MARK = '[role="button"][aria-label]';
+const MARK = ':is([role="button"], [role="img"][tabindex])[aria-label]';
 const texts = (root: ParentNode, selector: string): string[] =>
     [...root.querySelectorAll(selector)].map((node) => node.textContent?.trim() ?? '').filter(Boolean);
 const markName = (root: HTMLElement, index = 0): string | null | undefined =>
