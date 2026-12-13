@@ -6534,8 +6534,8 @@
       "lines": 222
     },
     "tabs/tabs.component.browser.spec.ts": {
-      "bytes": 9679,
-      "lines": 220
+      "bytes": 10228,
+      "lines": 231
     },
     "tabs/tabs.component.css": {
       "bytes": 222,
@@ -6546,8 +6546,8 @@
       "lines": 181
     },
     "tabs/tabs.component.ts": {
-      "bytes": 11098,
-      "lines": 263
+      "bytes": 10710,
+      "lines": 253
     },
     "tabs/tabs.stories.ts": {
       "bytes": 5301,
