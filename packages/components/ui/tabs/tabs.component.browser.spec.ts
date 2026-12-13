@@ -142,14 +142,15 @@ class UnselectedHostComponent {
 }
 
 describe('TabsComponent with no selection at init (browser)', () => {
-    it('keeps one enabled trigger per list in the tab order, and links a tab to its panel', async () => {
+    it('keeps every list reachable by keyboard, and links a late tab to its panel', async () => {
         const fixture = TestBed.createComponent(UnselectedHostComponent);
         await fixture.whenStable();
         const root = fixture.nativeElement as HTMLElement;
         const triggers = (): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
         const tabindexes = (): (string | null)[] => triggers().map(t => t.getAttribute('tabindex'));
 
-        expect(tabindexes()).toEqual(['0', '-1']);
+        // Nothing is selected in the outer list; its hidden panel holds no list yet.
+        expect(tabindexes()).toEqual(['0', '0']);
 
         fixture.componentInstance.later.set([
             { value: 'off', label: 'Off', content: 'Content off', disabled: true },
@@ -178,7 +179,7 @@ class WrappedTabComponent {}
 @Component({
     template: `
         <ui-tabs [defaultValue]="selected">
-            <ui-tabs-list [skeleton]="loading()">
+            <ui-tabs-list>
                 @for (format of formats; track format) {
                     <ui-tabs-trigger [value]="format">{{ format }}</ui-tabs-trigger>
                 }
@@ -192,15 +193,14 @@ class WrappedTabComponent {}
 })
 class GeneratedHostComponent {
     selected = '';
-    readonly loading = signal(false);
     readonly formats = ['hex', 'rgb'];
 }
 
 describe('TabsComponent with generated and wrapped triggers (browser)', () => {
     it.each([
-        ['', ['0', '-1', '-1', '-1']],
+        ['', ['0', '0', '0', '0']],
         ['general settings', ['-1', '-1', '-1', '0']],
-    ])('with "%s" selected puts exactly one trigger in the tab order', async (selected, tabindexes) => {
+    ])('with "%s" selected keeps the list reachable by keyboard', async (selected, tabindexes) => {
         const fixture = TestBed.createComponent(GeneratedHostComponent);
         fixture.componentInstance.selected = selected;
         await fixture.whenStable();
@@ -215,18 +215,5 @@ describe('TabsComponent with generated and wrapped triggers (browser)', () => {
         expect(triggers[3].getAttribute('aria-controls')).toBe(panel.id);
         expect(panel.id).not.toMatch(/\s/);
         expect(panel.getAttribute('aria-labelledby')).toBe(triggers[3].id);
-    });
-});
-
-describe('TabsComponent after its skeleton list (browser)', () => {
-    it('puts the first trigger in the tab order', async () => {
-        const fixture = TestBed.createComponent(GeneratedHostComponent);
-        fixture.componentInstance.loading.set(true);
-        await fixture.whenStable();
-        fixture.componentInstance.loading.set(false);
-        await fixture.whenStable();
-
-        const triggers = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[role="tab"]'));
-        expect(triggers.map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
     });
 });

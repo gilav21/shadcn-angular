@@ -10,7 +10,6 @@ import {
   TemplateRef,
   Type,
   OnInit,
-  afterEveryRender,
 } from '@angular/core';
 import { NgTemplateOutlet, NgComponentOutlet } from '@angular/common';
 import { cn } from '../../lib/utils';
@@ -25,21 +24,7 @@ export interface TabConfig {
 
 export const TABS = new InjectionToken<TabsComponent>('TABS');
 
-/** What `<ui-tabs>` needs from a `<ui-tabs-trigger>`; an interface keeps the two files free of an import cycle. */
-export interface TabsTriggerRef {
-  value(): string;
-  readonly element: HTMLElement;
-}
-
 let tabsIdCounter = 0;
-
-function firstInDocument(triggers: readonly TabsTriggerRef[]): TabsTriggerRef | undefined {
-  return triggers.reduce<TabsTriggerRef | undefined>(
-    (first, next) =>
-      first && next.element.compareDocumentPosition(first.element) & Node.DOCUMENT_POSITION_PRECEDING ? first : next,
-    undefined
-  );
-}
 
 /** ARIA id references are space-separated, so a tab value cannot go into an id as it is. */
 function idPart(value: string): string {
@@ -137,40 +122,14 @@ export class TabsComponent implements OnInit {
   classes = computed(() => cn('w-full', this.class()));
 
   /**
-   * Triggers add themselves once their inputs are bound, so one rendered by `@for` or inside a
-   * consumer's own component counts too; a content query would see neither safely.
+   * Simple mode's tab stop: the selected tab, or the first enabled one when the selection matches
+   * none, so the tab list can always be reached by keyboard.
    */
-  private readonly triggers = signal<readonly TabsTriggerRef[]>([]);
-
-  /**
-   * The first trigger's value as the page shows it. Read after rendering: while the view is being
-   * built the triggers are not yet inserted, and the order they are created in is not their order.
-   */
-  private readonly firstTriggerValue = signal<string | undefined>(undefined);
-
-  constructor() {
-    afterEveryRender(() => this.firstTriggerValue.set(firstInDocument(this.triggers())?.value()));
-  }
-
-  /**
-   * The value whose trigger is in the page's tab order: the active one, or the first enabled
-   * trigger when no trigger matches it, so the tab list can always be reached by keyboard.
-   */
-  readonly tabbableValue = computed(() => {
+  protected readonly tabbableValue = computed(() => {
     const active = this.activeTab();
-    if (this.tabs().length > 0) {
-      const enabled = this.tabs().filter(tab => !tab.disabled).map(tab => tab.value);
-      return enabled.includes(active) ? active : enabled[0] ?? active;
-    }
-    const matched = this.triggers().some(trigger => trigger.value() === active);
-    return matched ? active : this.firstTriggerValue() ?? active;
+    const enabled = this.tabs().filter(tab => !tab.disabled).map(tab => tab.value);
+    return enabled.includes(active) ? active : enabled[0] ?? active;
   });
-
-  /** Counts a `<ui-tabs-trigger>` towards {@link tabbableValue}; returns the function that removes it. */
-  registerTrigger(trigger: TabsTriggerRef): () => void {
-    this.triggers.update(list => [...list, trigger]);
-    return () => this.triggers.update(list => list.filter(other => other !== trigger));
-  }
 
   /**
    * Classes for a simple-mode trigger button, switching between the raised active look and the

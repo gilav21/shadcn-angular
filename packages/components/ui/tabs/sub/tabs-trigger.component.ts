@@ -4,9 +4,6 @@ import {
   input,
   computed,
   inject,
-  ElementRef,
-  DestroyRef,
-  OnInit,
 } from '@angular/core';
 import { cn } from '../../../lib/utils';
 import { TABS } from '../tabs.component';
@@ -35,7 +32,7 @@ import { TABS } from '../tabs.component';
   `,
   host: { '[class]': '"contents"' },
 })
-export class TabsTriggerComponent implements OnInit {
+export class TabsTriggerComponent {
   /** Value activated when this trigger is clicked, and the key linking it to the `<ui-tabs-content>` with the same value. Required and must be unique within the `<ui-tabs>`. */
   value = input.required<string>();
   /**
@@ -47,11 +44,13 @@ export class TabsTriggerComponent implements OnInit {
   class = input('');
 
   private readonly tabs = inject(TABS, { optional: true });
-  private readonly destroyRef = inject(DestroyRef);
-  readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly isActive = computed(() => this.tabs?.activeTab() === this.value());
-  readonly isTabbable = computed(() => this.tabs?.tabbableValue() === this.value());
+  /**
+   * With nothing selected every trigger is a tab stop, so the list stays reachable: which one is
+   * first on screen is the browser's to know, not ours.
+   */
+  readonly isTabbable = computed(() => this.isActive() || this.tabs?.activeTab() === '');
   readonly triggerId = computed(() => this.tabs?.getTriggerId(this.value()) ?? '');
   readonly panelId = computed(() => this.tabs?.getPanelId(this.value()) ?? '');
 
@@ -64,11 +63,6 @@ export class TabsTriggerComponent implements OnInit {
       this.class()
     )
   );
-
-  ngOnInit(): void {
-    const unregister = this.tabs?.registerTrigger(this);
-    if (unregister) this.destroyRef.onDestroy(unregister);
-  }
 
   /**
    * Activates this trigger's tab through the parent `<ui-tabs>`, which emits `tabChange`.
