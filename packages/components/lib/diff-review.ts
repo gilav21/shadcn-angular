@@ -135,7 +135,7 @@ const LINE_BREAK = /\r\n|\r|\n/;
  */
 function textLines(text: string): string[] {
     if (text.length === 0) return [];
-    const body = text.startsWith('﻿') ? text.slice(1) : text;
+    const body = text.startsWith('\uFEFF') ? text.slice(1) : text;
     const lines = body.split(LINE_BREAK);
     if (lines.at(-1) === '') lines.pop();
     return lines;
@@ -239,6 +239,110 @@ export function anchorThreads(threads: readonly DiffThread[], texts: DiffReviewT
         const index = indexFor(thread.anchor.side);
         return index ? anchorThread(thread, index) : thread;
     });
+}
+
+/**
+ * The message holding the thread's actionable suggestion, if any. A later
+ * suggestion revises the earlier ones, so only the newest counts, and only
+ * while it is open: once it is accepted or declined, the older suggestions it
+ * replaced do not come back. Drafts (`pending`) and messages still
+ * `streaming` are not suggestions yet.
+ */
+export function activeSuggestion(thread: DiffThread): DiffMessage | undefined {
+    for (let i = thread.messages.length - 1; i >= 0; i--) {
+        const message = thread.messages[i];
+        const delivered = message.status === undefined || message.status === 'sent';
+        if (message.suggestion && delivered) return message.suggestion.state === 'open' ? message : undefined;
+    }
+    return undefined;
+}
+
+/** One line of a text: its content is `[start, end)`, its line break `[end, next)`. */
+interface LineSpan {
+    readonly start: number;
+    readonly end: number;
+    readonly next: number;
+}
+
+/** Where each line of `text` sits, numbered as {@link indexText} numbers them. */
+function lineSpans(text: string): LineSpan[] {
+    const spans: LineSpan[] = [];
+    const breaks = new RegExp(LINE_BREAK.source, 'g');
+    let start = text.startsWith('\uFEFF') ? 1 : 0;
+    breaks.lastIndex = start;
+    for (let found = breaks.exec(text); found; found = breaks.exec(text)) {
+        spans.push({ start, end: found.index, next: breaks.lastIndex });
+        start = breaks.lastIndex;
+    }
+    if (start < text.length) spans.push({ start, end: text.length, next: text.length });
+    return spans;
+}
+
+/** The anchor's lines as they read in `text`, or `undefined` when they do not read as written. */
+function anchoredSpans(text: string, spans: readonly LineSpan[], anchor: DiffAnchor): LineSpan[] | undefined {
+    const lines = anchorLines(anchor);
+    if (anchor.endLine - anchor.startLine + 1 !== lines.length) return undefined;
+    const range = spans.slice(anchor.startLine - 1, anchor.endLine);
+    const holds =
+        range.length === lines.length && range.every((span, i) => text.slice(span.start, span.end) === lines[i]);
+    return holds ? range : undefined;
+}
+
+/** The line break the patch writes: the anchored lines' own, else the file's first, else `\n`. */
+function lineBreakAt(text: string, from: number): string {
+    return LINE_BREAK.exec(text.slice(from))?.[0] ?? LINE_BREAK.exec(text)?.[0] ?? '\n';
+}
+
+/** Replace the selected text (a column anchor) with `replacement`, its breaks spelled as the file's. */
+function replaceSelection(text: string, range: readonly LineSpan[], anchor: DiffAnchor, replacement: string): string | undefined {
+    const first = range[0];
+    const last = range.at(-1) ?? first;
+    const from = first.start + (anchor.startColumn ?? 0);
+    const to = anchor.endColumn === undefined ? last.end : last.start + anchor.endColumn;
+    if (from > first.end || to > last.end || from > to) return undefined;
+    const patch = replacement.replaceAll(new RegExp(LINE_BREAK.source, 'g'), lineBreakAt(text, first.start));
+    return text.slice(0, from) + patch + text.slice(to);
+}
+
+/** Replace the anchored lines with the replacement's lines; no lines deletes them with their break. */
+function replaceLines(text: string, spans: readonly LineSpan[], range: readonly LineSpan[], replacement: string): string {
+    const first = range[0];
+    const last = range.at(-1) ?? first;
+    const lines = textLines(replacement);
+    if (lines.length > 0) {
+        return text.slice(0, first.start) + lines.join(lineBreakAt(text, first.start)) + text.slice(last.end);
+    }
+    if (last.next > last.end) return text.slice(0, first.start) + text.slice(last.next);
+    // The last line of a file without a final break: the break before it goes instead.
+    const before = spans[spans.indexOf(first) - 1];
+    return text.slice(0, before ? before.end : first.start) + text.slice(last.end);
+}
+
+/**
+ * `text` with the thread's actionable suggestion ({@link activeSuggestion})
+ * applied, for Accept to hand the app (D4).
+ *
+ * A line anchor has its lines replaced by the suggestion's lines; a column
+ * anchor has only the selected text replaced. Everything outside the anchor is
+ * kept byte for byte: the file's line breaks (the suggestion's own are written
+ * the file's way), its final newline or the lack of one, a byte-order mark.
+ *
+ * `undefined` when there is nothing safe to apply: no open suggestion, an
+ * outdated thread, an anchor on the old side, or anchored lines that no longer
+ * read as written (re-anchor with {@link anchorThread} first: an applied
+ * suggestion shifts the threads below it).
+ */
+export function applySuggestion(text: string, thread: DiffThread): string | undefined {
+    const suggestion = activeSuggestion(thread)?.suggestion;
+    const { anchor } = thread;
+    if (!suggestion || thread.outdated || anchor.side !== 'new') return undefined;
+    const spans = lineSpans(text);
+    const range = anchoredSpans(text, spans, anchor);
+    if (!range) return undefined;
+    const selection = anchor.startColumn !== undefined || anchor.endColumn !== undefined;
+    return selection
+        ? replaceSelection(text, range, anchor, suggestion.text)
+        : replaceLines(text, spans, range, suggestion.text);
 }
 
 /**

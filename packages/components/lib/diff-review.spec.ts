@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+    activeSuggestion,
     anchorThread,
     anchorThreads,
+    applySuggestion,
     threadAgents,
     type DiffAnchor,
     type DiffAuthor,
@@ -80,12 +82,12 @@ describe('anchorThread', () => {
     const moved = [...CART.slice(0, 14), ...CART.slice(18, 22), ...CART.slice(14, 18), ...CART.slice(22)];
     const edited = CART.map((line, i) => (i === 15 ? line.replace('price', 'priceCents') : line));
     const duplicated = [...inserted, '', 'export class WishlistService {', ...CART.slice(10, 17), '}'];
-    const crlf = inserted.join('\r\n') + '\r\n';
+    const bomCrlf = '\uFEFF' + inserted.join('\r\n') + '\r\n';
 
     it.each([
         { name: 'unchanged text keeps the thread', current: text(CART), thread: TOTAL, start: 15, outdated: undefined },
         { name: 'lines inserted above move it', current: text(inserted), thread: TOTAL, start: 17, outdated: undefined },
-        { name: 'CRLF text numbers lines the same', current: crlf, thread: TOTAL, start: 17, outdated: undefined },
+        { name: 'CRLF and a byte-order mark read as plain lines', current: bomCrlf, thread: threadOn(1, 2), start: 1, outdated: undefined },
         { name: 'an anchor starting on a common line moves', current: text(inserted), thread: BRACE, start: 23, outdated: undefined },
         { name: 'a moved block is followed', current: text(moved), thread: TOTAL, start: 19, outdated: undefined },
         { name: 'edited text marks it outdated', current: text(edited), thread: TOTAL, start: 15, outdated: true },
@@ -117,6 +119,93 @@ describe('anchorThreads', () => {
 
         const both = anchorThreads([TOTAL, oldSide], { oldText: shifted, newText: text(CART) });
         expect(both.map((t) => t.anchor.startLine)).toEqual([15, 14]);
+    });
+});
+
+describe('applySuggestion', () => {
+    const withSuggestion = (thread: DiffThread, suggestion: string): DiffThread => ({
+        ...thread,
+        messages: [...thread.messages, message('s1', BOT, 'Suggested change:', { suggestion: { text: suggestion, state: 'open' } })],
+    });
+    const centsTotal = [
+        '    readonly total = computed(() =>',
+        '        this.lines().reduce((sum, { product, quantity }) => sum + product.priceCents * quantity, 0),',
+        '    );',
+    ];
+    const LAST = threadOn(26, 26, { id: 't-last' });
+    const BOM = '\uFEFF';
+    const LOGGER = "import { Logger } from './logger';";
+
+    it.each([
+        {
+            name: 'LF: lines replaced by more lines',
+            text: text(CART),
+            thread: withSuggestion(threadOn(16, 16), centsTotal[1] + '\n    // integer cents\n'),
+            expected: text([...CART.slice(0, 15), centsTotal[1], '    // integer cents', ...CART.slice(16)]),
+        },
+        {
+            name: 'CRLF and a byte-order mark kept, the suggestion written with CRLF',
+            text: BOM + CART.join('\r\n') + '\r\n',
+            thread: withSuggestion(threadOn(1, 1), [CART[0], LOGGER].join('\n')),
+            expected: BOM + [CART[0], LOGGER, ...CART.slice(1)].join('\r\n') + '\r\n',
+        },
+        {
+            name: 'a file without a final newline stays without one',
+            text: CART.join('\n'),
+            thread: withSuggestion(LAST, '} // CartService'),
+            expected: [...CART.slice(0, 25), '} // CartService'].join('\n'),
+        },
+        {
+            name: 'an empty suggestion deletes the lines with their break',
+            text: text(CART),
+            thread: withSuggestion(threadOn(12, 13), ''),
+            expected: text([...CART.slice(0, 11), ...CART.slice(13)]),
+        },
+        {
+            name: 'deleting the last line of a file without a final newline takes the break before it',
+            text: CART.join('\n'),
+            thread: withSuggestion(LAST, ''),
+            expected: CART.slice(0, 25).join('\n'),
+        },
+        {
+            name: 'a column range replaces only the selected text',
+            text: text(CART),
+            thread: withSuggestion(threadOn(16, 16, {}, { startColumn: 49, endColumn: 83 }), 'line.product.priceCents * line.quantity'),
+            expected: text(CART.map((line, i) => (i === 15 ? line.replace('price', 'priceCents') : line))),
+        },
+        {
+            name: 'a column range across lines keeps the text around it',
+            text: text(CART),
+            thread: withSuggestion(threadOn(23, 24, {}, { startColumn: 4, endColumn: 87 }), 'delete(sku: string): void {\n        this.drop(sku);'),
+            expected: text([...CART.slice(0, 22), '    delete(sku: string): void {', '        this.drop(sku);', ...CART.slice(24)]),
+        },
+    ])('$name', ({ text: before, thread, expected }) => {
+        expect(applySuggestion(before, thread)).toBe(expected);
+    });
+
+    it('applies only the newest delivered suggestion, and nothing once it is settled', () => {
+        const first = message('s1', BOT, 'Use cents.', { suggestion: { text: '    // v1', state: 'open' } });
+        const revised = message('s2', BOT, 'Revised.', { suggestion: { text: '    // v2', state: 'open' } });
+        const streaming = message('s3', BOT, 'Revising ag', { status: 'streaming', suggestion: { text: '    // v', state: 'open' } });
+        const thread = threadOn(12, 12, { messages: [first, message('r1', DANA, 'Why?'), revised, streaming] });
+        expect(applySuggestion(text(CART), thread)?.split('\n')[11]).toBe('    // v2');
+        expect(activeSuggestion(thread)).toBe(revised);
+
+        const declined = { ...thread, messages: [first, { ...revised, suggestion: { text: '    // v2', state: 'declined' as const } }] };
+        expect(applySuggestion(text(CART), declined)).toBeUndefined();
+    });
+
+    it('refuses when the anchor no longer holds', () => {
+        const thread = withSuggestion(TOTAL, centsTotal.join('\n'));
+        const edited = text(CART.map((line, i) => (i === 15 ? line.replace('price', 'cost') : line)));
+        expect(applySuggestion(edited, thread)).toBeUndefined();
+        expect(applySuggestion(text(['// cart', ...CART]), thread)).toBeUndefined();
+        expect(applySuggestion(text(CART), { ...thread, outdated: true })).toBeUndefined();
+        expect(applySuggestion(text(CART), { ...thread, anchor: { ...thread.anchor, side: 'old' } })).toBeUndefined();
+        const pastLine = withSuggestion(threadOn(13, 13, {}, { startColumn: 4, endColumn: 99 }), 'x');
+        expect(applySuggestion(text(CART), pastLine)).toBeUndefined();
+        const pastEnd = withSuggestion(threadOn(27, 27, {}, { text: '' }), '// end');
+        expect(applySuggestion(text(CART), pastEnd)).toBeUndefined();
     });
 });
 
