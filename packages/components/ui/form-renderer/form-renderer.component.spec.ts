@@ -265,6 +265,12 @@ describe('T-2 value', () => {
         host.value.set(structuredClone(host.value()));
         await settle();
         expect([controlIn('firstName', InputComponent)[0], controlIn('skills', CheckboxComponent)[0]]).toEqual([firstName, skills]);
+        // A parent that rewrites what is typed (uppercasing it) keeps the control, and the focus, of the field typed in.
+        nativeIn('firstName').focus();
+        host.value.set({ ...host.value(), firstName: 'GRACE' });
+        await settle();
+        expect(controlIn('firstName', InputComponent)[0]).toBe(firstName);
+        expect([document.activeElement === nativeIn('firstName'), nativeIn('firstName').value]).toEqual([true, 'GRACE']);
     });
 
     it('option values keep their type, and an outside write reaches radio, select, toggle group, tags and file controls', async () => {
@@ -292,7 +298,8 @@ describe('T-2 value', () => {
         host.value.set({ teamSize: 5, level: 1, days: [2], keywords: ['css', 'html'], cv: [letter] });
         await settle();
         expect(controlIn('teamSize', RadioGroupComponent)[0].value()).toBe('5');
-        // Cleared from outside, the radio (which cannot clear itself) is rebuilt with no choice.
+        // Cleared from outside, the radio (which cannot clear itself) is rebuilt with no choice, though focus is in it.
+        fieldOf('teamSize')?.querySelector<HTMLElement>('button, input')?.focus();
         host.value.set({ ...host.value(), teamSize: null });
         await settle();
         expect(controlIn('teamSize', RadioGroupComponent)[0].internalValue()).toBeNull();

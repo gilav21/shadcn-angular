@@ -268,13 +268,9 @@ export class FormRendererFieldComponent {
         return Array.isArray(value) ? (value as T[]) : undefined;
     }
 
-    protected presets(): string[] {
-        return this.listProp<string>('presets') ?? [];
-    }
-
-    protected durationUnits(): readonly DurationUnit[] {
-        return this.listProp<DurationUnit>('units') ?? ['hours', 'minutes'];
-    }
+    /** Memoized: a fresh default list on every check would re-run everything the control derives from it. */
+    protected readonly presets = computed(() => this.listProp<string>('presets') ?? []);
+    protected readonly durationUnits = computed<readonly DurationUnit[]>(() => this.listProp<DurationUnit>('units') ?? ['hours', 'minutes']);
 
     protected set(value: unknown): void {
         this.form.setFieldValue(this.model().key, value);

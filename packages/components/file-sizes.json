@@ -2658,12 +2658,12 @@
       "lines": 72
     },
     "form-renderer/form-renderer.component.spec.ts": {
-      "bytes": 64275,
-      "lines": 1172
+      "bytes": 64828,
+      "lines": 1179
     },
     "form-renderer/form-renderer.component.ts": {
-      "bytes": 27688,
-      "lines": 565
+      "bytes": 28596,
+      "lines": 581
     },
     "form-renderer/form-renderer.context.ts": {
       "bytes": 3560,
@@ -2706,8 +2706,8 @@
       "lines": 140
     },
     "form-renderer/sub/form-renderer-field.component.ts": {
-      "bytes": 17994,
-      "lines": 375
+      "bytes": 18097,
+      "lines": 371
     },
     "form-renderer/sub/form-renderer-section.component.ts": {
       "bytes": 1384,

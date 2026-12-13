@@ -74,6 +74,9 @@ const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabind
  * `value` is a `model()`, which makes the renderer a Signal Forms
  * `FormValueControl` without importing `@angular/forms/signals`.
  */
+/** Controls that show a written value only when re-created: radio-group ignores a `null` write, chip-list takes no value, file-upload keeps its own items. */
+const REBUILT_TYPES: ReadonlySet<string> = new Set(['radio', 'tags', 'file']);
+
 @Component({
     selector: 'ui-form-renderer',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -477,12 +480,25 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
             this.rebuilds.update((count) => count + 1);
             return;
         }
-        const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter((key) => !sameEntry(shown[key], written[key]));
+        const focused = this.focusedKey();
+        const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter(
+            (key) => !sameEntry(shown[key], written[key]) && (key !== focused || this.showsOnlyWhenRebuilt(key)),
+        );
         this.fieldRebuilds.update((builds) => {
             const next = new Map(builds);
             for (const key of changed) next.set(key, (next.get(key) ?? 0) + 1);
             return next;
         });
+    }
+
+    /** The key of the field focus is in: re-creating its control would take focus from the user typing in it. */
+    private focusedKey(): string | undefined {
+        return this.host.nativeElement.querySelector<HTMLElement>('[data-slot="form-renderer-field"]:focus-within')?.dataset['key'];
+    }
+
+    /** Whether the field's control shows a written value only when re-created, focused or not. */
+    private showsOnlyWhenRebuilt(key: string): boolean {
+        return REBUILT_TYPES.has(this.compiled()?.byKey.get(key)?.node.type ?? '');
     }
 
     /** Whether a value kept across a schema replace suits the new field: a control shows nothing it cannot read, and `required` must not pass on it. */

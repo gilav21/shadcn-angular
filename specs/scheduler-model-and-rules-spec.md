@@ -2985,3 +2985,12 @@ not.
   pick with its own colour no longer leaves a stale echo that would later swallow its write of the picked colour.
 - Left as designed (pre-existing): on creation the picker writes its starting black into a `''` `[(value)]`. `value` is
   documented to track the colour shown on every change so the two cannot drift; `colorChange` stays silent for it.
+
+### Review round 50 (2026-12-13)
+
+- Form renderer: a parent that normalizes the value it is handed (uppercasing a code) no longer re-creates the control
+  being typed in, which dropped focus on every keystroke. An outside write skips the focused field unless it is a
+  radio, tags or file field, whose control shows a written value only when re-created.
+- Form renderer: the colour presets and duration units are memoized, not a fresh default list on every check.
+- Left as nits: `validateFormValue` without `validators` does not flag a missing custom validator as the renderer does;
+  a left-to-right `locale` inherits a right-to-left page's direction.
