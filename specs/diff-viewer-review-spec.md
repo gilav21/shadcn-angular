@@ -566,12 +566,12 @@ does. ⚠️ `apply diff-viewer/<format>` therefore has nothing sensible to wire
 `add` is the command that matters. Sync removed the hand-written
 `dependencies: ['diff-viewer']`, since the converters do not import the viewer.
 
-Tests: azure-devops 5, gerrit 5, sarif 4, rdjson 4, plus 9 for the shared
+Tests: azure-devops 5, gerrit 5, sarif 4, rdjson 4, plus 8 for the shared
 helpers in `diff-review-format.spec.ts`; each converter passes
 `checkReviewFormat` on a real-shaped sample (Azure 6 threads / 2 skipped,
-Gerrit 5 / 4, SARIF 6 / 4, rdjson 7 / 4). Mutation check: 113 mutants over
+Gerrit 5 / 4, SARIF 6 / 4, rdjson 7 / 4). Mutation check: about 95 mutants over
 the four converters and the helpers; all killed after strengthening the
-tests (survivors on the first run: 14, each closed with an input class or
+tests (18 survived a first run, each closed with an input class or
 an assertion), except one equivalent mutant (`lineAt`'s `line >= 1`: a
 negative index already reads `undefined`). One redundant branch the
 mutants exposed (a `file://` strip in `sameFile`) was removed.
