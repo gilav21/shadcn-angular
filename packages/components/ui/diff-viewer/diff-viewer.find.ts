@@ -47,8 +47,8 @@ export const MAX_FIND_MATCHES = 5000;
 
 export const NO_MATCHES: DiffFindResult = { matches: [], capped: false };
 
-/** A letter, digit or underscore: what a whole-word match may not touch on either side. */
-const WORD_CHAR = String.raw`[\p{L}\p{N}_]`;
+/** A letter, combining mark, digit or underscore: what a whole-word match may not touch on either side. */
+const WORD_CHAR = String.raw`[\p{L}\p{M}\p{N}_]`;
 
 /** The pattern for `query`, matched literally; `null` for an empty query. */
 export function findPattern(query: string, options: DiffFindOptions = {}): RegExp | null {
@@ -86,12 +86,12 @@ function cellText(row: DiffRow, side: DiffLineSide): string | undefined {
     return side === 'old' ? row.oldLine : row.newLine;
 }
 
-/** Append the matches in `text`; `true` once the list is full. */
+/** Append the matches in `text`; `true` once one more than the cap is found (and dropped). */
 function collect(pattern: RegExp, text: string, at: Pick<DiffFindMatch, 'lineId' | 'row' | 'side'>, matches: DiffFindMatch[]): boolean {
     pattern.lastIndex = 0;
     for (let found = pattern.exec(text); found !== null; found = pattern.exec(text)) {
-        matches.push({ ...at, start: found.index, end: found.index + found[0].length });
         if (matches.length === MAX_FIND_MATCHES) return true;
+        matches.push({ ...at, start: found.index, end: found.index + found[0].length });
     }
     return false;
 }

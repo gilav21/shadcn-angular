@@ -392,15 +392,21 @@ export class DiffViewerComponent implements DiffViewerHost {
     private warnedBoth = false;
     /** Where focus was when find opened, to give it back on close. */
     private findReturn: HTMLElement | null = null;
-    /**
-     * The unchanged run find opened to show the current match, and what of it was open before:
-     * moving on to a match elsewhere folds it back, so typing a search does not unfold run after run.
-     */
     /** The search the last landing was for (text and options), to tell a mode switch from a new search. */
     private landedSearch: string | null = null;
     /** The match navigation last went to, found again after a mode switch reorders the list. */
     private landedMatch: DiffFindMatch | null = null;
-    private findOpened: { readonly runs: readonly UnchangedRun[]; readonly key: number; readonly before: GapExpansion | undefined } | null = null;
+    /**
+     * The unchanged run find opened to show the current match, what of it was open before, and the
+     * expansion find set: moving on to a match elsewhere folds it back, so typing a search does not
+     * unfold run after run, unless the reader has changed the run since (`set` no longer current).
+     */
+    private findOpened: {
+        readonly runs: readonly UnchangedRun[];
+        readonly key: number;
+        readonly before: GapExpansion | undefined;
+        readonly set: GapExpansion | undefined;
+    } | null = null;
     private copiedTimer: ReturnType<typeof setTimeout> | undefined;
     /** Bumped by every navigation, so a retry still waiting for an older target gives up. */
     private navigation = 0;
@@ -694,8 +700,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.foldBackFindRun(match.row);
         const gap = this.gaps().find((g) => match.row >= g.start && match.row < g.end);
         if (gap) {
-            this.findOpened = { runs: this.runs(), key: gap.key, before: this.expansions().get(gap.key) };
+            const before = this.expansions().get(gap.key);
             this.openGap(gap, gap.end - gap.start, 0);
+            this.findOpened = { runs: this.runs(), key: gap.key, before, set: this.expansions().get(gap.key) };
         }
         const lineIndex = this.lines().findIndex((line) => line.id === match.lineId);
         const ticket = ++this.navigation;
@@ -706,28 +713,35 @@ export class DiffViewerComponent implements DiffViewerHost {
         );
     }
 
-    /** Where the last match landed on sits in the current list: the same cell, else the same row and column, else 0. */
+    /**
+     * Where the last match landed on sits in the current list: the same cell, else the same row and
+     * column, else the first match from its row on (unified reads an unchanged row's new text only),
+     * else 0.
+     */
     private indexOfLanded(): number {
         const landed = this.landedMatch;
         if (!landed) return 0;
         const matches = this.findResult().matches;
         const same = matches.findIndex((m) => m.row === landed.row && m.start === landed.start && m.side === landed.side);
         if (same >= 0) return same;
-        return Math.max(0, matches.findIndex((m) => m.row === landed.row && m.start === landed.start));
+        const sameRow = matches.findIndex((m) => m.row === landed.row && m.start === landed.start);
+        if (sameRow >= 0) return sameRow;
+        return Math.max(0, matches.findIndex((m) => m.row >= landed.row));
     }
 
-    /** Fold back the run find opened for the last match, unless row `row` is in it. */
+    /** Fold back the run find opened for the last match, unless row `row` is in it or the reader has changed it since. */
     private foldBackFindRun(row: number): void {
         const opened = this.findOpened;
         // A new diff (new runs) dropped every opening already.
         if (!opened || opened.runs !== this.runs()) return;
         const run = opened.runs.find((r) => r.start === opened.key);
         if (run && row >= run.start && row < run.end) return;
+        this.findOpened = null;
+        if (this.expansions().get(opened.key) !== opened.set) return;
         const next = new Map(this.expansions());
         if (opened.before) next.set(opened.key, opened.before);
         else next.delete(opened.key);
         this.expansions.set(next);
-        this.findOpened = null;
     }
 
     /** Bring the current match on line `lineId` into view; `false` when it is not rendered yet. */
@@ -858,10 +872,14 @@ function isFindShortcut(event: KeyboardEvent): boolean {
     return event.key.toLowerCase() === 'f' || (event.code === 'KeyF' && !/^[a-z]$/i.test(event.key));
 }
 
+/** Inputs that hold no text, so Ctrl+F there means find (the default header's Viewed checkbox, say). */
+const NON_TEXT_INPUTS = ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'];
+
 /** A text field of the consumer's (in a projected header, say): its keys stay its own. The find field is the viewer's. */
 function foreignField(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
-    const editable = target.isContentEditable || target.matches('input, textarea, select');
+    const textInput = target instanceof HTMLInputElement && !NON_TEXT_INPUTS.includes(target.type);
+    const editable = target.isContentEditable || textInput || target instanceof HTMLTextAreaElement;
     return editable && target.closest('[data-slot="diff-viewer-find"]') === null;
 }
 

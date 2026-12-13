@@ -251,6 +251,19 @@ labels are already `select-none` (ui-button). Documented, not fixed: past the
 5,000-match cap ("5000+") later matches are unreachable until the query is
 narrowed. Thirteen more mutations, all killed.
 
+Review round 3 (9 findings; all fixed): Copy as patch writes an unchanged
+line whose break is on one side only (an unterminated last line on one side)
+as a change, so a zero-context patch still applies (`git diff -U0`); its
+CR/BOM stand-ins are noncharacters neither text holds, so a text's own
+U+FFFE/U+FFFF is written as it is; whole word treats a combining mark as part
+of the word (Devanagari vowel signs, decomposed accents); find folds back
+only the run it opened and the reader has not changed since (Expand all
+stays expanded); exactly 5,000 matches reads "5000", not "5000+"; a mode
+switch whose current match has no twin in the new mode lands on the next
+match from that row, not the first; Ctrl+F on a header control that holds no
+text (the Viewed checkbox) opens find; the "No newline" writer no longer
+takes a boolean switch. Eight more mutations, all killed.
+
 Open for the owner: (1) Ctrl+F is taken over whenever focus is inside the
 viewer, not only when the body is virtualized as 0.2's F7 note proposed;
 (2) matches in folded runs are counted at once, but only the run holding the

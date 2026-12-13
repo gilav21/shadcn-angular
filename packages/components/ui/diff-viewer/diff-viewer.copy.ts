@@ -106,27 +106,28 @@ class PatchWriter {
         const oldMissing = this.missingNewline('old', row.oldNo);
         const newMissing = this.missingNewline('new', row.newNo);
         if (oldMissing === newMissing) {
-            this.line(' ', row.oldLine, oldMissing);
+            this.line(' ', row.oldLine, row.oldNo, 'old');
             return;
         }
         // Same text, different final line break: a patch can say so only as a change.
-        this.line('-', row.oldLine, oldMissing);
-        this.line('+', row.newLine, newMissing);
+        this.line('-', row.oldLine, row.oldNo, 'old');
+        this.line('+', row.newLine, row.newNo, 'new');
     }
 
     /** A change block: every removed line, then every added one. */
     private change(block: readonly DiffRow[]): void {
-        for (const row of block) if (row.oldNo !== undefined) this.line('-', row.oldLine, this.missingNewline('old', row.oldNo));
-        for (const row of block) if (row.newNo !== undefined) this.line('+', row.newLine, this.missingNewline('new', row.newNo));
+        for (const row of block) if (row.oldNo !== undefined) this.line('-', row.oldLine, row.oldNo, 'old');
+        for (const row of block) if (row.newNo !== undefined) this.line('+', row.newLine, row.newNo, 'new');
     }
 
     private missingNewline(side: 'old' | 'new', number: number | undefined): boolean {
         return number === this.last[side] && !this.ends[side];
     }
 
-    private line(sign: string, text: string | undefined, missingNewline: boolean): void {
+    /** One patch line: line `number` of `side`, with the "No newline" note when it is that side's unterminated last line. */
+    private line(sign: string, text: string | undefined, number: number | undefined, side: 'old' | 'new'): void {
         this.out.push(`${sign}${text ?? ''}`);
-        if (missingNewline) this.out.push(NO_NEWLINE);
+        if (this.missingNewline(side, number)) this.out.push(NO_NEWLINE);
     }
 }
 
@@ -140,10 +141,18 @@ export interface DiffTextPatchOptions {
     readonly maxCost?: number;
 }
 
-/** Stands in for a line's carriage return while diffing, so a CRLF line differs from its LF twin. */
-const CR_MARK = '\uFFFF';
-/** Stands in for a leading byte-order mark, which line splitting would otherwise drop. */
-const BOM_MARK = '\uFFFE';
+/**
+ * Noncharacters that may stand in for a line's carriage return and a leading byte-order mark while
+ * diffing (so a CRLF line differs from its LF twin, and line splitting keeps the BOM). The first two
+ * neither text contains are used, so a mark never collides with a character of the input.
+ */
+const MARK_CANDIDATES = Array.from({ length: 32 }, (...[, i]: [unknown, number]) => String.fromCodePoint(0xfdd0 + i));
+
+/** The carriage-return and BOM stand-ins for these texts. */
+interface Marks {
+    readonly cr: string;
+    readonly bom: string;
+}
 
 /**
  * The unified patch of two texts, compared exactly, as `git diff` writes it: no ignore options,
@@ -154,13 +163,19 @@ const BOM_MARK = '\uFFFE';
  * lacks one.
  */
 export function textPatch(oldText: string, newText: string, options: DiffTextPatchOptions): string {
-    const exact = computeTextDiff(keyed(oldText), keyed(newText), { wordDiff: false, maxCost: options.maxCost });
+    const marks = marksFor(oldText, newText);
+    const exact = computeTextDiff(keyed(oldText, marks), keyed(newText, marks), { wordDiff: false, maxCost: options.maxCost });
     const oldEndsWithNewline = endsWithNewline(oldText);
     const newEndsWithNewline = endsWithNewline(newText);
-    const rows = exact.rows.map((row) => ({ ...row, oldLine: restored(row.oldLine), newLine: restored(row.newLine) }));
-    const last = rows.at(-1);
-    // An equal last row whose final line breaks differ is a change to a patch, though not to the view.
-    if (last?.kind === 'equal' && oldEndsWithNewline !== newEndsWithNewline) rows[rows.length - 1] = { ...last, kind: 'modify' };
+    const restoredRows = exact.rows.map((row) => ({ ...row, oldLine: restored(row.oldLine, marks), newLine: restored(row.newLine, marks) }));
+    // An equal row whose line ends with a break on one side only (an unterminated last line on one
+    // side, not the other) is a change to a patch, though not to the view: kept as context, a hunk
+    // could leave it out, or write one side's line break for the other.
+    const lastOld = restoredRows.reduce((most, row) => Math.max(most, row.oldNo ?? 0), 0);
+    const lastNew = restoredRows.reduce((most, row) => Math.max(most, row.newNo ?? 0), 0);
+    const oldOpen = (row: DiffRow): boolean => row.oldNo === lastOld && !oldEndsWithNewline;
+    const newOpen = (row: DiffRow): boolean => row.newNo === lastNew && !newEndsWithNewline;
+    const rows = restoredRows.map((row): DiffRow => (row.kind === 'equal' && oldOpen(row) !== newOpen(row) ? { ...row, kind: 'modify' } : row));
     return formatPatch(rows, computeHunks(rows, options.context), {
         oldName: options.oldName,
         newName: options.newName,
@@ -169,17 +184,24 @@ export function textPatch(oldText: string, newText: string, options: DiffTextPat
     });
 }
 
+function marksFor(oldText: string, newText: string): Marks {
+    const [cr, bom] = MARK_CANDIDATES.filter((mark) => !oldText.includes(mark) && !newText.includes(mark));
+    // Texts holding 31 of the 32 noncharacters are not real files; diffing without marks is then the fallback.
+    return { cr: cr ?? '', bom: bom ?? '' };
+}
+
 /** `text` with every carriage return and a leading BOM turned into marks that survive line splitting. */
-function keyed(text: string): string {
-    const body = text.startsWith('\uFEFF') ? `${BOM_MARK}${text.slice(1)}` : text;
-    return body.replaceAll('\r\n', `${CR_MARK}\n`).replaceAll('\r', `${CR_MARK}\n`);
+function keyed(text: string, marks: Marks): string {
+    if (!marks.cr || !marks.bom) return text;
+    const body = text.startsWith('\uFEFF') ? `${marks.bom}${text.slice(1)}` : text;
+    return body.replaceAll('\r\n', `${marks.cr}\n`).replaceAll('\r', `${marks.cr}\n`);
 }
 
 /** A diffed line with its marks turned back into the bytes they stand for. */
-function restored(line: string | undefined): string | undefined {
-    if (line === undefined) return undefined;
-    const bom = line.startsWith(BOM_MARK) ? `\uFEFF${line.slice(1)}` : line;
-    return bom.endsWith(CR_MARK) ? `${bom.slice(0, -1)}\r` : bom;
+function restored(line: string | undefined, marks: Marks): string | undefined {
+    if (line === undefined || !marks.cr || !marks.bom) return line;
+    const bom = line.startsWith(marks.bom) ? `\uFEFF${line.slice(1)}` : line;
+    return bom.endsWith(marks.cr) ? `${bom.slice(0, -1)}\r` : bom;
 }
 
 /** A text ends with a line break (an empty text has no line to end). */

@@ -1994,27 +1994,27 @@
       "lines": 235
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
-      "bytes": 50646,
-      "lines": 929
+      "bytes": 53033,
+      "lines": 973
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 43224,
-      "lines": 886
+      "bytes": 44124,
+      "lines": 904
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
-      "bytes": 5712,
-      "lines": 122
+      "bytes": 6487,
+      "lines": 130
     },
     "diff-viewer/diff-viewer.copy.ts": {
-      "bytes": 12116,
-      "lines": 255
+      "bytes": 13603,
+      "lines": 277
     },
     "diff-viewer/diff-viewer.find.spec.ts": {
-      "bytes": 4027,
-      "lines": 76
+      "bytes": 4615,
+      "lines": 82
     },
     "diff-viewer/diff-viewer.find.ts": {
-      "bytes": 5639,
+      "bytes": 5688,
       "lines": 128
     },
     "diff-viewer/diff-viewer.locales.ts": {

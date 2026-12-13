@@ -31,6 +31,9 @@ describe('findMatches', () => {
         expect(where(findMatches(rows, 'unified', 'getUser', { matchCase: true }))).toEqual(['o0:old:13', 'b1:both:13']);
         expect(where(findMatches(rows, 'unified', 'getuser', { wholeWord: true }))).toEqual(['o0:old:13', 'b2:both:5']);
         expect(where(findMatches(rows, 'unified', 'user', { wholeWord: true }))).toEqual(['o0:old:6', 'n0:new:6', 'b1:both:25']);
+        // A combining mark is part of the word: "कम" is not a whole word inside "कमा" (vowel sign U+093E).
+        const hindi = computeTextDiff('label = "कमा";\n', 'label = "कम";\n').rows;
+        expect(where(findMatches(hindi, 'split', 'कम', { wholeWord: true }))).toEqual(['r0:new:9']);
         // Regex characters are literal.
         expect(where(findMatches(rows, 'unified', '(user)'))).toEqual(['b1:both:24']);
         expect(findMatches(rows, 'split', '').matches).toEqual([]);
@@ -48,6 +51,9 @@ describe('findMatches', () => {
         expect(where(findMatches(long, 'unified', 'flag5999 '))).toEqual(['b5999:both:13']);
         const all = findMatches(long, 'split', 'flag');
         expect([all.matches.length, all.capped]).toEqual([MAX_FIND_MATCHES, true]);
+        // Exactly the cap is every match, not a cut list.
+        const exact = findMatches(computeTextDiff(lines.slice(0, MAX_FIND_MATCHES).join('\n'), 'x').rows, 'split', 'flag');
+        expect([exact.matches.length, exact.capped]).toEqual([MAX_FIND_MATCHES, false]);
     });
 });
 

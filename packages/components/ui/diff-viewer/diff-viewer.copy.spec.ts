@@ -79,6 +79,14 @@ describe('textPatch / formatPatch', () => {
         expect(patchOf('a\r\nb\r\n', 'a\nb\n', 'a/x', 'b/x')).toBe(patch('@@ -1,2 +1,2 @@', '-a\r', '-b\r', '+a', '+b'));
         const bom = String.fromCodePoint(0xfeff);
         expect(patchOf('x\n', `${bom}x\n`, 'a/x', 'b/x')).toBe(patch('@@ -1 +1 @@', '-x', `+${bom}x`));
+        // A noncharacter of the text's own is written as it is, not read as a mark.
+        const nonchar = String.fromCodePoint(0xfdd0);
+        expect(patchOf(`a${nonchar}\n`, 'b\n', 'a/x', 'b/x')).toBe(patch('@@ -1 +1 @@', `-a${nonchar}`, '+b'));
+        // With no context, the unchanged last line whose break comes or goes is still written (git diff -U0).
+        const noContext = (oldText: string, newText: string) => textPatch(oldText, newText, { oldName: 'a/x', newName: 'b/x', context: 0 });
+        const note = String.raw`\ No newline at end of file`;
+        expect(noContext('x\ny', 'x\ny\nz')).toBe(patch('@@ -2 +2,2 @@', '-y', note, '+y', '+z', note));
+        expect(noContext('x\ny\nz', 'x\ny')).toBe(patch('@@ -2,2 +2 @@', '-y', '-z', note, '+y', note));
     });
 
     /** A server may send a precomputed diff with its own `collapsed` placeholders: they hold no lines to write. */

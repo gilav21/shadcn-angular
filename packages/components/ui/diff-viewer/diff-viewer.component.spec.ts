@@ -104,6 +104,13 @@ function create(inputs: Record<string, unknown>): ComponentFixture<DiffViewerCom
     return fixture;
 }
 
+/** Render, wait for pending work (an afterNextRender landing), and render what it changed. */
+async function settled(fixture: ComponentFixture<DiffViewerComponent>): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+}
+
 const rowsIn = (root: HTMLElement): HTMLElement[] =>
     Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]'));
 
@@ -710,11 +717,7 @@ describe('DiffViewerComponent', () => {
             const mark = root.querySelector<HTMLElement>('[data-match="current"]');
             return mark && [mark.closest<HTMLElement>('[data-slot="diff-viewer-row"]')!.dataset['line'], mark.textContent];
         };
-        const settle = async () => {
-            fixture.detectChanges();
-            await fixture.whenStable();
-            fixture.detectChanges();
-        };
+        const settle = () => settled(fixture);
         const type = async (text: string) => {
             field()!.value = text;
             field()!.dispatchEvent(new Event('input'));
@@ -779,6 +782,13 @@ describe('DiffViewerComponent', () => {
         await settle();
         expect([status(), current()]).toEqual(['2 of 2', ['n40', 'retries40']]);
 
+        // A run the reader opened themselves after find opened it stays open when find moves on.
+        await type('retries1');
+        expect(bars()).toBe(1);
+        fixture.componentInstance.expandAll();
+        await type('retries40');
+        expect(bars()).toBe(0);
+
         await type('retries99');
         expect(status()).toBe('No results');
 
@@ -796,6 +806,40 @@ describe('DiffViewerComponent', () => {
         expect(current()).toBeNull();
         expect((await press('כ', { code: 'KeyF', ctrlKey: true })).defaultPrevented).toBe(true);
         expect([status(), current()]).toEqual(['1 of 1', ['b1', 'retries1']]);
+
+        // A header control that holds no text (a Viewed checkbox) does not keep Ctrl+F from the viewer.
+        await press('Escape');
+        const viewed = document.createElement('input');
+        viewed.type = 'checkbox';
+        root.querySelector('[data-slot="diff-viewer-header"]')!.append(viewed);
+        viewed.focus();
+        expect((await press('f', { ctrlKey: true })).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(field());
+    });
+
+    /** Under ignoreCase, unified searches an unchanged row's new spelling only: a match on its old side has no twin there. */
+    it('keeps the place on a mode switch when the current match has no twin in the new mode', async () => {
+        const oldText = ['Retry(a);', 'x1', 'await Retry(job);', 'Retry end'].join('\n');
+        const newText = ['Retry(a);', 'x2', 'await retry(job);', 'Retry end'].join('\n');
+        const fixture = create({ oldText, newText, mode: 'split', ignoreCase: true });
+        const root = fixture.nativeElement as HTMLElement;
+        const settle = () => settled(fixture);
+        const status = () => root.querySelector('[data-slot="diff-viewer-find-status"]')!.textContent!.trim();
+        fixture.componentInstance.openFind();
+        await settle();
+        const field = root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-find"] input')!;
+        field.value = 'Retry';
+        field.dispatchEvent(new Event('input'));
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-find-case"] button')!.click();
+        await settle();
+        fixture.componentInstance.nextMatch();
+        fixture.componentInstance.nextMatch();
+        await settle();
+        // Split: Retry(a) old and new, then the old "await Retry", then Retry end old and new.
+        expect(status()).toBe('3 of 5');
+        fixture.componentRef.setInput('mode', 'unified');
+        await settle();
+        expect(status()).toBe('2 of 2');
     });
 });
 
