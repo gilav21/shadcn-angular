@@ -1,4 +1,5 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { cdp, page } from 'vitest/browser';
 import { anchorThreads, type DiffThread } from '../../lib/diff-review';
 import {
     app,
@@ -314,4 +315,100 @@ describe('DiffViewerComponent review performance', () => {
             fixture.destroy();
         }
     }, 60_000);
+});
+
+describe('DiffViewerComponent review at 320 px', () => {
+    afterEach(async () => {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+        await page.viewport(1024, 768);
+    });
+
+    /**
+     * Painted elements in `scope` that reach past the viewport, or whose content does not fit them
+     * (an ellipsis says so; a scroller lets the reader reach it, and what it holds is its own business).
+     */
+    function outside(scope: Element): string[] {
+        const found: string[] = [];
+        const name = (element: Element): string => `${element.tagName.toLowerCase()}[${(element as HTMLElement).dataset['slot'] ?? element.className}]`;
+        const visit = (element: Element, top: boolean): void => {
+            const rect = element.getBoundingClientRect();
+            if (rect.width > 0 && (rect.left < -0.5 || rect.right > innerWidth + 0.5)) {
+                found.push(`${name(element)} ${Math.round(rect.left)}..${Math.round(rect.right)}`);
+            }
+            const style = getComputedStyle(element);
+            // Content wider than its box either spills past it or is cut off; a scroller lets the reader reach it.
+            // A screen-reader-only text is a 1 px box by design, an inline box has no width of its own,
+            // and an agent avatar badge overhangs its corner on purpose (D14).
+            const reachable = style.overflowX === 'auto' || style.overflowX === 'scroll' || style.textOverflow === 'ellipsis';
+            const overhangs = element.matches('[data-slot="diff-viewer-avatar"]');
+            if (!reachable && !overhangs && element.clientWidth > 1 && element.scrollWidth > element.clientWidth + 1) {
+                found.push(`${name(element)} holds ${element.scrollWidth} in ${element.clientWidth}`);
+            }
+            if (!top && style.overflowX !== 'visible') return;
+            for (const child of Array.from(element.children)) visit(child, false);
+        };
+        visit(scope, true);
+        return found;
+    }
+    /** Buttons a finger cannot hit: shown, but under 44 px either way. */
+    const small = (scope: Element): string[] =>
+        Array.from(scope.querySelectorAll('button'))
+            .filter((button) => {
+                const rect = button.getBoundingClientRect();
+                return rect.width > 0 && Math.min(rect.width, rect.height) < 44;
+            })
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '');
+
+    /** T-11, UC-15 */
+    it('keeps threads, the rail fallback, find and the copy bar on a 320 px phone, in scroll and wrap modes, at a finger\'s size', async () => {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+        await page.viewport(320, 700);
+        // Long, unbroken text where a phone has no room: a link an agent wrote, a selection quoted
+        // from a whole line, and the code an outdated thread was written against.
+        const longWord = `See ${'https://example.com/a-very-long-path-without-breaks/'.repeat(3)}`;
+        const longCode = '  async checkout(cartId: string, options = { retries: 3, timeoutMs: 30_000, idempotencyKey: crypto.randomUUID() }) {';
+        const threads = REVIEW.map((thread): DiffThread => {
+            if (thread.id === 'discount') return { ...thread, messages: [...thread.messages, message('d5', BOT, longWord)] };
+            return thread.id === 'checkout' ? { ...thread, anchor: { ...thread.anchor, text: longCode, startColumn: 2, endColumn: longCode.length } } : thread;
+        });
+        const fixture = create({
+            oldText: CART_OLD,
+            newText: CART_NEW,
+            threads,
+            commentable: true,
+            currentUser: GIL,
+            agents: [BOT, GEMINI],
+            threadLayout: 'rail',
+            autoUnifiedBelow: 640,
+            wrap: false,
+        });
+        await settled(fixture);
+        const root = fixture.nativeElement as HTMLElement;
+        // The rail falls back inline on a phone.
+        expect(root.querySelector('[data-slot="diff-viewer-rail"]')).toBeNull();
+        expect(root.querySelectorAll('[data-slot="diff-viewer-thread-line"] [data-slot="diff-viewer-thread"]')).toHaveLength(4);
+
+        press(fixture, threadEl(root, 'clear'), 'diff-viewer-thread-toggle');
+        press(fixture, threadEl(root, 'discount'), 'diff-viewer-reply');
+        press(fixture, root, 'diff-viewer-find-toggle');
+        press(fixture, root, 'diff-viewer-next');
+        await settled(fixture);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+
+        for (const wrap of [false, true]) {
+            fixture.componentRef.setInput('wrap', wrap);
+            await settled(fixture);
+            const scopes = [
+                root.querySelector('ui-diff-viewer-header') ?? root,
+                root.querySelector('[data-slot="diff-viewer-find"]'),
+                // A copy bar spans the rows it sits between, which scroll sideways; its buttons stay on screen.
+                ...Array.from(root.querySelectorAll('[data-slot="diff-viewer-change-actions"] > div')),
+                ...Array.from(root.querySelectorAll('[data-slot="diff-viewer-thread"]')),
+            ].filter((scope): scope is Element => scope !== null);
+            expect(scopes.length, 'header, find, a copy bar per change, four threads').toBeGreaterThanOrEqual(7);
+            expect(scopes.flatMap(outside), `wrap ${wrap}`).toEqual([]);
+            expect(scopes.flatMap(small), `wrap ${wrap}`).toEqual([]);
+            expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(innerWidth);
+        }
+    });
 });

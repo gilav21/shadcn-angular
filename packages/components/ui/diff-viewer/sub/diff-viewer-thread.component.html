@@ -25,7 +25,7 @@
           data-slot="diff-viewer-thread-toggle"
           variant="ghost"
           size="sm"
-          class="ms-auto h-6 px-2 pointer-coarse:min-h-11"
+          class="ms-auto h-6 px-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           [aria-expanded]="expanded()"
           (click)="expanded.set(!expanded())"
         >{{ expanded() ? t().hideThread : t().showThread }}</ui-button>
@@ -70,7 +70,7 @@
                 data-slot="diff-viewer-accept"
                 variant="outline"
                 size="sm"
-                class="border-[color-mix(in_oklab,var(--_sev-resolved)_55%,var(--border))] bg-[color-mix(in_oklab,var(--_sev-resolved)_8%,var(--background))] text-[color-mix(in_oklab,var(--_sev-resolved)_70%,var(--foreground))] pointer-coarse:min-h-11"
+                class="border-[color-mix(in_oklab,var(--_sev-resolved)_55%,var(--border))] bg-[color-mix(in_oklab,var(--_sev-resolved)_8%,var(--background))] text-[color-mix(in_oklab,var(--_sev-resolved)_70%,var(--foreground))] pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                 [disabled]="acceptReason() !== ''"
                 (click)="context().accept()"
               ><ui-icon name="check" size="xs" aria-hidden="true" />{{ t().acceptSuggestion }}</ui-button>
@@ -78,12 +78,12 @@
                 <span data-slot="diff-viewer-accept-reason" class="text-xs text-muted-foreground">{{ acceptReason() }}</span>
               }
             }
-            <ui-button data-slot="diff-viewer-decline" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().decline()">{{ t().declineSuggestion }}</ui-button>
+            <ui-button data-slot="diff-viewer-decline" variant="outline" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (click)="context().decline()">{{ t().declineSuggestion }}</ui-button>
           }
           @if (resolved()) {
-            <ui-button data-slot="diff-viewer-reopen" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().reopen()">{{ t().reopen }}</ui-button>
+            <ui-button data-slot="diff-viewer-reopen" variant="outline" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (click)="context().reopen()">{{ t().reopen }}</ui-button>
           } @else {
-            <ui-button data-slot="diff-viewer-resolve" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().resolve()">
+            <ui-button data-slot="diff-viewer-resolve" variant="outline" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (click)="context().resolve()">
               <ui-icon name="check" size="xs" aria-hidden="true" />{{ t().resolve }}
             </ui-button>
           }

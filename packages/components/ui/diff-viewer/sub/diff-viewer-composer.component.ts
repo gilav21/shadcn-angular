@@ -84,8 +84,8 @@ export interface DiffComposerSubmit {
             }
             <span data-slot="diff-viewer-mention-status" class="sr-only" role="status">{{ announced() }}</span>
             <div class="flex flex-wrap items-center justify-end gap-2">
-                <ui-button data-slot="diff-viewer-composer-cancel" variant="ghost" size="sm" class="pointer-coarse:min-h-11" (click)="cancelled.emit()">{{ t().cancel }}</ui-button>
-                <ui-button data-slot="diff-viewer-composer-submit" type="submit" variant="outline" size="sm" class="pointer-coarse:min-h-11" [disabled]="empty()">{{ submitLabel() }}</ui-button>
+                <ui-button data-slot="diff-viewer-composer-cancel" variant="ghost" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" (click)="cancelled.emit()">{{ t().cancel }}</ui-button>
+                <ui-button data-slot="diff-viewer-composer-submit" type="submit" variant="outline" size="sm" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" [disabled]="empty()">{{ submitLabel() }}</ui-button>
             </div>
         </form>
     `,
