@@ -25,7 +25,7 @@ Rules that hold for every component:
 - Inputs marked `(required)` must be bound or the template will not compile.
 - A section without a snippet says so explicitly; do not invent one.
 
-## Index (187 components)
+## Index (189 components)
 
 - [accordion](#accordion): Vertically stacked, collapsible sections that expand one or more panels to reveal content.
 - [alert](#alert): Inline callout banner for important messages with title, description, and variants.
@@ -81,6 +81,8 @@ Rules that hold for every component:
 - [date-picker](#date-picker): Popover date and date-range picker combining an input trigger with a calendar.
 - [dialog](#dialog): Modal dialog overlay with header, content, and footer for focused tasks.
 - [diff-viewer](#diff-viewer): Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.
+- [diff-viewer/bitbucket-cloud](#diff-viewerbitbucket-cloud): Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.
+- [diff-viewer/bitbucket-dc](#diff-viewerbitbucket-dc): Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.
 - [diff-viewer/gitea](#diff-viewergitea): Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.
 - [diff-viewer/github](#diff-viewergithub): GitHub's pull request review comments as diff-viewer threads and back: ranges, replies, resolved, outdated, suggestions, @mentions.
 - [diff-viewer/gitlab](#diff-viewergitlab): GitLab merge request discussions as diff-viewer threads and back: line ranges, resolved state, suggestion:-N+M, @mentions.
@@ -1277,6 +1279,30 @@ Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, 
 ```html
 <ui-diff-viewer>Content</ui-diff-viewer>
 ```
+
+### diff-viewer/bitbucket-cloud
+
+Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/bitbucket-cloud`
+- Import: `@/components/ui/diff-viewer/addons/bitbucket-cloud`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
+
+### diff-viewer/bitbucket-dc
+
+Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/bitbucket-dc`
+- Import: `@/components/ui/diff-viewer/addons/bitbucket-dc`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
 
 ### diff-viewer/gitea
 

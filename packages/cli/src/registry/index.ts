@@ -2277,7 +2277,7 @@ export const registry = defineRegistry({
     files: ['diff-viewer/diff-viewer.component.css', 'diff-viewer/diff-viewer.component.html', 'diff-viewer/diff-viewer.component.ts', 'diff-viewer/diff-viewer.locales.ts', 'diff-viewer/diff-viewer.types.ts', 'diff-viewer/diff-viewer.utils.ts', 'diff-viewer/index.ts', 'diff-viewer/sub/diff-viewer-header.component.css', 'diff-viewer/sub/diff-viewer-header.component.ts', 'diff-viewer/sub/diff-viewer-row.component.css', 'diff-viewer/sub/diff-viewer-row.component.html', 'diff-viewer/sub/diff-viewer-row.component.ts'],
     libFiles: ['code-highlight.ts', 'diff-review-format.ts', 'diff-review.ts', 'i18n/i18n.token.ts', 'i18n/i18n.types.ts', 'i18n/i18n.utils.ts', 'i18n/index.ts', 'text-diff.ts'],
     dependencies: ['badge', 'button', 'checkbox', 'icon', 'toggle-group', 'tooltip', 'virtual-scroll'],
-    addons: ['diff-viewer/github', 'diff-viewer/gitlab', 'diff-viewer/gitea'],
+    addons: ['diff-viewer/github', 'diff-viewer/gitlab', 'diff-viewer/gitea', 'diff-viewer/bitbucket-cloud', 'diff-viewer/bitbucket-dc'],
   },
   'diff-viewer/github': {
     name: 'diff-viewer/github',
@@ -2319,6 +2319,34 @@ export const registry = defineRegistry({
     attach: {
       import: "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
       selector: 'GITEA_REVIEW_FORMAT',
+    },
+  },
+  'diff-viewer/bitbucket-cloud': {
+    name: 'diff-viewer/bitbucket-cloud',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.",
+    tags: ['diff-viewer', 'bitbucket', 'code-review', 'pull-request', 'addon'],
+    files: ['diff-viewer/addons/bitbucket-cloud/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-cloud.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
+      selector: 'BITBUCKET_CLOUD_REVIEW_FORMAT',
+    },
+  },
+  'diff-viewer/bitbucket-dc': {
+    name: 'diff-viewer/bitbucket-dc',
+    type: 'addon',
+    parent: 'diff-viewer',
+    category: 'editor',
+    description: "Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.",
+    tags: ['diff-viewer', 'bitbucket', 'bitbucket-server', 'code-review', 'addon'],
+    files: ['diff-viewer/addons/bitbucket-dc/index.ts'],
+    libFiles: ['diff-review-format.ts', 'diff-review-bitbucket-dc.ts', 'diff-review.ts', 'text-diff.ts'],
+    attach: {
+      import: "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
+      selector: 'BITBUCKET_DC_REVIEW_FORMAT',
     },
   },
   'query-builder': {

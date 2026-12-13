@@ -7049,6 +7049,36 @@
       ]
     },
     {
+      "name": "diff-viewer/bitbucket-cloud",
+      "description": "Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.",
+      "category": "editor",
+      "install": "npx @gilav21/shadcn-angular@latest add diff-viewer/bitbucket-cloud",
+      "importStatement": null,
+      "selector": null,
+      "dependencies": [],
+      "npmDependencies": [],
+      "snippet": null,
+      "snippetSkipReason": "no element or attribute selector in the registry source",
+      "demoRoute": null,
+      "demoFile": null,
+      "api": []
+    },
+    {
+      "name": "diff-viewer/bitbucket-dc",
+      "description": "Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.",
+      "category": "editor",
+      "install": "npx @gilav21/shadcn-angular@latest add diff-viewer/bitbucket-dc",
+      "importStatement": null,
+      "selector": null,
+      "dependencies": [],
+      "npmDependencies": [],
+      "snippet": null,
+      "snippetSkipReason": "no element or attribute selector in the registry source",
+      "demoRoute": null,
+      "demoFile": null,
+      "api": []
+    },
+    {
       "name": "diff-viewer/gitea",
       "description": "Gitea and Forgejo pull request review comments as diff-viewer threads and back: conversations, ranges (Forgejo), resolved, @mentions.",
       "category": "editor",

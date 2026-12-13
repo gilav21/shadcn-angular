@@ -1981,6 +1981,14 @@
       "bytes": 1945,
       "lines": 63
     },
+    "diff-viewer/addons/bitbucket-cloud/index.ts": {
+      "bytes": 411,
+      "lines": 13
+    },
+    "diff-viewer/addons/bitbucket-dc/index.ts": {
+      "bytes": 411,
+      "lines": 13
+    },
     "diff-viewer/addons/gitea/index.ts": {
       "bytes": 461,
       "lines": 14
@@ -7394,6 +7402,22 @@
     "component-pool.service.ts": {
       "bytes": 1845,
       "lines": 65
+    },
+    "diff-review-bitbucket-cloud.spec.ts": {
+      "bytes": 6059,
+      "lines": 100
+    },
+    "diff-review-bitbucket-cloud.ts": {
+      "bytes": 9991,
+      "lines": 210
+    },
+    "diff-review-bitbucket-dc.spec.ts": {
+      "bytes": 7810,
+      "lines": 128
+    },
+    "diff-review-bitbucket-dc.ts": {
+      "bytes": 13688,
+      "lines": 298
     },
     "diff-review-format.spec.ts": {
       "bytes": 32802,

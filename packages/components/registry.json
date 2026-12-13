@@ -6883,7 +6883,9 @@
     "addons": [
       "diff-viewer/github",
       "diff-viewer/gitlab",
-      "diff-viewer/gitea"
+      "diff-viewer/gitea",
+      "diff-viewer/bitbucket-cloud",
+      "diff-viewer/bitbucket-dc"
     ]
   },
   "diff-viewer/github": {
@@ -6965,6 +6967,60 @@
     "attach": {
       "import": "GITEA_REVIEW_FORMAT from './ui/diff-viewer/addons/gitea'",
       "selector": "GITEA_REVIEW_FORMAT"
+    }
+  },
+  "diff-viewer/bitbucket-cloud": {
+    "name": "diff-viewer/bitbucket-cloud",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Bitbucket Cloud pull request comments as diff-viewer threads and back: line ranges, nested replies, resolved state, drafts, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "bitbucket",
+      "code-review",
+      "pull-request",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/bitbucket-cloud/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-bitbucket-cloud.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "BITBUCKET_CLOUD_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-cloud'",
+      "selector": "BITBUCKET_CLOUD_REVIEW_FORMAT"
+    }
+  },
+  "diff-viewer/bitbucket-dc": {
+    "name": "diff-viewer/bitbucket-dc",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Bitbucket Data Center pull request comments as diff-viewer threads and back: ranges, nested replies, resolved, orphaned, suggestions.",
+    "tags": [
+      "diff-viewer",
+      "bitbucket",
+      "bitbucket-server",
+      "code-review",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/bitbucket-dc/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-bitbucket-dc.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
+      "selector": "BITBUCKET_DC_REVIEW_FORMAT"
     }
   },
   "query-builder": {
