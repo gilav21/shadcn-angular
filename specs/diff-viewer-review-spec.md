@@ -7,8 +7,10 @@
 > 2026-12-11 (`e2013a9d`, `7ac79039`). Do not start before Wave 0 is on master.
 
 **Status:** 🚧 building. Decisions D1–D15 taken (D6 decided 2026-12-11, see the
-build log); tasks 1, 2 and 9 (the library) done 2026-12-13; open: 0.2, and the
-suggestion reading flagged in the 2026-12-13 log. Wireframes:
+build log); tasks 1, 2 and 9 (the library) and 10a–10d (GitHub, GitLab,
+Gitea/Forgejo, Bitbucket Cloud and Data Center formats) done 2026-12-13; open:
+0.2, the suggestion reading flagged in the 2026-12-13 log, and the format
+questions in the 10a–10d log. Wireframes:
 `specs/diff-viewer-review-wireframes.html`.
 **Scope:** review conversations on lines or selected text, suggested changes
 with accept/decline, and reviews written by agents, on `ui-diff-viewer`.
@@ -484,3 +486,81 @@ parents first), and a sturdier checker (no throws on malformed output,
 thread ids, author kind vs agent, ISO times, column bounds, duplicated or
 skipped threads after a write, renumbered ids). Round 3's fixes have not had
 a fourth review.
+
+### 2026-12-13 — tasks 10a–10d: the git host formats (implementation agent)
+
+Branch `diff-review/formats-git-hosts` from `e6c12c66` (`diff-review/lib`).
+One lib file per host, each shipped as a diff-viewer addon (barrel under
+`ui/diff-viewer/addons/<host>/`): `diff-viewer/github`, `/gitlab`, `/gitea`
+(Gitea and Forgejo), `/bitbucket-cloud`, `/bitbucket-dc`. Each exports a
+default format (`GITHUB_REVIEW_FORMAT`, …) and a factory taking
+`{ agent(user) }`, so the app says which bot account is which agent and model.
+
+Decisions taken while building:
+
+- **`write` gives the host's read shape back** (what its API returns), so
+  `read(write(t))` needs no `toInput` and a review stored as host JSON
+  round-trips. Posting goes through each host's create endpoints, which take a
+  subset of those fields; the converters call no API (D2). ⚠️ The task 9 log
+  imagined GitHub writing its create-review payload; owner to confirm.
+- **`dropped` is measured, not predicted**: `roundTripDrops` (new, in
+  `diff-review-format.ts`) reads the written data back and lists every field
+  that changed. It caught two losses the hand-written lists missed: an outdated
+  thread's code on hosts that keep no hunk (it reads back as today's lines),
+  and a body that gains a mention in the host's own syntax.
+- Other shared helpers added there: `parseMentions` / `withMentions`
+  (`@name` outside code spans and blocks, so `@Injectable` is no mention;
+  a mention the body does not spell is added as a last paragraph, the body
+  then listed), `readMarkdown` / `writeMarkdown`, `AT_USERNAME`,
+  `hostNumbers` (non-numeric ids get fresh numbers), `isoTime`.
+- Every reply on GitHub, GitLab and Gitea answers the thread's first comment
+  (none of them holds replies to replies); Bitbucket Cloud and Data Center keep
+  the nesting.
+- A range from the old side to the new one (GitHub `start_side`, GitLab
+  `line_range`, Bitbucket DC `multilineMarker`) fits no single-side anchor:
+  skipped with the reason.
+- Hosts without suggestions (Gitea, Bitbucket Cloud) still read a
+  ```` ```suggestion ```` block an agent wrote, for the viewer to offer.
+
+Per host (input accepted; what `write` drops; surprises against 0.4):
+
+| Host | Input | `write` drops | Against 0.4 |
+|---|---|---|---|
+| GitHub | `{ comments, threads? }`: REST review comments plus the GraphQL `reviewThreads` (`isResolved`, `isOutdated`, comment ids) | columns, severity (only Copilot's `copilot_code_review_severity` reads), replies to replies, a settled suggestion's state, an agent's model, non-numeric ids | REST has **no resolved state** (GraphQL only). Outdated: `line` is `null`, `original_line` keeps it; the docs do not show an outdated payload. An outdated thread's code comes from `diff_hunk`, so it survives a write. The docs do not show the `suggestion` fence nor say what two blocks in one comment do: the last wins (⚠️ unverified). |
+| GitLab | discussions (`GET …/discussions`) | columns, severity, **outdated** (no flag in the API), an outdated thread's code, replies to a later note, a declined suggestion, an agent's model, non-numeric note ids (the discussion id is kept) | Side: `new_line` set → new (added or unchanged), else old. `suggestion:-N+M` counts from the commented line (the range's last); one whose offsets do not cover exactly the anchored lines stays in the body. `applied` → accepted. System notes are left out. Bare `suggestion` (no offsets) and several blocks per note are not documented. |
+| Gitea / Forgejo | `PullReviewComment[]` | columns, severity, outdated, a range (**Gitea**; Forgejo keeps it), replies, a settled suggestion's state, agents (no bot flag), non-numeric ids | One API: Forgejo adds `extra_lines_count`, so two formats, `GITEA_REVIEW_FORMAT` and `FORGEJO_REVIEW_FORMAT`. No `in_reply_to`: a conversation is the comments on one line. `position` / `original_position` read as new / old line numbers (⚠️ the struct has no doc comment; `old_position`/`new_position` on create are documented as file lines). Resolved = a `resolver`; written as Gitea's Ghost user. |
+| Bitbucket Cloud | `pullrequest_comment[]` (`values`, pages joined) | columns, severity, outdated, a settled suggestion's state, an agent's model, non-numeric ids | `inline.to`/`from` are the **last** line, `start_to`/`start_from` the first: ranges exist. Resolved = `resolution`. No outdated, no suggestions in the schema. Mentions as `@{account_id}` (⚠️ not in the schema). `app_user` → agent. |
+| Bitbucket DC | top-level `RestComment[]` with nested `comments` (`GET …/comments?path=…&anchorState=ALL`) | columns, severity, a settled suggestion's state, an agent's model, an outdated thread's code, non-numeric ids | Anchor: `line`, `lineType` ADDED/CONTEXT/REMOVED, `fileType` FROM/TO, `multilineMarker { startLine, startLineType }`; outdated = `orphaned`; resolved = `threadResolved`; `SERVICE` user → agent; `PENDING` → draft. Suggestions apply by `suggestionIndex` (several per comment); the fence syntax is not shown in the docs (⚠️ `suggestion` assumed). `write` writes `CONTEXT` for lines both texts share (from `computeTextDiff`). A `BLOCKER` task reads as a plain comment. |
+
+Docs checked 2026-12-13:
+[GitHub REST pulls/comments](https://docs.github.com/en/rest/pulls/comments),
+[GitHub REST pulls/reviews](https://docs.github.com/en/rest/pulls/reviews),
+[GitHub GraphQL pulls reference](https://docs.github.com/en/graphql/reference/pulls),
+[GitHub: commenting on a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/commenting-on-a-pull-request),
+[GitHub: incorporating feedback](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/incorporating-feedback-in-your-pull-request),
+[GitLab Discussions API](https://docs.gitlab.com/api/discussions/),
+[GitLab Notes API](https://docs.gitlab.com/api/notes/),
+[GitLab Suggestions API](https://docs.gitlab.com/api/suggestions/),
+[GitLab: suggest changes](https://docs.gitlab.com/user/project/merge_requests/reviews/suggestions/),
+[Gitea `pull_review.go`](https://raw.githubusercontent.com/go-gitea/gitea/main/modules/structs/pull_review.go),
+[Forgejo `pull_review.go`](https://codeberg.org/forgejo/forgejo/raw/branch/forgejo/modules/structs/pull_review.go),
+[Gitea API: review comments](https://docs.gitea.com/api/operations/repo-get-pull-review-comments/),
+[Gitea API: create review](https://docs.gitea.com/api/operations/repo-create-pull-review/),
+[Gitea API: reply](https://docs.gitea.com/api/operations/repo-create-pull-review-comment-reply/),
+[Gitea API: resolve](https://docs.gitea.com/api/operations/repo-resolve-pull-review-comment/),
+[Gitea swagger](https://gitea.com/swagger.v1.json), [Codeberg (Forgejo) swagger](https://codeberg.org/swagger.v1.json),
+[Bitbucket Cloud OpenAPI](https://api.bitbucket.org/swagger.json),
+[Bitbucket DC 9.2 OpenAPI](https://dac-static.atlassian.com/server/bitbucket/9.2.swagger.v3.json),
+[Bitbucket DC: commenting on a pull request](https://confluence.atlassian.com/bitbucketserver/commenting-on-a-pull-request-1027119882.html).
+The Atlassian HTML references render client-side; their OpenAPI JSON was read
+instead.
+
+Tests: one spec per host (4–6 tests each: a real-shaped review read in full
+with its skips, `checkReviewFormat`, `write` of the viewer's threads with the
+exact `dropped` per thread, the `agent` option), shared fixtures in
+`diff-review-host-fixtures.ts`, and the new helpers in
+`diff-review-format.spec.ts`. T-15's format half: `mentions` round-trip
+through GitHub as `@login` text. Mutation check: 41 mutants over the five
+converters and the new helpers; 38 killed at first, the 3 survivors were
+narrow inputs (a renumbered thread at the same position, a one-line outdated
+hunk, no `+M` offset), each fixed in the existing test; all 41 killed.
