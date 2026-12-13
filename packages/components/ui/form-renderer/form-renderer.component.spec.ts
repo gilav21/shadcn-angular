@@ -265,12 +265,25 @@ describe('T-2 value', () => {
         host.value.set(structuredClone(host.value()));
         await settle();
         expect([controlIn('firstName', InputComponent)[0], controlIn('skills', CheckboxComponent)[0]]).toEqual([firstName, skills]);
-        // A parent that rewrites what is typed (uppercasing it) keeps the control, and the focus, of the field typed in.
+        // A parent that rewrites what is typed (uppercasing it, or rejecting a character back to the value the field was
+        // bound to) is shown, and the field typed in keeps focus and its caret.
         nativeIn('firstName').focus();
+        controlIn('firstName', InputComponent)[0].value.set('Grace!');
+        await settle();
+        nativeIn('firstName').setSelectionRange(6, 6);
+        host.value.set({ ...host.value(), firstName: 'Grace' });
+        await settle();
+        nativeIn('firstName').setSelectionRange(3, 3);
         host.value.set({ ...host.value(), firstName: 'GRACE' });
         await settle();
-        expect(controlIn('firstName', InputComponent)[0]).toBe(firstName);
-        expect([document.activeElement === nativeIn('firstName'), nativeIn('firstName').value]).toEqual([true, 'GRACE']);
+        const typedIn = nativeIn('firstName');
+        expect([document.activeElement === typedIn, typedIn.value, typedIn.selectionStart]).toEqual([true, 'GRACE', 3]);
+        // In a field of several parts, focus goes back to the part it was in.
+        const parts = (): HTMLElement[] => Array.from(fieldOf('skills')?.querySelectorAll<HTMLElement>('input:not([type="hidden"]), button, [tabindex]:not([tabindex="-1"])') ?? []);
+        parts()[2]?.focus();
+        host.value.set({ ...host.value(), skills: ['css', 'html'] });
+        await settle();
+        expect(document.activeElement).toBe(parts()[2]);
     });
 
     it('option values keep their type, and an outside write reaches radio, select, toggle group, tags and file controls', async () => {

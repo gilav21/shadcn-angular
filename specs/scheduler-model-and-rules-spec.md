@@ -2994,3 +2994,11 @@ not.
 - Form renderer: the colour presets and duration units are memoized, not a fresh default list on every check.
 - Left as nits: `validateFormValue` without `validators` does not flag a missing custom validator as the renderer does;
   a left-to-right `locale` inherits a right-to-left page's direction.
+
+### Review round 51 (2026-12-13)
+
+- Form renderer: round 50's skip of the focused field left a draft on screen that the form did not hold (a parent
+  rejecting a character writes back the value the field was bound to, which no binding re-pushes), and still dropped
+  focus from a tags or file field. Every changed field is rebuilt again, and focus returns to the same part of the
+  new control with its caret.
+- Form renderer: the renderer's description is back in the generated docs; round 50's constant had taken its JSDoc.

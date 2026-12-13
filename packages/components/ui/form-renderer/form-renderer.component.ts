@@ -74,9 +74,6 @@ const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabind
  * `value` is a `model()`, which makes the renderer a Signal Forms
  * `FormValueControl` without importing `@angular/forms/signals`.
  */
-/** Controls that show a written value only when re-created: radio-group ignores a `null` write, chip-list takes no value, file-upload keeps its own items. */
-const REBUILT_TYPES: ReadonlySet<string> = new Set(['radio', 'tags', 'file']);
-
 @Component({
     selector: 'ui-form-renderer',
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -476,14 +473,12 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
 
     /** Rebuilds the fields whose value an outside write changed from what they show: the others already show theirs, and keep their focus. */
     private rebuildChanged(shown: unknown, written: unknown): void {
+        this.keepFocusAcrossRebuild();
         if (!isFormRecord(shown) || !isFormRecord(written)) {
             this.rebuilds.update((count) => count + 1);
             return;
         }
-        const focused = this.focusedKey();
-        const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter(
-            (key) => !sameEntry(shown[key], written[key]) && (key !== focused || this.showsOnlyWhenRebuilt(key)),
-        );
+        const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter((key) => !sameEntry(shown[key], written[key]));
         this.fieldRebuilds.update((builds) => {
             const next = new Map(builds);
             for (const key of changed) next.set(key, (next.get(key) ?? 0) + 1);
@@ -491,14 +486,30 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
         });
     }
 
-    /** The key of the field focus is in: re-creating its control would take focus from the user typing in it. */
-    private focusedKey(): string | undefined {
-        return this.host.nativeElement.querySelector<HTMLElement>('[data-slot="form-renderer-field"]:focus-within')?.dataset['key'];
-    }
-
-    /** Whether the field's control shows a written value only when re-created, focused or not. */
-    private showsOnlyWhenRebuilt(key: string): boolean {
-        return REBUILT_TYPES.has(this.compiled()?.byKey.get(key)?.node.type ?? '');
+    /**
+     * A rebuilt control takes focus with it, and a parent that rewrites what is typed (uppercasing, rejecting a
+     * character) rewrites the field being typed in. Focus goes back to the same part of the new control, caret
+     * included, so typing goes on. Rebuilding is still what shows the write: a control left in place keeps a draft
+     * its unchanged binding never resets.
+     */
+    private keepFocusAcrossRebuild(): void {
+        const active = this.host.nativeElement.ownerDocument.activeElement;
+        const field = active?.closest<HTMLElement>('[data-slot="form-renderer-field"]');
+        const key = field?.dataset['key'];
+        if (!(active instanceof HTMLElement) || !field || key === undefined || !this.host.nativeElement.contains(field)) return;
+        const place = Array.from(field.querySelectorAll<HTMLElement>(FOCUSABLE)).indexOf(active);
+        const caret = textSelection(active);
+        afterNextRender(() => {
+            const rebuilt = this.host.nativeElement.querySelector<HTMLElement>(`[data-slot="form-renderer-field"][data-key="${CSS.escape(key)}"]`);
+            if (!rebuilt || rebuilt.contains(rebuilt.ownerDocument.activeElement)) return;
+            const target = rebuilt.querySelectorAll<HTMLElement>(FOCUSABLE)[place];
+            target?.focus();
+            if (!caret || !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+            // A microtask: ngModel writes the new control's text in one queued during the render, moving the caret to the end.
+            queueMicrotask(() => {
+                if (target.selectionStart !== null) target.setSelectionRange(caret[0], caret[1]);
+            });
+        }, { injector: this.injector });
     }
 
     /** Whether a value kept across a schema replace suits the new field: a control shows nothing it cannot read, and `required` must not pass on it. */
@@ -542,6 +553,13 @@ function focusWithin(root: Element | null): boolean {
         if (candidate.ownerDocument.activeElement === candidate) return true;
     }
     return false;
+}
+
+/** The caret of a text control, or `null` for an element without one (a button, an `<input type="number">`). */
+function textSelection(element: HTMLElement): readonly [number, number] | null {
+    if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return null;
+    const { selectionStart, selectionEnd } = element;
+    return selectionStart === null || selectionEnd === null ? null : [selectionStart, selectionEnd];
 }
 
 /** Same keys holding the same values, each compared by {@link sameEntry}. */

@@ -8725,7 +8725,7 @@
           "file": "packages/components/ui/form-renderer/form-renderer.component.ts",
           "kind": "component",
           "selector": "ui-form-renderer",
-          "description": "",
+          "description": "Renders a {@link FormSchema} with the library's own controls, owns the form's value and validation, and emits the submission. ```html <ui-form-renderer [schema]=\"schema\" [(value)]=\"answers\" (formSubmit)=\"save($event)\" /> ``` `value` is a `model()`, which makes the renderer a Signal Forms `FormValueControl` without importing `@angular/forms/signals`.",
           "inputs": [
             {
               "name": "class",
