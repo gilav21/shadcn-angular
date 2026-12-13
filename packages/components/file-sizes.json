@@ -2034,16 +2034,16 @@
       "lines": 234
     },
     "diff-viewer/diff-viewer.component.html": {
-      "bytes": 16754,
-      "lines": 363
+      "bytes": 16784,
+      "lines": 364
     },
     "diff-viewer/diff-viewer.component.spec.ts": {
       "bytes": 53033,
       "lines": 973
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 110540,
-      "lines": 2152
+      "bytes": 111368,
+      "lines": 2163
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2074,8 +2074,8 @@
       "lines": 163
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 86480,
-      "lines": 1472
+      "bytes": 93091,
+      "lines": 1573
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 6706,
@@ -2094,8 +2094,8 @@
       "lines": 224
     },
     "diff-viewer/index.ts": {
-      "bytes": 688,
-      "lines": 9
+      "bytes": 770,
+      "lines": 10
     },
     "diff-viewer/sub/diff-viewer-avatar.component.css": {
       "bytes": 350,
@@ -2158,12 +2158,16 @@
       "lines": 102
     },
     "diff-viewer/sub/diff-viewer-thread.component.html": {
-      "bytes": 5840,
-      "lines": 119
+      "bytes": 6188,
+      "lines": 123
     },
     "diff-viewer/sub/diff-viewer-thread.component.ts": {
-      "bytes": 13594,
-      "lines": 306
+      "bytes": 14048,
+      "lines": 310
+    },
+    "diff-viewer/sub/diff-viewer-thread.directive.ts": {
+      "bytes": 1291,
+      "lines": 30
     },
     "dock/dock.component.browser.spec.ts": {
       "bytes": 9407,

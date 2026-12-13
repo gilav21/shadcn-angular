@@ -144,6 +144,7 @@ export default tseslint.config(
   // exception to "no underscore names". No eslint-disable comment: those would ship into consumers' projects.
   {
     files: [
+      'packages/components/ui/diff-viewer/sub/diff-viewer-thread.directive.ts',
       'packages/components/ui/field-mapper/sub/field-mapper-item.directive.ts',
       'packages/components/ui/field-mapper/sub/field-mapper-link-label.directive.ts',
       'packages/components/ui/form-renderer/form-renderer.directives.ts',

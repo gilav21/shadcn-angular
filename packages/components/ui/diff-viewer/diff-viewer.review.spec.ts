@@ -6,6 +6,7 @@ import { computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
 import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
+import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type {
     DiffAgentReplyRequest,
@@ -698,6 +699,106 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         fixture.detectChanges();
         expect(console.error).toHaveBeenCalledOnce();
         expect(console.error).toHaveBeenCalledWith(expect.stringContaining('`commentable` needs the author'));
+    });
+});
+
+describe('DiffViewerComponent custom threads (uiDiffThread)', () => {
+    /** An app that renders every thread its own way, through the context's actions only. */
+    @Component({
+        imports: [DiffViewerComponent, DiffThreadTemplateDirective],
+        template: `
+            <ui-diff-viewer
+                [oldText]="old" [newText]="next" [threads]="threads()" [commentable]="true" [currentUser]="user" [agents]="agents"
+                mode="unified" [autoUnifiedBelow]="0"
+                (messageCreate)="events.push(['messageCreate', $event])"
+                (messageEdit)="events.push(['messageEdit', $event])"
+                (messageDelete)="events.push(['messageDelete', $event])"
+                (threadResolve)="events.push(['threadResolve', $event])"
+                (suggestionAccept)="events.push(['suggestionAccept', $event])"
+                (suggestionDecline)="events.push(['suggestionDecline', $event])"
+                (agentReplyRequest)="events.push(['agentReplyRequest', $event])"
+            >
+                <ng-template uiDiffThread let-thread let-agents="agents" let-reply="reply" let-resolve="resolve" let-reopen="reopen"
+                    let-edit="edit" let-remove="remove" let-accept="accept" let-suggestion="suggestion" let-acceptBlock="acceptBlock">
+                    <article class="card">
+                        <h4>{{ thread.messages[0].author.name }} · {{ agents.length }} agent(s)</h4>
+                        @for (m of thread.messages; track m.id) { <p class="msg">{{ m.body }}</p> }
+                        <button class="reply" (click)="reply('  On it @Gemini review  ', { replyTo: thread.messages[0].id, mentions: ['gemini'] })">reply</button>
+                        <button class="blank" (click)="reply('   ')">blank</button>
+                        <button class="resolve" (click)="thread.state === 'open' ? resolve() : reopen()">toggle</button>
+                        <button class="edit-other" (click)="edit(thread.messages[0], 'hijacked')">edit other</button>
+                        <button class="edit-own" (click)="edit(thread.messages[3], 'Applied in 3f2c.')">edit own</button>
+                        <button class="remove-other" (click)="remove(thread.messages[0])">remove other</button>
+                        @if (suggestion && acceptBlock === null) {
+                            <button class="accept" (click)="accept()">accept</button>
+                        }
+                    </article>
+                </ng-template>
+            </ui-diff-viewer>
+        `,
+    })
+    class CustomApp {
+        readonly old = CART_OLD;
+        readonly next = CART_NEW;
+        readonly threads = signal<readonly DiffThread[]>([DISCOUNT, PEOPLE]);
+        readonly user = GIL;
+        readonly agents = [BOT, GEMINI];
+        readonly events: [string, unknown][] = [];
+    }
+
+    /** UC-17 */
+    it('renders each thread with the app\'s template in place of the default, with the same actions and guards', async () => {
+        const fixture = TestBed.createComponent(CustomApp);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        const click = (thread: string, selector: string): void => {
+            threadEl(root, thread)?.querySelector<HTMLButtonElement>(selector)?.click();
+            fixture.detectChanges();
+        };
+        const discount = threadEl(root, 'discount');
+        // The default conversation is gone; the frame (region, severity mark) stays the viewer's.
+        expect(discount?.querySelector('[data-slot="diff-viewer-message"], [data-slot="diff-viewer-reply"]')).toBeNull();
+        expect(discount?.querySelector('h4')?.textContent).toBe('Review bot · 1 agent(s)');
+        expect(Array.from(discount?.querySelectorAll('.msg') ?? [], (p) => p.textContent)).toEqual(DISCOUNT.messages.map((m) => m.body));
+        expect(discount?.dataset['mark']).toBe('error');
+        expect(discount?.querySelector('[data-slot="diff-viewer-thread-frame"]')?.getAttribute('aria-label')).toContain('Review bot');
+
+        click('discount', '.reply');
+        click('discount', '.blank');
+        click('people', '.resolve');
+        click('discount', '.edit-other');
+        click('discount', '.edit-own');
+        click('discount', '.remove-other');
+        click('discount', '.accept');
+        const events = fixture.componentInstance.events.map(([name, event]) => {
+            const e = event as { thread?: DiffThread; agent?: DiffAuthor; state?: string; body?: string };
+            return [name, e.thread?.id, e.agent?.id ?? e.state ?? e.body];
+        });
+        expect(events).toEqual([
+            ['messageCreate', 'discount', undefined],
+            // The thread's agent and the agent the reply mentions are both asked.
+            ['agentReplyRequest', 'discount', 'review-bot'],
+            ['agentReplyRequest', 'discount', 'gemini'],
+            ['threadResolve', 'people', 'resolved'],
+            ['messageEdit', 'discount', 'Applied in 3f2c.'],
+            ['suggestionAccept', 'discount', undefined],
+        ]);
+        const posted = (fixture.componentInstance.events[0][1] as DiffMessageCreateEvent).message;
+        expect(posted).toMatchObject({ author: GIL, body: 'On it @Gemini review', replyTo: 'd1', mentions: ['gemini'] });
+        expect((fixture.componentInstance.events[5][1] as DiffSuggestionAcceptEvent).text).toBe(
+            CART_NEW.replace(DISCOUNT_LINE, '      sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));'),
+        );
+
+        // Navigation lands on the projected thread's frame, as on a default one.
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
+        await settled(fixture);
+        expect(document.activeElement).toBe(threadEl(root, 'people')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        // A projected control the app's answer removes leaves focus in the thread, on its frame.
+        threadEl(root, 'discount')?.querySelector<HTMLButtonElement>('.accept')?.focus();
+        fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: DISCOUNT.messages.map((m, i) => (i === 0 ? { ...m, suggestion: { text: m.suggestion?.text ?? '', state: 'accepted' as const } } : m)) }, PEOPLE]);
+        await settled(fixture);
+        expect(threadEl(root, 'discount')?.querySelector('.accept')).toBeNull();
+        expect(document.activeElement).toBe(threadEl(root, 'discount')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
     });
 });
 

@@ -6901,7 +6901,8 @@
       "diff-viewer/sub/diff-viewer-row.component.ts",
       "diff-viewer/sub/diff-viewer-thread.component.css",
       "diff-viewer/sub/diff-viewer-thread.component.html",
-      "diff-viewer/sub/diff-viewer-thread.component.ts"
+      "diff-viewer/sub/diff-viewer-thread.component.ts",
+      "diff-viewer/sub/diff-viewer-thread.directive.ts"
     ],
     "libFiles": [
       "code-highlight.ts",

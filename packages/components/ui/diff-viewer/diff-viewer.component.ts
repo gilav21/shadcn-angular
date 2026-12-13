@@ -91,6 +91,7 @@ import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import { DiffViewerRowComponent, type DiffLineAt } from './sub/diff-viewer-row.component';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
+import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
 import { anchorLabel, DiffViewerThreadComponent, severityName, type DiffThreadDraft } from './sub/diff-viewer-thread.component';
 
 /** Above this many rendered lines the body is virtualized; below it, a plain list has no measuring jitter. */
@@ -118,6 +119,11 @@ const COPIED_MS = 2000;
  *
  * Project a `<ui-diff-viewer-header>` to replace the header; pass a
  * precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker.
+ *
+ * Review threads come from `[threads]` and every action emits (the app owns the data). Project
+ * `<ng-template uiDiffThread let-thread let-reply="reply" …>` to render each thread your own way
+ * with the same actions (`DiffThreadContext`), and `<ng-template uiDiffAvatar let-author>` for
+ * avatars.
  *
  * Above 1,000 rendered lines the body is virtualized and takes a fixed height,
  * `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or
@@ -578,6 +584,9 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The app's own avatar template, when it projects one. */
     private readonly avatarDirective = contentChild(DiffAvatarTemplateDirective);
     protected readonly avatarTemplate = computed(() => this.avatarDirective()?.template ?? null);
+    /** The app's own thread template, when it projects one (custom mode, UC-17). */
+    private readonly threadDirective = contentChild(DiffThreadTemplateDirective);
+    protected readonly threadTemplateRef = computed(() => this.threadDirective()?.template ?? null);
     /** The component {@link markdownRenderer} resolved to; `null` until it has (bodies show as text). */
     protected readonly markdownComponent = signal<Type<unknown> | null>(null);
     /** The loader {@link markdownComponent} came from, or is being fetched from. */
@@ -642,6 +651,8 @@ export class DiffViewerComponent implements DiffViewerHost {
      * gone; forgotten with a new diff, like {@link changeIndex}.
      */
     protected readonly currentThread = linkedSignal<readonly DiffRow[], HeldThread | null>({ source: this.rows, computation: () => null });
+    /** The id of {@link currentThread}, compared per thread in the template. */
+    protected readonly currentThreadId = computed(() => this.currentThread()?.thread.id);
     /** The thread holding focus, to land focus after it if it goes; kept for the rows it was on. */
     private focusedThread: FocusedThread | null = null;
     /** The first row of the change block each change row is in. */

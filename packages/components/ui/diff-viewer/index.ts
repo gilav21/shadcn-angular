@@ -6,4 +6,5 @@ export { formatPatch, type DiffPatchOptions } from './diff-viewer.copy';
 export { findMatches, MAX_FIND_MATCHES, type DiffFindMatch, type DiffFindOptions, type DiffFindResult } from './diff-viewer.find';
 export { computeTextDiff, computeHunks, diffWords, DEFAULT_MAX_COST } from '../../lib/text-diff';
 export { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
+export { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
 export { activeSuggestion, anchorThread, anchorThreads, applySuggestion, threadAgents, DIFF_SEVERITIES } from '../../lib/diff-review';

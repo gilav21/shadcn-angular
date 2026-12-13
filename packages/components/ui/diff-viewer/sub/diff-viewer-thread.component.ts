@@ -14,6 +14,7 @@ import {
     type TemplateRef,
     type Type,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import type { DiffAnchor, DiffMessage, DiffSeverity } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
@@ -34,7 +35,7 @@ import { DiffViewerMessageComponent, type DiffSuggestionView } from './diff-view
 @Component({
     selector: 'ui-diff-viewer-thread',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [BadgeComponent, ButtonComponent, IconComponent, DiffViewerComposerComponent, DiffViewerMessageComponent],
+    imports: [NgTemplateOutlet, BadgeComponent, ButtonComponent, IconComponent, DiffViewerComposerComponent, DiffViewerMessageComponent],
     templateUrl: './diff-viewer-thread.component.html',
     styleUrl: './diff-viewer-thread.component.css',
     host: {
@@ -58,6 +59,8 @@ export class DiffViewerThreadComponent implements OnInit {
     readonly markdown = input<Type<unknown> | null>(null);
     /** The app's own avatar template (`uiDiffAvatar`), or `null` for the default. */
     readonly avatarTemplate = input<TemplateRef<DiffAvatarContext> | null>(null);
+    /** The app's own thread template (`uiDiffThread`), rendered in the frame in place of the default conversation. */
+    readonly template = input<TemplateRef<DiffThreadContext> | null>(null);
     /** Thread navigation last went here. */
     readonly current = input(false);
     /** Extra classes merged onto the thread. */
@@ -194,7 +197,8 @@ export class DiffViewerThreadComponent implements OnInit {
         const target = ['diff-viewer-resolve', 'diff-viewer-reopen', 'diff-viewer-thread-toggle', 'diff-viewer-reply']
             .map((slot) => root.querySelector<HTMLElement>(`[data-slot="${slot}"] button`))
             .find((button) => button !== null);
-        target?.focus();
+        // A projected thread has none of the default's controls: its frame keeps the keyboard in the thread.
+        (target ?? root.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-frame"]'))?.focus();
     }
 
     /** Where a message's suggestion stands; only the thread's actionable one is `active`. */
