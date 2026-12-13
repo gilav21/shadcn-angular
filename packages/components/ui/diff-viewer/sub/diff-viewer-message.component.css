@@ -1,0 +1,14 @@
+/* An agent's kind label and its "is replying…" line take the agent colour, so an agent never reads as a person. */
+.diff-kind[data-kind='agent'] {
+    border-color: color-mix(in oklab, var(--_agent, var(--primary)) 35%, var(--border));
+    background: color-mix(in oklab, var(--_agent, var(--primary)) 12%, var(--background));
+    color: color-mix(in oklab, var(--_agent, var(--primary)) 70%, var(--foreground));
+}
+
+.diff-replying {
+    color: color-mix(in oklab, var(--_agent, var(--primary)) 70%, var(--foreground));
+}
+
+:host([data-status='pending']) .diff-body {
+    color: var(--muted-foreground);
+}

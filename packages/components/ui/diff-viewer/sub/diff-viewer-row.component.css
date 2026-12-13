@@ -88,6 +88,35 @@
     border-radius: 2px;
 }
 
+/*
+ * A line a review thread points at: a bar at the line's start in the thread's colour (its
+ * severity; neutral without one; the resolved colour once every thread on it is resolved).
+ */
+.diff-cell[data-thread] {
+    --_mark: var(--_sev-none);
+    box-shadow: inset 3px 0 0 var(--_mark);
+}
+
+:host-context([dir='rtl']) .diff-cell[data-thread] {
+    box-shadow: inset -3px 0 0 var(--_mark);
+}
+
+.diff-cell[data-thread='error'] {
+    --_mark: var(--_sev-error);
+}
+
+.diff-cell[data-thread='warning'] {
+    --_mark: var(--_sev-warning);
+}
+
+.diff-cell[data-thread='info'] {
+    --_mark: var(--_sev-info);
+}
+
+.diff-cell[data-thread='resolved'] {
+    --_mark: var(--_sev-resolved);
+}
+
 /* Find matches: every hit tinted, the current one stronger and outlined so it reads without colour. */
 [data-match] {
     background: var(--_find-bg);

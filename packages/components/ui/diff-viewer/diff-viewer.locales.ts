@@ -65,6 +65,54 @@ export interface DiffViewerLocale extends LocaleMeta {
     findPosition: string;
     findPositionMany: string;
     findNone: string;
+    /** Name of a thread's region: `{author}` opened it; `{details}` lists severity, lines and state. */
+    threadLabel: string;
+    /** The line a thread points at: `{side}` is `sideOld` / `sideNew`. */
+    lineOne: string;
+    lineRange: string;
+    sideOld: string;
+    sideNew: string;
+    messagesOne: string;
+    messagesMany: string;
+    /** What an author is: a person, or an agent (shown with its product and model). */
+    person: string;
+    agent: string;
+    severityError: string;
+    severityWarning: string;
+    severityInfo: string;
+    /** Thread states. `outdated` is GitHub's: the code changed since; it stays open until resolved. */
+    open: string;
+    resolved: string;
+    outdated: string;
+    /** Caption of the code an outdated thread was written against. */
+    writtenOn: string;
+    /** Opens and folds a resolved thread. */
+    showThread: string;
+    hideThread: string;
+    /** Marks a message the app has not posted yet (`status: 'pending'`). */
+    draft: string;
+    /** Shown under an agent's message while it is still streaming. */
+    replying: string;
+    /** Header: the open threads (`{count}`), and their split by severity for screen readers (`{list}` of `threadCountItem`). */
+    openThreads: string;
+    openThreadsBy: string;
+    threadCountItem: string;
+    noSeverity: string;
+    /** Thread actions. `replyTo` names the message a reply answers; `cancelReplyTo` drops that. */
+    reply: string;
+    replyPlaceholder: string;
+    replyLabel: string;
+    replyTo: string;
+    cancelReplyTo: string;
+    replyToMessage: string;
+    post: string;
+    save: string;
+    cancel: string;
+    editMessage: string;
+    editLabel: string;
+    deleteMessage: string;
+    resolve: string;
+    reopen: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -113,6 +161,44 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         findPosition: '{index} of {total}',
         findPositionMany: '{index} of {total}+',
         findNone: 'No results',
+        threadLabel: 'Thread by {author}: {details}',
+        lineOne: '{side} line {line}',
+        lineRange: '{side} lines {start}–{end}',
+        sideOld: 'old',
+        sideNew: 'new',
+        messagesOne: '1 message',
+        messagesMany: '{count} messages',
+        person: 'Person',
+        agent: 'Agent',
+        severityError: 'Error',
+        severityWarning: 'Warning',
+        severityInfo: 'Info',
+        open: 'Open',
+        resolved: 'Resolved',
+        outdated: 'Outdated',
+        writtenOn: 'Written on',
+        showThread: 'Show',
+        hideThread: 'Hide',
+        draft: 'Draft',
+        replying: '{name} is replying…',
+        openThreads: '{count} open',
+        openThreadsBy: 'Open threads: {list}',
+        threadCountItem: '{severity} {count}',
+        noSeverity: 'Other',
+        reply: 'Reply',
+        replyPlaceholder: 'Reply…',
+        replyLabel: 'Reply to the thread',
+        replyTo: 'Replying to {name}',
+        cancelReplyTo: 'Reply to the whole thread instead',
+        replyToMessage: 'Reply to {name}',
+        post: 'Comment',
+        save: 'Save',
+        cancel: 'Cancel',
+        editMessage: 'Edit message',
+        editLabel: 'Edit your message',
+        deleteMessage: 'Delete message',
+        resolve: 'Resolve',
+        reopen: 'Reopen',
     },
     he: {
         code: 'he',
@@ -160,6 +246,44 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         findPosition: '{index} מתוך {total}',
         findPositionMany: '{index} מתוך {total}+',
         findNone: 'אין תוצאות',
+        threadLabel: 'שרשור מאת {author}: {details}',
+        lineOne: 'שורה {line} ב{side}',
+        lineRange: 'שורות {start}–{end} ב{side}',
+        sideOld: 'מקור',
+        sideNew: 'שינוי',
+        messagesOne: 'הודעה אחת',
+        messagesMany: '{count} הודעות',
+        person: 'אדם',
+        agent: 'סוכן',
+        severityError: 'שגיאה',
+        severityWarning: 'אזהרה',
+        severityInfo: 'מידע',
+        open: 'פתוח',
+        resolved: 'נפתר',
+        outdated: 'לא עדכני',
+        writtenOn: 'נכתב על',
+        showThread: 'הצג',
+        hideThread: 'הסתר',
+        draft: 'טיוטה',
+        replying: '{name} עונה…',
+        openThreads: '{count} פתוחים',
+        openThreadsBy: 'שרשורים פתוחים: {list}',
+        threadCountItem: '{severity} {count}',
+        noSeverity: 'אחר',
+        reply: 'השב',
+        replyPlaceholder: 'תגובה…',
+        replyLabel: 'תגובה לשרשור',
+        replyTo: 'בתגובה ל{name}',
+        cancelReplyTo: 'להגיב לשרשור כולו',
+        replyToMessage: 'השב ל{name}',
+        post: 'הגב',
+        save: 'שמור',
+        cancel: 'ביטול',
+        editMessage: 'עריכת ההודעה',
+        editLabel: 'ערוך את ההודעה שלך',
+        deleteMessage: 'מחיקת ההודעה',
+        resolve: 'סמן כנפתר',
+        reopen: 'פתח מחדש',
     },
     ar: {
         code: 'ar',
@@ -207,5 +331,43 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         findPosition: '{index} من {total}',
         findPositionMany: '{index} من {total}+',
         findNone: 'لا توجد نتائج',
+        threadLabel: 'سلسلة من {author}: {details}',
+        lineOne: 'السطر {line} في {side}',
+        lineRange: 'الأسطر {start}–{end} في {side}',
+        sideOld: 'الأصل',
+        sideNew: 'المعدَّل',
+        messagesOne: 'رسالة واحدة',
+        messagesMany: '{count} رسائل',
+        person: 'شخص',
+        agent: 'وكيل',
+        severityError: 'خطأ',
+        severityWarning: 'تحذير',
+        severityInfo: 'معلومة',
+        open: 'مفتوح',
+        resolved: 'تم الحل',
+        outdated: 'قديم',
+        writtenOn: 'كُتب على',
+        showThread: 'إظهار',
+        hideThread: 'إخفاء',
+        draft: 'مسودة',
+        replying: '{name} يرد…',
+        openThreads: '{count} مفتوحة',
+        openThreadsBy: 'السلاسل المفتوحة: {list}',
+        threadCountItem: '{severity} {count}',
+        noSeverity: 'أخرى',
+        reply: 'رد',
+        replyPlaceholder: 'رد…',
+        replyLabel: 'الرد على السلسلة',
+        replyTo: 'ردًا على {name}',
+        cancelReplyTo: 'الرد على السلسلة كلها بدلًا من ذلك',
+        replyToMessage: 'الرد على {name}',
+        post: 'تعليق',
+        save: 'حفظ',
+        cancel: 'إلغاء',
+        editMessage: 'تعديل الرسالة',
+        editLabel: 'عدّل رسالتك',
+        deleteMessage: 'حذف الرسالة',
+        resolve: 'وضع علامة كمحلول',
+        reopen: 'إعادة فتح',
     },
 };

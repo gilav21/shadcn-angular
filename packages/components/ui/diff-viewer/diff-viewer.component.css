@@ -18,6 +18,12 @@
     --_collapsed-bg: var(--diff-collapsed-bg, var(--muted));
     --_find-bg: var(--diff-find-bg, color-mix(in oklab, oklch(0.86 0.17 95) 45%, transparent));
     --_find-current-bg: var(--diff-find-current-bg, color-mix(in oklab, oklch(0.78 0.17 65) 75%, transparent));
+    --_sev-error: var(--diff-severity-error, var(--destructive));
+    --_sev-warning: var(--diff-severity-warning, oklch(0.7 0.16 65));
+    --_sev-info: var(--diff-severity-info, oklch(0.6 0.17 255));
+    --_sev-none: var(--diff-severity-none, var(--muted-foreground));
+    --_sev-resolved: var(--diff-thread-resolved, var(--_added));
+    --_agent: var(--diff-agent, oklch(0.5 0.2 295));
     --_token-keyword: var(--diff-token-keyword, oklch(0.42 0.2 330));
     --_token-string: var(--diff-token-string, oklch(0.4 0.12 150));
     --_token-comment: var(--diff-token-comment, var(--muted-foreground));
@@ -52,7 +58,43 @@
     color: color-mix(in oklab, var(--destructive) 60%, var(--foreground));
 }
 
+/* The header's open-thread counts, one per severity. */
+.diff-count {
+    --_mark: var(--_sev-none);
+    border-color: var(--_mark);
+    color: color-mix(in oklab, var(--_mark) 65%, var(--foreground));
+}
+
+.diff-count[data-mark='error'] {
+    --_mark: var(--_sev-error);
+}
+
+.diff-count[data-mark='warning'] {
+    --_mark: var(--_sev-warning);
+}
+
+.diff-count[data-mark='info'] {
+    --_mark: var(--_sev-info);
+}
+
+/*
+ * An inline thread spans the full width of the lines, which, unwrapped, may be far wider than
+ * the viewer: it sticks to the visible start and is as wide as the viewer, so it never scrolls
+ * out of view sideways.
+ */
+.diff-thread-line {
+    position: sticky;
+    inset-inline-start: 0;
+    box-sizing: border-box;
+    /* The viewer's border box less its two borders: the width the body shows. */
+    width: min(100%, calc(var(--diff-viewport-width, 100%) - 2px));
+    min-width: 0;
+}
+
 @layer components {
+    .diff-thread-line {
+        padding: calc(0.375rem * var(--_d)) calc(0.5rem * var(--_d));
+    }
     .diff-collapsed {
         padding-inline: calc(0.25rem * var(--_d));
         padding-block: calc(0.125rem * var(--_d));
@@ -61,6 +103,10 @@
         padding: calc(0.75rem * var(--_d));
     }
     @media (min-width: 640px) {
+        .diff-thread-line {
+            padding-inline: calc(0.625rem * var(--_d));
+            padding-inline-start: calc(var(--diff-gutter-width, 4ch) + 0.625rem * var(--_d));
+        }
         .diff-collapsed {
             padding-inline: calc(0.5rem * var(--_d));
         }

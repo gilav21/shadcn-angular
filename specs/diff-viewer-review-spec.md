@@ -484,3 +484,48 @@ parents first), and a sturdier checker (no throws on malformed output,
 thread ids, author kind vs agent, ISO times, column bounds, duplicated or
 skipped threads after a write, renumbered ids). Round 3's fixes have not had
 a fourth review.
+
+### 2026-12-13 — task 3: threads in the view, read-only (implementation agent)
+
+Branch `diff-review/ui` from `42ecfb5f`.
+
+- **Anchor → rows** (`diff-viewer.anchors.ts`, next-spec N1 / §3.1): `rowIndex(rows)` maps
+  each side's line numbers to diff rows once; `anchorRows(index, anchor)` is the one mapping
+  every consumer uses (threads now; line selection, annotations, walkthrough later).
+  `threadRow` places a thread after its anchor's last row; a thread whose lines are gone
+  follows its side's last line (an empty side: the last row), so no thread is lost.
+  `lineMarks` gives every anchored line its most urgent open thread's mark.
+- **Thread lines in `viewLines`** (`type: 'thread'`): after the row (split) or after the line
+  of the thread's side (unified, where − lines come before +). The rows threads point at are
+  *pinned*: unchanged runs never hide them (they split runs as a change does), compared by
+  content so a streaming reply does not reset what the reader expanded.
+- **Inputs**: `threads`, `markdownRenderer` (loader, as the file viewer's: the viewer cannot
+  import `rich-text-view` in the copy model; fetched once when the first thread shows; plain
+  text without it), `commentable`, `currentUser`, `agents`; outputs declared for tasks 4–7.
+  A `DiffThreadContext` (thread, agents, active suggestion, patched text, actions) is built
+  per thread and cached by thread identity: the shape a projected thread template gets in
+  task 11.
+- **Rendering**: `ui-diff-viewer-thread` (header: resolved check, severity, Outdated, lines,
+  quoted selection, message count; a resolved thread folds until Show; an outdated one shows
+  "Written on" with the anchored text), `ui-diff-viewer-message` (avatar, name, kind with the
+  agent's product · model, relative time, Draft badge, body), `ui-diff-viewer-avatar` on
+  `ui-avatar` (D14: person circle with picture or initials; agent rounded square with the bot
+  or its picture plus a badge; a failed picture falls back the same way), and
+  `ng-template[uiDiffAvatar]` for the app's own avatar. Internal selectors are
+  `ui-diff-viewer-*`, leaving `<ui-diff-thread>` free for task 11's projection.
+- **Severity**: `--diff-severity-error|warning|info|none` and `--diff-thread-resolved`
+  colour the thread edge, a bar on each anchored line (outdated threads mark nothing), and
+  the header's open-thread counts (`threadCounts` is public).
+- An inline thread sticks to the visible start and is as wide as the viewer, so an
+  unwrapped body scrolled sideways never hides it. A copy inside a thread copies as the
+  browser does (prose, not code).
+- `optionalDependencies: rich-text-view` added by hand. ⚠️ `sync-registry --fix` on this base
+  rewrites the file-viewer and hover-card entries wrongly (it folds rich-text-view's fields
+  into them); only the diff-viewer entry was kept from its output.
+
+Tests: `diff-viewer.anchors.spec.ts` (3), `diff-viewer.review.spec.ts` (8: T-5 split /
+unified / virtualized / a new file, pinning, T-8 kinds, the four avatar classes plus failed
+pictures, `uiDiffAvatar`, severity colours as computed style and header counts, fold and
+outdated, markdown through the real `rich-text-view`). Mutation: 15 mutants, all killed
+after two inputs were added (a side that ends before the last row; a thread on a new file's
+empty side).

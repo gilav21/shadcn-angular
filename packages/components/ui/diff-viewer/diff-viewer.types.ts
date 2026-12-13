@@ -1,5 +1,21 @@
-import { InjectionToken, type Signal } from '@angular/core';
+import { InjectionToken, type Signal, type Type } from '@angular/core';
+import type { DiffAnchor, DiffAuthor, DiffMessage, DiffSeverity, DiffThread, DiffThreadState } from '../../lib/diff-review';
 import type { DiffRow, DiffSummary } from '../../lib/text-diff';
+
+export type {
+    DiffAgentIdentity,
+    DiffAnchor,
+    DiffAnchorSide,
+    DiffAuthor,
+    DiffAuthorKind,
+    DiffMessage,
+    DiffMessageStatus,
+    DiffSeverity,
+    DiffSuggestion,
+    DiffSuggestionState,
+    DiffThread,
+    DiffThreadState,
+} from '../../lib/diff-review';
 
 export type {
     DiffHunk,
@@ -58,7 +74,148 @@ export type DiffViewLine =
           readonly side: DiffLineSide;
           readonly change?: number;
       }
-    | { readonly type: 'gap'; readonly id: string; readonly gap: DiffGap };
+    | { readonly type: 'gap'; readonly id: string; readonly gap: DiffGap }
+    | DiffThreadLine;
+
+/** A line of code: one row in split mode, one side of a row in unified mode. */
+export type DiffCodeLine = Extract<DiffViewLine, { readonly type: 'split' | 'unified' }>;
+
+/** A review thread rendered inline, under the line its anchor ends on. */
+export interface DiffThreadLine {
+    readonly type: 'thread';
+    readonly id: string;
+    readonly thread: DiffThread;
+}
+
+/**
+ * Loads the component that renders message bodies as markdown, e.g.
+ * `() => import('./ui/rich-text-view').then((m) => m.RichTextViewComponent)`. It receives the
+ * markdown as its `value` input. Without one, bodies show as plain text.
+ */
+export type DiffViewerMarkdownRenderer = () => Promise<Type<unknown>>;
+
+/** Open threads per severity (`none`: open threads without one), and the totals. */
+export interface DiffThreadCounts {
+    readonly total: number;
+    readonly open: number;
+    readonly error: number;
+    readonly warning: number;
+    readonly info: number;
+    readonly none: number;
+}
+
+/** Context of a `<ng-template uiDiffAvatar let-author>`: the author whose avatar to draw. */
+export interface DiffAvatarContext {
+    readonly $implicit: DiffAuthor;
+    readonly author: DiffAuthor;
+}
+
+/** A message the reader posted, before the app gives it an id (D2: the app owns the data). */
+export interface DiffNewMessage {
+    /** The viewer's `currentUser`. */
+    readonly author: DiffAuthor;
+    /** Markdown. */
+    readonly body: string;
+    /** ISO 8601, when it was posted. */
+    readonly createdAt: string;
+    /** The message this one answers. */
+    readonly replyTo?: string;
+    /** Ids of the agents mentioned with `@`. */
+    readonly mentions?: readonly string[];
+}
+
+/** Payload of `(threadCreate)`: a new thread on `anchor`, opened with `message`. */
+export interface DiffThreadCreateEvent {
+    readonly anchor: DiffAnchor;
+    readonly message: DiffNewMessage;
+}
+
+/** Payload of `(messageCreate)`: a reply posted in `thread`. */
+export interface DiffMessageCreateEvent {
+    readonly thread: DiffThread;
+    readonly message: DiffNewMessage;
+}
+
+/** Payload of `(messageEdit)`: the reader rewrote their own `message`. */
+export interface DiffMessageEditEvent {
+    readonly thread: DiffThread;
+    readonly message: DiffMessage;
+    readonly body: string;
+}
+
+/** Payload of `(messageDelete)`: the reader deleted their own `message`. */
+export interface DiffMessageDeleteEvent {
+    readonly thread: DiffThread;
+    readonly message: DiffMessage;
+}
+
+/** Payload of `(threadResolve)`: `state` is what the thread should become. */
+export interface DiffThreadResolveEvent {
+    readonly thread: DiffThread;
+    readonly state: DiffThreadState;
+}
+
+/** Payload of `(suggestionAccept)`: `text` is the whole new text with the suggestion applied (`applySuggestion`). */
+export interface DiffSuggestionAcceptEvent {
+    readonly thread: DiffThread;
+    readonly message: DiffMessage;
+    readonly text: string;
+}
+
+/** Payload of `(suggestionDecline)`. */
+export interface DiffSuggestionDeclineEvent {
+    readonly thread: DiffThread;
+    readonly message: DiffMessage;
+}
+
+/**
+ * Payload of `(agentReplyRequest)`: run `agent` and add its reply to `[threads]`. `thread` is
+ * the thread replied in, or `undefined` for a new thread (then `anchor` says where it points;
+ * the thread arrives with `(threadCreate)`).
+ */
+export interface DiffAgentReplyRequest {
+    readonly thread: DiffThread | undefined;
+    readonly anchor: DiffAnchor;
+    readonly message: DiffNewMessage;
+    readonly agent: DiffAuthor;
+}
+
+/** Which threads the viewer shows and navigates. */
+export type DiffThreadFilter = 'all' | 'open' | 'resolved' | 'outdated' | DiffSeverity | 'people' | 'agents';
+
+/** Options of a reply. */
+export interface DiffReplyOptions {
+    /** The message this one answers. */
+    readonly replyTo?: string;
+    /** Ids of the agents mentioned with `@`. */
+    readonly mentions?: readonly string[];
+}
+
+/**
+ * Everything a thread shows and can do, as the default thread uses it (and a projected thread
+ * template will). Every action only emits: nothing changes until the app passes new `[threads]`.
+ */
+export interface DiffThreadContext {
+    readonly $implicit: DiffThread;
+    readonly thread: DiffThread;
+    /** The agents in the thread: those who wrote in it or were mentioned (`threadAgents`). */
+    readonly agents: readonly DiffAuthor[];
+    /** The message with the actionable suggestion, if any (`activeSuggestion`). */
+    readonly suggestion: DiffMessage | undefined;
+    /** The whole new text with that suggestion applied, or `undefined` when it cannot apply. */
+    readonly suggestedText: string | undefined;
+    /** The reader may write: the viewer is `commentable` and has a `currentUser`. */
+    readonly canWrite: boolean;
+    readonly currentUser: DiffAuthor | undefined;
+    reply(body: string, options?: DiffReplyOptions): void;
+    resolve(): void;
+    reopen(): void;
+    edit(message: DiffMessage, body: string): void;
+    remove(message: DiffMessage): void;
+    accept(): void;
+    decline(): void;
+}
+
 
 /**
  * Context of the `<ng-template>` inside a projected `<ui-diff-viewer-header>`:

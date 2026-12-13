@@ -6855,6 +6855,7 @@
       "code"
     ],
     "files": [
+      "diff-viewer/diff-viewer.anchors.ts",
       "diff-viewer/diff-viewer.component.css",
       "diff-viewer/diff-viewer.component.html",
       "diff-viewer/diff-viewer.component.ts",
@@ -6864,13 +6865,22 @@
       "diff-viewer/diff-viewer.types.ts",
       "diff-viewer/diff-viewer.utils.ts",
       "diff-viewer/index.ts",
+      "diff-viewer/sub/diff-viewer-avatar.component.css",
+      "diff-viewer/sub/diff-viewer-avatar.component.ts",
+      "diff-viewer/sub/diff-viewer-avatar.directive.ts",
       "diff-viewer/sub/diff-viewer-change-actions.component.ts",
       "diff-viewer/sub/diff-viewer-find.component.ts",
       "diff-viewer/sub/diff-viewer-header.component.css",
       "diff-viewer/sub/diff-viewer-header.component.ts",
+      "diff-viewer/sub/diff-viewer-message.component.css",
+      "diff-viewer/sub/diff-viewer-message.component.html",
+      "diff-viewer/sub/diff-viewer-message.component.ts",
       "diff-viewer/sub/diff-viewer-row.component.css",
       "diff-viewer/sub/diff-viewer-row.component.html",
-      "diff-viewer/sub/diff-viewer-row.component.ts"
+      "diff-viewer/sub/diff-viewer-row.component.ts",
+      "diff-viewer/sub/diff-viewer-thread.component.css",
+      "diff-viewer/sub/diff-viewer-thread.component.html",
+      "diff-viewer/sub/diff-viewer-thread.component.ts"
     ],
     "libFiles": [
       "code-highlight.ts",
@@ -6883,6 +6893,7 @@
       "text-diff.ts"
     ],
     "dependencies": [
+      "avatar",
       "badge",
       "button",
       "checkbox",
@@ -6891,6 +6902,12 @@
       "toggle-group",
       "tooltip",
       "virtual-scroll"
+    ],
+    "optionalDependencies": [
+      {
+        "name": "rich-text-view",
+        "description": "Renders review message bodies as markdown (pass it as markdownRenderer)"
+      }
     ]
   },
   "query-builder": {

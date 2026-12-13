@@ -1,0 +1,27 @@
+@let msg = message();
+@if (avatarTemplate(); as custom) {
+  <span data-slot="diff-viewer-custom-avatar" class="contents"><ng-container *ngTemplateOutlet="custom; context: avatarContext()" /></span>
+} @else {
+  <ui-diff-viewer-avatar [author]="msg.author" />
+}
+<div class="min-w-0">
+  <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs">
+    <span data-slot="diff-viewer-author" dir="auto" class="max-w-[160px] truncate font-semibold sm:max-w-[280px]">{{ msg.author.name }}</span>
+    <span data-slot="diff-viewer-author-kind" class="inline-flex min-w-0"><ui-badge variant="secondary" class="diff-kind max-w-[160px] truncate px-1 py-0 font-medium sm:max-w-[280px]" [attr.data-kind]="msg.author.kind">{{ kindLabel() }}</ui-badge></span>
+    @if (time()) {
+      <time data-slot="diff-viewer-time" class="text-muted-foreground" [attr.datetime]="msg.createdAt">{{ time() }}</time>
+    }
+    @if (msg.status === 'pending') {
+      <span data-slot="diff-viewer-draft" class="inline-flex"><ui-badge variant="outline" class="px-1 py-0 font-medium">{{ t().draft }}</ui-badge></span>
+    }
+  </div>
+  @if (streaming() || !markdown()) {
+    <p data-slot="diff-viewer-message-body" dir="auto" class="diff-body whitespace-pre-wrap break-words text-sm">{{ msg.body }}</p>
+  } @else {
+    <div data-slot="diff-viewer-message-body" dir="auto" class="diff-body min-w-0 text-sm"><ng-container *ngComponentOutlet="markdown(); inputs: { value: msg.body }" /></div>
+  }
+  @if (streaming()) {
+    <p data-slot="diff-viewer-replying" class="diff-replying text-xs">{{ replying() }}</p>
+  }
+  <ng-content />
+</div>

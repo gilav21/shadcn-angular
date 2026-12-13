@@ -1,0 +1,377 @@
+import { Component } from '@angular/core';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
+import { DiffViewerComponent } from './diff-viewer.component';
+import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
+import type { DiffViewerMode } from './diff-viewer.types';
+
+/*
+ * A real-shaped review of cart.service.ts (spec §2): a person-to-person conversation, an agent
+ * thread with a suggestion and a back-and-forth, a resolved thread, and a thread whose code
+ * changed (outdated).
+ */
+const CART_OLD = `import { Injectable } from '@angular/core';
+
+@Injectable({ providedIn: 'root' })
+export class CartService {
+  total(lines: CartLine[]): number {
+    let sum = 0;
+    for (const line of lines) {
+      sum += line.quantity * line.unitPrice;
+    }
+    return sum;
+  }
+
+  async checkout(cartId) {
+    return this.http.post('/api/checkout', { cartId });
+  }
+}
+`;
+const CART_NEW = `import { Injectable } from '@angular/core';
+
+@Injectable({ providedIn: 'root' })
+export class CartService {
+  total(lines: CartLine[]): number {
+    let sum = 0;
+    for (const line of lines) {
+      sum += line.quantity * line.unitPrice * (1 - line.discount);
+    }
+    return sum;
+  }
+
+  /** Empties the cart without placing an order. */
+  clear(cartId: string) {
+    return this.http.delete(\`/api/carts/\${cartId}\`);
+  }
+
+  checkout(cartId: string) {
+    return this.http.post('/api/checkout', { cartId });
+  }
+}
+`;
+
+/** A 1×1 PNG: a picture that loads. */
+const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+/** Not an image: a picture that fails to load. */
+const BROKEN = 'data:image/png;base64,bm90IGFuIGltYWdl';
+
+const DANA: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person', avatarUrl: PHOTO };
+const GIL: DiffAuthor = { id: 'gil', name: 'Gil Avraham', kind: 'person' };
+const BOT: DiffAuthor = { id: 'review-bot', name: 'Review bot', kind: 'agent', agent: { product: 'Claude Code', model: 'Opus 5.5' } };
+const GEMINI: DiffAuthor = { id: 'gemini', name: 'Gemini review', kind: 'agent', agent: { product: 'Gemini Carbon' }, avatarUrl: PHOTO };
+const BROKEN_AGENT: DiffAuthor = { id: 'lint-bot', name: 'Lint bot', kind: 'agent', agent: { product: 'Lint' }, avatarUrl: BROKEN };
+const BROKEN_PERSON: DiffAuthor = { id: 'noa', name: 'Noa Peretz', kind: 'person', avatarUrl: BROKEN };
+
+const message = (id: string, author: DiffAuthor, body: string, extra: Partial<DiffMessage> = {}): DiffMessage => ({
+    id,
+    author,
+    body,
+    createdAt: '2026-12-13T08:00:00Z',
+    ...extra,
+});
+
+const DISCOUNT_LINE = '      sum += line.quantity * line.unitPrice * (1 - line.discount);';
+const SELECTED = '* (1 - line.discount)';
+const SELECTED_AT = DISCOUNT_LINE.indexOf(SELECTED);
+
+/** An agent's error on a selection, with a suggestion, answered back and forth. */
+const DISCOUNT: DiffThread = {
+    id: 'discount',
+    anchor: { side: 'new', startLine: 8, endLine: 8, startColumn: SELECTED_AT, endColumn: SELECTED_AT + SELECTED.length, text: DISCOUNT_LINE },
+    severity: 'error',
+    state: 'open',
+    messages: [
+        message('d1', BOT, 'A discount above 1 makes the line **negative**. Clamp it.', {
+            suggestion: { text: '      sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));', state: 'open' },
+        }),
+        message('d2', DANA, 'Discounts are validated at checkout, can this really happen?', { replyTo: 'd1' }),
+        message('d3', BOT, 'Yes: applyCoupon() stacks coupons without a cap.', { replyTo: 'd2' }),
+        message('d4', GIL, 'Good catch, applying it.'),
+    ],
+};
+
+/** Resolved: an agent's info note on the new method, answered by a person. */
+const CLEAR: DiffThread = {
+    id: 'clear',
+    anchor: { side: 'new', startLine: 14, endLine: 14, text: '  clear(cartId: string) {' },
+    severity: 'info',
+    state: 'resolved',
+    messages: [message('c1', GEMINI, 'Missing return type on clear().'), message('c2', GIL, 'Added.')],
+};
+
+/** Outdated and open: written on a line that has since changed. */
+const CHECKOUT: DiffThread = {
+    id: 'checkout',
+    anchor: { side: 'new', startLine: 18, endLine: 18, text: '  async checkout(cartId) {' },
+    severity: 'warning',
+    state: 'open',
+    outdated: true,
+    messages: [message('k1', DANA, 'Should checkout retry when the payment call times out?')],
+};
+
+/** People only, on the removed side of the modified line. */
+const PEOPLE: DiffThread = {
+    id: 'people',
+    anchor: { side: 'old', startLine: 8, endLine: 8, text: '      sum += line.quantity * line.unitPrice;' },
+    state: 'open',
+    messages: [message('p1', GIL, 'Why did this never round?'), message('p2', DANA, 'It rounds in the template.', { replyTo: 'p1' })],
+};
+
+const REVIEW = [DISCOUNT, CLEAR, CHECKOUT, PEOPLE];
+
+function create(inputs: Record<string, unknown>): ComponentFixture<DiffViewerComponent> {
+    const fixture = TestBed.createComponent(DiffViewerComponent);
+    fixture.componentRef.setInput('autoUnifiedBelow', 0);
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    return fixture;
+}
+
+async function settled(fixture: ComponentFixture<unknown>): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+}
+
+const threadEl = (root: HTMLElement, id: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-slot="diff-viewer-thread"][data-thread="${id}"]`);
+
+/** The rendered lines in order: a code line as the text of its anchored side, a thread as `#id`. */
+function sequence(root: HTMLElement): string[] {
+    const items = root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"], [data-slot="diff-viewer-thread"]');
+    return Array.from(items, (item) => {
+        if (item.dataset['slot'] === 'diff-viewer-thread') return `#${item.dataset['thread']}`;
+        const lines = Array.from(item.querySelectorAll('[data-slot="diff-viewer-line"]'), (line) => line.textContent?.trim());
+        return lines.join(' | ');
+    });
+}
+
+/** What an avatar shows when its picture does not: initials, or the bot. */
+function fallbackShown(avatar: HTMLElement): string {
+    const initials = avatar.querySelector('[data-slot="diff-viewer-initials"]')?.textContent;
+    if (initials) return initials;
+    return avatar.querySelector('[data-slot="diff-viewer-agent-icon"]') ? 'bot' : '';
+}
+
+/** The entry right before thread `id` in {@link sequence}. */
+function lineBefore(root: HTMLElement, id: string): string | undefined {
+    const order = sequence(root);
+    return order[order.indexOf(`#${id}`) - 1];
+}
+
+describe('DiffViewerComponent review threads', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** T-5 */
+    it('renders each thread under the line its anchor ends on, on its side, in split, unified and virtualized bodies', () => {
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: REVIEW, mode: 'split' });
+        const root = fixture.nativeElement as HTMLElement;
+        const modifiedRow = `${'sum += line.quantity * line.unitPrice;'} | ${'sum += line.quantity * line.unitPrice * (1 - line.discount);'}`;
+        // Split: a row holds both sides, so both threads on the modified row follow it, in input order.
+        expect(lineBefore(root, 'discount')).toBe(modifiedRow);
+        expect(lineBefore(root, 'people')).toBe('#discount');
+        expect(lineBefore(root, 'clear')?.endsWith('clear(cartId: string) {')).toBe(true);
+        // An outdated thread stays where it was written: after new line 18.
+        expect(lineBefore(root, 'checkout')?.endsWith('checkout(cartId: string) {')).toBe(true);
+
+        fixture.componentRef.setInput('mode', 'unified' satisfies DiffViewerMode);
+        fixture.detectChanges();
+        // Unified lists − before +: the old-side thread follows the removed line, the new-side one the added line.
+        expect(lineBefore(root, 'people')).toBe('sum += line.quantity * line.unitPrice;');
+        expect(lineBefore(root, 'discount')).toBe('sum += line.quantity * line.unitPrice * (1 - line.discount);');
+
+        // A new file has no old side: a thread on it still shows, after the file's last line.
+        fixture.componentRef.setInput('oldText', '');
+        fixture.componentRef.setInput('newText', 'export const a = 1;\nexport const b = 2;');
+        fixture.componentRef.setInput('threads', [{ ...PEOPLE, id: 'orphan' }]);
+        fixture.detectChanges();
+        expect(lineBefore(root, 'orphan')).toBe('export const b = 2;');
+
+        // Virtualized: above 1,000 lines a thread is one more virtual row.
+        const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
+        const changed = long.map((line, i) => (i === 2 ? 'export const setting2 = 20;' : line));
+        const virtualThread: DiffThread = { ...PEOPLE, id: 'virtual', anchor: { side: 'new', startLine: 3, endLine: 3, text: changed[2] } };
+        fixture.componentRef.setInput('oldText', long.join('\n'));
+        fixture.componentRef.setInput('newText', changed.join('\n'));
+        fixture.componentRef.setInput('collapseUnchanged', false);
+        fixture.componentRef.setInput('threads', [virtualThread]);
+        fixture.detectChanges();
+        expect(root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('data-virtual')).toBe(true);
+        expect(lineBefore(root, 'virtual')).toBe('export const setting2 = 20;');
+    });
+
+    it('keeps a line a thread points at visible when unchanged runs fold', () => {
+        const long = Array.from({ length: 60 }, (...[, i]) => `  "key${i}": ${i},`);
+        const changed = long.map((line, i) => (i === 0 ? '  "key0": 100,' : line));
+        const onUnchanged: DiffThread = { ...PEOPLE, id: 'deep', anchor: { side: 'new', startLine: 30, endLine: 30, text: long[29] } };
+        const fixture = create({ oldText: long.join('\n'), newText: changed.join('\n'), threads: [onUnchanged] });
+        const root = fixture.nativeElement as HTMLElement;
+        expect(lineBefore(root, 'deep')).toBe(`${long[29].trim()} | ${long[29].trim()}`);
+        // Context stays around it, and the rest still folds.
+        expect(sequence(root)).toContain(`${long[26].trim()} | ${long[26].trim()}`);
+        expect(root.querySelectorAll('[data-slot="diff-viewer-collapsed"]')).toHaveLength(2);
+    });
+
+    /** T-8 */
+    it('says who wrote each message: a person, or an agent with its product and model', () => {
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [DISCOUNT, CLEAR] });
+        const root = fixture.nativeElement as HTMLElement;
+        const authors = Array.from(threadEl(root, 'discount')?.querySelectorAll('[data-slot="diff-viewer-message"]') ?? [], (msg) => [
+            msg.querySelector('[data-slot="diff-viewer-author"]')?.textContent?.trim(),
+            msg.querySelector('[data-slot="diff-viewer-author-kind"]')?.textContent?.trim(),
+        ]);
+        expect(authors).toEqual([
+            ['Review bot', 'Agent · Claude Code · Opus 5.5'],
+            ['Dana Levi', 'Person'],
+            ['Review bot', 'Agent · Claude Code · Opus 5.5'],
+            ['Gil Avraham', 'Person'],
+        ]);
+        threadEl(root, 'clear')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-thread-toggle"] button')?.click();
+        fixture.detectChanges();
+        expect(threadEl(root, 'clear')?.querySelector('[data-slot="diff-viewer-author-kind"]')?.textContent?.trim()).toBe('Agent · Gemini Carbon');
+        // The region names who opened the thread and where it points.
+        expect(threadEl(root, 'discount')?.querySelector('section')?.getAttribute('aria-label')).toBe(
+            'Thread by Review bot (Agent): Error, new line 8, Open',
+        );
+    });
+
+    /** T-8: the four D14 avatar classes, a picture that fails, and the app's own template. */
+    it('draws a person round with picture or initials, and an agent square with the bot or its picture plus a badge', async () => {
+        const avatars: DiffThread = {
+            ...PEOPLE,
+            id: 'avatars',
+            messages: [
+                message('a1', DANA, 'person with a picture'),
+                message('a2', GIL, 'person without one'),
+                message('a3', BOT, 'agent without one'),
+                message('a4', GEMINI, 'agent with a picture'),
+                message('a5', BROKEN_PERSON, 'person whose picture fails'),
+                message('a6', BROKEN_AGENT, 'agent whose picture fails'),
+            ],
+        };
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [avatars] });
+        const root = fixture.nativeElement as HTMLElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(root.querySelectorAll('img[data-slot="avatar-image"][style*="block"]')).toHaveLength(2);
+        });
+        await settled(fixture);
+        const drawn = Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-avatar"]'), (avatar) => {
+            const disc = avatar.querySelector<HTMLElement>('[data-slot="avatar"]');
+            const img = avatar.querySelector<HTMLImageElement>('img');
+            return {
+                // A circle's radius is half its 24 px side or more; a rounded square's is a few pixels.
+                square: disc ? Number.parseFloat(getComputedStyle(disc).borderRadius) < 12 : false,
+                shows: img && getComputedStyle(img).display !== 'none' ? 'picture' : fallbackShown(avatar),
+                badge: avatar.querySelector('[data-slot="diff-viewer-agent-badge"]') !== null,
+            };
+        });
+        expect(drawn).toEqual([
+            { square: false, shows: 'picture', badge: false },
+            { square: false, shows: 'GA', badge: false },
+            { square: true, shows: 'bot', badge: false },
+            { square: true, shows: 'picture', badge: true },
+            { square: false, shows: 'NP', badge: false },
+            { square: true, shows: 'bot', badge: false },
+        ]);
+    });
+
+    it('draws every avatar with a projected uiDiffAvatar template instead', () => {
+        @Component({
+            imports: [DiffViewerComponent, DiffAvatarTemplateDirective],
+            template: `
+                <ui-diff-viewer [oldText]="old" [newText]="next" [threads]="threads" [autoUnifiedBelow]="0">
+                    <ng-template uiDiffAvatar let-author><b class="mine">{{ author.kind }}:{{ author.id }}</b></ng-template>
+                </ui-diff-viewer>
+            `,
+        })
+        class Host {
+            readonly old = CART_OLD;
+            readonly next = CART_NEW;
+            readonly threads = [DISCOUNT];
+        }
+        const fixture = TestBed.createComponent(Host);
+        fixture.detectChanges();
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.querySelector('[data-slot="diff-viewer-avatar"]')).toBeNull();
+        expect(Array.from(root.querySelectorAll('.mine'), (el) => el.textContent)).toEqual([
+            'agent:review-bot',
+            'person:dana',
+            'agent:review-bot',
+            'person:gil',
+        ]);
+    });
+
+    /** T-8: severity colours, as rendered, and the header's open-thread counts. */
+    it('colours a thread and its line by severity, greys a resolved thread, and counts open threads by severity', () => {
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: REVIEW, mode: 'unified' });
+        const root = fixture.nativeElement as HTMLElement;
+        const host = root.querySelector<HTMLElement>('[data-slot="diff-viewer"]');
+        const colourOf = (value: string): string => {
+            const probe = document.createElement('span');
+            probe.style.color = value;
+            host?.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+        };
+        const edge = (id: string): string => getComputedStyle(threadEl(root, id)?.querySelector('section') as Element).borderInlineStartColor;
+        expect(edge('discount')).toBe(colourOf('var(--_sev-error)'));
+        expect(edge('checkout')).toBe(colourOf('var(--_sev-warning)'));
+        expect(edge('people')).toBe(colourOf('var(--_sev-none)'));
+        expect(edge('clear')).toBe(colourOf('var(--_sev-resolved)'));
+        expect(new Set([edge('discount'), edge('checkout'), edge('people'), edge('clear')]).size).toBe(4);
+
+        const cell = (text: string): HTMLElement | undefined =>
+            Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-line"]'))
+                .find((line) => line.textContent?.trim() === text)
+                ?.closest<HTMLElement>('[data-slot="diff-viewer-cell"]') ?? undefined;
+        expect(getComputedStyle(cell('sum += line.quantity * line.unitPrice * (1 - line.discount);') as Element).boxShadow).toContain(
+            colourOf('var(--_sev-error)'),
+        );
+        // An outdated thread points at nothing: its line is not marked.
+        expect(getComputedStyle(cell('checkout(cartId: string) {') as Element).boxShadow).toBe('none');
+
+        const counts = root.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-counts"]');
+        expect(counts?.querySelector('.sr-only')?.textContent).toBe('Open threads: Error 1, Warning 1, Other 1');
+        expect(counts?.querySelector('[data-slot="diff-viewer-open-threads"]')?.textContent?.trim()).toBe('3 open');
+    });
+
+    it('folds a resolved thread to its header until Show, and shows an outdated thread with the code it was written on', () => {
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [CLEAR, CHECKOUT] });
+        const root = fixture.nativeElement as HTMLElement;
+        const clear = threadEl(root, 'clear');
+        expect(clear?.querySelectorAll('[data-slot="diff-viewer-message"]')).toHaveLength(0);
+        expect(clear?.querySelector('[data-slot="diff-viewer-thread-count"]')?.textContent).toBe('2 messages');
+        const toggle = clear?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-thread-toggle"] button');
+        expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+        toggle?.click();
+        fixture.detectChanges();
+        expect(clear?.querySelectorAll('[data-slot="diff-viewer-message"]')).toHaveLength(2);
+        expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+
+        const checkout = threadEl(root, 'checkout');
+        expect(checkout?.querySelector('[data-slot="diff-viewer-outdated"]')?.textContent?.trim()).toBe('Outdated');
+        expect(checkout?.querySelector('[data-slot="diff-viewer-written-on"] pre')?.textContent).toBe('  async checkout(cartId) {');
+        expect(checkout?.querySelectorAll('[data-slot="diff-viewer-message"]')).toHaveLength(1);
+    });
+
+    /** D9 */
+    it('renders bodies as markdown through the lazily loaded renderer, and as plain text without one', async () => {
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [DISCOUNT] });
+        const root = fixture.nativeElement as HTMLElement;
+        const firstBody = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-slot="diff-viewer-message-body"]');
+        expect(firstBody()?.textContent).toBe('A discount above 1 makes the line **negative**. Clamp it.');
+        const loader = vi.fn(() => import('../rich-text-view').then((m) => m.RichTextViewComponent));
+        fixture.componentRef.setInput('markdownRenderer', loader);
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(firstBody()?.querySelector('strong')?.textContent).toBe('negative');
+        });
+        // A new set of threads reuses the loaded renderer.
+        fixture.componentRef.setInput('threads', [DISCOUNT, PEOPLE]);
+        await settled(fixture);
+        expect(loader).toHaveBeenCalledTimes(1);
+    });
+});
+

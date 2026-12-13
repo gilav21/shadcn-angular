@@ -17,10 +17,12 @@ import {
     model,
     output,
     signal,
+    type Type,
     untracked,
     viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { activeSuggestion, applySuggestion, threadAgents, type DiffAuthor, type DiffMessage, type DiffThread, type DiffThreadState } from '../../lib/diff-review';
 import { canonicalLanguage, LANGUAGE_PATTERNS, languagePatternsFor } from '../../lib/code-highlight';
 import { createLocaleBindings, interpolate, type LocaleInput } from '../../lib/i18n';
 import { changeBlocks, computeHunks, computeTextDiff, DEFAULT_MAX_COST, wholeCount, type DiffRow, type TextDiff } from '../../lib/text-diff';
@@ -32,6 +34,7 @@ import { IconComponent } from '../icon';
 import { ToggleGroupComponent, ToggleGroupItemComponent } from '../toggle-group';
 import { TooltipDirective } from '../tooltip';
 import { VirtualItemDirective, VirtualScrollComponent } from '../virtual-scroll';
+import { anchorRows, lineMarks, markKey, rowIndex, threadRow, type DiffLineMark } from './diff-viewer.anchors';
 import { cellSide, formatPatch, selectedCode, selectionColumn, sideLines, textPatch } from './diff-viewer.copy';
 import { findMatches, NO_MATCHES, type CellMark, type DiffFindMatch, type DiffFindResult } from './diff-viewer.find';
 import { DIFF_VIEWER_LOCALES, type DiffViewerLocale } from './diff-viewer.locales';
@@ -41,8 +44,21 @@ import {
     type DiffCopyTarget,
     type DiffGap,
     type DiffLineSide,
+    type DiffMessageCreateEvent,
+    type DiffMessageDeleteEvent,
+    type DiffMessageEditEvent,
+    type DiffNewMessage,
+    type DiffReplyOptions,
+    type DiffSuggestionAcceptEvent,
+    type DiffSuggestionDeclineEvent,
+    type DiffAgentReplyRequest,
+    type DiffThreadContext,
+    type DiffThreadCounts,
+    type DiffThreadCreateEvent,
+    type DiffThreadResolveEvent,
     type DiffViewerHeaderContext,
     type DiffViewerHost,
+    type DiffViewerMarkdownRenderer,
     type DiffViewerMode,
 } from './diff-viewer.types';
 import {
@@ -51,6 +67,8 @@ import {
     EXPAND_STEP,
     unchangedRuns,
     viewLines,
+    type DiffRowThread,
+    type DiffRowThreads,
     type GapExpansion,
     type UnchangedRun,
 } from './diff-viewer.utils';
@@ -58,6 +76,8 @@ import { DiffViewerChangeActionsComponent } from './sub/diff-viewer-change-actio
 import { DiffViewerFindComponent } from './sub/diff-viewer-find.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import { DiffViewerRowComponent } from './sub/diff-viewer-row.component';
+import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
+import { DiffViewerThreadComponent, severityName } from './sub/diff-viewer-thread.component';
 
 /** Above this many rendered lines the body is virtualized; below it, a plain list has no measuring jitter. */
 const VIRTUALIZE_ABOVE = 1000;
@@ -107,6 +127,7 @@ const COPIED_MS = 2000;
         DiffViewerFindComponent,
         DiffViewerHeaderComponent,
         DiffViewerRowComponent,
+        DiffViewerThreadComponent,
     ],
     templateUrl: './diff-viewer.component.html',
     styleUrl: './diff-viewer.component.css',
@@ -176,6 +197,46 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly class = input('');
 
     /**
+     * Review threads to show (D2: the app owns them; the viewer only renders and emits). Each
+     * shows under the line its anchor ends on, on its side; the lines it points at stay visible
+     * when unchanged runs fold. Re-anchor them with `anchorThreads()` when the texts change.
+     */
+    readonly threads = input<readonly DiffThread[]>([]);
+    /**
+     * Loads the component that renders message bodies as markdown, e.g. `rich-text-view`, whose
+     * sanitizer is the only thing that turns an agent's markdown into HTML (D9). Unset: bodies
+     * show as plain text. Fetched once, when the first thread shows.
+     */
+    readonly markdownRenderer = input<DiffViewerMarkdownRenderer | null>(null);
+    /** Let the reader write: start threads, reply, resolve, edit and delete their own messages, accept or decline suggestions. Needs {@link currentUser}. */
+    readonly commentable = input(false, { transform: booleanAttribute });
+    /** Who is reading: the author of what they post, and whose messages they may edit or delete. */
+    readonly currentUser = input<DiffAuthor | undefined>(undefined);
+    /** The agents the app offers: the `@` list, and how a mentioned id is known to be an agent (D15). */
+    readonly agents = input<readonly DiffAuthor[]>([]);
+
+    /** A new thread was posted. Nothing renders until the app adds it to {@link threads}. */
+    readonly threadCreate = output<DiffThreadCreateEvent>();
+    /** A reply was posted in a thread. */
+    readonly messageCreate = output<DiffMessageCreateEvent>();
+    /** The reader rewrote one of their own messages. */
+    readonly messageEdit = output<DiffMessageEditEvent>();
+    /** The reader deleted one of their own messages. */
+    readonly messageDelete = output<DiffMessageDeleteEvent>();
+    /** Resolve or Reopen was pressed. */
+    readonly threadResolve = output<DiffThreadResolveEvent>();
+    /** Accept was pressed on the actionable suggestion; carries the whole new text with it applied. */
+    readonly suggestionAccept = output<DiffSuggestionAcceptEvent>();
+    /** Decline was pressed on the actionable suggestion. */
+    readonly suggestionDecline = output<DiffSuggestionDeclineEvent>();
+    /**
+     * A person posted where an agent should answer (D12, D15): once per agent in the thread, and
+     * per agent mentioned with `@`. Run the agent and add its reply to {@link threads}, as
+     * `status: 'streaming'` while it writes.
+     */
+    readonly agentReplyRequest = output<DiffAgentReplyRequest>();
+
+    /**
      * Emitted whenever navigation focuses a change, including a press past the first or
      * last change, which keeps focus (and emits) where it is.
      */
@@ -225,7 +286,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         return !language || canonicalLanguage(language) === 'text';
     });
 
-    private readonly hostWidth = signal<number | null>(null);
+    protected readonly hostWidth = signal<number | null>(null);
     /** The host is below the breakpoint: only unified can render, so the mode toggle is hidden. */
     protected readonly narrow = computed(() => {
         const width = this.hostWidth();
@@ -234,9 +295,28 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The mode rendered: split falls back to unified on a host narrower than {@link autoUnifiedBelow}. */
     protected readonly effectiveMode = computed<DiffViewerMode>(() => (this.narrow() ? 'unified' : this.mode()));
 
+    /** The diff's rows by line number on each side: the one anchor → rows mapping. */
+    private readonly rowsByLine = computed(() => rowIndex(this.result().rows));
+    /**
+     * The rows threads point at, which unchanged runs never hide. Compared by content, so a
+     * streaming reply (new threads, same anchors) neither reshapes the runs nor drops what the
+     * reader has expanded.
+     */
+    private readonly pinnedRows = computed(
+        () => {
+            const index = this.rowsByLine();
+            const pinned = new Set<number>();
+            for (const thread of this.threads()) {
+                const rows = anchorRows(index, thread.anchor);
+                if (rows) for (let row = rows.start; row <= rows.end; row++) pinned.add(row);
+            }
+            return [...pinned].sort((a, b) => a - b);
+        },
+        { equal: (a, b) => a.length === b.length && a.every((row, i) => row === b[i]) },
+    );
     private readonly runs = computed(() => {
         const rows = this.result().rows;
-        return this.collapseUnchanged() ? unchangedRuns(rows, wholeCount(this.context(), 3)) : [];
+        return this.collapseUnchanged() ? unchangedRuns(rows, wholeCount(this.context(), 3), new Set(this.pinnedRows())) : [];
     });
     /**
      * What the reader has opened of each unchanged run, keyed by the run's first row. Reset
@@ -250,7 +330,89 @@ export class DiffViewerComponent implements DiffViewerHost {
     private readonly gaps = computed(() => collapsedGaps(this.runs(), this.result().rows.length, this.expansions()));
     /** The change index of each change block's first row, keyed by row index. */
     private readonly starts = computed(() => changeStarts(this.result().rows));
-    protected readonly lines = computed(() => viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts()));
+    /** The threads after each row, on the side a unified view shows them after. */
+    private readonly rowThreads = computed<DiffRowThreads>(() => {
+        const rows = this.result().rows;
+        const index = this.rowsByLine();
+        const byRow = new Map<number, DiffRowThread[]>();
+        for (const thread of this.threads()) {
+            const row = threadRow(index, rows.length, thread.anchor);
+            if (row === undefined) continue;
+            const { side } = thread.anchor;
+            // A fallback row may not hold the anchor's side (an old-side thread on a new file): follow the side it has.
+            const holds = side === 'old' ? rows[row].oldNo !== undefined : rows[row].newNo !== undefined;
+            const shown = holds ? side : otherSide(side);
+            const list = byRow.get(row) ?? [];
+            list.push({ type: 'thread', id: `t:${thread.id}`, thread, side: shown });
+            byRow.set(row, list);
+        }
+        return byRow;
+    });
+    protected readonly lines = computed(() =>
+        viewLines(this.result().rows, this.gaps(), this.effectiveMode(), this.starts(), this.rowThreads()),
+    );
+    /** The mark of every anchored line, keyed by row and side. */
+    protected readonly threadMarks = computed(() => lineMarks(this.rowsByLine(), this.threads()));
+    /** The thread marks of each rendered code line, keyed by line id; only lines a thread points at. */
+    protected readonly lineThreadMarks = computed(() => {
+        const marks = this.threadMarks();
+        const byLine = new Map<string, Partial<Record<'old' | 'new', DiffLineMark>>>();
+        if (marks.size === 0) return byLine;
+        const indexOf = new Map(this.result().rows.map((row, i) => [row, i]));
+        for (const line of this.lines()) {
+            if (line.type !== 'split' && line.type !== 'unified') continue;
+            const lineMarks = rowMarks(marks, indexOf.get(line.row) ?? -1);
+            if (lineMarks) byLine.set(line.id, lineMarks);
+        }
+        return byLine;
+    });
+    /** The open threads per severity, for the header. */
+    readonly threadCounts = computed<DiffThreadCounts>(() => countThreads(this.threads()));
+    protected readonly threadCountsText = computed(() => {
+        const t = this.t();
+        const counts = this.threadCounts();
+        const list = THREAD_COUNT_KEYS.filter((key) => counts[key] > 0)
+            .map((key) => interpolate(t.threadCountItem, { severity: severityLabel(t, key), count: counts[key] }))
+            .join(', ');
+        return interpolate(t.openThreadsBy, { list });
+    });
+    protected readonly threadCountKeys = THREAD_COUNT_KEYS;
+
+    /** The app's own avatar template, when it projects one. */
+    private readonly avatarDirective = contentChild(DiffAvatarTemplateDirective);
+    protected readonly avatarTemplate = computed(() => this.avatarDirective()?.template ?? null);
+    /** The component {@link markdownRenderer} resolved to; `null` until it has (bodies show as text). */
+    protected readonly markdownComponent = signal<Type<unknown> | null>(null);
+    /** The loader {@link markdownComponent} came from, or is being fetched from. */
+    private requestedRenderer: DiffViewerMarkdownRenderer | null = null;
+    /** The reader may write. */
+    protected readonly canWrite = computed(() => this.commentable() && this.currentUser() !== undefined);
+
+    /**
+     * Each thread's context: what it shows and its actions, keyed by thread. Rebuilt per thread
+     * only when that thread (or what it reads) changes, so an untouched thread keeps its context.
+     */
+    protected readonly threadContexts = computed(() => {
+        const shared: ContextInputs = { known: this.agents(), canWrite: this.canWrite(), currentUser: this.currentUser(), newText: this.newSideText() };
+        const last = this.contextInputs;
+        if (!last || CONTEXT_KEYS.some((key) => last[key] !== shared[key])) this.contextCache = new WeakMap();
+        this.contextInputs = shared;
+        const contexts = new Map<DiffThread, DiffThreadContext>();
+        for (const thread of this.threads()) {
+            let context = this.contextCache.get(thread);
+            if (!context) {
+                context = this.threadContext(thread, shared);
+                this.contextCache.set(thread, context);
+            }
+            contexts.set(thread, context);
+        }
+        return contexts;
+    });
+    /** The new side as the app gave it, which an accepted suggestion patches. */
+    private readonly newSideText = computed(() => this.sideText('new'));
+    /** Contexts by thread, kept while the shared inputs they read stay the same. */
+    private contextCache = new WeakMap<DiffThread, DiffThreadContext>();
+    private contextInputs: ContextInputs | null = null;
     protected readonly virtual = computed(() => this.lines().length > VIRTUALIZE_ABOVE);
     protected readonly expandStep = EXPAND_STEP;
 
@@ -436,6 +598,39 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (body && this.effectiveMode() !== 'split') delete body.dataset['selectSide'];
     });
 
+    /**
+     * Fetches {@link markdownRenderer} once per loader, and only when a thread shows. A loader
+     * that fails leaves bodies as text and is tried again by the next change of threads.
+     */
+    protected readonly markdownRendererLoad = effect(() => {
+        const loader = this.markdownRenderer();
+        if (!loader) {
+            this.requestedRenderer = null;
+            this.markdownComponent.set(null);
+            return;
+        }
+        if (this.threads().length === 0 || loader === this.requestedRenderer) return;
+        this.requestedRenderer = loader;
+        this.markdownComponent.set(null);
+        untracked(loader).then(
+            (component) => {
+                if (this.requestedRenderer === loader) this.markdownComponent.set(component);
+            },
+            () => {
+                // Plain text stays. Forget the loader so the next threads try again: a chunk that
+                // failed on a flaky network may load later.
+                if (this.requestedRenderer === loader) this.requestedRenderer = null;
+            },
+        );
+    });
+
+    /** Says, in dev mode, that writing needs a reader: `commentable` without `currentUser` shows no composer. */
+    protected readonly warnNoUser = effect(() => {
+        if (isDevMode() && this.commentable() && this.currentUser() === undefined) {
+            console.error('[diff-viewer] `commentable` needs `currentUser`, the author of what the reader posts.');
+        }
+    });
+
     /** Says once, in dev mode, that the texts are ignored when a diff is given. */
     protected readonly warnBothInputs = effect(() => {
         if (this.warnedBoth || !isDevMode() || this.diff() === undefined) return;
@@ -558,6 +753,10 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.goToMatch(this.findIndex() - 1);
     }
 
+    protected interpolateCount(template: string, count: number): string {
+        return interpolate(template, { count });
+    }
+
     protected gapLabel(gap: DiffGap): string {
         const count = gap.end - gap.start;
         return count === 1 ? this.t().unchangedLine : interpolate(this.t().unchangedLines, { count });
@@ -637,13 +836,96 @@ export class DiffViewerComponent implements DiffViewerHost {
         const body = event.currentTarget as HTMLElement;
         if (!selection || selection.rangeCount === 0 || !event.clipboardData) return;
         const ranges = Array.from({ length: selection.rangeCount }, (...[, i]) => selection.getRangeAt(i));
-        // A selection reaching outside the body is the page's: copy it as the browser would.
+        // A selection reaching outside the body is the page's, and one inside a thread is prose:
+        // copy either as the browser would.
         if (!ranges.every((range) => body.contains(range.commonAncestorContainer))) return;
+        if (ranges.some((range) => inThread(range.commonAncestorContainer))) return;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const text = selectedCode(ranges, body, column);
         if (text === null) return;
         event.clipboardData.setData('text/plain', text);
         event.preventDefault();
+    }
+
+    /** What a thread shows and its actions. Every action only emits (D2). */
+    private threadContext(thread: DiffThread, shared: ContextInputs): DiffThreadContext {
+        const suggestion = activeSuggestion(thread);
+        const agents = threadAgents(thread, shared.known);
+        let patched: { text: string | undefined } | null = null;
+        // Applied on first read only: a thread without its Accept button on screen never patches the file.
+        const suggestedText = (): string | undefined => {
+            patched ??= { text: suggestion ? applySuggestion(shared.newText, thread) : undefined };
+            return patched.text;
+        };
+        return {
+            $implicit: thread,
+            thread,
+            agents,
+            suggestion,
+            get suggestedText() {
+                return suggestedText();
+            },
+            canWrite: shared.canWrite,
+            currentUser: shared.currentUser,
+            reply: (body, options) => this.postReply(thread, agents, body, options),
+            resolve: () => this.setThreadState(thread, 'resolved'),
+            reopen: () => this.setThreadState(thread, 'open'),
+            edit: (message, body) => {
+                if (this.ownMessage(message)) this.messageEdit.emit({ thread, message, body });
+            },
+            remove: (message) => {
+                if (this.ownMessage(message)) this.messageDelete.emit({ thread, message });
+            },
+            accept: () => {
+                const text = suggestedText();
+                if (shared.canWrite && suggestion && text !== undefined) this.suggestionAccept.emit({ thread, message: suggestion, text });
+            },
+            decline: () => {
+                if (shared.canWrite && suggestion) this.suggestionDecline.emit({ thread, message: suggestion });
+            },
+        };
+    }
+
+    /** A message the reader is about to post, or `null` when they may not write. */
+    private draftMessage(body: string, options: DiffReplyOptions = {}): DiffNewMessage | null {
+        const author = this.currentUser();
+        const text = body.trim();
+        if (!this.canWrite() || !author || text === '') return null;
+        const mentions = options.mentions?.length ? { mentions: [...options.mentions] } : {};
+        const replyTo = options.replyTo === undefined ? {} : { replyTo: options.replyTo };
+        return { author, body: text, createdAt: new Date().toISOString(), ...replyTo, ...mentions };
+    }
+
+    private postReply(thread: DiffThread, agents: readonly DiffAuthor[], body: string, options?: DiffReplyOptions): void {
+        const message = this.draftMessage(body, options);
+        if (!message) return;
+        this.messageCreate.emit({ thread, message });
+        this.requestAgents(thread, thread.anchor, message, agents);
+    }
+
+    /**
+     * Ask each agent of the thread, and each agent the message mentions, to answer, once each
+     * (D12, D15). Only a person's message asks: an agent's own message never calls agents.
+     */
+    private requestAgents(thread: DiffThread | undefined, anchor: DiffThread['anchor'], message: DiffNewMessage, inThread: readonly DiffAuthor[]): void {
+        if (message.author.kind !== 'person') return;
+        const known = new Map(this.agents().map((agent) => [agent.id, agent]));
+        const asked = new Map(inThread.map((agent) => [agent.id, agent]));
+        for (const id of message.mentions ?? []) {
+            const agent = known.get(id);
+            if (agent?.kind === 'agent' && !asked.has(id)) asked.set(id, agent);
+        }
+        for (const agent of asked.values()) this.agentReplyRequest.emit({ thread, anchor, message, agent });
+    }
+
+    private setThreadState(thread: DiffThread, state: DiffThreadState): void {
+        if (this.canWrite() && thread.state !== state) this.threadResolve.emit({ thread, state });
+    }
+
+    /** The reader wrote `message`, so they may edit or delete it. */
+    private ownMessage(message: DiffMessage): boolean {
+        const user = this.currentUser();
+        return this.canWrite() && user !== undefined && message.author.id === user.id;
     }
 
     private writeClipboard(text: string, key: string): void {
@@ -776,7 +1058,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.changeIndex.set(index);
         this.status.set(interpolate(this.t().changePosition, { index: index + 1, total }));
         this.changeFocus.emit({ index, total });
-        const lineIndex = this.lines().findIndex((line) => line.type !== 'gap' && line.change === index);
+        const lineIndex = this.lines().findIndex((line) => (line.type === 'split' || line.type === 'unified') && line.change === index);
         this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusChange(index), () => this.changeIndex() === index);
     }
 
@@ -818,6 +1100,46 @@ interface FoldInputs {
 function foldAfter(now: FoldInputs, before: FoldInputs | undefined): boolean {
     if (!before) return now.collapsed || now.reviewed;
     return now.reviewed === before.reviewed ? now.collapsed : now.reviewed;
+}
+
+/** What every thread context reads besides its thread. */
+interface ContextInputs {
+    readonly known: readonly DiffAuthor[];
+    readonly canWrite: boolean;
+    readonly currentUser: DiffAuthor | undefined;
+    readonly newText: string;
+}
+
+const CONTEXT_KEYS: readonly (keyof ContextInputs)[] = ['known', 'canWrite', 'currentUser', 'newText'];
+
+/** The header's open-thread count keys, most urgent first. */
+type ThreadCountKey = 'error' | 'warning' | 'info' | 'none';
+const THREAD_COUNT_KEYS: readonly ThreadCountKey[] = ['error', 'warning', 'info', 'none'];
+
+/** Count the threads, and the open ones per severity. */
+function countThreads(threads: readonly DiffThread[]): DiffThreadCounts {
+    const counts = { total: threads.length, open: 0, error: 0, warning: 0, info: 0, none: 0 };
+    for (const thread of threads) {
+        if (thread.state === 'resolved') continue;
+        counts.open++;
+        counts[thread.severity ?? 'none']++;
+    }
+    return counts;
+}
+
+function severityLabel(t: DiffViewerLocale, key: ThreadCountKey): string {
+    if (key === 'none') return t.noSeverity;
+    return severityName(t, key);
+}
+
+const otherSide = (side: 'old' | 'new'): 'old' | 'new' => (side === 'old' ? 'new' : 'old');
+
+/** The marks of a row's two sides, or `null` when no thread points at it. */
+function rowMarks(marks: ReadonlyMap<string, DiffLineMark>, row: number): Partial<Record<'old' | 'new', DiffLineMark>> | null {
+    const old = marks.get(markKey(row, 'old'));
+    const next = marks.get(markKey(row, 'new'));
+    if (old === undefined && next === undefined) return null;
+    return { old, new: next };
 }
 
 /**
@@ -894,6 +1216,12 @@ function columnAt(body: HTMLElement, x: number): 'old' | 'new' | undefined {
     const left = Math.min(...parts.map((rect) => rect.left));
     const right = Math.max(...parts.map((rect) => rect.right));
     return x >= left && x <= right ? 'old' : 'new';
+}
+
+/** A node inside a review thread, whose text is a conversation, not code. */
+function inThread(node: Node): boolean {
+    const element = node instanceof Element ? node : node.parentElement;
+    return element?.closest('[data-slot="diff-viewer-thread"]') != null;
 }
 
 /** Controls that use Alt+arrows themselves: text fields, native selects, and ARIA comboboxes and listboxes (a `ui-select`). */

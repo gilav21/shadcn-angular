@@ -4,9 +4,10 @@ import type { LanguagePattern } from '../../../lib/code-highlight';
 import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
-import type { DiffLineSide, DiffRowKind, DiffViewLine } from '../diff-viewer.types';
+import type { DiffCodeLine, DiffLineSide, DiffRowKind } from '../diff-viewer.types';
 import { markPieces, type CellMark, type DiffFindMatch, type MarkedPiece } from '../diff-viewer.find';
 import { paintLine } from '../diff-viewer.utils';
+import { urgentMark, type DiffLineMark } from '../diff-viewer.anchors';
 
 const SIGNS: Record<DiffLineSide, string> = { old: '−', new: '+', both: '' };
 
@@ -23,6 +24,8 @@ interface RowCell {
     readonly prefix: string;
     /** The unified sign column: − for an old line, + for a new one, nothing for an unchanged one. */
     readonly sign: string;
+    /** How a review thread marks this cell's line, or `null` when none points at it. */
+    readonly thread: DiffLineMark | null;
 }
 
 /**
@@ -48,7 +51,7 @@ interface RowCell {
 })
 export class DiffViewerRowComponent {
     /** The line to render. */
-    readonly line = input.required<Exclude<DiffViewLine, { type: 'gap' }>>();
+    readonly line = input.required<DiffCodeLine>();
     /** Highlighting rules, or `null` to render plain text. */
     readonly patterns = input<LanguagePattern | null>(null);
     /** Prose lines take their own direction (`dir="auto"`); code is always left-to-right. */
@@ -68,6 +71,8 @@ export class DiffViewerRowComponent {
     readonly marks = input<ReadonlyMap<DiffLineSide, readonly CellMark[]> | null>(null);
     /** The current find match, when it is on this line. */
     readonly currentMark = input<Pick<DiffFindMatch, 'side' | 'start'> | null>(null);
+    /** How review threads mark this row's lines, per side; `null` when no thread points at it. */
+    readonly threadMarks = input<Partial<Record<'old' | 'new', DiffLineMark>> | null>(null);
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** Extra classes merged onto the row. */
@@ -115,7 +120,15 @@ export class DiffViewerRowComponent {
             pieces: text === undefined ? null : markPieces(paintLine(text, this.patterns(), sideWords ?? null), this.cellMarks(side)),
             prefix: this.prefixFor(kind, side === 'new' ? row.newNo : row.oldNo),
             sign: SIGNS[side],
+            thread: this.threadMark(side),
         };
+    }
+
+    /** An unchanged unified line shows both sides' numbers, so a thread on either marks it. */
+    private threadMark(side: DiffLineSide): DiffLineMark | null {
+        const marks = this.threadMarks();
+        if (!marks) return null;
+        return (side === 'both' ? urgentMark(marks.old, marks.new) : marks[side]) ?? null;
     }
 
     /** This cell's find marks, the current match flagged. */

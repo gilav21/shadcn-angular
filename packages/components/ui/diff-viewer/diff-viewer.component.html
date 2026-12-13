@@ -5,6 +5,7 @@
   [attr.dir]="dir()"
   [style.--diff-gutter-width]="gutterWidth()"
   [style.--diff-line-chars]="lineChars()"
+  [style.--diff-viewport-width.px]="hostWidth()"
 >
   @if (hasCustomHeader()) {
     <ng-content select="ui-diff-viewer-header" />
@@ -28,6 +29,20 @@
           <span data-slot="diff-viewer-added" aria-hidden="true"><ui-badge variant="outline" class="diff-badge-add">+{{ summary().added }}</ui-badge></span>
           <span data-slot="diff-viewer-removed" aria-hidden="true"><ui-badge variant="outline" class="diff-badge-remove">−{{ summary().removed }}</ui-badge></span>
         </span>
+        @if (threadCounts().total > 0) {
+          @let counts = threadCounts();
+          <span data-slot="diff-viewer-thread-counts" class="inline-flex items-center gap-1">
+            <span class="sr-only">{{ threadCountsText() }}</span>
+            <span data-slot="diff-viewer-open-threads" class="inline-flex items-center gap-1 text-xs text-muted-foreground" aria-hidden="true">
+              <ui-icon name="message-square" size="xs" />{{ interpolateCount(t().openThreads, counts.open) }}
+            </span>
+            @for (key of threadCountKeys; track key) {
+              @if (counts[key] > 0) {
+                <span aria-hidden="true"><ui-badge variant="outline" class="diff-count px-1.5" [attr.data-mark]="key">{{ counts[key] }}</ui-badge></span>
+              }
+            }
+          </span>
+        }
         @if (degraded()) {
           <span data-slot="diff-viewer-degraded" class="text-xs text-muted-foreground">{{ t().degraded }}</span>
         }
@@ -172,7 +187,13 @@
 </div>
 
 <ng-template #lineTemplate let-line>
-  @if (line.type === 'gap') {
+  @if (line.type === 'thread') {
+    @if (threadContexts().get(line.thread); as context) {
+      <div data-slot="diff-viewer-thread-line" class="diff-thread-line">
+        <ui-diff-viewer-thread [context]="context" [t]="t()" [markdown]="markdownComponent()" [avatarTemplate]="avatarTemplate()" />
+      </div>
+    }
+  } @else if (line.type === 'gap') {
     @let hidden = line.gap.end - line.gap.start;
     <div data-slot="diff-viewer-collapsed" [attr.data-gap]="line.gap.key" class="diff-collapsed flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
       @if (line.gap.afterChange && hidden > expandStep) {
@@ -229,6 +250,7 @@
       [current]="line.change !== undefined && line.change === changeIndex()"
       [marks]="findMarks().get(line.id) ?? null"
       [currentMark]="currentMatch()?.lineId === line.id ? currentMatch() : null"
+      [threadMarks]="lineThreadMarks().get(line.id) ?? null"
       [t]="t()"
     />
   }

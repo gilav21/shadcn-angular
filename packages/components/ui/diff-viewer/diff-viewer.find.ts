@@ -70,7 +70,7 @@ export function findMatches(rows: readonly DiffRow[], mode: DiffViewerMode, quer
     const rowIndex = new Map(rows.map((row, i) => [row, i]));
     const matches: DiffFindMatch[] = [];
     for (const line of viewLines(rows, [], mode, new Map())) {
-        if (line.type === 'gap' || line.row.kind === 'collapsed') continue;
+        if ((line.type !== 'split' && line.type !== 'unified') || line.row.kind === 'collapsed') continue;
         const cells: [DiffLineSide, string | undefined][] =
             line.type === 'split' ? [['old', line.row.oldLine], ['new', line.row.newLine]] : [[line.side, cellText(line.row, line.side)]];
         for (const [side, text] of cells) {
