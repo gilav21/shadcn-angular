@@ -6,7 +6,7 @@ import {
     type BitbucketDcComment,
     type BitbucketDcUser,
 } from './diff-review-bitbucket-dc';
-import { checkReviewFormat } from './diff-review-format';
+import { DIFF_REVIEW_FIELDS, checkReviewFormat } from './diff-review-format';
 import { CART, CART_CTX, CART_PATH, CENTS, OLD_CART, VIEWER_THREADS, at, byThread } from './diff-review-host-fixtures';
 
 const DANA: BitbucketDcUser = { id: 101, name: 'dana', displayName: 'Dana Levi', slug: 'dana', emailAddress: 'dana@example.com', type: 'NORMAL' };
@@ -112,6 +112,8 @@ describe('Bitbucket Data Center review format', () => {
 
     it('writes viewer threads nested as Bitbucket nests them, listing what it cannot hold', () => {
         const { data, dropped } = BITBUCKET_DC_REVIEW_FORMAT.write!(VIEWER_THREADS, CART_CTX);
+        // Without both file texts nothing could be anchored on re-reading: refused, not reported all dropped.
+        expect(() => BITBUCKET_DC_REVIEW_FORMAT.write!(VIEWER_THREADS, { path: CART_PATH, newText: CART_CTX.newText })).toThrow(RangeError);
         expect(byThread(dropped)).toEqual({
             't-total': ['id', 'anchor.columns', 'severity', 'messages.id', 'messages.author', 'messages.suggestion'],
             't-qty': ['id', 'messages.id', 'messages.body'],
@@ -127,6 +129,9 @@ describe('Bitbucket Data Center review format', () => {
         const quoted = { ...VIEWER_THREADS[1], messages: VIEWER_THREADS[1].messages.map((m) => ({ ...m, mentions: ['jane.doe@corp.com'] })) };
         const [written] = BITBUCKET_DC_REVIEW_FORMAT.write!([quoted], CART_CTX).data;
         expect(written.text).toBe('`qty` was unclear; thanks for renaming it.\n\n@"jane.doe@corp.com"');
+        // A thread with no message has no comment to post: listed as dropped, not thrown on.
+        const empty = BITBUCKET_DC_REVIEW_FORMAT.write!([{ ...VIEWER_THREADS[1], messages: [] }], CART_CTX);
+        expect([empty.data, empty.dropped.map((drop) => drop.field)]).toEqual([[], [...DIFF_REVIEW_FIELDS]]);
     });
 
     it('keeps an agent and its model when the app says which user is which agent', () => {

@@ -128,6 +128,8 @@ describe('GitLab review format', () => {
 
     it('writes viewer threads, listing what GitLab cannot hold', () => {
         const { data, dropped } = GITLAB_REVIEW_FORMAT.write!(VIEWER_THREADS, CART_CTX);
+        // Without both file texts nothing could be anchored on re-reading: refused, not reported all dropped.
+        expect(() => GITLAB_REVIEW_FORMAT.write!(VIEWER_THREADS, { path: CART_PATH, newText: CART_CTX.newText })).toThrow(RangeError);
         expect(byThread(dropped)).toEqual({
             't-total': ['anchor.columns', 'severity', 'messages.id', 'messages.author', 'messages.replyTo', 'messages.suggestion'],
             't-qty': ['messages.id', 'messages.body'],

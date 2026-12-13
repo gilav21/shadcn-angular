@@ -20,6 +20,7 @@ import {
     hostNumbers,
     PLAIN_FENCE,
     readMarkdown,
+    requireTexts,
     roundTripDrops,
     writeMarkdown,
     type DiffMentionSyntax,
@@ -96,15 +97,24 @@ interface Placed {
     readonly reason?: string;
 }
 
-/** Where an inline comment points: the new side when it has a `to`, else the old side. */
+/**
+ * Where an inline comment points: the side both its first and last line are
+ * on, the new one first; a range with no such side spans both files.
+ */
 function placement(inline: BitbucketCloudInline): Placed {
-    const side: DiffAnchorSide = typeof inline.to === 'number' ? 'new' : 'old';
-    const endLine = side === 'new' ? inline.to : inline.from;
-    if (typeof endLine !== 'number' || endLine < 1) return { reason: 'the comment has no line' };
-    const [start, otherStart] = side === 'new' ? [inline.start_to, inline.start_from] : [inline.start_from, inline.start_to];
-    // A range that starts on the other side spans both files: one side cannot hold it.
-    if (start == null && otherStart != null) return { reason: 'a range from the old side to the new one fits no single-side anchor' };
-    const startLine = start ?? endLine;
+    const endOn = (side: DiffAnchorSide): number | null | undefined => (side === 'new' ? inline.to : inline.from);
+    if (endOn('new') == null && endOn('old') == null) return { reason: 'the comment has no line' };
+    const ranged = inline.start_to != null || inline.start_from != null;
+    const startOn = (side: DiffAnchorSide): number | null | undefined => {
+        if (!ranged) return endOn(side);
+        return side === 'new' ? inline.start_to : inline.start_from;
+    };
+    // An unchanged line can carry both numbers: the side is the one both ends are on, the new one first.
+    const side = (['new', 'old'] as const).find((candidate) => endOn(candidate) != null && startOn(candidate) != null);
+    if (!side) return { reason: 'a range from the old side to the new one fits no single-side anchor' };
+    const startLine = startOn(side) ?? 0;
+    const endLine = endOn(side) ?? 0;
+    if (startLine < 1) return { reason: 'the comment has no line' };
     return startLine <= endLine ? { anchor: { side, startLine, endLine } } : { reason: `lines ${startLine}..${endLine} run backwards` };
 }
 
@@ -124,13 +134,35 @@ function readMessage(link: DiffReplyLink<BitbucketCloudComment>, agentOf: AgentO
     };
 }
 
+/**
+ * The deleted comments no remaining comment answers. Bitbucket still returns
+ * them, emptied; one with replies stays, so its replies keep their place.
+ */
+function silentDeletions(comments: readonly BitbucketCloudComment[]): Set<BitbucketCloudComment> {
+    const silent = new Set(comments.filter((comment) => comment.deleted));
+    let changed = true;
+    while (changed) {
+        changed = false;
+        for (const deleted of silent) {
+            if (comments.some((other) => !silent.has(other) && other.parent?.id === deleted.id)) {
+                silent.delete(deleted);
+                changed = true;
+            }
+        }
+    }
+    return silent;
+}
+
 function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewContext, agentOf: AgentOf): DiffReviewRead {
-    const comments = (data ?? []).filter((comment) => comment?.inline?.path === ctx.path);
+    const onPath = (data ?? []).filter((comment) => comment?.inline?.path === ctx.path);
+    const silent = silentDeletions(onPath);
+    const comments = onPath.filter((comment) => !silent.has(comment));
     const { chains, skipped } = buildReplyChains(comments, {
         id: (comment) => comment.id,
         parentId: (comment) => comment.parent?.id,
         createdAt: (comment) => comment.created_on,
     });
+    skipped.unshift(...[...silent].map((item) => ({ item, reason: 'the comment was deleted' })));
     const threads: DiffThread[] = [];
     for (const { root, items } of chains) {
         const { anchor, reason } = placement(root.item.inline ?? { path: ctx.path });
@@ -203,6 +235,7 @@ export function bitbucketCloudReviewFormat(options: BitbucketCloudFormatOptions 
     const agentOf = options.agent ?? defaultAgent;
     const read = (data: readonly BitbucketCloudComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketCloudComment[]> => {
+        requireTexts(ctx, 'Bitbucket Cloud');
         const numbers = hostNumbers(threads);
         const data = threads.flatMap((thread, i) => writeComments(thread, numbers[i], ctx.path));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };

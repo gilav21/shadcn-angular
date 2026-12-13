@@ -144,11 +144,21 @@ interface Placement {
     readonly reason?: string;
 }
 
-/** The lines a comment points at: today's, or the original ones once it is outdated. */
-function lineRange(root: GitHubReviewComment, outdated: boolean): { startLine: number; endLine: number } {
-    const endLine = (outdated ? root.original_line : root.line) ?? root.line ?? 0;
-    const start = outdated ? root.original_start_line : root.start_line;
-    return { startLine: start ?? endLine, endLine };
+interface LineRange {
+    readonly startLine: number;
+    readonly endLine: number;
+}
+
+/** The lines a current comment points at today. */
+function currentRange(root: GitHubReviewComment): LineRange {
+    const endLine = root.line ?? 0;
+    return { startLine: root.start_line ?? endLine, endLine };
+}
+
+/** The lines an outdated comment was written on. */
+function originalRange(root: GitHubReviewComment): LineRange {
+    const endLine = root.original_line ?? root.line ?? 0;
+    return { startLine: root.original_start_line ?? endLine, endLine };
 }
 
 /** Why the first comment cannot be anchored, before its text is looked up. */
@@ -164,7 +174,7 @@ function unanchorable(root: GitHubReviewComment, side: DiffAnchorSide, endLine: 
 function placement(root: GitHubReviewComment, state: GitHubReviewThread | undefined, ctx: DiffReviewContext): Placement {
     const side = sideOf(root.side);
     const outdated = state?.isOutdated ?? root.line == null;
-    const { startLine, endLine } = lineRange(root, outdated);
+    const { startLine, endLine } = outdated ? originalRange(root) : currentRange(root);
     const base = { side, startLine, endLine, outdated };
     const reason = unanchorable(root, side, endLine);
     if (reason) return { ...base, reason };

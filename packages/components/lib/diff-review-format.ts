@@ -135,6 +135,19 @@ export interface DiffLinePairs {
 }
 
 /**
+ * Refuse a context without both texts, for a host whose comments carry no
+ * code: its `read` can anchor nothing without them, so a `write` could not
+ * measure what it dropped, nor tell an unchanged line from a changed one.
+ *
+ * @throws RangeError naming the host when a text is missing.
+ */
+export function requireTexts(ctx: DiffReviewContext, host: string): void {
+    if (ctx.oldText === undefined || ctx.newText === undefined) {
+        throw new RangeError(`${host} needs the old and the new text of ${ctx.path} to write its review`);
+    }
+}
+
+/**
  * The unchanged lines of the context's diff, for a host that gives such a
  * line both numbers. Empty unless the context has both texts.
  */
@@ -376,22 +389,52 @@ export const AT_USERNAME: DiffMentionSyntax = {
 /** Code spans: a run of backticks closed by a run of the same length (CommonMark 6.1). */
 const CODE_SPAN = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 
-/** The markdown with fenced blocks and code spans blanked: a decorator in code is not a mention. */
+/** A list item's first line: a bullet or an ordinal, then a space or the line's end. */
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+const PARAGRAPH_BREAK = /\n[ \t]*\n/;
+
+const isBlank = (line: string): boolean => line.trim() === '';
+const isIndented = (line: string): boolean => line.startsWith('    ') || line.startsWith('\t');
+
+/** The index after the indented code block starting at `start`: its indented and blank lines. */
+function indentedBlockEnd(lines: readonly string[], start: number): number {
+    let end = start;
+    while (end < lines.length && (isIndented(lines[end]) || isBlank(lines[end]))) end++;
+    return end;
+}
+
+/**
+ * The markdown with code blocks and code spans blanked: a decorator in code
+ * is not a mention. A code block is fenced, or indented after a blank line
+ * outside a list (CommonMark 4.4); a code span never crosses a paragraph.
+ */
 function proseOnly(markdown: string): string {
     const lines = markdown.split(LINE_BREAK);
     const prose: string[] = [];
+    let inList = false;
     let i = 0;
     while (i < lines.length) {
-        const opening = fenceOpening(lines[i]);
+        const line = lines[i];
+        const opening = fenceOpening(line);
+        const afterBlank = prose.length === 0 || isBlank(prose.at(-1) ?? '');
         if (opening) {
             const end = fenceEnd(lines, i, opening.marker);
+            prose.push('');
             i = end < 0 ? lines.length : end + 1;
+        } else if (isIndented(line) && afterBlank && !inList) {
+            prose.push('');
+            i = indentedBlockEnd(lines, i);
         } else {
-            prose.push(lines[i]);
+            if (!isBlank(line) && !isIndented(line)) inList = LIST_ITEM.test(line) || (inList && !afterBlank);
+            prose.push(line);
             i++;
         }
     }
-    return prose.join('\n').replace(CODE_SPAN, ' ');
+    return prose
+        .join('\n')
+        .split(PARAGRAPH_BREAK)
+        .map((paragraph) => paragraph.replace(CODE_SPAN, ' '))
+        .join('\n\n');
 }
 
 /**

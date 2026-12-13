@@ -26,6 +26,7 @@ import {
     hostNumbers,
     PLAIN_FENCE,
     readMarkdown,
+    requireTexts,
     roundTripDrops,
     writeMarkdown,
     type DiffReviewContext,
@@ -159,15 +160,28 @@ function readComments(data: readonly GiteaReviewComment[], ctx: DiffReviewContex
     return { threads, skipped };
 }
 
-function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>, path: string, ranges: boolean): GiteaReviewComment[] {
-    const { side, startLine, endLine } = thread.anchor;
-    // One line only on Gitea: the last, where GitHub-shaped readers expect the comment.
-    const line = ranges ? startLine : endLine;
-    // A suggestion for several lines would replace only the one Gitea keeps.
-    const narrowed = !ranges && startLine !== endLine;
+/** The lines a host writes for an anchor, and whether they are all of it. */
+interface WrittenLines {
+    readonly line: number;
+    readonly extra?: number;
+    readonly whole: boolean;
+}
+
+type LineLayout = (anchor: Pick<DiffThread['anchor'], 'startLine' | 'endLine'>) => WrittenLines;
+
+/** Gitea: one line, the last, where GitHub-shaped readers expect the comment. */
+const ONE_LINE: LineLayout = ({ startLine, endLine }) => ({ line: endLine, whole: startLine === endLine });
+
+/** Forgejo: the first line and `extra_lines_count` below it. */
+const LINE_RANGE: LineLayout = ({ startLine, endLine }) => ({ line: startLine, extra: endLine - startLine, whole: true });
+
+function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>, path: string, layout: LineLayout): GiteaReviewComment[] {
+    const { side } = thread.anchor;
+    const { line, extra, whole } = layout(thread.anchor);
     return thread.messages.map((message, i) => ({
         id: numbers.get(message.id) ?? 0,
-        body: writeMarkdown(narrowed ? { ...message, suggestion: undefined } : message, AT_USERNAME),
+        // A suggestion for several lines would replace only the one line kept.
+        body: writeMarkdown(whole ? message : { ...message, suggestion: undefined }, AT_USERNAME),
         user: {
             login: message.author.id,
             full_name: message.author.name,
@@ -179,7 +193,7 @@ function writeComments(thread: DiffThread, numbers: ReadonlyMap<string, number>,
         path,
         position: side === 'new' ? line : 0,
         original_position: side === 'old' ? line : 0,
-        ...(ranges ? { extra_lines_count: endLine - startLine } : {}),
+        ...(extra === undefined ? {} : { extra_lines_count: extra }),
     }));
 }
 
@@ -209,8 +223,9 @@ export function giteaReviewFormat(options: GiteaFormatOptions = {}): DiffReviewF
     const ranges = options.ranges ?? false;
     const read = (data: readonly GiteaReviewComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GiteaReviewComment[]> => {
+        requireTexts(ctx, ranges ? 'Forgejo' : 'Gitea');
         const numbers = hostNumbers(threads);
-        const data = threads.flatMap((thread, i) => writeComments(thread, numbers[i], ctx.path, ranges));
+        const data = threads.flatMap((thread, i) => writeComments(thread, numbers[i], ctx.path, ranges ? LINE_RANGE : ONE_LINE));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: ranges ? 'forgejo' : 'gitea', read, write };

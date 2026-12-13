@@ -25,6 +25,7 @@ import {
     isoTime,
     PLAIN_FENCE,
     readMarkdown,
+    requireTexts,
     roundTripDrops,
     unchangedLinePairs,
     writeMarkdown,
@@ -285,9 +286,11 @@ export function bitbucketDcReviewFormat(options: BitbucketDcFormatOptions = {}):
     const agentOf = options.agent ?? defaultAgent;
     const read = (data: readonly BitbucketDcComment[], ctx: DiffReviewContext): DiffReviewRead => readComments(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly BitbucketDcComment[]> => {
+        requireTexts(ctx, 'Bitbucket Data Center');
         const numbers = hostNumbers(threads);
         const unchanged = unchangedLinePairs(ctx);
-        const data = threads.map((thread, i) => writeThread(thread, numbers[i], writeAnchor(thread, ctx.path, unchanged)));
+        // A thread without messages has nothing to post: `roundTripDrops` lists it whole.
+        const data = threads.flatMap((thread, i) => (thread.messages.length > 0 ? [writeThread(thread, numbers[i], writeAnchor(thread, ctx.path, unchanged))] : []));
         return { data, dropped: roundTripDrops(threads, read(data, ctx).threads) };
     };
     return { id: 'bitbucket-dc', read, write };

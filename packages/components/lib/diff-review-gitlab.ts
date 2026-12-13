@@ -18,6 +18,7 @@ import {
     buildAuthor,
     hostNumbers,
     readMarkdown,
+    requireTexts,
     roundTripDrops,
     unchangedLinePairs,
     writeMarkdown,
@@ -285,6 +286,7 @@ export function gitlabReviewFormat(options: GitLabFormatOptions = {}): DiffRevie
     const agentOf = options.agent ?? defaultAgent;
     const read = (data: readonly GitLabDiscussion[], ctx: DiffReviewContext): DiffReviewRead => readDiscussions(data, ctx, agentOf);
     const write = (threads: readonly DiffThread[], ctx: DiffReviewContext): DiffReviewWrite<readonly GitLabDiscussion[]> => {
+        requireTexts(ctx, 'GitLab');
         const numbers = hostNumbers(threads);
         const unchanged = unchangedLinePairs(ctx);
         const data = threads.map((thread, i) => writeDiscussion(thread, numbers[i], ctx.path, unchanged));

@@ -80,6 +80,8 @@ describe('Gitea / Forgejo review format', () => {
         expect(forgejo.data[3]).toMatchObject({ position: 0, original_position: 6, resolver: { login: 'Ghost' }, body: '`qty` was unclear; thanks for renaming it.\n\n@review-bot' });
 
         const gitea = GITEA_REVIEW_FORMAT.write!(VIEWER_THREADS, CART_CTX);
+        // Without both file texts nothing could be anchored on re-reading: refused, not reported all dropped.
+        expect(() => GITEA_REVIEW_FORMAT.write!(VIEWER_THREADS, { path: CART_PATH, newText: CART_CTX.newText })).toThrow(RangeError);
         expect(byThread(gitea.dropped)['t-total']).toEqual(['id', 'anchor.lines', 'anchor.columns', 'anchor.text', ...total.slice(2)]);
         // Gitea keeps the last line only: a two-line suggestion there would replace one line with two.
         expect(gitea.data[0]).toMatchObject({ position: 16, body: 'Floating-point money. @dana, integer cents?' });

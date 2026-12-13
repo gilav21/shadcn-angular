@@ -497,8 +497,13 @@ describe('buildReplyChains', () => {
 
 describe('mentions', () => {
     it('reads @usernames outside code, each once, and writes the missing ones as a last paragraph', () => {
-        const body = 'Thanks @dana. Ask @review-bot, not `@Injectable` or dana@example.com:\n\n```ts\n@Component({})\n```\n@dana again, @ops/team.';
-        expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot']);
+        const body = [
+            'Thanks @dana. Ask @review-bot, not `@Injectable` or dana@example.com:\n\n```ts\n@Component({})\n```\n@dana again, @ops/team.',
+            // An indented code block is code; an indented list continuation is not.
+            'A stray ` here.\n\n    @Input() name: string;\n\n@gemini sees `x`.',
+            '- Rename it\n\n    and tell @ops.lead',
+        ].join('\n\n');
+        expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot', 'gemini', 'ops.lead']);
         expect(withMentions('Agreed.', ['dana', 'gemini', 'ops.lead'], AT_USERNAME)).toBe('Agreed.\n\n@dana @gemini @ops.lead');
         expect(withMentions('Agreed, @dana.', ['dana'], AT_USERNAME)).toBe('Agreed, @dana.');
         expect(withMentions('', ['dana'], AT_USERNAME)).toBe('@dana');
