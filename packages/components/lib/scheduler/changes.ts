@@ -498,11 +498,16 @@ export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T
 
 /**
  * The changes of an edit, or a refusal. An edit form re-sends what the item
- * holds (its zone, whether it is all-day, its rule and dates; an override's
- * own, else the series'): that is dropped, so a no-op never pins a zone,
- * clears the series' dates or writes a field the adapter does not map. Of a series occurrence, a real change is refused
- * for `all` and `following`; for `this`, a zone change on an all-day or
- * unzoned series, or one that leaves the occurrence with no zone.
+ * holds: that is dropped, so a no-op never pins a zone or writes a field the
+ * adapter does not map.
+ * - Its zone and whether it is all-day: an override's own, else the series'.
+ * - Its rule and dates: the series' for any occurrence of a series, the
+ *   override's included, since a form shows the series' repeat rule there as
+ *   calendar apps do (an override stores none, so its own empty ones would
+ *   read as clearing the series'); a single item's own, or none.
+ * Of a series occurrence, a real change is refused for `all` and `following`;
+ * for `this`, a zone change on an all-day or unzoned series, or one that
+ * leaves the occurrence with no zone.
  */
 function screened<T>(series: Series<T> | undefined, edit: OccurrenceEdit<T>, scope: SchedulerScope | undefined, adapter: SchedulerAdapter<T>, zone: string): SchedulerWrite<T> {
     const { timeZone, allDay, ...rest } = edit.changes;
@@ -514,28 +519,26 @@ function screened<T>(series: Series<T> | undefined, edit: OccurrenceEdit<T>, sco
         const refused = refusal(zoneChanged, kindChanged, scope, fixed);
         if (refused !== undefined) throw new RangeError(refused);
     }
-    // An override stores no rule dates of its own (`newOverride`): re-sent, they are its, not a clearing of the series'.
-    const own = edit.occurrence.isOverride ? adapter.recurrence(held, zone) : undefined;
-    const stored: StoredShape[] = [series?.source, own].filter(shape => shape !== undefined);
-    const kept = series === undefined ? rest : withoutStoredShape(rest, stored);
+    const shown = series?.source ?? adapter.recurrence(held, zone) ?? {};
+    const kept = withoutStoredShape(rest, shown);
     return { ...kept, ...(zoneChanged ? { timeZone } : {}), ...(kindChanged ? { allDay } : {}) };
 }
 
 /**
- * A series' rule and dates re-sent as stored (an edit form sends the whole
- * item) are no change: a rule taken as changed drops the overrides, and stale
- * dates would undo the shift a move gives them.
+ * A rule and dates re-sent as stored (an edit form sends the whole item) are
+ * no change: a rule taken as changed drops a series' overrides, stale dates
+ * would undo the shift a move gives them, and a single item's empty ones
+ * would write fields the adapter may not map.
  */
-function withoutStoredShape<T>(changes: SchedulerWrite<T>, held: readonly StoredShape[]): SchedulerWrite<T> {
+function withoutStoredShape<T>(changes: SchedulerWrite<T>, stored: StoredShape): SchedulerWrite<T> {
     const kept = { ...changes };
-    const { rrule, exdates, rdates } = changes;
-    if (rrule !== undefined && held.some(stored => sameRule(rrule, stored.rrule))) delete kept.rrule;
-    if (exdates !== undefined && held.some(stored => sameDates(exdates, stored.exdates ?? []))) delete kept.exdates;
-    if (rdates !== undefined && held.some(stored => sameDates(rdates, stored.rdates ?? []))) delete kept.rdates;
+    if (kept.rrule !== undefined && sameRule(kept.rrule, stored.rrule)) delete kept.rrule;
+    if (kept.exdates !== undefined && sameDates(kept.exdates, stored.exdates ?? [])) delete kept.exdates;
+    if (kept.rdates !== undefined && sameDates(kept.rdates, stored.rdates ?? [])) delete kept.rdates;
     return kept;
 }
 
-/** A stored rule and its dates: a series' source, or an override's own recurrence. */
+/** A stored rule and its dates: a series' source, or a single item's own recurrence. */
 interface StoredShape {
     rrule?: string;
     exdates?: readonly number[];

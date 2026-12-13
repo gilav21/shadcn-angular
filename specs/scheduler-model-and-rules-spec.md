@@ -2780,3 +2780,14 @@ with no type, unless the change gives an `end`. Also in rounds 32–33:
   keeps one violation per window, even when it names one item.
 - A re-sent rule also ignores `WKST=MO` and repeated list entries; re-sent
   dates ignore a repeated date.
+
+**Round 35 correction: the first round-34 bullet is withdrawn.** Matching
+an override's own (empty) rule and dates made "Does not repeat" or
+"clear the cancelled dates" impossible from an override for `all` or
+`following`. The rule now: a form for any occurrence of a series, an
+override included, shows the series' repeat rule and dates (as calendar apps
+do), so a re-sent rule or dates count as no change only when they equal the
+series'. The editor wave's `toFormValue` must read them from the series for
+an override. A single item's re-sent rule and dates are compared with its own
+(none, when it has no recurrence), so a whole-item form never writes series
+fields the adapter does not map.
