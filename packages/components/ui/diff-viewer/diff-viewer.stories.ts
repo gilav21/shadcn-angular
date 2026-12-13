@@ -367,9 +367,12 @@ class DiffViewerReviewStoryComponent {
     protected readonly agents = [CLAUDE, LINTER];
     protected readonly markdown: DiffViewerMarkdownRenderer = () => import('../rich-text-view').then((m) => m.RichTextViewComponent);
     private ids = 0;
+    /** The id create() gave the latest thread: an agent asked into a new thread answers there. */
+    private created: string | undefined;
 
     protected create(event: DiffThreadCreateEvent): void {
         const id = `new-${++this.ids}`;
+        this.created = id;
         this.threads.update((threads) => [...threads, { id, anchor: event.anchor, state: 'open', messages: [{ ...event.message, id: `${id}-1` }] }]);
     }
 
@@ -397,7 +400,8 @@ class DiffViewerReviewStoryComponent {
 
     /** Play the agent: its answer arrives word by word as a streaming message, then is sent. */
     protected answer(request: DiffAgentReplyRequest): void {
-        const thread = request.thread ?? this.threads().find((candidate) => candidate.messages.some((message) => message.createdAt === request.message.createdAt));
+        // A new thread arrives with (threadCreate) just before its request, so it is the one create() added last.
+        const thread = request.thread ?? this.threads().find((candidate) => candidate.id === this.created);
         if (!thread) return;
         const id = `a-${++this.ids}`;
         this.reply(thread, { id, author: request.agent, body: '', createdAt: new Date().toISOString(), status: 'streaming' });

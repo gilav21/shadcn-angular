@@ -21,11 +21,6 @@ import type {
     DiffViewerMode,
 } from './diff-viewer.types';
 
-/*
- * A real-shaped review of cart.service.ts (spec §2): a person-to-person conversation, an agent
- * thread with a suggestion and a back-and-forth, a resolved thread, and a thread whose code
- * changed (outdated).
- */
 export const CART_OLD = `import { Injectable } from '@angular/core';
 
 @Injectable({ providedIn: 'root' })

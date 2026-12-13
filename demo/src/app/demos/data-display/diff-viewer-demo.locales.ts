@@ -35,6 +35,13 @@ export interface DiffViewerDemoLocale extends LocaleMeta {
   quickReplyText: string;
   done: string;
   reopen: string;
+  cardError: string;
+  cardWarning: string;
+  cardInfo: string;
+  cardNote: string;
+  cardOpen: string;
+  cardResolved: string;
+  cardOutdated: string;
 }
 
 export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
@@ -73,6 +80,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'Thanks, looking into it.',
     done: 'Done',
     reopen: 'Reopen',
+    cardError: 'Error',
+    cardWarning: 'Warning',
+    cardInfo: 'Info',
+    cardNote: 'Note',
+    cardOpen: 'open',
+    cardResolved: 'resolved',
+    cardOutdated: 'outdated',
   },
   he: {
     code: 'he',
@@ -110,6 +124,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'תודה, בודק את זה.',
     done: 'סיום',
     reopen: 'פתח מחדש',
+    cardError: 'שגיאה',
+    cardWarning: 'אזהרה',
+    cardInfo: 'מידע',
+    cardNote: 'הערה',
+    cardOpen: 'פתוח',
+    cardResolved: 'נפתר',
+    cardOutdated: 'לא עדכני',
   },
   ar: {
     code: 'ar',
@@ -147,6 +168,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'شكرًا، أنظر في الأمر.',
     done: 'تم',
     reopen: 'أعد الفتح',
+    cardError: 'خطأ',
+    cardWarning: 'تحذير',
+    cardInfo: 'معلومة',
+    cardNote: 'ملاحظة',
+    cardOpen: 'مفتوحة',
+    cardResolved: 'محلولة',
+    cardOutdated: 'قديمة',
   },
   de: {
     code: 'de',
@@ -183,6 +211,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'Danke, ich schaue es mir an.',
     done: 'Erledigt',
     reopen: 'Wieder öffnen',
+    cardError: 'Fehler',
+    cardWarning: 'Warnung',
+    cardInfo: 'Info',
+    cardNote: 'Notiz',
+    cardOpen: 'offen',
+    cardResolved: 'erledigt',
+    cardOutdated: 'veraltet',
   },
   fr: {
     code: 'fr',
@@ -219,6 +254,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'Merci, je regarde.',
     done: 'Terminé',
     reopen: 'Rouvrir',
+    cardError: 'Erreur',
+    cardWarning: 'Avertissement',
+    cardInfo: 'Info',
+    cardNote: 'Note',
+    cardOpen: 'ouvert',
+    cardResolved: 'résolu',
+    cardOutdated: 'obsolète',
   },
   es: {
     code: 'es',
@@ -255,6 +297,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'Gracias, lo reviso.',
     done: 'Hecho',
     reopen: 'Reabrir',
+    cardError: 'Error',
+    cardWarning: 'Advertencia',
+    cardInfo: 'Info',
+    cardNote: 'Nota',
+    cardOpen: 'abierto',
+    cardResolved: 'resuelto',
+    cardOutdated: 'desactualizado',
   },
   ja: {
     code: 'ja',
@@ -291,6 +340,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'ありがとうございます、確認します。',
     done: '完了',
     reopen: '再オープン',
+    cardError: 'エラー',
+    cardWarning: '警告',
+    cardInfo: '情報',
+    cardNote: 'メモ',
+    cardOpen: '未解決',
+    cardResolved: '解決済み',
+    cardOutdated: '古い',
   },
   zh: {
     code: 'zh',
@@ -327,6 +383,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: '谢谢，我看一下。',
     done: '完成',
     reopen: '重新打开',
+    cardError: '错误',
+    cardWarning: '警告',
+    cardInfo: '信息',
+    cardNote: '备注',
+    cardOpen: '未解决',
+    cardResolved: '已解决',
+    cardOutdated: '已过时',
   },
   ru: {
     code: 'ru',
@@ -363,6 +426,13 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'Спасибо, посмотрю.',
     done: 'Готово',
     reopen: 'Открыть снова',
+    cardError: 'Ошибка',
+    cardWarning: 'Предупреждение',
+    cardInfo: 'Инфо',
+    cardNote: 'Заметка',
+    cardOpen: 'открыто',
+    cardResolved: 'решено',
+    cardOutdated: 'устарело',
   },
   pt: {
     code: 'pt',
@@ -399,5 +469,12 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     quickReplyText: 'Obrigado, vou ver.',
     done: 'Concluído',
     reopen: 'Reabrir',
+    cardError: 'Erro',
+    cardWarning: 'Aviso',
+    cardInfo: 'Info',
+    cardNote: 'Nota',
+    cardOpen: 'aberta',
+    cardResolved: 'resolvida',
+    cardOutdated: 'desatualizada',
   },
 };

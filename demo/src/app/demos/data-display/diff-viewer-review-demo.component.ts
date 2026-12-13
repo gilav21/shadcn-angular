@@ -199,10 +199,13 @@ const GITHUB_JSON: GitHubReview = {
       [threads]="threads()"
       commentable
       [currentUser]="reader"
+      [agents]="agents"
+      (threadCreate)="create($event)"
       (messageCreate)="reply($event.thread, $event.message)"
       (threadResolve)="update($event.thread, { state: $event.state })"
       (suggestionAccept)="accept($event)"
       (suggestionDecline)="decide($event.thread, $event.message, 'declined')"
+      (agentReplyRequest)="answer($event)"
     >
       <ng-template
         uiDiffThread
@@ -218,8 +221,8 @@ const GITHUB_JSON: GitHubReview = {
       >
         <div class="grid gap-2 rounded-lg border bg-card p-3 text-sm">
           <div class="flex flex-wrap items-center gap-2">
-            <ui-badge variant="outline">{{ thread.severity ?? 'note' }}</ui-badge>
-            <span class="text-muted-foreground">{{ thread.state }}{{ thread.outdated ? ' · outdated' : '' }}</span>
+            <ui-badge variant="outline">{{ severityLabel(thread) }}</ui-badge>
+            <span class="text-muted-foreground">{{ thread.state === 'open' ? t().cardOpen : t().cardResolved }}{{ thread.outdated ? ' · ' + t().cardOutdated : '' }}</span>
           </div>
           @for (message of thread.messages; track message.id) {
             <p class="m-0 break-words"><b>{{ message.author.name }}:</b> {{ message.body }}</p>
@@ -280,6 +283,8 @@ export class DiffViewerReviewDemoComponent {
   );
 
   private ids = 0;
+  /** The id create() gave the latest thread: an agent asked into a new thread answers there. */
+  private created: string | undefined;
   private readonly timers = new Set<ReturnType<typeof setInterval>>();
 
   constructor() {
@@ -288,6 +293,7 @@ export class DiffViewerReviewDemoComponent {
 
   protected create(event: DiffThreadCreateEvent): void {
     const id = `new-${++this.ids}`;
+    this.created = id;
     this.threads.update((threads) => [...threads, { id, anchor: event.anchor, state: 'open', messages: [{ ...event.message, id: `${id}-1` }] }]);
   }
 
@@ -315,9 +321,8 @@ export class DiffViewerReviewDemoComponent {
 
   /** Play the agent: its answer arrives word by word as a streaming message, then is sent. */
   protected answer(request: DiffAgentReplyRequest): void {
-    // A new thread arrives with (threadCreate) just before this request: find it by its first message.
-    const thread =
-      request.thread ?? this.threads().find((candidate) => candidate.messages.some((message) => message.createdAt === request.message.createdAt));
+    // A new thread arrives with (threadCreate) just before its request, so it is the one create() added last.
+    const thread = request.thread ?? this.threads().find((candidate) => candidate.id === this.created);
     if (!thread) return;
     const id = `a-${++this.ids}`;
     this.reply(thread, { id, author: request.agent, body: '', createdAt: new Date().toISOString(), status: 'streaming' });
@@ -332,6 +337,20 @@ export class DiffViewerReviewDemoComponent {
       }
     }, 120);
     this.timers.add(timer);
+  }
+
+  protected severityLabel(thread: DiffThread): string {
+    const t = this.t();
+    switch (thread.severity) {
+      case 'error':
+        return t.cardError;
+      case 'warning':
+        return t.cardWarning;
+      case 'info':
+        return t.cardInfo;
+      default:
+        return t.cardNote;
+    }
   }
 
   /** The app's current copy of `thread`: an event carries the one the viewer showed. */
@@ -363,12 +382,13 @@ export class DiffViewerReviewDemoComponent {
   \`,
 })
 export class ReviewPage {
+  readonly before = 'the old text';
   readonly me: DiffAuthor = { id: 'dana', name: 'Dana Levi', kind: 'person' };
   readonly agents: DiffAuthor[] = [
     { id: 'claude', name: 'Claude', kind: 'agent', agent: { product: 'Claude Code' } },
   ];
   readonly threads = signal<readonly DiffThread[]>([]);
-  readonly after = signal(after);
+  readonly after = signal('the new text');
 
   create(event: DiffThreadCreateEvent) {
     const id = crypto.randomUUID();
@@ -377,7 +397,9 @@ export class ReviewPage {
   }
 
   reply(thread: DiffThread, message: DiffNewMessage) {
-    this.update(thread, { messages: [...thread.messages, { ...message, id: crypto.randomUUID() }] });
+    // An event carries the thread as the viewer showed it: append to your current copy.
+    this.threads.update((all) => all.map((t) =>
+      t.id === thread.id ? { ...t, messages: [...t.messages, { ...message, id: crypto.randomUUID() }] } : t));
   }
 
   update(thread: DiffThread, change: Partial<DiffThread>) {
@@ -391,9 +413,11 @@ export class ReviewPage {
 <ui-diff-viewer [oldText]="before" [newText]="after" language="typescript"
   threadLayout="rail" [autoInlineBelow]="900"
   [threads]="threads()" commentable [currentUser]="me"
+  (threadCreate)="create($event)"
   (messageCreate)="reply($event.thread, $event.message)" />`,
-    customThread: `<ui-diff-viewer [oldText]="before" [newText]="after" [threads]="threads()"
+    customThread: `<ui-diff-viewer [oldText]="before" [newText]="after()" [threads]="threads()"
   commentable [currentUser]="me"
+  (threadCreate)="create($event)"
   (messageCreate)="reply($event.thread, $event.message)"
   (threadResolve)="update($event.thread, { state: $event.state })"
   (suggestionAccept)="after.set($event.text)">
