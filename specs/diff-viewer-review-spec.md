@@ -564,3 +564,39 @@ through GitHub as `@login` text. Mutation check: 41 mutants over the five
 converters and the new helpers; 38 killed at first, the 3 survivors were
 narrow inputs (a renumbered thread at the same position, a one-line outdated
 hunk, no `+M` offset), each fixed in the existing test; all 41 killed.
+
+Review (`/code-review high`, three rounds, every finding checked against the
+code):
+
+- Round 1, 8 important, 2 nits, all fixed: GitLab's `suggestion:-N+M` is
+  plain code on the other hosts (`PLAIN_FENCE`); Gitea writes no multi-line
+  suggestion on the one line it keeps; a Bitbucket Cloud range starting on
+  the other side is skipped, not cut; `hostNumbers` numbers per thread;
+  `roundTripDrops` matches by id, place and first message time, each
+  re-read thread once, with no fallback to position; GitLab reads removed
+  lines down to an unchanged one on the old side, skips a discussion with an
+  empty note, reads a missing author as Ghost User, and writes unchanged
+  lines with both numbers (`unchangedLinePairs`, shared with DC); Bitbucket
+  DC mentions an e-mail-shaped name as `@"name"`. 21 mutants, all killed.
+- Round 2, 4 important, 4 nits: GitLab, Gitea/Forgejo and both Bitbuckets
+  refuse to `write` without both texts (`requireTexts`); Bitbucket Cloud
+  skips a deleted comment nobody answers and picks the side both range ends
+  are on; DC lists a thread with no messages as dropped; mentions skip
+  indented code blocks and code spans stop at a paragraph; no boolean
+  mode parameters. 16 mutants, 2 survivors widened, all killed.
+- Round 3, 6 important, 3 nits: the replies of a first comment that cannot be
+  anchored are skipped with it (GitHub, both Bitbuckets); DC nests a reply
+  only under an earlier message (a reply to itself overflowed the stack);
+  GitHub reads Enterprise Managed User logins (`_shortcode`); Bitbucket Cloud
+  reads `@{{uuid}}`; `withMentions` matches names in any case; `proseOnly`
+  split under the complexity limit. GitLab's unchanged lines keep both
+  numbers, so an old-side thread there reads back on the new side: documented
+  as a GitLab loss (it is in `dropped`). 8 mutants, 2 survivors widened, all
+  killed. The round 3 fixes were not re-reviewed (three rounds at most).
+- Left for the owner: `apply diff-viewer/<host>` wires `attach.selector`
+  as an attribute directive, but these addons export a format constant (as
+  `infinite-canvas/node-editor-stdlib` already does), so it breaks the build.
+  Dropping `attach` is not possible (installed CLIs reject an addon without
+  it, and with it the whole manifest); an import-only attach kind needs a CLI
+  change and a publish. No e2e harness for the five addons: e2e runs were
+  out of scope for this task.

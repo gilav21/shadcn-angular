@@ -29,10 +29,10 @@ const on = (line: number, start?: number) => ({
 /** A reply quoting GitLab's suggestion form: on GitHub the block is code, not a suggestion. */
 const GITLAB_FORM = 'Why not a Decimal type, @review-bot[bot]? GitLab would read this:\n\n```suggestion:-1+0\nreadonly total = 0;\n```';
 
-/** A real-shaped review: a conversation, an agent's revised suggestion, a resolved thread on the old side, an outdated one, and two comments that cannot be read. */
+/** A real-shaped review: a conversation, an agent's revised suggestion, a resolved thread on the old side, an outdated one, and three comments that cannot be read (a file comment with its reply among them). */
 const REVIEW: GitHubReview = {
     comments: [
-        comment({ id: 101, ...on(19), body: 'Should `remove` also clear the discount? @review-bot[bot] what do you think?', user: DANA, created_at: at(1) }),
+        comment({ id: 101, ...on(19), body: 'Should `remove` also clear the discount? @review-bot[bot] what do you think? cc @mona_acme', user: DANA, created_at: at(1) }),
         comment({
             id: 201,
             ...on(16, 15),
@@ -65,6 +65,7 @@ const REVIEW: GitHubReview = {
         }),
         comment({ id: 501, in_reply_to_id: 999, ...on(13), body: 'Reply to a deleted comment.', user: DANA, created_at: at(8) }),
         comment({ id: 601, line: null, original_line: null, subject_type: 'file', body: 'Split this file?', user: null, created_at: at(8) }),
+        comment({ id: 602, in_reply_to_id: 601, line: null, original_line: null, subject_type: 'file', body: 'Not yet.', user: DANA, created_at: at(9) }),
         comment({ id: 701, path: 'src/app/other.ts', ...on(1), body: 'Another file.', user: DANA, created_at: at(8) }),
     ],
     threads: [
@@ -84,7 +85,7 @@ describe('GitHub review format', () => {
         ]);
         const [talk, money, qty, count] = threads;
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions])).toEqual([
-            ['101', 'person', undefined, ['review-bot[bot]']],
+            ['101', 'person', undefined, ['review-bot[bot]', 'mona_acme']],
             ['102', 'agent', '101', undefined],
         ]);
         expect(talk.messages[1].author).toEqual({
@@ -106,6 +107,7 @@ describe('GitHub review format', () => {
         expect(skipped.map((s) => [(s.item as GitHubReviewComment).id, s.reason])).toEqual([
             [501, 'reply to unknown comment 999'],
             [601, 'a comment on the whole file has no line to anchor'],
+            [602, 'a comment on the whole file has no line to anchor'],
         ]);
     });
 
@@ -127,7 +129,7 @@ describe('GitHub review format', () => {
     });
 
     it('passes the contract checker', () => {
-        expect(checkReviewFormat(GITHUB_REVIEW_FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 4, skipped: 2 }])).toEqual([]);
+        expect(checkReviewFormat(GITHUB_REVIEW_FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 4, skipped: 3 }])).toEqual([]);
     });
 
     it('writes viewer threads, listing what GitHub cannot hold', () => {

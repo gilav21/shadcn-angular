@@ -34,7 +34,7 @@ const DRAFT = 'Draft: maybe both.\n\n```suggestion:-1+0\n    remove(id: string):
 
 /** A real-shaped review: a nested conversation, an agent's suggestion, a resolved old-side comment, an old-side range, a draft, deleted comments, and four that cannot be read. */
 const COMMENTS: BitbucketCloudComment[] = [
-    comment({ id: 401, inline: right(19), content: raw('Should `remove` also clear the discount? @{712020:review-bot}'), user: DANA, created_on: at(1) }),
+    comment({ id: 401, inline: right(19), content: raw('Should `remove` also clear the discount? @{712020:review-bot} and @{{5c1e1a5e-7f0f-4c3e-9a51-0d4c2d6e1b11}}'), user: DANA, created_on: at(1) }),
     comment({ id: 402, inline: right(16, 15), content: raw('Floating-point money.\n\n```suggestion\n' + CENTS + '\n```'), user: BOT, created_on: at(2) }),
     comment({ id: 403, parent: { id: 401 }, inline: right(19), content: raw('Yes: a line can carry a discount.'), user: BOT, created_on: at(4) }),
     comment({ id: 404, parent: { id: 403 }, inline: right(19), content: raw('Which discount, @{712020:review-bot}?'), user: DANA, created_on: at(6) }),
@@ -49,6 +49,7 @@ const COMMENTS: BitbucketCloudComment[] = [
     }),
     comment({ id: 407, parent: { id: 999 }, inline: right(13), content: raw('Reply to a deleted comment.'), user: DANA, created_on: at(8) }),
     comment({ id: 408, inline: right(400), content: raw('Past the end.'), user: BOT, created_on: at(8) }),
+    comment({ id: 416, parent: { id: 408 }, inline: right(400), content: raw('Still past it.'), user: DANA, created_on: at(9) }),
     comment({ id: 409, content: raw('Looks good overall.'), user: DANA, created_on: at(8) }),
     comment({ id: 410, inline: { path: CART_PATH, from: null, to: 16, start_from: 14, start_to: null }, content: raw('From the old lines to the new.'), user: DANA, created_on: at(8) }),
     // An unchanged line carries both numbers: from removed line 6 down to it is the old side.
@@ -70,7 +71,7 @@ describe('Bitbucket Cloud review format', () => {
         ]);
         const [talk, money, qty] = threads;
         expect(talk.messages.map((m) => [m.id, m.author.kind, m.replyTo, m.mentions, m.status])).toEqual([
-            ['401', 'person', undefined, ['712020:review-bot'], undefined],
+            ['401', 'person', undefined, ['712020:review-bot', '{5c1e1a5e-7f0f-4c3e-9a51-0d4c2d6e1b11}'], undefined],
             ['403', 'agent', '401', undefined, undefined],
             ['404', 'person', '403', ['712020:review-bot'], undefined],
             ['412', 'person', '404', undefined, undefined],
@@ -88,12 +89,13 @@ describe('Bitbucket Cloud review format', () => {
             [414, 'the comment was deleted'],
             [407, 'reply to unknown comment 999'],
             [408, 'lines 400..400 are not in src/app/cart.service.ts'],
+            [416, 'lines 400..400 are not in src/app/cart.service.ts'],
             [410, 'a range from the old side to the new one fits no single-side anchor'],
         ]);
     });
 
     it('passes the contract checker', () => {
-        expect(checkReviewFormat(BITBUCKET_CLOUD_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 4 }])).toEqual([]);
+        expect(checkReviewFormat(BITBUCKET_CLOUD_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 5 }])).toEqual([]);
     });
 
     it('writes viewer threads, listing what Bitbucket Cloud cannot hold', () => {

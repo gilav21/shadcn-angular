@@ -279,7 +279,8 @@ function writeDiscussion(thread: DiffThread, numbers: ReadonlyMap<string, number
  *
  * `write` gives the same shape back; its `dropped` lists what GitLab cannot
  * hold: columns, severity, outdated, replies to a later note, a declined
- * suggestion, an agent's model unless `options.agent` restores it, and note
+ * suggestion, the old side of a thread on unchanged lines (such a line has
+ * both numbers, and reads back on the new side), an agent's model unless `options.agent` restores it, and note
  * ids that are not numbers (renumbered). The discussion id is kept as is.
  */
 export function gitlabReviewFormat(options: GitLabFormatOptions = {}): DiffReviewFormat<readonly GitLabDiscussion[]> {

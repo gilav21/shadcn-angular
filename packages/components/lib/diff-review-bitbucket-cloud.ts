@@ -81,10 +81,11 @@ type AgentOf = (account: BitbucketCloudAccount) => DiffAgentIdentity | undefined
 
 /**
  * `@{account id}`, how Bitbucket Cloud's raw markdown holds a mention. Not in
- * the API description; taken from comments Bitbucket returns.
+ * the API description; taken from comments Bitbucket returns. An account
+ * known only by its `{uuid}` keeps the braces: `@{{uuid}}`.
  */
 export const BITBUCKET_CLOUD_MENTION: DiffMentionSyntax = {
-    pattern: /@\{([^{}\s]+)\}/g,
+    pattern: /@\{(\{[^{}\s]+\}|[^{}\s]+)\}/g,
     write: (id) => `@{${id}}`,
 };
 
@@ -168,7 +169,8 @@ function readComments(data: readonly BitbucketCloudComment[], ctx: DiffReviewCon
         const { anchor, reason } = placement(root.item.inline ?? { path: ctx.path });
         const text = anchor && anchoredText(anchor.side === 'old' ? ctx.oldText : ctx.newText, anchor.startLine, anchor.endLine);
         if (!anchor || text === undefined) {
-            skipped.push({ item: root.item, reason: reason ?? `lines ${anchor?.startLine}..${anchor?.endLine} are not in ${ctx.path}` });
+            const why = reason ?? `lines ${anchor?.startLine}..${anchor?.endLine} are not in ${ctx.path}`;
+            skipped.push(...items.map((link) => ({ item: link.item, reason: why })));
             continue;
         }
         threads.push({

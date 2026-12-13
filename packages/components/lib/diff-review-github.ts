@@ -92,9 +92,9 @@ export interface GitHubFormatOptions {
     readonly agent?: (user: GitHubUser) => DiffAgentIdentity | undefined;
 }
 
-/** `@login`: letters, digits and single hyphens, and an app's `[bot]` suffix. */
+/** `@login`: letters, digits and single hyphens, an Enterprise Managed User's `_shortcode`, and an app's `[bot]` suffix. */
 export const GITHUB_MENTION: DiffMentionSyntax = {
-    pattern: /(?<![\w.+-])@([A-Za-z\d](?:-?[A-Za-z\d])*(?:\[bot\])?)(?![\w/-])/g,
+    pattern: /(?<![\w.+-])@([A-Za-z\d](?:-?[A-Za-z\d])*(?:_[A-Za-z\d]+)?(?:\[bot\])?)(?![\w/-])/g,
     write: (id) => `@${id}`,
 };
 
@@ -215,7 +215,8 @@ function readReview(data: GitHubReview, ctx: DiffReviewContext, agentOf: AgentOf
         const state = states.get(root.id);
         const { reason, text, ...anchor } = placement(root.item, state, ctx);
         if (text === undefined) {
-            skipped.push({ item: root.item, reason: reason ?? 'unanchored' });
+            // The replies go with their first comment: nothing is dropped silently.
+            skipped.push(...items.map((link) => ({ item: link.item, reason: reason ?? 'unanchored' })));
             continue;
         }
         const severity = COPILOT_SEVERITY[root.item.copilot_code_review_severity ?? ''];

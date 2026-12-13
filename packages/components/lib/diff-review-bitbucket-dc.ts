@@ -190,7 +190,8 @@ function readComments(data: readonly BitbucketDcComment[], ctx: DiffReviewContex
         const { anchor, outdated, reason } = placement(root.item.comment.anchor ?? {});
         const text = anchor && anchoredText(anchor.side === 'old' ? ctx.oldText : ctx.newText, anchor.startLine, anchor.endLine);
         if (!anchor || text === undefined) {
-            skipped.push({ item: root.item.comment, reason: reason ?? `lines ${anchor?.startLine}..${anchor?.endLine} are not in ${ctx.path}` });
+            const why = reason ?? `lines ${anchor?.startLine}..${anchor?.endLine} are not in ${ctx.path}`;
+            skipped.push(...items.map((link) => ({ item: link.item.comment, reason: why })));
             continue;
         }
         threads.push({
@@ -225,18 +226,17 @@ function writeAnchor(thread: DiffThread, path: string, unchanged: DiffLinePairs)
 
 /** A thread's messages nested as Bitbucket nests them: each under the message it answers, else under the first. */
 function writeThread(thread: DiffThread, numbers: ReadonlyMap<string, number>, anchor: BitbucketDcAnchor): BitbucketDcComment {
-    const ids = new Set(thread.messages.map((message) => message.id));
-    const rootId = thread.messages[0]?.id;
-    const children = (parent: string): BitbucketDcComment[] =>
-        thread.messages
-            .filter((message) => message.id !== rootId && (ids.has(message.replyTo ?? '') ? message.replyTo : rootId) === parent)
-            .map((message) => ({ ...writeComment(message, numbers), comments: children(message.id) }));
-    const root = thread.messages[0];
+    const { messages } = thread;
+    // Each reply nests under the earlier message it answers, else under the first: a parent always
+    // comes before its child, so a reply to itself or to a later message cannot nest forever.
+    const parents = messages.map((message, i) => (i === 0 ? -1 : Math.max(0, messages.slice(0, i).map((m) => m.id).lastIndexOf(message.replyTo ?? ''))));
+    const children = (parent: number): BitbucketDcComment[] =>
+        messages.flatMap((message, i) => (parents[i] === parent ? [{ ...writeComment(message, numbers), comments: children(i) }] : []));
     return {
-        ...writeComment(root, numbers),
+        ...writeComment(messages[0], numbers),
         anchor,
         threadResolved: thread.state === 'resolved',
-        comments: children(rootId),
+        comments: children(0),
     };
 }
 

@@ -29,7 +29,7 @@ const comment = (fields: Partial<BitbucketDcComment> & Pick<BitbucketDcComment, 
 /** A draft in GitLab's suggestion form: Bitbucket shows the block as code. */
 const DRAFT = 'Draft: maybe both.\n\n```suggestion:-1+0\n    remove(id: string): void {\n```';
 
-/** A real-shaped review: nested replies, a draft, an agent's two suggestions, a resolved removed line, an orphaned comment, and four that cannot be read. */
+/** A real-shaped review: nested replies, a draft, an agent's two suggestions, a resolved removed line, an orphaned comment, and five that cannot be read. */
 const COMMENTS: BitbucketDcComment[] = [
     comment({
         id: 601,
@@ -64,7 +64,7 @@ const COMMENTS: BitbucketDcComment[] = [
     }),
     comment({ id: 620, anchor: anchor({ line: 6, lineType: 'REMOVED', fileType: 'FROM' }), text: '`qty` is unclear.', author: DANA, createdDate: ms(3), threadResolved: true }),
     comment({ id: 630, anchor: anchor({ line: 13, lineType: 'ADDED', fileType: 'TO', orphaned: true }), text: 'Count lines or items?', author: BOT, createdDate: ms(5) }),
-    comment({ id: 640, anchor: anchor({ lineType: 'ADDED', fileType: 'TO' }), text: 'No line.', author: DANA, createdDate: ms(8) }),
+    comment({ id: 640, anchor: anchor({ lineType: 'ADDED', fileType: 'TO' }), text: 'No line.', author: DANA, createdDate: ms(8), comments: [comment({ id: 643, text: 'Which line?', author: BOT, createdDate: ms(9) })] }),
     comment({
         id: 650,
         anchor: anchor({ line: 16, lineType: 'ADDED', fileType: 'TO', multilineMarker: { startLine: 6, startLineType: 'REMOVED' } }),
@@ -102,12 +102,13 @@ describe('Bitbucket Data Center review format', () => {
             [641, 'the comment has no creation time'],
             [642, 'reply to unknown comment 641'],
             [640, 'the comment has no line'],
+            [643, 'the comment has no line'],
             [650, 'a range from the old side to the new one fits no single-side anchor'],
         ]);
     });
 
     it('passes the contract checker', () => {
-        expect(checkReviewFormat(BITBUCKET_DC_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 4 }])).toEqual([]);
+        expect(checkReviewFormat(BITBUCKET_DC_REVIEW_FORMAT, [{ name: 'cart review', data: COMMENTS, ctx: CART_CTX, threads: 4, skipped: 5 }])).toEqual([]);
     });
 
     it('writes viewer threads nested as Bitbucket nests them, listing what it cannot hold', () => {
@@ -132,6 +133,11 @@ describe('Bitbucket Data Center review format', () => {
         // A thread with no message has no comment to post: listed as dropped, not thrown on.
         const empty = BITBUCKET_DC_REVIEW_FORMAT.write!([{ ...VIEWER_THREADS[1], messages: [] }], CART_CTX);
         expect([empty.data, empty.dropped.map((drop) => drop.field)]).toEqual([[], [...DIFF_REVIEW_FIELDS]]);
+        // A reply naming itself (or a later message) as its parent nests under the first message instead.
+        const [first] = VIEWER_THREADS[1].messages;
+        const selfReply = { ...VIEWER_THREADS[1], messages: [first, { ...first, id: 'q-2', body: 'Twice.', replyTo: 'q-2' }] };
+        const [nested] = BITBUCKET_DC_REVIEW_FORMAT.write!([selfReply], CART_CTX).data;
+        expect(nested.comments?.map((reply) => [reply.text, reply.comments])).toEqual([['Twice.\n\n@review-bot', []]]);
     });
 
     it('keeps an agent and its model when the app says which user is which agent', () => {

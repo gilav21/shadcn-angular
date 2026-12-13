@@ -404,6 +404,16 @@ function indentedBlockEnd(lines: readonly string[], start: number): number {
 }
 
 /**
+ * Whether a list goes on past a prose line: a list item starts one, a line
+ * that is not indented after a blank one ends it, and blank or indented lines
+ * leave it as it was.
+ */
+function stillInList(line: string, inList: boolean, afterBlank: boolean): boolean {
+    if (isBlank(line) || isIndented(line)) return inList;
+    return LIST_ITEM.test(line) || (inList && !afterBlank);
+}
+
+/**
  * The markdown with code blocks and code spans blanked: a decorator in code
  * is not a mention. A code block is fenced, or indented after a blank line
  * outside a list (CommonMark 4.4); a code span never crosses a paragraph.
@@ -425,7 +435,7 @@ function proseOnly(markdown: string): string {
             prose.push('');
             i = indentedBlockEnd(lines, i);
         } else {
-            if (!isBlank(line) && !isIndented(line)) inList = LIST_ITEM.test(line) || (inList && !afterBlank);
+            inList = stillInList(line, inList, afterBlank);
             prose.push(line);
             i++;
         }
@@ -450,11 +460,12 @@ export function parseMentions(markdown: string, syntax: DiffMentionSyntax): stri
 /**
  * `body` with every id of `mentions` spelled as the host's @mention text, so
  * the host notifies them (D15). A mention the body already spells is left
- * where it is; the others are added as a last paragraph.
+ * where it is, in any letter case, as the hosts match user names; the others
+ * are added as a last paragraph.
  */
 export function withMentions(body: string, mentions: readonly string[] | undefined, syntax: DiffMentionSyntax): string {
-    const present = new Set(parseMentions(body, syntax));
-    const missing = (mentions ?? []).filter((id) => !present.has(id));
+    const present = new Set(parseMentions(body, syntax).map((id) => id.toLowerCase()));
+    const missing = (mentions ?? []).filter((id) => !present.has(id.toLowerCase()));
     if (missing.length === 0) return body;
     const line = missing.map((id) => syntax.write(id)).join(' ');
     return body === '' ? line : `${body}\n\n${line}`;
