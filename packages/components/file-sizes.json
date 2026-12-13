@@ -3846,8 +3846,8 @@
       "lines": 10
     },
     "menubar/menubar.component.spec.ts": {
-      "bytes": 40328,
-      "lines": 970
+      "bytes": 40822,
+      "lines": 980
     },
     "menubar/menubar.component.ts": {
       "bytes": 3738,
@@ -3858,7 +3858,7 @@
       "lines": 154
     },
     "menubar/sub/menubar-content.component.ts": {
-      "bytes": 5157,
+      "bytes": 5217,
       "lines": 136
     },
     "menubar/sub/menubar-item.component.css": {
@@ -3902,8 +3902,8 @@
       "lines": 9
     },
     "menubar/sub/menubar-trigger.component.ts": {
-      "bytes": 5726,
-      "lines": 171
+      "bytes": 6076,
+      "lines": 176
     },
     "meteors/index.ts": {
       "bytes": 37,
@@ -4674,8 +4674,8 @@
       "lines": 8
     },
     "resizable/resizable.component.spec.ts": {
-      "bytes": 31399,
-      "lines": 686
+      "bytes": 32182,
+      "lines": 700
     },
     "resizable/resizable.component.ts": {
       "bytes": 1190,
@@ -4690,8 +4690,8 @@
       "lines": 156
     },
     "resizable/sub/resizable-handle.component.ts": {
-      "bytes": 16708,
-      "lines": 410
+      "bytes": 16728,
+      "lines": 409
     },
     "resizable/sub/resizable-panel.component.ts": {
       "bytes": 4792,
@@ -7460,12 +7460,12 @@
       "lines": 47
     },
     "menu-keys.spec.ts": {
-      "bytes": 4023,
-      "lines": 102
+      "bytes": 4226,
+      "lines": 106
     },
     "menu-keys.ts": {
-      "bytes": 2997,
-      "lines": 69
+      "bytes": 3289,
+      "lines": 71
     },
     "numeric-step.spec.ts": {
       "bytes": 3328,
