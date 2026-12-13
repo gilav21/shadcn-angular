@@ -201,7 +201,7 @@
       data-slot="diff-viewer-body"
       [class]="bodyClasses()"
       [attr.tabindex]="virtual() || linesScroll() ? null : 0"
-      [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null" [attr.data-rail]="railed() ? '' : null"
+      [attr.aria-label]="linesScroll() ? null : t().changes" [attr.data-virtual]="virtual() ? '' : null" [attr.data-rail]="railed() ? '' : null"
       (pointerdown)="onPointerDown($event)"
       (focusin)="onBodyFocusIn($event)"
       (focusout)="onBodyFocusOut($event)"

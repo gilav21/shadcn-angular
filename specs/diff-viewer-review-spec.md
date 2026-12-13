@@ -1035,3 +1035,30 @@ and fixed; the 2 nits were fixed too:
 Tests: the cases join the rail tests, and the keyboard case is now its own test (the rail test had
 grown past complexity 15). Mutation: 7 mutants, 6 killed. The survivor, the early stop
 without threads, is equivalent: the full pass yields the same empty places.
+
+### 2026-12-13 — review after task 5b, round 3 (implementation agent)
+
+`/code-review high` on 495e2f18 found 4 important issues and 3 nits. Each was checked against the
+code; all were real.
+
+1. The focus-keeping effect touched `document` on the server. Fixed: it does nothing outside a
+   browser.
+2. A selection dragged from the code into the rail took in every line after its start, since the
+   rail follows all the code: the "Comment" button and copy both used it. Fixed: a range with
+   an end in the rail is no code selection: no button, and copy is left to the browser.
+3. A thread or the composer holding focus lost it when the layout moved it between its line and
+   the rail. Fixed: the viewer gives focus back where the element was placed, retrying as
+   navigation does until it is rendered (in a virtual body too).
+4. In a virtual body, the positions remembered for threads outside the rendered window went stale
+   when the lines above them changed height. Fixed: the rail follows the first rendered line and
+   shifts the remembered positions below it by as much as that line moved.
+5. (nit) Measured on every render while threads exist. ⚠️ Left: measuring is a read pass of the
+   rendered threads only; task 11 (performance) owns the budget.
+6. (nit) The ResizeObserver kept removed threads. Fixed: it unobserves the ones that left.
+7. (nit) Beside the rail both the body and the lines were named "Changes". Fixed: only the lines.
+
+Tests: the rail tests cover 2, 3 (inline ⇄ rail, a plain and a virtual body) and 7. Mutation:
+9 mutants, 7 killed (1 after a test was added for the virtual body). ⚠️ The two survivors have no
+browser-leg observer: unobserving a removed thread (only memory), and the anchor shift (needs
+lines above the window to change height after a scroll). The server guard is not reached by the
+browser leg either.

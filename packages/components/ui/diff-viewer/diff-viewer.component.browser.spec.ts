@@ -1057,14 +1057,15 @@ describe('DiffViewerComponent rail (browser)', () => {
 
     /** T-14 */
     it('scrolls long lines sideways beside the rail, from the keyboard too, and keeps focus when the rail falls back inline', async () => {
-        const { fixture, host, root, railed } = await renderRail((setup) =>
+        const { fixture, host, root, row, railed } = await renderRail((setup) =>
             setup.newText.set([...LONG_NEW.slice(0, 11), `export const wide = '${'x'.repeat(300)}';`, ...LONG_NEW.slice(12, 14)].join('\n')),
         );
         const lines = root.querySelector<HTMLElement>('[data-slot="diff-viewer-lines"]');
         if (!lines) throw new Error('no lines');
         // The lines are the scroll region, not the body. Chrome focuses a scroller by itself; other browsers need the tab stop.
         expect([root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('tabindex'), lines.getAttribute('tabindex')]).toEqual([false, '0']);
-        expect([lines.getAttribute('role'), lines.getAttribute('aria-label')]).toEqual(['region', 'Changes']);
+        // One region named "Changes": the lines, not the body around them too.
+        expect([lines.getAttribute('role'), lines.getAttribute('aria-label'), root.querySelector('[data-slot="diff-viewer-body"]')?.getAttribute('aria-label')]).toEqual(['region', 'Changes', null]);
         lines.focus();
         await userEvent.keyboard('{ArrowRight}');
         await expect.poll(() => lines.scrollLeft).toBeGreaterThan(0);
@@ -1074,6 +1075,39 @@ describe('DiffViewerComponent rail (browser)', () => {
         await settle(fixture);
         await settle(fixture);
         expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
+
+        // A thread or a composer moving between its line and the rail keeps focus.
+        const frame = (): HTMLElement | null => root.querySelector('[data-thread="rename"] [data-slot="diff-viewer-thread-frame"]');
+        frame()?.focus();
+        host.width.set(1200);
+        for (let pass = 0; pass < 3; pass++) await settle(fixture);
+        expect([document.activeElement, document.activeElement?.closest('[data-slot="diff-viewer-rail"]') != null]).toEqual([frame(), true]);
+        host.width.set(800);
+        for (let pass = 0; pass < 3; pass++) await settle(fixture);
+        expect([document.activeElement, document.activeElement?.closest('[data-slot="diff-viewer-rail"]')]).toEqual([frame(), null]);
+        row(6)?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-add-comment"]')?.click();
+        for (let pass = 0; pass < 2; pass++) await settle(fixture);
+        host.width.set(1200);
+        for (let pass = 0; pass < 3; pass++) await settle(fixture);
+        expect(document.activeElement?.closest('[data-slot="diff-viewer-rail"] [data-slot="diff-viewer-new-thread"]')).not.toBeNull();
+    });
+
+    /** T-10 beside a rail */
+    it('keeps a selection dragged from the code into the rail from taking in the code after it', async () => {
+        const { fixture, root, row, railed } = await renderRail();
+        const code = row(2)?.querySelector('[data-slot="diff-viewer-cell"][data-new-line="2"] [data-slot="diff-viewer-line"]');
+        const prose = railed('rename')?.querySelector('[data-slot="diff-viewer-thread"] p');
+        if (!code || !prose) throw new Error('not rendered');
+        document.getSelection()?.setBaseAndExtent(...textPoint(code, 4), ...textPoint(prose, 3));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await settle(fixture);
+        expect(root.querySelector('[data-slot="diff-viewer-selection-comment"]')).toBeNull();
+        // Copied as the browser shows it: the viewer does not turn it into code from line 2 to the end.
+        const copied = new DataTransfer();
+        const copy = new ClipboardEvent('copy', { clipboardData: copied, bubbles: true, cancelable: true });
+        code.dispatchEvent(copy);
+        expect(copy.defaultPrevented).toBe(false);
+        document.getSelection()?.removeAllRanges();
     });
 
     /** Press "next thread" `times` times, then wait until thread `id` holds focus. */
@@ -1088,10 +1122,10 @@ describe('DiffViewerComponent rail (browser)', () => {
         const long = Array.from({ length: 1200 }, (...[, i]) => `export const setting${i} = ${i};`);
         const changed = long.map((text, i) => (i === 2 || i === 1099 ? text.replace(';', ' * 2;') : text));
         const replies = ['Why double it?', 'Every caller doubles too.', 'Then the name should say so.', 'Renaming in the next commit.', 'Thanks.'];
-        const { fixture, root, row, railed, marker } = await renderRail((host) => {
-            host.oldText.set(long.join('\n'));
-            host.newText.set(changed.join('\n'));
-            host.threads.set([
+        const { fixture, host, root, row, railed, marker } = await renderRail((setup) => {
+            setup.oldText.set(long.join('\n'));
+            setup.newText.set(changed.join('\n'));
+            setup.threads.set([
                 railThread('near', changed, 3, ['Why double it?']),
                 railThread('tall', changed, 600, replies),
                 railThread('below', changed, 601, ['Same here.']),
@@ -1143,5 +1177,11 @@ describe('DiffViewerComponent rail (browser)', () => {
         await scrollBy(-port.scrollTop);
         for (let pass = 0; pass < 3; pass++) await scrollBy(port.scrollHeight);
         expect(rectOf(railed('end1200')).bottom).toBeLessThanOrEqual(rectOf(port).bottom + 0.5);
+
+        // Falling back inline moves the focused thread into the virtual body: it keeps focus there.
+        railed('end1200')?.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-frame"]')?.focus();
+        host.width.set(800);
+        for (let pass = 0; pass < 4; pass++) await settle(fixture);
+        expect(document.activeElement?.closest('[data-slot="virtual-scroll"] [data-thread="end1200"]')).not.toBeNull();
     });
 });

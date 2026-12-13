@@ -493,26 +493,52 @@ export class DiffViewerComponent implements DiffViewerHost {
             body.removeEventListener('scroll', follow, { capture: true });
             this.railResize?.disconnect();
             this.railResize = null;
+            this.railObserved = new Set();
             this.railPort?.style.removeProperty('padding-block-end');
             this.railPort = null;
         });
     });
+    /** How to give focus back to what `active` is, once the layout has moved it; `null` for nothing of ours. */
+    private focusRestorer(active: Element | null): (() => void) | null {
+        if (!(active instanceof HTMLElement) || !this.element.nativeElement.contains(active)) return null;
+        // A thread moving into the rail is placed a render after it is created: land as navigation does, retrying.
+        const land = (line: string, focus: () => boolean) => () => this.landWhenRendered(++this.navigation, this.lineIndexOf(line), FOCUS_ATTEMPTS, focus, () => true);
+        if (active.closest('[data-slot="diff-viewer-new-thread"]')) return land(NEW_THREAD_LINE, () => this.focusNewThread());
+        const thread = active.closest<HTMLElement>('[data-slot="diff-viewer-thread"]')?.dataset['thread'];
+        if (thread !== undefined) return land(`t:${thread}`, () => this.focusThread(thread));
+        return active.matches(SCROLL_REGION) ? () => this.focusBody() : null;
+    }
     /** Watches the rail's threads for a size change no render follows. */
     private railResize: ResizeObserver | null = null;
+    /** The rail threads {@link railResize} watches. */
+    private railObserved = new Set<HTMLElement>();
+
     /**
-     * Focus stays in the diff when its scroll region moves (the lines, beside a rail, or the body):
-     * the region losing its tab stop would drop focus to the page.
+     * Watch the threads shown now, and only those: one scrolled away would stay observed (and
+     * kept). Each is observed once, since a new observation reports a size, which measures again.
      */
-    protected readonly keepRegionFocus = effect(() => {
+    private observeRail(threads: ReadonlySet<HTMLElement>): void {
+        for (const gone of this.railObserved) if (!threads.has(gone)) this.railResize?.unobserve(gone);
+        for (const thread of threads) if (!this.railObserved.has(thread)) this.railResize?.observe(thread);
+        this.railObserved = new Set(threads);
+    }
+    /**
+     * Focus stays where the reader was when the layout changes: the scroll region moving (the
+     * lines beside a rail, or the body) or a thread moving between the rail and its line would
+     * otherwise drop focus to the page.
+     */
+    protected readonly keepLayoutFocus = effect(() => {
         this.linesScroll();
         this.virtual();
-        // A view effect runs before the view renders the change, so the old region is still focused.
-        const active = document.activeElement;
-        const held = active instanceof HTMLElement && this.element.nativeElement.contains(active) && active.matches(SCROLL_REGION);
-        if (!held) return;
+        this.railed();
+        // Server rendering has no document; there is no focus to keep there.
+        if (!this.browser) return;
+        // A view effect runs before the view renders the change, so what held focus is still there to ask.
+        const restore = this.focusRestorer(document.activeElement);
+        if (!restore) return;
         afterNextRender(
             () => {
-                if (document.activeElement === null || document.activeElement === document.body) this.focusBody();
+                if (document.activeElement === null || document.activeElement === document.body) restore();
             },
             { injector: this.injector },
         );
@@ -1039,6 +1065,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!ranges.some((range) => range.intersectsNode(body))) return null;
         // A stranded end would silently shrink the anchor to the rows the range still covers.
         if (ranges.some((range) => stranded(range.startContainer) || stranded(range.endContainer))) return null;
+        // An end dragged into the rail, which follows all the code, would take in every line after the start.
+        if (ranges.some((range) => inRail(range.startContainer) || inRail(range.endContainer))) return null;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const range = selectionAnchor(ranges, body, column, (side, line) => this.lineText(side, line));
         const place = range ? buttonPlace(body, ranges) : null;
@@ -1354,6 +1382,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         // copy either as the browser would.
         if (!ranges.every((range) => body.contains(range.commonAncestorContainer))) return;
         if (ranges.some((range) => inThread(range.commonAncestorContainer))) return;
+        // One end in the rail spans all the code after the other: copy what the browser shows selected.
+        if (ranges.some((range) => inRail(range.startContainer) || inRail(range.endContainer))) return;
         const column = this.effectiveMode() === 'split' ? selectionColumn(selection.anchorNode, body.dataset['selectSide']) : null;
         const text = selectedCode(ranges, body, column);
         if (text === null) return;
@@ -1659,11 +1689,12 @@ export class DiffViewerComponent implements DiffViewerHost {
             return;
         }
         const seen = this.railMemory();
+        const origin = track.getBoundingClientRect().top;
         // Within the code only: a thread's markdown may hold rows of a diff of its own.
         const lines = elementsBy(code, '[data-slot="diff-viewer-row"], [data-slot="diff-viewer-collapsed"]', 'line');
         const threads = elementsBy(track, '[data-slot="diff-viewer-rail-thread"]', 'railLine');
-        for (const thread of threads.values()) this.railResize?.observe(thread);
-        const origin = track.getBoundingClientRect().top;
+        this.observeRail(new Set(threads.values()));
+        this.followRailAnchor(lines, origin, seen);
         const measured = entries.map((entry): RailMeasure => {
             const line = lines.get(entry.row);
             const known = seen.get(entry.line.id);
@@ -1679,6 +1710,24 @@ export class DiffViewerComponent implements DiffViewerHost {
         this.railExtent.set(Math.ceil(floor));
         this.railRoom = this.railPort?.firstElementChild instanceof HTMLElement ? this.railPort.firstElementChild.offsetHeight : 0;
     }
+
+    /**
+     * Keep remembered places true when a virtual body moves its rendered lines: re-measuring rows
+     * above them (estimated until rendered) shifts those lines, and everything below them, alike.
+     * Remembered places below the first line seen last time move with it; those above stay.
+     */
+    private followRailAnchor(lines: ReadonlyMap<string, HTMLElement>, origin: number, seen: Map<string, { want: number; height: number }>): void {
+        const before = this.railAnchor;
+        const [first] = lines;
+        this.railAnchor = first ? { id: first[0], want: first[1].getBoundingClientRect().top - origin } : null;
+        const now = before ? lines.get(before.id) : undefined;
+        if (!before || !now) return;
+        const shift = now.getBoundingClientRect().top - origin - before.want;
+        if (Math.abs(shift) < 0.5) return;
+        for (const [id, place] of seen) if (place.want > before.want) seen.set(id, { ...place, want: place.want + shift });
+    }
+    /** The first rendered line at the last measure, and where it was. */
+    private railAnchor: { readonly id: string; readonly want: number } | null = null;
 
     /** The element holding the body's lines: the virtual scroller, or the lines' grid; never anything inside the rail. */
     private railCode(): HTMLElement | null {
@@ -2080,6 +2129,12 @@ function columnAt(body: HTMLElement, x: number): 'old' | 'new' | undefined {
 function stranded(node: Node): boolean {
     const element = node instanceof Element ? node : node.parentElement;
     return element?.closest('[data-slot="virtual-scroll"]') != null && element.closest('.virtual-item') === null;
+}
+
+/** A node inside the rail beside the code. */
+function inRail(node: Node): boolean {
+    const element = node instanceof Element ? node : node.parentElement;
+    return element?.closest('[data-slot="diff-viewer-rail"]') != null;
 }
 
 /** A node inside a review thread, whose text is a conversation, not code. */
