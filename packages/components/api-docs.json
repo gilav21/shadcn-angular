@@ -6517,6 +6517,59 @@
       "methods": []
     },
     {
+      "name": "DiffViewerCustomThreadStoryComponent",
+      "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
+      "kind": "component",
+      "selector": "diff-viewer-custom-thread-story",
+      "description": "The same app, rendering every thread and avatar its own way: custom mode (UC-17).",
+      "projectsContent": false,
+      "inputs": [
+        {
+          "name": "autoInlineBelow",
+          "type": "number",
+          "description": "",
+          "default": "900"
+        },
+        {
+          "name": "commentable",
+          "type": "boolean",
+          "description": "",
+          "default": "true"
+        },
+        {
+          "name": "layout",
+          "type": "\"inline\" | \"rail\"",
+          "description": "",
+          "default": "'inline'"
+        },
+        {
+          "name": "locale",
+          "type": "string",
+          "description": "",
+          "default": "'en'"
+        },
+        {
+          "name": "mode",
+          "type": "\"split\" | \"unified\"",
+          "description": "",
+          "default": "'unified'"
+        }
+      ],
+      "outputs": [],
+      "methods": []
+    },
+    {
+      "name": "DiffViewerGitHubStoryComponent",
+      "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
+      "kind": "component",
+      "selector": "diff-viewer-github-story",
+      "description": "",
+      "projectsContent": false,
+      "inputs": [],
+      "outputs": [],
+      "methods": []
+    },
+    {
       "name": "DiffViewerReviewStoryComponent",
       "file": "packages/components/ui/diff-viewer/diff-viewer.stories.ts",
       "kind": "component",
