@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 import { FileViewerComponent } from './file-viewer.component';
 
@@ -96,6 +96,59 @@ describe('FileViewerComponent toolbar (browser)', () => {
 
         expect(fine.map((r) => [r.width, r.height])).toEqual(new Array(5).fill([28, 28]));
         for (const r of coarse) {
+            expect(r.width).toBeGreaterThanOrEqual(44);
+            expect(r.height).toBeGreaterThanOrEqual(44);
+        }
+    });
+});
+
+describe('FileViewerComponent markdown (browser)', () => {
+    afterEach(() => emulateTouch(false));
+
+    async function openMarkdown(markdown: string): Promise<HTMLElement> {
+        const fixture = TestBed.createComponent(FileViewerComponent);
+        fixture.componentRef.setInput('markdownRenderer', () => import('../rich-text-view').then(m => m.RichTextViewComponent));
+        fixture.componentRef.setInput('file', new File([markdown], 'CONTRIBUTING.md'));
+        fixture.detectChanges();
+        const el: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(el.querySelector('[data-slot="rich-text-view"]')).not.toBeNull();
+        });
+        return el;
+    }
+
+    it('renders untrusted markdown through the sanitizer: no script, no javascript: link, no handler', async () => {
+        const probe = globalThis as { pwned?: boolean };
+        const el = await openMarkdown([
+            '# Contributing',
+            '',
+            '<script>globalThis.pwned = true</script>',
+            '',
+            'Read the [guide](javascript:globalThis.pwned=true) first.',
+            '',
+            '<img src="missing.png" onerror="globalThis.pwned = true">',
+        ].join('\n'));
+        const view = el.querySelector('[data-slot="rich-text-view"]')!;
+        // Give an error handler that slipped through the chance to fire.
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        expect(view.querySelector('h1')?.textContent).toBe('Contributing');
+        expect(view.textContent).toContain('guide');
+        expect(view.querySelector('script')).toBeNull();
+        expect(Array.from(view.querySelectorAll('a')).filter(a => /^\s*javascript:/i.test(a.getAttribute('href') ?? ''))).toEqual([]);
+        expect(view.querySelector('[onerror]')).toBeNull();
+        expect(probe.pwned).toBeUndefined();
+    });
+
+    /** WCAG 2.5.8, as for the rest of the toolbar. */
+    it('grows the Rendered / Text items to 44x44 touch targets on a coarse pointer', async () => {
+        await emulateTouch(true);
+        const el = await openMarkdown('# Title\n');
+        const items = Array.from(el.querySelectorAll('[data-slot="file-viewer-markdown-view"] button'));
+
+        expect(items.map(b => b.textContent?.trim())).toEqual(['Rendered', 'Text']);
+        for (const r of items.map(b => b.getBoundingClientRect())) {
             expect(r.width).toBeGreaterThanOrEqual(44);
             expect(r.height).toBeGreaterThanOrEqual(44);
         }

@@ -2,14 +2,22 @@
   @if (hasCustomContent()) {
     <ng-content />
   } @else {
-    <div [attr.data-slot]="'file-viewer-toolbar'" class="flex items-center justify-between gap-2 border-b bg-muted/30 px-3 py-2 text-sm" [attr.dir]="dir()">
+    <div [attr.data-slot]="'file-viewer-toolbar'" class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-3 py-2 text-sm" [attr.dir]="dir()">
       <div class="flex items-center gap-2 min-w-0">
         <span class="truncate font-medium">{{ displayFilename() }}</span>
         @if (detectedType() && detectedType() !== 'unknown') {
           <span class="text-muted-foreground text-xs uppercase">{{ detectedType() }}</span>
         }
       </div>
-      <div class="flex items-center gap-1 shrink-0">
+      <div class="flex flex-wrap items-center gap-1 shrink-0">
+        @if (showMarkdownToggle()) {
+          <fieldset data-slot="file-viewer-markdown-view" class="min-w-0" [attr.aria-label]="t().markdownView">
+            <ui-toggle-group type="single" variant="outline" size="sm" [value]="markdownView()" (valueChange)="onMarkdownViewToggle($event)">
+              <ui-toggle-group-item value="rendered" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">{{ t().markdownRendered }}</ui-toggle-group-item>
+              <ui-toggle-group-item value="text" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11">{{ t().markdownText }}</ui-toggle-group-item>
+            </ui-toggle-group>
+          </fieldset>
+        }
         @if (isPaginated()) {
           <button type="button" class="inline-flex items-center justify-center h-7 w-7 pointer-coarse:size-11 rounded hover:bg-muted disabled:opacity-50"
                   [attr.aria-label]="t().previousPage"
@@ -174,10 +182,17 @@
               </div>
             }
             @case ('text') {
-              <div class="p-4 overflow-auto font-mono text-sm"
-                   [style.zoom]="currentZoom()">
-                <pre class="whitespace-pre-wrap break-words">{{ textContent() }}</pre>
-              </div>
+              @if (showRenderedMarkdown()) {
+                <div class="p-4 max-w-4xl mx-auto" data-slot="file-viewer-markdown"
+                     [style.zoom]="currentZoom()">
+                  <ng-container *ngComponentOutlet="markdownComponent(); inputs: { value: textContent() }" />
+                </div>
+              } @else {
+                <div class="p-4 overflow-auto font-mono text-sm"
+                     [style.zoom]="currentZoom()">
+                  <pre class="whitespace-pre-wrap break-words">{{ textContent() }}</pre>
+                </div>
+              }
             }
             @case ('video') {
               <div class="flex items-center justify-center p-4 h-full">

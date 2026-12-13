@@ -1618,7 +1618,14 @@
       "file-viewer/index.ts"
     ],
     "dependencies": [
-      "spinner"
+      "spinner",
+      "toggle-group"
+    ],
+    "optionalDependencies": [
+      {
+        "name": "rich-text-view",
+        "description": "Renders markdown files (pass it as markdownRenderer) with a Rendered / Text toggle"
+      }
     ],
     "testFiles": [
       "file-viewer/file-viewer.component.spec.ts",
@@ -6942,7 +6949,6 @@
       "validation"
     ],
     "files": [
-      "form-renderer/index.ts",
       "form-renderer/form-renderer.bindings.ts",
       "form-renderer/form-renderer.component.css",
       "form-renderer/form-renderer.component.html",
@@ -6950,6 +6956,7 @@
       "form-renderer/form-renderer.context.ts",
       "form-renderer/form-renderer.directives.ts",
       "form-renderer/form-renderer.locales.ts",
+      "form-renderer/index.ts",
       "form-renderer/sub/form-renderer-actions.component.ts",
       "form-renderer/sub/form-renderer-field.component.css",
       "form-renderer/sub/form-renderer-field.component.html",

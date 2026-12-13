@@ -2684,10 +2684,10 @@ In-browser viewer rendering PDF, DOCX, XLSX, images, and other documents.
 - Import: `import { FileViewerComponent } from '@/components/ui/file-viewer';`
 - Selector: `ui-file-viewer`
 - Category: media
-- Depends on: `spinner`
+- Depends on: `spinner`, `toggle-group`
 - npm dependencies: none
-- Inputs: `class: string = ''`, `file: File | Blob | null = null`, `filename: string = ''`, `height: string = '600px'`, `locale: LocaleInput<FileViewerLocale>`, `page: number = 1`, `src: string = ''`, `type: FileViewerType | '' = ''`, `zoom: number = 1`
-- Outputs: `loaded: FileViewerLoadedEvent`, `loadError: FileViewerErrorEvent`, `pageChange: number`, `zoomChange: number`
+- Inputs: `class: string = ''`, `file: File | Blob | null = null`, `filename: string = ''`, `height: string = '600px'`, `locale: LocaleInput<FileViewerLocale>`, `markdownRenderer: FileViewerMarkdownRenderer | null = null`, `markdownView: FileViewerMarkdownView = 'rendered'`, `page: number = 1`, `src: string = ''`, `type: FileViewerType | '' = ''`, `zoom: number = 1`
+- Outputs: `loaded: FileViewerLoadedEvent`, `loadError: FileViewerErrorEvent`, `markdownView: FileViewerMarkdownView`, `pageChange: number`, `zoomChange: number`
 
 ```html
 <ui-file-viewer>Content</ui-file-viewer>
