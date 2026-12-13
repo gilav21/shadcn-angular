@@ -641,9 +641,17 @@ describe('DiffViewerComponent new threads (browser)', () => {
         await settle(fixture);
         const moved = textBefore - end();
         expect(moved).toBeGreaterThan(0);
-        expect(Math.abs(buttonBefore - rectOf(root.querySelector('[data-slot="diff-viewer-selection-comment"] button')).top - moved)).toBeLessThanOrEqual(1);
+        const shown = (): HTMLButtonElement | null => root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-selection-comment"] button');
+        expect(Math.abs(buttonBefore - rectOf(shown()).top - moved)).toBeLessThanOrEqual(1);
+        // Scrolled off the screen while the diff still shows, the button goes; scrolled back, it comes back.
+        scrollBy(0, end() + 8);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await settle(fixture);
+        expect([rectOf(root.querySelector('[data-slot="diff-viewer-body"]')).bottom > 0, shown()]).toEqual([true, null]);
         scrollTo(0, 0);
-        expect(await post(button, 'Rename both?')).toEqual({ side: 'new', startLine: 2, endLine: 3, startColumn: 13, endColumn: 12, text: `${LONG_NEW[1]}\n${LONG_NEW[2]}` });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await settle(fixture);
+        expect(await post(shown(), 'Rename both?')).toEqual({ side: 'new', startLine: 2, endLine: 3, startColumn: 13, endColumn: 12, text: `${LONG_NEW[1]}\n${LONG_NEW[2]}` });
         expect(document.getSelection()?.isCollapsed).toBe(true);
 
         // Whole lines carry no columns.
@@ -779,6 +787,8 @@ describe('DiffViewerComponent new threads (browser)', () => {
         await userEvent.hover(line('new', 4));
         expect(shows(4)).toBe('visible');
         expect([rectOf(plusOf(4)).width, rectOf(plusOf(4)).height]).toEqual([20, 20]);
+        // Not text: a selection over the row copies no "+".
+        expect(getComputedStyle(plusOf(4) as HTMLElement).userSelect).toBe('none');
         await userEvent.unhover(line('new', 4));
         // A mouse release chooses no row: the "+" is the pointer's to show.
         line('new', 3).dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse' }));
@@ -811,7 +821,14 @@ describe('DiffViewerComponent new threads (browser)', () => {
         root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next"] button')?.click();
         await settle(fixture);
         const current = line('old', 2).closest('[data-slot="diff-viewer-cell"]')?.querySelector('[data-slot="diff-viewer-add-comment"]');
-        expect(current && getComputedStyle(current).visibility).toBe('hidden');
+        if (!(current instanceof HTMLElement)) throw new Error('no current "+"');
+        // A finger cannot hit it over the text, but the keyboard still reaches it, and then it shows.
+        const middle = (): [number, number] => [rectOf(current).left + rectOf(current).width / 2, rectOf(current).top + rectOf(current).height / 2];
+        expect(document.elementFromPoint(...middle())).not.toBe(current);
+        current.focus();
+        await settle(fixture);
+        expect([current.matches(':focus-visible'), document.elementFromPoint(...middle())]).toEqual([true, current]);
+        current.blur();
         // Long-press selects a word: the "Comment" beside it takes a finger too.
         const comment = rectOf(await select(line('new', 3), 7, line('new', 3), 12));
         expect(Math.min(comment.width, comment.height)).toBeGreaterThanOrEqual(44);
@@ -851,6 +868,8 @@ describe('DiffViewerComponent new threads (browser)', () => {
         expect(root.querySelector('[data-slot="diff-viewer-selection-comment"]')).toBeNull();
         port?.scrollTo({ top: 0 });
         for (let frame = 0; frame < 3; frame++) await settle(fixture);
+        // Scrolled back into view, the same selection has its button again.
+        expect(root.querySelector('[data-slot="diff-viewer-selection-comment"]')).not.toBeNull();
 
         expect(await select(line('new', 3), 5, line('new', 20), 6)).not.toBeNull();
         // Far enough that row 3 is recycled, near enough that the selection's end still shows.

@@ -82,6 +82,7 @@
     font-weight: 600;
     line-height: 1;
     cursor: pointer;
+    user-select: none;
     visibility: hidden;
 }
 
@@ -123,9 +124,12 @@
  * column's text, so it sits over the start of its own line (a tap, not a drag, reaches it).
  */
 @media (pointer: coarse) {
-    /* Only a row the reader tapped: a finger's "+" covers its line start and the line below. */
-    :host([data-current]:not([data-armed])) .diff-add-comment {
-        visibility: hidden;
+    /*
+     * Only a row the reader tapped: a finger's "+" covers its line start and the line below. The
+     * current change's "+" stays in the tab order for a keyboard, clipped away until it has focus.
+     */
+    :host([data-current]:not([data-armed])) .diff-add-comment:not(:focus-visible) {
+        clip-path: inset(50%);
     }
 
     .diff-add-comment {

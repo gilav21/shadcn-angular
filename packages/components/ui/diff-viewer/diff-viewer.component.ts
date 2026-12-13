@@ -151,9 +151,6 @@ const COPIED_MS = 2000;
     host: {
         class: 'block',
         '(keydown)': 'onKeydown($event)',
-        '(document:selectionchange)': 'onSelectionChange()',
-        '(document:pointerup)': 'onPointerRelease()',
-        '(document:pointercancel)': 'onPointerRelease()',
     },
 })
 export class DiffViewerComponent implements DiffViewerHost {
@@ -346,7 +343,7 @@ export class DiffViewerComponent implements DiffViewerHost {
             const index = this.rowsByLine();
             const pinned = new Set<number>();
             // A thread being started keeps its lines showing too, wherever the app opened it.
-            const fresh = this.openNewThread()?.thread;
+            const fresh = this.newThread()?.thread;
             for (const thread of fresh ? [...this.shownThreads(), fresh] : this.shownThreads()) {
                 const rows = anchorRows(index, thread.anchor);
                 if (rows) for (let row = rows.start; row <= rows.end; row++) pinned.add(row);
@@ -385,7 +382,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         const index = this.rowsByLine();
         const byRow = new Map<number, DiffRowThread[]>();
         // A new thread's composer follows the threads already on its line.
-        const fresh = this.openNewThread();
+        const fresh = this.newThread();
         const threads = fresh ? [...this.shownThreads(), fresh.thread] : this.shownThreads();
         for (const thread of threads) {
             const row = threadRow(index, rows.length, thread.anchor);
@@ -411,7 +408,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** The mark of every anchored line, keyed by row and side. */
     protected readonly threadMarks = computed(() => {
         // The lines a new thread is being written on are marked as a thread's are.
-        const fresh = this.openNewThread()?.thread;
+        const fresh = this.newThread()?.thread;
         return lineMarks(this.rowsByLine(), fresh ? [...this.shownThreads(), fresh] : this.shownThreads());
     });
     /** The thread marks of each rendered code line, keyed by line id; only lines a thread points at. */
@@ -752,15 +749,15 @@ export class DiffViewerComponent implements DiffViewerHost {
     /** A thread's open composers, kept here because a virtualized thread is destroyed when it scrolls away. */
     protected readonly drafts = new Map<string, DiffThreadDraft>();
 
-    /** The thread being started: where it points, and the stand-in that places its composer. Gone with a new diff. */
-    protected readonly newThread = linkedSignal<readonly DiffRow[], NewThread | null>({ source: this.rows, computation: () => null });
-    /** The thread being started while the reader may write: revoking writing hides it, and posting could not succeed. */
-    protected readonly openNewThread = computed(() => (this.canWrite() ? this.newThread() : null));
-    /** The new thread's text, kept while its composer scrolls out of a virtualized body and back; gone with a new diff. */
-    protected readonly newThreadText = linkedSignal<readonly DiffRow[], string>({ source: this.rows, computation: () => '' });
+    /** What a thread being started lives on: a new diff, or writing revoked (a post could not succeed), drops it. */
+    private readonly newThreadGround = computed(() => ({ rows: this.rows(), write: this.canWrite() }));
+    /** The thread being started: where it points, and the stand-in that places its composer. */
+    protected readonly newThread = linkedSignal<unknown, NewThread | null>({ source: this.newThreadGround, computation: () => null });
+    /** The new thread's text, kept while its composer scrolls out of a virtualized body and back; dropped with the thread. */
+    protected readonly newThreadText = linkedSignal<unknown, string>({ source: this.newThreadGround, computation: () => '' });
     /** Where the new thread points, for its composer's name: "New comment on new lines 8–10". */
     protected readonly newThreadLabel = computed(() => {
-        const anchor = this.openNewThread()?.anchor;
+        const anchor = this.newThread()?.anchor;
         if (!anchor) return '';
         const t = this.t();
         return interpolate(t.newThreadOn, { lines: anchorLabel(t, anchor) });
@@ -776,20 +773,35 @@ export class DiffViewerComponent implements DiffViewerHost {
         // Optional call: jsdom, where a consumer's tests run, has no popover API.
         if (popover?.isConnected && !popover.matches(':popover-open')) popover.showPopover?.();
     });
-    /** While the selection's button shows, a scroll anywhere moves it with the text. */
-    protected readonly followSelection = effect((onCleanup) => {
-        if (!this.selectionComment()) return;
-        const follow = (): void => this.onSelectionChange();
-        document.addEventListener('scroll', follow, { capture: true, passive: true });
-        onCleanup(() => document.removeEventListener('scroll', follow, { capture: true }));
+/**
+     * While the reader may write, the document's selection, presses and scrolls decide the
+     * selection's button: a scroll moves it with the text, and brings it back with the text.
+     * Listened to by hand, not as host listeners, so that a caret moving in another part of the
+     * page renders nothing here unless the button changes.
+     */
+    protected readonly watchSelection = effect((onCleanup) => {
+        if (!this.canWrite()) return;
+        const check = (): void => this.onSelectionChange();
+        const release = (): void => this.onPointerRelease();
+        document.addEventListener('selectionchange', check);
+        document.addEventListener('scroll', check, { capture: true, passive: true });
+        document.addEventListener('pointerup', release);
+        document.addEventListener('pointercancel', release);
+        onCleanup(() => {
+            document.removeEventListener('selectionchange', check);
+            document.removeEventListener('scroll', check, { capture: true });
+            document.removeEventListener('pointerup', release);
+            document.removeEventListener('pointercancel', release);
+            this.selectionComment.set(null);
+        });
     });
 
     /**
-     * While the selection's button shows, each render checks it again: a virtual body that
-     * recycles the row a selection ends in moves that end without a selectionchange.
+     * While text is selected, each render checks the button again: a virtual body that recycles
+     * the row a selection ends in moves that end without a selectionchange.
      */
     protected readonly recheckSelection = afterEveryRender(() => {
-        if (untracked(this.selectionComment)) this.onSelectionChange();
+        if (untracked(this.canWrite) && document.getSelection()?.isCollapsed === false) this.onSelectionChange();
     });
 
     /**
@@ -826,7 +838,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Post the new thread: the app adds it to `[threads]`; agents it mentions are asked to answer. */
     protected createThread(submit: DiffComposerSubmit): void {
-        const fresh = this.openNewThread();
+        const fresh = this.newThread();
         const message = fresh ? this.draftMessage(submit.body, { mentions: submit.mentions }) : null;
         if (!fresh || !message) return;
         this.threadCreate.emit({ anchor: fresh.anchor, message });
@@ -847,10 +859,12 @@ export class DiffViewerComponent implements DiffViewerHost {
      * revoked), focus goes back to the body: the reader keeps their place in the diff.
      */
     protected readonly keepComposerFocus = effect(() => {
-        const open = this.openNewThread() !== null;
+        const open = this.newThread() !== null;
         const closed = this.composerOpen && !open;
         this.composerOpen = open;
-        if (!closed) return;
+        // A view effect runs before the view renders the change, so the composer is still there to ask.
+        const held = this.element.nativeElement.querySelector('[data-slot="diff-viewer-new-thread"]')?.contains(document.activeElement);
+        if (!closed || !held) return;
         afterNextRender(
             () => {
                 if (document.activeElement === null || document.activeElement === document.body) this.focusBody();
@@ -869,9 +883,9 @@ export class DiffViewerComponent implements DiffViewerHost {
     }
 
     /** Show the "Comment" button beside a selection of code the reader may comment on, else hide it. */
-    protected onSelectionChange(): void {
+    private onSelectionChange(): void {
         // Not while a press is held: mid-drag the button would land under the pointer.
-        const found = this.canWrite() && !this.pointerHeld ? this.selectedRange() : null;
+        const found = this.pointerHeld ? null : this.selectedRange();
         const current = this.selectionComment();
         // Unchanged (a drag over the same text, or a selection elsewhere on the page): nothing to render.
         if (JSON.stringify(found) === JSON.stringify(current)) return;
@@ -903,7 +917,7 @@ export class DiffViewerComponent implements DiffViewerHost {
     private pointerHeld = false;
 
     /** The press ended: a selection made by dragging is final, so its button may show. */
-    protected onPointerRelease(): void {
+    private onPointerRelease(): void {
         if (!this.pointerHeld) return;
         this.pointerHeld = false;
         this.onSelectionChange();
@@ -1425,7 +1439,7 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!thread || !this.threadsNavigable()) return;
         this.currentThread.set(this.hold(thread));
         this.status.set(threadAnnouncement(this.t(), thread, index, order.length));
-        const lineIndex = this.lines().findIndex((line) => line.type === 'thread' && line.thread.id === thread.id);
+        const lineIndex = this.lines().findIndex((line) => line.id === `t:${thread.id}`);
         this.landWhenRendered(++this.navigation, lineIndex, FOCUS_ATTEMPTS, () => this.focusThread(thread.id), () => this.currentThread()?.thread.id === thread.id);
     }
 
@@ -1487,7 +1501,7 @@ export class DiffViewerComponent implements DiffViewerHost {
 
     /** Focus the body's scroll region, where the keyboard reads the diff from. */
     private focusBody(): void {
-        this.element.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]')?.focus();
+        this.element.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"], [data-slot="diff-viewer-body"][tabindex]')?.focus({ preventScroll: true });
     }
 
     /** Focus a thread's region and bring it into view; `false` when it is not rendered yet. */
@@ -1630,7 +1644,7 @@ interface SelectionComment {
 
 /**
  * Where the selection's button goes: just below the end of the selection, kept on screen. `null`
- * when that end is out of the body's view (scrolled away inside it), or the browser cannot
+ * when that end is out of the body's view or off the screen, or the browser cannot
  * measure a range (jsdom, where a consumer's tests run).
  */
 function buttonPlace(body: HTMLElement, ranges: readonly Range[]): Pick<SelectionComment, 'top' | 'left' | 'rtl'> | null {
@@ -1638,7 +1652,7 @@ function buttonPlace(body: HTMLElement, ranges: readonly Range[]): Pick<Selectio
     const rect = rects?.item(rects.length - 1);
     if (!rect) return null;
     const view = (body.querySelector('[data-slot="virtual-scroll"]') ?? body).getBoundingClientRect();
-    if (rect.bottom < view.top || rect.top > view.bottom) return null;
+    if (rect.bottom < Math.max(view.top, 0) || rect.top > Math.min(view.bottom, globalThis.innerHeight)) return null;
     const rtl = getComputedStyle(body).direction === 'rtl';
     // The button is about 6rem wide and 2.75rem tall, and sits after the selection's end.
     const left = rtl ? Math.max(rect.left, SELECTION_BUTTON_ROOM) : Math.min(rect.right, globalThis.innerWidth - SELECTION_BUTTON_ROOM);

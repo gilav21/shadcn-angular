@@ -907,3 +907,39 @@ Tests: no test added; the cases join the existing selection, touch and new-threa
 selection, an end on a change bar in a virtual body, out of view, near the bottom, long-press,
 coarse current row, revoked writing). Mutation: 13 mutants, 13 killed (two survived the first
 pass and were killed by the change-bar end and the near-bottom case).
+
+### 2026-12-13 — review after task 6, round 3 (implementation agent)
+
+`/code-review high` on 1cccaf76 found 9 issues. All were checked against the code. 8 were
+fixed in full and 1 in part:
+
+1. A composer leaving (new diff, writing revoked) took focus to the body, and scrolled the page
+   to it, even when the reader had moved elsewhere. Fixed: focus moves only when the composer
+   held it (a view effect asks before the composer goes), and without scrolling.
+2. Once the selection's button hid (its end scrolled out of view), it never came back for the
+   same selection; a non-virtual body scrolled below the fold pinned it to the screen edge.
+   Fixed: while the reader may write, scrolls and renders check any selection, and an end off
+   the screen hides the button.
+3. Keyboard: on a coarse pointer the current change's "+" was hidden and so not focusable.
+   Fixed: it is clipped away from a finger but stays in the tab order, showing on focus.
+   ⚠️ Left: the keyboard still reaches only the current change's "+"; a cursor over any line is
+   the F2 line-selection model, out of scope here.
+4. Revoking writing only hid a thread being started; granting it again brought back its stale
+   text. Fixed: revoking writing drops the thread and its text.
+5. Navigation found a thread's line by thread id, which an app's thread named `new-thread`
+   shared with the composer's stand-in. Fixed: matched by line id.
+6. The "+" could be copied with the code. Fixed: `user-select: none`.
+7. Document `selectionchange`/`pointerup` were host listeners, so every caret move anywhere
+   rendered every viewer. Fixed: listened to by hand only while the reader may write; a render
+   happens only when the button changes.
+8. `startThread` passed columns through unchecked. Fixed: columns past a line's end, negative,
+   or a reversed span on one line open nothing.
+9. Hebrew (and Arabic) names of the selection's button did not contain its visible label
+   (WCAG 2.5.3). Fixed.
+
+Tests: no test added; the cases join the existing ones (focus left elsewhere, revoke and
+grant, a thread id of `new-thread` in a virtual body, bad columns, an empty line, the button
+returning on scroll, off-screen in a non-virtual body, the coarse current "+" hit-tested and
+focused, `user-select`). Mutation: 14 mutants, 12 killed. Survivors: re-checking on render
+only while the button shows (equivalent here: the scroll listener brings it back) and focus
+without `preventScroll` (Chrome does not scroll to a body already on screen).

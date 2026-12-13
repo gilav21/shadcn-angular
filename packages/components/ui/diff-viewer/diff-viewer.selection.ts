@@ -104,5 +104,18 @@ export function anchorOf(rows: readonly DiffRow[], range: DiffAnchorRange): Diff
         if (number !== undefined && number >= range.startLine && number <= range.endLine && text !== undefined) lines.push(text);
     }
     if (range.endLine < range.startLine || lines.length !== range.endLine - range.startLine + 1) return null;
-    return { ...range, text: lines.join('\n') };
+    return columnsFit(range, lines) ? { ...range, text: lines.join('\n') } : null;
+}
+
+/** `range`'s columns fall inside its first and last lines, and on one line the start comes before the end. */
+function columnsFit(range: DiffAnchorRange, lines: readonly string[]): boolean {
+    if (range.startColumn === undefined && range.endColumn === undefined) return true;
+    const last = lines.at(-1)?.length ?? 0;
+    const { startColumn = 0, endColumn = last } = range;
+    const inside = within(startColumn, lines[0]?.length ?? 0) && within(endColumn, last);
+    return inside && (range.startLine < range.endLine || startColumn < endColumn);
+}
+
+function within(column: number, length: number): boolean {
+    return column >= 0 && column <= length;
 }

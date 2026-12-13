@@ -784,10 +784,23 @@ describe('DiffViewerComponent new threads', () => {
         await settled(fixture);
         expect(composer(root)?.querySelector('textarea')?.value).toBe('');
 
-        // Writing revoked (the session ended): a post could not succeed, so the composer goes.
+        // A composer the reader left keeps nothing of focus: its going moves focus nowhere.
+        const second = composer(root)?.querySelector('textarea');
+        if (!second) throw new Error('no composer');
+        second.value = 'Half a thought';
+        second.dispatchEvent(new Event('input'));
+        second.blur();
+        // Writing revoked (the session ended): a post could not succeed, so the composer and its text go.
         fixture.componentInstance.commentable.set(false);
         await settled(fixture);
         expect(composer(root)).toBeNull();
+        expect(document.activeElement).toBe(document.body);
+        fixture.componentInstance.commentable.set(true);
+        await settled(fixture);
+        expect(composer(root)).toBeNull();
+        plus(root, 'new', 14)?.click();
+        await settled(fixture);
+        expect(composer(root)?.querySelector('textarea')?.value).toBe('');
     });
 
     it('keeps a thread being started out of thread navigation, opens folded lines for it, and lets the keyboard reach the "+" of the current change', async () => {
@@ -799,6 +812,10 @@ describe('DiffViewerComponent new threads', () => {
         await settled(fixture);
         expect(root.querySelector('[data-slot="diff-viewer-cell"][data-new-line="1"]')).not.toBeNull();
         expect(composer(root)?.previousElementSibling).toBeNull();
+        // An empty line is a whole line too.
+        viewer.startThread({ side: 'new', startLine: 12, endLine: 12 });
+        await settled(fixture);
+        expect(composer(root)?.getAttribute('aria-label')).toBe('New comment on new line 12');
         // A folded file unfolds for it, and its field takes focus.
         press(fixture, root, 'diff-viewer-collapse');
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
@@ -821,8 +838,11 @@ describe('DiffViewerComponent new threads', () => {
     /** F2 groundwork: an app opens the composer on a range of its own. */
     it('opens a new thread on a range the app names, far down a virtualized body, and keeps its text while it scrolls away', async () => {
         const { fixture, root, scroll } = await virtualReview();
-        // A range the diff does not hold opens nothing.
+        // A range the diff does not hold opens nothing: lines past its end, columns past a line's
+        // end, or a span that ends before it starts.
         fixture.componentInstance.startThread({ side: 'new', startLine: 1199, endLine: 1201 });
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1191, startColumn: 4, endColumn: 99 });
+        fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1190, startColumn: 13, endColumn: 4 });
         await settled(fixture);
         expect(composer(root)).toBeNull();
         fixture.componentInstance.startThread({ side: 'new', startLine: 1190, endLine: 1192, startColumn: 13, endColumn: 4 });
@@ -1084,16 +1104,19 @@ describe('DiffViewerComponent thread navigation and filter', () => {
     it('lands on a thread far down a virtualized body', async () => {
         const long = Array.from({ length: 1500 }, (...[, i]) => `export const setting${i} = ${i};`);
         const changed = long.map((line, i) => (i === 1399 ? 'export const setting1399 = 0;' : line));
-        const far: DiffThread = { ...PEOPLE, id: 'far', anchor: { side: 'new', startLine: 1400, endLine: 1400, text: changed[1399] } };
-        const fixture = create({ oldText: long.join('\n'), newText: changed.join('\n'), collapseUnchanged: false, threads: [far] });
+        // An app's thread id may be anything, even one the viewer uses for a thread being started.
+        const far: DiffThread = { ...PEOPLE, id: 'new-thread', anchor: { side: 'new', startLine: 1400, endLine: 1400, text: changed[1399] } };
+        const fixture = create({ oldText: long.join('\n'), newText: changed.join('\n'), collapseUnchanged: false, threads: [far], commentable: true, currentUser: GIL });
         await settled(fixture);
         const root = fixture.nativeElement as HTMLElement;
         expect(root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('data-virtual')).toBe(true);
-        expect(threadEl(root, 'far')).toBeNull();
+        expect(threadEl(root, 'new-thread')).toBeNull();
+        fixture.componentInstance.startThread({ side: 'new', startLine: 2, endLine: 2 });
+        await settled(fixture);
         press(fixture, root, 'diff-viewer-next-thread');
         await vi.waitFor(async () => {
             await settled(fixture);
-            expect(document.activeElement).toBe(threadEl(root, 'far')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+            expect(document.activeElement).toBe(threadEl(root, 'new-thread')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
         });
     });
 
