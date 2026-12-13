@@ -16,6 +16,7 @@ import {
     DIFF_SEVERITIES,
     type DiffAgentIdentity,
     type DiffAnchor,
+    type DiffAnchorSide,
     type DiffAuthor,
     type DiffMessage,
     type DiffSeverity,
@@ -126,6 +127,149 @@ export function anchoredText(text: string | undefined, startLine: number, endLin
     const lines = splitLines(text);
     if (startLine < 1 || endLine < startLine || endLine > lines.length) return undefined;
     return lines.slice(startLine - 1, endLine).join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Text ranges and edits (hosts and linters that carry columns)
+// ---------------------------------------------------------------------------
+
+/**
+ * A span of a text in the anchor's own units: 1-based lines, UTF-16 columns
+ * counted from 0, the end exclusive (Gerrit's `CommentRange`, D1's columns).
+ * A converter turns its host's positions into this first.
+ */
+export interface DiffTextRange {
+    readonly startLine: number;
+    readonly startColumn: number;
+    readonly endLine: number;
+    readonly endColumn: number;
+}
+
+/** A replacement of one range: what a SARIF fix, an rdjson suggestion or a Gerrit fix suggestion holds. */
+export interface DiffTextEdit {
+    readonly range: DiffTextRange;
+    readonly text: string;
+}
+
+const isOffset = (value: number, max: number): boolean => Number.isInteger(value) && value >= 0 && value <= max;
+
+/**
+ * The anchor for a range of `text` on `side`, or `undefined` when the range is
+ * not inside the text (lines past the end, columns past their line, or a
+ * one-line range running backwards).
+ *
+ * A range ending at column 0 of a later line ends with the line before it,
+ * break included (SARIF §3.30.2, rdjson's line-wise ranges). Columns that
+ * cover their lines whole are left out, so a whole-line selection is a line
+ * anchor and both read the same.
+ */
+export function rangeAnchor(side: DiffAnchorSide, text: string | undefined, range: DiffTextRange): DiffAnchor | undefined {
+    if (text === undefined) return undefined;
+    const lines = splitLines(text);
+    const { startLine, startColumn } = range;
+    const toNextLine = range.endColumn === 0 && range.endLine > startLine;
+    const endLine = toNextLine ? range.endLine - 1 : range.endLine;
+    const anchored = anchoredText(text, startLine, endLine);
+    if (anchored === undefined) return undefined;
+    const last = lines[endLine - 1];
+    const endColumn = toNextLine ? last.length : range.endColumn;
+    if (!isOffset(startColumn, lines[startLine - 1].length) || !isOffset(endColumn, last.length)) return undefined;
+    if (startLine === endLine && startColumn > endColumn) return undefined;
+    const whole = startColumn === 0 && endColumn === last.length;
+    return { side, startLine, endLine, text: anchored, ...(whole ? {} : { startColumn, endColumn }) };
+}
+
+/** Where each anchored line starts in the anchored lines joined by `\n`, plus a final `\n`. */
+function lineStarts(lines: readonly string[]): number[] {
+    const starts: number[] = [];
+    let offset = 0;
+    for (const line of lines) {
+        starts.push(offset);
+        offset += line.length + 1;
+    }
+    return starts;
+}
+
+/** An edit as `[start, end)` offsets into the anchored block. */
+interface BlockSpan {
+    readonly start: number;
+    readonly end: number;
+    readonly text: string;
+}
+
+/** An edit as offsets into the anchored block, or `undefined` when it reaches outside the anchored lines. */
+function blockSpan(anchor: DiffAnchor, lines: readonly string[], starts: readonly number[], edit: DiffTextEdit): BlockSpan | undefined {
+    const at = (line: number, column: number): number | undefined => {
+        const i = line - anchor.startLine;
+        // Column 0 of the line after the anchor: the anchored lines with their final break.
+        if (i === lines.length && column === 0) return starts[i - 1] + lines[i - 1].length + 1;
+        return i >= 0 && i < lines.length && isOffset(column, lines[i].length) ? starts[i] + column : undefined;
+    };
+    const start = at(edit.range.startLine, edit.range.startColumn);
+    const end = at(edit.range.endLine, edit.range.endColumn);
+    return start === undefined || end === undefined || start > end ? undefined : { start, end, text: edit.text };
+}
+
+/** The patched anchored lines in `DiffSuggestion.text` form, or `undefined` when the edits joined them with the next line. */
+function patchedLines(patched: string): string | undefined {
+    if (patched === '') return '';
+    if (!patched.endsWith('\n')) return undefined;
+    const lines = patched.slice(0, -1);
+    return lines === '' || lines.endsWith('\n') ? lines + '\n' : lines;
+}
+
+/**
+ * The suggestion `edits` make to the anchored text, as {@link DiffSuggestion}
+ * text: for a line anchor the anchored lines once edited, for a column anchor
+ * the selected text once edited. `undefined` when there is no edit, an edit
+ * reaches outside what the anchor holds (an edit may end at column 0 of the
+ * next line: that removes the last anchored line's break), two edits overlap,
+ * or the edits leave the last line without its break.
+ */
+export function editSuggestion(anchor: DiffAnchor, edits: readonly DiffTextEdit[]): string | undefined {
+    if (edits.length === 0) return undefined;
+    const lines = anchor.text.split(LINE_BREAK);
+    const starts = lineStarts(lines);
+    const block = lines.join('\n') + '\n';
+    const selection = anchor.startColumn !== undefined || anchor.endColumn !== undefined;
+    const from = selection ? anchor.startColumn ?? 0 : 0;
+    const to = selection ? (starts.at(-1) ?? 0) + (anchor.endColumn ?? (lines.at(-1) ?? '').length) : block.length;
+    const spans = edits.map((edit) => blockSpan(anchor, lines, starts, edit));
+    let patched = '';
+    let position = from;
+    for (const span of [...spans].sort((a, b) => (a?.start ?? 0) - (b?.start ?? 0))) {
+        if (!span || span.start < position || span.end > to) return undefined;
+        patched += block.slice(position, span.start) + span.text;
+        position = span.end;
+    }
+    patched = (patched + block.slice(position, to)).replaceAll(/\r\n?/g, '\n');
+    return selection ? patched : patchedLines(patched);
+}
+
+/** An anchor and the suggestion its edits make, from {@link fitEdits}. */
+export interface DiffFittedEdits {
+    readonly anchor: DiffAnchor;
+    readonly suggestion: string;
+}
+
+/**
+ * Fit a linter's fix to a thread: on `anchor` itself when the edits stay
+ * inside it, otherwise on the whole lines spanning the anchor and every edit,
+ * so the fix stays actionable. `undefined` when neither holds the edits (they
+ * overlap, or leave a line without its break) or `text` is missing.
+ */
+export function fitEdits(text: string | undefined, anchor: DiffAnchor, edits: readonly DiffTextEdit[]): DiffFittedEdits | undefined {
+    const direct = editSuggestion(anchor, edits);
+    if (direct !== undefined) return { anchor, suggestion: direct };
+    const lastLine = (range: DiffTextRange): number =>
+        range.endColumn === 0 && range.endLine > range.startLine ? range.endLine - 1 : range.endLine;
+    const startLine = Math.min(anchor.startLine, ...edits.map((edit) => edit.range.startLine));
+    const endLine = Math.max(anchor.endLine, ...edits.map((edit) => lastLine(edit.range)));
+    const lines = anchoredText(text, startLine, endLine);
+    if (lines === undefined || edits.length === 0) return undefined;
+    const widened: DiffAnchor = { side: anchor.side, startLine, endLine, text: lines };
+    const suggestion = editSuggestion(widened, edits);
+    return suggestion === undefined ? undefined : { anchor: widened, suggestion };
 }
 
 // ---------------------------------------------------------------------------

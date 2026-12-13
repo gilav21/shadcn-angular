@@ -6879,7 +6879,38 @@
       "toggle-group",
       "tooltip",
       "virtual-scroll"
+    ],
+    "addons": [
+      "diff-viewer/azure-devops"
     ]
+  },
+  "diff-viewer/azure-devops": {
+    "name": "diff-viewer/azure-devops",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.",
+    "tags": [
+      "azure-devops",
+      "review",
+      "pull-request",
+      "comments",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/azure-devops/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-azure-devops.ts",
+      "diff-review-format.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "azureDevOpsFormat from './ui/diff-viewer/addons/azure-devops'",
+      "selector": "azureDevOpsFormat"
+    }
   },
   "query-builder": {
     "name": "query-builder",
@@ -6944,7 +6975,6 @@
       "validation"
     ],
     "files": [
-      "form-renderer/index.ts",
       "form-renderer/form-renderer.bindings.ts",
       "form-renderer/form-renderer.component.css",
       "form-renderer/form-renderer.component.html",
@@ -6952,6 +6982,7 @@
       "form-renderer/form-renderer.context.ts",
       "form-renderer/form-renderer.directives.ts",
       "form-renderer/form-renderer.locales.ts",
+      "form-renderer/index.ts",
       "form-renderer/sub/form-renderer-actions.component.ts",
       "form-renderer/sub/form-renderer-field.component.css",
       "form-renderer/sub/form-renderer-field.component.html",

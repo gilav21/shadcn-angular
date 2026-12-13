@@ -1981,6 +1981,10 @@
       "bytes": 1945,
       "lines": 63
     },
+    "diff-viewer/addons/azure-devops/index.ts": {
+      "bytes": 295,
+      "lines": 6
+    },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
       "bytes": 22165,
       "lines": 404
@@ -7383,13 +7387,25 @@
       "bytes": 1845,
       "lines": 65
     },
+    "diff-review-azure-devops.spec.ts": {
+      "bytes": 8821,
+      "lines": 157
+    },
+    "diff-review-azure-devops.ts": {
+      "bytes": 15488,
+      "lines": 319
+    },
+    "diff-review-fixtures.ts": {
+      "bytes": 1748,
+      "lines": 46
+    },
     "diff-review-format.spec.ts": {
-      "bytes": 29194,
-      "lines": 478
+      "bytes": 34081,
+      "lines": 555
     },
     "diff-review-format.ts": {
-      "bytes": 38500,
-      "lines": 836
+      "bytes": 45674,
+      "lines": 980
     },
     "diff-review.spec.ts": {
       "bytes": 12085,

@@ -25,7 +25,7 @@ Rules that hold for every component:
 - Inputs marked `(required)` must be bound or the template will not compile.
 - A section without a snippet says so explicitly; do not invent one.
 
-## Index (184 components)
+## Index (185 components)
 
 - [accordion](#accordion): Vertically stacked, collapsible sections that expand one or more panels to reveal content.
 - [alert](#alert): Inline callout banner for important messages with title, description, and variants.
@@ -81,6 +81,7 @@ Rules that hold for every component:
 - [date-picker](#date-picker): Popover date and date-range picker combining an input trigger with a calendar.
 - [dialog](#dialog): Modal dialog overlay with header, content, and footer for focused tasks.
 - [diff-viewer](#diff-viewer): Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, syntax highlighting and change navigation.
+- [diff-viewer/azure-devops](#diff-viewerazure-devops): Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.
 - [dock](#dock): macOS-style dock of icons that magnify on hover for quick app navigation.
 - [drawer](#drawer): Bottom-anchored sliding panel with drag-to-dismiss, ideal for mobile.
 - [dropdown-menu](#dropdown-menu): Button-triggered menu of actions with labels, separators, and submenus.
@@ -1274,6 +1275,18 @@ Side-by-side or unified text diff with word emphasis, collapsed unchanged runs, 
 ```html
 <ui-diff-viewer>Content</ui-diff-viewer>
 ```
+
+### diff-viewer/azure-devops
+
+Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.
+
+- Install: `npx @gilav21/shadcn-angular@latest add diff-viewer/azure-devops`
+- Import: `@/components/ui/diff-viewer/addons/azure-devops`
+- Category: editor
+- Depends on: none
+- npm dependencies: none
+
+_No generated snippet: no element or attribute selector in the registry source._
 
 ### kanban
 

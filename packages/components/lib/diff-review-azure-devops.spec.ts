@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest';
+import type { DiffThread } from './diff-review';
+import {
+    azureDevOpsFormat,
+    type AzureDevOpsComment,
+    type AzureDevOpsIdentity,
+    type AzureDevOpsThread,
+} from './diff-review-azure-devops';
+import { buildAuthor, checkReviewFormat } from './diff-review-format';
+import { CART_CTX, CART_LINES, OLD_CART_LINES, reviewTime } from './diff-review-fixtures';
+
+const DANA: AzureDevOpsIdentity = { id: 'd7a1c3e0-0000-4000-8000-00000000dana', displayName: 'Dana Levi', uniqueName: 'dana@contoso.com', imageUrl: 'https://dev.azure.com/_apis/GraphProfile/dana' };
+const BOT: AzureDevOpsIdentity = { id: 'b07b07b0-0000-4000-8000-0000000000b0', displayName: 'Review bot' };
+const FORMAT = azureDevOpsFormat({ agentOf: (identity) => (identity.id === BOT.id ? { product: 'Claude Code', model: 'Opus 5.5' } : undefined) });
+
+const comment = (id: number, author: AzureDevOpsIdentity, content: string, minute: number, parentCommentId = 0): AzureDevOpsComment => ({
+    id,
+    parentCommentId,
+    author,
+    content,
+    publishedDate: reviewTime(minute),
+    lastUpdatedDate: reviewTime(minute),
+    commentType: 'text',
+});
+const right = (line: number, offset: number, endLine = line, endOffset = (CART_LINES[endLine - 1]?.length ?? 0) + 1) => ({
+    filePath: '/src/app/cart.service.ts',
+    rightFileStart: { line, offset },
+    rightFileEnd: { line: endLine, offset: endOffset },
+    leftFileStart: null,
+    leftFileEnd: null,
+});
+const PRICE = CART_LINES[15].indexOf('line.product.price');
+
+/** A real-shaped `GET …/threads` body: a conversation, an agent suggestion on a selection, old-side and resolved threads, tool-posted and changed positions, and what is not this file's. */
+const REVIEW = {
+    count: 10,
+    value: [
+        {
+            id: 11,
+            status: 'active',
+            threadContext: right(19, 1),
+            comments: [
+                comment(1, DANA, 'Should `remove` also clear the discount?', 1),
+                comment(2, BOT, 'Yes: a line can carry a discount.', 4, 1),
+                comment(3, DANA, 'Agreed, adding it.', 9, 2),
+            ],
+        },
+        {
+            id: 12,
+            status: 'pending',
+            threadContext: right(15, 14, 16, PRICE + 'line.product.price'.length + 1),
+            comments: [
+                comment(1, BOT, 'Floating-point money.\n\n```suggestion\n    readonly totalCents = computed(() =>\n        this.lines().reduce((sum, line) => sum + line.product.priceCents\n```', 2),
+                { ...comment(2, BOT, '', 4, 1), isDeleted: true },
+                comment(3, DANA, 'Why not a Decimal type?', 5),
+            ],
+        },
+        {
+            id: 13,
+            status: 2,
+            threadContext: { filePath: '/src/app/cart.service.ts', leftFileStart: { line: 6, offset: 1 }, leftFileEnd: { line: 6, offset: OLD_CART_LINES[5].length + 1 } },
+            comments: [comment(1, DANA, '`qty` is unclear.', 3)],
+        },
+        {
+            id: 14,
+            status: 'wontFix',
+            threadContext: right(20, 1, 20, 1),
+            comments: [
+                comment(1, BOT, 'Unused `label`.', 6),
+                { ...comment(2, DANA, 'Policy changed by Dana', 7), commentType: 'system' },
+                { ...comment(3, DANA, '', 8, 1), isDeleted: true },
+            ],
+        },
+        { id: 15, status: 'active', threadContext: right(13, 80, 13, 90), comments: [comment(1, DANA, 'Count lines or items?', 6)] },
+        { id: 16, status: 'active', threadContext: right(400, 1), comments: [comment(1, BOT, 'Past the end of the file.', 8)] },
+        { id: 17, status: 'active', threadContext: right(11, 1), comments: [comment(1, DANA, 'Signals here are fine.', 8), comment(2, BOT, 'Answering a deleted comment.', 9, 99)] },
+        { id: 18, status: 'active', threadContext: null, comments: [comment(1, DANA, 'Looks good overall.', 10)] },
+        { id: 19, status: 'active', threadContext: { ...right(1, 1), filePath: '/src/app/other.ts' }, comments: [comment(1, DANA, 'Another file.', 10)] },
+        { id: 20, isDeleted: true, status: 'active', threadContext: right(1, 1), comments: [comment(1, DANA, 'Deleted thread.', 10)] },
+    ] satisfies AzureDevOpsThread[],
+};
+
+const read = () => FORMAT.read(REVIEW, CART_CTX);
+const thread = (id: string): DiffThread | undefined => read().threads.find((found) => found.id === id);
+
+describe('azureDevOpsFormat', () => {
+    it('passes the format contract on a real review', () => {
+        expect(checkReviewFormat(FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 6, skipped: 2 }])).toEqual([]);
+    });
+
+    it('reads a conversation in reply order, the parent ids kept', () => {
+        expect(thread('11')).toMatchObject({ anchor: { side: 'new', startLine: 19, endLine: 19, text: CART_LINES[18] }, state: 'open' });
+        expect(thread('11')?.messages.map((message) => [message.id, message.replyTo, message.author.kind])).toEqual([
+            ['1', undefined, 'person'],
+            ['2', '1', 'agent'],
+            ['3', '2', 'person'],
+        ]);
+        expect(thread('12')).toMatchObject({ state: 'open', messages: [{ id: '1' }, { id: '3' }] });
+        expect(thread('12')?.messages[1].replyTo).toBeUndefined();
+    });
+
+    it('reads 1-based offsets as columns, the end after the last character', () => {
+        expect(thread('12')?.anchor).toEqual({
+            side: 'new',
+            startLine: 15,
+            endLine: 16,
+            startColumn: 13,
+            endColumn: PRICE + 'line.product.price'.length,
+            text: CART_LINES.slice(14, 16).join('\n'),
+        });
+        expect(thread('12')?.messages[0]).toMatchObject({
+            author: buildAuthor({ id: BOT.id, name: 'Review bot', agent: { product: 'Claude Code', model: 'Opus 5.5' } }),
+            body: 'Floating-point money.',
+            suggestion: { state: 'open', text: '    readonly totalCents = computed(() =>\n        this.lines().reduce((sum, line) => sum + line.product.priceCents' },
+        });
+    });
+
+    it('reads the old side, resolved statuses, a tool-posted whole line and moved offsets', () => {
+        expect(thread('13')).toMatchObject({ anchor: { side: 'old', startLine: 6, text: '    qty: number;' }, state: 'resolved' });
+        expect(thread('13')?.anchor.startColumn).toBeUndefined();
+        expect(thread('14')?.state).toBe('resolved');
+        expect(thread('14')?.anchor).toEqual({ side: 'new', startLine: 20, endLine: 20, text: CART_LINES[19] });
+        expect(thread('14')?.messages.map((message) => message.body)).toEqual(['Unused `label`.']);
+        expect(thread('15')).toMatchObject({ anchor: { startLine: 13, text: CART_LINES[12] }, outdated: true, state: 'open' });
+        expect(read().skipped.map((skip) => skip.reason)).toEqual(['lines 400..400 are not in src/app/cart.service.ts', 'reply to unknown comment 99']);
+    });
+
+    it('writes threads as Azure DevOps holds them, and lists what it cannot', () => {
+        const selection: DiffThread = {
+            id: 't-total',
+            anchor: { side: 'new', startLine: 16, endLine: 16, startColumn: 0, endColumn: CART_LINES[15].length, text: CART_LINES[15] },
+            severity: 'warning',
+            state: 'resolved',
+            outdated: true,
+            messages: [
+                { id: 'm1', author: buildAuthor({ id: 'gemini', name: 'Gemini', agent: { product: 'Gemini Carbon' } }), body: 'Use cents. @dana?', createdAt: reviewTime(1), mentions: ['dana'], suggestion: { text: 'x', state: 'declined' } },
+                { id: 'm2', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Done.', createdAt: reviewTime(2), replyTo: 'm1' },
+            ],
+        };
+        const { data, dropped } = FORMAT.write?.([selection], CART_CTX) ?? { data: [], dropped: [] };
+        expect(data).toEqual({
+            count: 1,
+            value: [
+                {
+                    id: 1,
+                    status: 'fixed',
+                    threadContext: { filePath: '/src/app/cart.service.ts', rightFileStart: { line: 16, offset: 1 }, rightFileEnd: { line: 16, offset: CART_LINES[15].length + 1 } },
+                    comments: [
+                        { id: 1, parentCommentId: 0, author: { id: 'gemini', displayName: 'Gemini' }, content: 'Use cents. @dana?', publishedDate: reviewTime(1), commentType: 'text' },
+                        { id: 2, parentCommentId: 1, author: { id: DANA.id, displayName: 'Dana Levi' }, content: 'Done.', publishedDate: reviewTime(2), commentType: 'text' },
+                    ],
+                },
+            ],
+        });
+        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'anchor.columns', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.mentions', 'messages.suggestion']);
+    });
+});
