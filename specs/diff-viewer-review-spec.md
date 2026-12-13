@@ -1642,3 +1642,20 @@ Round 2 found 3 important issues and 1 nit.
 4. **`lineText` (nit).** A line missing from the row index now has no text, instead of the last row's.
 
 **Mutation check:** all 5 mutants killed.
+
+### 2026-12-14 — integration review round 3 (lead)
+
+Round 3 found 4 important issues and 3 nits.
+
+**Important:**
+1. **CLI publish order.** The same finding as rounds 1 and 2, handled by shipping the CLI change as its own PR first.
+2. **Azure DevOps `write`.** It now measures what `read` does to a written comment. A body or suggestion that comes back changed is listed in `dropped`.
+3. **Gerrit `write`.** It keeps an author only when the numeric id reads back as the same text (`007` comes back as `7`).
+4. **Editor focus.** Closing the message editor finds the message by dataset, not by a selector built from the app's id.
+
+**Nits:**
+- SARIF `{{` / `}}` are literal braces (§3.11.5).
+- A CRLF body closes its fences when mentions are read from it.
+- The CLI's unknown-kind message prints the raw `kind`. This belongs to the CLI-only PR.
+
+**Mutation check:** all 6 mutants killed.

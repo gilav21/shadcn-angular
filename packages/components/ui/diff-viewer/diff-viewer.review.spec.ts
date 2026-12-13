@@ -314,15 +314,16 @@ describe('DiffViewerComponent review actions (controlled)', () => {
     it('edits and deletes only the reader\'s own messages', async () => {
         const { fixture, root, events } = app();
         // Bodies from an API often end in a newline.
-        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, body: 'Good catch, applying it.\n' } : m));
+        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, id: 'd"4', body: 'Good catch, applying it.\n' } : m));
         fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: withNewline }]);
         fixture.detectChanges();
         const thread = threadEl(root, 'discount');
         const editable = Array.from(thread?.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-message"]') ?? [])
             .filter((msg) => msg.querySelector('[data-slot="diff-viewer-edit"]'))
             .map((msg) => msg.dataset['message']);
-        expect(editable).toEqual(['d4']);
-        const own = thread?.querySelector('[data-message="d4"]');
+        expect(editable).toEqual(['d"4']);
+        // An app's id may hold a quote: nothing is looked up by a selector built from it.
+        const own = Array.from(thread?.querySelectorAll<HTMLElement>('[data-message]') ?? []).find((msg) => msg.dataset['message'] === 'd"4');
         press(fixture, own, 'diff-viewer-edit');
         await settled(fixture);
         expect(own?.querySelector('textarea')?.value).toBe('Good catch, applying it.\n');
@@ -337,9 +338,9 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         expect(document.activeElement).toBe(own?.querySelector('[data-slot="diff-viewer-edit"] button'));
         press(fixture, own, 'diff-viewer-delete');
         expect(events().map(([name, event]) => [name, (event as DiffMessageEditEvent).message.id, (event as DiffMessageEditEvent).body])).toEqual([
-            ['messageEdit', 'd4', 'Good catch, applied in 3f2c. @Review bot @Gemini review, agreed?'],
-            ['agentReplyRequest', 'd4', undefined],
-            ['messageDelete', 'd4', undefined],
+            ['messageEdit', 'd"4', 'Good catch, applied in 3f2c. @Review bot @Gemini review, agreed?'],
+            ['agentReplyRequest', 'd"4', undefined],
+            ['messageDelete', 'd"4', undefined],
         ]);
         // The edit says whom its body mentions; only the agent it brings into the thread is asked,
         // not the thread's own agent, which answered the message when it was posted.

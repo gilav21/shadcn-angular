@@ -2066,12 +2066,12 @@
       "lines": 505
     },
     "diff-viewer/diff-viewer.mentions.spec.ts": {
-      "bytes": 4854,
-      "lines": 75
+      "bytes": 5057,
+      "lines": 77
     },
     "diff-viewer/diff-viewer.mentions.ts": {
-      "bytes": 6925,
-      "lines": 164
+      "bytes": 7050,
+      "lines": 165
     },
     "diff-viewer/diff-viewer.review-fixtures.ts": {
       "bytes": 12049,
@@ -2082,8 +2082,8 @@
       "lines": 414
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 73683,
-      "lines": 1205
+      "bytes": 73866,
+      "lines": 1206
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 6706,
@@ -2170,8 +2170,8 @@
       "lines": 124
     },
     "diff-viewer/sub/diff-viewer-thread.component.ts": {
-      "bytes": 14107,
-      "lines": 310
+      "bytes": 14414,
+      "lines": 315
     },
     "diff-viewer/sub/diff-viewer-thread.directive.ts": {
       "bytes": 1291,
@@ -7520,12 +7520,12 @@
       "lines": 65
     },
     "diff-review-azure-devops.spec.ts": {
-      "bytes": 12229,
-      "lines": 203
+      "bytes": 12742,
+      "lines": 207
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 17996,
-      "lines": 371
+      "bytes": 18604,
+      "lines": 382
     },
     "diff-review-bitbucket-cloud.spec.ts": {
       "bytes": 8263,
@@ -7556,12 +7556,12 @@
       "lines": 1389
     },
     "diff-review-gerrit.spec.ts": {
-      "bytes": 11229,
-      "lines": 176
+      "bytes": 11793,
+      "lines": 180
     },
     "diff-review-gerrit.ts": {
-      "bytes": 18471,
-      "lines": 386
+      "bytes": 18594,
+      "lines": 387
     },
     "diff-review-gitea.spec.ts": {
       "bytes": 6728,
@@ -7600,12 +7600,12 @@
       "lines": 270
     },
     "diff-review-sarif.spec.ts": {
-      "bytes": 12994,
+      "bytes": 13014,
       "lines": 194
     },
     "diff-review-sarif.ts": {
-      "bytes": 16206,
-      "lines": 346
+      "bytes": 16382,
+      "lines": 350
     },
     "diff-review.spec.ts": {
       "bytes": 12085,

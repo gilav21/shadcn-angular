@@ -341,7 +341,8 @@ function authorKept(message: DiffMessage, account: GerritAccount, agentOf: NonNu
     const agent = agentOf(account);
     const { author } = message;
     const kind = agent ? 'agent' : 'person';
-    return account._account_id > 0 && author.kind === kind && author.agent?.product === agent?.product && author.agent?.model === agent?.model;
+    // `007` and ids past 2^53 come back as other text, so they are not kept.
+    return account._account_id > 0 && String(account._account_id) === author.id && author.kind === kind && author.agent?.product === agent?.product && author.agent?.model === agent?.model;
 }
 
 function drops(thread: DiffThread, options: GerritFormatOptions): DiffReviewDrop[] {

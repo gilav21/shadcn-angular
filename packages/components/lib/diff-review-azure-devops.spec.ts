@@ -162,7 +162,8 @@ describe('azureDevOpsFormat', () => {
             outdated: true,
             messages: [
                 { id: 'm1', author: buildAuthor({ id: 'gemini', name: 'Gemini', agent: { product: 'Gemini Carbon' } }), body: 'Use cents. @dana?', createdAt: reviewTime(1), mentions: ['dana'], suggestion: { text: 'x', state: 'declined' } },
-                { id: 'm2', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Done.', createdAt: reviewTime(2), replyTo: 'm1' },
+                // Reads back as a short body and an open suggestion: the body is not kept.
+                { id: 'm2', author: buildAuthor({ id: DANA.id, name: 'Dana Levi' }), body: 'Done:\n\n```suggestion\nx\n```', createdAt: reviewTime(2), replyTo: 'm1' },
             ],
         };
         // A thread keeping Azure's id 1: the others are numbered after it, not over it, a repeated id too.
@@ -182,14 +183,17 @@ describe('azureDevOpsFormat', () => {
                     threadContext: { filePath: '/src/app/cart.service.ts', rightFileStart: { line: 16, offset: 1 }, rightFileEnd: { line: 16, offset: CART_LINES[15].length + 1 } },
                     comments: [
                         { id: 1, parentCommentId: 0, author: { id: 'gemini', displayName: 'Gemini' }, content: 'Use cents. @dana?', publishedDate: reviewTime(1), commentType: 'text' },
-                        { id: 2, parentCommentId: 1, author: { id: DANA.id, displayName: 'Dana Levi' }, content: 'Done.', publishedDate: reviewTime(2), commentType: 'text' },
+                        { id: 2, parentCommentId: 1, author: { id: DANA.id, displayName: 'Dana Levi' }, content: 'Done:\n\n```suggestion\nx\n```', publishedDate: reviewTime(2), commentType: 'text' },
                     ],
                 },
                 expect.objectContaining({ id: 1 }),
                 expect.objectContaining({ id: 3 }),
             ],
         });
-        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'anchor.columns', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.mentions', 'messages.suggestion', 'id']);
+        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'anchor.columns', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.body', 'messages.mentions', 'messages.suggestion', 'id']);
+        // A body that only gains a suggestion on the way back loses that suggestion's absence.
+        const gains: DiffThread = { ...kept, messages: [{ ...kept.messages[0], body: 'See:\n\n```suggestion\nx\n```' }] };
+        expect(FORMAT.write?.([gains], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['messages.body', 'messages.suggestion']);
         // Anchors Azure's offsets read back differently: a point at column 0 (offset 1 at both ends is
         // whole lines), and a selection ending at the start of a later line (it ends on the line before).
         const point: DiffThread = { ...kept, anchor: { side: 'new', startLine: 16, endLine: 16, startColumn: 0, endColumn: 0, text: CART_LINES[15] } };

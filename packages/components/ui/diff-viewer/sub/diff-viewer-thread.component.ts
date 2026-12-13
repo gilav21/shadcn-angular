@@ -257,7 +257,12 @@ export class DiffViewerThreadComponent implements OnInit {
         this.editing.set(null);
         this.editText.set(null);
         afterNextRender(
-            () => this.element.nativeElement.querySelector<HTMLElement>(`[data-message="${message.id}"] [data-slot="diff-viewer-edit"] button`)?.focus(),
+            () => {
+                // Matched by dataset, not a selector built from the id: an app's id may hold a quote.
+                const messages = this.element.nativeElement.querySelectorAll<HTMLElement>('[data-message]');
+                const shown = Array.from(messages).find((element) => element.dataset['message'] === message.id);
+                shown?.querySelector<HTMLElement>('[data-slot="diff-viewer-edit"] button')?.focus();
+            },
             { injector: this.injector },
         );
     }

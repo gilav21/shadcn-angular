@@ -94,7 +94,8 @@ interface Walk {
  */
 function said(body: string): string {
     const walk: Walk = { fence: null, quote: false, code: false, blank: true };
-    const lines = body.split('\n').map((line) => {
+    // A CR becomes a space, not nothing, so a CRLF body keeps its offsets and its fences still close.
+    const lines = body.replaceAll('\r', ' ').split('\n').map((line) => {
         const blank = line.trim() === '';
         const own = ownLine(line, blank, walk);
         walk.blank = blank;

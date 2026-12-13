@@ -164,6 +164,10 @@ describe('gerritFormat', () => {
             },
         ]);
         expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'messages.createdAt', 'messages.author', 'messages.replyTo', 'messages.mentions']);
+        // A numeric id that reads back as other text (`007` → `7`) is an author not kept; `1000096` is kept.
+        const person = (id: string): DiffThread => ({ ...lines, severity: undefined, messages: [{ ...lines.messages[1], author: buildAuthor({ id, name: 'Dana Levi' }), createdAt: reviewTime(2) }] });
+        expect(FORMAT.write?.([person('007')], CART_CTX).dropped.map((drop) => drop.field)).toContain('messages.author');
+        expect(FORMAT.write?.([person('1000096')], CART_CTX).dropped.map((drop) => drop.field)).not.toContain('messages.author');
         // Whole lines ending on an empty one: the range ends at the next line's start, and `line` is the range's end line.
         const imports: DiffThread = { ...lines, anchor: { side: 'new', startLine: 1, endLine: 3, text: CART_LINES.slice(0, 3).join('\n') } };
         expect(FORMAT.write?.([imports], CART_CTX).data[PATH][0]).toMatchObject({ line: 4, range: range(1, 0, 4, 0) });

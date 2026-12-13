@@ -305,6 +305,16 @@ function writeComment(message: DiffMessage, ids: ReadonlyMap<string, number>): A
     };
 }
 
+/** What `read` makes of a written comment's text: its body, and the suggestion it fences. */
+function readBack(comment: AzureDevOpsComment): ReturnType<typeof parseSuggestionFence> {
+    return parseSuggestionFence(comment.content ?? '', PLAIN_FENCE);
+}
+
+/** The text of a message's open suggestion, the only state Azure can hold. */
+function openSuggestion(message: DiffMessage): string | undefined {
+    return message.suggestion?.state === 'open' ? message.suggestion.text : undefined;
+}
+
 /** Whether `agentOf` reads the written identity back as the same author kind and agent. */
 function authorKept(message: DiffMessage, written: AzureDevOpsComment, options: AzureDevOpsFormatOptions): boolean {
     const agent = options.agentOf?.(written.author);
@@ -332,8 +342,9 @@ function drops(thread: DiffThread, written: AzureDevOpsThread, options: AzureDev
         ['outdated', thread.outdated === true],
         ['messages.id', !messages.every((message) => isHostId(message.id))],
         ['messages.author', !messages.every((message, i) => authorKept(message, comments[i], options))],
+        ['messages.body', messages.some((message, i) => readBack(comments[i]).body !== message.body)],
         ['messages.mentions', messages.some((message) => message.mentions?.length)],
-        ['messages.suggestion', messages.some((message) => message.suggestion && message.suggestion.state !== 'open')],
+        ['messages.suggestion', messages.some((message, i) => readBack(comments[i]).suggestion?.text !== openSuggestion(message))],
     ] as const;
     return lost.filter(([, gone]) => gone).map(([field]) => ({ threadId: thread.id, field }));
 }

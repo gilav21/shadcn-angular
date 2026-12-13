@@ -49,6 +49,8 @@ describe('diff-viewer mentions', () => {
         // Triple backticks inside a line are inline code, not a fence; a code span ends with its
         // paragraph, so a stray backtick does not swallow the next one.
         expect(mentionedAgents('```npm ci``` fails here\n@Claude please look', OFFERED)).toEqual(['claude']);
+        // A body with CRLF breaks (host text) closes its fence as an LF one does.
+        expect(mentionedAgents('```ts\r\ncode @Lint bot\r\n```\r\n@Claude please check', OFFERED)).toEqual(['claude']);
         expect(mentionedAgents("Don`t merge yet.\n\n@Lint bot, check `foo`", OFFERED)).toEqual(['lint']);
         // A blank line ends a quote, and an indented line inside a paragraph is still the paragraph.
         expect(mentionedAgents('> quoted\n\n@Lint bot, please look,\n    and @Claude too.', OFFERED)).toEqual(['lint', 'claude']);

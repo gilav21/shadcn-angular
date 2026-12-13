@@ -77,7 +77,7 @@ const LOG: SarifLog = {
                             id: 'js/string-concat',
                             helpUri: 'https://codeql.github.com/codeql-query-help/javascript/js-string-concat',
                             defaultConfiguration: { level: 'error' },
-                            messageStrings: { default: { text: 'String concatenation with {0}; use a template.' } },
+                            messageStrings: { default: { text: 'String concatenation with {0}; use a template, not {{0}}.' } },
                         },
                     ],
                 },
@@ -147,7 +147,7 @@ describe('sarifFormat', () => {
         });
         expect(thread('5d1c3f8e-9a51-4b0e-8f3c-2a7d64b1e9c0')).toMatchObject({
             severity: 'error',
-            messages: [{ body: 'String concatenation with `sku`; use a template.\n\nRule: [`js/string-concat`](https://codeql.github.com/codeql-query-help/javascript/js-string-concat)', createdAt: reviewTime(30) }],
+            messages: [{ body: 'String concatenation with `sku`; use a template, not {0}.\n\nRule: [`js/string-concat`](https://codeql.github.com/codeql-query-help/javascript/js-string-concat)', createdAt: reviewTime(30) }],
         });
         expect(thread('CodeQL#2.2')).toMatchObject({ state: 'resolved', messages: [{ body: 'Money as **floating point**.\n\nRule: `js/float-money`' }] });
         expect(thread('CodeQL#2.2')?.severity).toBeUndefined();

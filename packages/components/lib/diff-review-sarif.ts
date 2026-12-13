@@ -182,7 +182,11 @@ function messageText(result: SarifResult, rule: SarifRule | undefined): string {
     const message = result.message ?? {};
     const template = message.id ? rule?.messageStrings?.[message.id] : undefined;
     const text = message.markdown ?? message.text ?? template?.markdown ?? template?.text ?? '';
-    return text.replaceAll(/\{(\d+)\}/g, (found, index: string) => message.arguments?.[Number(index)] ?? found);
+    // §3.11.5: `{{` and `}}` are literal braces; only `{n}` is a placeholder.
+    return text.replaceAll(/\{\{|\}\}|\{(\d+)\}/g, (found, index: string | undefined) => {
+        if (index === undefined) return found[0];
+        return message.arguments?.[Number(index)] ?? found;
+    });
 }
 
 function body(result: SarifResult, rule: SarifRule | undefined, text: string): string {
