@@ -11,7 +11,7 @@ import type {
     TimeWindow,
     ZonedParts,
 } from './types';
-import { assertTimeZone, daysInMonth, fromZoned, weekdayOf, zonedParts } from './zoned';
+import { addDays, assertTimeZone, daysInMonth, fromZoned, weekdayOf, zonedParts } from './zoned';
 
 const SECOND = 1000;
 const DAY = 86_400_000;
@@ -261,9 +261,9 @@ function expandSource(
     cap: number,
     overridden: ReadonlySet<number> | undefined,
 ): ExpansionResult {
-    const duration = source.end - source.start;
+    const endOf = occurrenceEnd(source);
     const excluded = new Set(source.exdates);
-    const keep = (start: number): boolean => overlaps(start, start + duration, range) && !excluded.has(start) && !overridden?.has(start);
+    const keep = (start: number): boolean => overlaps(start, endOf(start), range) && !excluded.has(start) && !overridden?.has(start);
     const found = new Map<number, ExpandedOccurrence>();
     const state: Walk = { capped: false };
     let truncated = false;
@@ -274,12 +274,21 @@ function expandSource(
             truncated = true;
             break;
         }
-        found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: start + duration });
+        found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: endOf(start) });
     }
     for (const start of source.rdates ?? []) {
-        if (keep(start) && !found.has(start)) found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: start + duration });
+        if (keep(start) && !found.has(start)) found.set(start, { seriesId: source.seriesId, originalStart: start, start, end: endOf(start) });
     }
     return { occurrences: [...found.values()], truncated: truncated || state.capped };
+}
+
+/** Where an occurrence of `source` starting at `start` ends: as many whole local days as the first, or its milliseconds. */
+function occurrenceEnd(source: RecurrenceSource): (start: number) => number {
+    const duration = source.end - source.start;
+    if (!source.wholeDays) return start => start + duration;
+    // Rounded: a first day of 23 or 25 hours is still one day.
+    const days = Math.round(duration / DAY);
+    return start => addDays(start, days, source.timeZone);
 }
 
 /** By start, then series; the sort is stable, so ties keep generated-before-override order. */

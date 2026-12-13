@@ -2840,3 +2840,17 @@ fields the adapter does not map.
   day each way, and each occurrence is kept only if its whole-day span meets
   the range, so a first day of 25 or 23 hours no longer leaks into, or drops
   out of, the next day.
+
+**Round 40: the round-39 all-day and unjudged fixes, redone at the root.**
+- An all-day series' occurrences are measured in whole local days inside the
+  expansion itself (`RecurrenceSource.wholeDays`), both for items and for
+  markings. The range filter is therefore right the first time. The round-39
+  widened range is gone, and with it the occurrence cap spent on days outside
+  the range. `allDayEnd` is removed.
+- A change too long to judge is refused only by the change rules that read
+  the series whose walk was cut short (found by placing each concerned item
+  alone, on that rare path). The refusal names that series' first occurrence,
+  so a `partial` batch leaves out only the piece that writes it. Its message
+  is the new localized `changeUnjudged`, not "rule failed".
+- `validateSchedule` documents the remaining per-series walk cap (100,000
+  periods).

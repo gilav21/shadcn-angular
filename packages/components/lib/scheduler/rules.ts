@@ -652,8 +652,10 @@ export interface ValidateScheduleOptions<T> extends Omit<RulesOptions<T>, 'zone'
  * over the range the rules read (skip markings applied) and evaluates. A
  * server runs it on the same items, rules and options as the scheduler, so it
  * reports the violations the UI shows; with no cap on the occurrences placed,
- * it also reports those past the 5000 a view places. With no rules it reads
- * no item and reports nothing.
+ * it also reports those past the 5000 a view places. A series' walk still
+ * stops after 100,000 periods (a daily rule counted from centuries back); its
+ * later occurrences are then not placed. With no rules it reads no item and
+ * reports nothing.
  *
  * @example
  * const { violations } = validateSchedule(shifts, { adapter: shiftAdapter, rules: shiftRules, range: week, timeZone: 'Europe/Berlin' });
@@ -938,12 +940,24 @@ function judgeTouched<T>(rules: readonly SchedulerRule<T>[], touched: readonly T
     });
 }
 
-const UNJUDGED = 'This change writes a series too long to judge (its walk from the first occurrence was cut short), so its change rules cannot pass it';
-
-/** A change rule's refusal of a change it could not judge whole. */
-function unjudged<T>(rule: SchedulerRule<T>, env: Env<T>): SchedulerViolation {
-    const message = env.messages.ruleFailed({ key: '', value: UNJUDGED, bound: '', when: '', label: ruleName(rule) });
-    return makeViolation(rule, { message, severity: 'error', actions: ['block'], instanceId: `${rule.id}|unjudged` });
+/**
+ * Each change rule's refusal of the series whose walk was cut short: what was
+ * not placed cannot be judged, so a rule that reads the series refuses the
+ * change rather than pass it. The refusal names the series' first placed
+ * occurrence, so a `partial` batch can leave out the piece that writes it.
+ */
+function unjudgedSeries<T>(judges: readonly SchedulerRule<T>[], cut: readonly T[], placed: readonly Occurrence<T>[], env: Env<T>): SchedulerViolation[] {
+    return cut.flatMap(series => {
+        const id = env.adapter.id(series);
+        const ofSeries = placed.filter(occurrence => !occurrence.isOverride && env.adapter.id(occurrence.item) === id);
+        return judges.filter(rule => selectsAny(rule, ofSeries, env)).map(rule => makeViolation(rule, {
+            message: env.messages.changeUnjudged({ key: '', value: '', bound: '', when: '', label: ruleName(rule) }),
+            severity: 'error',
+            actions: ['block'],
+            occurrences: ofSeries.slice(0, 1),
+            instanceId: `${rule.id}|unjudged|${id}`,
+        }));
+    });
 }
 
 /** Whether `rule` selects one of `occurrences`; a `when` that throws counts as selecting, so a broken filter refuses rather than passes. */
@@ -1011,9 +1025,10 @@ export function judgeChange<T>(before: readonly T[], after: readonly T[], change
     const [was, is] = [place(before), place(after)];
     const verdicts = judgeTouched(judges, touchedBy(was.occurrences, is.occurrences, adapter, timeZone), env, { change, user: options.user });
     if (!was.truncated && !is.truncated) return verdicts;
-    // Cut short only by the walk's own cap: what it did not place a rule cannot judge, so each rule that would have is a refusal, never a pass.
-    const placed = [...was.occurrences, ...is.occurrences];
-    return [...verdicts, ...judges.filter(rule => selectsAny(rule, placed, env)).map(rule => unjudged(rule, env))];
+    // Cut short only by the walk's own cap; which series it cut is found by placing each alone, which only this rare case pays for.
+    const cutById = new Map([...before, ...after].filter(item => concerns(item) && toOccurrences([item], adapter, range, timeZone, [], Number.POSITIVE_INFINITY).truncated).map(item => [adapter.id(item), item]));
+    const cut = [...cutById.values()];
+    return [...verdicts, ...unjudgedSeries(judges, cut, [...was.occurrences, ...is.occurrences], env)];
 }
 
 // ── Levels ──

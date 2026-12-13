@@ -138,6 +138,13 @@ export interface RecurrenceSource {
     exdates?: number[];
     /** Extra starts added to the series (RDATE), epoch ms. */
     rdates?: number[];
+    /**
+     * Each occurrence lasts as many whole local days in `timeZone` as the
+     * first one (an all-day item kept on local midnights), not the first
+     * one's milliseconds: a first day of 23 or 25 hours (a DST change) does
+     * not shorten or stretch the others.
+     */
+    wholeDays?: boolean;
 }
 
 /** A moved or edited single occurrence (RECURRENCE-ID). */

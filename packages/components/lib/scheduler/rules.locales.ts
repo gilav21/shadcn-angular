@@ -52,6 +52,8 @@ export interface RuleMessages {
     changeRefused: Message;
     /** A rule threw (`label` is the rule, `value` the error). */
     ruleFailed: Message;
+    /** A change rule could not judge a series too long to walk, so it refuses the change (`label` is the rule). */
+    changeUnjudged: Message;
     /** A rule action's gate threw, rejected or timed out, so the change was refused (`label` is the action, `value` the error). */
     actionFailed: Message;
     /** Unit words for durations: `8 h 30 min`. */
@@ -77,6 +79,7 @@ const EN: RuleMessages = {
     uncovered: p => `${p.value} of at least ${p.bound} covering, ${p.when}`,
     changeRefused: p => `${p.label}: change not allowed, ${p.when}`,
     ruleFailed: p => `Rule ${p.label} failed: ${p.value}`,
+    changeUnjudged: p => `Rule ${p.label} cannot judge a series this long, so the change is refused`,
     actionFailed: p => `Rule action ${p.label} failed: ${p.value}`,
     hours: 'h',
     minutes: 'min',
@@ -100,6 +103,7 @@ const HE: RuleMessages = {
     uncovered: p => `${p.value} מתוך ${p.bound} לפחות בכיסוי, ${p.when}`,
     changeRefused: p => `${p.label}: השינוי אינו מותר, ${p.when}`,
     ruleFailed: p => `הכלל ${p.label} נכשל: ${p.value}`,
+    changeUnjudged: p => `הכלל ${p.label} אינו יכול לבדוק סדרה ארוכה כל כך, ולכן השינוי נדחה`,
     actionFailed: p => `פעולת הכלל ${p.label} נכשלה: ${p.value}`,
     hours: 'ש׳',
     minutes: 'דק׳',
@@ -123,6 +127,7 @@ const AR: RuleMessages = {
     uncovered: p => `${p.value} من ${p.bound} على الأقل للتغطية، ${p.when}`,
     changeRefused: p => `${p.label}: التغيير غير مسموح، ${p.when}`,
     ruleFailed: p => `فشلت القاعدة ${p.label}: ${p.value}`,
+    changeUnjudged: p => `لا تستطيع القاعدة ${p.label} فحص سلسلة بهذا الطول، لذلك رُفض التغيير`,
     actionFailed: p => `فشل إجراء القاعدة ${p.label}: ${p.value}`,
     hours: 'س',
     minutes: 'د',
@@ -146,6 +151,7 @@ const DE: RuleMessages = {
     uncovered: p => `${p.value} von mindestens ${p.bound} zur Abdeckung, ${p.when}`,
     changeRefused: p => `${p.label}: Änderung nicht erlaubt, ${p.when}`,
     ruleFailed: p => `Regel ${p.label} fehlgeschlagen: ${p.value}`,
+    changeUnjudged: p => `Regel ${p.label} kann eine so lange Serie nicht prüfen, daher wird die Änderung abgelehnt`,
     actionFailed: p => `Regelaktion ${p.label} fehlgeschlagen: ${p.value}`,
     hours: 'Std.',
     minutes: 'Min.',
@@ -169,6 +175,7 @@ const FR: RuleMessages = {
     uncovered: p => `${p.value} sur au moins ${p.bound} pour la couverture, ${p.when}`,
     changeRefused: p => `${p.label} : modification non autorisée, ${p.when}`,
     ruleFailed: p => `La règle ${p.label} a échoué : ${p.value}`,
+    changeUnjudged: p => `La règle ${p.label} ne peut pas juger une série aussi longue : la modification est refusée`,
     actionFailed: p => `L’action de règle ${p.label} a échoué : ${p.value}`,
     hours: 'h',
     minutes: 'min',
@@ -192,6 +199,7 @@ const ES: RuleMessages = {
     uncovered: p => `${p.value} de al menos ${p.bound} de cobertura, ${p.when}`,
     changeRefused: p => `${p.label}: cambio no permitido, ${p.when}`,
     ruleFailed: p => `La regla ${p.label} falló: ${p.value}`,
+    changeUnjudged: p => `La regla ${p.label} no puede evaluar una serie tan larga, así que el cambio se rechaza`,
     actionFailed: p => `La acción de regla ${p.label} falló: ${p.value}`,
     hours: 'h',
     minutes: 'min',
@@ -215,6 +223,7 @@ const JA: RuleMessages = {
     uncovered: p => `カバー ${p.value}（最低 ${p.bound}）（${p.when}）`,
     changeRefused: p => `${p.label}: この変更は許可されていません（${p.when}）`,
     ruleFailed: p => `ルール ${p.label} が失敗しました: ${p.value}`,
+    changeUnjudged: p => `ルール ${p.label} はこれほど長いシリーズを判定できないため、変更は拒否されました`,
     actionFailed: p => `ルールアクション ${p.label} が失敗しました: ${p.value}`,
     hours: '時間',
     minutes: '分',
@@ -238,6 +247,7 @@ const ZH: RuleMessages = {
     uncovered: p => `覆盖 ${p.value}（至少 ${p.bound}），${p.when}`,
     changeRefused: p => `${p.label}：不允许此更改，${p.when}`,
     ruleFailed: p => `规则 ${p.label} 失败：${p.value}`,
+    changeUnjudged: p => `规则 ${p.label} 无法判定这么长的系列，因此拒绝此更改`,
     actionFailed: p => `规则操作 ${p.label} 失败：${p.value}`,
     hours: '小时',
     minutes: '分钟',
@@ -261,6 +271,7 @@ const RU: RuleMessages = {
     uncovered: p => `${p.value} из минимум ${p.bound} для покрытия, ${p.when}`,
     changeRefused: p => `${p.label}: изменение не разрешено, ${p.when}`,
     ruleFailed: p => `Правило ${p.label} не выполнено: ${p.value}`,
+    changeUnjudged: p => `Правило ${p.label} не может проверить такую длинную серию, поэтому изменение отклонено`,
     actionFailed: p => `Действие правила ${p.label} не выполнено: ${p.value}`,
     hours: 'ч',
     minutes: 'мин',
@@ -284,6 +295,7 @@ const PT: RuleMessages = {
     uncovered: p => `${p.value} de pelo menos ${p.bound} de cobertura, ${p.when}`,
     changeRefused: p => `${p.label}: alteração não permitida, ${p.when}`,
     ruleFailed: p => `A regra ${p.label} falhou: ${p.value}`,
+    changeUnjudged: p => `A regra ${p.label} não consegue avaliar uma série tão longa, por isso a alteração foi recusada`,
     actionFailed: p => `A ação de regra ${p.label} falhou: ${p.value}`,
     hours: 'h',
     minutes: 'min',

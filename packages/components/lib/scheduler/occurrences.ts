@@ -5,7 +5,7 @@
  */
 import type { ItemRecurrence, SchedulerAdapter } from './adapter';
 import { devWarn } from './dev';
-import { allDayEnd, expandMarkings, intersects, markingsOn } from './markings';
+import { expandMarkings, intersects, markingsOn } from './markings';
 import type { Interval, SchedulerMarking } from './markings';
 import { expandRecurrence } from './recurrence';
 import type { ExpandedOccurrence, RecurrenceOverride, RecurrenceSource } from './types';
@@ -54,8 +54,6 @@ interface Collected<T> {
     sources: RecurrenceSource[];
     overrides: RecurrenceOverride[];
     series: Map<string, T>;
-    /** Sources of all-day series: each repeat lasts whole local days. */
-    allDay: Map<string, RecurrenceSource>;
 }
 
 function dimensionsOf<T>(item: T, adapter: SchedulerAdapter<T>): Record<string, readonly string[]> {
@@ -127,10 +125,9 @@ function collectSeries<T>(state: Collecting<T>, placed: Placed<T>, recurrence: I
     // Expanded as wall-clock time in the item's zone; an all-day series then gets whole local days per repeat.
     const source: RecurrenceSource = {
         seriesId, start: placed.start, end: placed.end, allDay: false, timeZone: adapter.timeZone(placed.item) ?? state.zone,
-        rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates,
+        rrule: recurrence.rrule, exdates: recurrence.exdates, rdates: recurrence.rdates, wholeDays: adapter.allDay(placed.item),
     };
     collected.sources.push(source);
-    if (adapter.allDay(placed.item)) collected.allDay.set(seriesId, source);
 }
 
 /**
@@ -139,7 +136,7 @@ function collectSeries<T>(state: Collecting<T>, placed: Placed<T>, recurrence: I
  * series with one series id, two overrides of one occurrence.
  */
 function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: Interval, zone: string): Collected<T> {
-    const collected: Collected<T> = { singles: [], singleIds: new Set(), sources: [], overrides: [], series: new Map(), allDay: new Map() };
+    const collected: Collected<T> = { singles: [], singleIds: new Set(), sources: [], overrides: [], series: new Map() };
     const state: Collecting<T> = { collected, adapter, zone, overridden: new Set() };
     const seen = new Set<string>();
     for (const item of items) {
@@ -164,22 +161,17 @@ function collect<T>(items: readonly T[], adapter: SchedulerAdapter<T>, range: In
 function fromExpanded<T>(expanded: ExpandedOccurrence, collected: Collected<T>, adapter: SchedulerAdapter<T>): Occurrence<T> {
     const isOverride = expanded.override !== undefined;
     const item = (isOverride ? expanded.override : collected.series.get(expanded.seriesId)) as T;
-    const allDay = isOverride ? undefined : collected.allDay.get(expanded.seriesId);
     return {
         ...base(item, adapter),
         key: `${expanded.seriesId}@${expanded.originalStart}`,
         start: expanded.start,
-        end: allDay ? allDayEnd(expanded.start, allDay, allDay.timeZone) : expanded.end,
+        end: expanded.end,
         isRecurring: true,
         isOverride,
         seriesId: expanded.seriesId,
         originalStart: expanded.originalStart,
     };
 }
-
-const DAY = 86_400_000;
-/** The latest instant a `Date` can hold. */
-const LATEST_INSTANT = 8.64e15;
 
 /** Code-unit order of keys, the same in every runtime locale. */
 const compareKeys = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
@@ -207,10 +199,7 @@ export function toOccurrences<T>(
     maxOccurrences?: number,
 ): OccurrenceResult<T> {
     const collected = collect(items, adapter, range, zone);
-    // Widened a day each way: the expansion measures an all-day series by its first day's milliseconds (23 or 25
-    // on a DST day), while its occurrences are whole local days; each is checked against `range` once it is.
-    const widened = { start: Math.max(range.start - DAY, -LATEST_INSTANT), end: Math.min(range.end + DAY, LATEST_INSTANT) };
-    const expansion = expandRecurrence(collected.sources, collected.overrides, widened, { maxOccurrences });
+    const expansion = expandRecurrence(collected.sources, collected.overrides, range, { maxOccurrences });
     // Skips are expanded from the earliest occurrence start, so an occurrence that began before the range
     // is skipped (or not) the same way in every view that shows it.
     const earliest = expansion.occurrences.reduce((first, occurrence) => Math.min(first, occurrence.start), range.start);
@@ -219,7 +208,6 @@ export function toOccurrences<T>(
     const skippedOccurrences: Occurrence<T>[] = [];
     for (const expanded of expansion.occurrences) {
         const occurrence = fromExpanded(expanded, collected, adapter);
-        if (!intersects(occurrence, range)) continue;
         // Keys stay unique: an item whose id is the key an occurrence would get (`desk@12`) wins, in every range, shown or not.
         if (collected.singleIds.has(occurrence.key)) {
             devWarn(`Item "${occurrence.key}" has the key of an occurrence of series "${expanded.seriesId}"; the item is shown and the occurrence ignored`);

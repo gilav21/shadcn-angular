@@ -28,6 +28,11 @@ describe('markings', () => {
         const lateMarch = { start: Date.parse('2026-03-22T00:00:00Z'), end: Date.parse('2026-03-31T00:00:00Z') };
         expect(expandMarkings([sundays], lateMarch, ROSTER_ZONE).map(sunday => [sunday.start, sunday.end].map(at => new Date(at).toISOString())))
             .toEqual([['2026-03-21T23:00:00.000Z', '2026-03-22T23:00:00.000Z'], ['2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z']]);
+        // One first set on that 23-hour Sunday covers the whole of a later Sunday, its last half hour included.
+        const fromSpring: SchedulerMarking = { ...sundays, id: 'closed-from-spring', start: '2026-03-29', end: '2026-03-30' };
+        const lastHalfHour = { start: Date.parse('2026-04-05T21:30:00Z'), end: Date.parse('2026-04-05T22:00:00Z') };
+        expect(expandMarkings([fromSpring], lastHalfHour, ROSTER_ZONE).map(sunday => [sunday.start, sunday.end].map(at => new Date(at).toISOString())))
+            .toEqual([['2026-04-04T22:00:00.000Z', '2026-04-05T22:00:00.000Z']]);
 
         // A New York lunch shown in Berlin keeps 12:00 New York across the US DST change on 8 March.
         const nyLunch: SchedulerMarking = { id: 'ny-lunch', start: '2026-03-02T12:00:00', end: '2026-03-02T13:00:00', timeZone: 'America/New_York', rrule: 'FREQ=WEEKLY', effect: 'block' };

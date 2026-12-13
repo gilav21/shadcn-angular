@@ -125,6 +125,14 @@ describe('change rules (T-38)', () => {
         const soon = (types?: string[]): SchedulerRule<Lecture> => defineChangeRule<Lecture>({ id: 'soon', types, judgesAhead: { hours: 48 }, check: ({ before }) => before !== undefined && before.start > sunday && before.start < sunday + 48 * 3_600_000 });
         const unwalkable = await Promise.all([undefined, ['exam']].map(types => validateChange([since('1700')], renameAll(since('1700')), { ...freezeOptions, rules: [soon(types)] })));
         expect(unwalkable.map(verdict => [verdict.allowed, verdict.refusedBy?.map(violation => violation.ruleId)])).toEqual([[false, ['soon']], [true, []]]);
+        // Beside a new exam: a rule that reads only exams passes both, and under `partial` the series alone is left out.
+        const newExam: Lecture = { ...master, code: 'EX9', kind: 'exam', series: undefined, rule: '', slot: { begin: berlinDate('2026-06-02', '09:00'), minutes: 120 } };
+        const withExam: SchedulerChange<Lecture> = { kind: 'batch', changes: [renameAll(since('1700')), { kind: 'create', before: [], after: [newExam] }] };
+        const [examsOnly, partial] = await Promise.all([
+            validateChange([since('1700')], withExam, { ...freezeOptions, rules: [soon(['exam'])] }),
+            validateChange([since('1700')], withExam, { ...freezeOptions, rules: [soon()], batchPolicy: 'partial' }),
+        ]);
+        expect([examsOnly.allowed, partial.allowed, partial.dropped.map(lecture => lecture.code)]).toEqual([true, true, ['DAILY']]);
         // A rule that reports every class it judges as it was sees the one the user acted on, and only it, from any range.
         const judged = defineChangeRule<Lecture>({ id: 'seen', check: ({ before }) => before !== undefined, actions: ['mark'] });
         const seen = async (change: SchedulerChange<Lecture>, start: string, end: string): Promise<string[]> => {
