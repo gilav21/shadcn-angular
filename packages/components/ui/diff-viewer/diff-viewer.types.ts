@@ -18,6 +18,9 @@ export type DiffViewerMode = 'split' | 'unified';
 /** Which text a unified line comes from: the old one, the new one, or both (an unchanged line). */
 export type DiffLineSide = 'old' | 'new' | 'both';
 
+/** What the header's copy buttons put on the clipboard: one side's whole text, or a unified patch of the two. */
+export type DiffCopyTarget = 'old' | 'new' | 'patch';
+
 /** Payload of `(changeFocus)`: the 0-based change now focused, and how many there are. */
 export interface DiffChangeFocus {
     readonly index: number;
@@ -83,6 +86,10 @@ export interface DiffViewerHeaderContext {
     readonly collapsed: boolean;
     /** Fold or unfold the body, as the default header's chevron does; "Viewed" is left as it is. */
     readonly toggleCollapsed: () => void;
+    /** Copy the original text, the modified text, or a unified patch, as the default header's buttons do. */
+    readonly copy: (target: DiffCopyTarget) => void;
+    /** Open the find bar, as the default header's search button and Ctrl/⌘+F do. */
+    readonly openFind: () => void;
 }
 
 /** What a projected header reads from its viewer. */

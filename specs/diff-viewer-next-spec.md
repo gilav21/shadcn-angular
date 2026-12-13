@@ -180,3 +180,54 @@ A4 (invite an agent) is task 5c of `diff-viewer-review-spec.md`.
 Owner approved F1–F7 and A1–A7 (A3 with doubt; case in 0.2). F4 adds
 `hideAccepted`; F5 adds the file-viewer markdown toggle; F6 adds copying each
 side. Spec written; open questions per feature in 0.2.
+
+### 2026-12-13 — N2 (F6, copying) and N4 (F1, find) built
+
+**N2 / F6.** A selection inside the body copies through a `(copy)` handler that
+reads the line elements the selection touches (clipped at both ends): signs,
+line numbers and the screen-reader prefixes sit outside them, so none is
+copied. In split, a pointer down in a cell sets `data-select-side` on the body
+and the other column turns `user-select: none`, so the drag itself stays in one
+column; the handler also copies only the column the selection started in. A
+selection that reaches outside the body is left to the browser. Each change
+gets a bar above it (`ui-diff-viewer-change-actions`) with Copy original / Copy
+modified (a side the change lacks has no button) — the same slot A1's
+Keep/Undo and A5's notes can use. The header keeps Copy original / Copy
+modified file and adds Copy as patch: `formatPatch()` writes what `git diff`
+writes (removed before added, `-6` without `,1`, the "No newline at end of
+file" note), from an exact re-diff of the texts so the ignore options never
+thin the patch; the labels are written verbatim after `---`/`+++` (pass `a/x`,
+`b/x` for `git apply`). `formatPatch` is exported.
+
+**N4 / F1.** `findMatches()` searches the rows in the reading order of the
+mode (split: old column before new; unified: removed lines before added,
+unchanged lines once, new spelling), escapes the query (literal search), and
+offers case and whole word (letters, digits, `_` as word characters). It stops
+at 5,000 matches and says "N of 5000+". The header's search button or Ctrl/⌘+F
+while focus is inside the viewer opens `ui-diff-viewer-find`; typing goes to
+the first match, Enter / Shift+Enter (and the arrow buttons) go next /
+previous, wrapping round; Escape closes and returns focus to the search
+button. Going to a match unfolds the file, opens the whole collapsed run it is
+in, then scrolls the virtual body to it through the same retry path as change
+navigation (`landWhenRendered`, shared now) and marks it (`data-match`, current
+one outlined; `--diff-find-bg`, `--diff-find-current-bg`). Focus stays in the
+field. The position is a polite live region in the bar. Custom headers get
+`copy(target)` and `openFind()` in their context.
+
+Tests: `diff-viewer.copy.spec.ts` (patch equals `git diff --no-index` output;
+new file, one-line counts, identical texts), `diff-viewer.find.spec.ts`
+(order per mode, case, whole word, literal regex characters, ignore-case
+spelling, cap; `markPieces` cutting token and word pieces), component tests
+(per-change copy and patch, find through folded runs with Ctrl+F / Enter /
+Shift+Enter / Escape, custom-header context) and browser tests (real selection
+copy in split and unified with the user-select geometry; find opening a folded
+run of a 20k-line diff and scrolling the virtual body to an unrendered row).
+Mutation check: 35 breaks, all killed after adding four input classes the
+first round missed (ignore-case spelling, whole word preceded by a letter, the
+capped count, Shift+Enter with three or more matches).
+
+Open for the owner: (1) Ctrl+F is taken over whenever focus is inside the
+viewer, not only when the body is virtualized as 0.2's F7 note proposed;
+(2) matches in folded runs are counted at once but a run opens only when the
+reader goes to a match in it; (3) the change bar adds one short row above every
+change.

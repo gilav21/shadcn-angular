@@ -247,6 +247,101 @@ describe('DiffViewerComponent (browser)', () => {
         expect(root.querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('Change 2 of 2');
     });
 
+    /** T-F6 */
+    it('a selection copies code without signs, numbers or prefixes, and a split selection keeps to one column', async () => {
+        const { fixture, host, root } = await render();
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+        const row = (i: number) => root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-row"]')[i];
+        const line = (i: number, side: string) => row(i).querySelector<HTMLElement>(`[data-side="${side}"] [data-slot="diff-viewer-line"]`)!;
+        /** The text node and offset `offset` characters into a line painted as several token spans. */
+        const textPoint = (element: HTMLElement, offset: number): [Node, number] => {
+            const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+            let left = offset;
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const length = node.textContent!.length;
+                if (left <= length) return [node, left];
+                left -= length;
+            }
+            throw new Error(`offset ${offset} is past the line`);
+        };
+        /** Select from `offset` into line `from` to `endOffset` into line `to`, then copy as Ctrl+C would. */
+        const copySelection = (from: HTMLElement, offset: number, to: HTMLElement, endOffset: number): string => {
+            const [start, startOffset] = textPoint(from, offset);
+            const [end, endAt] = textPoint(to, endOffset);
+            document.getSelection()!.setBaseAndExtent(start, startOffset, end, endAt);
+            const event = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+            from.dispatchEvent(event);
+            return event.clipboardData!.getData('text/plain');
+        };
+
+        // Split: pressed in the old column, the new one can no longer be selected, and a drag that
+        // ends over the new column still copies only old lines.
+        line(0, 'old').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        await settle(fixture);
+        const userSelect = (side: string) => getComputedStyle(row(1).querySelector(`[data-slot="diff-viewer-cell"][data-side="${side}"]`)!).userSelect;
+        expect([userSelect('old'), userSelect('new')]).toEqual(['auto', 'none']);
+        expect(copySelection(line(0, 'old'), 7, line(2, 'new'), 5)).toBe([LONG_OLD[0].slice(7), LONG_OLD[1], LONG_OLD[2]].join('\n'));
+
+        line(1, 'new').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        await settle(fixture);
+        expect([userSelect('old'), userSelect('new')]).toEqual(['none', 'auto']);
+        expect(copySelection(line(1, 'new'), 0, line(2, 'new'), 12)).toBe(`${LONG_NEW[1]}\n${LONG_NEW[2].slice(0, 12)}`);
+
+        // Unified: removed and added lines alike, with no −/+ signs and no "Removed line 2:" prefix.
+        host.mode.set('unified');
+        await settle(fixture);
+        expect(body.dataset['selectSide']).toBeUndefined();
+        const copied = copySelection(line(0, 'both'), 0, line(3, 'both'), LONG_OLD[2].length);
+        expect(copied).toBe([LONG_OLD[0], LONG_OLD[1], LONG_NEW[1], LONG_OLD[2]].join('\n'));
+
+        // A selection reaching outside the viewer is the page's to copy.
+        const outside = document.createElement('p');
+        outside.textContent = 'Release notes';
+        root.prepend(outside);
+        document.getSelection()!.setBaseAndExtent(outside.firstChild!, 0, ...textPoint(line(1, 'old'), 3));
+        const event = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+        line(1, 'old').dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+    });
+
+    /** T-F1 */
+    it('find opens a folded run and scrolls the virtual body to a match it had not rendered', async () => {
+        const before = Array.from({ length: 20_000 }, (...[, i]) => `    const value${i} = compute(${i});`);
+        const after = before.map((line, i) => (i === 100 || i === 19_990 ? line.replace('compute', 'computeFast') : line));
+        const { fixture, root } = await render((h) => {
+            h.oldText.set(before.join('\n'));
+            h.newText.set(after.join('\n'));
+            h.collapseUnchanged.set(true);
+        });
+        const body = () => root.querySelector('[data-slot="diff-viewer-body"]')!;
+        expect(body().hasAttribute('data-virtual')).toBe(false);
+
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-find-toggle"] button')!.click();
+        await settle(fixture);
+        const field = root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-find"] input')!;
+        expect(document.activeElement).toBe(field);
+        field.value = 'value15000 ';
+        field.dispatchEvent(new Event('input'));
+        for (let frame = 0; frame < 4; frame++) await settle(fixture);
+
+        // Both sides of the unchanged row match; the run around it is open and the body virtual.
+        expect(root.querySelector('[data-slot="diff-viewer-find-status"]')!.textContent!.trim()).toBe('1 of 2');
+        expect(body().hasAttribute('data-virtual')).toBe(true);
+        const mark = root.querySelector<HTMLElement>('[data-match="current"]')!;
+        expect(mark.textContent).toBe('value15000 ');
+        const scroller = root.querySelector('[data-slot="virtual-scroll"]')!.getBoundingClientRect();
+        const rect = mark.getBoundingClientRect();
+        expect(rect.top).toBeGreaterThanOrEqual(scroller.top - 1);
+        expect(rect.bottom).toBeLessThanOrEqual(scroller.bottom + 1);
+        expect(document.activeElement).toBe(field);
+
+        // A one-word search over the whole file stops counting at the cap, and says so.
+        field.value = 'value';
+        field.dispatchEvent(new Event('input'));
+        await settle(fixture);
+        expect(root.querySelector('[data-slot="diff-viewer-find-status"]')!.textContent!.trim()).toBe('1 of 5000+');
+    });
+
     /** T-17, the threshold: up to 1,000 rendered lines are a plain list, past it the body is virtualized. */
     it('virtualizes only above 1,000 rendered lines', async () => {
         const module = (count: number) => Array.from({ length: count }, (...[, i]) => `export const flag${i} = ${i % 2 === 0};`);

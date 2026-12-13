@@ -35,3 +35,23 @@ test('diff-viewer toggles mode, expands a collapsed run and navigates changes', 
     await expect(page.locator('[data-change="0"]')).toBeFocused();
     await expect(page.locator('[data-slot="diff-viewer-status"]')).toHaveText('Change 1 of 2');
 });
+
+test('diff-viewer find reaches a folded line with Ctrl+F and walks the matches', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('[data-slot="diff-viewer-next"] button').click();
+    await page.keyboard.press('Control+f');
+    const field = page.locator('[data-slot="diff-viewer-find"] input');
+    await expect(field).toBeFocused();
+
+    // setting30 sits in the folded middle: find counts it on both sides, opens the run and marks it.
+    await field.fill('setting30 ');
+    await expect(page.locator('[data-slot="diff-viewer-find-status"]')).toHaveText('1 of 2');
+    await expect(page.locator('[data-match="current"]')).toHaveText('setting30 ');
+    await expect(page.locator('[data-match="current"]')).toBeInViewport();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-slot="diff-viewer-find-status"]')).toHaveText('2 of 2');
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-slot="diff-viewer-find"]')).toHaveCount(0);
+    await expect(page.locator('[data-slot="diff-viewer-find-toggle"] button')).toBeFocused();
+});

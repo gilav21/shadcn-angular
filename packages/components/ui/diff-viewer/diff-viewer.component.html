@@ -81,7 +81,7 @@
             size="icon-sm"
             class="pointer-coarse:size-11"
             [ariaLabel]="copied() === 'old' ? t().copied : t().copyOld"
-            (click)="copyOld()"
+            (click)="copy('old')"
           ><ui-icon [name]="copied() === 'old' ? 'check' : 'copy'" size="sm" /></ui-button>
         </span>
         <span class="inline-flex" [uiTooltip]="copied() === 'new' ? t().copied : t().copyNew">
@@ -91,8 +91,29 @@
             size="icon-sm"
             class="pointer-coarse:size-11"
             [ariaLabel]="copied() === 'new' ? t().copied : t().copyNew"
-            (click)="copyNew()"
+            (click)="copy('new')"
           ><ui-icon [name]="copied() === 'new' ? 'check' : 'copy'" size="sm" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="copied() === 'patch' ? t().copied : t().copyPatch">
+          <ui-button
+            data-slot="diff-viewer-copy-patch"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11"
+            [ariaLabel]="copied() === 'patch' ? t().copied : t().copyPatch"
+            (click)="copy('patch')"
+          ><ui-icon [name]="copied() === 'patch' ? 'check' : 'file-diff'" size="sm" /></ui-button>
+        </span>
+        <span class="inline-flex" [uiTooltip]="t().find">
+          <ui-button
+            data-slot="diff-viewer-find-toggle"
+            variant="ghost"
+            size="icon-sm"
+            class="pointer-coarse:size-11 aria-expanded:bg-muted aria-expanded:text-foreground"
+            [ariaLabel]="t().find"
+            [aria-expanded]="findOpen()"
+            (click)="findOpen() ? closeFind() : openFind()"
+          ><ui-icon name="search" size="sm" /></ui-button>
         </span>
         @if (reviewable()) {
           <span data-slot="diff-viewer-reviewed" class="inline-flex items-center pointer-coarse:min-h-11">
@@ -103,12 +124,32 @@
     </ui-diff-viewer-header>
   }
 
+  @if (findOpen()) {
+    <ui-diff-viewer-find
+      [t]="t()"
+      [query]="findQuery()"
+      (queryChange)="onFindQuery($event)"
+      [matchCase]="findCase()"
+      (matchCaseChange)="onFindOption('case', $event)"
+      [wholeWord]="findWord()"
+      (wholeWordChange)="onFindOption('word', $event)"
+      [status]="findStatus()"
+      [navigable]="findResult().matches.length > 0"
+      (next)="nextMatch()"
+      (previous)="previousMatch()"
+      (closed)="closeFind()"
+    />
+  }
+
   @if (!folded()) {
     <section
       data-slot="diff-viewer-body"
       [class]="bodyClasses()"
       [attr.tabindex]="virtual() ? null : 0"
-      [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null">
+      [attr.aria-label]="t().changes" [attr.data-virtual]="virtual() ? '' : null"
+      [attr.data-select-side]="effectiveMode() === 'split' ? selectSide() : null"
+      (pointerdown)="onPointerDown($event)"
+      (copy)="onCopy($event)">
       @if (virtual()) {
         <ui-virtual-scroll [items]="lines()" [minItemHeight]="20" [hasMore]="false" [class]="wrapped() ? 'h-full' : 'h-full overflow-x-auto'">
           <ng-template uiVirtualItem let-line>
@@ -168,6 +209,16 @@
       }
     </div>
   } @else {
+    @if (line.change !== undefined) {
+      <ui-diff-viewer-change-actions
+        [index]="line.change"
+        [hasOld]="changeSides()[line.change].old"
+        [hasNew]="changeSides()[line.change].new"
+        [copied]="changeCopied(line.change)"
+        [t]="t()"
+        (copySide)="copyChange(line.change, $event)"
+      />
+    }
     <ui-diff-viewer-row
       [line]="line"
       [patterns]="patterns()"
@@ -176,6 +227,7 @@
       [lineNumbers]="lineNumbers()"
       [wrap]="wrapped()"
       [current]="line.change !== undefined && line.change === changeIndex()"
+      [marks]="findMarks().get(line.id) ?? null"
       [t]="t()"
     />
   }

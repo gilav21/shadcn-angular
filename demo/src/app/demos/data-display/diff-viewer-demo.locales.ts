@@ -11,6 +11,8 @@ export interface DiffViewerDemoLocale extends LocaleMeta {
   labelProse: string;
   labelCustomHeader: string;
   labelFiles: string;
+  labelFindCopy: string;
+  findCopyHint: string;
   filesViewed: string;
   labelUsage: string;
   accept: string;
@@ -34,6 +36,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'Prose (Hebrew release notes)',
     labelCustomHeader: 'Custom header with actions',
     labelFiles: 'A pull request: wrap toggle and Viewed checkboxes',
+    labelFindCopy: 'Find and copy',
+    findCopyHint: 'Press the search button (or Ctrl+F inside the viewer) to search every line, including folded ones. A selection copies code only, from one column; each change and the header have copy buttons, including Copy as patch.',
     filesViewed: '{viewed} of {total} files viewed',
     labelUsage: 'Usage',
     accept: 'Accept',
@@ -56,6 +60,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'טקסט חופשי (הערות גרסה)',
     labelCustomHeader: 'כותרת מותאמת עם פעולות',
     labelFiles: 'בקשת מיזוג: מתג גלישת שורות ותיבות סימון "נצפה"',
+    labelFindCopy: 'חיפוש והעתקה',
+    findCopyHint: 'לחצו על כפתור החיפוש (או Ctrl+F בתוך המציג) כדי לחפש בכל השורות, גם בשורות המקופלות. בחירה מעתיקה קוד בלבד, מעמודה אחת; לכל שינוי ולכותרת יש כפתורי העתקה, כולל העתקה כקובץ טלאי.',
     filesViewed: '{viewed} מתוך {total} קבצים נצפו',
     labelUsage: 'שימוש',
     accept: 'אשר',
@@ -78,6 +84,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'نص نثري (ملاحظات إصدار بالعبرية)',
     labelCustomHeader: 'ترويسة مخصصة مع إجراءات',
     labelFiles: 'طلب دمج: مفتاح التفاف الأسطر ومربعات "تمت المشاهدة"',
+    labelFindCopy: 'البحث والنسخ',
+    findCopyHint: 'اضغط زر البحث (أو Ctrl+F داخل العارض) للبحث في كل الأسطر، بما فيها المطوية. التحديد ينسخ الشيفرة فقط ومن عمود واحد؛ ولكل تغيير وللترويسة أزرار نسخ، منها النسخ كملف تصحيح.',
     filesViewed: 'تمت مشاهدة {viewed} من {total} ملفات',
     labelUsage: 'الاستخدام',
     accept: 'قبول',
@@ -99,6 +107,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'Fließtext (hebräische Versionshinweise)',
     labelCustomHeader: 'Eigene Kopfzeile mit Aktionen',
     labelFiles: 'Ein Pull Request: Zeilenumbruch-Schalter und „Angesehen“-Kästchen',
+    labelFindCopy: 'Suchen und kopieren',
+    findCopyHint: 'Die Suchschaltfläche (oder Strg+F im Viewer) durchsucht jede Zeile, auch eingeklappte. Eine Auswahl kopiert nur Code aus einer Spalte; jede Änderung und die Kopfzeile haben Kopierschaltflächen, auch „Als Patch kopieren“.',
     filesViewed: '{viewed} von {total} Dateien angesehen',
     labelUsage: 'Verwendung',
     accept: 'Annehmen',
@@ -120,6 +130,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'Texte suivi (notes de version en hébreu)',
     labelCustomHeader: 'En-tête personnalisé avec actions',
     labelFiles: 'Une pull request : bascule de retour à la ligne et cases « Vu »',
+    labelFindCopy: 'Rechercher et copier',
+    findCopyHint: 'Le bouton de recherche (ou Ctrl+F dans la visionneuse) cherche dans toutes les lignes, même repliées. Une sélection copie uniquement le code, d’une seule colonne ; chaque modification et l’en-tête ont des boutons de copie, dont « Copier comme patch ».',
     filesViewed: '{viewed} fichiers vus sur {total}',
     labelUsage: 'Utilisation',
     accept: 'Accepter',
@@ -141,6 +153,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'Prosa (notas de versión en hebreo)',
     labelCustomHeader: 'Encabezado personalizado con acciones',
     labelFiles: 'Una pull request: ajuste de líneas y casillas «Visto»',
+    labelFindCopy: 'Buscar y copiar',
+    findCopyHint: 'El botón de búsqueda (o Ctrl+F dentro del visor) busca en todas las líneas, incluso las plegadas. Una selección copia solo código, de una columna; cada cambio y la cabecera tienen botones de copia, incluido «Copiar como parche».',
     filesViewed: '{viewed} de {total} archivos vistos',
     labelUsage: 'Uso',
     accept: 'Aceptar',
@@ -162,6 +176,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: '文章（ヘブライ語のリリースノート）',
     labelCustomHeader: 'アクション付きのカスタムヘッダー',
     labelFiles: 'プルリクエスト: 折り返しの切り替えと「確認済み」チェック',
+    labelFindCopy: '検索とコピー',
+    findCopyHint: '検索ボタン（またはビューア内で Ctrl+F）で、折りたたまれた行も含めてすべての行を検索します。選択範囲はコードだけを一方の列からコピーします。各変更とヘッダーにはパッチとしてのコピーを含むコピーボタンがあります。',
     filesViewed: '{total} ファイル中 {viewed} 件を確認済み',
     labelUsage: '使い方',
     accept: '承認',
@@ -183,6 +199,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: '散文（希伯来语版本说明）',
     labelCustomHeader: '带操作的自定义标题',
     labelFiles: '拉取请求：自动换行开关和“已查看”复选框',
+    labelFindCopy: '查找与复制',
+    findCopyHint: '点击搜索按钮（或在查看器内按 Ctrl+F）可搜索所有行，包括折叠的行。选区只复制代码，且只来自一列；每处更改和标题栏都有复制按钮，包括“复制为补丁”。',
     filesViewed: '已查看 {viewed}/{total} 个文件',
     labelUsage: '用法',
     accept: '接受',
@@ -204,6 +222,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'Текст (примечания к выпуску на иврите)',
     labelCustomHeader: 'Свой заголовок с действиями',
     labelFiles: 'Пул-реквест: переключатель переноса строк и флажки «Просмотрено»',
+    labelFindCopy: 'Поиск и копирование',
+    findCopyHint: 'Кнопка поиска (или Ctrl+F внутри просмотрщика) ищет по всем строкам, включая свёрнутые. Выделение копирует только код и только из одной колонки; у каждого изменения и в заголовке есть кнопки копирования, в том числе «Копировать как патч».',
     filesViewed: 'Просмотрено файлов: {viewed} из {total}',
     labelUsage: 'Использование',
     accept: 'Принять',
@@ -225,6 +245,8 @@ export const DIFF_VIEWER_DEMO_LOCALES: Record<string, DiffViewerDemoLocale> = {
     labelProse: 'Prosa (notas de versão em hebraico)',
     labelCustomHeader: 'Cabeçalho personalizado com ações',
     labelFiles: 'Um pull request: alternância de quebra de linha e caixas "Visto"',
+    labelFindCopy: 'Localizar e copiar',
+    findCopyHint: 'O botão de pesquisa (ou Ctrl+F dentro do visualizador) procura em todas as linhas, inclusive as recolhidas. Uma seleção copia só o código, de uma coluna; cada alteração e o cabeçalho têm botões de cópia, incluindo «Copiar como patch».',
     filesViewed: '{viewed} de {total} arquivos vistos',
     labelUsage: 'Uso',
     accept: 'Aceitar',

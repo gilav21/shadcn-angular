@@ -6794,6 +6794,7 @@
         "button",
         "checkbox",
         "icon",
+        "input",
         "toggle-group",
         "tooltip",
         "virtual-scroll"
@@ -6809,7 +6810,7 @@
           "file": "packages/components/ui/diff-viewer/diff-viewer.component.ts",
           "kind": "component",
           "selector": "ui-diff-viewer",
-          "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker. Above 1,000 rendered lines the body is virtualized and takes a fixed height, `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or an ancestor to size a long diff.",
+          "description": "The difference between two texts, side by side or unified, with changed words emphasised, unchanged runs collapsed and optional syntax highlighting. ```html <ui-diff-viewer [oldText]=\"before\" [newText]=\"after\" language=\"json\" /> ``` Copying a selection gives the code alone (no signs, numbers or screen-reader prefixes), and in split mode only the column the selection started in. Each change has Copy original / Copy modified; the header copies either whole text or a unified patch. Find (the header's search button, or Ctrl/⌘+F while focus is inside the viewer) searches the diff's rows, so it reaches lines the virtual body has not rendered and lines folded in an unchanged run, which it opens. Project a `<ui-diff-viewer-header>` to replace the header; pass a precomputed `[diff]` (from `computeTextDiff`) to diff on a server or in a worker. Above 1,000 rendered lines the body is virtualized and takes a fixed height, `--diff-viewer-height` (default `min(70vh, 640px)`); set it on the viewer or an ancestor to size a long diff.",
           "inputs": [
             {
               "name": "autoUnifiedBelow",
@@ -6965,6 +6966,146 @@
           "methods": []
         },
         {
+          "className": "DiffViewerChangeActionsComponent",
+          "file": "packages/components/ui/diff-viewer/sub/diff-viewer-change-actions.component.ts",
+          "kind": "component",
+          "selector": "ui-diff-viewer-change-actions",
+          "description": "The bar above one change of `ui-diff-viewer`: Copy original / Copy modified, each copying that side's lines of the change without signs or numbers. A side the change does not have (a pure insertion has no original lines) gets no button.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes merged onto the bar.",
+              "default": "''"
+            },
+            {
+              "name": "copied",
+              "type": "'old' | 'new' | null",
+              "description": "The side whose copy just succeeded, which shows \"Copied\" for a moment.",
+              "default": "null"
+            },
+            {
+              "name": "hasNew",
+              "type": "boolean",
+              "description": "The change adds or replaces lines, so it has modified text to copy.",
+              "default": "true"
+            },
+            {
+              "name": "hasOld",
+              "type": "boolean",
+              "description": "The change removes or replaces lines, so it has original text to copy.",
+              "default": "true"
+            },
+            {
+              "name": "index",
+              "type": "number",
+              "description": "The change's 0-based index.",
+              "required": true
+            },
+            {
+              "name": "t",
+              "type": "DiffViewerLocale",
+              "description": "The resolved locale dictionary of the viewer.",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "name": "copySide",
+              "type": "\"old\" | \"new\"",
+              "description": "Asks the viewer to copy one side of this change."
+            }
+          ],
+          "methods": []
+        },
+        {
+          "className": "DiffViewerFindComponent",
+          "file": "packages/components/ui/diff-viewer/sub/diff-viewer-find.component.ts",
+          "kind": "component",
+          "selector": "ui-diff-viewer-find",
+          "description": "The find bar of `ui-diff-viewer`: the search field, Match case and Whole word, the \"3 of 17\" position (a live region), previous / next, and close. Enter goes to the next match, Shift+Enter to the previous one, Escape closes. The viewer owns the search; this bar only edits its terms.",
+          "inputs": [
+            {
+              "name": "class",
+              "type": "string",
+              "description": "Extra classes merged onto the bar.",
+              "default": "''"
+            },
+            {
+              "name": "matchCase",
+              "type": "boolean",
+              "description": "Compare case-sensitively.",
+              "default": "false"
+            },
+            {
+              "name": "navigable",
+              "type": "boolean",
+              "description": "There is a match to move to.",
+              "default": "false"
+            },
+            {
+              "name": "query",
+              "type": "string",
+              "description": "The search text.",
+              "default": "''"
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "description": "\"3 of 17\", \"No results\", or empty before anything is typed. Announced politely.",
+              "default": "''"
+            },
+            {
+              "name": "t",
+              "type": "DiffViewerLocale",
+              "description": "The resolved locale dictionary of the viewer.",
+              "required": true
+            },
+            {
+              "name": "wholeWord",
+              "type": "boolean",
+              "description": "Match whole words only.",
+              "default": "false"
+            }
+          ],
+          "outputs": [
+            {
+              "name": "closed",
+              "type": "void",
+              "description": "Close the bar (Escape, or the close button)."
+            },
+            {
+              "name": "matchCase",
+              "type": "boolean",
+              "description": "Compare case-sensitively.",
+              "default": "false"
+            },
+            {
+              "name": "next",
+              "type": "void",
+              "description": "Go to the next match (Enter, or the down arrow button)."
+            },
+            {
+              "name": "previous",
+              "type": "void",
+              "description": "Go to the previous match (Shift+Enter, or the up arrow button)."
+            },
+            {
+              "name": "query",
+              "type": "string",
+              "description": "The search text.",
+              "default": "''"
+            },
+            {
+              "name": "wholeWord",
+              "type": "boolean",
+              "description": "Match whole words only.",
+              "default": "false"
+            }
+          ],
+          "methods": []
+        },
+        {
           "className": "DiffViewerHeaderComponent",
           "file": "packages/components/ui/diff-viewer/sub/diff-viewer-header.component.ts",
           "kind": "component",
@@ -7011,6 +7152,12 @@
               "type": "boolean",
               "description": "Show the line-number gutters.",
               "default": "true"
+            },
+            {
+              "name": "marks",
+              "type": "ReadonlyMap<DiffLineSide, readonly CellMark[]> | null",
+              "description": "Find matches on this line, per cell side, sorted; empty when nothing matches.",
+              "default": "null"
             },
             {
               "name": "patterns",

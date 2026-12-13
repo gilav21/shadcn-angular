@@ -3,6 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computeHunks, computeTextDiff } from '../../lib/text-diff';
 import { DiffViewerComponent } from './diff-viewer.component';
+import { formatPatch } from './diff-viewer.copy';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type { DiffViewerMode } from './diff-viewer.types';
 
@@ -653,6 +654,110 @@ describe('DiffViewerComponent', () => {
         expect(events).toEqual([]);
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-slot="diff-viewer-status"]')!.textContent!.trim()).toBe('');
     });
+
+    /** T-F6: each change copies its own lines of either side; Copy as patch gives the exact unified patch. */
+    it('copies one side of a change, and the whole diff as a patch the ignore options do not thin', async () => {
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        // An inserted key (no original lines) and a re-indented line the view ignores.
+        const reindented = CONFIG_V2.replace('  "port": 8080,', '    "port": 8080,');
+        const fixture = create({ oldText: CONFIG_V1, newText: reindented, ignoreWhitespace: true, oldLabel: 'a/config.json', newLabel: 'b/config.json' });
+        const root = fixture.nativeElement as HTMLElement;
+        const bars = () => Array.from(root.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-change-actions"]'));
+        const names = (bar: HTMLElement) => Array.from(bar.querySelectorAll('button'), (b) => b.getAttribute('aria-label'));
+
+        expect(bars().map(names)).toEqual([
+            ['Copy original, change 1', 'Copy modified, change 1'],
+            ['Copy modified, change 2'],
+        ]);
+        bars()[0].querySelector<HTMLButtonElement>('[data-slot="diff-viewer-change-copy-old"] button')!.click();
+        bars()[1].querySelector<HTMLButtonElement>('[data-slot="diff-viewer-change-copy-new"] button')!.click();
+        await fixture.whenStable();
+        fixture.detectChanges();
+        expect(names(bars()[1])).toEqual(['Copied']);
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-copy-patch"] button')!.click();
+        await fixture.whenStable();
+
+        const exact = computeTextDiff(CONFIG_V1, reindented, { wordDiff: false });
+        expect(writeText.mock.calls).toEqual([
+            ['  "version": "2.3.1",'],
+            ['    "exporter": "otlp",'],
+            [formatPatch(exact.rows, exact.hunks, { oldName: 'a/config.json', newName: 'b/config.json' })],
+        ]);
+        expect(writeText.mock.calls[2][0]).toContain('+    "port": 8080,');
+    });
+
+    /** T-F1: Ctrl+F inside the viewer opens find; matches in folded runs are counted, opened and marked. */
+    it('finds text in folded unchanged runs, opens the run at the match, and walks the matches', async () => {
+        const before = Array.from({ length: 80 }, (...[, i]) => `const retries${i} = ${i};`);
+        const after = before.map((line, i) => (i === 40 ? line.replace(';', ' * 2;') : line));
+        const fixture = create({ oldText: before.join('\n'), newText: after.join('\n'), mode: 'unified', context: 3 });
+        const root = fixture.nativeElement as HTMLElement;
+        const body = root.querySelector<HTMLElement>('[data-slot="diff-viewer-body"]')!;
+        const field = () => root.querySelector<HTMLInputElement>('[data-slot="diff-viewer-find"] input');
+        const status = () => root.querySelector('[data-slot="diff-viewer-find-status"]')!.textContent!.trim();
+        const current = () => {
+            const mark = root.querySelector<HTMLElement>('[data-match="current"]');
+            return mark && [mark.closest<HTMLElement>('[data-slot="diff-viewer-row"]')!.dataset['line'], mark.textContent];
+        };
+        const settle = async () => {
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+        };
+        const type = async (text: string) => {
+            field()!.value = text;
+            field()!.dispatchEvent(new Event('input'));
+            await settle();
+        };
+        const press = async (key: string, init: KeyboardEventInit = {}) => {
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+            (document.activeElement ?? body).dispatchEvent(event);
+            await settle();
+            return event;
+        };
+
+        // Outside the viewer Ctrl+F stays the browser's.
+        const outside = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(outside);
+        expect(outside.defaultPrevented).toBe(false);
+
+        body.focus();
+        expect((await press('f', { ctrlKey: true })).defaultPrevented).toBe(true);
+        expect(document.activeElement).toBe(field());
+
+        // retries1 and retries10..19 sit in the folded run above the change; the whole word finds one.
+        await type('retries1');
+        expect(status()).toBe('1 of 11');
+        await press('Enter', { shiftKey: true });
+        expect(status()).toBe('11 of 11');
+        await press('Enter');
+        expect(status()).toBe('1 of 11');
+        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-find-word"] button')!.click();
+        await settle();
+        expect(status()).toBe('1 of 1');
+        expect(current()).toEqual(['b1', 'retries1']);
+        expect(root.querySelectorAll('[data-slot="diff-viewer-collapsed"]')).toHaveLength(1);
+
+        // A match on the change: the removed line, then the added one, then round to the first.
+        await type('retries40');
+        expect(status()).toBe('1 of 2');
+        expect(current()).toEqual(['o40', 'retries40']);
+        await press('Enter');
+        expect([status(), current()]).toEqual(['2 of 2', ['n40', 'retries40']]);
+        await press('Enter');
+        expect(status()).toBe('1 of 2');
+        await press('Enter', { shiftKey: true });
+        expect(status()).toBe('2 of 2');
+
+        await type('retries99');
+        expect(status()).toBe('No results');
+
+        // Escape closes the bar, clears the marks, and gives focus back to the search button.
+        await press('Escape');
+        expect(field()).toBeNull();
+        expect(root.querySelector('[data-match]')).toBeNull();
+        expect(document.activeElement?.closest('[data-slot="diff-viewer-find-toggle"]')).not.toBeNull();
+    });
 });
 
 @Component({
@@ -671,6 +776,8 @@ describe('DiffViewerComponent', () => {
                     let-setReviewed="setReviewed"
                     let-collapsed="collapsed"
                     let-toggleCollapsed="toggleCollapsed"
+                    let-openFind="openFind"
+                    let-copy="copy"
                 >
                     <span data-testid="file">orders.service.ts</span>
                     <span data-testid="counts">{{ summary.added }}/{{ summary.removed }}/{{ summary.changes }} {{ mode }}</span>
@@ -679,6 +786,8 @@ describe('DiffViewerComponent', () => {
                     <button type="button" data-testid="wrap" (click)="toggleWrap()">{{ wrap ? 'wrapped' : 'scrolling' }}</button>
                     <button type="button" data-testid="viewed" (click)="setReviewed(!reviewed)">{{ reviewed ? 'viewed' : 'to review' }}</button>
                     <button type="button" data-testid="fold" (click)="toggleCollapsed()">{{ collapsed ? 'folded' : 'open' }}</button>
+                    <button type="button" data-testid="find" (click)="openFind()">Find</button>
+                    <button type="button" data-testid="patch" (click)="copy('patch')">Patch</button>
                 </ng-template>
             </ui-diff-viewer-header>
         </ui-diff-viewer>
@@ -770,5 +879,12 @@ describe('DiffViewerComponent custom header', () => {
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).toBeNull();
         expect(press('fold')).toBe('open');
         expect(root.querySelector('[data-slot="diff-viewer-body"]')).not.toBeNull();
+
+        // …and opens find and copies the patch through the same context.
+        const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        press('find');
+        expect(root.querySelector('[data-slot="diff-viewer-find"]')).not.toBeNull();
+        press('patch');
+        expect(writeText.mock.calls[0][0]).toContain('+    for (const item of items) sum += item.price * item.quantity;');
     });
 });

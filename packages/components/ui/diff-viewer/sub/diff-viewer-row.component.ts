@@ -5,7 +5,8 @@ import { interpolate } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffLineSide, DiffRowKind, DiffViewLine } from '../diff-viewer.types';
-import { paintLine, type LinePiece } from '../diff-viewer.utils';
+import { markPieces, type CellMark, type MarkedPiece } from '../diff-viewer.find';
+import { paintLine } from '../diff-viewer.utils';
 
 const SIGNS: Record<DiffLineSide, string> = { old: '−', new: '+', both: '' };
 
@@ -17,7 +18,7 @@ interface RowCell {
     readonly side: DiffLineSide;
     readonly kind: CellKind;
     readonly number: number | undefined;
-    readonly pieces: readonly LinePiece[] | null;
+    readonly pieces: readonly MarkedPiece[] | null;
     /** The localized screen-reader prefix of a changed line, or `''`. */
     readonly prefix: string;
     /** The unified sign column: − for an old line, + for a new one, nothing for an unchanged one. */
@@ -40,6 +41,7 @@ interface RowCell {
         '[attr.data-kind]': 'line().row.kind',
         '[attr.data-side]': 'unifiedSide()',
         '[attr.data-change]': 'line().change ?? null',
+        '[attr.data-line]': 'line().id',
         '[attr.tabindex]': 'line().change === undefined ? null : -1',
         '[attr.data-current]': 'current() ? "" : null',
     },
@@ -62,6 +64,8 @@ export class DiffViewerRowComponent {
      * touch screen moves focus without a focus ring, and the reader still needs to see where it landed.
      */
     readonly current = input(false);
+    /** Find matches on this line, per cell side, sorted; empty when nothing matches. */
+    readonly marks = input<ReadonlyMap<DiffLineSide, readonly CellMark[]> | null>(null);
     /** The resolved locale dictionary of the viewer. */
     readonly t = input.required<DiffViewerLocale>();
     /** Extra classes merged onto the row. */
@@ -106,7 +110,7 @@ export class DiffViewerRowComponent {
             side,
             kind,
             number: side === 'new' ? row.newNo : row.oldNo,
-            pieces: text === undefined ? null : paintLine(text, this.patterns(), sideWords ?? null),
+            pieces: text === undefined ? null : markPieces(paintLine(text, this.patterns(), sideWords ?? null), this.marks()?.get(side) ?? []),
             prefix: this.prefixFor(kind, side === 'new' ? row.newNo : row.oldNo),
             sign: SIGNS[side],
         };
