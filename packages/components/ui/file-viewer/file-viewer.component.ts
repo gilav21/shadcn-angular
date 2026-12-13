@@ -73,6 +73,11 @@ function isMarkdownSource(names: readonly string[], mime: string): boolean {
     return MARKDOWN_MIME.has(essence) || names.some(name => MARKDOWN_NAME.test(name));
 }
 
+/** Runs a renderer loader outside the calling effect; async, so a loader that throws rejects like one that fails. */
+async function loadRenderer(loader: FileViewerMarkdownRenderer): Promise<Type<unknown>> {
+    return untracked(loader);
+}
+
 // eslint-disable-next-line @angular-eslint/directive-selector -- element-selector projection slot; follows the ui- element convention
 @Directive({ selector: 'ui-file-viewer-toolbar' })
 export class FileViewerToolbarDirective {}
@@ -264,14 +269,14 @@ export class FileViewerComponent implements AfterContentInit, OnDestroy {
         if (!this.isMarkdown() || loader === this.requestedRenderer) return;
         this.requestedRenderer = loader;
         this.markdownComponent.set(null);
-        untracked(loader).then(
+        loadRenderer(loader).then(
             component => {
                 if (this.requestedRenderer === loader) this.markdownComponent.set(component);
             },
             () => {
                 // No renderer: the text view stays and the toggle never shows. Forget
-                // the loader so the next markdown file tries again (a chunk that
-                // failed on a flaky network may load later).
+                // the loader so the next markdown file opened after the failure tries
+                // again (a chunk that failed on a flaky network may load later).
                 if (this.requestedRenderer === loader) this.requestedRenderer = null;
             },
         );

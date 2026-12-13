@@ -228,10 +228,18 @@ function isPrintable(code: number): boolean {
     return code >= 0x20 && code !== 0x7F && (code < 0x80 || code > 0x9F);
 }
 
-/** The sample as UTF-8, or null when it is not UTF-8. A sequence cut at the sample's end is not an error. */
-function decodeUtf8(sample: Uint8Array): string | null {
+/** How much of a file the text check reads. */
+const TEXT_SAMPLE_BYTES = 512;
+
+/**
+ * The file's sample as UTF-8, or null when it is not UTF-8. A sequence cut
+ * where the sample cuts the file is not an error; one cut where the file
+ * itself ends is.
+ */
+function decodeUtf8Sample(data: Uint8Array): string | null {
     try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(sample, { stream: true });
+        return new TextDecoder('utf-8', { fatal: true })
+            .decode(data.subarray(0, TEXT_SAMPLE_BYTES), { stream: data.length > TEXT_SAMPLE_BYTES });
     } catch {
         return null;
     }
@@ -244,10 +252,10 @@ function decodeUtf8(sample: Uint8Array): string | null {
  * ASCII-heavy text in a legacy 8-bit encoding still passes, binary does not.
  */
 function isTextContent(data: Uint8Array): boolean {
-    const sample = data.subarray(0, 512);
+    const sample = data.subarray(0, TEXT_SAMPLE_BYTES);
     if (sample.length === 0 || sample.includes(0x00)) return false;
 
-    const text = decodeUtf8(sample);
+    const text = decodeUtf8Sample(data);
     const codes = text === null
         ? Array.from(sample, byte => (byte < 0x80 ? byte : 0x80))
         : Array.from(text, char => char.codePointAt(0) ?? 0);

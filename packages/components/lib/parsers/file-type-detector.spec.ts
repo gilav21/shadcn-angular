@@ -264,6 +264,11 @@ describe('detectFileType — text & unknown branches', () => {
         expect(r).toEqual({ type: 'unknown', mimeType: 'application/octet-stream', extension: '' });
     });
 
+    it('returns unknown for a short file that ends inside a UTF-8 character', () => {
+        // The whole file, not a sample of it, so the cut is a real decoding error.
+        expect(detectFileType(bytes(...ascii('ab'), 0xc3)).type).toBe('unknown');
+    });
+
     it('returns unknown for random high-byte binary', () => {
         // Not UTF-8 (0xc3 0x28 is a broken sequence), and every high byte is outside C1.
         expect(detectFileType(bytes(0xc3, 0x28, 0xa7, 0xd2, 0xff, 0xb4, 0xe9, 0x29, 0xf0, 0xbe)).type).toBe('unknown');

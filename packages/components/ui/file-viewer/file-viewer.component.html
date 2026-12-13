@@ -3,13 +3,13 @@
     <ng-content />
   } @else {
     <div [attr.data-slot]="'file-viewer-toolbar'" class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-3 py-2 text-sm" [attr.dir]="dir()">
-      <div class="flex items-center gap-2 min-w-0">
+      <div class="flex items-center gap-2 min-w-0 grow basis-32">
         <span class="truncate font-medium">{{ displayFilename() }}</span>
         @if (detectedType() && detectedType() !== 'unknown') {
           <span class="text-muted-foreground text-xs uppercase">{{ detectedType() }}</span>
         }
       </div>
-      <div class="flex flex-wrap items-center gap-1 shrink-0">
+      <div class="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
         @if (showMarkdownToggle()) {
           <fieldset data-slot="file-viewer-markdown-view" class="min-w-0" [attr.aria-label]="t().markdownView">
             <ui-toggle-group type="single" variant="outline" size="sm" [value]="markdownView()" (valueChange)="onMarkdownViewToggle($event)">

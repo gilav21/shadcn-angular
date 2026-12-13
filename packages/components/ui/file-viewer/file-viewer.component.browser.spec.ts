@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import { FileViewerComponent } from './file-viewer.component';
 
 /**
@@ -105,10 +105,11 @@ describe('FileViewerComponent toolbar (browser)', () => {
 describe('FileViewerComponent markdown (browser)', () => {
     afterEach(() => emulateTouch(false));
 
-    async function openMarkdown(markdown: string): Promise<HTMLElement> {
+    async function openMarkdown(markdown: string, name = 'CONTRIBUTING.md', locale = 'en'): Promise<HTMLElement> {
         const fixture = TestBed.createComponent(FileViewerComponent);
+        fixture.componentRef.setInput('locale', locale);
         fixture.componentRef.setInput('markdownRenderer', () => import('../rich-text-view').then(m => m.RichTextViewComponent));
-        fixture.componentRef.setInput('file', new File([markdown], 'CONTRIBUTING.md'));
+        fixture.componentRef.setInput('file', new File([markdown], name));
         fixture.detectChanges();
         const el: HTMLElement = fixture.nativeElement;
         await vi.waitFor(() => {
@@ -152,5 +153,48 @@ describe('FileViewerComponent markdown (browser)', () => {
             expect(r.width).toBeGreaterThanOrEqual(44);
             expect(r.height).toBeGreaterThanOrEqual(44);
         }
+    });
+});
+
+describe('FileViewerComponent toolbar layout (browser)', () => {
+    afterEach(async () => {
+        await emulateTouch(false);
+        await page.viewport(1280, 720);
+    });
+
+    async function toolbarOf(width: number, name: string, locale: string): Promise<{ toolbar: DOMRect; controls: DOMRect[] }> {
+        await page.viewport(width, 720);
+        const fixture = TestBed.createComponent(FileViewerComponent);
+        fixture.componentRef.setInput('locale', locale);
+        fixture.componentRef.setInput('markdownRenderer', () => import('../rich-text-view').then(m => m.RichTextViewComponent));
+        fixture.componentRef.setInput('file', new File(['# Notes\n'], name));
+        fixture.detectChanges();
+        const el: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(el.querySelector('[data-slot="file-viewer-markdown-view"]')).not.toBeNull();
+        });
+        const bar = el.querySelector('[data-slot="file-viewer-toolbar"]')!;
+        const rects = { toolbar: bar.getBoundingClientRect(), controls: Array.from(bar.querySelectorAll('button, a'), c => c.getBoundingClientRect()) };
+        fixture.destroy();
+        return rects;
+    }
+
+    it('keeps every control inside the toolbar on a 320px touch screen, in the longest labels', async () => {
+        await emulateTouch(true);
+        const { toolbar, controls } = await toolbarOf(320, 'README.md', 'ru');
+
+        expect(controls).toHaveLength(5);
+        for (const r of controls) {
+            expect(r.left).toBeGreaterThanOrEqual(toolbar.left);
+            expect(r.right).toBeLessThanOrEqual(toolbar.right);
+        }
+    });
+
+    it('truncates a long name on a wide viewer instead of pushing the controls to a second row', async () => {
+        const short = await toolbarOf(600, 'README.md', 'en');
+        const long = await toolbarOf(600, 'quarterly-results-final-revised-approved-for-board-README.md', 'en');
+
+        expect(long.toolbar.height).toBe(short.toolbar.height);
     });
 });

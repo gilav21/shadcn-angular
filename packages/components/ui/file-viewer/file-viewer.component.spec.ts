@@ -1663,6 +1663,7 @@ describe('FileViewerComponent markdown view', () => {
     it.each([
         ['no renderer is given', null],
         ['the renderer fails to load', () => Promise.reject(new Error('chunk failed'))],
+        ['the renderer throws instead of rejecting', () => { throw new Error('not installed'); }],
         ['the renderer is taken away while it loads', () => {
             fixture.componentRef.setInput('markdownRenderer', null);
             return Promise.resolve(StubMarkdownRendererComponent);
