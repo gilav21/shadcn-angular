@@ -3002,3 +3002,11 @@ not.
   focus from a tags or file field. Every changed field is rebuilt again, and focus returns to the same part of the
   new control with its caret.
 - Form renderer: the renderer's description is back in the generated docs; round 50's constant had taken its JSDoc.
+
+### Review round 52 (2026-12-13)
+
+- Form renderer, focus across an outside write, settled as one rule after rounds 50-51: the focused field is rebuilt
+  only when its bindings cannot show the write (a write back to its value before the user's edit, or a cleared radio);
+  otherwise the bindings update it in place. A rebuilt field gets focus back by kind of part and place among that kind,
+  not by position among all parts, so a chip's remove button no longer takes the chip input's focus. The focus code
+  does not run on the server, where `HTMLElement` is undefined and threw.

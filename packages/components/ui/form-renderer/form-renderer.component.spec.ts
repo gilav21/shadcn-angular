@@ -2,7 +2,7 @@ import { Component, computed, input, output, signal, type Type } from '@angular/
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { formSchemaValidator } from '../../lib/form-schema-reactive';
 import { defaultFormValue, pruneHiddenValues, validateFormValue, type BuiltInFormFieldType, type FormNode, type FormCustomValidator, type FormFieldTypeDefinition, type FormSchema, type FormValue } from '../../lib/form-schema';
@@ -265,25 +265,42 @@ describe('T-2 value', () => {
         host.value.set(structuredClone(host.value()));
         await settle();
         expect([controlIn('firstName', InputComponent)[0], controlIn('skills', CheckboxComponent)[0]]).toEqual([firstName, skills]);
-        // A parent that rewrites what is typed (uppercasing it, or rejecting a character back to the value the field was
-        // bound to) is shown, and the field typed in keeps focus and its caret.
+        // A parent that filters what is typed, answering each keystroke in its valueChange handler before the next render.
+        const filter = renderer().value.subscribe((value) => {
+            const name = value['firstName'];
+            const kept = typeof name === 'string' ? name.replaceAll('!', '').toUpperCase() : name;
+            if (kept !== name) host.value.set({ ...value, firstName: kept });
+        });
+        const typeName = (text: string, caret: number): void => {
+            const input = nativeIn('firstName');
+            input.value = text;
+            input.setSelectionRange(caret, caret);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        };
         nativeIn('firstName').focus();
-        controlIn('firstName', InputComponent)[0].value.set('Grace!');
+        // Rewritten (uppercased), the value reaches the control through its binding: the control, with its focus, stays.
+        typeName('Grace h', 7);
         await settle();
-        nativeIn('firstName').setSelectionRange(6, 6);
+        expect([controlIn('firstName', InputComponent)[0] === firstName, document.activeElement === nativeIn('firstName'), nativeIn('firstName').value])
+            .toEqual([true, true, 'GRACE H']);
+        // A later outside write back to the value before that keystroke rejects nothing: the binding shows it too.
         host.value.set({ ...host.value(), firstName: 'Grace' });
         await settle();
-        nativeIn('firstName').setSelectionRange(3, 3);
-        host.value.set({ ...host.value(), firstName: 'GRACE' });
+        expect([controlIn('firstName', InputComponent)[0] === firstName, nativeIn('firstName').value]).toEqual([true, 'Grace']);
+        typeName('GRACE H', 7);
         await settle();
+        // Rejected, the value is the one the control was bound to: only a new control shows it, and focus and caret go back to it.
+        typeName('GRACE! H', 6);
+        await settle();
+        filter.unsubscribe();
         const typedIn = nativeIn('firstName');
-        expect([document.activeElement === typedIn, typedIn.value, typedIn.selectionStart]).toEqual([true, 'GRACE', 3]);
-        // In a field of several parts, focus goes back to the part it was in.
-        const parts = (): HTMLElement[] => Array.from(fieldOf('skills')?.querySelectorAll<HTMLElement>('input:not([type="hidden"]), button, [tabindex]:not([tabindex="-1"])') ?? []);
-        parts()[2]?.focus();
-        host.value.set({ ...host.value(), skills: ['css', 'html'] });
+        expect([typedIn.value, document.activeElement === typedIn, typedIn.selectionStart]).toEqual(['GRACE H', true, 6]);
+        // On the server (no HTMLElement, no focus) an outside write still rebuilds what it changed.
+        vi.stubGlobal('HTMLElement', undefined);
+        host.value.set({ ...host.value(), firstName: 'Ada' });
         await settle();
-        expect(document.activeElement).toBe(parts()[2]);
+        vi.unstubAllGlobals();
+        expect([controlIn('firstName', InputComponent)[0] === firstName, nativeIn('firstName').value]).toEqual([false, 'Ada']);
     });
 
     it('option values keep their type, and an outside write reaches radio, select, toggle group, tags and file controls', async () => {
@@ -311,6 +328,15 @@ describe('T-2 value', () => {
         host.value.set({ teamSize: 5, level: 1, days: [2], keywords: ['css', 'html'], cv: [letter] });
         await settle();
         expect(controlIn('teamSize', RadioGroupComponent)[0].value()).toBe('5');
+        // A chip the parent rejects later (a server check) is gone, and focus is back in the chip input, not on the
+        // remove button that took its place.
+        const chipInput = (): HTMLElement | null | undefined => fieldOf('keywords')?.querySelector<HTMLElement>('input');
+        chipInput()?.focus();
+        controlIn('keywords', ChipListComponent)[0].addChip('xml');
+        await settle();
+        host.value.set({ ...host.value(), keywords: ['css', 'html'] });
+        await settle();
+        expect([controlIn('keywords', ChipListComponent)[0].chips(), chipInput()?.matches(':focus')]).toEqual([['css', 'html'], true]);
         // Cleared from outside, the radio (which cannot clear itself) is rebuilt with no choice, though focus is in it.
         fieldOf('teamSize')?.querySelector<HTMLElement>('button, input')?.focus();
         host.value.set({ ...host.value(), teamSize: null });

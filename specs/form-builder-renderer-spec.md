@@ -509,11 +509,14 @@ option labels unchecked).
 - *An equal copy is not an outside write.* A value equal key by key to the one
   the renderer produced (a store, a `{...$event}` handler) does not rebuild the
   controls, so focus stays. A real outside write rebuilds the fields it
-  changed, the focused one included: a control left in place keeps a draft
-  its unchanged binding never resets (a parent rejecting a character writes
-  back the value the field was bound to). Focus goes back to the same part of
-  the new control, caret included, so a parent that uppercases or filters
-  what is typed does not interrupt typing (review rounds 50-51, 2026-12-13).
+  changed, except the focused one, which its bindings reach in place (focus,
+  undo history and an IME composition stay). The focused field is rebuilt
+  only when its bindings cannot show the write: a write back to what it held
+  before the user's edit (a parent rejecting a character changes no binding)
+  or a cleared radio. Focus then goes back to the same kind of part at the
+  same place among its kind (the chip input, not the remove button now in
+  its position), caret included. On the server none of this runs (review
+  rounds 50-52, 2026-12-13).
 - *No separate "submitted" flag.* A submit touches every field, hidden ones
   included, so a field revealed after a failed submit shows its error at once.
   A schema switch after a submit starts its new fields untouched.

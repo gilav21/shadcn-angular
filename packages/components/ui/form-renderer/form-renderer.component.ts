@@ -63,6 +63,20 @@ const NO_VALIDATORS: Readonly<Record<string, FormCustomValidator>> = {};
 /** Elements a keyboard user can land on, for moving focus to the first invalid field. */
 const FOCUSABLE = 'input:not([type="hidden"]), textarea, select, button, [tabindex]:not([tabindex="-1"])';
 
+/** A field's value before the user's edit. */
+interface FieldEdit {
+    readonly key: string;
+    readonly before: unknown;
+}
+
+/** Where focus was in a field: the kind of part, its place among that kind, and the caret of a text control. */
+interface FocusPlace {
+    readonly key: string;
+    readonly kind: string;
+    readonly index: number;
+    readonly caret: readonly [number, number] | null;
+}
+
 /**
  * Renders a {@link FormSchema} with the library's own controls, owns the
  * form's value and validation, and emits the submission.
@@ -154,6 +168,8 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     protected readonly showCustomActions = computed(() => this.customActions() && (!this.stepped() || this.lastStep()));
     private onChange: (value: FormValue) => void = () => undefined;
     private onTouched: () => void = () => undefined;
+    /** The field the user last edited and what it held before, until the renderer next sees a write: a write back to that value changes none of its bindings. */
+    private lastEdit: FieldEdit | null = null;
     /** The last value the renderer itself produced; any other value was written from outside. */
     private produced: FormValue | undefined;
     protected readonly announcement = signal('');
@@ -289,6 +305,7 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
     }
 
     setFieldValue(key: string, value: unknown): void {
+        this.lastEdit = { key, before: this.record()[key] };
         this.value.update((current) => ({ ...current, [key]: value }));
         this.produced = this.value();
         this.onChange(this.value());
@@ -473,37 +490,62 @@ export class FormRendererComponent implements FormRendererContext, ControlValueA
 
     /** Rebuilds the fields whose value an outside write changed from what they show: the others already show theirs, and keep their focus. */
     private rebuildChanged(shown: unknown, written: unknown): void {
-        this.keepFocusAcrossRebuild();
+        const focus = this.focusPlace();
+        const edit = this.lastEdit;
+        // The write the bindings now hold: an earlier edit no longer says what they last showed.
+        this.lastEdit = null;
         if (!isFormRecord(shown) || !isFormRecord(written)) {
             this.rebuilds.update((count) => count + 1);
+            if (focus) this.restoreFocus(focus);
             return;
         }
-        const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter((key) => !sameEntry(shown[key], written[key]));
+        const changed = [...new Set([...Object.keys(shown), ...Object.keys(written)])].filter(
+            (key) => !sameEntry(shown[key], written[key]) && (key !== focus?.key || this.bindingsMiss(key, written[key], edit)),
+        );
         this.fieldRebuilds.update((builds) => {
             const next = new Map(builds);
             for (const key of changed) next.set(key, (next.get(key) ?? 0) + 1);
             return next;
         });
+        if (focus && changed.includes(focus.key)) this.restoreFocus(focus);
     }
 
     /**
-     * A rebuilt control takes focus with it, and a parent that rewrites what is typed (uppercasing, rejecting a
-     * character) rewrites the field being typed in. Focus goes back to the same part of the new control, caret
-     * included, so typing goes on. Rebuilding is still what shows the write: a control left in place keeps a draft
-     * its unchanged binding never resets.
+     * Whether the focused field's control would go on showing something other than `value`, so that only a new
+     * control shows it: a write back to what the field held before the user's edit (a parent rejecting it) changes
+     * none of its bindings, and radio-group ignores a cleared value. Any other write reaches the control through its
+     * bindings, which keeps focus, undo history and an IME composition where they are.
      */
-    private keepFocusAcrossRebuild(): void {
+    private bindingsMiss(key: string, value: unknown, edit: FieldEdit | null): boolean {
+        if (edit?.key === key && sameEntry(value, edit.before)) return true;
+        return (value === null || value === undefined) && this.compiled()?.byKey.get(key)?.node.type === 'radio';
+    }
+
+    /** Where focus is among the fields, to give it back once its field is rebuilt. `null` on the server, which has no `HTMLElement`. */
+    private focusPlace(): FocusPlace | null {
+        if (typeof globalThis.HTMLElement !== 'function') return null;
         const active = this.host.nativeElement.ownerDocument.activeElement;
-        const field = active?.closest<HTMLElement>('[data-slot="form-renderer-field"]');
+        if (!(active instanceof HTMLElement)) return null;
+        const field = active.closest<HTMLElement>('[data-slot="form-renderer-field"]');
         const key = field?.dataset['key'];
-        if (!(active instanceof HTMLElement) || !field || key === undefined || !this.host.nativeElement.contains(field)) return;
-        const place = Array.from(field.querySelectorAll<HTMLElement>(FOCUSABLE)).indexOf(active);
-        const caret = textSelection(active);
+        if (!field || key === undefined || !this.host.nativeElement.contains(field)) return null;
+        const kind = focusKind(active);
+        const index = focusables(field).filter((part) => focusKind(part) === kind).indexOf(active);
+        return { key, kind, index, caret: textSelection(active) };
+    }
+
+    /**
+     * Focuses the same part of the rebuilt field, caret included, so typing goes on: the same kind of element at the
+     * same place among its kind, as parts before it come and go (a chip's remove button), else the field's first part.
+     */
+    private restoreFocus(place: FocusPlace): void {
         afterNextRender(() => {
-            const rebuilt = this.host.nativeElement.querySelector<HTMLElement>(`[data-slot="form-renderer-field"][data-key="${CSS.escape(key)}"]`);
-            if (!rebuilt || rebuilt.contains(rebuilt.ownerDocument.activeElement)) return;
-            const target = rebuilt.querySelectorAll<HTMLElement>(FOCUSABLE)[place];
+            const field = this.host.nativeElement.querySelector<HTMLElement>(`[data-slot="form-renderer-field"][data-key="${CSS.escape(place.key)}"]`);
+            if (!field || field.contains(field.ownerDocument.activeElement)) return;
+            const parts = focusables(field);
+            const target = parts.filter((part) => focusKind(part) === place.kind)[place.index] ?? parts[0];
             target?.focus();
+            const caret = place.caret;
             if (!caret || !(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
             // A microtask: ngModel writes the new control's text in one queued during the render, moving the caret to the end.
             queueMicrotask(() => {
@@ -553,6 +595,17 @@ function focusWithin(root: Element | null): boolean {
         if (candidate.ownerDocument.activeElement === candidate) return true;
     }
     return false;
+}
+
+/** The elements of `root` that take focus, in order. Array.from: a consumer's tsconfig may lack DOM.Iterable. */
+function focusables(root: Element): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+}
+
+/** What a focusable part is, as far as a rebuilt control repeats it: its element, type, role and nearest slot. */
+function focusKind(element: HTMLElement): string {
+    const slot = element.closest<HTMLElement>('[data-slot]')?.dataset['slot'] ?? '';
+    return [element.tagName, element.getAttribute('type') ?? '', element.getAttribute('role') ?? '', slot].join('|');
 }
 
 /** The caret of a text control, or `null` for an element without one (a button, an `<input type="number">`). */
