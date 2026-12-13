@@ -401,7 +401,8 @@ function dimensionValue(keys: readonly string[], original: unknown): unknown {
     return typeof original === 'number' && isNumeric(keys[0]) ? Number(keys[0]) : keys[0];
 }
 
-const isNumeric = (key: string): boolean => key.trim() !== '' && Number.isFinite(Number(key));
+/** A key a number writes back unchanged: `'7'`, not `'007'`, `'0x10'` or `' 12 '`, which would read back as another key. */
+const isNumeric = (key: string): boolean => Number.isFinite(Number(key)) && String(Number(key)) === key;
 
 /** What the scheduler cannot do when a field is read with a function and there is no `patch()`. */
 const CANNOT: Readonly<Record<string, string>> = {

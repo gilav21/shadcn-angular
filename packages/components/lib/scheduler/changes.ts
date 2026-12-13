@@ -16,7 +16,8 @@ import type { Occurrence } from './occurrences';
 import { expandRecurrence, splitSeries } from './recurrence';
 import { formatRRule, parseRRule } from './rrule';
 import type { RRule, RRuleUntil, RecurrenceSource, Weekday } from './types';
-import { DEFAULT_DURATION } from './item-types';
+import { DEFAULT_DURATION, resolveItemType } from './item-types';
+import type { SchedulerItemType } from './item-types';
 import { addDays, fromZoned, startOfDay, zonedParts } from './zoned';
 
 /** Which occurrences of a recurring item an edit applies to. */
@@ -414,8 +415,11 @@ function withoutIdentity<T>(changes: SchedulerWrite<T>): SchedulerWrite<T> {
     return rest;
 }
 
-/** A start without an end is a move: the occurrence keeps its length. */
-function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> {
+/**
+ * A start without an end is a move: the occurrence keeps its length.
+ * `timedLength`: minutes an all-day item lasts once it is made timed without an end.
+ */
+function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string, timedLength: number): OccurrenceEdit<T> {
     const { changes, occurrence } = edit;
     // A timed item made all-day covers whole days, dragged or not: its hours are dropped.
     if (changes.allDay === true && !occurrence.allDay) {
@@ -424,9 +428,9 @@ function asMove<T>(edit: OccurrenceEdit<T>, dayZone: string): OccurrenceEdit<T> 
         return { ...edit, changes: { ...changes, ...wholeDays(changes.start ?? occurrence.start, end, dayZone) } };
     }
     if (changes.allDay === false && occurrence.allDay && changes.end === undefined) {
-        // Out of the all-day row an item takes a timed item's default length (one hour, UC-3), not its whole days.
+        // Out of the all-day row an item takes its type's default length (UC-6), not its whole days.
         const start = changes.start ?? occurrence.start;
-        return { ...edit, changes: { ...changes, start, end: start + DEFAULT_DURATION * 60_000 } };
+        return { ...edit, changes: { ...changes, start, end: start + timedLength * 60_000 } };
     }
     if (changes.start === undefined || changes.end !== undefined) return edit;
     return { ...edit, changes: { ...changes, end: movedEnd(occurrence, changes.start, changes.allDay ?? occurrence.allDay, dayZone) } };
@@ -468,11 +472,15 @@ function movedEnd<T>(occurrence: Occurrence<T>, start: number, allDay: boolean, 
  * - `all`: the series gets the edit, shifted by as much as this occurrence
  *   moved; a time change drops the overrides, as calendar apps do.
  *
+ * `types`: the item types, so an all-day item made timed without an end
+ * lasts its type's `defaultDuration` (60 minutes with no type).
+ *
  * @example
  * const change = updateChange(lectures, lectureAdapter, { occurrence, scope: 'following', changes: { start, end } }, 'Europe/Berlin');
  */
-export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string): SchedulerItemChange<T> {
-    const moved = asMove(request, writtenZone(adapter, request, zone));
+export function updateChange<T>(items: readonly T[], adapter: SchedulerAdapter<T>, request: OccurrenceEdit<T>, zone: string, types: readonly SchedulerItemType<T>[] = []): SchedulerItemChange<T> {
+    const timedLength = resolveItemType(request.occurrence.item, adapter, types)?.defaultDuration ?? DEFAULT_DURATION;
+    const moved = asMove(request, writtenZone(adapter, request, zone), timedLength);
     const { occurrence } = moved;
     const series = findSeries(items, adapter, occurrence, zone);
     const scope = effectiveScope(moved.scope, series);
@@ -516,10 +524,29 @@ function screened<T>(series: Series<T> | undefined, edit: OccurrenceEdit<T>, sco
  */
 function withoutStoredShape<T>(changes: SchedulerWrite<T>, source: SeriesSource): SchedulerWrite<T> {
     const kept = { ...changes };
-    if (kept.rrule !== undefined && (kept.rrule ?? undefined) === source.rrule) delete kept.rrule;
+    if (kept.rrule !== undefined && sameRule(kept.rrule, source.rrule)) delete kept.rrule;
     if (kept.exdates !== undefined && sameDates(kept.exdates, source.exdates ?? [])) delete kept.exdates;
     if (kept.rdates !== undefined && sameDates(kept.rdates, source.rdates ?? [])) delete kept.rdates;
     return kept;
+}
+
+/** The same rule, however it is spelled: part order, list order and an explicit `INTERVAL=1` do not count. */
+function sameRule(sent: string | null, stored: string | undefined): boolean {
+    if (sent === null || stored === undefined) return (sent ?? undefined) === stored;
+    return canonicalRule(sent) === canonicalRule(stored);
+}
+
+function canonicalRule(text: string): string {
+    try {
+        const { interval, byDay, byMonthDay, byMonth, bySetPos, ...rest } = parseRRule(text);
+        const sortedNumbers = (list: number[] | undefined): number[] | undefined => list && [...list].sort((a, b) => a - b);
+        // ordinal × 7 + weekday is unique per BYDAY entry, so the order is total.
+        const days = byDay && [...byDay].sort((a, b) => ((a.ordinal ?? 0) * 7 + a.weekday) - ((b.ordinal ?? 0) * 7 + b.weekday));
+        return formatRRule({ ...rest, interval: interval === 1 ? undefined : interval, byDay: days, byMonthDay: sortedNumbers(byMonthDay), byMonth: sortedNumbers(byMonth), bySetPos: sortedNumbers(bySetPos) });
+    } catch {
+        // A rule that does not parse has no other spelling to match: only the same text is the same rule.
+        return text;
+    }
 }
 
 /** The same dates, in any order. */

@@ -131,6 +131,17 @@ describe('evaluateRules', () => {
         const nights: SchedulerRule<Shift> = { id: 'nights', perItem: true, during: lateAndEarly, check: ctx => ctx.occurrences.map(o => ctx.violation({ occurrences: [o] })) };
         const sunday = { start: Date.parse(berlin(22, 0)), end: Date.parse(berlin(23, 0)) };
         expect(evaluateRules(night, [nights], { ...ROSTER_OPTIONS, markings: [], range: sunday }).violations.map(v => v.occurrenceKeys)).toEqual([['night']]);
+        // Two nights that meet in both windows are two violations, one per window: only one item's parts make one.
+        const pair = toOccurrences([
+            { ...nurseShift('night', 'w01', 22), startsAt: berlin(22, 22), endsAt: berlin(22, 30) },
+            { ...nurseShift('cover', 'w02', 22), startsAt: berlin(22, 22), endsAt: berlin(22, 30) },
+        ], shiftAdapter, ROSTER_RANGE, ROSTER_ZONE).occurrences;
+        const together: SchedulerRule<Shift> = {
+            id: 'together',
+            during: lateAndEarly,
+            check: ctx => ctx.occurrences.flatMap(a => ctx.occurrences.filter(b => a.key < b.key && a.start < b.end && b.start < a.end).map(b => ctx.violation({ occurrences: [a, b] }))),
+        };
+        expect(evaluateRules(pair, [together], { ...ROSTER_OPTIONS, markings: [], range: sunday }).violations.map(v => v.occurrenceKeys)).toEqual([['cover', 'night'], ['cover', 'night']]);
     });
 });
 

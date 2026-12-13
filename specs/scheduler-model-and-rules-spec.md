@@ -2756,13 +2756,18 @@ the round 17–20 guards:
   floating date-time (a date's timed form), whether the write or an earlier
   one made it timed.
 
-**Round 32 correction: all-day → timed takes the default hour.** The
+**Round 32–33 correction: all-day → timed takes the type's length.** The
 round 18–19 line "a drag out of the all-day row to a timed slot keeps the
-length in hours" contradicted UC-3, whose default duration (60 minutes)
-applies to any item made timed without an end. An all-day item made timed,
-by a drag or by a plain `{ allDay: false }`, now lasts `DEFAULT_DURATION`
-unless the change gives an `end`. Also in this round:
+length in hours" made a one-day item 24 (or 25) hours long. An all-day item
+made timed, by a drag or by a plain `{ allDay: false }`, now lasts its item
+type's `defaultDuration` (UC-6; `updateChange` takes the types), 60 minutes
+with no type, unless the change gives an `end`. Also in rounds 32–33:
 - a re-sent `rrule`, `exdates` or `rdates` equal to the stored ones is no
   change, so an edit form that sends the whole item back still moves the
   series' rule and cancelled dates with the drag;
-- a numeric dimension writes numbers only for keys that read as numbers.
+- a re-sent rule is compared after parsing, so another part order, list
+  order or an explicit `INTERVAL=1` is still the stored rule;
+- a numeric dimension writes a number only for a key the number writes back
+  unchanged (`'7'`, not `'007'` or `'0x10'`);
+- under `during`, only one item's parts share its whole start as their id; a
+  violation naming several items keeps one id per window part.

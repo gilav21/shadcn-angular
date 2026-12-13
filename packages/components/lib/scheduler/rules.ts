@@ -449,7 +449,18 @@ function defaultInstanceId<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, 
     return [rule.id, input.level?.index ?? '', input.key ?? '', start].join('|');
 }
 
-/** `whole`: the occurrences `during` cut, by key, so a part's violation is known by its item's start, as every other part's is. */
+/**
+ * The occurrences a violation's default id is read from. One item cut by
+ * `during` is known by its whole start, so its parts merge into one
+ * violation; several items are known by their parts, so each window they
+ * meet in stays its own violation.
+ */
+function identifying<T>(occurrences: readonly Occurrence<T>[], whole: ReadonlyMap<string, Occurrence<T>> | undefined): readonly Occurrence<T>[] {
+    if (whole === undefined || new Set(occurrences.map(occurrence => occurrence.key)).size !== 1) return occurrences;
+    return occurrences.map(occurrence => whole.get(occurrence.key) ?? occurrence);
+}
+
+/** `whole`: the occurrences `during` cut, by key, so one item's parts make one violation. */
 function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, whole?: ReadonlyMap<string, Occurrence<T>>): SchedulerViolation {
     const occurrences = input.occurrences ?? [];
     return {
@@ -467,7 +478,7 @@ function makeViolation<T>(rule: SchedulerRule<T>, input: ViolationInput<T>, whol
         value: input.value,
         bound: input.bound,
         unit: input.unit,
-        instanceId: input.instanceId ?? defaultInstanceId(rule, input, occurrences.map(occurrence => whole?.get(occurrence.key) ?? occurrence)),
+        instanceId: input.instanceId ?? defaultInstanceId(rule, input, identifying(occurrences, whole)),
         penalty: input.penalty,
     };
 }

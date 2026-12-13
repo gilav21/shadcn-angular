@@ -7844,20 +7844,20 @@
       "lines": 88
     },
     "scheduler/adapter.spec.ts": {
-      "bytes": 28814,
-      "lines": 350
+      "bytes": 29045,
+      "lines": 352
     },
     "scheduler/adapter.ts": {
-      "bytes": 35657,
-      "lines": 745
+      "bytes": 35792,
+      "lines": 746
     },
     "scheduler/changes.spec.ts": {
-      "bytes": 52963,
-      "lines": 527
+      "bytes": 53489,
+      "lines": 531
     },
     "scheduler/changes.ts": {
-      "bytes": 39733,
-      "lines": 703
+      "bytes": 41394,
+      "lines": 730
     },
     "scheduler/civil.ts": {
       "bytes": 750,
@@ -8016,12 +8016,12 @@
       "lines": 305
     },
     "scheduler/rules.spec.ts": {
-      "bytes": 40180,
-      "lines": 543
+      "bytes": 41098,
+      "lines": 554
     },
     "scheduler/rules.ts": {
-      "bytes": 53593,
-      "lines": 1081
+      "bytes": 54126,
+      "lines": 1092
     },
     "scheduler/rules.workload.spec.ts": {
       "bytes": 12266,
