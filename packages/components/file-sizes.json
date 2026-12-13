@@ -6534,8 +6534,8 @@
       "lines": 222
     },
     "tabs/tabs.component.browser.spec.ts": {
-      "bytes": 10228,
-      "lines": 231
+      "bytes": 10313,
+      "lines": 232
     },
     "tabs/tabs.component.css": {
       "bytes": 222,
@@ -6546,8 +6546,8 @@
       "lines": 181
     },
     "tabs/tabs.component.ts": {
-      "bytes": 10710,
-      "lines": 253
+      "bytes": 11067,
+      "lines": 266
     },
     "tabs/tabs.stories.ts": {
       "bytes": 5301,
@@ -6758,12 +6758,12 @@
       "lines": 78
     },
     "toggle-group/toggle-group.component.html": {
-      "bytes": 609,
-      "lines": 24
+      "bytes": 515,
+      "lines": 21
     },
     "toggle-group/toggle-group.component.spec.ts": {
-      "bytes": 13644,
-      "lines": 349
+      "bytes": 13197,
+      "lines": 340
     },
     "toggle-group/toggle-group.component.ts": {
       "bytes": 10586,
