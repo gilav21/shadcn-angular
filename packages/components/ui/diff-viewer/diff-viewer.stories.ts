@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, signal } from '@angular/core';
 import { Meta, StoryObj, moduleMetadata } from '@storybook/angular';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
+import { GITHUB_REVIEW_FORMAT, type GitHubReview } from '../../lib/diff-review-github';
 import { computeTextDiff, DEFAULT_MAX_COST } from '../../lib/text-diff';
 import { BadgeComponent } from '../badge';
 import { ButtonComponent } from '../button';
@@ -16,7 +17,9 @@ import type {
     DiffThreadFilter,
     DiffViewerMarkdownRenderer,
 } from './diff-viewer.types';
+import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
+import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
 
 const tsBefore = `import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -480,4 +483,167 @@ export const ReviewThreadsHebrew: Story = {
         template: `<div dir="rtl"><diff-viewer-review-story [mode]="mode" locale="he" /></div>`,
     }),
     args: { mode: 'unified' },
+};
+
+/** Without `commentable` the review is read-only: threads show, nothing can be written. */
+export const ReviewThreadsReadOnly: Story = {
+    render: (args) => ({
+        props: args,
+        moduleMetadata: { imports: [DiffViewerReviewStoryComponent] },
+        template: `<diff-viewer-review-story [mode]="mode" [commentable]="false" />`,
+    }),
+    args: { mode: 'unified' },
+};
+
+/** The same app, rendering every thread and avatar its own way: custom mode (UC-17). */
+@Component({
+    selector: 'diff-viewer-custom-thread-story',
+    imports: [DiffViewerComponent, DiffThreadTemplateDirective, DiffAvatarTemplateDirective, BadgeComponent, ButtonComponent],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <ui-diff-viewer
+            [oldText]="oldText"
+            [newText]="newText()"
+            language="typescript"
+            oldLabel="cart.service.ts"
+            newLabel="cart.service.ts"
+            [mode]="mode()"
+            [threads]="threads()"
+            [commentable]="commentable()"
+            [currentUser]="reader"
+            [agents]="agents"
+            (threadCreate)="create($event)"
+            (messageCreate)="reply($event.thread, $event.message)"
+            (threadResolve)="update($event.thread, { state: $event.state })"
+            (suggestionAccept)="accept($event)"
+            (suggestionDecline)="decide($event.thread, $event.message, 'declined')"
+            (agentReplyRequest)="answer($event)"
+        >
+            <ng-template uiDiffAvatar let-author>
+                <span class="inline-flex size-6 items-center justify-center rounded-md bg-muted text-xs font-semibold">{{ author.kind === 'agent' ? '✦' : author.name[0] }}</span>
+            </ng-template>
+            <ng-template
+                uiDiffThread
+                let-thread
+                let-agents="agents"
+                let-canWrite="canWrite"
+                let-suggestion="suggestion"
+                let-acceptBlock="acceptBlock"
+                let-reply="reply"
+                let-resolve="resolve"
+                let-reopen="reopen"
+                let-accept="accept"
+                let-decline="decline"
+            >
+                <div class="grid gap-2 rounded-lg border bg-card p-3 text-sm">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <ui-badge variant="outline">{{ thread.severity ?? 'note' }}</ui-badge>
+                        <span class="text-muted-foreground">{{ thread.state }}{{ thread.outdated ? ' · outdated' : '' }}</span>
+                        @if (agents.length) {
+                            <span class="text-xs text-muted-foreground">with {{ agents[0].name }}</span>
+                        }
+                    </div>
+                    @for (message of thread.messages; track message.id) {
+                        <p class="m-0 break-words"><b>{{ message.author.name }}:</b> {{ message.body }}</p>
+                    }
+                    @if (canWrite) {
+                        <div class="flex flex-wrap gap-2">
+                            @if (suggestion && acceptBlock === null) {
+                                <ui-button size="sm" variant="outline" (click)="accept()">Apply fix</ui-button>
+                                <ui-button size="sm" variant="ghost" (click)="decline()">Dismiss</ui-button>
+                            }
+                            <ui-button size="sm" variant="ghost" (click)="reply('Thanks, looking into it.')">Quick reply</ui-button>
+                            @if (thread.state === 'open') {
+                                <ui-button size="sm" variant="ghost" (click)="resolve()">Done</ui-button>
+                            } @else {
+                                <ui-button size="sm" variant="ghost" (click)="reopen()">Reopen</ui-button>
+                            }
+                        </div>
+                    }
+                </div>
+            </ng-template>
+        </ui-diff-viewer>
+    `,
+})
+class DiffViewerCustomThreadStoryComponent extends DiffViewerReviewStoryComponent {}
+
+/**
+ * Custom mode: project `<ng-template uiDiffThread>` to render each thread your own way. The
+ * template gets the thread and the same actions the default uses (`reply`, `resolve`, `reopen`,
+ * `accept`, `decline`, `edit`, `remove`), so the app's own card posts, resolves and applies fixes
+ * through the same events. `uiDiffAvatar` draws the avatars. Placement, line marks and thread
+ * navigation stay the viewer's.
+ */
+export const ReviewThreadsCustom: Story = {
+    render: (args) => ({
+        props: args,
+        moduleMetadata: { imports: [DiffViewerCustomThreadStoryComponent] },
+        template: `<diff-viewer-custom-thread-story [mode]="mode" />`,
+    }),
+    args: { mode: 'unified' },
+};
+
+/** Review comments as GitHub's REST API returns them, with the GraphQL thread states. */
+const GITHUB_JSON: GitHubReview = {
+    comments: [
+        {
+            id: 101,
+            path: 'src/app/cart.service.ts',
+            line: 12,
+            side: 'RIGHT',
+            body: 'A discount above 1 makes the line negative. Clamp it:\n\n```suggestion\n            sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));\n```',
+            user: { login: 'review-bot[bot]', type: 'Bot' },
+            created_at: '2026-12-13T08:00:00Z',
+        },
+        {
+            id: 102,
+            in_reply_to_id: 101,
+            path: 'src/app/cart.service.ts',
+            line: 12,
+            side: 'RIGHT',
+            body: '@review-bot[bot] the admin form caps it at 100%, is this still needed?',
+            user: { login: 'dana-levi', name: 'Dana Levi', type: 'User' },
+            created_at: '2026-12-13T08:10:00Z',
+        },
+        {
+            id: 103,
+            path: 'src/app/cart.service.ts',
+            start_line: 18,
+            line: 20,
+            side: 'RIGHT',
+            start_side: 'RIGHT',
+            body: '`clear` needs a test.',
+            user: { login: 'gil-avraham', name: 'Gil Avraham', type: 'User' },
+            created_at: '2026-12-13T07:50:00Z',
+        },
+    ],
+    threads: [
+        { isResolved: false, comments: { nodes: [{ databaseId: 101 }, { databaseId: 102 }] } },
+        { isResolved: true, comments: { nodes: [{ databaseId: 103 }] } },
+    ],
+};
+
+@Component({
+    selector: 'diff-viewer-github-story',
+    imports: [DiffViewerComponent],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `<ui-diff-viewer [oldText]="oldText" [newText]="newText" language="typescript" newLabel="src/app/cart.service.ts" [threads]="threads" mode="unified" />`,
+})
+class DiffViewerGitHubStoryComponent {
+    protected readonly oldText = tsBefore;
+    protected readonly newText = tsAfter;
+    protected readonly threads = GITHUB_REVIEW_FORMAT.read(GITHUB_JSON, { path: 'src/app/cart.service.ts', oldText: tsBefore, newText: tsAfter }).threads;
+}
+
+/**
+ * A review from GitHub: `GITHUB_REVIEW_FORMAT.read(json, { path, oldText, newText }).threads`
+ * (from the `diff-viewer/github` addon) turns review comments into threads, with the bot as an
+ * agent, its suggestion block as a suggestion, the reply chain and the resolved state. GitLab,
+ * Gitea/Forgejo, Bitbucket, Azure DevOps, Gerrit, SARIF and rdjson have formats of the same shape.
+ */
+export const ReviewFromGitHub: Story = {
+    render: () => ({
+        moduleMetadata: { imports: [DiffViewerGitHubStoryComponent] },
+        template: `<diff-viewer-github-story />`,
+    }),
 };
