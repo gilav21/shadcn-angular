@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DiffAuthor, DiffMessage, DiffThread } from './diff-review';
+import type { DiffAnchor, DiffAuthor, DiffMessage, DiffThread } from './diff-review';
 import {
     AT_USERNAME,
     DIFF_REVIEW_FIELDS,
@@ -9,6 +9,8 @@ import {
     buildAuthor,
     buildReplyChains,
     checkReviewFormat,
+    editSuggestion,
+    fitEdits,
     fenceSuggestion,
     hostNumbers,
     isoTime,
@@ -19,6 +21,9 @@ import {
     roundTripDrops,
     withMentions,
     writeMarkdown,
+    rangeAnchor,
+    sameFile,
+    utf16Column,
     type DiffReviewContext,
     type DiffReviewDrop,
     type DiffReviewFormat,
@@ -573,5 +578,109 @@ describe('roundTripDrops', () => {
         // Two threads cannot both have become the one re-read thread.
         const twin: DiffThread = { ...AGENT_THREAD, id: 't-twin' };
         expect(roundTripDrops([AGENT_THREAD, twin], [renumbered]).filter((d) => d.threadId === 't-twin').map((d) => d.field)).toEqual([...DIFF_REVIEW_FIELDS]);
+    });
+});
+
+describe('rangeAnchor', () => {
+    const text = CTX.newText;
+    const range = (startLine: number, startColumn: number, endLine: number, endColumn: number) => ({ startLine, startColumn, endLine, endColumn });
+
+    it('anchors a selection with its columns, and the lines it spans as the text', () => {
+        expect(rangeAnchor('new', text, range(15, 13, 16, 30))).toEqual({
+            side: 'new',
+            startLine: 15,
+            endLine: 16,
+            startColumn: 13,
+            endColumn: 30,
+            text: CART.slice(14, 16).join('\n'),
+        });
+    });
+
+    it('reads a range over whole lines, or up to column 0 of the next line, as a line anchor', () => {
+        const lines = { side: 'new', startLine: 15, endLine: 16, text: CART.slice(14, 16).join('\n') };
+        expect(rangeAnchor('new', text, range(15, 0, 16, CART[15].length))).toEqual(lines);
+        expect(rangeAnchor('new', text, range(15, 0, 17, 0))).toEqual(lines);
+    });
+
+    it('is undefined for a range outside the text', () => {
+        expect(rangeAnchor('new', text, range(15, 0, 99, 0))).toBeUndefined();
+        expect(rangeAnchor('new', text, range(13, 0, 13, CART[12].length + 1))).toBeUndefined();
+        expect(rangeAnchor('new', text, range(13, 9, 13, 4))).toBeUndefined();
+        expect(rangeAnchor('new', undefined, range(13, 0, 13, 4))).toBeUndefined();
+    });
+});
+
+describe('editSuggestion and fitEdits', () => {
+    const lines: DiffAnchor = { side: 'new', startLine: 15, endLine: 16, text: CART.slice(14, 16).join('\n') };
+    const price = CART[15].indexOf('price');
+    const toCents = { range: { startLine: 16, startColumn: price, endLine: 16, endColumn: price + 5 }, text: 'priceCents' };
+    const renamed = { range: { startLine: 15, startColumn: 13, endLine: 15, endColumn: 18 }, text: 'totalCents' };
+
+    it('applies edits inside a line anchor to its lines', () => {
+        expect(editSuggestion(lines, [toCents, renamed])).toBe(CART.slice(14, 16).join('\n').replace('total', 'totalCents').replace('price', 'priceCents'));
+        const deleteBoth = { range: { startLine: 15, startColumn: 0, endLine: 17, endColumn: 0 }, text: '' };
+        expect(editSuggestion(lines, [deleteBoth])).toBe('');
+        const blankLine = { range: { startLine: 15, startColumn: 0, endLine: 16, endColumn: CART[15].length }, text: '' };
+        expect(editSuggestion(lines, [blankLine])).toBe('\n');
+        const twoLines = { range: { startLine: 15, startColumn: 0, endLine: 16, endColumn: CART[15].length }, text: 'a\r\nb' };
+        expect(editSuggestion(lines, [twoLines])).toBe('a\nb');
+    });
+
+    it('applies edits inside a selection to the selected text', () => {
+        const selection: DiffAnchor = { ...lines, startLine: 16, startColumn: price - 13, endColumn: price + 5, text: CART[15] };
+        expect(editSuggestion(selection, [toCents])).toBe('line.product.priceCents');
+        // An insertion where a replacement starts: the same suggestion in either order.
+        const unit = { range: { startLine: 16, startColumn: price, endLine: 16, endColumn: price }, text: 'unit' };
+        expect(editSuggestion(selection, [unit, toCents])).toBe('line.product.unitpriceCents');
+        expect(editSuggestion(selection, [toCents, unit])).toBe('line.product.unitpriceCents');
+    });
+
+    it('is undefined for edits it cannot hold', () => {
+        const outside = { range: { startLine: 14, startColumn: 0, endLine: 14, endColumn: 0 }, text: 'x' };
+        const overlapping = { ...toCents, range: { ...toCents.range, startColumn: price + 2 } };
+        const joinsNext = { range: { startLine: 16, startColumn: 0, endLine: 17, endColumn: 0 }, text: 'x' };
+        expect(editSuggestion(lines, [])).toBeUndefined();
+        expect(editSuggestion(lines, [outside])).toBeUndefined();
+        expect(editSuggestion(lines, [toCents, overlapping])).toBeUndefined();
+        expect(editSuggestion(lines, [joinsNext])).toBeUndefined();
+        const selection: DiffAnchor = { ...lines, startLine: 16, startColumn: price, endColumn: price + 5, text: CART[15] };
+        expect(editSuggestion(selection, [{ ...toCents, range: { ...toCents.range, endColumn: price + 6 } }])).toBeUndefined();
+    });
+
+    it('fits a fix on its anchor, or on the whole lines spanning both', () => {
+        const issue: DiffAnchor = { side: 'new', startLine: 16, endLine: 16, startColumn: price, endColumn: price + 5, text: CART[15] };
+        expect(fitEdits(CTX.newText, issue, [toCents])).toEqual({ anchor: issue, suggestion: 'priceCents' });
+        expect(fitEdits(CTX.newText, issue, [renamed])).toEqual({ anchor: lines, suggestion: CART.slice(14, 16).join('\n').replace('total', 'totalCents') });
+        expect(fitEdits(CTX.newText, issue, [renamed, { ...renamed, text: 'sum' }])).toBeUndefined();
+        expect(fitEdits(undefined, issue, [renamed])).toBeUndefined();
+        const dropNext = { range: { startLine: 16, startColumn: 0, endLine: 17, endColumn: 0 }, text: '' };
+        const onTotal: DiffAnchor = { side: 'new', startLine: 15, endLine: 15, startColumn: 13, endColumn: 18, text: CART[14] };
+        expect(fitEdits(CTX.newText, onTotal, [dropNext])).toEqual({ anchor: lines, suggestion: CART[14] });
+    });
+});
+
+describe('sameFile', () => {
+    it('matches a relative path exactly, and an absolute one under the root or, without one, by its end', () => {
+        const path = 'src/app/cart.service.ts';
+        expect(sameFile('./src/app/cart.service.ts', path)).toBe(true);
+        expect(sameFile('packages/admin/src/app/cart.service.ts', path)).toBe(false);
+        expect(sameFile('file:///home/ci/shop/packages/admin/src/app/cart.service.ts', path)).toBe(true);
+        expect(sameFile('file:///home/ci/shop/packages/admin/src/app/cart.service.ts', path, '/home/ci/shop')).toBe(false);
+        for (const reported of ['file:///home/ci/shop/src/app/cart.service.ts', 'file:/home/ci/shop/src/app/cart.service.ts', 'file://localhost/home/ci/shop/src/app/cart.service.ts', '/home/ci/shop/src/app/cart%2Eservice.ts']) {
+            expect(sameFile(reported, path, 'file:///home/ci/shop/')).toBe(true);
+        }
+        expect(sameFile('file:///c:/work/shop/src/app/cart.service.ts', path, 'C:\\work\\shop')).toBe(true);
+    });
+});
+
+describe('utf16Column', () => {
+    it('converts code point and UTF-8 byte columns, refusing one inside a character or past the line', () => {
+        const line = 'café € 🛒 x';
+        expect(utf16Column(line, 10, 'utf16')).toBe(10);
+        expect(utf16Column(line, 9, 'codePoint')).toBe(10);
+        expect(utf16Column(line, 15, 'utf8')).toBe(10);
+        expect(utf16Column(line, 4, 'utf8')).toBeUndefined();
+        expect(utf16Column(line, 12, 'utf16')).toBeUndefined();
+        expect(utf16Column(line, 11, 'codePoint')).toBeUndefined();
     });
 });

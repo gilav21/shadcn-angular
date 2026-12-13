@@ -6897,7 +6897,11 @@
       "diff-viewer/gitlab",
       "diff-viewer/gitea",
       "diff-viewer/bitbucket-cloud",
-      "diff-viewer/bitbucket-dc"
+      "diff-viewer/bitbucket-dc",
+      "diff-viewer/azure-devops",
+      "diff-viewer/gerrit",
+      "diff-viewer/sarif",
+      "diff-viewer/rdjson"
     ]
   },
   "diff-viewer/github": {
@@ -7033,6 +7037,118 @@
     "attach": {
       "import": "BITBUCKET_DC_REVIEW_FORMAT from './ui/diff-viewer/addons/bitbucket-dc'",
       "selector": "BITBUCKET_DC_REVIEW_FORMAT"
+    }
+  },
+  "diff-viewer/azure-devops": {
+    "name": "diff-viewer/azure-devops",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Azure DevOps (Repos) pull request threads to diff-viewer review threads and back: line and column ranges, replies, status, suggestions.",
+    "tags": [
+      "azure-devops",
+      "review",
+      "pull-request",
+      "comments",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/azure-devops/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-azure-devops.ts",
+      "diff-review-format.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "azureDevOpsFormat from './ui/diff-viewer/addons/azure-devops'",
+      "selector": "azureDevOpsFormat"
+    }
+  },
+  "diff-viewer/gerrit": {
+    "name": "diff-viewer/gerrit",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Gerrit change comments to diff-viewer review threads and back: lines and character ranges, replies, unresolved state, fix suggestions.",
+    "tags": [
+      "gerrit",
+      "review",
+      "code-review",
+      "comments",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/gerrit/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-gerrit.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "gerritFormat from './ui/diff-viewer/addons/gerrit'",
+      "selector": "gerritFormat"
+    }
+  },
+  "diff-viewer/sarif": {
+    "name": "diff-viewer/sarif",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Import SARIF 2.1.0 static-analysis results as diff-viewer review threads: the tool as an agent, severity, regions, fixes as suggestions.",
+    "tags": [
+      "sarif",
+      "static-analysis",
+      "linter",
+      "review",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/sarif/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-sarif.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "sarifFormat from './ui/diff-viewer/addons/sarif'",
+      "selector": "sarifFormat"
+    }
+  },
+  "diff-viewer/rdjson": {
+    "name": "diff-viewer/rdjson",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "Import reviewdog rdjson / rdjsonl diagnostics as diff-viewer review threads: the tool as an agent, severity, UTF-8 ranges, suggestions.",
+    "tags": [
+      "reviewdog",
+      "rdjson",
+      "linter",
+      "review",
+      "converter",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/rdjson/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-rdjson.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "rdjsonFormat from './ui/diff-viewer/addons/rdjson'",
+      "selector": "rdjsonFormat"
     }
   },
   "query-builder": {

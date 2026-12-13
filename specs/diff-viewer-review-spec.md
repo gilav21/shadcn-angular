@@ -600,3 +600,150 @@ code):
   it, and with it the whole manifest); an import-only attach kind needs a CLI
   change and a publish. No e2e harness for the five addons: e2e runs were
   out of scope for this task.
+### 2026-12-13 — tasks 10e, 10f, 10g: Azure DevOps, Gerrit, SARIF, rdjson (implementation agent)
+
+Branch `diff-review/formats-others` from `e6c12c66`. One lib file each, with a
+spec, shipped as diff-viewer addons `diff-viewer/azure-devops`, `/gerrit`,
+`/sarif`, `/rdjson`.
+
+**Docs checked before coding** (2026-12-13):
+[Azure DevOps Pull Request Threads - List](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/list?view=azure-devops-rest-7.1),
+[Create](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create?view=azure-devops-rest-7.1),
+[CommentThreadContext](https://learn.microsoft.com/en-us/javascript/api/azure-devops-extension-api/commentthreadcontext),
+[CommentPosition](https://learn.microsoft.com/en-us/javascript/api/azure-devops-extension-api/commentposition),
+[CommentThreadStatus](https://learn.microsoft.com/en-us/javascript/api/azure-devops-extension-api/commentthreadstatus),
+[Azure Repos: review pull requests (suggestions)](https://learn.microsoft.com/en-us/azure/devops/repos/git/review-pull-requests?view=azure-devops);
+[Gerrit REST: changes](https://gerrit-review.googlesource.com/Documentation/rest-api-changes.html),
+[Gerrit REST: timestamps](https://gerrit-review.googlesource.com/Documentation/rest-api.html),
+[Gerrit REST: accounts](https://gerrit-review.googlesource.com/Documentation/rest-api-accounts.html);
+[SARIF 2.1.0 Errata 01](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html)
+and [its schema](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json);
+[reviewdog `reviewdog.proto`](https://raw.githubusercontent.com/reviewdog/reviewdog/master/proto/rdf/reviewdog.proto),
+[rdf README](https://github.com/reviewdog/reviewdog/tree/master/proto/rdf),
+[Diagnostic JSON schema](https://raw.githubusercontent.com/reviewdog/reviewdog/master/proto/rdf/jsonschema/Diagnostic.json).
+
+What the docs say, against the 0.4 table:
+
+| Source | Reading taken | Differs from 0.4 |
+|---|---|---|
+| Azure DevOps | `threadContext.rightFile*` = new side, `leftFile*` = old; lines 1-based. `offset`: **the docs contradict themselves** (REST pages "starts at 0", extension API page "starts at 1"); read 1-based with the end one past the last character, so a whole line is `1..length+1`, and `{offset: 1}` at both ends (what tools post) is a whole line. Status: `active`/`pending` open; `fixed`/`wontFix`/`closed`/`byDesign` resolved; `unknown` open; numbers 0–6 as the enum. Replies by `parentCommentId` (0 = none). Suggestions: a fenced block written by the light-bulb button, applied by the PR author; the info string is not in the docs, `suggestion` assumed. | Status enum and suggestions now confirmed; the offset base is not. No outdated flag exists (`trackingCriteria` only says a thread was moved). |
+| Gerrit | As in 0.4: `range` lines 1-based, characters 0-based, end exclusive, `line` = end line. `side: PARENT` = old. A thread's state is its **last** comment's `unresolved`. Timestamps `yyyy-mm-dd hh:mm:ss.fffffffff` UTC. `fix_suggestions[].replacements[]` with `path`, `range`, `replacement`. | No outdated field. The endpoint returns every patch set's comments; the `patchSet` option (added in review) names the one the texts are, and other patch sets' threads read as outdated. |
+| SARIF 2.1.0 | Regions 1-based, `endColumn` exclusive; absent `endColumn` = end of the line without its break; `endLine` = `startLine`; a region ending at column 1 of the next line includes the break. Columns in `run.columnKind` (`utf16CodeUnits` / `unicodeCodePoints`, **no default** in the standard; UTF-16 taken). Level per §3.27.10. `fixes[].artifactChanges[].replacements[]` = `deletedRegion` + `insertedContent.text`. | — |
+| rdjson | Lines and columns 1-based; **columns are UTF-8 bytes**; end exclusive; no columns = line-wise (`start`..`end` includes the end line's break; `start` alone excludes it); `end` omitted = zero length. Severity enum `UNKNOWN_SEVERITY/ERROR/WARNING/INFO` (or 0–3). Snake-case JSON. Marked "Proposed / Experimental". proto3 JSON writes unset numbers as 0 and an unset `end` as `{}`: read as absent. | The proto contradicts itself on a line-wise end: its prose includes the end line's break, its example `"abc\r\ndef"` does not, and reviewdog's diff parser writes line-wise suggestion text without a final break ([parser/diff.go](https://raw.githubusercontent.com/reviewdog/reviewdog/master/parser/diff.go), [service/github/github.go](https://raw.githubusercontent.com/reviewdog/reviewdog/master/service/github/github.go)). Read: the range takes in the break, and the text gets it back when it lacks one. |
+
+Built:
+
+- **Shared helpers added to `lib/diff-review-format.ts`** (every format with
+  columns or range replacements needs them): `DiffTextRange`/`DiffTextEdit`,
+  `rangeAnchor` (a range → anchor; whole-line columns collapse to a line
+  anchor; an end at column 0 of the next line ends with the line before),
+  `editSuggestion` (edits inside an anchor → `DiffSuggestion.text`),
+  `fitEdits` (a linter fix on its issue, else on the whole lines spanning
+  both), `utf16Column` (UTF-16 / code point / UTF-8 columns), `sameFile` (a
+  reported path or `file://` URI naming the review's file), `DiffFinding` /
+  `findingThread` (a placed finding → a thread, unfittable fixes skipped).
+  Test fixture `lib/diff-review-fixtures.ts` (the `cart.service.ts` review,
+  with a `€ 🛒` line so column units differ).
+- **Azure DevOps** `azureDevOpsFormat({ agentOf })`, read + write of
+  `{ value: thread[] }`. Offsets past their line anchor the whole lines as
+  outdated. System and deleted comments, deleted threads and pull-request-
+  level threads are left out. Write drops: severity, outdated, mentions, a
+  settled suggestion, non-numeric ids, one-sided or whole-line columns, and
+  an agent `agentOf` would not read back.
+- **Gerrit** `gerritFormat({ agentOf })` (default: `SERVICE_USER` accounts are
+  agents, named by display name), read + write of `{ [path]: CommentInfo[] }`.
+  A comment's first fix that touches only this file and stays inside the
+  comment is its suggestion; other fixes are skipped. Write drops: severity,
+  outdated, mentions, a settled suggestion, a thread id other than its first
+  message's, non-numeric account ids, a reply answering nothing (Gerrit
+  chains every reply), one-sided or whole-line columns, unrecognised agents.
+  A line suggestion `''` (delete) is written as a replacement to column 0 of
+  the next line.
+- **SARIF** `sarifFormat({ createdAt })`, import. Author = the driver as an
+  agent (`semanticVersion`/`version` as the model); body = message (markdown,
+  text, or the rule's message string with `{n}` filled) plus the rule id
+  linked to `helpUri`. Resolved when suppressed (not `underReview` /
+  `rejected`) or `baselineState: 'absent'`. `pass` / `notApplicable` skipped.
+  Thread id = `guid`, else `<tool>#<run>.<result>`.
+- **rdjson** `rdjsonFormat({ source, createdAt })`, import of a
+  `DiagnosticResult` or an rdjsonl array. All `suggestions` together are the
+  fix, or none of them. Thread id = `<source>#<n>`; always open.
+- Linter fixes that reach past the issue's columns widen the thread's anchor
+  to the whole lines spanning issue and fix, so the fix stays actionable.
+
+Addons: each is `ui/diff-viewer/addons/<name>/index.ts`, a barrel
+re-exporting its lib file, so `sync-registry` finds the lib closure itself
+(the converter, `diff-review-format.ts`, `diff-review.ts`, `text-diff.ts`)
+and no hand edit of `libFiles` is needed. The manifest requires `attach` on
+every addon; a converter has no directive, so `attach` names the exported
+factory as both symbol and selector, as `infinite-canvas/node-editor-stdlib`
+does. ⚠️ `apply diff-viewer/<format>` therefore has nothing sensible to wire;
+`add` is the command that matters. Sync removed the hand-written
+`dependencies: ['diff-viewer']`, since the converters do not import the viewer.
+
+Tests: azure-devops 5, gerrit 6, sarif 5, rdjson 4, plus 9 for the shared
+helpers in `diff-review-format.spec.ts` (106 in the six diff-review specs);
+each converter passes `checkReviewFormat` on a real-shaped sample (Azure 7
+threads / 5 skipped, Gerrit 7 / 7, SARIF 6 / 8, rdjson 12 / 5) and skips a
+payload of the wrong shape with a reason. Mutation check: about 95 mutants over
+the four converters and the helpers; all killed after strengthening the
+tests (18 survived a first run, each closed with an input class or
+an assertion), except one equivalent mutant (`lineAt`'s `line >= 1`: a
+negative index already reads `undefined`). One redundant branch the
+mutants exposed (a `file://` strip in `sameFile`) was removed.
+
+**Code review** (`/code-review high`, three rounds, the cap the task set):
+
+- Round 1 (10 findings; one dismissed, one escalated): malformed input threw
+  in all four, and now lands in `skipped`. An Azure reply to a deleted
+  comment was dropped with its thread. rdjson read proto3 zero values as
+  positions. Azure write could repeat thread ids. Whole-line fallbacks ignored
+  the end-at-column-0 rule. `sameFile` suffix-matched relative paths, so in a
+  monorepo another package's file matched. Alternative fixes vanished
+  silently. Barrel docs lacked the texts.
+- Round 2 (9; 8 fixed, 1 left): `splitLines` dropped an empty last line, so
+  an anchor ending on one came back a line short (new `anchorLastLine`).
+  Azure `{S,1}-{E,1}` over several lines is now whole lines. rdjson
+  line-wise suggestions without a final break were skipped. Gerrit got the
+  `patchSet` option, and fixes on outdated threads are no longer previewed
+  against other text. SARIF and rdjson got a `root` option for absolute
+  paths. SARIF now reads `result.rule.id`. An unparsable Gerrit time is listed
+  in `dropped`.
+- Round 3 (9; all fixed): Gerrit `line` now equals the range's end line. A
+  reply to an Azure system comment re-parents, as one to a deleted comment
+  does. A payload of the wrong shape no longer throws. `editSuggestion` no
+  longer depends on edit order. `sameFile` reads `file:/`,
+  `file://localhost/` and drive case. SARIF resolves `uriBaseId`, and gives a
+  true reason for character-offset regions.
+- Mutation check of every review fix: 64 mutants. Three survived as weak tests, and each was closed with an input class: a deleted comment answering an unknown id, `root` passed to rdjson, and a base URI without its `/`. Two survived as equivalent branches, which were simplified out of the code: an authorless system note, and an artifact index next to a `uri`. One is equivalent and kept: preferring `uri` over `artifacts[index]`, which SARIF §3.4.5 requires to agree.
+- ⚠️ Round 3's fixes have had no fourth review; the task capped review at three rounds.
+- Left by choice (nit): a Gerrit fix reaching past its comment's range is
+  skipped, not widened as the SARIF/rdjson importers do. A human's comment
+  range is their own selection, which the thread keeps.
+
+Open for the owner:
+
+- ⚠️ Azure DevOps offsets: 1-based taken against the REST pages' "starts at
+  0". One real thread JSON from the UI would settle it; if it is 0-based,
+  only `spanAnchor` / `anchorSpan` change.
+- ⚠️ Azure DevOps suggestion info string `suggestion` is assumed (the docs
+  say "fenced code block").
+- `createdAt` for rdjson (and SARIF without an invocation time) is the time
+  of reading unless the app passes one: the formats carry no time.
+- ⚠️ An addon without a directive still needs `attach`, and
+  `apply diff-viewer/<format>` would wire the factory into a template and
+  `imports` (review round 1 confirmed this in `apply-wire.ts`), which breaks
+  the consumer's build. The existing `node-editor-stdlib` precedent has the
+  same problem. The fix is a manifest change (optional `attach`, or a
+  non-addon kind for libraries), which needs a CLI publish; not done here.
+- ⚠️ Azure `{S,1}-{E,1}` is read as whole lines S..E. A UI selection dragged
+  to the start of line E would mean S..E-1; one real multi-line thread from
+  the UI would settle it.
+- Without the `root` option an absolute SARIF/rdjson path still matches by
+  its end, so in a monorepo a same-named file elsewhere can match. Apps that
+  know the root should pass it.
+- SARIF regions given only by `charOffset`/`charLength` are skipped (with
+  that reason), not converted.
+- Gerrit: a comment range ending on an empty last line of the file is written
+  to character 0 of the line after it, which does not exist; whether Gerrit
+  accepts that is untested.
