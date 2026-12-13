@@ -150,17 +150,24 @@ describe('TabsComponent with no selection at init (browser)', () => {
 
         expect(triggers().map(t => t.getAttribute('tabindex'))).toEqual(['0', '-1']);
 
-        fixture.componentInstance.later.set([
+        const late: TabConfig[] = [
+            { value: 'off', label: 'Off', content: 'Content off', disabled: true },
             { value: 'a', label: 'Alpha', content: 'Content A' },
-            { value: 'b', label: 'Beta', content: 'Content B' },
-        ]);
+            { value: '', label: 'All', content: 'Everything' },
+        ];
+        fixture.componentInstance.later.set(late);
         await fixture.whenStable();
 
-        const alpha = triggers()[2];
+        const alpha = triggers()[3];
         expect(alpha.getAttribute('aria-selected')).toBe('true');
         const panel = root.querySelector<HTMLElement>(`#${alpha.getAttribute('aria-controls')}`);
         expect(panel?.textContent?.trim()).toBe('Content A');
         expect(panel?.getAttribute('aria-labelledby')).toBe(alpha.id);
+
+        triggers()[4].click();
+        fixture.componentInstance.later.set([...late]);
+        await fixture.whenStable();
+        expect(triggers()[4].getAttribute('aria-selected')).toBe('true');
     });
 });
 

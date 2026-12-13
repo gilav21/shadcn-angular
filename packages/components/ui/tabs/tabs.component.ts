@@ -40,7 +40,8 @@ function byDocumentOrder(a: TabsTriggerRef, b: TabsTriggerRef): number {
 
 /** ARIA id references are space-separated, so a tab value cannot go into an id as it is. */
 function idPart(value: string): string {
-  return value.replaceAll(/[%\s]/g, char => encodeURIComponent(char));
+  // Untyped data can hand over a number.
+  return String(value).replaceAll(/[%\s]/g, char => encodeURIComponent(char));
 }
 
 @Component({
@@ -105,7 +106,7 @@ function idPart(value: string): string {
 export class TabsComponent implements OnInit {
   /**
    * Value of the tab selected on init (or when a late {@link tabs} array first arrives).
-   * Changing it after a tab is selected has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first
+   * Changing it after a tab is selected has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first enabled
    * entry of {@link tabs}, while template mode starts with no tab active and every
    * `<ui-tabs-content>` hidden.
    */
@@ -141,6 +142,7 @@ export class TabsComponent implements OnInit {
   /**
    * The value whose trigger is in the page's tab order: the active one, or the first enabled
    * trigger when no trigger matches it, so the tab list can always be reached by keyboard.
+   * "First" is as of the last trigger added or removed; reordering them alone keeps it.
    */
   readonly tabbableValue = computed(() => {
     const values = this.tabs().length > 0
@@ -156,13 +158,19 @@ export class TabsComponent implements OnInit {
     return () => this.triggers.update(list => list.filter(other => other !== trigger));
   }
 
-  /** Selects the first tab when {@link tabs} arrives after init, as it would have at init. */
-  protected readonly selectFirstLateTab = effect(() => {
-    const first = this.tabs()[0];
-    if (first && !untracked(this.activeTab)) {
-      this.activeTab.set(untracked(this.defaultValue) || first.value);
-    }
+  /** Set once {@link tabs} has had its chance at a default: `''` is a tab value too. */
+  private defaulted = false;
+
+  /** Selects the default tab when {@link tabs} arrives after init, as it would have at init. */
+  protected readonly selectLateDefault = effect(() => {
+    if (this.defaulted || this.tabs().length === 0) return;
+    this.defaulted = true;
+    if (!untracked(this.activeTab)) this.activeTab.set(untracked(() => this.defaultSelection()));
   });
+
+  private defaultSelection(): string {
+    return this.defaultValue() || (this.tabs().find(tab => !tab.disabled)?.value ?? '');
+  }
 
   /**
    * Classes for a simple-mode trigger button, switching between the raised active look and the
@@ -193,11 +201,7 @@ export class TabsComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.defaultValue()) {
-      this.activeTab.set(this.defaultValue());
-    } else if (this.tabs().length > 0) {
-      this.activeTab.set(this.tabs()[0].value);
-    }
+    this.activeTab.set(this.defaultSelection());
   }
 
   /**

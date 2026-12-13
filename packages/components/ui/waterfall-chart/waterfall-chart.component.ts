@@ -104,12 +104,12 @@ export class WaterfallChartComponent implements AfterViewInit {
     readonly locale = input<LocaleInput<WaterfallChartLocale>>();
     private readonly t = createLocaleSelector(this.locale, WATERFALL_CHART_LOCALES);
 
-    /** Accessible name of `bar`, from the active locale. */
     /** A bar's value as text; a missing one shows as a dash rather than "NaN". */
     valueText(value: number): number | string {
         return Number.isFinite(value) ? value : MISSING_VALUE_LABEL;
     }
 
+    /** Accessible name of `bar`, from the active locale. */
     barLabel(bar: PlacedBar): string {
         return interpolate(this.t().barLabel, { name: bar.name, value: this.valueText(bar.value), total: bar.toLevel });
     }

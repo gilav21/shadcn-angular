@@ -16,7 +16,8 @@ let accordionIdCounter = 0;
 
 /** ARIA id references are space-separated, so an item value cannot go into an id as it is. */
 function idPart(value: string): string {
-  return value.replaceAll(/[%\s]/g, char => encodeURIComponent(char));
+  // Untyped data can hand over a number.
+  return String(value).replaceAll(/[%\s]/g, char => encodeURIComponent(char));
 }
 
 @Component({

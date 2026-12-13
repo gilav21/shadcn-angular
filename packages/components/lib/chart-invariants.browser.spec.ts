@@ -552,6 +552,13 @@ describe('keyboard and missing values', () => {
         expect(scrolling).toEqual([]);
     });
 
+    it('a gauge with an infinite value draws no arc to contradict its dash', async () => {
+        const fixture = TestBed.createComponent(GaugeChartComponent);
+        fixture.componentRef.setInput('value', Number.POSITIVE_INFINITY);
+        await fixture.whenStable();
+        expect((fixture.nativeElement as HTMLElement).querySelector('[data-slot="gauge-value"]')).toBeNull();
+    });
+
     it('a waterfall total with no value keeps the level reached', async () => {
         const fixture = TestBed.createComponent(WaterfallChartComponent);
         fixture.componentRef.setInput('data', [

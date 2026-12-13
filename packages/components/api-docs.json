@@ -17983,7 +17983,7 @@
         {
           "name": "defaultValue",
           "type": "string",
-          "description": "Value of the tab selected on init (or when a late {@link tabs} array first arrives). Changing it after a tab is selected has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first entry of {@link tabs}, while template mode starts with no tab active and every `<ui-tabs-content>` hidden.",
+          "description": "Value of the tab selected on init (or when a late {@link tabs} array first arrives). Changing it after a tab is selected has no effect; call {@link selectTab} instead. Left empty, simple mode falls back to the first enabled entry of {@link tabs}, while template mode starts with no tab active and every `<ui-tabs-content>` hidden.",
           "default": "''"
         },
         {

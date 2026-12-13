@@ -60,8 +60,8 @@ export class GaugeChartComponent {
     readonly ratio = computed(() => {
         const span = this.max() - this.min();
         const share = (this.value() - this.min()) / span;
-        // NaN covers a missing value, min or max, which would otherwise reach the arc path.
-        if (span <= 0 || Number.isNaN(share)) return 0;
+        // A missing value reads as a dash, so it draws no arc; a missing min or max makes the share NaN.
+        if (span <= 0 || !Number.isFinite(this.value()) || Number.isNaN(share)) return 0;
         return Math.max(0, Math.min(1, share));
     });
 

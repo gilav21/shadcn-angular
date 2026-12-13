@@ -14,8 +14,8 @@
       "lines": 478
     },
     "accordion/accordion.component.ts": {
-      "bytes": 4305,
-      "lines": 119
+      "bytes": 4355,
+      "lines": 120
     },
     "accordion/accordion.stories.ts": {
       "bytes": 8079,
@@ -2666,7 +2666,7 @@
       "lines": 84
     },
     "gauge-chart/gauge-chart.component.ts": {
-      "bytes": 5441,
+      "bytes": 5488,
       "lines": 104
     },
     "gauge-chart/gauge-chart.locales.ts": {
@@ -6534,8 +6534,8 @@
       "lines": 222
     },
     "tabs/tabs.component.browser.spec.ts": {
-      "bytes": 9358,
-      "lines": 213
+      "bytes": 9679,
+      "lines": 220
     },
     "tabs/tabs.component.css": {
       "bytes": 222,
@@ -6546,8 +6546,8 @@
       "lines": 181
     },
     "tabs/tabs.component.ts": {
-      "bytes": 10753,
-      "lines": 258
+      "bytes": 11056,
+      "lines": 262
     },
     "tabs/tabs.stories.ts": {
       "bytes": 5301,
@@ -7220,8 +7220,8 @@
       "lines": 125
     },
     "chart-invariants.browser.spec.ts": {
-      "bytes": 41457,
-      "lines": 792
+      "bytes": 41847,
+      "lines": 799
     },
     "chart-path.spec.ts": {
       "bytes": 6875,
