@@ -3030,7 +3030,7 @@ not.
 
 - The coverage leg timed out the T-38 test at 15 s (13.5 s alone). Change rules placed every item a change touched,
   read or not: a rule about exams walked a lecture series held since 1700 to the iteration cap (2.7 s). A series is
-  now placed only when some judging rule reads one of its items, before or after the change. The two validations
+  now placed only when some judging rule reads one of its items, before or after the change (timed in `rule-changes.workload.spec.ts`; the verdict is the same either way). The two validations
   that test the cap itself still walk it, so the test has a 30 s budget.
 - Review round 55 returned no important finding. Left as nits: a multiple toggle group stores its choices in click
   order; `+05` offsets are written back as `+0500`; split `import`/`import type` lines (left to the Sonar gate).

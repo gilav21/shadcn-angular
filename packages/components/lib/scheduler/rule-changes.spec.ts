@@ -125,10 +125,6 @@ describe('change rules (T-38)', () => {
         const soon = (types?: string[]): SchedulerRule<Lecture> => defineChangeRule<Lecture>({ id: 'soon', types, judgesAhead: { hours: 48 }, check: ({ before }) => before !== undefined && before.start > sunday && before.start < sunday + 48 * 3_600_000 });
         const unwalkable = await Promise.all([undefined, ['exam']].map(types => validateChange([since('1700')], renameAll(since('1700')), { ...freezeOptions, rules: [soon(types)] })));
         expect(unwalkable.map(verdict => [verdict.allowed, verdict.refusedBy?.map(violation => violation.ruleId)])).toEqual([[false, ['soon']], [true, []]]);
-        // That one is not walked at all: a rule about exams says nothing of a lecture series (walked to the cap, seconds).
-        const startedAt = performance.now();
-        await validateChange([since('1700')], renameAll(since('1700')), { ...freezeOptions, rules: [soon(['exam'])] });
-        expect(performance.now() - startedAt).toBeLessThan(1000);
         // Beside a new exam: a rule that reads only exams passes both, and under `partial` the series alone is left out.
         const newExam: Lecture = { ...master, code: 'EX9', kind: 'exam', series: undefined, rule: '', slot: { begin: berlinDate('2026-06-02', '09:00'), minutes: 120 } };
         const withExam: SchedulerChange<Lecture> = { kind: 'batch', changes: [renameAll(since('1700')), { kind: 'create', before: [], after: [newExam] }] };
