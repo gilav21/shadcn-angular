@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DiffAuthor, DiffMessage, DiffThread } from './diff-review';
 import {
+    AT_USERNAME,
+    DIFF_REVIEW_FIELDS,
     RDJSON_SEVERITY,
     SARIF_SEVERITY,
     anchoredText,
@@ -8,7 +10,14 @@ import {
     buildReplyChains,
     checkReviewFormat,
     fenceSuggestion,
+    hostNumbers,
+    isoTime,
+    parseMentions,
     parseSuggestionFence,
+    readMarkdown,
+    roundTripDrops,
+    withMentions,
+    writeMarkdown,
     type DiffReviewContext,
     type DiffReviewDrop,
     type DiffReviewFormat,
@@ -474,5 +483,66 @@ describe('buildReplyChains', () => {
             [comments[6], 'reply to unknown comment 77'],
             [comments[7], 'reply to ambiguous comment id 2'],
         ]);
+    });
+});
+
+describe('mentions', () => {
+    it('reads @usernames outside code, each once, and writes the missing ones as a last paragraph', () => {
+        const body = 'Thanks @dana. Ask @review-bot, not `@Injectable` or dana@example.com:\n\n```ts\n@Component({})\n```\n@dana again, @ops/team.';
+        expect(parseMentions(body, AT_USERNAME)).toEqual(['dana', 'review-bot']);
+        expect(withMentions('Agreed.', ['dana', 'gemini', 'ops.lead'], AT_USERNAME)).toBe('Agreed.\n\n@dana @gemini @ops.lead');
+        expect(withMentions('Agreed, @dana.', ['dana'], AT_USERNAME)).toBe('Agreed, @dana.');
+        expect(withMentions('', ['dana'], AT_USERNAME)).toBe('@dana');
+    });
+
+    it('writes a message as markdown that reads back to its body, mentions and suggestion', () => {
+        const message: DiffMessage = {
+            id: 'm',
+            author: buildAuthor({ id: 'bot', name: 'bot' }),
+            body: 'Use cents, @dana?',
+            createdAt: at(1),
+            mentions: ['dana', 'gemini'],
+            suggestion: { text: 'const total = 0;', state: 'open' },
+        };
+        const markdown = writeMarkdown(message, AT_USERNAME, { linesAbove: 1 });
+        expect(markdown).toBe('Use cents, @dana?\n\n@gemini\n\n```suggestion:-1+0\nconst total = 0;\n```');
+        expect(readMarkdown(markdown, AT_USERNAME)).toEqual({
+            body: 'Use cents, @dana?\n\n@gemini',
+            suggestion: { text: 'const total = 0;', linesAbove: 1, linesBelow: 0 },
+            mentions: ['dana', 'gemini'],
+        });
+        expect(readMarkdown('No one.', AT_USERNAME)).toEqual({ body: 'No one.' });
+    });
+});
+
+describe('host ids and times', () => {
+    it('keeps numeric ids and numbers the others above every one in use', () => {
+        expect([...hostNumbers(['t-1', '42', 'm-2', '7', '42', '007'])]).toEqual([['t-1', 43], ['42', 42], ['m-2', 44], ['7', 7], ['007', 45]]);
+        expect([...hostNumbers(['a'])]).toEqual([['a', 1]]);
+    });
+
+    it('turns epoch milliseconds into ISO 8601 and refuses anything else', () => {
+        expect(isoTime(Date.UTC(2026, 11, 11, 10, 4))).toBe('2026-12-11T10:04:00.000Z');
+        expect([undefined, '1765447440000', Number.NaN, 1e20].map(isoTime)).toEqual([undefined, undefined, undefined, undefined]);
+    });
+});
+
+describe('roundTripDrops', () => {
+    it('lists every field a re-read thread lost, matching renumbered threads by anchor and first message', () => {
+        const renumbered: DiffThread = {
+            ...AGENT_THREAD,
+            id: '7',
+            anchor: { ...AGENT_THREAD.anchor, startColumn: undefined, endColumn: undefined },
+            severity: undefined,
+            messages: AGENT_THREAD.messages.map((m, i) => ({ ...m, id: String(i + 1), replyTo: i === 0 ? undefined : '1' })),
+        };
+        expect(roundTripDrops([AGENT_THREAD], [renumbered])).toEqual(
+            ['id', 'anchor.columns', 'severity', 'messages.id'].map((field) => ({ threadId: 't-total', field })),
+        );
+        const lostReply: DiffThread = { ...AGENT_THREAD, messages: AGENT_THREAD.messages.slice(0, 1) };
+        expect(roundTripDrops([AGENT_THREAD], [lostReply]).map((d) => d.field)).toEqual([
+            'messages.id', 'messages.author', 'messages.body', 'messages.createdAt', 'messages.replyTo', 'messages.mentions', 'messages.suggestion',
+        ]);
+        expect(roundTripDrops([AGENT_THREAD], []).map((d) => d.field)).toEqual([...DIFF_REVIEW_FIELDS]);
     });
 });

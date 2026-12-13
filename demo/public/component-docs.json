@@ -7049,6 +7049,21 @@
       ]
     },
     {
+      "name": "diff-viewer/github",
+      "description": "GitHub's pull request review comments as diff-viewer threads and back: ranges, replies, resolved, outdated, suggestions, @mentions.",
+      "category": "editor",
+      "install": "npx @gilav21/shadcn-angular@latest add diff-viewer/github",
+      "importStatement": null,
+      "selector": null,
+      "dependencies": [],
+      "npmDependencies": [],
+      "snippet": null,
+      "snippetSkipReason": "no element or attribute selector in the registry source",
+      "demoRoute": null,
+      "demoFile": null,
+      "api": []
+    },
+    {
       "name": "dock",
       "description": "macOS-style dock of icons that magnify on hover for quick app navigation.",
       "category": "navigation",

@@ -1981,6 +1981,10 @@
       "bytes": 1945,
       "lines": 63
     },
+    "diff-viewer/addons/github/index.ts": {
+      "bytes": 584,
+      "lines": 18
+    },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
       "bytes": 22165,
       "lines": 404
@@ -7384,12 +7388,24 @@
       "lines": 65
     },
     "diff-review-format.spec.ts": {
-      "bytes": 29194,
-      "lines": 478
+      "bytes": 32802,
+      "lines": 548
     },
     "diff-review-format.ts": {
-      "bytes": 38500,
-      "lines": 836
+      "bytes": 45355,
+      "lines": 985
+    },
+    "diff-review-github.spec.ts": {
+      "bytes": 8848,
+      "lines": 157
+    },
+    "diff-review-github.ts": {
+      "bytes": 14297,
+      "lines": 308
+    },
+    "diff-review-host-fixtures.ts": {
+      "bytes": 4439,
+      "lines": 113
     },
     "diff-review.spec.ts": {
       "bytes": 12085,

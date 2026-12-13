@@ -6879,7 +6879,37 @@
       "toggle-group",
       "tooltip",
       "virtual-scroll"
+    ],
+    "addons": [
+      "diff-viewer/github"
     ]
+  },
+  "diff-viewer/github": {
+    "name": "diff-viewer/github",
+    "type": "addon",
+    "parent": "diff-viewer",
+    "category": "editor",
+    "description": "GitHub's pull request review comments as diff-viewer threads and back: ranges, replies, resolved, outdated, suggestions, @mentions.",
+    "tags": [
+      "diff-viewer",
+      "github",
+      "code-review",
+      "review-comments",
+      "addon"
+    ],
+    "files": [
+      "diff-viewer/addons/github/index.ts"
+    ],
+    "libFiles": [
+      "diff-review-format.ts",
+      "diff-review-github.ts",
+      "diff-review.ts",
+      "text-diff.ts"
+    ],
+    "attach": {
+      "import": "GITHUB_REVIEW_FORMAT from './ui/diff-viewer/addons/github'",
+      "selector": "GITHUB_REVIEW_FORMAT"
+    }
   },
   "query-builder": {
     "name": "query-builder",
@@ -6944,7 +6974,6 @@
       "validation"
     ],
     "files": [
-      "form-renderer/index.ts",
       "form-renderer/form-renderer.bindings.ts",
       "form-renderer/form-renderer.component.css",
       "form-renderer/form-renderer.component.html",
@@ -6952,6 +6981,7 @@
       "form-renderer/form-renderer.context.ts",
       "form-renderer/form-renderer.directives.ts",
       "form-renderer/form-renderer.locales.ts",
+      "form-renderer/index.ts",
       "form-renderer/sub/form-renderer-actions.component.ts",
       "form-renderer/sub/form-renderer-field.component.css",
       "form-renderer/sub/form-renderer-field.component.html",
