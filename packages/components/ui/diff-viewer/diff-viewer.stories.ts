@@ -170,7 +170,11 @@ const template = `
     (changeFocus)="changeFocus($event)" />
 `;
 
-/** Every input wired to a control. */
+/**
+ * Every input wired to a control. Select across rows to copy code without signs or numbers (in
+ * split, from one column); each change has Copy original / Copy modified, and the header copies
+ * either text or a unified patch.
+ */
 export const Split: Story = {
     render: (args) => ({ props: args, template }),
 };
@@ -202,7 +206,11 @@ export const HebrewProse: Story = {
     render: (args) => ({ props: args, template: `<div dir="rtl">${template}</div>` }),
 };
 
-/** 5,000 lines with 20 scattered edits, collapsed to about 160 lines; expand four or more bars and the body virtualizes (above 1,000 lines). */
+/**
+ * 5,000 lines with 20 scattered edits, collapsed to about 160 lines; expand four or more bars and
+ * the body virtualizes (above 1,000 lines). Find (the search button, or Ctrl+F inside the viewer)
+ * reaches folded lines too: search `setting2500 ` and the run around it opens.
+ */
 export const HugeFile: Story = {
     args: { oldText: hugeBefore, newText: hugeAfter, oldLabel: 'settings.ts', newLabel: 'settings.ts' },
     render: (args) => ({ props: args, template }),
@@ -214,19 +222,21 @@ export const Degraded: Story = {
     render: (args) => ({ props: args, template }),
 };
 
-/** A precomputed diff and a projected header with its own actions. */
+/** A precomputed diff and a projected header with its own actions, including find and Copy as patch from the header context. */
 export const CustomHeader: Story = {
     render: () => ({
         props: { diff: computeTextDiff(jsonBefore, jsonAfter), accepted: false },
         template: `
           <ui-diff-viewer [diff]="diff" language="json">
             <ui-diff-viewer-header>
-              <ng-template let-summary let-next="nextChange">
+              <ng-template let-summary let-next="nextChange" let-openFind="openFind" let-copy="copy">
                 <span class="font-medium">config.json</span>
                 <ui-badge variant="outline">+{{ summary.added }}</ui-badge>
                 <ui-badge variant="outline">−{{ summary.removed }}</ui-badge>
                 <span class="flex-1"></span>
                 <ui-button size="sm" variant="outline" (click)="next()">Next change</ui-button>
+                <ui-button size="sm" variant="outline" (click)="openFind()">Find</ui-button>
+                <ui-button size="sm" variant="outline" (click)="copy('patch')">Copy patch</ui-button>
                 <ui-button size="sm" (click)="accepted = true">{{ accepted ? 'Accepted' : 'Accept' }}</ui-button>
               </ng-template>
             </ui-diff-viewer-header>

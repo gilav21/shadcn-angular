@@ -16,6 +16,8 @@
     --_empty-bg: var(--diff-empty-bg, color-mix(in oklab, var(--muted) 60%, transparent));
     --_gutter-fg: var(--diff-gutter-fg, var(--muted-foreground));
     --_collapsed-bg: var(--diff-collapsed-bg, var(--muted));
+    --_find-bg: var(--diff-find-bg, color-mix(in oklab, oklch(0.86 0.17 95) 45%, transparent));
+    --_find-current-bg: var(--diff-find-current-bg, color-mix(in oklab, oklch(0.78 0.17 65) 75%, transparent));
     --_token-keyword: var(--diff-token-keyword, oklch(0.42 0.2 330));
     --_token-string: var(--diff-token-string, oklch(0.4 0.12 150));
     --_token-comment: var(--diff-token-comment, var(--muted-foreground));

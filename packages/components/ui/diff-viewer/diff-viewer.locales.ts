@@ -9,6 +9,11 @@ import type { LocaleMeta } from '../../lib/i18n';
  * - `summary` joins the `addedOne`/`addedMany` and `removedOne`/`removedMany`
  *   phrases (singular for a count of 1, else plural) into the screen-reader summary.
  * - `changePosition` is announced in the live region while navigating changes.
+ * - `copyChangeOld` / `copyChangeNew` name the copy buttons above each change (`{index}` is
+ *   1-based); their visible text is `copyChangeOldShort` / `copyChangeNewShort`, which each
+ *   name must contain (WCAG 2.5.3, label in name).
+ * - `findPosition` is announced while moving through find matches; `findPositionMany` when the
+ *   search stopped counting at its cap; `findNone` when nothing matches.
  */
 export interface DiffViewerLocale extends LocaleMeta {
     viewMode: string;
@@ -43,6 +48,23 @@ export interface DiffViewerLocale extends LocaleMeta {
     viewed: string;
     /** Name of the chevron that folds and unfolds the file (its state is `aria-expanded`). */
     fileContents: string;
+    /** Header button that copies the whole change as unified patch text. */
+    copyPatch: string;
+    copyChangeOld: string;
+    copyChangeNew: string;
+    copyChangeOldShort: string;
+    copyChangeNewShort: string;
+    /** Name of the header button that opens the find bar, and of its search field. */
+    find: string;
+    findPlaceholder: string;
+    matchCase: string;
+    wholeWord: string;
+    previousMatch: string;
+    nextMatch: string;
+    closeFind: string;
+    findPosition: string;
+    findPositionMany: string;
+    findNone: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -76,6 +98,21 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         wrapLines: 'Wrap long lines',
         viewed: 'Viewed',
         fileContents: 'File contents',
+        copyPatch: 'Copy as patch',
+        copyChangeOld: 'Copy original, change {index}',
+        copyChangeNew: 'Copy modified, change {index}',
+        copyChangeOldShort: 'Copy original',
+        copyChangeNewShort: 'Copy modified',
+        find: 'Find in diff',
+        findPlaceholder: 'Find',
+        matchCase: 'Match case',
+        wholeWord: 'Whole word',
+        previousMatch: 'Previous match',
+        nextMatch: 'Next match',
+        closeFind: 'Close find',
+        findPosition: '{index} of {total}',
+        findPositionMany: '{index} of {total}+',
+        findNone: 'No results',
     },
     he: {
         code: 'he',
@@ -108,6 +145,21 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         wrapLines: 'גלישת שורות ארוכות',
         viewed: 'נצפה',
         fileContents: 'תוכן הקובץ',
+        copyPatch: 'העתק כקובץ טלאי',
+        copyChangeOld: 'העתק מקור, שינוי {index}',
+        copyChangeNew: 'העתק מעודכן, שינוי {index}',
+        copyChangeOldShort: 'העתק מקור',
+        copyChangeNewShort: 'העתק מעודכן',
+        find: 'חיפוש בהשוואה',
+        findPlaceholder: 'חיפוש',
+        matchCase: 'התאמת רישיות',
+        wholeWord: 'מילה שלמה',
+        previousMatch: 'התוצאה הקודמת',
+        nextMatch: 'התוצאה הבאה',
+        closeFind: 'סגירת החיפוש',
+        findPosition: '{index} מתוך {total}',
+        findPositionMany: '{index} מתוך {total}+',
+        findNone: 'אין תוצאות',
     },
     ar: {
         code: 'ar',
@@ -140,5 +192,20 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         wrapLines: 'التفاف الأسطر الطويلة',
         viewed: 'تمت المشاهدة',
         fileContents: 'محتوى الملف',
+        copyPatch: 'نسخ كملف تصحيح',
+        copyChangeOld: 'نسخ الأصلي، التغيير {index}',
+        copyChangeNew: 'نسخ المعدل، التغيير {index}',
+        copyChangeOldShort: 'نسخ الأصلي',
+        copyChangeNewShort: 'نسخ المعدل',
+        find: 'البحث في المقارنة',
+        findPlaceholder: 'بحث',
+        matchCase: 'مطابقة حالة الأحرف',
+        wholeWord: 'كلمة كاملة',
+        previousMatch: 'النتيجة السابقة',
+        nextMatch: 'النتيجة التالية',
+        closeFind: 'إغلاق البحث',
+        findPosition: '{index} من {total}',
+        findPositionMany: '{index} من {total}+',
+        findNone: 'لا توجد نتائج',
     },
 };

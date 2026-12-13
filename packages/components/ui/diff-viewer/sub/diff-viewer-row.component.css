@@ -88,6 +88,26 @@
     border-radius: 2px;
 }
 
+/* Find matches: every hit tinted, the current one stronger and outlined so it reads without colour. */
+[data-match] {
+    background: var(--_find-bg);
+    border-radius: 2px;
+}
+
+[data-match='current'] {
+    background: var(--_find-current-bg);
+    outline: 1px solid var(--foreground);
+}
+
+/*
+ * A split selection stays in the column it started in (the viewer sets data-select-side on
+ * pointer down), so dragging across rows never picks up the other side's text.
+ */
+:host-context([data-select-side='old']) .diff-cell[data-side='new'],
+:host-context([data-select-side='new']) .diff-cell[data-side='old'] {
+    user-select: none;
+}
+
 /* Tokens only set colour: the diff tint is the cell's background, so the two never fight. */
 [data-token='keyword'],
 [data-token='selector'],

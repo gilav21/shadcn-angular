@@ -180,3 +180,92 @@ A4 (invite an agent) is task 5c of `diff-viewer-review-spec.md`.
 Owner approved F1–F7 and A1–A7 (A3 with doubt; case in 0.2). F4 adds
 `hideAccepted`; F5 adds the file-viewer markdown toggle; F6 adds copying each
 side. Spec written; open questions per feature in 0.2.
+
+### 2026-12-13 — N2 (F6, copying) and N4 (F1, find) built
+
+**N2 / F6.** A selection inside the body copies through a `(copy)` handler that
+reads the line elements the selection touches (clipped at both ends): signs,
+line numbers and the screen-reader prefixes sit outside them, so none is
+copied. In split, a pointer down in a cell sets `data-select-side` on the body
+and the other column turns `user-select: none`, so the drag itself stays in one
+column; the handler also copies only the column the selection started in. A
+selection that reaches outside the body is left to the browser. Each change
+gets a bar above it (`ui-diff-viewer-change-actions`) with Copy original / Copy
+modified (a side the change lacks has no button) — the same slot A1's
+Keep/Undo and A5's notes can use. The header keeps Copy original / Copy
+modified file and adds Copy as patch: `formatPatch()` writes what `git diff`
+writes (removed before added, `-6` without `,1`, the "No newline at end of
+file" note), from an exact re-diff of the texts so the ignore options never
+thin the patch; the labels are written verbatim after `---`/`+++` (pass `a/x`,
+`b/x` for `git apply`). `formatPatch` is exported.
+
+**N4 / F1.** `findMatches()` searches the rows in the reading order of the
+mode (split: old column before new; unified: removed lines before added,
+unchanged lines once, new spelling), escapes the query (literal search), and
+offers case and whole word (letters, digits, `_` as word characters). It stops
+at 5,000 matches and says "N of 5000+". The header's search button or Ctrl/⌘+F
+while focus is inside the viewer opens `ui-diff-viewer-find`; typing goes to
+the first match, Enter / Shift+Enter (and the arrow buttons) go next /
+previous, wrapping round; Escape closes and returns focus to the search
+button. Going to a match unfolds the file, opens the whole collapsed run it is
+in, then scrolls the virtual body to it through the same retry path as change
+navigation (`landWhenRendered`, shared now) and marks it (`data-match`, current
+one outlined; `--diff-find-bg`, `--diff-find-current-bg`). Focus stays in the
+field. The position is a polite live region in the bar. Custom headers get
+`copy(target)` and `openFind()` in their context.
+
+Tests: `diff-viewer.copy.spec.ts` (patch equals `git diff --no-index` output;
+new file, one-line counts, identical texts), `diff-viewer.find.spec.ts`
+(order per mode, case, whole word, literal regex characters, ignore-case
+spelling, cap; `markPieces` cutting token and word pieces), component tests
+(per-change copy and patch, find through folded runs with Ctrl+F / Enter /
+Shift+Enter / Escape, custom-header context) and browser tests (real selection
+copy in split and unified with the user-select geometry; find opening a folded
+run of a 20k-line diff and scrolling the virtual body to an unrendered row).
+Mutation check: 35 breaks, all killed after adding four input classes the
+first round missed (ignore-case spelling, whole word preceded by a letter, the
+capped count, Shift+Enter with three or more matches).
+
+Review round 1 (`/code-review high`, 9 findings, all fixed): the split column
+is now pinned on the body directly at pointer down (zoneless change detection
+ran after the mousedown that starts the selection) and a line-number press
+pins its column too; one source for the copied column; reopening find, or a
+mode switch, lands on the first match; Copy as patch with nothing to patch
+writes nothing and announces "No changes", and a final-newline-only
+difference gets its hunk (`textPatch`); focus returns to where find was
+opened; the run find opened folds back when the search moves elsewhere; Ctrl+F
+also works on Hebrew/Arabic layouts (`code === 'KeyF'`); no boolean
+parameter. Ten more mutations, all killed.
+
+Review round 2 (10 findings; 8 fixed, 1 not valid, 1 documented): a split
+copy reads every selection range (Firefox splits one per row where it crosses
+the unselectable column); Copy as patch keeps each line's break and a BOM
+(a CRLF file's patch applies, a line-ending-only change is a change); a
+precomputed diff's `collapsed` placeholders cut a hunk and headers are counted
+from the rows written; a press on a bar spanning both columns pins the column
+under the pointer; a mode switch (also a resize across the breakpoint) keeps
+the current match; Enter/Escape during IME composition are the IME's; ⌘F
+only on Apple platforms, and a consumer's own text field keeps Ctrl+F; marks
+are built per search, so stepping repaints two rows. Not valid: the copy-bar
+labels are already `select-none` (ui-button). Documented, not fixed: past the
+5,000-match cap ("5000+") later matches are unreachable until the query is
+narrowed. Thirteen more mutations, all killed.
+
+Review round 3 (9 findings; all fixed): Copy as patch writes an unchanged
+line whose break is on one side only (an unterminated last line on one side)
+as a change, so a zero-context patch still applies (`git diff -U0`); its
+CR/BOM stand-ins are noncharacters neither text holds, so a text's own
+U+FFFE/U+FFFF is written as it is; whole word treats a combining mark as part
+of the word (Devanagari vowel signs, decomposed accents); find folds back
+only the run it opened and the reader has not changed since (Expand all
+stays expanded); exactly 5,000 matches reads "5000", not "5000+"; a mode
+switch whose current match has no twin in the new mode lands on the next
+match from that row, not the first; Ctrl+F on a header control that holds no
+text (the Viewed checkbox) opens find; the "No newline" writer no longer
+takes a boolean switch. Eight more mutations, all killed.
+
+Open for the owner: (1) Ctrl+F is taken over whenever focus is inside the
+viewer, not only when the body is virtualized as 0.2's F7 note proposed;
+(2) matches in folded runs are counted at once, but only the run holding the
+current match is open (find folds it back when it moves on); (3) the change bar adds one short row above every
+change.
