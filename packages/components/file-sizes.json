@@ -494,8 +494,8 @@
       "lines": 164
     },
     "boxplot/boxplot.component.spec.ts": {
-      "bytes": 15182,
-      "lines": 371
+      "bytes": 15717,
+      "lines": 383
     },
     "boxplot/boxplot.component.ts": {
       "bytes": 16882,
@@ -3770,7 +3770,7 @@
       "lines": 124
     },
     "locale-labels.spec.ts": {
-      "bytes": 47012,
+      "bytes": 47041,
       "lines": 990
     },
     "magnetic.directive.spec.ts": {
@@ -4250,7 +4250,7 @@
       "lines": 15
     },
     "pagination/pagination.component.spec.ts": {
-      "bytes": 20721,
+      "bytes": 20720,
       "lines": 457
     },
     "pagination/pagination.component.ts": {
@@ -7960,12 +7960,16 @@
       "lines": 987
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 24697,
-      "lines": 225
+      "bytes": 24342,
+      "lines": 221
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
       "lines": 112
+    },
+    "scheduler/rule-changes.workload.spec.ts": {
+      "bytes": 1870,
+      "lines": 24
     },
     "scheduler/rule-config.spec.ts": {
       "bytes": 24569,

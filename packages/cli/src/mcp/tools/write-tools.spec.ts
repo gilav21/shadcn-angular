@@ -137,6 +137,7 @@ const applyResult = (
   mergeReport: MergeReport = emptyMergeReport(), extra: Partial<ApplyCoreResult> = {},
 ): ApplyCoreResult => ({
   addon: 'data-table/context-menu',
+  kind: 'directive',
   installed: true,
   targets: [],
   totalWired: 1,

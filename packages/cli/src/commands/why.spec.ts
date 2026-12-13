@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { formatAddonMeta, formatInstallSize, why } from './why.js';
-import { registry } from '../registry/index.js';
+import { registry, type ComponentDefinition } from '../registry/index.js';
 import { __resetFileSizesCache, type FileSizes } from '../core/sizes.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,6 +38,18 @@ describe('formatAddonMeta', () => {
     expect(lines).toContainEqual({
       label: 'Attach',
       value: 'uiDtContextMenu (import DataTableContextMenuDirective)',
+    });
+    // An import-only addon has no attribute to show: its selector is the symbol.
+    const stdlib = registry['infinite-canvas/node-editor-stdlib'];
+    expect(formatAddonMeta(stdlib)).toContainEqual({
+      label: 'Attach',
+      value: 'import STDLIB_NODE_TYPES (no template wiring)',
+    });
+    // A kind this CLI does not know is one apply refuses: never shown as an attribute to wire.
+    const future = { ...stdlib, attach: { ...stdlib.attach, kind: 'route\u001b[2J' } } as unknown as ComponentDefinition;
+    expect(formatAddonMeta(future)).toContainEqual({
+      label: 'Attach',
+      value: String.raw`import STDLIB_NODE_TYPES (kind "route\u001b[2J" needs a newer CLI to apply)`,
     });
   });
 

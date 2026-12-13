@@ -115,7 +115,7 @@ const LISTED_VIOLATIONS = 3;
  * reasons quoting them come from the untrusted manifest, and an ESC sequence
  * printed raw would drive the developer's terminal.
  */
-function printable(text: string): string {
+export function printable(text: string): string {
     let out = '';
     for (const ch of text) {
         const code = ch.codePointAt(0) ?? 0;

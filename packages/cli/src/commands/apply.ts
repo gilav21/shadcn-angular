@@ -7,6 +7,7 @@ import prompts from 'prompts';
 import { getConfig, getPrefix, type Config } from '../utils/config.js';
 import { aliasToProjectPath, resolveProjectPath } from '../utils/paths.js';
 import { performInstall } from '../core/install.js';
+import { printable } from '../registry/load.js';
 import { resolveTestInstall } from '../utils/test-runner.js';
 import { reportMergeSummary, printUnchecked, printFailures, exitIfIncomplete, type RunOutcome } from './merge-report.js';
 import {
@@ -19,6 +20,9 @@ import {
 } from '../core/apply-wire.js';
 import {
     ApplyError,
+    addonImportLine,
+    ignoredTargeting,
+    managedDirs,
     resolveAddonInfo,
     collectComponentFiles,
     toTarget,
@@ -101,9 +105,24 @@ async function selectTargets(
 
 function printSnippet(addon: AddonInfo, className: string): void {
     console.log(chalk.yellow(`\nCould not auto-wire ${className} — add this manually:`));
-    console.log(chalk.dim(`  import { ${addon.symbol} } from '${addon.module}';`));
+    console.log(chalk.dim(`  ${addonImportLine(addon)}`));
     console.log(chalk.dim(`  // @Component imports: [ … ${addon.symbol} ]`));
     console.log(chalk.dim(`  // on the <${addon.tag}> tag: ${addon.selector}`));
+}
+
+/**
+ * An import-only addon is code the consumer calls or places, never an attribute
+ * on the parent's tag, so the only thing to hand over is its import line.
+ */
+function printImportOnly(addon: AddonInfo, components: string[], options: ApplyOptions): void {
+    const ignored = ignoredTargeting(components, options);
+    if (ignored.length > 0) {
+        console.log(chalk.yellow(`${addon.name} is not wired into components; ignoring: ${ignored.join(', ')}`));
+    }
+    const dryRun = options.dryRun ? '[dry-run] would install; ' : '';
+    console.log(`\n${dryRun}${addon.name} is imported where you use it — apply edits no template or imports[]. Add:`);
+    console.log(chalk.cyan(`  ${addonImportLine(addon)}`));
+    if (addon.usage) console.log(chalk.dim(`  // ${printable(addon.usage)}`));
 }
 
 /** Choose the instances to wire in one component (flag / single / interactive / snippet). */
@@ -204,6 +223,15 @@ async function installAndCheckCompat(addon: AddonInfo, cwd: string, uiAlias: str
     }
 }
 
+/** Select the app components to wire (outside the managed ui/blocks folders) and wire each. */
+async function wireIntoApp(addon: AddonInfo, components: string[], options: ApplyOptions, cwd: string, config: Config): Promise<void> {
+    const targets = await selectTargets(addon, components, options, cwd, managedDirs(config, cwd));
+    if (targets.length === 0) { console.log(chalk.dim('Nothing to wire.')); return; }
+    let total = 0;
+    for (const target of targets) total += await wireTarget(addon, target, options);
+    if (total === 0) console.log(chalk.dim('No instances wired (already wired or none selected).'));
+}
+
 export async function apply(addonName: string, components: string[], options: ApplyOptions): Promise<void> {
     const cwd = process.cwd();
     const config = await getConfig(cwd);
@@ -223,16 +251,8 @@ export async function apply(addonName: string, components: string[], options: Ap
         return;
     }
 
-    const managed = [config.aliases.ui, config.aliases.blocks]
-        .filter((a): a is string => Boolean(a))
-        .map(a => resolveProjectPath(cwd, aliasToProjectPath(a)));
-    const targets = await selectTargets(addon, components, options, cwd, managed);
-    if (targets.length === 0) { console.log(chalk.dim('Nothing to wire.')); }
-    else {
-        let total = 0;
-        for (const target of targets) total += await wireTarget(addon, target, options);
-        if (total === 0) console.log(chalk.dim('No instances wired (already wired or none selected).'));
-    }
+    if (addon.kind === 'import') printImportOnly(addon, components, options);
+    else await wireIntoApp(addon, components, options, cwd, config);
 
     // Incomplete installs and unattended conflict markers fail the command so a
     // pipeline notices (mirrors `add` and `update`).

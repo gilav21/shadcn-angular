@@ -6408,7 +6408,8 @@
     ],
     "attach": {
       "import": "subgraphNodeType from './ui/infinite-canvas/addons/node-editor-subgraph'",
-      "selector": "subgraphNodeType"
+      "selector": "subgraphNodeType",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-context-menu": {
@@ -6439,7 +6440,9 @@
     ],
     "attach": {
       "import": "NodeEditorContextMenuDirective from './ui/infinite-canvas/addons/node-editor-context-menu'",
-      "selector": "uiNodeEditorContextMenu"
+      "selector": "uiNodeEditorContextMenu",
+      "kind": "import",
+      "snippet": "add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]=\"menu\" on <ui-node-editor>"
     }
   },
   "infinite-canvas/node-editor-groups": {
@@ -6477,7 +6480,9 @@
     ],
     "attach": {
       "import": "NodeEditorGroupsComponent from './ui/infinite-canvas/addons/node-editor-groups'",
-      "selector": "ui-node-editor-groups"
+      "selector": "ui-node-editor-groups",
+      "kind": "import",
+      "snippet": "add NodeEditorGroupsComponent to @Component imports, then place <ui-node-editor-groups> inside <ui-node-editor>"
     }
   },
   "infinite-canvas/node-editor-history": {
@@ -6513,7 +6518,9 @@
     ],
     "attach": {
       "import": "NodeEditorHistoryComponent from './ui/infinite-canvas/addons/node-editor-history'",
-      "selector": "ui-node-editor-history"
+      "selector": "ui-node-editor-history",
+      "kind": "import",
+      "snippet": "add NodeEditorHistoryComponent to @Component imports, then place <ui-node-editor-history> in your template"
     }
   },
   "infinite-canvas/node-editor-layout": {
@@ -6538,7 +6545,8 @@
     ],
     "attach": {
       "import": "layoutGraph from './ui/infinite-canvas/addons/node-editor-layout'",
-      "selector": "layoutGraph"
+      "selector": "layoutGraph",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-minimap": {
@@ -6573,7 +6581,9 @@
     ],
     "attach": {
       "import": "NodeEditorMinimapComponent from './ui/infinite-canvas/addons/node-editor-minimap'",
-      "selector": "ui-node-editor-minimap"
+      "selector": "ui-node-editor-minimap",
+      "kind": "import",
+      "snippet": "add NodeEditorMinimapComponent to @Component imports, then place <ui-node-editor-minimap> in your template"
     }
   },
   "infinite-canvas/node-editor-palette": {
@@ -6610,7 +6620,9 @@
     ],
     "attach": {
       "import": "NodeEditorPaletteComponent from './ui/infinite-canvas/addons/node-editor-palette'",
-      "selector": "ui-node-editor-palette"
+      "selector": "ui-node-editor-palette",
+      "kind": "import",
+      "snippet": "add NodeEditorPaletteComponent to @Component imports, then place <ui-node-editor-palette> in your template"
     }
   },
   "infinite-canvas/node-editor-problems": {
@@ -6643,7 +6655,9 @@
     ],
     "attach": {
       "import": "NodeEditorProblemsComponent from './ui/infinite-canvas/addons/node-editor-problems'",
-      "selector": "ui-node-editor-problems"
+      "selector": "ui-node-editor-problems",
+      "kind": "import",
+      "snippet": "add NodeEditorProblemsComponent to @Component imports, then place <ui-node-editor-problems> in your template"
     }
   },
   "infinite-canvas/node-editor": {
@@ -6697,7 +6711,9 @@
     ],
     "attach": {
       "import": "NodeEditorComponent from './ui/infinite-canvas/addons/node-editor'",
-      "selector": "ui-node-editor"
+      "selector": "ui-node-editor",
+      "kind": "import",
+      "snippet": "add NodeEditorComponent to @Component imports, then place <ui-node-editor> in your template"
     },
     "addons": [
       "infinite-canvas/node-editor-stdlib",
@@ -6805,7 +6821,8 @@
     ],
     "attach": {
       "import": "STDLIB_NODE_TYPES from './ui/infinite-canvas/addons/node-editor-stdlib'",
-      "selector": "STDLIB_NODE_TYPES"
+      "selector": "STDLIB_NODE_TYPES",
+      "kind": "import"
     }
   },
   "infinite-canvas/node-editor-text-output": {
@@ -6833,7 +6850,8 @@
     ],
     "attach": {
       "import": "TEXT_OUTPUT_NODE from './ui/infinite-canvas/addons/node-editor-text-output'",
-      "selector": "TEXT_OUTPUT_NODE"
+      "selector": "TEXT_OUTPUT_NODE",
+      "kind": "import"
     }
   },
   "diff-viewer": {

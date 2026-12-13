@@ -10,6 +10,7 @@ import { performInstall, type InstallFailure } from '../core/install.js';
 import { getDefaultConfig } from '../utils/config.js';
 import { emptyMergeReport, type MergeReport } from '../core/merge.js';
 import type { ApplyOptions } from '../core/apply-wire.js';
+import { registry, type ComponentDefinition } from '../registry/index.js';
 
 const { spinner } = vi.hoisted(() => {
     const s = { start: vi.fn(), succeed: vi.fn(), fail: vi.fn() };
@@ -183,6 +184,52 @@ describe('apply', () => {
         expect(out()).toContain('No component class found for: GhostComponent');
         expect(await read(foo)).toContain(addonInfo.selector);
         expect(await read(bar)).not.toContain(addonInfo.selector);
+    });
+
+    const STDLIB = 'infinite-canvas/node-editor-stdlib';
+
+    it('installs an import-only addon and prints its import, editing no component that uses the parent', async () => {
+        await scaffold();
+        const file = appFile('graph.component.ts');
+        const original = inlineComponent('<ui-infinite-canvas class="h-96" />', 'GraphComponent');
+        await fs.outputFile(file, original);
+        writeSpy.mockClear();
+
+        await apply(STDLIB, ['GraphComponent'], { ...OPTS, yes: true, all: true });
+
+        expect(installMock).toHaveBeenCalledOnce();
+        expect(writeSpy).not.toHaveBeenCalled();
+        expect(await read(file)).toBe(original);
+        expect(out()).toContain("import { STDLIB_NODE_TYPES } from '@/components/ui/infinite-canvas/addons/node-editor-stdlib';");
+        expect(out()).toContain(`${STDLIB} is not wired into components; ignoring: GraphComponent, --all`);
+        expect(out()).not.toContain('[dry-run]');
+    });
+
+    it('--dry-run of an import-only addon installs nothing and marks the import it prints', async () => {
+        await scaffold();
+
+        await apply(STDLIB, [], { ...OPTS, dryRun: true });
+
+        expect(installMock).not.toHaveBeenCalled();
+        expect(out()).toContain(`[dry-run] would install; ${STDLIB} is imported where you use it`);
+    });
+
+    it('prints how to use an import-only directive, escaping control characters from the manifest', async () => {
+        await scaffold();
+        const mutable = registry as unknown as Record<string, ComponentDefinition>;
+        const key = 'infinite-canvas/node-editor-context-menu';
+        const real = registry[key];
+        const usage = real.attach?.snippet ?? '';
+        mutable[key] = { ...real, attach: { import: real.attach?.import ?? '', selector: real.attach?.selector ?? '', kind: 'import', snippet: `${usage}\u001b[2J` } };
+        try {
+            await apply(key, [], { ...OPTS, yes: true });
+        } finally {
+            mutable[key] = real;
+        }
+
+        expect(out()).toContain('import { NodeEditorContextMenuDirective } from');
+        expect(out()).toContain(String.raw`// add NodeEditorContextMenuDirective to @Component imports, then put [uiNodeEditorContextMenu]="menu" on <ui-node-editor>\u001b[2J`);
+        expect(out()).not.toContain('\u001b');
     });
 
     it('warns that --scan ignores the named component(s) and scans instead', async () => {
