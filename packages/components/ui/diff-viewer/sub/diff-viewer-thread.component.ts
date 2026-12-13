@@ -247,9 +247,9 @@ export class DiffViewerThreadComponent implements OnInit {
         this.focusSlot('diff-viewer-reply');
     }
 
-    protected saveEdit(message: DiffMessage, body: string): void {
+    protected saveEdit(message: DiffMessage, posted: DiffComposerSubmit): void {
         // The composer trims what it posts: an untouched body with a trailing newline is no edit.
-        if (body !== message.body.trim()) this.context().edit(message, body);
+        if (posted.body !== message.body.trim()) this.context().edit(message, posted.body, { mentions: posted.mentions });
         this.closeEdit(message);
     }
 

@@ -2026,8 +2026,8 @@
       "lines": 105
     },
     "diff-viewer/diff-viewer.component.browser.spec.ts": {
-      "bytes": 75877,
-      "lines": 1292
+      "bytes": 76505,
+      "lines": 1302
     },
     "diff-viewer/diff-viewer.component.css": {
       "bytes": 7863,
@@ -2042,8 +2042,8 @@
       "lines": 946
     },
     "diff-viewer/diff-viewer.component.ts": {
-      "bytes": 111368,
-      "lines": 2163
+      "bytes": 112637,
+      "lines": 2183
     },
     "diff-viewer/diff-viewer.copy.spec.ts": {
       "bytes": 6487,
@@ -2066,12 +2066,12 @@
       "lines": 505
     },
     "diff-viewer/diff-viewer.mentions.spec.ts": {
-      "bytes": 4629,
-      "lines": 73
+      "bytes": 4854,
+      "lines": 75
     },
     "diff-viewer/diff-viewer.mentions.ts": {
-      "bytes": 6783,
-      "lines": 163
+      "bytes": 6925,
+      "lines": 164
     },
     "diff-viewer/diff-viewer.review-fixtures.ts": {
       "bytes": 12049,
@@ -2082,8 +2082,8 @@
       "lines": 414
     },
     "diff-viewer/diff-viewer.review.spec.ts": {
-      "bytes": 70415,
-      "lines": 1159
+      "bytes": 73149,
+      "lines": 1199
     },
     "diff-viewer/diff-viewer.selection.ts": {
       "bytes": 6706,
@@ -2094,8 +2094,8 @@
       "lines": 665
     },
     "diff-viewer/diff-viewer.types.ts": {
-      "bytes": 11550,
-      "lines": 294
+      "bytes": 11848,
+      "lines": 297
     },
     "diff-viewer/diff-viewer.utils.ts": {
       "bytes": 9430,
@@ -2142,12 +2142,12 @@
       "lines": 51
     },
     "diff-viewer/sub/diff-viewer-message.component.html": {
-      "bytes": 4408,
-      "lines": 79
+      "bytes": 4429,
+      "lines": 80
     },
     "diff-viewer/sub/diff-viewer-message.component.ts": {
-      "bytes": 7696,
-      "lines": 168
+      "bytes": 7898,
+      "lines": 170
     },
     "diff-viewer/sub/diff-viewer-row.component.css": {
       "bytes": 6667,
@@ -2166,11 +2166,11 @@
       "lines": 102
     },
     "diff-viewer/sub/diff-viewer-thread.component.html": {
-      "bytes": 6308,
-      "lines": 123
+      "bytes": 6353,
+      "lines": 124
     },
     "diff-viewer/sub/diff-viewer-thread.component.ts": {
-      "bytes": 14048,
+      "bytes": 14107,
       "lines": 310
     },
     "diff-viewer/sub/diff-viewer-thread.directive.ts": {
@@ -7520,12 +7520,12 @@
       "lines": 65
     },
     "diff-review-azure-devops.spec.ts": {
-      "bytes": 11801,
-      "lines": 197
+      "bytes": 12229,
+      "lines": 203
     },
     "diff-review-azure-devops.ts": {
-      "bytes": 17861,
-      "lines": 369
+      "bytes": 17996,
+      "lines": 371
     },
     "diff-review-bitbucket-cloud.spec.ts": {
       "bytes": 8263,

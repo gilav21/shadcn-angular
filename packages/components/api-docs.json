@@ -6892,6 +6892,12 @@
       "projectsContent": true,
       "inputs": [
         {
+          "name": "agents",
+          "type": "readonly DiffAuthor[]",
+          "description": "The agents the reader may mention with `@` while editing.",
+          "default": "[]"
+        },
+        {
           "name": "anchor",
           "type": "DiffAnchor | null",
           "description": "The anchor of the thread, which a suggestion replaces.",
@@ -6983,7 +6989,7 @@
         },
         {
           "name": "edited",
-          "type": "string",
+          "type": "DiffComposerSubmit",
           "description": "The edited text was saved."
         },
         {

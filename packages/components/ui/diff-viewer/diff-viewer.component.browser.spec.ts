@@ -626,6 +626,16 @@ describe('DiffViewerComponent new threads (browser)', () => {
     }
 
     /** T-10, UC-3 */
+    it('offers "Comment" on a selection once writing turns on, after a press made before it', async () => {
+        const { fixture, host, root, line, select } = await renderComments((comments) => comments.commentable.set(false));
+        const body = root.querySelector('[data-slot="diff-viewer-body"]');
+        body?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        host.commentable.set(true);
+        await settle(fixture);
+        expect(await select(line('new', 2), 0, line('new', 2), 5)).not.toBeNull();
+    });
+
     it('anchors a thread to exactly the selected text: columns from the line\'s text, across lines, in one split column, and in RTL prose', async () => {
         const { fixture, host, root, line, select, post } = await renderComments();
         // Highlighted code, from inside the added line to inside the unchanged line below it.

@@ -152,6 +152,8 @@ export interface DiffMessageEditEvent {
     readonly thread: DiffThread;
     readonly message: DiffMessage;
     readonly body: string;
+    /** Ids of the agents the new body mentions with `@`; it replaces `message.mentions`. */
+    readonly mentions: readonly string[];
 }
 
 /** Payload of `(messageDelete)`: the reader deleted their own `message`. */
@@ -232,7 +234,8 @@ export interface DiffThreadContext {
     reply(body: string, options?: DiffReplyOptions): void;
     resolve(): void;
     reopen(): void;
-    edit(message: DiffMessage, body: string): void;
+    /** Rewrite the reader's own `message`; an agent the new body mentions for the first time is asked to answer. */
+    edit(message: DiffMessage, body: string, options?: Pick<DiffReplyOptions, 'mentions'>): void;
     remove(message: DiffMessage): void;
     accept(): void;
     decline(): void;

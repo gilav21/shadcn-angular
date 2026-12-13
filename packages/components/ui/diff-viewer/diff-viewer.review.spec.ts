@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, PLATFORM_ID, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DiffAuthor, DiffMessage, DiffThread } from '../../lib/diff-review';
@@ -7,6 +7,7 @@ import { DiffViewerComponent } from './diff-viewer.component';
 import { DIFF_VIEWER_LOCALES } from './diff-viewer.locales';
 import { DiffAvatarTemplateDirective } from './sub/diff-viewer-avatar.directive';
 import { DiffThreadTemplateDirective } from './sub/diff-viewer-thread.directive';
+import { suggestionPreview } from './sub/diff-viewer-message.component';
 import { DiffViewerHeaderComponent } from './sub/diff-viewer-header.component';
 import type {
     DiffAgentReplyRequest,
@@ -236,6 +237,25 @@ describe('DiffViewerComponent review threads', () => {
         await settled(fixture);
         expect(failing).toHaveBeenCalledTimes(1);
         expect(firstBody()?.textContent).toBe('A discount above 1 makes the line **negative**. Clamp it.');
+
+        // A loader that throws at once fails like one that rejects: plain text, and threads coming
+        // again try it again.
+        let ready = false;
+        const throwing = vi.fn(() => {
+            if (!ready) throw new Error('feature flag off');
+            return import('../rich-text-view').then((m) => m.RichTextViewComponent);
+        });
+        fixture.componentRef.setInput('markdownRenderer', throwing);
+        await settled(fixture);
+        expect(firstBody()?.textContent).toBe('A discount above 1 makes the line **negative**. Clamp it.');
+        ready = true;
+        fixture.componentRef.setInput('threads', []);
+        await settled(fixture);
+        fixture.componentRef.setInput('threads', [DISCOUNT]);
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(firstBody()?.querySelector('strong')?.textContent).toBe('negative');
+        });
     });
 });
 
@@ -294,7 +314,7 @@ describe('DiffViewerComponent review actions (controlled)', () => {
     it('edits and deletes only the reader\'s own messages', async () => {
         const { fixture, root, events } = app();
         // Bodies from an API often end in a newline.
-        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, body: 'Good catch, applying it.\n' } : m));
+        const withNewline = DISCOUNT.messages.map((m) => (m.id === 'd4' ? { ...m, body: 'Good catch, applying it.\n', mentions: ['review-bot'] } : m));
         fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: withNewline }]);
         fixture.detectChanges();
         const thread = threadEl(root, 'discount');
@@ -311,19 +331,32 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         fixture.detectChanges();
         press(fixture, own, 'diff-viewer-edit');
         await settled(fixture);
-        write(fixture, own, 'Good catch, applied in 3f2c.');
+        write(fixture, own, 'Good catch, applied in 3f2c. @Review bot @Gemini review, agreed?');
         await settled(fixture);
         // The editor closes: focus goes back to the message's Edit button.
         expect(document.activeElement).toBe(own?.querySelector('[data-slot="diff-viewer-edit"] button'));
         press(fixture, own, 'diff-viewer-delete');
         expect(events().map(([name, event]) => [name, (event as DiffMessageEditEvent).message.id, (event as DiffMessageEditEvent).body])).toEqual([
-            ['messageEdit', 'd4', 'Good catch, applied in 3f2c.'],
+            ['messageEdit', 'd4', 'Good catch, applied in 3f2c. @Review bot @Gemini review, agreed?'],
+            ['agentReplyRequest', 'd4', undefined],
             ['messageDelete', 'd4', undefined],
         ]);
+        // The edit says whom its body mentions; only the agent it names for the first time is asked,
+        // not one it named before, nor the thread's own agent again.
+        expect((events()[0][1] as DiffMessageEditEvent).mentions).toEqual(['review-bot', 'gemini']);
+        expect((events()[1][1] as DiffAgentReplyRequest).agent.id).toBe('gemini');
         expect(messagesOf(thread).at(-1)).toBe('Good catch, applying it.');
     });
 
 
+
+    it('renders a viewer the reader may write in on the server, where there is no document to listen to', () => {
+        TestBed.configureTestingModule({ providers: [{ provide: PLATFORM_ID, useValue: 'server' }] });
+        const listen = vi.spyOn(document, 'addEventListener');
+        const fixture = create({ oldText: CART_OLD, newText: CART_NEW, threads: [DISCOUNT], commentable: true, currentUser: GIL });
+        expect((fixture.nativeElement as HTMLElement).querySelector('[data-thread="discount"]')).not.toBeNull();
+        expect(listen.mock.calls.map(([type]) => type)).not.toContain('selectionchange');
+    });
 
     it('offers no writing without commentable or without a reader', () => {
         const { fixture, root } = app();
@@ -828,6 +861,13 @@ describe('DiffViewerComponent suggestions', () => {
         expect(decline).toEqual(['suggestionDecline', { thread: DISCOUNT, message: DISCOUNT.messages[0] }]);
         // Controlled: still open until the app says otherwise.
         expect(thread?.querySelector('[data-slot="diff-viewer-accept"]')).not.toBeNull();
+
+        // A line anchor's replacement reads as applySuggestion reads it: one empty line is a blank
+        // line, nothing is a deletion, and a final break ends the last line.
+        const whole = { side: 'new' as const, startLine: 8, endLine: 8, text: DISCOUNT_LINE };
+        expect(suggestionPreview(whole, '\n')).toEqual({ removed: [DISCOUNT_LINE], added: [''] });
+        expect(suggestionPreview(whole, '')).toEqual({ removed: [DISCOUNT_LINE], added: [] });
+        expect(suggestionPreview(whole, `${CLAMPED}\r\n// capped\n`)).toEqual({ removed: [DISCOUNT_LINE], added: [CLAMPED, '// capped'] });
     });
 
     /** T-9 */

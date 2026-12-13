@@ -24,7 +24,8 @@
       (valueChange)="draftChange.emit($event)"
       [label]="t().editLabel"
       [submitLabel]="t().save"
-      (submitted)="edited.emit($event.body)"
+      [agents]="agents()"
+      (submitted)="edited.emit($event)"
       (cancelled)="editCancelled.emit()"
     />
   } @else if (streaming() || !markdown()) {

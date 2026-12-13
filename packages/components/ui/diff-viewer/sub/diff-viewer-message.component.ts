@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, type TemplateRef, type Type } from '@angular/core';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
-import type { DiffAnchor, DiffMessage } from '../../../lib/diff-review';
+import type { DiffAnchor, DiffAuthor, DiffMessage } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
+import { splitLines } from '../../../lib/text-diff';
 import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
 import { ButtonComponent } from '../../button';
@@ -10,7 +11,7 @@ import { TooltipDirective } from '../../tooltip';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffAvatarContext } from '../diff-viewer.types';
 import { DiffViewerAvatarComponent } from './diff-viewer-avatar.component';
-import { DiffViewerComposerComponent } from './diff-viewer-composer.component';
+import { DiffViewerComposerComponent, type DiffComposerSubmit } from './diff-viewer-composer.component';
 
 /**
  * One message of a review thread: the author's avatar, name and kind (an agent with its product
@@ -71,13 +72,15 @@ export class DiffViewerMessageComponent {
      * `declined`; `null` without one.
      */
     readonly suggestionState = input<DiffSuggestionView | null>(null);
+    /** The agents the reader may mention with `@` while editing. */
+    readonly agents = input<readonly DiffAuthor[]>([]);
 
     /** Reply to this message. */
     readonly replyTo = output<void>();
     /** Open the editor on this message. */
     readonly editStarted = output<void>();
     /** The edited text was saved. */
-    readonly edited = output<string>();
+    readonly edited = output<DiffComposerSubmit>();
     /** The edit was cancelled. */
     readonly editCancelled = output<void>();
     /** The reader typed in the editor. */
@@ -140,10 +143,9 @@ export type DiffSuggestionView = 'active' | 'revised' | 'pending' | 'accepted' |
 export function suggestionPreview(anchor: DiffAnchor, replacement: string): { removed: string[]; added: string[] } {
     const removed = anchor.text.split(/\r\n|\r|\n/);
     const selection = anchor.startColumn !== undefined || anchor.endColumn !== undefined;
-    const text = selection
-        ? removed[0].slice(0, anchor.startColumn ?? 0) + replacement + (removed.at(-1) ?? '').slice(anchor.endColumn ?? Infinity)
-        : replacement.replace(/\r?\n$/, '');
-    return { removed, added: text === '' && !selection ? [] : text.split(/\r\n|\r|\n/) };
+    if (!selection) return { removed, added: splitLines(replacement) };
+    const text = removed[0].slice(0, anchor.startColumn ?? 0) + replacement + (removed.at(-1) ?? '').slice(anchor.endColumn ?? Infinity);
+    return { removed, added: text.split(/\r\n|\r|\n/) };
 }
 
 const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [

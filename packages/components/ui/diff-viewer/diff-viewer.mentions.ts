@@ -48,20 +48,21 @@ export function mentionOptions(query: string, agents: readonly DiffAuthor[]): Di
  */
 export function mentionedAgents(body: string, agents: readonly DiffAuthor[], picks: ReadonlyMap<number, string> = new Map()): string[] {
     const named = agents.filter((agent) => agent.kind === 'agent').sort((a, b) => b.name.length - a.name.length);
-    const text = said(body).toLowerCase();
+    // Not lowercased as a whole: a letter whose lower case is longer (İ) would move every offset after it.
+    const text = said(body);
     const found = new Set<string>();
     for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
         if (wordBefore(text, at)) continue;
-        const fits = (candidate: DiffAuthor): boolean => namedAt(text, at + 1, candidate.name.toLowerCase());
+        const fits = (candidate: DiffAuthor): boolean => namedAt(text, at + 1, candidate.name);
         const agent = named.find((candidate) => candidate.id === picks.get(at) && fits(candidate)) ?? named.find(fits);
         if (agent) found.add(agent.id);
     }
     return [...found];
 }
 
-/** `text` holds the whole of `name` at `from`. */
+/** `text` holds the whole of `name` at `from`, ignoring case. */
 function namedAt(text: string, from: number, name: string): boolean {
-    return text.startsWith(name, from) && !wordAt(text, from + name.length);
+    return text.slice(from, from + name.length).toLowerCase() === name.toLowerCase() && !wordAt(text, from + name.length);
 }
 
 /** A letter or digit starts at `at`, read as a whole code point. */

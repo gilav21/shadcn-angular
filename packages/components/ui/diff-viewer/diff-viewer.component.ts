@@ -867,7 +867,8 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!this.hasThreads() || loader === this.requestedRenderer) return;
         this.requestedRenderer = loader;
         this.markdownComponent.set(null);
-        untracked(loader).then(
+        // A loader that throws at once is a failed load too, retried like a rejected one.
+        Promise.resolve().then(() => untracked(loader)).then(
             (component) => {
                 if (this.requestedRenderer === loader) this.markdownComponent.set(component);
             },
@@ -936,7 +937,10 @@ export class DiffViewerComponent implements DiffViewerHost {
      * page renders nothing here unless the button changes.
      */
     protected readonly watchSelection = effect((onCleanup) => {
-        if (!this.canWrite()) return;
+        // Effects run during server rendering too, where there is no document to listen to.
+        if (!this.browser || !this.canWrite()) return;
+        // A press made before the reader could write was never released here.
+        this.pointerHeld = false;
         const check = (): void => this.onSelectionChange();
         const release = (): void => this.onPointerRelease();
         document.addEventListener('selectionchange', check);
@@ -1431,8 +1435,11 @@ export class DiffViewerComponent implements DiffViewerHost {
             reply: (body, options) => this.postReply(thread, agents, body, options),
             resolve: () => this.setThreadState(thread, 'resolved'),
             reopen: () => this.setThreadState(thread, 'open'),
-            edit: (message, body) => {
-                if (this.ownMessage(message)) this.messageEdit.emit({ thread, message, body });
+            edit: (message, body, options) => {
+                if (!this.ownMessage(message)) return;
+                const mentions = [...(options?.mentions ?? [])];
+                this.messageEdit.emit({ thread, message, body, mentions });
+                this.requestNewlyMentioned(thread, { ...message, body, mentions }, message.mentions ?? []);
             },
             remove: (message) => {
                 if (this.ownMessage(message)) this.messageDelete.emit({ thread, message });
@@ -1477,6 +1484,19 @@ export class DiffViewerComponent implements DiffViewerHost {
             if (agent?.kind === 'agent' && !asked.has(id)) asked.set(id, agent);
         }
         for (const agent of asked.values()) this.agentReplyRequest.emit({ thread, anchor, message, agent });
+    }
+
+    /**
+     * An edit asks only the agents its new body mentions for the first time (D15): the thread's
+     * agents already answered the message, and an agent mentioned before was already asked.
+     */
+    private requestNewlyMentioned(thread: DiffThread, message: DiffMessage, before: readonly string[]): void {
+        if (message.author.kind !== 'person') return;
+        const known = new Map(this.agents().map((agent) => [agent.id, agent]));
+        for (const id of new Set(message.mentions)) {
+            const agent = known.get(id);
+            if (agent?.kind === 'agent' && !before.includes(id)) this.agentReplyRequest.emit({ thread, anchor: thread.anchor, message, agent });
+        }
     }
 
     private setThreadState(thread: DiffThread, state: DiffThreadState): void {

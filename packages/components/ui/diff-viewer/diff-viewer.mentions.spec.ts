@@ -27,6 +27,8 @@ describe('diff-viewer mentions', () => {
         // An agent picked from the list at an @ wins there over a longer name the text after it
         // completes, and only there: a longer name typed in full at another @ is that agent.
         expect(mentionedAgents('@Claude review the loop, then @Claude review it', OFFERED, new Map([[0, 'claude']]))).toEqual(['claude', 'claude-review']);
+        // A letter whose lower case is longer (İ → i̇) before the @ leaves the pick where it was made.
+        expect(mentionedAgents('İzmir: @Claude review it', OFFERED, new Map([[7, 'claude']]))).toEqual(['claude']);
     });
 
     it('does not count an @name the message quotes or shows as code', () => {

@@ -33,21 +33,22 @@
 
 import type { DiffAgentIdentity, DiffAnchor, DiffAnchorSide, DiffMessage, DiffThread } from './diff-review';
 import {
-    anchorLastLine,
     anchoredText,
+    anchorLastLine,
     buildAuthor,
     buildReplyChains,
-    endsAtLineStart,
-    fenceSuggestion,
-    parseSuggestionFence,
-    rangeAnchor,
-    rangeEndLine,
     type DiffReviewContext,
     type DiffReviewDrop,
     type DiffReviewFormat,
     type DiffReviewRead,
     type DiffReviewSkip,
     type DiffReviewWrite,
+    endsAtLineStart,
+    fenceSuggestion,
+    parseSuggestionFence,
+    PLAIN_FENCE,
+    rangeAnchor,
+    rangeEndLine,
 } from './diff-review-format';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
@@ -218,7 +219,8 @@ function conversation(thread: AzureDevOpsThread, skipped: DiffReviewSkip[]): Pla
 }
 
 function readMessage(comment: AzureDevOpsComment, replyTo: string | undefined, options: AzureDevOpsFormatOptions): DiffMessage {
-    const { body, suggestion } = parseSuggestionFence(comment.content ?? '');
+    // Azure has no `suggestion:-N+M` form: read as offsets, a GitLab block would patch the wrong lines.
+    const { body, suggestion } = parseSuggestionFence(comment.content ?? '', PLAIN_FENCE);
     const { author } = comment;
     return {
         id: String(comment.id),

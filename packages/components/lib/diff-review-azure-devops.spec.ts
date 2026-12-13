@@ -32,6 +32,9 @@ const right = (line: number, offset: number, endLine = line, endOffset = (CART_L
 const PRICE = CART_LINES[15].indexOf('line.product.price');
 
 /** A real-shaped `GET …/threads` body: a conversation, an agent suggestion on a selection, old-side and resolved threads, tool-posted and changed positions, and what is not this file's. */
+/** GitLab's offset form, which only GitLab reads as a suggestion. */
+const GITLAB_FORM = 'Why not a Decimal type? GitLab would read this:\n\n```suggestion:-1+0\nreadonly total = 0;\n```';
+
 const REVIEW = {
     count: 10,
     value: [
@@ -52,7 +55,7 @@ const REVIEW = {
             comments: [
                 comment(1, BOT, 'Floating-point money.\n\n```suggestion\n    readonly totalCents = computed(() =>\n        this.lines().reduce((sum, line) => sum + line.product.priceCents\n```', 2),
                 { ...comment(2, BOT, '', 4, 1), isDeleted: true },
-                comment(3, DANA, 'Why not a Decimal type?', 5, 2),
+                comment(3, DANA, GITLAB_FORM, 5, 2),
             ],
         },
         {
@@ -124,6 +127,9 @@ describe('azureDevOpsFormat', () => {
             body: 'Floating-point money.',
             suggestion: { state: 'open', text: '    readonly totalCents = computed(() =>\n        this.lines().reduce((sum, line) => sum + line.product.priceCents' },
         });
+        // Azure has no `suggestion:-N+M` form: GitLab's block is text, never a patch of other lines.
+        expect(thread('12')?.messages[1]).toMatchObject({ body: GITLAB_FORM });
+        expect(thread('12')?.messages[1].suggestion).toBeUndefined();
     });
 
     it('reads the old side, resolved statuses, a tool-posted whole line and moved offsets', () => {

@@ -7335,6 +7335,12 @@
           "description": "One message of a review thread: the author's avatar, name and kind (an agent with its product and model), when it was written, and its markdown body. A message still `streaming` shows its text as it arrives, unparsed, with \"<agent> is replying…\"; it turns into markdown once complete.",
           "inputs": [
             {
+              "name": "agents",
+              "type": "readonly DiffAuthor[]",
+              "description": "The agents the reader may mention with `@` while editing.",
+              "default": "[]"
+            },
+            {
               "name": "anchor",
               "type": "DiffAnchor | null",
               "description": "The anchor of the thread, which a suggestion replaces.",
@@ -7426,7 +7432,7 @@
             },
             {
               "name": "edited",
-              "type": "string",
+              "type": "DiffComposerSubmit",
               "description": "The edited text was saved."
             },
             {

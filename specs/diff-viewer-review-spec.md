@@ -1614,3 +1614,20 @@ a `*.workload.spec.ts` and keep the count checks.
 
 ⚠️ Round 3 was the last round the brief allows. The fixes made after it have not had a review of
 their own.
+
+### 2026-12-14 — integration review round 1 (lead)
+
+`/code-review high` on the integration branch found 7 important issues and 1 nit, all fixed.
+
+**Fixes:**
+- **SSR:** the selection listener no longer runs on the server.
+- **Edits:** an edit carries its `mentions`. An agent named for the first time in an edit is asked to answer. An agent named before is not asked again, and neither is the thread's own agent.
+- **Mention picks:** picks keep their offsets after a letter whose lower case is longer, such as `İ`.
+- **Suggestion preview:** a line anchor's replacement is previewed the same way `applySuggestion` reads it, so a blank line is shown as one empty line.
+- **Azure DevOps:** comments read GitLab's `suggestion:-N+M` blocks as plain text.
+- **Markdown loader:** a loader that throws at once fails the same way as one that rejects, and is tried again.
+- **Selection "Comment" button:** a press made before writing turned on no longer hides it.
+
+**CLI finding:** published CLIs up to 0.0.57 wire the new import-only addons as directives. The fix is to ship the `attach.kind` CLI change as its own PR and publish it **before** this branch merges.
+
+**Tests and mutants:** every fix is covered by an existing test, extended with the input class that missed it. The one exception is the server render, which got one new test. All 12 mutants were killed.

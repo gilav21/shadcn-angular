@@ -50,6 +50,7 @@
             [editing]="editing() === message.id"
             [anchor]="th.anchor"
             [suggestionState]="suggestionState(message)"
+            [agents]="context().mentionable"
             (replyTo)="openReply(message)"
             [draft]="editing() === message.id ? editText() : null"
             [focusEdit]="focusComposer()"
