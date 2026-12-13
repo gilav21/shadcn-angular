@@ -41,10 +41,13 @@ export class MenubarSubComponent implements OnDestroy {
   private content: MenubarSubContentComponent | null = null;
   private readonly menu = inject(MENUBAR_MENU, { optional: true });
 
+  private readonly parent = inject<MenubarSubComponent>(MENUBAR_SUB, { optional: true, skipSelf: true });
+
   constructor() {
-    // The sub outlives the panel it is shown in, so it has to close with the menu or it reappears already open.
+    // The sub outlives the panel it is shown in, so it has to close with the menu, or the submenu holding it,
+    // or it reappears already open.
     effect(() => {
-      if (this.menu && !this.menu.isOpen()) {
+      if (this.menu?.isOpen() === false || this.parent?.isOpen() === false) {
         clearTimeout(this.timeoutId);
         this.isOpen.set(false);
       }

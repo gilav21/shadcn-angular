@@ -58,9 +58,11 @@ export function bindMenuKeys(host: HTMLElement, onTab?: () => void): () => void 
         const enabled = (): boolean => true;
         const labels = items.map((item) => item.textContent ?? '');
         // Type-ahead first: it also has to see Home and End, which end a search.
-        const next = typeahead.handle(event, labels, current, enabled) ?? jumpIndex(event, current, items.length, enabled);
-        // With nowhere to go (PageUp on the panel itself) the key is left to scroll the panel.
-        if (next === null || next < 0) return;
+        const searched = typeahead.handle(event, labels, current, enabled);
+        const next = searched ?? jumpIndex(event, current, items.length, enabled);
+        // A jump with nowhere to go (PageUp on the panel) is left to scroll it. A key the search took stays taken
+        // when nothing matches, or a Space would run the item the search stopped on.
+        if (next === null || (searched === null && next < 0)) return;
         event.preventDefault();
         event.stopPropagation();
         items[next]?.focus();

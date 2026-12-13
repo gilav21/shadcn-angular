@@ -134,6 +134,12 @@ class LooseItemHostComponent { }
                         <ui-menubar-sub-content>
                             <ui-menubar-item>Email</ui-menubar-item>
                             <ui-menubar-item>Link</ui-menubar-item>
+                            <ui-menubar-sub>
+                                <ui-menubar-sub-trigger>More</ui-menubar-sub-trigger>
+                                <ui-menubar-sub-content>
+                                    <ui-menubar-item>Embed</ui-menubar-item>
+                                </ui-menubar-sub-content>
+                            </ui-menubar-sub>
                         </ui-menubar-sub-content>
                     </ui-menubar-sub>
                 </ui-menubar-content>
@@ -534,14 +540,17 @@ describe('Menubar content keyboard navigation', () => {
         const trigger = fixture.debugElement.query(By.css('[data-slot="menubar-trigger"]')).nativeElement as HTMLElement;
         expect(document.activeElement).toBe(trigger);
 
-        // Opened by a click or Space, focus stays on the trigger: Tab from there closes the menu too.
+        // A click or Space leaves focus on the trigger, and hovering then switches menus without moving it:
+        // Tab from there closes whichever menu is open.
         openFirstMenu(fixture);
+        (fixture.debugElement.queryAll(By.directive(MenubarMenuComponent))[1].componentInstance as MenubarMenuComponent).open();
+        fixture.detectChanges();
         const panel = fixture.debugElement.query(By.css('[data-slot="menubar-content"]')).nativeElement as HTMLElement;
         trigger.focus();
         keydown(trigger, 'Tab');
         expect(panel.hasAttribute('inert')).toBe(true);
         fixture.detectChanges();
-        expect(menu.isOpen()).toBe(false);
+        expect(serviceInstance(fixture).activeMenuId()).toBeNull();
     });
 
     it('closes the menu and refocuses the trigger on Escape', () => {
@@ -635,7 +644,18 @@ describe('Menubar submenu', () => {
         expect(sub.isOpen()).toBe(false);
     });
 
-    it('closes the submenu along with its menu, so it does not come back already open', () => {
+    it('closes a submenu along with what holds it, so it does not come back already open', () => {
+        sub.enter();
+        fixture.detectChanges();
+        const nested = fixture.debugElement.queryAll(By.directive(MenubarSubComponent))[1]
+            .componentInstance as MenubarSubComponent;
+        nested.enter();
+        fixture.detectChanges();
+
+        sub.leave();
+        vi.advanceTimersByTime(100);
+        fixture.detectChanges();
+        expect(nested.isOpen()).toBe(false);
         sub.enter();
         fixture.detectChanges();
 

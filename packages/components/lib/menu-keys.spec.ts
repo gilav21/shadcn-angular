@@ -76,6 +76,11 @@ describe('bindMenuKeys', () => {
         press('ArrowDown');
         press(' ');
         expect(activated).toHaveBeenCalledTimes(1);
+
+        // Still the search when nothing matches: the Space must not run the item the search stopped on.
+        for (const key of 's ') press(key);
+        expect(focused()).toBe('Share');
+        expect(activated).toHaveBeenCalledTimes(1);
     });
 
     it('leaves a shortcut chord and a field inside the menu alone', () => {

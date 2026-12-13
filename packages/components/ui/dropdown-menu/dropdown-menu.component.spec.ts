@@ -510,8 +510,18 @@ describe('DropdownMenu Submenu (LTR)', () => {
         }
     });
 
-    it('closes the submenu along with the menu, so it does not come back already open', () => {
+    it('closes a submenu along with what holds it, so it does not come back already open', () => {
         const sub = subOf(fixture);
+        sub.enter();
+        flush(fixture, 1);
+        const nested = fixture.debugElement.queryAll(By.directive(DropdownMenuSubComponent))[1]
+            .componentInstance as DropdownMenuSubComponent;
+        nested.enter();
+        flush(fixture, 1);
+
+        sub.leave();
+        flush(fixture, 100);
+        expect(nested.isOpen()).toBe(false);
         sub.enter();
         flush(fixture, 1);
 
