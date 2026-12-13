@@ -5,14 +5,14 @@
  * only what a proposed change can affect, so it is cheap enough for every
  * drag frame.
  */
-import type { SchedulerAdapter } from './adapter';
+import type { ItemRecurrence, SchedulerAdapter, SchedulerWrite } from './adapter';
 import type { SchedulerChange, SchedulerItemChange } from './changes';
 import { devWarn } from './dev';
 import type { SchedulerItemType } from './item-types';
 import { expandMarkings, expandWindows, intersects } from './markings';
 import type { Interval, MarkingOccurrence, SchedulerMarking, SchedulerWindow } from './markings';
 import { originalStartOf, recurs, toOccurrences } from './occurrences';
-import type { Occurrence } from './occurrences';
+import type { Occurrence, OccurrenceResult } from './occurrences';
 import { MINUTE, keysIn, measurePerPeriod } from './rule-measures';
 import type { MeasurePerPeriodOptions, PeriodValue } from './rule-measures';
 import { ruleMessages } from './rules.locales';
@@ -651,8 +651,9 @@ export interface ValidateScheduleOptions<T> extends Omit<RulesOptions<T>, 'zone'
  * Checks stored items against rules in one call, with no Angular: places them
  * over the range the rules read (skip markings applied) and evaluates. A
  * server runs it on the same items, rules and options as the scheduler, so it
- * reports exactly the violations the UI shows. With no rules it reads no
- * item and reports nothing.
+ * reports the violations the UI shows; with no cap on the occurrences placed,
+ * it also reports those past the 5000 a view places. With no rules it reads
+ * no item and reports nothing.
  *
  * @example
  * const { violations } = validateSchedule(shifts, { adapter: shiftAdapter, rules: shiftRules, range: week, timeZone: 'Europe/Berlin' });
@@ -663,7 +664,8 @@ export function validateSchedule<T>(items: readonly T[], options: ValidateSchedu
     const rulesOptions: RulesOptions<T> = { ...rest, zone: timeZone };
     // UC-26: with no rules the scheduler is a plain calendar; no item is even placed.
     if (rules.length === 0) return evaluateRules([], rules, rulesOptions);
-    const { occurrences } = toOccurrences(items, options.adapter, evaluationRange(rules, rulesOptions), timeZone, options.markings);
+    // Every occurrence the rules read, not the first 5000 a view places: a server's verdict is whole.
+    const { occurrences } = toOccurrences(items, options.adapter, evaluationRange(rules, rulesOptions), timeZone, options.markings, Number.POSITIVE_INFINITY);
     return evaluateRules(occurrences, rules, rulesOptions);
 }
 
@@ -815,7 +817,7 @@ export function previewChange<T>(state: RulesState<T>, delta: OccurrenceDelta<T>
     };
     const sliceOf = touchedSlices(sides);
     const diffs = state.rules.map(rule => previewRule(rule, sides, sliceOf, env));
-    const judged = judgeTouched(state.rules, touchedBy(sides.removed, added, env.adapter), env, { change: delta.change, user: delta.user });
+    const judged = judgeTouched(state.rules, touchedBy(sides.removed, added, env.adapter, env.zone), env, { change: delta.change, user: delta.user });
     return { added: [...diffs.flatMap(diff => diff.added), ...judged], removed: diffs.flatMap(diff => diff.removed) };
 }
 
@@ -849,18 +851,47 @@ function actedOn<T>(part: SchedulerItemChange<T>, adapter: SchedulerAdapter<T>, 
     return [...part.before, ...part.after].map(item => originalStartOf(item, key, adapter, zone)).find(start => start !== undefined);
 }
 
-/** The item's own fields a series' shape is stored in (its rule, exdates and rdates), when the adapter names them. */
-function shapeFields<T>(adapter: SchedulerAdapter<T>): Set<string> {
+/**
+ * The item's own fields a series' shape is stored in: those named for its
+ * rule and dates, and any other the adapter writes along with them (a `patch`
+ * behind function accessors, an audit stamp). Found by writing `to`'s shape
+ * onto `from`: what that changes is shape, not an edit.
+ */
+function shapeFields<T>(from: T, to: T, adapter: SchedulerAdapter<T>, zone: string): Set<string> {
     const recurrence = adapter.config.recurrence;
-    return new Set([recurrence?.rrule, recurrence?.exdates, recurrence?.rdates].filter(accessor => typeof accessor === 'string'));
+    const fields = new Set<string>();
+    for (const accessor of [recurrence?.rrule, recurrence?.exdates, recurrence?.rdates]) if (typeof accessor === 'string') fields.add(accessor);
+    const shape = adapter.recurrence(to, zone);
+    if (shape === undefined) return fields;
+    try {
+        for (const field of differingFields(from, adapter.write(from, shapeWrite(adapter, shape), zone))) fields.add(field);
+    } catch {
+        // An adapter that cannot write the shape back has only its named fields to skip.
+    }
+    return fields;
+}
+
+/** A rule and dates as a write of the fields the adapter maps. */
+function shapeWrite<T>(adapter: SchedulerAdapter<T>, shape: ItemRecurrence): SchedulerWrite<T> {
+    const recurrence = adapter.config.recurrence;
+    return {
+        ...(recurrence?.rrule ? { rrule: shape.rrule ?? null } : {}),
+        ...(recurrence?.exdates ? { exdates: shape.exdates } : {}),
+        ...(recurrence?.rdates ? { rdates: shape.rdates } : {}),
+    };
 }
 
 const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
 
+/** The own fields two versions of an item hold different values in. */
+function differingFields(from: unknown, to: unknown): string[] {
+    const [a, b] = [Object(from), Object(to)];
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(field => !sameValue(Reflect.get(a, field), Reflect.get(b, field)));
+}
+
 /** Whether two versions of an item differ in a field other than `skip`. */
 function editedBeyond<T>(from: T, to: T, skip: ReadonlySet<string>): boolean {
-    const [a, b] = [Object(from), Object(to)];
-    return [...new Set([...Object.keys(a), ...Object.keys(b)])].some(field => !skip.has(field) && !sameValue(Reflect.get(a, field), Reflect.get(b, field)));
+    return differingFields(from, to).some(field => !skip.has(field));
 }
 
 const generated = <T>(occurrence: Occurrence<T>): boolean => occurrence.isRecurring && !occurrence.isOverride;
@@ -874,13 +905,19 @@ const generated = <T>(occurrence: Occurrence<T>): boolean => occurrence.isRecurr
  * says it is: a change that calls itself scope `this` and renames the series
  * touches every occurrence.
  */
-function touchedBy<T>(before: readonly Occurrence<T>[], after: readonly Occurrence<T>[], adapter: SchedulerAdapter<T>): Touched<T>[] {
-    const shape = shapeFields(adapter);
+function touchedBy<T>(before: readonly Occurrence<T>[], after: readonly Occurrence<T>[], adapter: SchedulerAdapter<T>, zone: string): Touched<T>[] {
+    // One probe per written series item: every occurrence of it shares the same two versions.
+    const shapes = new Map<T, Set<string>>();
+    const shapeOf = (from: T, to: T): Set<string> => {
+        const fields = shapes.get(to) ?? shapeFields(from, to, adapter, zone);
+        shapes.set(to, fields);
+        return fields;
+    };
     const was = new Set(before.map(occurrence => occurrence.key));
     const is = new Map(after.map(occurrence => [occurrence.key, occurrence]));
     const kept: Touched<T>[] = before.map(occurrence => ({ before: occurrence, after: is.get(occurrence.key) }));
     const created: Touched<T>[] = after.filter(occurrence => !was.has(occurrence.key)).map(occurrence => ({ after: occurrence }));
-    const edited = (from: Occurrence<T>, to: Occurrence<T>): boolean => from.item !== to.item && (!generated(from) || !generated(to) || editedBeyond(from.item, to.item, shape));
+    const edited = (from: Occurrence<T>, to: Occurrence<T>): boolean => from.item !== to.item && (!generated(from) || !generated(to) || editedBeyond(from.item, to.item, shapeOf(from.item, to.item)));
     const changed = (from: Occurrence<T>, to: Occurrence<T>): boolean => from.start !== to.start || from.end !== to.end || edited(from, to);
     return [...kept, ...created].filter(({ before: from, after: to }) => from === undefined || to === undefined || changed(from, to));
 }
@@ -902,6 +939,21 @@ function judgeTouched<T>(rules: readonly SchedulerRule<T>[], touched: readonly T
 }
 
 const UNJUDGED = 'This change writes a series too long to judge (its walk from the first occurrence was cut short), so its change rules cannot pass it';
+
+/** A change rule's refusal of a change it could not judge whole. */
+function unjudged<T>(rule: SchedulerRule<T>, env: Env<T>): SchedulerViolation {
+    const message = env.messages.ruleFailed({ key: '', value: UNJUDGED, bound: '', when: '', label: ruleName(rule) });
+    return makeViolation(rule, { message, severity: 'error', actions: ['block'], instanceId: `${rule.id}|unjudged` });
+}
+
+/** Whether `rule` selects one of `occurrences`; a `when` that throws counts as selecting, so a broken filter refuses rather than passes. */
+function selectsAny<T>(rule: SchedulerRule<T>, occurrences: readonly Occurrence<T>[], env: Env<T>): boolean {
+    try {
+        return occurrences.some(occurrence => selects(rule, occurrence, env));
+    } catch {
+        return true;
+    }
+}
 
 /** What a change concerns: the ids of the items it writes and of the series its overrides belong to, and the times its judging must cover. */
 interface ChangeFocus {
@@ -954,14 +1006,14 @@ export function judgeChange<T>(before: readonly T[], after: readonly T[], change
     const focus = changeFocus(change, adapter, timeZone, ahead);
     const range = focus.spans.reduce((union, span) => ({ start: Math.min(union.start, span.start), end: Math.max(union.end, span.end) }), evaluationRange(judges, rulesOptions));
     const concerns = (item: T): boolean => focus.ids.has(adapter.id(item)) || focus.ids.has(adapter.recurrence(item, timeZone)?.seriesId ?? '');
-    const place = (items: readonly T[]): Occurrence<T>[] => {
-        // Every occurrence, not the first 5000 a view shows: a long series' recent ones are the ones change rules judge.
-        const placed = toOccurrences(items.filter(concerns), adapter, range, timeZone, options.markings, Number.POSITIVE_INFINITY);
-        // Cut short only by the walk's own cap: what it did not place it cannot judge, so the change is refused, never let past.
-        if (placed.truncated) throw new RangeError(UNJUDGED);
-        return placed.occurrences;
-    };
-    return judgeTouched(judges, touchedBy(place(before), place(after), adapter), env, { change, user: options.user });
+    // Every occurrence, not the first 5000 a view shows: a long series' recent ones are the ones change rules judge.
+    const place = (items: readonly T[]): OccurrenceResult<T> => toOccurrences(items.filter(concerns), adapter, range, timeZone, options.markings, Number.POSITIVE_INFINITY);
+    const [was, is] = [place(before), place(after)];
+    const verdicts = judgeTouched(judges, touchedBy(was.occurrences, is.occurrences, adapter, timeZone), env, { change, user: options.user });
+    if (!was.truncated && !is.truncated) return verdicts;
+    // Cut short only by the walk's own cap: what it did not place a rule cannot judge, so each rule that would have is a refusal, never a pass.
+    const placed = [...was.occurrences, ...is.occurrences];
+    return [...verdicts, ...judges.filter(rule => selectsAny(rule, placed, env)).map(rule => unjudged(rule, env))];
 }
 
 // ── Levels ──

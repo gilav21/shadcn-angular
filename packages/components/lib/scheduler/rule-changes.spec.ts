@@ -6,6 +6,7 @@ import { applySchedulerChange, deleteChange, updateChange } from './changes';
 import type { SchedulerChange, SchedulerItemChange } from './changes';
 import { TIMETABLE_LECTURES, TIMETABLE_ZONE, berlinDate } from './__fixtures__/university-timetable';
 import type { Lecture } from './__fixtures__/university-timetable';
+import { defineSchedulerAdapter } from './adapter';
 import { toOccurrences } from './occurrences';
 import { applyWithRules, validateChange } from './rule-actions';
 import { defineChangeRule, freezeBefore, lockPast, onlyWhen } from './rule-changes';
@@ -83,6 +84,10 @@ describe('change rules (T-38)', () => {
         const june = { start: berlinDate('2026-06-01', '00:00').getTime(), end: berlinDate('2026-06-08', '00:00').getTime() };
         const verdicts = await Promise.all([...changes, mislabelled].map(change => validateChange(TIMETABLE_LECTURES, change, { ...lectureOptions, range: june })));
         expect(verdicts.map(verdict => verdict.violationsAdded.flatMap(v => v.occurrenceKeys))).toEqual([[], [], [], [], pastClasses, pastClasses]);
+        // The same delete through an adapter that reads the rule and dates with functions behind `patch`: the field it writes the cancelled date to is the series' shape, not an edit of the past classes.
+        const viaFunctions = defineSchedulerAdapter<Lecture>({ ...lectureAdapter.config, recurrence: { ...lectureAdapter.config.recurrence, rrule: lecture => lecture.rule, exdates: lecture => lecture.exdates } });
+        const cancelOne = deleteChange(TIMETABLE_LECTURES, viaFunctions, { occurrence, scope: 'this' }, TIMETABLE_ZONE);
+        expect((await validateChange(TIMETABLE_LECTURES, cancelOne, { ...lectureOptions, adapter: viaFunctions, range: june })).violationsAdded).toEqual([]);
         // A new series that started in the past is refused too, and a rename of all of it is frozen up to the class 21 h away.
         const backdated = { kind: 'create' as const, before: [], after: [{ ...master, code: 'CS102', series: undefined }] };
         expect((await validateChange(TIMETABLE_LECTURES, backdated, { ...lectureOptions, range: june })).allowed).toBe(false);
@@ -116,8 +121,10 @@ describe('change rules (T-38)', () => {
         const freezeOptions = { ...lectureOptions, range: march, now: sunday, rules: [freezeBefore<Lecture>({ hours: 48 })] };
         const longRunning = await validateChange([since('2000')], renameAll(since('2000')), freezeOptions);
         expect(longRunning.violationsAdded.at(-1)?.occurrenceKeys).toEqual([`DAILY@${berlinDate('2026-05-12', '09:00').getTime()}`]);
-        // One held since 1700 is too long to walk: refused, never let past unjudged.
-        await expect(validateChange([since('1700')], renameAll(since('1700')), freezeOptions)).rejects.toThrow('too long to judge');
+        // One held since 1700 is too long to walk. A rule that reads it, though the part walked breaks none of it, refuses the change rather than let it past unjudged; a rule that reads only exams passes it.
+        const soon = (types?: string[]): SchedulerRule<Lecture> => defineChangeRule<Lecture>({ id: 'soon', types, judgesAhead: { hours: 48 }, check: ({ before }) => before !== undefined && before.start > sunday && before.start < sunday + 48 * 3_600_000 });
+        const unwalkable = await Promise.all([undefined, ['exam']].map(types => validateChange([since('1700')], renameAll(since('1700')), { ...freezeOptions, rules: [soon(types)] })));
+        expect(unwalkable.map(verdict => [verdict.allowed, verdict.refusedBy?.map(violation => violation.ruleId)])).toEqual([[false, ['soon']], [true, []]]);
         // A rule that reports every class it judges as it was sees the one the user acted on, and only it, from any range.
         const judged = defineChangeRule<Lecture>({ id: 'seen', check: ({ before }) => before !== undefined, actions: ['mark'] });
         const seen = async (change: SchedulerChange<Lecture>, start: string, end: string): Promise<string[]> => {

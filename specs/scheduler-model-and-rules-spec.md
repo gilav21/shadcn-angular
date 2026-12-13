@@ -2821,3 +2821,22 @@ fields the adapter does not map.
 - Either half of a split left with only its start (no rule, no RDATE) keeps
   a one-occurrence rule on the rule path too, so a repointed override still
   replaces it instead of showing beside it.
+
+**Round 39.**
+- *Shape is what the adapter writes with it.* A generated occurrence counts
+  as edited only when its series item changed beyond its shape. The shape
+  fields are those named for the rule and dates, plus any other field the
+  adapter changes when only the new shape is written onto the old item (a
+  `patch` behind function accessors, an audit stamp). Before, only
+  string-named fields were skipped.
+- *Server verdicts are whole.* `validateSchedule`, and so every gate in
+  `applyWithRules` and `validateChange`, places all occurrences the rules
+  read, not the 5000 a view places.
+- *A change too long to judge is refused, not thrown.* Each change rule that
+  selects one of the placed occurrences reports a blocking `…|unjudged`
+  violation; a rule that reads none of them passes the change. This replaces
+  round 38's RangeError.
+- *All-day series on a DST day.* Expansion runs over the range widened by a
+  day each way, and each occurrence is kept only if its whole-day span meets
+  the range, so a first day of 25 or 23 hours no longer leaks into, or drops
+  out of, the next day.

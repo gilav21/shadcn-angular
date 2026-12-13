@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { SCHEDULER_EVENT_ADAPTER } from './adapter';
 import { toOccurrences } from './occurrences';
 import type { Occurrence } from './occurrences';
+import type { SchedulerEvent } from './types';
 import { diffViolations, evaluateRules, evaluationRange, formatDays, formatSpan, highestLevel, levelEdge, previewChange, resolveLevels, ruleRange, validateSchedule } from './rules';
 import type { OccurrenceDelta, RuleContext, RulesOptions, SchedulerRule, SchedulerViolation, ViolationDiff } from './rules';
 import { expandWindows } from './markings';
@@ -383,6 +385,11 @@ describe('validateSchedule (T-17)', () => {
         let reads = 0;
         const doubleBooked = { adapter: shiftAdapter, range: ROSTER_RANGE, timeZone: ROSTER_ZONE, markings: [ROSTER_VACATION] };
         expect(validateSchedule(ROSTER_SHIFTS, { ...doubleBooked, rules: [noDoubleBooking({ dimension: 'worker' })] }).violations.map(v => v.key)).toEqual(['w12']);
+        // A schedule past the 5000 occurrences a view places is checked whole: 200 daily rotas through June, and a clash on its last day.
+        const rotas: SchedulerEvent[] = Array.from({ length: 200 }, (...[, index]: [unknown, number]) => ({ id: `rota-${index}`, title: 'Rota', start: '2026-06-01T09:00:00', end: '2026-06-01T10:00:00', timeZone: ROSTER_ZONE, calendarId: `c${index}`, rrule: 'FREQ=DAILY;COUNT=30' }));
+        const clash: SchedulerEvent = { id: 'clash', title: 'Clash', start: '2026-06-30T09:30:00', end: '2026-06-30T10:30:00', timeZone: ROSTER_ZONE, calendarId: 'c0' };
+        const june = { start: Date.parse('2026-06-01T00:00:00+02:00'), end: Date.parse('2026-07-01T00:00:00+02:00') };
+        expect(validateSchedule([...rotas, clash], { adapter: SCHEDULER_EVENT_ADAPTER, rules: [noDoubleBooking({ dimension: 'calendar' })], range: june, timeZone: ROSTER_ZONE }).violations.map(v => v.key)).toEqual(['c0']);
         const counting: typeof shiftAdapter = Object.create(shiftAdapter, {
             start: { value: (shift: Shift, zone?: string) => { reads++; return shiftAdapter.start(shift, zone); } },
         });

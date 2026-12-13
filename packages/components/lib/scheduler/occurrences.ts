@@ -177,6 +177,10 @@ function fromExpanded<T>(expanded: ExpandedOccurrence, collected: Collected<T>, 
     };
 }
 
+const DAY = 86_400_000;
+/** The latest instant a `Date` can hold. */
+const LATEST_INSTANT = 8.64e15;
+
 /** Code-unit order of keys, the same in every runtime locale. */
 const compareKeys = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 const byStartThenKey = <T>(a: Occurrence<T>, b: Occurrence<T>): number => a.start - b.start || compareKeys(a.key, b.key);
@@ -203,7 +207,10 @@ export function toOccurrences<T>(
     maxOccurrences?: number,
 ): OccurrenceResult<T> {
     const collected = collect(items, adapter, range, zone);
-    const expansion = expandRecurrence(collected.sources, collected.overrides, range, { maxOccurrences });
+    // Widened a day each way: the expansion measures an all-day series by its first day's milliseconds (23 or 25
+    // on a DST day), while its occurrences are whole local days; each is checked against `range` once it is.
+    const widened = { start: Math.max(range.start - DAY, -LATEST_INSTANT), end: Math.min(range.end + DAY, LATEST_INSTANT) };
+    const expansion = expandRecurrence(collected.sources, collected.overrides, widened, { maxOccurrences });
     // Skips are expanded from the earliest occurrence start, so an occurrence that began before the range
     // is skipped (or not) the same way in every view that shows it.
     const earliest = expansion.occurrences.reduce((first, occurrence) => Math.min(first, occurrence.start), range.start);
@@ -212,6 +219,7 @@ export function toOccurrences<T>(
     const skippedOccurrences: Occurrence<T>[] = [];
     for (const expanded of expansion.occurrences) {
         const occurrence = fromExpanded(expanded, collected, adapter);
+        if (!intersects(occurrence, range)) continue;
         // Keys stay unique: an item whose id is the key an occurrence would get (`desk@12`) wins, in every range, shown or not.
         if (collected.singleIds.has(occurrence.key)) {
             devWarn(`Item "${occurrence.key}" has the key of an occurrence of series "${expanded.seriesId}"; the item is shown and the occurrence ignored`);

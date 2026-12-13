@@ -141,6 +141,13 @@ describe('toOccurrences', () => {
             ['2026-03-21T23:00:00.000Z', '2026-03-22T23:00:00.000Z'],
             ['2026-03-28T23:00:00.000Z', '2026-03-29T22:00:00.000Z'],
         ]);
+        // One that starts on a 25- or 23-hour day is placed by its whole days, not that first day's length:
+        // nothing on the Monday after an autumn Sunday, and the whole spring Sunday in its last half hour.
+        const autumnFair: SchedulerEvent = { id: 'fair', title: 'Fair', start: '2026-10-25', end: '2026-10-26', rrule: 'FREQ=WEEKLY' };
+        expect(toOccurrences([autumnFair], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-11-01T23:00:00Z'), end: Date.parse('2026-11-02T23:00:00Z') }, ROSTER_ZONE).occurrences).toEqual([]);
+        const springFair: SchedulerEvent = { ...autumnFair, start: '2026-03-29', end: '2026-03-30' };
+        const lastHalfHour = toOccurrences([springFair], SCHEDULER_EVENT_ADAPTER, { start: Date.parse('2026-04-05T21:30:00Z'), end: Date.parse('2026-04-05T23:00:00Z') }, ROSTER_ZONE).occurrences;
+        expect(lastHalfHour.map(occurrence => new Date(occurrence.start).toISOString())).toEqual(['2026-04-04T22:00:00.000Z']);
     });
 
     it('T-8: a series past the occurrence cap is cut and says so', () => {

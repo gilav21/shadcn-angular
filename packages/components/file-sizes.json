@@ -7916,12 +7916,12 @@
       "lines": 48
     },
     "scheduler/occurrences.spec.ts": {
-      "bytes": 15799,
-      "lines": 183
+      "bytes": 16773,
+      "lines": 190
     },
     "scheduler/occurrences.ts": {
-      "bytes": 11435,
-      "lines": 226
+      "bytes": 11942,
+      "lines": 234
     },
     "scheduler/recurrence.spec.ts": {
       "bytes": 29272,
@@ -7960,8 +7960,8 @@
       "lines": 956
     },
     "scheduler/rule-changes.spec.ts": {
-      "bytes": 21356,
-      "lines": 200
+      "bytes": 22695,
+      "lines": 207
     },
     "scheduler/rule-changes.ts": {
       "bytes": 5450,
@@ -8016,12 +8016,12 @@
       "lines": 305
     },
     "scheduler/rules.spec.ts": {
-      "bytes": 41404,
-      "lines": 556
+      "bytes": 42439,
+      "lines": 563
     },
     "scheduler/rules.ts": {
-      "bytes": 54773,
-      "lines": 1101
+      "bytes": 57598,
+      "lines": 1153
     },
     "scheduler/rules.workload.spec.ts": {
       "bytes": 12266,
