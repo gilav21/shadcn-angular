@@ -13,6 +13,7 @@ import type {
     DiffSuggestionDeclineEvent,
     DiffThreadCreateEvent,
     DiffThreadResolveEvent,
+    DiffViewerMarkdownRenderer,
     DiffViewerMode,
 } from './diff-viewer.types';
 
@@ -392,7 +393,7 @@ describe('DiffViewerComponent review threads', () => {
     template: `
         <ui-diff-viewer
             [oldText]="old" [newText]="next" [threads]="threads()" [commentable]="commentable()" [currentUser]="user()"
-            [agents]="agents" [mode]="mode()" [autoUnifiedBelow]="0"
+            [agents]="agents" [mode]="mode()" [markdownRenderer]="renderer()" [autoUnifiedBelow]="0"
             (threadCreate)="events.push(['threadCreate', $event])"
             (messageCreate)="events.push(['messageCreate', $event])"
             (messageEdit)="events.push(['messageEdit', $event])"
@@ -412,6 +413,7 @@ class ReviewApp {
     readonly user = signal<DiffAuthor | undefined>(GIL);
     readonly mode = signal<DiffViewerMode>('unified');
     readonly agents: readonly DiffAuthor[] = [BOT, GEMINI];
+    readonly renderer = signal<DiffViewerMarkdownRenderer | null>(null);
     readonly events: [string, unknown][] = [];
 }
 
@@ -525,5 +527,61 @@ describe('DiffViewerComponent review actions (controlled)', () => {
         fixture.detectChanges();
         expect(writable()).toBe(0);
         expect(console.error).toHaveBeenCalledWith(expect.stringContaining('`commentable` needs `currentUser`'));
+    });
+});
+
+describe('DiffViewerComponent agent replies', () => {
+    /** T-7 */
+    it('asks every agent in the thread to answer a person\'s reply, once each, and no agent in a people-only thread', () => {
+        const { fixture, root, events } = app();
+        const withAgents: DiffThread = { ...CLEAR, state: 'open', messages: [...DISCOUNT.messages, ...CLEAR.messages] };
+        fixture.componentInstance.threads.set([withAgents, PEOPLE]);
+        fixture.detectChanges();
+        press(fixture, threadEl(root, 'clear'), 'diff-viewer-reply');
+        write(fixture, threadEl(root, 'clear'), 'Both of you: is the cap enough?');
+        press(fixture, threadEl(root, 'people'), 'diff-viewer-reply');
+        write(fixture, threadEl(root, 'people'), 'Thanks, Dana.');
+        const requests = events().filter(([name]) => name === 'agentReplyRequest').map(([, e]) => e as DiffAgentReplyRequest);
+        expect(requests.map((r) => [r.thread?.id, r.agent.id, r.message.body, r.anchor])).toEqual([
+            ['clear', 'review-bot', 'Both of you: is the cap enough?', CLEAR.anchor],
+            ['clear', 'gemini', 'Both of you: is the cap enough?', CLEAR.anchor],
+        ]);
+        expect(events().filter(([name]) => name === 'messageCreate')).toHaveLength(2);
+    });
+
+    it('never asks an agent to answer an agent', () => {
+        const { fixture, root, events } = app();
+        fixture.componentInstance.user.set(BOT);
+        fixture.detectChanges();
+        press(fixture, threadEl(root, 'discount'), 'diff-viewer-reply');
+        write(fixture, threadEl(root, 'discount'), 'Clamped in the suggestion above.');
+        expect(events().map(([name]) => name)).toEqual(['messageCreate']);
+    });
+
+    /** T-7 */
+    it('shows a streaming reply as text with "<agent> is replying…", then as markdown once complete', async () => {
+        const { fixture, root } = app();
+        const streaming = message('d5', BOT, 'Two coupons stack:\n- 60%\n- 60', { status: 'streaming' });
+        fixture.componentInstance.renderer.set(() => import('../rich-text-view').then((m) => m.RichTextViewComponent));
+        fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: [...DISCOUNT.messages, streaming] }]);
+        const first = (): Element | null | undefined => threadEl(root, 'discount')?.querySelector('[data-message="d1"]');
+        const last = (): Element | null | undefined => threadEl(root, 'discount')?.querySelector('[data-message="d5"]');
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(first()?.querySelector('strong')?.textContent).toBe('negative');
+        });
+        // Markdown is loaded, yet the half-written body stays text: no half-parsed emphasis flickers.
+        expect(last()?.querySelector('[data-slot="diff-viewer-message-body"]')?.textContent).toBe('Two coupons stack:\n- 60%\n- 60');
+        expect(last()?.querySelector('li')).toBeNull();
+        expect(last()?.querySelector('[data-slot="diff-viewer-replying"]')?.textContent).toBe('Review bot is replying…');
+        expect(last()?.querySelector('[data-slot="diff-viewer-message-actions"]')).toBeNull();
+
+        const done: DiffMessage = { ...streaming, body: 'Two coupons of **60%** give 1.2.', status: 'sent' };
+        fixture.componentInstance.threads.set([{ ...DISCOUNT, messages: [...DISCOUNT.messages, done] }]);
+        await vi.waitFor(async () => {
+            await settled(fixture);
+            expect(last()?.querySelector('strong')?.textContent).toBe('60%');
+        });
+        expect(last()?.querySelector('[data-slot="diff-viewer-replying"]')).toBeNull();
     });
 });

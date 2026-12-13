@@ -552,3 +552,19 @@ survivors are equivalent through the default UI. The composer already trims, and
 thread already checks ownership before it shows Edit/Delete. The third mutant changed
 nothing. The viewer's own trim and ownership guards protect the context that task 11
 hands to projected templates; task 11's tests cover them.
+
+### 2026-12-13 — task 5: agent replies and streaming (implementation agent)
+
+- A reply posted by a **person** emits `messageCreate` and then one
+  `agentReplyRequest {thread, anchor, message, agent}` per agent in the thread
+  (`threadAgents(thread, [agents])`: agents who wrote there or were mentioned), once each.
+  A people-only thread asks no one; a reader who is an agent (`currentUser.kind: 'agent'`)
+  never asks agents. `anchor` is always set, so the same payload serves a new thread (5c),
+  where `thread` is `undefined`.
+- `status: 'streaming'` renders the body as text, even with a markdown renderer loaded (a
+  half-written list or emphasis never flickers through the parser), with "<name> is
+  replying…" under it and no actions; once the app sends it complete, it renders as markdown.
+
+Tests: 3 (T-7). Mutation: 6 mutants, all killed. The text-while-streaming mutant needed a
+partial body whose markdown differs from its text (a list); an unclosed `**` renders the same
+either way.
