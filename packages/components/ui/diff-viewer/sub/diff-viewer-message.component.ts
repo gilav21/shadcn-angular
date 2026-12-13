@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, type TemplateRef, type Type } from '@angular/core';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
-import type { DiffMessage } from '../../../lib/diff-review';
+import type { DiffAnchor, DiffMessage } from '../../../lib/diff-review';
 import { interpolate } from '../../../lib/i18n';
 import { BadgeComponent } from '../../badge';
 import { ButtonComponent } from '../../button';
@@ -53,6 +53,13 @@ export class DiffViewerMessageComponent {
     readonly own = input(false);
     /** The message is open in the editor. */
     readonly editing = input(false);
+    /** The anchor of the thread, which a suggestion replaces. */
+    readonly anchor = input<DiffAnchor | null>(null);
+    /**
+     * Where this message's suggestion stands: `active` (the thread's actionable one), `revised`
+     * (an open one a later suggestion replaced), `accepted` or `declined`; `null` without one.
+     */
+    readonly suggestionState = input<DiffSuggestionView | null>(null);
 
     /** Reply to this message. */
     readonly replyTo = output<void>();
@@ -68,6 +75,21 @@ export class DiffViewerMessageComponent {
     protected readonly actionable = computed(() => {
         const status = this.message().status;
         return (this.canReply() || this.own()) && status !== 'streaming' && status !== 'pending';
+    });
+
+    /** The suggestion as a small diff: the anchored lines out, the lines they would become in. */
+    protected readonly preview = computed(() => {
+        const suggestion = this.message().suggestion;
+        const anchor = this.anchor();
+        return suggestion && anchor ? suggestionPreview(anchor, suggestion.text) : null;
+    });
+
+    protected readonly suggestionLabel = computed(() => {
+        const t = this.t();
+        const state = this.suggestionState();
+        if (state === 'accepted') return t.suggestionAccepted;
+        if (state === 'declined') return t.suggestionDeclined;
+        return state === 'revised' ? t.suggestionRevised : '';
     });
 
     protected readonly replyLabel = computed(() => interpolate(this.t().replyToMessage, { name: this.message().author.name }));
@@ -90,6 +112,22 @@ export class DiffViewerMessageComponent {
         const { author } = this.message();
         return { $implicit: author, author };
     });
+}
+
+/** How a message's suggestion shows. */
+export type DiffSuggestionView = 'active' | 'revised' | 'accepted' | 'declined';
+
+/**
+ * The lines a suggestion takes out and puts in. A line anchor swaps whole lines; a column anchor
+ * replaces only the selection, so the lines it touches are shown as they would read after it.
+ */
+export function suggestionPreview(anchor: DiffAnchor, replacement: string): { removed: string[]; added: string[] } {
+    const removed = anchor.text.split(/\r\n|\r|\n/);
+    const selection = anchor.startColumn !== undefined || anchor.endColumn !== undefined;
+    const text = selection
+        ? removed[0].slice(0, anchor.startColumn ?? 0) + replacement + (removed.at(-1) ?? '').slice(anchor.endColumn ?? Infinity)
+        : replacement.replace(/\r?\n$/, '');
+    return { removed, added: text === '' && !selection ? [] : text.split(/\r\n|\r|\n/) };
 }
 
 const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [

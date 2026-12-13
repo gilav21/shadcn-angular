@@ -94,7 +94,7 @@ const DISCOUNT: DiffThread = {
     state: 'open',
     messages: [
         message('d1', BOT, 'A discount above 1 makes the line **negative**. Clamp it.', {
-            suggestion: { text: '      sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));', state: 'open' },
+            suggestion: { text: '* (1 - Math.min(line.discount, 1))', state: 'open' },
         }),
         message('d2', DANA, 'Discounts are validated at checkout, can this really happen?', { replyTo: 'd1' }),
         message('d3', BOT, 'Yes: applyCoupon() stacks coupons without a cap.', { replyTo: 'd2' }),
@@ -392,7 +392,7 @@ describe('DiffViewerComponent review threads', () => {
     imports: [DiffViewerComponent],
     template: `
         <ui-diff-viewer
-            [oldText]="old" [newText]="next" [threads]="threads()" [commentable]="commentable()" [currentUser]="user()"
+            [oldText]="old" [newText]="next()" [threads]="threads()" [commentable]="commentable()" [currentUser]="user()"
             [agents]="agents" [mode]="mode()" [markdownRenderer]="renderer()" [autoUnifiedBelow]="0"
             (threadCreate)="events.push(['threadCreate', $event])"
             (messageCreate)="events.push(['messageCreate', $event])"
@@ -407,7 +407,7 @@ describe('DiffViewerComponent review threads', () => {
 })
 class ReviewApp {
     readonly old = CART_OLD;
-    next = CART_NEW;
+    readonly next = signal(CART_NEW);
     readonly threads = signal<readonly DiffThread[]>(REVIEW);
     readonly commentable = signal(true);
     readonly user = signal<DiffAuthor | undefined>(GIL);
@@ -583,5 +583,85 @@ describe('DiffViewerComponent agent replies', () => {
             expect(last()?.querySelector('strong')?.textContent).toBe('60%');
         });
         expect(last()?.querySelector('[data-slot="diff-viewer-replying"]')).toBeNull();
+    });
+});
+
+describe('DiffViewerComponent suggestions', () => {
+    const CLAMPED = '      sum += line.quantity * line.unitPrice * (1 - Math.min(line.discount, 1));';
+    const suggestionLines = (scope: Element | null | undefined): string[] =>
+        Array.from(scope?.querySelectorAll<HTMLElement>('[data-slot="diff-viewer-suggestion-line"]') ?? [], (line) => `${line.dataset['kind']}:${line.lastChild?.textContent}`);
+
+    /** T-9 */
+    it('shows a suggestion as a small diff, and Accept carries the whole patched text while Decline carries the message', () => {
+        const { fixture, root, events } = app();
+        const thread = threadEl(root, 'discount');
+        // A selection anchor: the line as it reads now, and as it would read with only the selection replaced.
+        expect(suggestionLines(thread?.querySelector('[data-message="d1"]'))).toEqual([`remove:${DISCOUNT_LINE}`, `add:${CLAMPED}`]);
+        press(fixture, thread, 'diff-viewer-accept');
+        press(fixture, thread, 'diff-viewer-decline');
+        const [accept, decline] = events().map(([name, event]) => [name, event] as const);
+        expect(accept[0]).toBe('suggestionAccept');
+        expect((accept[1] as DiffSuggestionAcceptEvent).message.id).toBe('d1');
+        expect((accept[1] as DiffSuggestionAcceptEvent).text).toBe(CART_NEW.replace(DISCOUNT_LINE, CLAMPED));
+        expect(decline).toEqual(['suggestionDecline', { thread: DISCOUNT, message: DISCOUNT.messages[0] }]);
+        // Controlled: still open until the app says otherwise.
+        expect(thread?.querySelector('[data-slot="diff-viewer-accept"]')).not.toBeNull();
+    });
+
+    /** T-9 */
+    it('makes a revised suggestion the actionable one, and offers nothing once the newest is declined', () => {
+        const { fixture, root, events } = app();
+        const revised: DiffThread = {
+            ...DISCOUNT,
+            messages: [
+                ...DISCOUNT.messages,
+                message('d5', BOT, 'Or keep it in range both ways.', { suggestion: { text: '* (1 - Math.max(0, Math.min(line.discount, 1)))', state: 'open' } }),
+            ],
+        };
+        fixture.componentInstance.threads.set([revised]);
+        fixture.detectChanges();
+        const thread = threadEl(root, 'discount');
+        const state = (id: string): string | undefined => thread?.querySelector<HTMLElement>(`[data-message="${id}"] [data-slot="diff-viewer-suggestion"]`)?.dataset['state'];
+        expect([state('d1'), state('d5')]).toEqual(['revised', 'active']);
+        expect(thread?.querySelector('[data-message="d1"] [data-slot="diff-viewer-suggestion-state"]')?.textContent).toContain('Revised below');
+        press(fixture, thread, 'diff-viewer-accept');
+        expect((events()[0][1] as DiffSuggestionAcceptEvent).message.id).toBe('d5');
+        expect((events()[0][1] as DiffSuggestionAcceptEvent).text).toContain('(1 - Math.max(0, Math.min(line.discount, 1)));');
+
+        const declined = { ...revised, messages: revised.messages.map((m) => (m.id === 'd5' && m.suggestion ? { ...m, suggestion: { ...m.suggestion, state: 'declined' as const } } : m)) };
+        fixture.componentInstance.threads.set([declined]);
+        fixture.detectChanges();
+        expect(state('d5')).toBe('declined');
+        expect(threadEl(root, 'discount')?.querySelector('[data-slot="diff-viewer-accept"]')).toBeNull();
+    });
+
+    it('disables Accept when the suggestion no longer applies to the text on screen', () => {
+        const { fixture, root } = app();
+        fixture.componentInstance.next.set(CART_NEW.replace('(1 - line.discount)', '(1 - line.rebate)'));
+        fixture.detectChanges();
+        const accept = threadEl(root, 'discount')?.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-accept"] button');
+        expect(accept?.disabled).toBe(true);
+    });
+
+    /** UC-19, D13 */
+    it('draws Accept as an outline button with a green accent, not the primary button, and Decline as plain outline', () => {
+        const { root } = app();
+        const thread = threadEl(root, 'discount');
+        const style = (slot: string): CSSStyleDeclaration => getComputedStyle(thread?.querySelector(`[data-slot="${slot}"] button, button[data-slot="${slot}"]`) as Element);
+        const colourOf = (value: string): string => {
+            const probe = document.createElement('span');
+            probe.style.color = value;
+            thread?.append(probe);
+            const colour = getComputedStyle(probe).color;
+            probe.remove();
+            return colour;
+        };
+        const accept = style('diff-viewer-accept');
+        expect(accept.color).toBe(colourOf('color-mix(in oklab, var(--_sev-resolved) 70%, var(--foreground))'));
+        expect(accept.borderTopColor).toBe(colourOf('color-mix(in oklab, var(--_sev-resolved) 55%, var(--border))'));
+        expect(accept.backgroundColor).not.toBe(colourOf('var(--primary)'));
+        const decline = style('diff-viewer-decline');
+        expect(decline.borderTopColor).toBe(colourOf('var(--input)'));
+        expect(decline.color).toBe(colourOf('var(--foreground)'));
     });
 });

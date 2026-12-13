@@ -18,10 +18,11 @@ import { cn } from '../../../lib/utils';
 import { BadgeComponent } from '../../badge';
 import { ButtonComponent } from '../../button';
 import { IconComponent } from '../../icon';
+import { TooltipDirective } from '../../tooltip';
 import type { DiffViewerLocale } from '../diff-viewer.locales';
 import type { DiffAvatarContext, DiffThreadContext } from '../diff-viewer.types';
 import { DiffViewerComposerComponent, type DiffComposerSubmit } from './diff-viewer-composer.component';
-import { DiffViewerMessageComponent } from './diff-viewer-message.component';
+import { DiffViewerMessageComponent, type DiffSuggestionView } from './diff-viewer-message.component';
 
 /**
  * One review thread: a header (severity, the lines it points at, its state) and the
@@ -32,7 +33,7 @@ import { DiffViewerMessageComponent } from './diff-viewer-message.component';
 @Component({
     selector: 'ui-diff-viewer-thread',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [BadgeComponent, ButtonComponent, IconComponent, DiffViewerComposerComponent, DiffViewerMessageComponent],
+    imports: [BadgeComponent, ButtonComponent, IconComponent, TooltipDirective, DiffViewerComposerComponent, DiffViewerMessageComponent],
     templateUrl: './diff-viewer-thread.component.html',
     styleUrl: './diff-viewer-thread.component.css',
     host: {
@@ -116,6 +117,17 @@ export class DiffViewerThreadComponent {
 
     private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly injector = inject(Injector);
+
+    /** Where a message's suggestion stands; only the thread's actionable one is `active`. */
+    protected suggestionState(message: DiffMessage): DiffSuggestionView | null {
+        const suggestion = message.suggestion;
+        if (!suggestion) return null;
+        if (suggestion.state !== 'open') return suggestion.state;
+        return message === this.context().suggestion ? 'active' : 'revised';
+    }
+
+    /** Accept (D13: an outline button with a green accent, never the primary one) is enabled only when the suggestion still applies to the text on screen. */
+    protected readonly canAccept = computed(() => this.context().suggestedText !== undefined);
 
     /** The reader wrote `message`. */
     protected own(message: DiffMessage): boolean {

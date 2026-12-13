@@ -6755,6 +6755,12 @@
       "projectsContent": true,
       "inputs": [
         {
+          "name": "anchor",
+          "type": "DiffAnchor | null",
+          "description": "The anchor of the thread, which a suggestion replaces.",
+          "default": "null"
+        },
+        {
           "name": "avatarTemplate",
           "type": "TemplateRef<DiffAvatarContext> | null",
           "description": "The app's own avatar template (`uiDiffAvatar`), or `null` for the default.",
@@ -6789,6 +6795,12 @@
           "type": "boolean",
           "description": "The reader wrote this message, so may edit or delete it.",
           "default": "false"
+        },
+        {
+          "name": "suggestionState",
+          "type": "DiffSuggestionView | null",
+          "description": "Where this message's suggestion stands: `active` (the thread's actionable one), `revised` (an open one a later suggestion replaced), `accepted` or `declined`; `null` without one.",
+          "default": "null"
         },
         {
           "name": "t",

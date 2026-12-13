@@ -45,6 +45,8 @@
           [canReply]="context().canWrite"
           [own]="own(message)"
           [editing]="editing() === message.id"
+          [anchor]="th.anchor"
+          [suggestionState]="suggestionState(message)"
           (replyTo)="openReply(message)"
           (editStarted)="editing.set(message.id)"
           (edited)="saveEdit(message, $event)"
@@ -55,6 +57,19 @@
     </div>
     @if (context().canWrite) {
       <div data-slot="diff-viewer-thread-actions" class="diff-thread-actions flex flex-wrap items-center gap-2">
+        @if (context().suggestion) {
+          <span class="inline-flex" [uiTooltip]="canAccept() ? '' : t().suggestionStale">
+            <ui-button
+              data-slot="diff-viewer-accept"
+              variant="outline"
+              size="sm"
+              class="border-[color-mix(in_oklab,var(--_sev-resolved)_55%,var(--border))] bg-[color-mix(in_oklab,var(--_sev-resolved)_8%,var(--background))] text-[color-mix(in_oklab,var(--_sev-resolved)_70%,var(--foreground))] pointer-coarse:min-h-11"
+              [disabled]="!canAccept()"
+              (click)="context().accept()"
+            ><ui-icon name="check" size="xs" aria-hidden="true" />{{ t().acceptSuggestion }}</ui-button>
+          </span>
+          <ui-button data-slot="diff-viewer-decline" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().decline()">{{ t().declineSuggestion }}</ui-button>
+        }
         @if (resolved()) {
           <ui-button data-slot="diff-viewer-reopen" variant="outline" size="sm" class="pointer-coarse:min-h-11" (click)="context().reopen()">{{ t().reopen }}</ui-button>
         } @else {

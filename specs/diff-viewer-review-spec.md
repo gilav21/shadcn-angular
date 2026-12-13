@@ -568,3 +568,26 @@ hands to projected templates; task 11's tests cover them.
 Tests: 3 (T-7). Mutation: 6 mutants, all killed. The text-while-streaming mutant needed a
 partial body whose markdown differs from its text (a list); an unclosed `**` renders the same
 either way.
+
+### 2026-12-13 — task 7: suggestions (implementation agent)
+
+- A message with a suggestion shows it as a small diff (`suggestionPreview`): the anchored
+  lines out and the lines they would become in. For a column anchor only the selection is
+  replaced, so the touched line is shown as it would read. Each line has a screen-reader
+  prefix ("Removed: ", "Added: ").
+- Only the thread's actionable suggestion (`activeSuggestion`: the newest delivered, while
+  open) gets **Accept** / **Decline** in the thread's action row. An older open one reads
+  "Revised below"; accepted / declined ones say so. Once the newest is declined, nothing is
+  actionable (the lib's reading of T-2, still flagged for the owner).
+- `suggestionAccept {thread, message, text}`: `text` is `applySuggestion(newText, thread)`,
+  the whole new side patched (computed on first read, cached per thread and text).
+  `suggestionDecline {thread, message}`. Accept is disabled, with a tooltip, when the
+  suggestion no longer applies to the text on screen (outdated thread, old side, the
+  anchored lines changed).
+- D13: Accept is an outline button with a green (`--diff-thread-resolved`) border, tint and
+  text, passed through the button's `class` (the inner `<button>` is outside the thread's
+  encapsulated CSS); Decline a plain outline button.
+
+Tests: 4 (T-9 and UC-19, the colours checked as computed style). Mutation: 7 mutants, 6
+killed. The survivor (Accept's `variant="default"`) is equivalent: the class overrides the
+variant's background, border and text.

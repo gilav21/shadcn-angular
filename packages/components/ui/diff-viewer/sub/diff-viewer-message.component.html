@@ -30,6 +30,24 @@
   } @else {
     <div data-slot="diff-viewer-message-body" dir="auto" class="diff-body min-w-0 text-sm"><ng-container *ngComponentOutlet="markdown(); inputs: { value: msg.body }" /></div>
   }
+  @if (preview(); as change) {
+    <figure data-slot="diff-viewer-suggestion" class="diff-suggestion mt-1.5 min-w-0" [attr.data-state]="suggestionState()">
+      <figcaption class="diff-suggestion-caption flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {{ t().suggestion }}
+        @if (suggestionLabel()) {
+          <span data-slot="diff-viewer-suggestion-state" class="font-medium">· {{ suggestionLabel() }}</span>
+        }
+      </figcaption>
+      <div class="overflow-x-auto font-mono text-xs leading-5" dir="ltr">
+        @for (line of change.removed; track $index) {
+          <div data-slot="diff-viewer-suggestion-line" data-kind="remove" class="diff-suggestion-line"><span class="sr-only">{{ t().suggestionRemoved }}</span><span aria-hidden="true" class="select-none">−</span>{{ line }}</div>
+        }
+        @for (line of change.added; track $index) {
+          <div data-slot="diff-viewer-suggestion-line" data-kind="add" class="diff-suggestion-line"><span class="sr-only">{{ t().suggestionAdded }}</span><span aria-hidden="true" class="select-none">+</span>{{ line }}</div>
+        }
+      </div>
+    </figure>
+  }
   @if (streaming()) {
     <p data-slot="diff-viewer-replying" class="diff-replying text-xs">{{ replying() }}</p>
   }

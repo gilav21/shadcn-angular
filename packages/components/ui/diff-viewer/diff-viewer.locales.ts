@@ -113,6 +113,17 @@ export interface DiffViewerLocale extends LocaleMeta {
     deleteMessage: string;
     resolve: string;
     reopen: string;
+    /** A suggested change: its caption, Accept / Decline, and the state of one no longer actionable. `suggestionStale` explains a disabled Accept. */
+    suggestion: string;
+    acceptSuggestion: string;
+    declineSuggestion: string;
+    suggestionAccepted: string;
+    suggestionDeclined: string;
+    suggestionRevised: string;
+    suggestionStale: string;
+    /** Screen-reader prefixes of the suggestion's lines. */
+    suggestionRemoved: string;
+    suggestionAdded: string;
 }
 
 export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
@@ -199,6 +210,15 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         deleteMessage: 'Delete message',
         resolve: 'Resolve',
         reopen: 'Reopen',
+        suggestion: 'Suggested change',
+        acceptSuggestion: 'Accept suggestion',
+        declineSuggestion: 'Decline',
+        suggestionAccepted: 'Accepted',
+        suggestionDeclined: 'Declined',
+        suggestionRevised: 'Revised below',
+        suggestionStale: 'Cannot apply: the code it changes is different now',
+        suggestionRemoved: 'Removed: ',
+        suggestionAdded: 'Added: ',
     },
     he: {
         code: 'he',
@@ -284,6 +304,15 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         deleteMessage: 'מחיקת ההודעה',
         resolve: 'סמן כנפתר',
         reopen: 'פתח מחדש',
+        suggestion: 'שינוי מוצע',
+        acceptSuggestion: 'קבל את ההצעה',
+        declineSuggestion: 'דחה',
+        suggestionAccepted: 'התקבל',
+        suggestionDeclined: 'נדחה',
+        suggestionRevised: 'עודכן בהמשך',
+        suggestionStale: 'אי אפשר להחיל: הקוד שהשינוי נוגע בו השתנה',
+        suggestionRemoved: 'הוסר: ',
+        suggestionAdded: 'נוסף: ',
     },
     ar: {
         code: 'ar',
@@ -369,5 +398,14 @@ export const DIFF_VIEWER_LOCALES: Record<string, DiffViewerLocale> = {
         deleteMessage: 'حذف الرسالة',
         resolve: 'وضع علامة كمحلول',
         reopen: 'إعادة فتح',
+        suggestion: 'تغيير مقترح',
+        acceptSuggestion: 'قبول الاقتراح',
+        declineSuggestion: 'رفض',
+        suggestionAccepted: 'مقبول',
+        suggestionDeclined: 'مرفوض',
+        suggestionRevised: 'عُدّل لاحقًا',
+        suggestionStale: 'لا يمكن التطبيق: تغيّر الكود الذي يعدّله',
+        suggestionRemoved: 'حُذف: ',
+        suggestionAdded: 'أُضيف: ',
     },
 };
