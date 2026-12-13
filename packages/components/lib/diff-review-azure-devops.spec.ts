@@ -76,6 +76,8 @@ const REVIEW = {
         { id: 17, status: 'active', threadContext: right(11, 1), comments: [comment(1, DANA, 'Signals here are fine.', 8), comment(2, BOT, 'Answering a deleted comment.', 9, 99)] },
         { id: 18, status: 'active', threadContext: null, comments: [comment(1, DANA, 'Looks good overall.', 10)] },
         { id: 19, status: 'active', threadContext: { ...right(1, 1), filePath: '/src/app/other.ts' }, comments: [comment(1, DANA, 'Another file.', 10)] },
+        // Offset 1 at both ends over several lines, the last one empty: lines 1..3 whole.
+        { id: 23, status: 'active', threadContext: right(1, 1, 3, 1), comments: [comment(1, DANA, 'Group the imports.', 10)] },
         { id: 20, isDeleted: true, status: 'active', threadContext: right(1, 1), comments: [comment(1, DANA, 'Deleted thread.', 10)] },
         ...([
             { id: 21, status: 'active', threadContext: right(2, 1) },
@@ -89,7 +91,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('azureDevOpsFormat', () => {
     it('passes the format contract on a real review', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 6, skipped: 5 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'cart review', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 5 }])).toEqual([]);
     });
 
     it('reads a conversation in reply order, the parent ids kept', () => {
@@ -128,6 +130,7 @@ describe('azureDevOpsFormat', () => {
         expect(thread('14')?.state).toBe('resolved');
         expect(thread('14')?.anchor).toEqual({ side: 'new', startLine: 20, endLine: 20, text: CART_LINES[19] });
         expect(thread('14')?.messages.map((message) => message.body)).toEqual(['Unused `label`.']);
+        expect(thread('23')?.anchor).toEqual({ side: 'new', startLine: 1, endLine: 3, text: CART_LINES.slice(0, 3).join('\n') });
         expect(thread('15')).toMatchObject({ anchor: { startLine: 13, endLine: 13, text: CART_LINES[12] }, outdated: true, state: 'open' });
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
             'lines 400..400 are not in src/app/cart.service.ts',
@@ -175,5 +178,11 @@ describe('azureDevOpsFormat', () => {
             ],
         });
         expect(dropped.map((drop) => drop.field)).toEqual(['id', 'anchor.columns', 'severity', 'outdated', 'messages.id', 'messages.author', 'messages.mentions', 'messages.suggestion', 'id']);
+        // Anchors Azure's offsets read back differently: a point at column 0 (offset 1 at both ends is
+        // whole lines), and a selection ending at the start of a later line (it ends on the line before).
+        const point: DiffThread = { ...kept, anchor: { side: 'new', startLine: 16, endLine: 16, startColumn: 0, endColumn: 0, text: CART_LINES[15] } };
+        const toLineStart: DiffThread = { ...kept, anchor: { side: 'new', startLine: 15, endLine: 16, startColumn: 4, endColumn: 0, text: CART_LINES.slice(14, 16).join('\n') } };
+        expect(FORMAT.write?.([point], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['anchor.columns']);
+        expect(FORMAT.write?.([toLineStart], CART_CTX).dropped.map((drop) => drop.field)).toEqual(['anchor.lines', 'anchor.columns', 'anchor.text']);
     });
 });

@@ -27,7 +27,8 @@ const RESULT: RdjsonResult = {
         {
             message: 'Money as floating point.',
             location: { path, range: { start: { line: 15 }, end: { line: 16 } } },
-            suggestions: [{ range: { start: { line: 15 }, end: { line: 16 } }, text: '    readonly totalCents = computed(() =>\n        sumCents(this.lines()),\n' }],
+            // As reviewdog's diff parser writes it: the new lines without a final break.
+            suggestions: [{ range: { start: { line: 15 }, end: { line: 16 } }, text: '    readonly totalCents = computed(() =>\n        sumCents(this.lines()),' }],
         },
         {
             message: 'Trim the SKU before labelling it.',
@@ -63,6 +64,13 @@ const RESULT: RdjsonResult = {
         // As a proto3 JSON writer emits unset fields: 0 and an empty message.
         { message: 'Missing return type.', location: { path, range: { start: { line: 21, column: 0 }, end: { line: 0, column: 0 } } }, severity: 0 },
         { message: 'Name the magic number.', location: { path, range: { start: { line: 21, column: 9 }, end: {} } } },
+        {
+            message: 'Import inject.',
+            location: { path, range: { start: { line: 1 }, end: { line: 1 } } },
+            suggestions: [{ range: { start: { line: 1 }, end: { line: 1 } }, text: "import { Injectable, computed, inject, signal } from '@angular/core';\n" }],
+        },
+        { message: 'Say what the class holds.', location: { path, range: { start: { line: 3 } } }, suggestions: [{ range: { start: { line: 3 } }, text: '// The cart.' }] },
+        { message: 'Merge the closing braces.', location: { path, range: { start: { line: 22 }, end: { line: 22 } } }, suggestions: [{ range: { start: { line: 22 }, end: { line: 22 } }, text: '' }] },
         { message: 'No start.', location: { path, range: {} as RdjsonRange } },
     ],
 };
@@ -72,7 +80,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('rdjsonFormat', () => {
     it('passes the format contract on a real result', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + cspell', data: RESULT, ctx: CART_CTX, threads: 9, skipped: 5 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'eslint + cspell', data: RESULT, ctx: CART_CTX, threads: 12, skipped: 5 }])).toEqual([]);
     });
 
     it('reads a diagnostic as an agent thread with its source, severity and rule', () => {
@@ -95,6 +103,10 @@ describe('rdjsonFormat', () => {
         expect(thread('eslint#4')).toMatchObject({ anchor: { startLine: 13, endLine: 13, text: CART_LINES[12] } });
         // UNKNOWN_SEVERITY is proto3's unset value: the result's severity applies.
         expect(thread('eslint#4')?.severity).toBe('warning');
+        // An absolute path is the review's file only under the root given.
+        const ids = (root: string) => rdjsonFormat({ root }).read(RESULT, CART_CTX).threads.map((found) => found.id);
+        expect(ids('/home/ci/shop')).toContain('eslint#4');
+        expect(ids('/home/ci/shop/packages/admin')).not.toContain('eslint#4');
     });
 
     it('reads UTF-8 byte columns, line-wise ranges and suggestions', () => {
@@ -112,6 +124,9 @@ describe('rdjsonFormat', () => {
         expect(thread('eslint#10')).toMatchObject({ anchor: { startLine: 23, endLine: 23, text: '}' }, messages: [{ suggestion: { text: '\n}' } }] });
         expect(thread('eslint#11')).toMatchObject({ anchor: { startLine: 21, endLine: 21, text: CART_LINES[20] }, severity: 'warning' });
         expect(thread('eslint#11')?.anchor.startColumn).toBeUndefined();
+        expect(thread('eslint#13')?.messages[0].suggestion?.text).toBe("import { Injectable, computed, inject, signal } from '@angular/core';");
+        expect(thread('eslint#14')?.messages[0].suggestion?.text).toBe('// The cart.');
+        expect(thread('eslint#15')?.messages[0].suggestion?.text).toBe('');
         expect(thread('eslint#12')?.anchor).toMatchObject({ startLine: 21, endLine: 21, startColumn: 8, endColumn: 8 });
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
             'suggestion range is not in the file',
@@ -136,6 +151,9 @@ describe('rdjsonFormat', () => {
             ['reviewdog#10', undefined],
             ['reviewdog#11', undefined],
             ['reviewdog#12', undefined],
+            ['reviewdog#13', undefined],
+            ['reviewdog#14', undefined],
+            ['reviewdog#15', undefined],
         ]);
     });
 });

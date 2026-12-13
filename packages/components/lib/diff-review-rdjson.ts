@@ -21,6 +21,8 @@
  *   line-wise: `start` alone is that line, `start`..`end` runs to the end of
  *   the end line, its break included. A column alone at the start with no end
  *   is an insertion point.
+ * - A line-wise suggestion's text is whole lines, with or without the last
+ *   break (reviewdog's diff parser leaves it out).
  * - `suggestions` together are the fix: the edits become the suggestion when
  *   they fit the lines (see `findingThread`), otherwise they are skipped.
  * - Thread ids: `<source>#<n>`, n the diagnostic's 1-based position. Threads
@@ -108,6 +110,12 @@ export interface RdjsonFormatOptions {
     readonly source?: string;
     /** The time of every finding. Default: the time of reading. */
     readonly createdAt?: string;
+    /**
+     * The repository root the tool ran in, as a path or `file://` URI. With it an absolute
+     * path must be this root plus the review's path; without it any absolute path ending in
+     * the review's path matches, which in a monorepo takes in another package's file too.
+     */
+    readonly root?: string;
 }
 
 const NUMBERED_SEVERITY: readonly (DiffSeverity | undefined)[] = [undefined, 'error', 'warning', 'info'];
@@ -168,12 +176,26 @@ function endOf(end: RdjsonPosition, startLine: number, lines: readonly string[])
     return { endLine, endColumn: end.column === undefined ? endText.length : column(endText, end.column) };
 }
 
+/**
+ * A suggestion's text as an edit of its range. A line-wise range takes in the end
+ * line's break, but reviewdog's own producers (its diff parser) write the new lines
+ * joined without a final break, as the proto's `"abc\r\ndef"` example reads: the
+ * break is put back, unless the text deletes the lines or already ends in one.
+ */
+function lineText(suggestion: RdjsonSuggestion): string {
+    const text = suggestion.text ?? '';
+    const range = setRange(suggestion.range);
+    // Only a start..end range takes in a break; `start` alone is the line without its own.
+    const lineWise = range?.end?.line !== undefined && range.start.column === undefined && range.end.column === undefined;
+    return lineWise && text !== '' && !text.endsWith('\n') ? text + '\n' : text;
+}
+
 /** The diagnostic's suggestions as one fix, all or nothing: a suggestion outside the file is skipped with the rest. */
 function suggestionFixes(diagnostic: RdjsonDiagnostic, scope: Scope, skipped: DiffReviewSkip[]): DiffFindingFix[] {
     const suggestions = diagnostic.suggestions ?? [];
     const edits = suggestions.flatMap((suggestion) => {
         const range = toRange(suggestion.range, scope.lines);
-        return range ? [{ range, text: suggestion.text ?? '' }] : [];
+        return range ? [{ range, text: lineText(suggestion) }] : [];
     });
     if (edits.length === suggestions.length) return edits.length > 0 ? [{ item: suggestions, edits }] : [];
     skipped.push({ item: suggestions, reason: 'suggestion range is not in the file' });
@@ -193,11 +215,12 @@ interface Scope {
     readonly lines: readonly string[];
     readonly source: string;
     readonly createdAt: string;
+    readonly root?: string;
 }
 
 /** One diagnostic as a thread, `undefined` when it is about another file, or skipped with its reason. */
 function readDiagnostic(diagnostic: RdjsonDiagnostic, index: number, scope: Scope, skipped: DiffReviewSkip[]): DiffThread | undefined {
-    if (!sameFile(diagnostic.location?.path, scope.ctx.path)) return undefined;
+    if (!sameFile(diagnostic.location?.path, scope.ctx.path, scope.root)) return undefined;
     const range = toRange(diagnostic.location.range, scope.lines);
     const anchor = range && rangeAnchor('new', scope.ctx.newText, range);
     const skip = (reason: string): undefined => {
@@ -229,6 +252,7 @@ function read(data: RdjsonInput, ctx: DiffReviewContext, options: RdjsonFormatOp
         lines: splitLines(ctx.newText ?? ''),
         source: options.source ?? 'reviewdog',
         createdAt: options.createdAt ?? new Date().toISOString(),
+        root: options.root,
     };
     const threads: DiffThread[] = [];
     const skipped: DiffReviewSkip[] = [];

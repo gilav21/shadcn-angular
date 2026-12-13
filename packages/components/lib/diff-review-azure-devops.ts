@@ -14,7 +14,8 @@
  *   say it starts at 0, the extension API page at 1); this converter takes
  *   the extension API's 1-based reading, the end being the offset after the
  *   last character, so a whole line runs from offset 1 to its length + 1, and
- *   `{ line, offset: 1 }` at both ends (what many tools post) is a whole line.
+ *   offset 1 at both ends (what many tools post) is the whole lines from the
+ *   start line through the end line, on one line or several.
  * - `status`: `active` and `pending` are open; `fixed`, `wontFix`, `closed`
  *   and `byDesign` are resolved; `unknown` or none is open. Numbers (0–6) are
  *   read as the enum. A resolved thread is written `fixed`.
@@ -32,9 +33,11 @@
 
 import type { DiffAgentIdentity, DiffAnchor, DiffAnchorSide, DiffMessage, DiffThread } from './diff-review';
 import {
+    anchorLastLine,
     anchoredText,
     buildAuthor,
     buildReplyChains,
+    endsAtLineStart,
     fenceSuggestion,
     parseSuggestionFence,
     rangeAnchor,
@@ -46,7 +49,6 @@ import {
     type DiffReviewSkip,
     type DiffReviewWrite,
 } from './diff-review-format';
-import { splitLines } from './text-diff';
 
 /** `CommentPosition`: a 1-based line and a character offset in it. */
 export interface AzureDevOpsPosition {
@@ -146,18 +148,19 @@ function contextSpan(context: AzureDevOpsThreadContext): Span | undefined {
 
 /**
  * The anchor for a span. Offsets are 1-based, the end after the last
- * character; `offset: 1` at both ends of one line is a whole line. Offsets
+ * character; `offset: 1` at both ends is the whole lines from start to end. Offsets
  * outside their lines (the text changed since) anchor the whole lines and
  * mark the thread outdated.
  */
 function spanAnchor(span: Span, ctx: DiffReviewContext): { anchor: DiffAnchor; outdated: boolean } | undefined {
     const text = span.side === 'old' ? ctx.oldText : ctx.newText;
     const { start, end } = span;
-    const wholeLine = start.line === end.line && start.offset === 1 && end.offset === 1;
+    const wholeLine = start.offset === 1 && end.offset === 1;
     const range = { startLine: start.line, startColumn: start.offset - 1, endLine: end.line, endColumn: end.offset - 1 };
     const anchor = wholeLine ? undefined : rangeAnchor(span.side, text, range);
     if (anchor) return { anchor, outdated: false };
-    const endLine = rangeEndLine(range);
+    // Offset 1 at both ends names its end line whole; a column-0 end elsewhere ends on the line before.
+    const endLine = wholeLine ? end.line : rangeEndLine(range);
     const lines = anchoredText(text, start.line, endLine);
     if (lines === undefined) return undefined;
     return { anchor: { side: span.side, startLine: start.line, endLine, text: lines }, outdated: !wholeLine };
@@ -165,7 +168,7 @@ function spanAnchor(span: Span, ctx: DiffReviewContext): { anchor: DiffAnchor; o
 
 /** The positions written for an anchor: its columns plus one, or its lines whole. */
 function anchorSpan(anchor: DiffAnchor): { start: AzureDevOpsPosition; end: AzureDevOpsPosition } {
-    const lastLength = (anchor.text.split(/\r\n|\r|\n/).at(-1) ?? '').length;
+    const lastLength = anchorLastLine(anchor).length;
     return {
         start: { line: anchor.startLine, offset: (anchor.startColumn ?? 0) + 1 },
         end: { line: anchor.endLine, offset: (anchor.endColumn ?? lastLength) + 1 },
@@ -307,13 +310,17 @@ function drops(thread: DiffThread, written: AzureDevOpsThread, options: AzureDev
     const { comments } = written;
     const { anchor, messages } = thread;
     const { startColumn, endColumn } = anchor;
-    const lastLength = splitLines(anchor.text).at(-1)?.length ?? 0;
+    const lastLength = anchorLastLine(anchor).length;
     // Azure holds both offsets or none: one column alone, or columns over the whole lines, read back differently.
     const oneSided = (startColumn === undefined) !== (endColumn === undefined);
-    const whole = startColumn === 0 && endColumn === lastLength;
+    // Offset 1 at both ends reads back as whole lines.
+    const whole = startColumn === 0 && (endColumn === lastLength || endColumn === 0);
+    const moved = endsAtLineStart(anchor) && startColumn !== 0;
     const lost = [
         ['id', String(written.id) !== thread.id],
-        ['anchor.columns', oneSided || whole],
+        ['anchor.lines', moved],
+        ['anchor.columns', oneSided || whole || moved],
+        ['anchor.text', moved],
         ['severity', thread.severity !== undefined],
         ['outdated', thread.outdated === true],
         ['messages.id', !messages.every((message) => isHostId(message.id))],

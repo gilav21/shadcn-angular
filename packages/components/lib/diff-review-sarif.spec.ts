@@ -106,7 +106,7 @@ const LOG: SarifLog = {
                     locations: [{ physicalLocation: { artifactLocation: { index: 0 }, region: { startLine: 16, startColumn: 44, endColumn: 62 } } }],
                 },
                 {
-                    ruleId: 'js/unused-import',
+                    rule: { id: 'js/unused-import' },
                     level: 'warning',
                     message: { text: 'Unused import `signal`.' },
                     locations: [{ physicalLocation: { artifactLocation: { index: 0 }, region: { startLine: 1, startColumn: 32, endColumn: 38 } } }],
@@ -146,6 +146,15 @@ describe('sarifFormat', () => {
         });
         expect(thread('CodeQL#2.2')).toMatchObject({ state: 'resolved', messages: [{ body: 'Money as **floating point**.\n\nRule: `js/float-money`' }] });
         expect(thread('CodeQL#2.2')?.severity).toBeUndefined();
+        expect(thread('CodeQL#2.3')?.messages[0].body).toBe('Unused import `signal`.\n\nRule: `js/unused-import`');
+    });
+
+    it('matches an absolute path under the root given, by its end without one', () => {
+        expect(read().threads.map((found) => found.id)).toContain('ESLint#1.2');
+        const ids = (root: string) => sarifFormat({ root }).read(LOG, CART_CTX).threads.map((found) => found.id);
+        expect(ids('file:///home/ci/work/shop/')).toContain('ESLint#1.2');
+        expect(ids('/home/ci/work/shop')).toContain('ESLint#1.2');
+        expect(ids('/home/ci/work/shop/packages/admin')).not.toContain('ESLint#1.2');
     });
 
     it('converts columns from the run unit, and widens the anchor to hold a fix', () => {

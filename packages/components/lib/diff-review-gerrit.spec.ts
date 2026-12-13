@@ -51,10 +51,22 @@ const REVIEW: GerritComments = {
         comment('b2', DANA, 'Why not a Decimal type?', 5, { line: 16, in_reply_to: 'b1' }),
         comment('c1', DANA, '`qty` is unclear.', 3, { side: 'PARENT', line: 6, unresolved: false }),
         comment('d1', BOT, 'Count lines or items?', 6, { line: 13, range: range(13, 0, 13, CART_LINES[12].length) }),
-        comment('e1', DANA, 'Signals are fine here.', 7, { line: 11, range: range(11, 60, 12, 0) }),
+        comment('e1', DANA, 'Signals are fine here.', 7, {
+            line: 11,
+            range: range(11, 60, 12, 0),
+            fix_suggestions: [{ description: 'Make it readonly', replacements: [{ path: PATH, range: range(11, 4, 11, 11), replacement: 'readonly' }] }],
+        }),
         comment('x1', BOT, 'Past the end of the file.', 8, { line: 400 }),
         comment('x2', DANA, 'Whole file: add a header.', 8, {}),
         comment('x3', DANA, 'Answering a deleted comment.', 8, { line: 19, in_reply_to: 'gone' }),
+        // Whole lines whose last one is empty: lines 1..3.
+        comment('f1', DANA, 'Group the imports.', 9, { line: 3, range: range(1, 0, 4, 0) }),
+        // On the first patch set.
+        comment('g1', BOT, 'Close the class on its own line.', 1, {
+            line: 23,
+            patch_set: 1,
+            fix_suggestions: [{ description: 'Add a semicolon', replacements: [{ path: PATH, range: range(23, 0, 23, 1), replacement: '};' }] }],
+        }),
     ],
     'src/app/other.ts': [comment('o1', DANA, 'Another file.', 8, { path: 'src/app/other.ts', line: 1 })],
     '/PATCHSET_LEVEL': [comment('p1', DANA, 'Looks good overall.', 10, { path: '/PATCHSET_LEVEL' })],
@@ -65,7 +77,7 @@ const thread = (id: string): DiffThread | undefined => read().threads.find((foun
 
 describe('gerritFormat', () => {
     it('passes the format contract on a real review', () => {
-        expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 5, skipped: 6 }])).toEqual([]);
+        expect(checkReviewFormat(FORMAT, [{ name: 'cart change', data: REVIEW, ctx: CART_CTX, threads: 7, skipped: 7 }])).toEqual([]);
     });
 
     it('reads a conversation, its state from its last comment', () => {
@@ -80,6 +92,16 @@ describe('gerritFormat', () => {
         expect(thread('b1')?.state).toBe('open');
     });
 
+    it('marks the threads of another patch set outdated, their fixes not shown', () => {
+        const onSecond = gerritFormat({ patchSet: 2 }).read(REVIEW, CART_CTX);
+        const g1 = onSecond.threads.find((found) => found.id === 'g1');
+        expect(g1).toMatchObject({ outdated: true, anchor: { startLine: 23, text: '}' } });
+        expect(g1?.messages[0].suggestion).toBeUndefined();
+        expect(onSecond.threads.find((found) => found.id === 'a1')?.outdated).toBeUndefined();
+        expect(onSecond.skipped.map((skip) => skip.reason)).toContain('fix on outdated comment g1 not shown');
+        expect(thread('g1')?.messages[0].suggestion).toEqual({ state: 'open', text: '};' });
+    });
+
     it('reads a range as columns, and its fix as the suggestion', () => {
         expect(thread('b1')?.anchor).toEqual({ side: 'new', startLine: 15, endLine: 16, startColumn: 13, endColumn: PRICE + 5, text: CART_LINES.slice(14, 16).join('\n') });
         expect(thread('b1')?.messages[0].suggestion).toEqual({ state: 'open', text: 'totalCents = computed(() =>\n        this.lines().reduce((sum, line) => sum + line.product.priceCents' });
@@ -90,11 +112,14 @@ describe('gerritFormat', () => {
         expect(thread('d1')?.anchor).toEqual({ side: 'new', startLine: 13, endLine: 13, text: CART_LINES[12] });
         expect(thread('e1')).toMatchObject({ anchor: { startLine: 11, endLine: 11, text: CART_LINES[10] }, outdated: true });
         expect(thread('e1')?.anchor.startColumn).toBeUndefined();
+        expect(thread('e1')?.messages[0].suggestion).toBeUndefined();
+        expect(thread('f1')?.anchor).toEqual({ side: 'new', startLine: 1, endLine: 3, text: CART_LINES.slice(0, 3).join('\n') });
         expect(read().skipped.map((skip) => skip.reason)).toEqual([
             'reply to unknown comment gone',
             'fix changes another file',
             'fix has a replacement without a range',
             'alternative fix for b1 not shown',
+            'fix on outdated comment e1 not shown',
             'lines 400..400 are not in src/app/cart.service.ts',
             'file comment has no line',
         ]);
@@ -108,7 +133,7 @@ describe('gerritFormat', () => {
             state: 'open',
             messages: [
                 { id: 'm1', author: buildAuthor({ id: 'gemini', name: 'Gemini', agent: { product: 'Gemini' } }), body: 'Use cents. @dana', createdAt: reviewTime(1), mentions: ['1000096'], suggestion: { text: '', state: 'open' } },
-                { id: 'm2', author: buildAuthor({ id: '1000096', name: 'Dana Levi' }), body: 'Done.', createdAt: reviewTime(2) },
+                { id: 'm2', author: buildAuthor({ id: '1000096', name: 'Dana Levi' }), body: 'Done.', createdAt: 'yesterday' },
             ],
         };
         const { data, dropped } = FORMAT.write?.([lines], CART_CTX) ?? { data: {}, dropped: [] };
@@ -131,11 +156,16 @@ describe('gerritFormat', () => {
                 range: range(15, 0, 16, CART_LINES[15].length),
                 in_reply_to: 'm1',
                 message: 'Done.',
-                updated: '2026-12-11 10:02:00.000000000',
+                updated: '1970-01-01 00:00:00.000000000',
                 author: { _account_id: 1000096, display_name: 'Dana Levi' },
                 unresolved: true,
             },
         ]);
-        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'messages.author', 'messages.replyTo', 'messages.mentions']);
+        expect(dropped.map((drop) => drop.field)).toEqual(['id', 'severity', 'messages.createdAt', 'messages.author', 'messages.replyTo', 'messages.mentions']);
+        // A selection ending at the start of a later line reads back ending on the line before.
+        const toLineStart: DiffThread = { ...lines, anchor: { ...lines.anchor, startColumn: 4, endColumn: 0 } };
+        expect(FORMAT.write?.([toLineStart], CART_CTX).dropped.map((drop) => drop.field)).toEqual(
+            expect.arrayContaining(['anchor.lines', 'anchor.columns', 'anchor.text']),
+        );
     });
 });

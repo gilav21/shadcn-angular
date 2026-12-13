@@ -226,6 +226,9 @@ function patchedLines(patched: string): string | undefined {
     return lines === '' || lines.endsWith('\n') ? lines + '\n' : lines;
 }
 
+/** The anchor's last line, an empty one included (`splitLines` would drop it). */
+export const anchorLastLine = (anchor: DiffAnchor): string => anchor.text.split(LINE_BREAK).at(-1) ?? '';
+
 /**
  * The suggestion `edits` make to the anchored text, as {@link DiffSuggestion}
  * text: for a line anchor the anchored lines once edited, for a column anchor
@@ -311,25 +314,38 @@ const relativePath = (path: string): string => path.replaceAll('\\', '/').replac
 /** An absolute path or URI: `/home/…`, `C:/…`, `file:///…`. */
 const ABSOLUTE = /^(?:\/|[A-Za-z]:\/|[A-Za-z][\w+.-]*:)/;
 
-/**
- * Whether a path a tool reported names the review's file. A relative path
- * (`src/app.ts`, `./src/app.ts`) must be the same path; an absolute one (a
- * root path, a drive path, a `file://` URI) must end in `/` + it, since the
- * repository root it sits under is not known. Windows separators and
- * percent-escapes are read as such.
- */
-export function sameFile(reported: string | undefined, path: string): boolean {
-    if (!reported) return false;
-    let decoded = reported;
+/** A path or URI in one spelling: percent-escapes decoded, `/` separators, no `file://` and no `/` before a drive. */
+function plainPath(value: string): string {
+    let decoded = value;
     try {
-        decoded = decodeURIComponent(reported);
+        decoded = decodeURIComponent(value);
     } catch {
         // A stray `%` is a literal character in a plain path, not an escape.
     }
-    const want = relativePath(path);
-    const got = decoded.replaceAll('\\', '/');
-    return ABSOLUTE.test(got) ? got.endsWith('/' + want) : relativePath(got) === want;
+    return decoded.replaceAll('\\', '/').replace(/^file:\/\/(?=\/)/i, '').replace(/^\/([A-Za-z]:\/)/, '$1');
 }
+
+/**
+ * Whether a path a tool reported names the review's file. A relative path
+ * (`src/app.ts`, `./src/app.ts`) must be the same path. An absolute one (a
+ * root path, a drive path, a `file://` URI) must be `root` + `/` + it when
+ * the repository root the tool ran in is given; without one it must end in
+ * `/` + it, which in a monorepo also matches another package's file of the
+ * same relative path. Windows separators and percent-escapes are read as such.
+ */
+export function sameFile(reported: string | undefined, path: string, root?: string): boolean {
+    if (!reported) return false;
+    const want = relativePath(path);
+    const got = plainPath(reported);
+    if (!ABSOLUTE.test(got)) return relativePath(got) === want;
+    if (root === undefined) return got.endsWith('/' + want);
+    let base = plainPath(root);
+    while (base.endsWith('/')) base = base.slice(0, -1);
+    return got === base + '/' + want;
+}
+
+/** Whether a range written for `anchor` reads back on other lines: it ends at column 0 of a later line, which {@link rangeEndLine} reads as the line before. */
+export const endsAtLineStart = (anchor: DiffAnchor): boolean => anchor.endColumn === 0 && anchor.endLine > anchor.startLine;
 
 /** One alternative fix a tool proposes for a finding: its edits to this file, and the tool's own fix object. */
 export interface DiffFindingFix {

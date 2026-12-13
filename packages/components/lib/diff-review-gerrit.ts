@@ -20,13 +20,17 @@
  *   to the millisecond.
  * - A comment's `fix_suggestions` becomes its suggestion: the first fix whose
  *   replacements all touch this file and stay inside what the comment points
- *   at. A fix that does not is listed in `skipped`, not lost.
+ *   at. A fix that does not is listed in `skipped`, not lost; so is every fix
+ *   of an outdated thread, whose ranges are another text's.
+ * - With the `patchSet` option, a thread whose first comment is on another
+ *   patch set is outdated.
  * - Gerrit does not say which accounts are agents. By default a service user
  *   (`tags: ['SERVICE_USER']`) is one, named by its display name; pass
  *   `agentOf` to decide otherwise.
  *
  * Not held, so listed in `dropped` on write: severity, outdated, mentions,
- * a suggestion's accepted or declined state, a thread id that is not its
+ * a suggestion's accepted or declined state, a time that does not parse
+ * (written as the Unix epoch), a thread id that is not its
  * first message's id, an account id that is not a number, a message after
  * the first answering nothing (Gerrit chains every reply), one-sided or
  * whole-line columns, and an agent `agentOf` would not recognise again.
@@ -34,9 +38,11 @@
 
 import type { DiffAgentIdentity, DiffAnchor, DiffAnchorSide, DiffMessage, DiffThread } from './diff-review';
 import {
+    anchorLastLine,
     anchoredText,
     buildAuthor,
     buildReplyChains,
+    endsAtLineStart,
     editSuggestion,
     rangeAnchor,
     rangeEndLine,
@@ -109,6 +115,12 @@ export type GerritComments = Readonly<Record<string, readonly GerritComment[]>>;
 export interface GerritFormatOptions {
     /** Which accounts are agents, and which. Default: service users, named by their display name. */
     readonly agentOf?: (account: GerritAccount) => DiffAgentIdentity | undefined;
+    /**
+     * The patch set the texts are. The endpoint returns the comments of every
+     * patch set; one on another patch set points at that patch set's lines, so
+     * its thread is outdated. Default: every comment is on the texts given.
+     */
+    readonly patchSet?: number;
 }
 
 const SUGGESTED_CHANGE = 'Suggested change';
@@ -131,10 +143,10 @@ function isoTime(updated: string): string | undefined {
     return `${date}T${time}.${fraction.padEnd(3, '0').slice(0, 3)}Z`;
 }
 
-/** An ISO time the way Gerrit writes it; kept as it is when it does not parse. */
+/** An ISO time the way Gerrit writes it; the Unix epoch when it does not parse, since Gerrit holds no other. */
 function gerritTime(createdAt: string): string {
     const time = Date.parse(createdAt);
-    return Number.isNaN(time) ? createdAt : new Date(time).toISOString().replace('T', ' ').replace('Z', '000000');
+    return new Date(Number.isNaN(time) ? 0 : time).toISOString().replace('T', ' ').replace('Z', '000000');
 }
 
 const toRange = (range: GerritRange): DiffTextRange => ({
@@ -189,6 +201,15 @@ function readSuggestion(comment: GerritComment, anchor: DiffAnchor, path: string
     return suggestion;
 }
 
+const otherPatchSet = (comment: GerritComment, options: GerritFormatOptions): boolean =>
+    options.patchSet !== undefined && comment.patch_set !== undefined && comment.patch_set !== options.patchSet;
+
+/** An outdated comment's fixes, listed as skipped: their ranges are another text's. */
+function skipFixes(comment: GerritComment, skipped: DiffReviewSkip[]): undefined {
+    for (const fix of comment.fix_suggestions ?? []) skipped.push({ item: fix, reason: `fix on outdated comment ${comment.id} not shown` });
+    return undefined;
+}
+
 function readMessage(comment: PublishedComment, replyTo: string | undefined, suggestion: string | undefined, options: GerritFormatOptions): DiffMessage {
     const account = comment.author;
     const agentOf = options.agentOf ?? gerritServiceUserAgent;
@@ -233,12 +254,15 @@ function read(data: GerritComments, ctx: DiffReviewContext, options: GerritForma
             continue;
         }
         const last = items.at(-1)?.item ?? root.item;
+        const stale = outdated || otherPatchSet(root.item, options);
+        const suggestionOf = (comment: GerritComment): string | undefined =>
+            stale ? skipFixes(comment, skipped) : readSuggestion(comment, anchor, ctx.path, skipped);
         threads.push({
             id: root.id,
             anchor,
             state: last.unresolved ? 'open' : 'resolved',
-            ...(outdated ? { outdated: true } : {}),
-            messages: items.map((link) => readMessage(link.item, link.replyTo, readSuggestion(link.item, anchor, ctx.path, skipped), options)),
+            ...(stale ? { outdated: true } : {}),
+            messages: items.map((link) => readMessage(link.item, link.replyTo, suggestionOf(link.item), options)),
         });
     }
     return { threads, skipped };
@@ -246,13 +270,24 @@ function read(data: GerritComments, ctx: DiffReviewContext, options: GerritForma
 
 /** The anchor as a Gerrit range: its columns, or its lines whole. */
 function anchorRange(anchor: DiffAnchor): GerritRange {
-    const lastLength = splitLines(anchor.text).at(-1)?.length ?? 0;
+    const lastLength = anchorLastLine(anchor).length;
     return {
         start_line: anchor.startLine,
         start_character: anchor.startColumn ?? 0,
         end_line: anchor.endLine,
         end_character: anchor.endColumn ?? lastLength,
     };
+}
+
+/**
+ * The range a comment points at. Whole lines whose last one is empty end at
+ * character 0 of the line after it: ending at character 0 of the empty line
+ * itself would read back as ending on the line before.
+ */
+function commentRange(anchor: DiffAnchor): GerritRange {
+    const range = anchorRange(anchor);
+    const emptyEnd = !hasColumns(anchor) && range.end_character === 0 && anchor.endLine > anchor.startLine;
+    return emptyEnd ? { ...range, end_line: anchor.endLine + 1 } : range;
 }
 
 const hasColumns = (anchor: DiffAnchor): boolean => anchor.startColumn !== undefined || anchor.endColumn !== undefined;
@@ -275,7 +310,7 @@ function writeAccount(message: DiffMessage): GerritAccount {
 
 function writeComment(thread: DiffThread, message: DiffMessage, i: number, path: string): GerritComment {
     const { anchor } = thread;
-    const range = hasColumns(anchor) || anchor.startLine !== anchor.endLine ? anchorRange(anchor) : undefined;
+    const range = hasColumns(anchor) || anchor.startLine !== anchor.endLine ? commentRange(anchor) : undefined;
     // Gerrit chains every reply; a message answering nothing follows the one before it.
     const replyTo = i === 0 ? undefined : message.replyTo ?? thread.messages[i - 1].id;
     const { suggestion } = message;
@@ -304,14 +339,18 @@ function authorKept(message: DiffMessage, account: GerritAccount, agentOf: NonNu
 function drops(thread: DiffThread, options: GerritFormatOptions): DiffReviewDrop[] {
     const { anchor, messages } = thread;
     const agentOf = options.agentOf ?? gerritServiceUserAgent;
-    const lastLength = splitLines(anchor.text).at(-1)?.length ?? 0;
+    const lastLength = anchorLastLine(anchor).length;
     const oneSided = (anchor.startColumn === undefined) !== (anchor.endColumn === undefined);
     const whole = anchor.startColumn === 0 && anchor.endColumn === lastLength;
+    const moved = endsAtLineStart(anchor);
     const lost = [
         ['id', thread.id !== messages[0]?.id],
-        ['anchor.columns', oneSided || whole],
+        ['anchor.lines', moved],
+        ['anchor.columns', oneSided || whole || moved],
+        ['anchor.text', moved],
         ['severity', thread.severity !== undefined],
         ['outdated', thread.outdated === true],
+        ['messages.createdAt', messages.some((message) => Number.isNaN(Date.parse(message.createdAt)))],
         ['messages.author', !messages.every((message) => authorKept(message, writeAccount(message), agentOf))],
         ['messages.replyTo', messages.some((message, i) => i > 0 && message.replyTo === undefined)],
         ['messages.mentions', messages.some((message) => message.mentions?.length)],

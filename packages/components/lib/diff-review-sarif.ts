@@ -17,7 +17,7 @@
  *   `notApplicable` results are not findings and are skipped.
  * - Where: the first location's `physicalLocation`; the file matches by its
  *   `artifactLocation.uri` (or the run's `artifacts[index]`), relative or
- *   absolute. Regions are 1-based with an exclusive `endColumn`; columns count
+ *   absolute (under the `root` option when given). Regions are 1-based with an exclusive `endColumn`; columns count
  *   in the run's `columnKind`, UTF-16 code units when it is absent. A region
  *   without columns is its lines whole; one ending at column 1 of the next
  *   line ends with the line before it.
@@ -145,6 +145,12 @@ export interface SarifLog {
 export interface SarifFormatOptions {
     /** The time of a result when its run has no invocation time. Default: the time of reading. */
     readonly createdAt?: string;
+    /**
+     * The repository root the tool ran in, as a path or `file://` URI. With it an absolute
+     * path must be this root plus the review's path; without it any absolute path ending in
+     * the review's path matches, which in a monorepo takes in another package's file too.
+     */
+    readonly root?: string;
 }
 
 const NOT_FINDINGS: ReadonlySet<string> = new Set(['pass', 'notApplicable']);
@@ -159,6 +165,7 @@ interface RunScope {
     readonly createdAt: string;
     readonly ctx: DiffReviewContext;
     readonly lines: readonly string[];
+    readonly root?: string;
 }
 
 function ruleOf(result: SarifResult, run: SarifRun): SarifRule | undefined {
@@ -177,7 +184,7 @@ function messageText(result: SarifResult, rule: SarifRule | undefined): string {
 }
 
 function body(result: SarifResult, rule: SarifRule | undefined, text: string): string {
-    const id = result.ruleId ?? rule?.id;
+    const id = result.ruleId ?? result.rule?.id ?? rule?.id;
     if (!id) return text;
     const name = rule?.helpUri ? `[\`${id}\`](${rule.helpUri})` : `\`${id}\``;
     return `${text}\n\nRule: ${name}`;
@@ -219,7 +226,7 @@ function fixesOf(result: SarifResult, scope: RunScope, skipped: DiffReviewSkip[]
     const fixes: DiffFindingFix[] = [];
     for (const fix of result.fixes ?? []) {
         const changes = fix.artifactChanges ?? [];
-        const here = changes.length > 0 && changes.every((change) => sameFile(artifactUri(change.artifactLocation, scope.run), scope.ctx.path));
+        const here = changes.length > 0 && changes.every((change) => sameFile(artifactUri(change.artifactLocation, scope.run), scope.ctx.path, scope.root));
         const replacements = here ? changes.flatMap((change) => change.replacements ?? []) : [];
         const edits = replacements.flatMap((replacement) => {
             const range = regionRange(replacement.deletedRegion, scope);
@@ -239,7 +246,7 @@ function resolved(result: SarifResult): boolean {
 /** One result as a thread, `undefined` when it is about another file, or skipped with its reason. */
 function readResult(result: SarifResult, index: number, scope: RunScope, skipped: DiffReviewSkip[]): DiffThread | undefined {
     const physical = result.locations?.[0]?.physicalLocation;
-    if (!sameFile(artifactUri(physical?.artifactLocation, scope.run), scope.ctx.path)) return undefined;
+    if (!sameFile(artifactUri(physical?.artifactLocation, scope.run), scope.ctx.path, scope.root)) return undefined;
     const rule = ruleOf(result, scope.run);
     const text = messageText(result, rule);
     const range = regionRange(physical?.region, scope);
@@ -276,6 +283,7 @@ function runScope(run: SarifRun, number: number, ctx: DiffReviewContext, options
         createdAt: invocation?.endTimeUtc ?? invocation?.startTimeUtc ?? options.createdAt ?? readAt,
         ctx,
         lines: splitLines(ctx.newText ?? ''),
+        root: options.root,
     };
 }
 
