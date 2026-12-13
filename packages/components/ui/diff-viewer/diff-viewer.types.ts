@@ -33,7 +33,7 @@ export type DiffViewerMode = 'split' | 'unified';
 
 /**
  * Where review threads render: `inline` under the lines they point at, or `rail` in a column
- * beside the code, each beside its line, with a numbered marker in the line.
+ * beside the code, each beside its line, with a numbered marker at the rail's edge level with the line.
  */
 export type DiffThreadLayout = 'inline' | 'rail';
 

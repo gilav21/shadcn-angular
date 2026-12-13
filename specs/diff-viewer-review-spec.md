@@ -1011,3 +1011,27 @@ with the inline layout's.
 Tests: the cases join the two rail tests (folded-run thread, threads past the end, a tall
 thread scrolled half out, keyboard sideways scroll, markers off the code). Mutation: 9
 mutants, 9 killed (2 after a second pass).
+
+### 2026-12-13 — review after task 5b, round 2 (implementation agent)
+
+`/code-review high` on 0f2377f8 found 6 issues. All were checked against the code. 4 were real
+and fixed; the 2 nits were fixed too:
+
+1. In a virtual body, navigation focused a rail thread that stacking had put below the
+   view; the rail clips, so `scrollIntoView` could not reach it. Fixed: focusing a rail thread
+   (or the composer) scrolls the virtual body to it. That only counts as landed once the thread
+   shows, because the room below the last line grows a render later: the next attempt then
+   scrolls the rest of the way.
+2. A thread that grew with no render (an image loading in its markdown) overlapped the next.
+   Fixed: a ResizeObserver on the rail's threads re-places them.
+3. Beside a rail, the lines' tab stop had no name or role, and focus fell to the page when the
+   rail fell back inline. Fixed: the lines are a region named "Changes", and focus moves to the
+   new scroll region when the region changes.
+4. The rail's queries could match rows and scrollers inside a thread's own markdown. Fixed:
+   they look only inside the code (the lines' grid or the virtual scroller).
+5. (nit) The rail measured on every render even without threads. Fixed: it stops early.
+6. (nit) The JSDoc still put the marker "in the line". Fixed.
+
+Tests: the cases join the rail tests, and the keyboard case is now its own test (the rail test had
+grown past complexity 15). Mutation: 7 mutants, 6 killed. The survivor, the early stop
+without threads, is equivalent: the full pass yields the same empty places.

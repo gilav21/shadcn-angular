@@ -975,6 +975,23 @@ describe('DiffViewerComponent rail (browser)', () => {
         expect(['rename', 'caller', 'later'].map((id) => railed(id)?.querySelector('[data-slot="diff-viewer-rail-number"]')?.textContent)).toEqual(['1', '2', '3']);
         expect(rectOf(root.querySelector('[data-slot="diff-viewer-body"]')).bottom).toBeGreaterThanOrEqual(rectOf(railed('later')).bottom - 0.5);
         const lineHeight = rectOf(row(1)).height;
+        // Rows inside a thread (its markdown may hold a diff of its own) are not the code's.
+        const stray = document.createElement('div');
+        stray.dataset['slot'] = 'diff-viewer-row';
+        stray.dataset['line'] = (row(2) as HTMLElement).dataset['line'];
+        railed('caller')?.querySelector('[data-slot="diff-viewer-thread"]')?.append(stray);
+        host.threads.set([...host.threads()]);
+        await settle(fixture);
+        await settle(fixture);
+        expect(Math.abs(rectOf(railed('rename')).top - rectOf(row(2)).top)).toBeLessThanOrEqual(1);
+        stray.remove();
+        // A thread that grows with no render (an image loading in its markdown) still pushes the next one down.
+        const image = document.createElement('div');
+        image.style.height = '200px';
+        railed('rename')?.querySelector('[data-slot="diff-viewer-thread"]')?.append(image);
+        await expect.poll(() => rectOf(railed('caller')).top >= rectOf(railed('rename')).bottom + 7.5).toBe(true);
+        image.remove();
+        await settle(fixture);
 
         // A reply grows a thread: the ones below it move down with it.
         const before = rectOf(railed('later')).top;
@@ -996,19 +1013,6 @@ describe('DiffViewerComponent rail (browser)', () => {
         expect(composer?.closest('[data-slot="diff-viewer-rail-thread"]')?.querySelector('[data-slot="diff-viewer-rail-number"]')).toBeNull();
         expect(marker(6)).toBeUndefined();
         composer?.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-        // Long lines scroll sideways beside the rail, from the keyboard too: the lines are the scroll region.
-        host.newText.set([...LONG_NEW.slice(0, 11), `export const wide = '${'x'.repeat(300)}';`, ...LONG_NEW.slice(12, 14)].join('\n'));
-        await settle(fixture);
-        await settle(fixture);
-        const lines = root.querySelector<HTMLElement>('[data-slot="diff-viewer-lines"]');
-        if (!lines) throw new Error('no lines');
-        // Chrome focuses a scroller by itself; other browsers need the tab stop.
-        expect([root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('tabindex'), lines.getAttribute('tabindex')]).toEqual([false, '0']);
-        lines.focus();
-        await userEvent.keyboard('{ArrowRight}');
-        await expect.poll(() => lines.scrollLeft).toBeGreaterThan(0);
-        expect(rectOf(railed('rename')).left).toBeGreaterThanOrEqual(rectOf(lines).right - 0.5);
 
         // A thread whose line is hidden in a folded run (an anchor past the file's end falls back to
         // the last line) follows the run's bar, in the rail too.
@@ -1042,7 +1046,42 @@ describe('DiffViewerComponent rail (browser)', () => {
         expect(root.querySelector('[data-slot="diff-viewer-rail-marker"]')).toBeNull();
         // The taller rail had not stretched the lines beside it: they are as tall as inline.
         expect(rectOf(row(1)).height).toBe(lineHeight);
+
+        // A rail with no threads left holds the body to its lines again.
+        host.width.set(1200);
+        host.threads.set([]);
+        await settle(fixture);
+        await settle(fixture);
+        expect(rectOf(root.querySelector('[data-slot="diff-viewer-body"]')).bottom).toBeLessThanOrEqual(rectOf(root.querySelector('[data-slot="diff-viewer-lines"]')).bottom + 1);
     });
+
+    /** T-14 */
+    it('scrolls long lines sideways beside the rail, from the keyboard too, and keeps focus when the rail falls back inline', async () => {
+        const { fixture, host, root, railed } = await renderRail((setup) =>
+            setup.newText.set([...LONG_NEW.slice(0, 11), `export const wide = '${'x'.repeat(300)}';`, ...LONG_NEW.slice(12, 14)].join('\n')),
+        );
+        const lines = root.querySelector<HTMLElement>('[data-slot="diff-viewer-lines"]');
+        if (!lines) throw new Error('no lines');
+        // The lines are the scroll region, not the body. Chrome focuses a scroller by itself; other browsers need the tab stop.
+        expect([root.querySelector('[data-slot="diff-viewer-body"]')?.hasAttribute('tabindex'), lines.getAttribute('tabindex')]).toEqual([false, '0']);
+        expect([lines.getAttribute('role'), lines.getAttribute('aria-label')]).toEqual(['region', 'Changes']);
+        lines.focus();
+        await userEvent.keyboard('{ArrowRight}');
+        await expect.poll(() => lines.scrollLeft).toBeGreaterThan(0);
+        expect(rectOf(railed('rename')).left).toBeGreaterThanOrEqual(rectOf(lines).right - 0.5);
+        // Falling back inline while the lines hold focus: the body, the scroll region again, takes it.
+        host.width.set(800);
+        await settle(fixture);
+        await settle(fixture);
+        expect(document.activeElement).toBe(root.querySelector('[data-slot="diff-viewer-body"]'));
+    });
+
+    /** Press "next thread" `times` times, then wait until thread `id` holds focus. */
+    async function nextThreadTo(fixture: ComponentFixture<RailHost>, root: HTMLElement, times: number, id: string): Promise<void> {
+        const button = root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button');
+        for (let press = 0; press < times; press++) button?.click();
+        for (let frame = 0; frame < 8 && !document.activeElement?.closest(`[data-thread="${id}"]`); frame++) await settle(fixture);
+    }
 
     /** T-14 */
     it('places only the threads of the rendered lines of a virtual body, moves them as it scrolls, and navigates to one far down', async () => {
@@ -1088,16 +1127,20 @@ describe('DiffViewerComponent rail (browser)', () => {
         expect(Math.abs(rectOf(railed('tall')).bottom - rectOf(port).top - 40)).toBeLessThanOrEqual(2);
         expect(rectOf(railed('below')).top).toBeGreaterThanOrEqual(rectOf(railed('tall')).bottom + 7.5);
 
-        root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
-        await settle(fixture);
-        for (let press = 0; press < 3; press++) root.querySelector<HTMLButtonElement>('[data-slot="diff-viewer-next-thread"] button')?.click();
-        for (let frame = 0; frame < 6 && document.activeElement?.closest('[data-thread="far"]') == null; frame++) await settle(fixture);
+        await nextThreadTo(fixture, root, 4, 'far');
         expect(document.activeElement).toBe(railed('far')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
         expect(Math.abs(rectOf(railed('far')).top - rectOf(row(1100)).top)).toBeLessThanOrEqual(1);
         expect(railed('near')).toBeNull();
         expect(marker(1100)).toBe('4');
 
-        // Threads stacked past the last line can still be scrolled to: the body makes room below it.
+        // A thread stacked far below its line, past the last line: navigation scrolls the body to it.
+        await nextThreadTo(fixture, root, 3, 'end1200');
+        expect(document.activeElement).toBe(railed('end1200')?.querySelector('[data-slot="diff-viewer-thread-frame"]'));
+        await settle(fixture);
+        const end = rectOf(railed('end1200'));
+        expect([end.top >= rectOf(port).top - 0.5, end.bottom <= rectOf(port).bottom + 0.5]).toEqual([true, true]);
+        // And scrolling to the end shows it too: the body makes room below the last line.
+        await scrollBy(-port.scrollTop);
         for (let pass = 0; pass < 3; pass++) await scrollBy(port.scrollHeight);
         expect(rectOf(railed('end1200')).bottom).toBeLessThanOrEqual(rectOf(port).bottom + 0.5);
     });

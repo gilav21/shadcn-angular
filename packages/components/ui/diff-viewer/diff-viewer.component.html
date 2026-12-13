@@ -214,7 +214,7 @@
           </ng-template>
         </ui-virtual-scroll>
       } @else {
-        <div data-slot="diff-viewer-lines" [class]="linesClasses()" [attr.tabindex]="linesScroll() ? 0 : null">
+        <div data-slot="diff-viewer-lines" [class]="linesClasses()" [attr.tabindex]="linesScroll() ? 0 : null" [attr.role]="linesScroll() ? 'region' : null" [attr.aria-label]="linesScroll() ? t().changes : null">
           @for (line of lines(); track line.id) {
             <ng-container *ngTemplateOutlet="lineTemplate; context: { $implicit: line }" />
           } @empty {

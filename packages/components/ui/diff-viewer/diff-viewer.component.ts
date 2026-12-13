@@ -211,7 +211,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     readonly autoUnifiedBelow = input(640);
     /**
      * Where review threads render: `inline` (default) under the lines they point at, or `rail`
-     * in a column beside the code, each beside its line, with a numbered marker in the line.
+     * in a column beside the code, each beside its line, with a numbered marker at the rail's
+     * edge level with the line.
      */
     readonly threadLayout = input<DiffThreadLayout>('inline');
     /** Below this host width (px) a rail renders inline, as split renders unified. `0` never falls back. */
@@ -486,11 +487,35 @@ export class DiffViewerComponent implements DiffViewerHost {
         if (!body || !this.railed()) return;
         const follow = (): void => this.shiftRail();
         body.addEventListener('scroll', follow, { capture: true, passive: true });
+        // A thread can grow with no render (an image loading in its markdown, a resized field): re-place then too.
+        this.railResize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.measureRail()) : null;
         onCleanup(() => {
             body.removeEventListener('scroll', follow, { capture: true });
+            this.railResize?.disconnect();
+            this.railResize = null;
             this.railPort?.style.removeProperty('padding-block-end');
             this.railPort = null;
         });
+    });
+    /** Watches the rail's threads for a size change no render follows. */
+    private railResize: ResizeObserver | null = null;
+    /**
+     * Focus stays in the diff when its scroll region moves (the lines, beside a rail, or the body):
+     * the region losing its tab stop would drop focus to the page.
+     */
+    protected readonly keepRegionFocus = effect(() => {
+        this.linesScroll();
+        this.virtual();
+        // A view effect runs before the view renders the change, so the old region is still focused.
+        const active = document.activeElement;
+        const held = active instanceof HTMLElement && this.element.nativeElement.contains(active) && active.matches(SCROLL_REGION);
+        if (!held) return;
+        afterNextRender(
+            () => {
+                if (document.activeElement === null || document.activeElement === document.body) this.focusBody();
+            },
+            { injector: this.injector },
+        );
     });
     /** The mark of every anchored line, keyed by row and side. */
     protected readonly threadMarks = computed(() => {
@@ -971,9 +996,28 @@ export class DiffViewerComponent implements DiffViewerHost {
     private focusNewThread(): boolean {
         const field = this.element.nativeElement.querySelector<HTMLElement>('[data-slot="diff-viewer-new-thread"] textarea');
         field?.focus({ preventScroll: true });
+        const shown = !field || this.revealInRail(field);
         // Optional call: jsdom, where a consumer's tests run, has no scrollIntoView.
         field?.scrollIntoView?.({ block: 'nearest' });
-        return field !== null;
+        return field !== null && shown;
+    }
+
+    /**
+     * Scroll a virtual body so a rail thread shows: stacking can put it below the lines a
+     * navigation scrolled to, and the rail clips, so the page's own scrollIntoView cannot reach it.
+     * `false` while it cannot show yet: the room below the last line grows a render later, and
+     * the caller tries again then.
+     */
+    private revealInRail(element: HTMLElement): boolean {
+        const port = this.railPort;
+        if (!port || !element.closest('[data-slot="diff-viewer-rail"]')) return true;
+        const view = port.getBoundingClientRect();
+        const box = element.getBoundingClientRect();
+        if (box.bottom > view.bottom) port.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
+        else if (box.top < view.top) port.scrollTop -= view.top - box.top;
+        this.shiftRail();
+        const placed = element.getBoundingClientRect();
+        return placed.top >= view.top - 1 && (placed.bottom <= view.bottom + 1 || placed.top <= view.top + 1);
     }
 
     /** Show the "Comment" button beside a selection of code the reader may comment on, else hide it. */
@@ -1606,12 +1650,21 @@ export class DiffViewerComponent implements DiffViewerHost {
      */
     private measureRail(): void {
         const track = this.railTrack()?.nativeElement;
-        if (!track) return;
+        const code = this.railCode();
+        const entries = untracked(this.railEntries);
+        if (!track || !code || entries.length === 0) {
+            this.railTops.set(new Map());
+            this.railLineTops.set(new Map());
+            this.railExtent.set(0);
+            return;
+        }
         const seen = this.railMemory();
-        const lines = elementsBy(this.element.nativeElement, '[data-slot="diff-viewer-row"], [data-slot="diff-viewer-collapsed"]', 'line');
+        // Within the code only: a thread's markdown may hold rows of a diff of its own.
+        const lines = elementsBy(code, '[data-slot="diff-viewer-row"], [data-slot="diff-viewer-collapsed"]', 'line');
         const threads = elementsBy(track, '[data-slot="diff-viewer-rail-thread"]', 'railLine');
+        for (const thread of threads.values()) this.railResize?.observe(thread);
         const origin = track.getBoundingClientRect().top;
-        const measured = untracked(this.railEntries).map((entry): RailMeasure => {
+        const measured = entries.map((entry): RailMeasure => {
             const line = lines.get(entry.row);
             const known = seen.get(entry.line.id);
             const want = line ? line.getBoundingClientRect().top - origin : known?.want;
@@ -1625,6 +1678,11 @@ export class DiffViewerComponent implements DiffViewerHost {
         // Whole pixels: a fractional height the body grows to can come back a fraction off, and re-place forever.
         this.railExtent.set(Math.ceil(floor));
         this.railRoom = this.railPort?.firstElementChild instanceof HTMLElement ? this.railPort.firstElementChild.offsetHeight : 0;
+    }
+
+    /** The element holding the body's lines: the virtual scroller, or the lines' grid; never anything inside the rail. */
+    private railCode(): HTMLElement | null {
+        return this.bodyRef()?.nativeElement.querySelector<HTMLElement>(':scope > [data-slot="diff-viewer-lines"], :scope > * > [data-slot="virtual-scroll"]') ?? null;
     }
 
     /** A virtual body's scroll window, with a screen's margin either way, in the rail's coordinates. */
@@ -1656,7 +1714,8 @@ export class DiffViewerComponent implements DiffViewerHost {
     private shiftRail(): void {
         const track = this.railTrack()?.nativeElement;
         if (!track) return;
-        this.railPort = this.bodyRef()?.nativeElement.querySelector<HTMLElement>('[data-slot="virtual-scroll"]') ?? null;
+        const code = this.railCode();
+        this.railPort = code?.dataset['slot'] === 'virtual-scroll' ? code : null;
         track.style.translate = this.railPort ? `0 ${-this.railPort.scrollTop}px` : '';
         // The scroller belongs to ui-virtual-scroll: its end padding is ours only while the rail is, and the rail's cleanup removes it.
         this.railPort?.style.setProperty('padding-block-end', `${Math.max(0, untracked(this.railExtent) - this.railRoom)}px`);
@@ -1675,8 +1734,9 @@ export class DiffViewerComponent implements DiffViewerHost {
         );
         const frame = thread?.querySelector<HTMLElement>('[data-slot="diff-viewer-thread-frame"]') ?? null;
         frame?.focus({ preventScroll: true });
+        const shown = !thread || this.revealInRail(thread);
         frame?.scrollIntoView?.({ block: 'center', inline: 'start' });
-        return frame !== null;
+        return frame !== null && shown;
     }
 
     private goToChange(index: number): void {

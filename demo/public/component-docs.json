@@ -6962,7 +6962,7 @@
             {
               "name": "threadLayout",
               "type": "DiffThreadLayout",
-              "description": "Where review threads render: `inline` (default) under the lines they point at, or `rail` in a column beside the code, each beside its line, with a numbered marker in the line.",
+              "description": "Where review threads render: `inline` (default) under the lines they point at, or `rail` in a column beside the code, each beside its line, with a numbered marker at the rail's edge level with the line.",
               "default": "'inline'"
             },
             {
